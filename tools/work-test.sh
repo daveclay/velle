@@ -176,36 +176,36 @@ succeeds "start before reword" start oq2 "worker"
 succeeds "reword replaces the text" reword oq2 "Decide what a read returns · D1 awaits Dave"
 check "reword keeps the link and the flag" questions_say "- **[OQ2](questions/OQ2-second.md)** — (being built since 2026-11-28) Decide what a read returns · D1 awaits Dave"
 
-echo "land"
+echo "finish"
 new_repository
 succeeds "start for the build" start oq2 "worker"
 echo "changed" > "$(worktree_of oq2)/working-docs/QUESTIONS.md"
 commit_in "$(worktree_of oq2)" "A change to QUESTIONS.md on the branch"
-refuses "land refuses a branch that changes QUESTIONS.md" "Only this script writes that file" land oq2 -m "a read returns its records"
+refuses "finish refuses a branch that changes QUESTIONS.md" "Only this script writes that file" finish oq2 -m "a read returns its records"
 git -C "$(worktree_of oq2)" reset -q --hard HEAD~1
 echo "changed" >> "$(worktree_of oq2)/working-docs/examples/survey/README.md"
 commit_in "$(worktree_of oq2)" "A change to the survey README on the branch"
-refuses "land refuses a branch that changes the survey README" "work survey" land oq2 -m "a read returns its records"
+refuses "finish refuses a branch that changes the survey README" "work survey" finish oq2 -m "a read returns its records"
 git -C "$(worktree_of oq2)" reset -q --hard HEAD~1
 
 echo "built" > "$(worktree_of oq2)/compiler/Reads.kt"
 commit_in "$(worktree_of oq2)" "Reads return their records"
-refuses "land refuses a settled OQ whose file is still on the branch" "git rm" land oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
+refuses "finish refuses a settled OQ whose file is still on the branch" "git rm" finish oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
 git -C "$(worktree_of oq2)" rm -q working-docs/questions/OQ2-second.md working-docs/examples/survey/01-old-refused.velle
 commit_in "$(worktree_of oq2)" "OQ2 settled"
 echo "untracked" > "$(worktree_of oq2)/compiler/Unfinished.kt"
-refuses "land refuses a worktree with uncommitted changes" "uncommitted changes" land oq2 -m "a read returns its records"
+refuses "finish refuses a worktree with uncommitted changes" "uncommitted changes" finish oq2 -m "a read returns its records"
 rm "$(worktree_of oq2)/compiler/Unfinished.kt"
-FAST_TESTS=false refuses "land refuses a branch whose tests fail" "its tests fail" land oq2 -m "a read returns its records"
+FAST_TESTS=false refuses "finish refuses a branch whose tests fail" "its tests fail" finish oq2 -m "a read returns its records"
 check "a refused branch is still there" in_repository show-ref --verify -q refs/heads/oq2
-refuses "land refuses a settled row for another OQ" "settled row must read" land oq2 -m "a read returns its records" --settled "| OQ7 — another | Reference §1 |"
+refuses "finish refuses a settled row for another OQ" "settled row must read" finish oq2 -m "a read returns its records" --settled "| OQ7 — another | Reference §1 |"
 
 echo "more code" > "$REPOSITORY/compiler/Other.kt"
-commit_in "$REPOSITORY" "Code lands on main from elsewhere"
-refuses "land refuses a branch that is not rebased on main" "not rebased on main" land oq2 -m "a read returns its records"
+commit_in "$REPOSITORY" "Code finishes on main from elsewhere"
+refuses "finish refuses a branch that is not rebased on main" "not rebased on main" finish oq2 -m "a read returns its records"
 git -C "$(worktree_of oq2)" rebase -q main
 succeeds "an open on main does not make a rebased branch stale" open "acts" "A line opened while the branch waits"
-succeeds "land merges a rebased, passing branch" land oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
+succeeds "finish merges a rebased, passing branch" finish oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
 check "the merge commit names the OQ" test "$(in_repository log -1 --format=%s)" = "Merge OQ2: a read returns its records"
 check "the merge is one merge commit" test "$(in_repository rev-list --parents -1 HEAD | wc -w | tr -d ' ')" = "3"
 check "the branch's code is on main" test -f "$REPOSITORY/compiler/Reads.kt"
@@ -217,28 +217,28 @@ check "the branch is deleted" test -z "$(in_repository branch --list oq2)"
 check "the worktree is removed" test ! -d "$(worktree_of oq2)"
 check "the merge is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
 check "the slow tests are asked for" test -e "$REPOSITORY/.git/work/test-requested"
-check "land says the examples are not yet run" output_says "examples not yet run"
+check "finish says the examples are not yet run" output_says "examples not yet run"
 
-echo "land called from inside the worktree it removes"
+echo "finish called from inside the worktree it removes"
 new_repository
 succeeds "start" start oq1 "worker"
 echo "built" > "$(worktree_of oq1)/compiler/Acts.kt"
 commit_in "$(worktree_of oq1)" "Acts say who asked"
-CALLED_FROM="$(worktree_of oq1)" START_TEST=1 succeeds "land from inside the worktree" land oq1 -m "an act says who asked"
+CALLED_FROM="$(worktree_of oq1)" START_TEST=1 succeeds "finish from inside the worktree" finish oq1 -m "an act says who asked"
 check "the worktree is removed" test ! -d "$(worktree_of oq1)"
 for second in 1 2 3 4 5 6 7 8 9 10; do
   [ "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)" ] && break
   sleep 1
 done
-check "the slow run that land started still ran, and passed" test "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)"
+check "the slow run that finish started still ran, and passed" test "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)"
 check "the request is used up" test ! -e "$REPOSITORY/.git/work/test-requested"
 
-echo "land of a design conversation"
+echo "finish of a design conversation"
 new_repository
 succeeds "start --discuss" start oq1 --discuss "design talk"
 echo "# OQ1 — Make an act say who asked" > "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
 commit_in "$(worktree_of oq1)" "OQ1: its file"
-FAST_TESTS=false succeeds "land of working documents alone runs no tests" land oq1 -m "its file is written"
+FAST_TESTS=false succeeds "finish of working documents alone runs no tests" finish oq1 -m "its file is written"
 check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
 check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
 
@@ -310,7 +310,7 @@ check "verified is pushed" test "$(in_repository rev-parse verified)" = "$(in_re
 succeeds "start a build" start oq1 "worker"
 echo "built" > "$(worktree_of oq1)/compiler/Acts.kt"
 commit_in "$(worktree_of oq1)" "Acts say who asked"
-succeeds "land" land oq1 -m "an act says who asked"
+succeeds "finish" finish oq1 -m "an act says who asked"
 VERIFIED_BEFORE=$(in_repository rev-parse verified)
 SLOW_TESTS=false succeeds "a failing run is not an error of the command" test
 check "verified stays on a failure" test "$(in_repository rev-parse verified)" = "$VERIFIED_BEFORE"
@@ -323,7 +323,7 @@ check "it says the commit already failed" output_says "has already failed"
 succeeds "a failed run does not stop start" start oq2 "worker"
 echo "fixed" > "$(worktree_of oq2)/compiler/Fix.kt"
 commit_in "$(worktree_of oq2)" "The fix"
-succeeds "a failed run does not stop land" land oq2 -m "the fix"
+succeeds "a failed run does not stop finish" finish oq2 -m "the fix"
 SLOW_TESTS='mkdir -p examples/acts/output && echo generated > examples/acts/output/Generated.kt' succeeds "a passing run that regenerates output" test
 check "the regenerated output is committed to main" test -f "$REPOSITORY/examples/acts/output/Generated.kt"
 check "the commit names the OQs merged since the last pass" test "$(in_repository log -1 --format=%s)" = "Examples regenerated after OQ1, OQ2"

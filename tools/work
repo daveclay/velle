@@ -570,7 +570,7 @@ remove_survey_rows() {
   replace_file_with "$SURVEY_README_FILE" "$rewritten"
 }
 
-# --------------------------------------------------------------------- land
+# --------------------------------------------------------------------- finish
 
 # The tests of every module that is not an example, read from settings.gradle.kts.
 fast_tests_command() {
@@ -605,7 +605,7 @@ changed_only_working_docs() {
   [ -z "$(echo "$file_names" | grep -v '^working-docs/' | grep -v '^$' || true)" ]
 }
 
-cmd_land() {
+cmd_finish() {
   local message="" settled_row=""
   read_oq_argument "${1:-}"
   shift
@@ -613,11 +613,11 @@ cmd_land() {
     case "$1" in
       -m) message=${2:-}; shift ;;
       --settled) settled_row=${2:-}; shift ;;
-      *) fail "usage: work land $OQ_BRANCH -m \"<what Velle can now say>\" [--settled \"| $OQ_TAG — <title> | <where it retired> |\"]" ;;
+      *) fail "usage: work finish $OQ_BRANCH -m \"<what Velle can now say>\" [--settled \"| $OQ_TAG — <title> | <where it retired> |\"]" ;;
     esac
     shift
   done
-  [ -n "$message" ] || fail "land needs -m \"<what Velle can now say>\" for the merge commit"
+  [ -n "$message" ] || fail "finish needs -m \"<what Velle can now say>\" for the merge commit"
   if [ -n "$settled_row" ]; then
     case "$settled_row" in
       "| $OQ_TAG "*"|") ;;
@@ -637,10 +637,10 @@ cmd_land() {
   main_when_tested=$(main_git rev-parse main)
   branched_from=$(main_git merge-base main "$OQ_BRANCH")
   changed_only_working_docs "$(main_git diff --name-only "$branched_from" "$main_when_tested")" \
-    || fail "$OQ_BRANCH is not rebased on main. In $worktree run 'git rebase main', resolve, and land again."
+    || fail "$OQ_BRANCH is not rebased on main. In $worktree run 'git rebase main', resolve, and finish again."
   changed_files=$(main_git diff --name-only "$branched_from" "$OQ_BRANCH")
   ! echo "$changed_files" | grep -qx "$QUESTIONS_PATH" \
-    || fail "$OQ_BRANCH changes $QUESTIONS_PATH. Only this script writes that file. Take the change out of the branch and use 'work open', 'work reword', or the settled row of 'work land'."
+    || fail "$OQ_BRANCH changes $QUESTIONS_PATH. Only this script writes that file. Take the change out of the branch and use 'work open', 'work reword', or the settled row of 'work finish'."
   ! echo "$changed_files" | grep -qx "$SURVEY_README_PATH" \
     || fail "$OQ_BRANCH changes $SURVEY_README_PATH. Only this script writes that file. Take the change out of the branch and use 'work survey'."
   if [ -n "$settled_row" ]; then
@@ -658,7 +658,7 @@ cmd_land() {
     if ! (cd "$worktree" && eval "$(fast_tests_command "$worktree")"); then
       echo "Failing tests:" >&2
       print_failed_tests "$worktree" >&2
-      fail "$OQ_BRANCH is not landed: its tests fail"
+      fail "$OQ_BRANCH is not finished: its tests fail"
     fi
   fi
 
@@ -670,13 +670,13 @@ cmd_land() {
   main_now=$(main_git rev-parse main)
   if [ "$main_now" != "$main_when_tested" ]; then
     changed_only_working_docs "$(main_git diff --name-only "$main_when_tested" "$main_now")" \
-      || fail "main gained code while the tests ran. In $worktree run 'git rebase main' and land again."
+      || fail "main gained code while the tests ran. In $worktree run 'git rebase main' and finish again."
   fi
 
   if [ -n "$changed_files" ]; then
     if ! main_git merge -q --no-ff --no-commit "$OQ_BRANCH" 2>/dev/null; then
       main_git merge --abort 2>/dev/null || true
-      fail "$OQ_BRANCH does not merge into main cleanly. In $worktree run 'git rebase main' and land again."
+      fail "$OQ_BRANCH does not merge into main cleanly. In $worktree run 'git rebase main' and finish again."
     fi
   fi
   if [ -n "$settled_row" ]; then
@@ -706,7 +706,7 @@ cmd_land() {
   rm -f "$(hold_file)"
   release_lock
 
-  echo "$OQ_TAG is landed on main and no longer held. The worktree $worktree is removed."
+  echo "$OQ_TAG is merged into main and no longer held. The worktree $worktree is removed."
   if [ -z "$docs_only" ]; then
     request_slow_tests
     echo "Built, examples not yet run. 'work status' says when the slow tests have passed."
@@ -987,7 +987,7 @@ work: several sessions work on Velle at once without stepping on each other.
 Taking and giving back an OQ
   work start oq<n> [--discuss] "<label>"   take the OQ: a branch oq<n>, a worktree, the flag on its line
   work resume oq<n> [--discuss]            take up a held OQ after a session was cut off; says what is done
-  work land oq<n> -m "<what Velle can now say>" [--settled "| OQ<n> — <title> | <where it retired> |"]
+  work finish oq<n> -m "<what Velle can now say>" [--settled "| OQ<n> — <title> | <where it retired> |"]
                                            test, merge into main, give the OQ back, ask for the slow tests
   work release oq<n>                       give back an OQ whose session died; the branch is kept
   work waiting oq<n> "<what for>"          say the OQ waits on Dave; --answered clears it
@@ -1013,7 +1013,7 @@ command=${1:-help}
 case "$command" in
   start) cmd_start "$@" ;;
   resume) cmd_resume "$@" ;;
-  land) cmd_land "$@" ;;
+  finish) cmd_finish "$@" ;;
   release) cmd_release "$@" ;;
   waiting) cmd_waiting "$@" ;;
   open) cmd_open "$@" ;;

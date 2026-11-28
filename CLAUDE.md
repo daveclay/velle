@@ -33,11 +33,11 @@ Dave runs several sessions on this repository at the same time. The script
   `tools/work start oq<n> "<which session this is>"`, which gives the OQ to
   this session alone on a branch `oq<n>` in a worktree (a second checkout of
   the repository in another directory) under `.claude/worktrees/`. Every
-  edit and every commit happens there. `tools/work land oq<n>` merges it.
+  edit and every commit happens there. `tools/work finish oq<n>` merges it.
 - A design conversation holds its OQ the same way, with `--discuss`.
 - `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
   are written only by `tools/work`, on `main`. A branch that changes either
-  is refused by `land`. Read both from the main checkout, never from a
+  is refused by `finish`. Read both from the main checkout, never from a
   branch's copy, which is out of date.
 - `tools/work status` says which OQs are held and by whom, which wait on
   Dave, whether the slow example tests are running, and the last commit of
