@@ -1,6 +1,6 @@
 # OQ226 — Should `velle compare` and the diagrams stop saying a new record can move a condition that reads it inside a filter, or through a reference typed with a union or a shape others take with `is`?
 
-**Status:** opened 2026-11-27 from building OQ222 (settled table of `working-docs/QUESTIONS.md`); investigated 2026-11-28 against commit 928ab8d, which holds OQ223. D1, D2, D3 and D4 await Dave. All four wait on OQ248 (`working-docs/QUESTIONS.md`) being built first. Ten work items.
+**Status:** opened 2026-11-27 from building OQ222 (settled table of `working-docs/QUESTIONS.md`); investigated 2026-11-28 against commit 928ab8d, which holds OQ223. Needs Dave's decision: D3 and D4 await him. D1 and D2 are decided. All four wait on OQ248 (`working-docs/QUESTIONS.md`) being built first. Ten work items.
 
 **In plain terms:** the report on a changed spec still says that approving a new greenhouse trial can make a peptide become validated. It cannot: a peptide is validated by a recorded result, each result already names its trial, and a brand-new trial is named by no result yet. The same false line appears when the reference can point at more than one kind of record. Both lines can go, but only after a separate defect is fixed, because today those same lines are the only place the report mentions a true cause: a request that arrives with its parts.
 
@@ -59,7 +59,7 @@ When a commit creates a record, the running system reconsiders a condition only 
 
 The roster: D1 the filter, D2 the reference typed with a union or a shape others take with `is`, D3 the prohibitions the sequence diagram lists, D4 replacing the list of forms with the running system's test.
 
-### D1. Stop counting a new record that a condition reads inside a filter through a `one` reference
+### D1. Stop counting a new record that a condition reads inside a filter through a `one` reference · Decided 2026-11-28
 
 Should `velle compare`, the state-flow diagram, and the rule graph stop saying a new record can move a condition when the condition reads it inside a filter, through `one` references from the record the filter is testing or from the subject?
 
@@ -134,7 +134,9 @@ A new Member named "late" with one loan moves an existing Branch. Once OQ248 is 
 - `wiki/Normative/diagrams.md`, "A new record reached only through a reference": drop "or a filter over another shape" from the forms that still count.
 - `examples/peptides/output/`: regenerated.
 
-### D2. Stop counting a new record that a condition reads through a reference typed with a union or with a shape others take with `is`
+**Decided:** yes (Dave, 2026-11-28).
+
+### D2. Stop counting a new record that a condition reads through a reference typed with a union or with a shape others take with `is` · Decided 2026-11-28
 
 Should `velle compare`, the state-flow diagram, and the rule graph stop saying a new record can move a condition when the `one` reference the condition walks is typed with a union, or with a shape others take with `is`?
 
@@ -193,6 +195,8 @@ The case that must keep its line is a Post that arrives `with comments` (Finding
 - `compiler/src/test/kotlin/velle/ComparisonDirectionTest.kt`: "a new post is still a cause when the condition reads it through a reference typed with a union" becomes a test that the lines are gone.
 - `compiler/src/test/kotlin/velle/HeldReferenceResidueTest.kt`: the test of the fine becomes a test that its six lines are gone; "the new post read through the reference typed with a union is the only cause the reports give for that rule" becomes a test that the rule is drawn from the new Comment.
 - `wiki/Normative/diagrams.md`, "A new record reached only through a reference": drop "a reference typed with a union" from the forms that still count.
+
+**Decided:** yes (Dave, 2026-11-28).
 
 ### D3. Stop listing a prohibition in a commit's frame of the sequence diagram when nothing the commit creates or writes can break it
 
