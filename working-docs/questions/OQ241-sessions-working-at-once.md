@@ -1,6 +1,6 @@
 # OQ241 — Several sessions work on Velle at once without stepping on each other
 
-**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D7 decided, D8 awaits Dave. Not built.
+**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D8 decided. The build plan in §3 awaits Dave's read. Not built.
 
 **In plain terms:** Dave wants to work on several things at once. Today two sessions can edit the same directory, take the same question, and run the slow tests over each other. This question adds a small local build system: a script that hands out questions one holder at a time, keeps every session on its own branch, runs the slow tests one at a time, and remembers the last commit that passed.
 
@@ -30,7 +30,7 @@ Roster of decisions:
 - D5: a failed slow run does not stop landing. Decided.
 - D6: Dave can see which OQs are being worked, by whom, and which wait on him. Decided.
 - D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Decided.
-- D8: a worker marks each work item done and commits as it finishes it, so a session that is cut off can be picked up. Awaits Dave.
+- D8: a worker marks each work item done and commits as it finishes it, so a session that is cut off can be picked up. Decided.
 
 The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, `release`, `survey`, and `resume`. Each is defined in the decision that introduces it.
 
@@ -197,7 +197,7 @@ Recommendation: yes. Both are in the conflict list of `implement` §6 "Merging" 
 
 **Decided:** yes, 2026-11-28. Dave: "D7: yes".
 
-### D8. A worker marks each work item done and commits as it finishes it
+### D8. A worker marks each work item done and commits as it finishes it · Decided 2026-11-28
 
 Does a worker, on finishing a work item, change its `- [ ]` line in the OQ's file to `- [x]` and commit on its branch, so that a session cut off by a restart or a lost connection can be picked up where it stopped?
 
@@ -227,23 +227,43 @@ Recommendation: yes.
 - `.claude/skills/oq/SKILL.md` §1: an OQ file's work-items section may hold `- [x]` lines while the OQ is being built.
 - `work`: the `resume` command, and the item count in `status`.
 
+**Decided:** yes, 2026-11-28. Dave: "D8: yes".
+
 ## 3. The build
 
-A sketch of mine, not decided by Dave. It is completed when D8 is answered.
+Every decision is decided. Two things in this plan are mine and Dave has not ruled on them: the script is a shell script at `tools/work`, and it is tested by a shell script beside it.
 
-- The script is one shell script, `tools/work`, run from the main checkout so that every session runs the same copy. Its state is in git: the `oq<n>` branches, the `verified` ref, and lock directories inside the shared `.git` directory.
-- It is tested by `tools/work-test.sh`, which drives each command against a throwaway repository.
-- Order: the script and its test, then the root `CLAUDE.md` rule, then the two skills, then the clearing of old branches.
+The script, built first, since everything else names its commands:
+
+1. `tools/work`, run from the main checkout so that every session runs the same copy. Its state is in git: the `oq<n>` branches, the `verified` ref, and lock directories inside the shared `.git` directory.
+   - `start oq<n> "<label>"`, `resume oq<n>`, `land oq<n> "<settled row>"`, `release oq<n>` (D1, D6, D8).
+   - `open "<line>"`, `reword oq<n> "<line>"`, and the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
+   - `survey "<name>" "<README row>"` (D7).
+   - `test`, with the `verified` ref and the remembered request (D4, D5).
+   - `status` and `waiting oq<n> "<what for>"` (D6, D8).
+2. `tools/work-test.sh`, which drives each command against a throwaway repository.
+
+Then the rules that tell a session to use it:
+
+3. Root `CLAUDE.md`: no session edits the main checkout, and work on an OQ begins with `work start` (D1).
+4. `.claude/skills/implement/SKILL.md`: §0 becomes `work start`. §1 gains "mark the item `- [x]` and commit" after each work item. §4 gives the settled row to `work land`. §5 reads `work status`. §6 keeps the managing session, the worker's brief, and the conflict rule for code and wiki pages, and loses the flag, the residue tags, the three conflict rules for working documents, the merge steps that `land` runs, and the final step (D1 to D5, D7, D8).
+5. `.claude/skills/oq/SKILL.md`: §1 admits `- [x]` lines while an OQ is being built. §2 opens an OQ with `work open` and reads `QUESTIONS.md` from `main`. §3 takes a survey number from `work survey`. §4 runs `work waiting` when it asks Dave for a decision (D1, D3, D6, D7, D8).
+
+Last, since `start` refuses an OQ whose branch exists:
+
+6. The `oq*` branches and the worktrees under `.claude/worktrees/` left from earlier rounds are listed for Dave and removed with his agreement.
+
+This OQ is itself built the old way, on `main` by one session, because the script does not exist until it is built.
 
 ## 4. Work items
 
-- [ ] Write `tools/work` with `start`, `land`, `open`, `reword`, and `release` (D1, D3, D6).
-- [ ] Write `work test` and the `verified` ref (D4, D5).
-- [ ] Write `work status` and `work waiting` (D6).
+- [ ] Write `tools/work` with `start`, `resume`, `land`, and `release` (D1, D6, D8).
+- [ ] Write `work open`, `work reword`, and the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
 - [ ] Write `work survey`, and have `work land` remove the README rows of survey files a branch moves or deletes (D7).
-- [ ] Write the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
-- [ ] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ and a `land` of a branch that touches `QUESTIONS.md`.
+- [ ] Write `work test` and the `verified` ref (D4, D5).
+- [ ] Write `work status`, with the item count of each held OQ, and `work waiting` (D6, D8).
+- [ ] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ, a `land` of a branch that touches `QUESTIONS.md`, and a `resume` of a worktree with uncommitted changes.
 - [ ] Add the rule to the root `CLAUDE.md` (D1).
-- [ ] Rewrite `.claude/skills/implement/SKILL.md` §0, §4, §5, and §6 to the commands (D1 to D4).
-- [ ] Rewrite `.claude/skills/oq/SKILL.md` §2 and §4 to the commands (D1, D3, D6).
+- [ ] Rewrite `.claude/skills/implement/SKILL.md` §0, §1, §4, §5, and §6 to the commands (D1 to D5, D7, D8).
+- [ ] Rewrite `.claude/skills/oq/SKILL.md` §1, §2, §3, and §4 to the commands (D1, D3, D6, D7, D8).
 - [ ] List the `oq*` branches and the worktrees under `.claude/worktrees/` with `git worktree list` and `git branch --merged main`, show Dave which are merged, and remove the ones he agrees to.
