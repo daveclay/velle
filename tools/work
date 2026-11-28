@@ -27,7 +27,13 @@ if [ -z "${WORK_NO_REEXEC:-}" ] && [ -x "$MAIN_COPY" ] && ! [ "$0" -ef "$MAIN_CO
   exec "$MAIN_COPY" "$@"
 fi
 
-COMMON_DIR=$(cd "$MAIN_DIR" && cd "$(git rev-parse --git-common-dir)" && pwd)
+# The script works from the main checkout whatever directory it is called
+# from. A command called from inside a worktree may remove that worktree, and
+# what it starts afterwards, such as the slow tests, needs a directory that
+# still exists.
+cd "$MAIN_DIR"
+
+COMMON_DIR=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 STATE_DIR="$COMMON_DIR/work"
 HOLDS_DIR="$STATE_DIR/holds"
 QUESTIONS_PATH="working-docs/QUESTIONS.md"
