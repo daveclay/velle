@@ -47,6 +47,11 @@ once"; Dave, 2026-11-28).
   `tools/work finish oq<n> -m "<where it stands now>"` merges the file's
   changes and gives the OQ back; follow it with `tools/work reword` when the
   status in the line has changed.
+- A session that holds one OQ and is given another works neither itself.
+  It gives each to a worker of its own, started in the background in that
+  OQ's worktree, and stays free to talk to Dave (Dave, 2026-11-28; the
+  `implement` skill §6, "Managing sessions"). This holds for a design
+  conversation as for a build.
 
 ### QUESTIONS.md, the directory
 

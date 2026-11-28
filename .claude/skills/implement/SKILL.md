@@ -238,6 +238,29 @@ Dave may run more than one managing session at a time. They do not talk to
 each other; `tools/work` keeps them apart. A managing session never edits
 code in the main checkout.
 
+A session becomes a managing session the moment it has more than one OQ:
+Dave names several at once, or the session holds one and is given another
+(Dave, 2026-11-28: "give both to workers"). From then on it works none of
+them itself. Every OQ it holds goes to a worker of its own, started in the
+background, so that the session stays free to talk to Dave.
+
+- Each worker is started as soon as its OQ is taken. No worker waits for
+  another to finish, and the session does not finish one OQ before starting
+  the worker for the next.
+- An OQ the session had already begun is handed over too: commit what is
+  done on its branch, and give the worker `tools/work resume oq<n>`.
+- A design conversation is handed over the same way. Its OQ is taken with
+  `--discuss`, and its worker investigates, writes the OQ's file with the
+  decisions for Dave, runs `tools/work waiting`, and reports. The managing
+  session then points Dave at the file and the section, and the talk with
+  Dave happens in the managing session.
+- When one OQ must be built before another, because the second depends on
+  what the first changes, say so to Dave in one sentence naming the files
+  before starting either, and start the second when the first is merged.
+  Two OQs that only change the same files are not a reason to wait: both
+  start, and each brief names the other worker.
+- A session with one OQ works it itself.
+
 For each OQ of its round the managing session runs
 `tools/work start oq<n> "<the worker and the round>"`, then starts the
 worker in the worktree that command printed. The worker is not given a
