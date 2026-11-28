@@ -1,6 +1,6 @@
 # OQ226 — Should `velle compare` and the diagrams stop saying a new record can move a condition that reads it inside a filter, or through a reference typed with a union or a shape others take with `is`?
 
-**Status:** opened 2026-11-27 from building OQ222 (settled table of `working-docs/QUESTIONS.md`); investigated 2026-11-28 against commit 928ab8d, which holds OQ223. Needs Dave's decision: D4 awaits him. D1, D2 and D3 are decided. All four wait on OQ248 (`working-docs/QUESTIONS.md`) being built first. Ten work items.
+**Status:** opened 2026-11-27 from building OQ222 (settled table of `working-docs/QUESTIONS.md`); investigated 2026-11-28 against commit 928ab8d, which holds OQ223. Needs no decision: D1, D2, D3 and D4 are decided. Build pending. All four wait on OQ248 (`working-docs/QUESTIONS.md`) being built first. Ten work items.
 
 **In plain terms:** the report on a changed spec still says that approving a new greenhouse trial can make a peptide become validated. It cannot: a peptide is validated by a recorded result, each result already names its trial, and a brand-new trial is named by no result yet. The same false line appears when the reference can point at more than one kind of record. Both lines can go, but only after a separate defect is fixed, because today those same lines are the only place the report mentions a true cause: a request that arrives with its parts.
 
@@ -250,7 +250,7 @@ Today the diagram of commitPost shows "transaction-end check" with this prohibit
 
 **Decided:** yes (Dave, 2026-11-28).
 
-### D4. Use the running system's test for a new record in the reports, in place of the list of forms
+### D4. Use the running system's test for a new record in the reports, in place of the list of forms · Decided 2026-11-28
 
 Should `velle compare` and the diagrams count a new record as able to move a condition only when its shape is the condition's subject, or the condition counts or tests that shape by name or as a collection, which is the test the running system uses, and never because the condition reads a field of that shape?
 
@@ -298,6 +298,8 @@ Today each of the three says "A new Member can now make a Loan become a LoanOfLa
 - `compiler/src/test/kotlin/velle/ComparisonDirectionTest.kt`: the tests "a new member is still a cause when the condition reads it through a derived field" and "... names a refinement of the member" become tests that the line is gone; "... also reads members a second way" stays.
 - `wiki/Normative/diagrams.md`, "A new record reached only through a reference": restated as the one test, with the list of forms removed.
 - D1's and D2's changes to the tests and the examples apply as written; their changes to `stepsThroughHeldReference` do not.
+
+**Decided:** yes (Dave, 2026-11-28).
 
 ## 3. The build
 
