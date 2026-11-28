@@ -600,9 +600,11 @@ print_failed_tests() {
       done | sort -u
 }
 
-changed_only_working_docs() {
+# True when no test reads any of the changed files: the working documents,
+# a CLAUDE.md in any directory, and the skills under .claude/skills/.
+changes_need_no_tests() {
   local file_names=$1
-  [ -z "$(echo "$file_names" | grep -v '^working-docs/' | grep -v '^$' || true)" ]
+  [ -z "$(echo "$file_names" | grep -v -e '^working-docs/' -e '^\.claude/skills/' -e '^CLAUDE\.md$' -e '/CLAUDE\.md$' -e '^$' || true)" ]
 }
 
 cmd_finish() {
@@ -633,10 +635,11 @@ cmd_finish() {
 
   # The branch must hold all of main's code. main also gains commits to the
   # working documents from this script, and those never make a branch stale.
+  # Neither does a change to a CLAUDE.md or to a skill.
   local main_when_tested branched_from changed_files
   main_when_tested=$(main_git rev-parse main)
   branched_from=$(main_git merge-base main "$OQ_BRANCH")
-  changed_only_working_docs "$(main_git diff --name-only "$branched_from" "$main_when_tested")" \
+  changes_need_no_tests "$(main_git diff --name-only "$branched_from" "$main_when_tested")" \
     || fail "$OQ_BRANCH is not rebased on main. In $worktree run 'git rebase main', resolve, and finish again."
   changed_files=$(main_git diff --name-only "$branched_from" "$OQ_BRANCH")
   ! echo "$changed_files" | grep -qx "$QUESTIONS_PATH" \
@@ -649,7 +652,7 @@ cmd_finish() {
   fi
 
   local docs_only=""
-  if changed_only_working_docs "$changed_files"; then
+  if changes_need_no_tests "$changed_files"; then
     docs_only=1
   else
     mkdir -p "$STATE_DIR"
@@ -669,7 +672,7 @@ cmd_finish() {
   local main_now
   main_now=$(main_git rev-parse main)
   if [ "$main_now" != "$main_when_tested" ]; then
-    changed_only_working_docs "$(main_git diff --name-only "$main_when_tested" "$main_now")" \
+    changes_need_no_tests "$(main_git diff --name-only "$main_when_tested" "$main_now")" \
       || fail "main gained code while the tests ran. In $worktree run 'git rebase main' and finish again."
   fi
 
@@ -764,7 +767,7 @@ commit_regenerated_output() {
   fi
   local main_now merged
   main_now=$(main_git rev-parse main)
-  if ! changed_only_working_docs "$(main_git diff --name-only "$tested_commit" "$main_now")"; then
+  if ! changes_need_no_tests "$(main_git diff --name-only "$tested_commit" "$main_now")"; then
     echo "note: main gained code during the run, so the regenerated output waits for the next run" >&2
     echo "$tested_commit"
     return 0
