@@ -42,6 +42,15 @@ once"; Dave, 2026-11-28).
   of those, such as moving a section, is made between
   `tools/work reorganise begin` and `tools/work reorganise done`. Read the
   file from the main checkout; a branch's copy is out of date.
+- Whenever an OQ has a file, its line in `QUESTIONS.md` on `main` links to
+  it, and the file is on `main` to be read (Dave, 2026-11-28). A file is
+  written on a branch, so the session that writes one commits it and runs
+  `tools/work share oq<n>` at once, and again after each later commit that
+  Dave is to read. It merges the branch's working documents into `main`,
+  writes the line in its linked form, and leaves the OQ held.
+  `tools/work waiting` and `tools/work finish` do the same. A branch that
+  holds code is not merged before it is finished, and `share` refuses it;
+  the file of such an OQ was shared before the build began.
 - An OQ's file is edited only by the session that holds the OQ, on the OQ's
   branch. `tools/work start oq<n> --discuss "<which session this is>"` takes
   the OQ for a design conversation and prints the worktree to edit in.
@@ -217,6 +226,8 @@ another OQ keeps a one-line pointer in place.
    session this is>"` and write the file, with the header above, in the
    worktree that command prints; "In plain terms" is mandatory in a file.
    `- [ ]` items go in the file's work-items section, never under the line.
+   Commit the file and run `tools/work share oq<n>`, so that the line on
+   `main` links to it from the first commit.
 4. `tools/work finish oq<n> -m "<where it stands now>"` merges the file into
    `main` and writes the line in its linked form.
 5. Opening at birth: any design question with discussion worth keeping, or
@@ -268,9 +279,12 @@ It does not carry the decision list itself. When Dave answers, record the
 answer in that section's `**Decided:**` paragraph and add `· Decided <date>`
 to its header (shape in §1).
 
-A session that stops to wait for Dave's answer runs
+A session that stops to wait for Dave's answer commits the file and runs
 `tools/work waiting oq<n> "<the decision, by its label and a few words>"`,
-so that `tools/work status` lists the OQ under what waits on him, and
+so that `tools/work status` lists the OQ under what waits on him and the
+file with the decision is on `main`, linked from the OQ's line. The same
+command opens the file in the Velle project's window of IntelliJ IDEA when
+IDEA is running, and never starts IDEA (Dave, 2026-11-28). Then run
 `tools/work waiting oq<n> --answered` once he has answered (Dave,
 2026-11-28).
 
@@ -408,7 +422,8 @@ name (`checks.md` V23).
 - Is there any `- [ ]` line in `QUESTIONS.md`? There must be none; every
   work item is in an OQ file.
 - Does every linked OQ line in `QUESTIONS.md` point at a file that exists,
-  and does every file have a line? (`ls working-docs/questions` against a
+  and does every file have a linked line, on `main`, including the file of
+  an OQ this session still holds? (`ls working-docs/questions` against a
   grep.) An unlinked line has no file by design.
 - Does any wiki page point into `working-docs/questions/`? It must not.
 - Does the chat message point at the file and section for each decision,

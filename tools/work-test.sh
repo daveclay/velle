@@ -13,7 +13,7 @@ FAILED_CHECKS=0
 OUTPUT=""
 
 work() {
-  (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
+  (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_IDEA="$SANDBOX/idea" WORK_IDEA_RUNNING="${IDEA_RUNNING:-false}" WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
     WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
 }
 
@@ -246,6 +246,42 @@ commit_in "$(worktree_of oq1)" "OQ1: its file"
 FAST_TESTS=false succeeds "finish of working documents alone runs no tests" finish oq1 -m "its file is written"
 check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
 check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
+
+echo "share"
+new_repository
+succeeds "start --discuss before share" start oq1 --discuss "design talk"
+refuses "share of an OQ with no file is refused" "has no file" share oq1
+echo "# OQ1 — Make an act say who asked" > "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
+refuses "share of an uncommitted file is refused" "uncommitted" share oq1
+commit_in "$(worktree_of oq1)" "OQ1: its file"
+succeeds "share puts the file on main" share oq1
+check "the file is on main" test -e "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+check "the line is linked and still flagged" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — (being discussed since 2026-11-28) Make an act say who asked"
+check "the OQ is still held" test -d "$(worktree_of oq1)"
+echo "D1" >> "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
+commit_in "$(worktree_of oq1)" "OQ1: D1"
+printf '#!/bin/sh\necho "$*" >> "%s/opened-in-idea"\n' "$SANDBOX" > "$SANDBOX/idea"
+chmod +x "$SANDBOX/idea"
+IDEA_RUNNING=true succeeds "waiting shares what was written since" waiting oq1 "D1"
+sleep 1
+check "waiting opens the file on main in the project's IDEA window when IDEA is running" grep -qx "$REPOSITORY $REPOSITORY/working-docs/questions/OQ1-who-asked.md" "$SANDBOX/opened-in-idea"
+rm -f "$SANDBOX/opened-in-idea"
+succeeds "waiting when IDEA is not running" waiting oq1 "D1"
+sleep 1
+check "waiting does not start IDEA" test ! -e "$SANDBOX/opened-in-idea"
+check "main has the later text" grep -qx "D1" "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+echo "D2" >> "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
+commit_in "$(worktree_of oq1)" "OQ1: D2"
+succeeds "finish after a share" finish oq1 -m "D1 and D2 await Dave"
+check "main has the last text" grep -qx "D2" "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+check "the line keeps its link and loses its flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
+succeeds "start of a build before share" start oq2 "builder"
+echo "code" > "$(worktree_of oq2)/code.txt"
+commit_in "$(worktree_of oq2)" "OQ2: code"
+refuses "share of a branch with code is refused" "changes code" share oq2
+succeeds "waiting on a branch with code still marks it" waiting oq2 "D1"
+succeeds "status after waiting" status
+check "status lists it as waiting" output_says "OQ2  D1"
 
 echo "finish of a branch that changes only CLAUDE.md files and skills"
 new_repository

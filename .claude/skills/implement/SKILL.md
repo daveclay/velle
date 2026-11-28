@@ -274,7 +274,8 @@ background, so that the session stays free to talk to Dave.
   done on its branch, and give the worker `tools/work resume oq<n>`.
 - A design conversation is handed over the same way. Its OQ is taken with
   `--discuss`, and its worker investigates, writes the OQ's file with the
-  decisions for Dave, runs `tools/work waiting`, and reports. The managing
+  decisions for Dave, commits it, runs `tools/work waiting`, which puts the
+  file on `main` and links the OQ's line to it, and reports. The managing
   session then points Dave at the file and the section, and the talk with
   Dave happens in the managing session.
 - When one OQ must be built before another, because the second depends on
