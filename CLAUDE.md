@@ -71,6 +71,10 @@ message, and every chat message.
   keyword, an everyday word, or a term shared among professionals that is in
   `wiki/Normative/GLOSSARY.md` and glossed at first use. A document-local term is
   defined in a sentence the first time it appears.
+- Slang is acceptable in a chat message and nowhere else (Dave, 2026-11-28).
+  Documentation, code, a tool's commands and messages, a commit message, and
+  anything a member of the public reads use the plain word: "merge" or
+  "finish", never "land".
 - Every mention of example code names its file,
   `examples/<system>/<system>.velle` or
   `working-docs/examples/survey/<name>.velle`, and the rule or shape by name.
