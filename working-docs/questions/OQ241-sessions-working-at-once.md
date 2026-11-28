@@ -1,6 +1,6 @@
 # OQ241 — Several sessions work on Velle at once without stepping on each other
 
-**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D6 decided, D7 and D8 await Dave. Not built.
+**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D7 decided, D8 awaits Dave. Not built.
 
 **In plain terms:** Dave wants to work on several things at once. Today two sessions can edit the same directory, take the same question, and run the slow tests over each other. This question adds a small local build system: a script that hands out questions one holder at a time, keeps every session on its own branch, runs the slow tests one at a time, and remembers the last commit that passed.
 
@@ -29,7 +29,7 @@ Roster of decisions:
 - D4: the slow tests run one at a time and the last passing commit is recorded. Decided.
 - D5: a failed slow run does not stop landing. Decided.
 - D6: Dave can see which OQs are being worked, by whom, and which wait on him. Decided.
-- D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Awaits Dave.
+- D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Decided.
 - D8: a worker marks each work item done and commits as it finishes it, so a session that is cut off can be picked up. Awaits Dave.
 
 The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, `release`, `survey`, and `resume`. Each is defined in the decision that introduces it.
@@ -175,7 +175,7 @@ Recommendation: yes, in two places. The flag on the OQ's line in `QUESTIONS.md` 
 
 **Decided:** yes, with the label and the waiting list, 2026-11-28. Dave: "I need a way to know which OQs are being worked", and of the label and the waiting list, "may as well add them in".
 
-### D7. The survey README and the survey file numbers are handled like `QUESTIONS.md`
+### D7. The survey README and the survey file numbers are handled like `QUESTIONS.md` · Decided 2026-11-28
 
 Does the script also hand out survey file numbers and write the rows of `working-docs/examples/survey/README.md` on `main`?
 
@@ -194,6 +194,8 @@ Recommendation: yes. Both are in the conflict list of `implement` §6 "Merging" 
 - `work`: the `survey` command, and `land` removing README rows.
 - `.claude/skills/implement/SKILL.md` §6: the survey README rule and the survey number rule are removed.
 - `.claude/skills/oq/SKILL.md` §3: a survey file takes its number from `work survey`.
+
+**Decided:** yes, 2026-11-28. Dave: "D7: yes".
 
 ### D8. A worker marks each work item done and commits as it finishes it
 
@@ -227,7 +229,7 @@ Recommendation: yes.
 
 ## 3. The build
 
-A sketch of mine, not decided by Dave. It is completed when D7 and D8 are answered.
+A sketch of mine, not decided by Dave. It is completed when D8 is answered.
 
 - The script is one shell script, `tools/work`, run from the main checkout so that every session runs the same copy. Its state is in git: the `oq<n>` branches, the `verified` ref, and lock directories inside the shared `.git` directory.
 - It is tested by `tools/work-test.sh`, which drives each command against a throwaway repository.
@@ -238,6 +240,7 @@ A sketch of mine, not decided by Dave. It is completed when D7 and D8 are answer
 - [ ] Write `tools/work` with `start`, `land`, `open`, `reword`, and `release` (D1, D3, D6).
 - [ ] Write `work test` and the `verified` ref (D4, D5).
 - [ ] Write `work status` and `work waiting` (D6).
+- [ ] Write `work survey`, and have `work land` remove the README rows of survey files a branch moves or deletes (D7).
 - [ ] Write the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
 - [ ] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ and a `land` of a branch that touches `QUESTIONS.md`.
 - [ ] Add the rule to the root `CLAUDE.md` (D1).
