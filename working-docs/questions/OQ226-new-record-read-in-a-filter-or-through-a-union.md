@@ -1,6 +1,6 @@
 # OQ226 — Should `velle compare` and the diagrams stop saying a new record can move a condition that reads it inside a filter, or through a reference typed with a union or a shape others take with `is`?
 
-**Status:** opened 2026-11-27 from building OQ222 (settled table of `working-docs/QUESTIONS.md`); investigated 2026-11-28 against commit 928ab8d, which holds OQ223. Needs Dave's decision: D3 and D4 await him. D1 and D2 are decided. All four wait on OQ248 (`working-docs/QUESTIONS.md`) being built first. Ten work items.
+**Status:** opened 2026-11-27 from building OQ222 (settled table of `working-docs/QUESTIONS.md`); investigated 2026-11-28 against commit 928ab8d, which holds OQ223. Needs Dave's decision: D4 awaits him. D1, D2 and D3 are decided. All four wait on OQ248 (`working-docs/QUESTIONS.md`) being built first. Ten work items.
 
 **In plain terms:** the report on a changed spec still says that approving a new greenhouse trial can make a peptide become validated. It cannot: a peptide is validated by a recorded result, each result already names its trial, and a brand-new trial is named by no result yet. The same false line appears when the reference can point at more than one kind of record. Both lines can go, but only after a separate defect is fixed, because today those same lines are the only place the report mentions a true cause: a request that arrives with its parts.
 
@@ -198,7 +198,7 @@ The case that must keep its line is a Post that arrives `with comments` (Finding
 
 **Decided:** yes (Dave, 2026-11-28).
 
-### D3. Stop listing a prohibition in a commit's frame of the sequence diagram when nothing the commit creates or writes can break it
+### D3. Stop listing a prohibition in a commit's frame of the sequence diagram when nothing the commit creates or writes can break it · Decided 2026-11-28
 
 Should the sequence diagram list a prohibition under a commit only when a record the commit creates, or a field it writes, can move the prohibition's condition, by the same test the diagram already uses for rules?
 
@@ -247,6 +247,8 @@ Today the diagram of commitPost shows "transaction-end check" with this prohibit
 - `compiler/src/test/kotlin/velle/HeldReferenceResidueTest.kt`: the gallery test and "the sequence diagram still shows a new member checking a prohibition over the loans of banned members" become tests that the note is gone; "a banned member arriving with a loan is refused, and the sequence diagram shows the check" stays as it is.
 - `wiki/Normative/diagrams.md`, the sequence diagram section: say which prohibitions a frame lists.
 - `examples/*/output/`: regenerated, every dropped note accounted for.
+
+**Decided:** yes (Dave, 2026-11-28).
 
 ### D4. Use the running system's test for a new record in the reports, in place of the list of forms
 
