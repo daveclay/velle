@@ -14,13 +14,34 @@ repo holds the compiler and runtime
 (`console/`), extension
 libraries (`extensions/`), the skill an AI assistant loads to run a design
 session (`skills/`), the example systems (`examples/`), the
-documentation (`wiki/`), and the working documents (`working-docs/`).
+documentation (`wiki/`), the working documents (`working-docs/`), and
+the script that lets several sessions work at once (`tools/work`).
 
 Each of `compiler/`, `wiki/`, `examples/`, and `apis/` has its own
 `CLAUDE.md` with the rules for files under it. Two skills hold the
 procedures: `oq` for opening, investigating, and deciding an open question,
 and `implement` for implementing a decided one through to the commit that
 settles it.
+
+## Several sessions at once
+
+Dave runs several sessions on this repository at the same time. The script
+`tools/work` keeps them apart; `tools/work help` lists its commands.
+
+- No session edits a file in the main checkout, `/Users/daveclay/code/velle`
+  on the branch `main`. Work on an OQ begins with
+  `tools/work start oq<n> "<which session this is>"`, which gives the OQ to
+  this session alone on a branch `oq<n>` in a worktree (a second checkout of
+  the repository in another directory) under `.claude/worktrees/`. Every
+  edit and every commit happens there. `tools/work land oq<n>` merges it.
+- A design conversation holds its OQ the same way, with `--discuss`.
+- `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
+  are written only by `tools/work`, on `main`. A branch that changes either
+  is refused by `land`. Read both from the main checkout, never from a
+  branch's copy, which is out of date.
+- `tools/work status` says which OQs are held and by whom, which wait on
+  Dave, whether the slow example tests are running, and the last commit of
+  `main` that passed them, which the branch `verified` points at.
 
 ## Working documents
 

@@ -263,7 +263,7 @@ This OQ is itself built the old way, on `main` by one session, because the scrip
 - [x] Write `work test` and the `verified` ref (D4, D5).
 - [x] Write `work status`, with the item count of each held OQ, and `work waiting` (D6, D8).
 - [x] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ, a `land` of a branch that touches `QUESTIONS.md`, and a `resume` of a worktree with uncommitted changes.
-- [ ] Add the rule to the root `CLAUDE.md` (D1).
+- [x] Add the rule to the root `CLAUDE.md` (D1).
 - [ ] Rewrite `.claude/skills/implement/SKILL.md` §0, §1, §4, §5, and §6 to the commands (D1 to D5, D7, D8).
 - [ ] Rewrite `.claude/skills/oq/SKILL.md` §1, §2, §3, and §4 to the commands (D1, D3, D6, D7, D8).
 - [ ] List the `oq*` branches and the worktrees under `.claude/worktrees/` with `git worktree list` and `git branch --merged main`, show Dave which are merged, and remove the ones he agrees to.
