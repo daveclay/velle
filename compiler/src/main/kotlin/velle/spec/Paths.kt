@@ -57,6 +57,18 @@ data class Scope(
         narrowed = TestedPaths.insideFilterEntered(narrowed, inFilter, names),
     )
 
+    /**
+     * The same point of the spec with what the subject's own condition [shows] of it in force (Reference
+     * §10). A test nearer the read outranks it. A fact from a name that is bound here is the bound
+     * record's and not the subject's field's, so it is left out; inside a filter the subject's are under `this`.
+     */
+    fun underSubjectCondition(shows: Map<List<String>, String>): Scope {
+        if (shows.isEmpty()) return this
+        val ofSubject = if (inFilter) TestedPaths.insideFilterEntered(shows, insideFilter = false, NamesAtFilter.NONE)
+            else shows.filterKeys { names -> !TestedPaths.startsAtBoundName(names, boundNames) }
+        return copy(narrowed = ofSubject + narrowed)
+    }
+
     /** The same point of the spec with the narrowings in [narrowings] in force as well. */
     fun narrowedBy(narrowings: Map<List<String>, String>): Scope =
         if (narrowings.isEmpty()) this else copy(narrowed = narrowed + narrowings)
@@ -144,7 +156,8 @@ data class ResolvedPath(
 /** Resolves paths against the declarations of one spec. */
 class PathResolver(private val model: Model) {
 
-    fun resolve(path: PathExpr, scope: Scope): ResolvedPath {
+    fun resolve(path: PathExpr, readAt: Scope): ResolvedPath {
+        val scope = readAt.underSubjectCondition(model.narrowing.shownByConditionOf(readAt.subject))
         val start = startOf(path, scope)
         return when (start) {
             is PathStart.ValueName -> ResolvedPath(path, start, emptyList(), path.segs.firstOrNull()?.let { seg -> UnresolvedStep(seg.name, null) }, null)
@@ -199,9 +212,11 @@ class PathResolver(private val model: Model) {
     }
 
     private fun resolveFromElement(path: PathExpr, start: PathStart.Element, scope: Scope): ResolvedPath {
-        val firstMember = model.membersOf(start.shape)[path.root]
-            ?: return ResolvedPath(path, start, emptyList(), UnresolvedStep(path.root, start.shape), null)
-        val firstStep = Step(firstMember, start.shape, Reach.START, model.recordsHolding(start.shape, firstMember))
+        // outside a filter the element is the subject, which `this is Post` narrows under its own names
+        val readOn = scope.narrowed[TestedPaths.ofSubject(insideFilter = false)].takeUnless { scope.inFilter } ?: start.shape
+        val firstMember = model.membersOf(readOn)[path.root]
+            ?: return ResolvedPath(path, start, emptyList(), UnresolvedStep(path.root, readOn), null)
+        val firstStep = Step(firstMember, readOn, Reach.START, model.recordsHolding(readOn, firstMember))
         val namesSoFar = listOf(path.root)
         val firstType = scope.narrowed[namesSoFar]?.let { shape -> VType.Inst(shape) } ?: firstMember.type
         return walk(path, start, firstType, listOf(firstStep), path.segs.map { seg -> seg.name }, namesSoFar, scope)

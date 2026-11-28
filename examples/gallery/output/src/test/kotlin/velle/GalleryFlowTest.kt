@@ -63,6 +63,8 @@ open class GalleryFlowTest {
         assertTrue(with(sys) { sys.read(onPost).isPostComment })
         assertTrue(with(sys) { sys.read(onPhoto).isPhotoComment })
         assertEquals(listOf(onPost), sys.postComments().map { sys.read(it) })
+        // a PostComment's own test lets its property read the post's body
+        assertEquals(listOf("hello"), sys.postComments().map { postComment -> postComment.inReplyTo })
     }
 
     @Test

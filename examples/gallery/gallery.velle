@@ -95,7 +95,11 @@ rule NotifyAuthor when Comment {
 }
 
 -- membership tests through a union-typed field
-shape PostComment  = Comment where target is Post
+-- A refinement's own test counts for its properties: every PostComment's
+-- target is a Post, so `target.body` needs no second test.
+shape PostComment  = Comment where target is Post {
+    inReplyTo: text = target.body
+}
 shape PhotoComment = Comment where target is Photo
 
 -- A union of refinements: a post long enough to read and a photo with a

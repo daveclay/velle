@@ -423,7 +423,8 @@ class DomainAnalysis(private val model: Model) {
         for (r in model.rules.values) {
             val subject = conditionScope(r.condition)
             // a path in the body may start at the rule's actor, an `as` name, or a `for each` name
-            val scope = PathScope.of(subject, model.namesBoundIn(r), subject)
+            // the condition's own `is` tests count for the body (Reference §10)
+            val scope = PathScope.of(subject, model.namesBoundIn(r), subject).narrowedBy(model.narrowing.shownBy(r.condition, subject))
             for (item in r.body.statements()) when (item) {
                 is Assignment -> { bodyPath(item.target, scope, out, seen); item.reads.forEach { read -> bodyCorr(read, scope, out, seen) } }
                 is Creation -> {
@@ -571,7 +572,9 @@ class DomainAnalysis(private val model: Model) {
             if (created.isEmpty()) c else walker.Ctx(c.subject, c.elements, c.aliases + created)
         }
         walker.walkRef(rule.condition, ctx)
-        walkBody(rule.body, walker, ctx, events)
+        // the condition's own `is` tests count for the body (Reference §10)
+        val shownByCondition = model.narrowing.shownBy(rule.condition, conditionScope(rule.condition))
+        walkBody(rule.body, walker, ctx.readAt(ctx.pathScope().narrowedBy(shownByCondition)), events)
     }
 
     /** One level of a body; a `for each` name is an alias for its element, so

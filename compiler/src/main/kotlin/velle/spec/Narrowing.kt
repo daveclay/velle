@@ -7,6 +7,11 @@ import velle.IsExpr
 import velle.Model
 import velle.NotExpr
 import velle.PathExpr
+import velle.RefAnd
+import velle.RefExpr
+import velle.RefName
+import velle.RefNot
+import velle.RefOr
 
 // ── What an `is` test shows about a record's shape (Reference §10) ────────────
 //
@@ -82,6 +87,35 @@ class ShapeNarrowing(private val model: Model, private val paths: PathResolver) 
         condition is Binary && condition.op == "or" && !holds -> shownBy(condition.left, false, scope) + shownBy(condition.right, false, scope)
         condition is IsExpr && condition.kind == "refinement" -> shownByTest(condition, holds, scope)
         else -> emptyMap()
+    }
+
+    private val shownByConditionOfRefinement = mutableMapOf<String, Narrowings>()
+
+    private val conditionsBeingRead = mutableSetOf<String>()
+
+    /**
+     * What the own condition of the refinement [name] shows of every record of it, so that everything
+     * the condition governs reads it: `PostComment = Comment where target is Post` shows `target` a
+     * `Post` to its properties and to each rule, refinement and `never` over it (Reference §10).
+     * Nothing for a name that is no refinement.
+     */
+    fun shownByConditionOf(name: String): Narrowings {
+        shownByConditionOfRefinement[name]?.let { shown -> return shown }
+        val refinement = model.refinements[name] ?: return emptyMap()
+        // an `is not` test in the condition resolves its path, which asks for this again: meanwhile nothing is shown
+        if (!conditionsBeingRead.add(name)) return emptyMap()
+        val shown = try { shownBy(refinement.expr, name) } finally { conditionsBeingRead.remove(name) }
+        shownByConditionOfRefinement[name] = shown
+        return shown
+    }
+
+    /** What [condition], a refinement's or a rule's, shows of each record of [subject] it holds for. */
+    fun shownBy(condition: RefExpr, subject: String): Narrowings = when (condition) {
+        is RefName -> shownByConditionOf(condition.name) + (condition.where?.let { where -> shownBy(where, holds = true, Scope(subject)) } ?: emptyMap())
+        is RefAnd -> shownBy(condition.left, subject) + shownBy(condition.right, subject)
+        // either side may be the one that holds, so only what both show is shown
+        is RefOr -> shownBy(condition.left, subject).filter { (path, shape) -> shownBy(condition.right, subject)[path] == shape }
+        is RefNot -> emptyMap()
     }
 
     private fun shownByTest(test: IsExpr, holds: Boolean, scope: Scope): Narrowings {

@@ -29,7 +29,8 @@ internal fun Validator.checkRuleNamesAndBody(rule: RuleDecl) {
     ruleBeingChecked = rule
     try {
         (rule.condition as? RefName)?.where?.let { predicate -> checkExpr(predicate, scope) }
-        checkBody(rule, scope, rule.body, created)
+        // the condition's own `is` tests count for the body (Reference §10)
+        withNarrowing(model.narrowing.shownBy(rule.condition, scope)) { checkBody(rule, scope, rule.body, created) }
     } finally {
         rule.by?.let { actor -> scopeByAlias.remove(actor.name); ruleActor = null }
         ruleNarrowing = Narrowing.NONE

@@ -228,6 +228,7 @@ class GallerySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         author = system.refFor(system.get(id, "author") as Long),
         body = system.get(id, "body") as String,
         commentNotices = (system.get(id, "commentNotices") as List<*>).map { system.refFor(it as Long) },
+        inReplyTo = system.getAs(id, "PostComment", "inReplyTo") as String,
         isPhotoComment = system.isMember(id, "PhotoComment"),
     )
 
@@ -379,7 +380,11 @@ rule NotifyAuthor when Comment {
 }
 
 -- membership tests through a union-typed field
-shape PostComment  = Comment where target is Post
+-- A refinement's own test counts for its properties: every PostComment's
+-- target is a Post, so `target.body` needs no second test.
+shape PostComment  = Comment where target is Post {
+    inReplyTo: text = target.body
+}
 shape PhotoComment = Comment where target is Photo
 
 -- A union of refinements: a post long enough to read and a photo with a
@@ -645,6 +650,7 @@ data class PostComment(
     val author: Ref<Member>,
     val body: String,
     val commentNotices: List<Ref<CommentNotice>>,
+    val inReplyTo: String,
     /** membership of PhotoComment at the moment of the read */
     val isPhotoComment: Boolean,
 ) : Ref<Comment> {
@@ -810,6 +816,7 @@ class PostCommentFields(path: List<String> = emptyList()) : Fields(path) {
     val target: ContentFields get() = ContentFields(fieldPath + "target")
     val author: MemberFields get() = MemberFields(fieldPath + "author")
     val body: TextField get() = TextField(fieldPath + "body")
+    val inReplyTo: TextField get() = TextField(fieldPath + "inReplyTo")
     fun isPhotoComment(): Expr = isA("PhotoComment")
 }
 
