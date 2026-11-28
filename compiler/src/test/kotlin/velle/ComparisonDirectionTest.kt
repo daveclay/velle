@@ -420,11 +420,205 @@ class ComparisonDirectionTest {
     }
 
     @Test
-    fun `a deleted purchase is still said to make a member become one of a refinement that tests the purchases by name`() {
+    fun `a rule deleting a loan or a purchase cannot make a member become one of a refinement that counts or tests the records by name`() {
         val consequences = consequencesOf(borrowingsByName)
 
-        assertSays("RemovePurchase deleting a Purchase can now make a Member become a MemberWhileAnyPurchase.", consequences)
-        assertSays("RemovePurchase deleting a Purchase can now make a Member become a MemberWhileAnyPurchaseCounted.", consequences)
+        for (refinement in listOf("MemberWhileAnyBorrowingCounted", "MemberWhileAnyBorrowing")) {
+            assertDoesNotSay("RemoveLoan deleting a Loan can now make a Member become a $refinement.", consequences)
+        }
+        val refinementsOverPurchases = listOf(
+            "MemberWhileAnyAcquisitionCounted", "MemberWhileAnyAcquisition", "MemberWhileAnyPurchase", "MemberWhileAnyPurchaseCounted",
+        )
+        for (refinement in refinementsOverPurchases) {
+            assertSays("RemovePurchase deleting a Purchase can now make a Member stop being a $refinement.", consequences)
+            assertDoesNotSay("RemovePurchase deleting a Purchase can now make a Member become a $refinement.", consequences)
+        }
+    }
+
+    // ── a deleted record can only take a record out of what a condition counts or tests ──
+
+    private val refunds = """
+        act Member { name: text }
+
+        act Purchase {
+            member: one Member
+            amount: integer
+            replaces: one Purchase?
+        }
+
+        never (Purchase where amount <= 0)
+
+        act Gift {
+            member: one Member
+            worth: integer
+        }
+
+        act Voucher { purchase: one Purchase? }
+
+        act Receipt { purchase: one Purchase }
+
+        shape MemberWithFewPurchases = Member where count(Purchase) < 3
+
+        shape MemberWithNoPurchase = Member where not exists (Purchase)
+
+        shape MemberWhileMuchIsSpent = Member where sum(Purchase, amount) > 100
+
+        shape MemberWhileLittleIsSpent = Member where sum(Purchase, amount) < 100
+
+        shape MemberWhileMuchIsGiven = Member where sum(Gift, worth) > 100
+
+        shape MemberWithLargePurchase = Member where exists (Purchase where amount > 50)
+
+        shape MemberWithOwnLargePurchase = Member where exists (Purchase where member == this and amount > 50)
+
+        shape MemberWithManyPurchases = Member where count(purchases) > 2
+
+        shape MemberWithAPurchase = Member where exists Purchase for this
+
+        shape MemberWhileAFirstPurchase = Member where exists (Purchase where replaces is none)
+
+        shape MemberWhileAPurchaseHasNoVoucher = Member where exists (Purchase where count(vouchers) < 1)
+
+        shape MemberWhileAPurchaseIsOneOfFew = Member where exists (Purchase where count(Purchase) < 3)
+
+        shape MemberWhileAnyReceipt = Member where exists (Receipt)
+
+        transient act Refund {
+            purchase: one Purchase
+            receipt: one Receipt
+        }
+
+        rule RemovePurchase when Refund {
+            delete receipt
+            delete purchase
+        }
+
+        transient act Reclaim { gift: one Gift }
+
+        rule RemoveGift when Reclaim {
+            delete gift
+        }
+
+        transient act Cancel { voucher: one Voucher }
+
+        rule RemoveVoucher when Cancel {
+            delete voucher
+        }
+    """.trimIndent()
+
+    private fun assertOnlyBecomes(cause: String, refinement: String, consequences: String) {
+        assertSays("$cause can now make a Member become a $refinement.", consequences)
+        assertDoesNotSay("$cause can now make a Member stop being a $refinement.", consequences)
+    }
+
+    private fun assertOnlyStops(cause: String, refinement: String, consequences: String) {
+        assertSays("$cause can now make a Member stop being a $refinement.", consequences)
+        assertDoesNotSay("$cause can now make a Member become a $refinement.", consequences)
+    }
+
+    private fun assertMovesBothWays(cause: String, refinement: String, consequences: String) {
+        assertSays("$cause can now make a Member become a $refinement.", consequences)
+        assertSays("$cause can now make a Member stop being a $refinement.", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase can make a member one with few purchases or with none, and never take one out`() {
+        val consequences = consequencesOf(refunds)
+
+        assertOnlyBecomes("RemovePurchase deleting a Purchase", "MemberWithFewPurchases", consequences)
+        assertOnlyBecomes("RemovePurchase deleting a Purchase", "MemberWithNoPurchase", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase lowers a sum of amounts that are proven positive`() {
+        val consequences = consequencesOf(refunds)
+
+        assertOnlyStops("RemovePurchase deleting a Purchase", "MemberWhileMuchIsSpent", consequences)
+        assertOnlyBecomes("RemovePurchase deleting a Purchase", "MemberWhileLittleIsSpent", consequences)
+    }
+
+    @Test
+    fun `a deleted gift moves a sum both ways when nothing proves the sign of what it added`() {
+        val consequences = consequencesOf(refunds)
+
+        assertMovesBothWays("RemoveGift deleting a Gift", "MemberWhileMuchIsGiven", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase can only take a member out of a refinement that filters the purchases by their own fields`() {
+        val consequences = consequencesOf(refunds)
+
+        assertOnlyStops("RemovePurchase deleting a Purchase", "MemberWithLargePurchase", consequences)
+        assertOnlyStops("RemovePurchase deleting a Purchase", "MemberWithOwnLargePurchase", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase can only take a member out of a refinement that counts or tests the member's own purchases`() {
+        val consequences = consequencesOf(refunds)
+
+        assertOnlyStops("RemovePurchase deleting a Purchase", "MemberWithManyPurchases", consequences)
+        assertOnlyStops("RemovePurchase deleting a Purchase", "MemberWithAPurchase", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase moves a member both ways when the filter reads a reference the deletion turns absent`() {
+        val consequences = consequencesOf(refunds)
+
+        assertMovesBothWays("RemovePurchase deleting a Purchase", "MemberWhileAFirstPurchase", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase moves a member both ways when the filter counts the purchases that remain`() {
+        val consequences = consequencesOf(refunds)
+
+        assertMovesBothWays("RemovePurchase deleting a Purchase", "MemberWhileAPurchaseIsOneOfFew", consequences)
+    }
+
+    @Test
+    fun `a new purchase is still said only to make a member become one of a refinement whose filter counts the purchases`() {
+        val consequences = consequencesOf(refunds)
+
+        // a third purchase takes every purchase out of the filter, so "stop being" is also true and is not said
+        assertOnlyBecomes("A new Purchase", "MemberWhileAPurchaseIsOneOfFew", consequences)
+    }
+
+    @Test
+    fun `a deleted voucher can put a member into a refinement whose filter counts the vouchers of each purchase`() {
+        val consequences = consequencesOf(refunds)
+
+        assertOnlyBecomes("RemoveVoucher deleting a Voucher", "MemberWhileAPurchaseHasNoVoucher", consequences)
+        assertMovesBothWays("RemovePurchase deleting a Purchase", "MemberWhileAPurchaseHasNoVoucher", consequences)
+    }
+
+    @Test
+    fun `a rule that deletes a purchase and the receipt that holds it is read one deletion at a time`() {
+        val consequences = consequencesOf(refunds)
+
+        assertOnlyStops("RemovePurchase deleting a Receipt", "MemberWhileAnyReceipt", consequences)
+        assertDoesNotSay("RemovePurchase deleting a Purchase can now make a Member become a MemberWhileAnyReceipt.", consequences)
+        assertDoesNotSay("RemovePurchase deleting a Purchase can now make a Member stop being a MemberWhileAnyReceipt.", consequences)
+    }
+
+    private val resignations = """
+        act Member { name: text }
+
+        shape MemberOfSmallClub = Member where count(Member) < 3
+
+        shape MemberWithCompany = Member where count(Member) > 1
+
+        transient act Resign { member: one Member }
+
+        rule RemoveMember when Resign {
+            delete member
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a deleted member moves the members that remain one way only`() {
+        val consequences = consequencesOf(resignations)
+
+        assertOnlyBecomes("RemoveMember deleting a Member", "MemberOfSmallClub", consequences)
+        assertOnlyStops("RemoveMember deleting a Member", "MemberWithCompany", consequences)
     }
 
     @Test
