@@ -489,6 +489,7 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         // a record of any shape a taken shape or a static union covers makes it exist (Reference §9)
         if (k is CommitKind.Create && elementShape != null && model.typeAccepts(elementShape, k.shape))
             return creationDir(e.collection?.where, k.shape, creations)
+        if (k is CommitKind.Delete && deletionOnlyRemovesTested(e, k, subject)) return Dir.TOWARD_FALSE
         val fixedCollection = fixedFilteredCollection(e.collection, k, subject) ?: return Dir.UNKNOWN
         // the same elements before and after: the exists moves the way the filter moves on each one
         return dir(fixedCollection.where, k, fixedCollection.elementShape, guard, creations)
@@ -505,6 +506,60 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         if (where == null || creations.isEmpty() || !readsOnlyOwnFields(where, createdShape)) return Dir.TOWARD_TRUE
         val mayHold = creations.any { creation -> initTruth(where, createdShape, creation.givenValues()) != false }
         return if (mayHold) Dir.TOWARD_TRUE else Dir.NONE
+    }
+
+    /** Whether deleting a record of [deletion]'s shape can only take a record out of what the
+     *  `exists` [tested] tests, so that the deletion can only make it stop holding. */
+    private fun deletionOnlyRemovesTested(tested: ExistsExpr, deletion: CommitKind.Delete, subject: String): Boolean {
+        if (tested.collection != null) return deletionOnlyRemovesElements(tested.collection, deletion, subject)
+        // `exists Shape for this`: the records of one shape that name the subject
+        val testedShape = tested.shape ?: return false
+        val namesTheSubject = tested.forExpr == null || tested.forExpr == PathExpr("this")
+        return namesTheSubject && namesRecordsByDeclaration(testedShape) && model.typeAccepts(testedShape, deletion.shape)
+    }
+
+    /**
+     * Whether deleting a record of [deletion]'s shape can only take a record out of [collection],
+     * read on a [subject]: it cannot add one, and it cannot change what the filter reads of the
+     * records that remain. The deleted record is of the collection's own element shape. The
+     * collection reads the records of one name, the records of one shape that name the subject,
+     * or one recorded relationship of the subject. A deletion removes its record from each of
+     * these and puts no record in. False for every collection this cannot be proven for.
+     */
+    private fun deletionOnlyRemovesElements(collection: CollectionExpr, deletion: CommitKind.Delete, subject: String): Boolean {
+        val source = collection.bindings.singleOrNull()?.takeIf { binding -> binding.alias == null }?.source ?: return false
+        val elementShape = recordedElementShape(source, subject) ?: return false
+        if (!model.typeAccepts(elementShape, deletion.shape)) return false
+        val where = collection.where ?: return true
+        // `this` names the subject, whose fields a read of one element does not see
+        return readsThisOnlyAsItself(where) && !deletionChangesReadsOfRemaining(where, deletion, elementShape)
+    }
+
+    /** The shape of the records [source] holds when a deletion can only take a record out of it:
+     *  every record of one name, `Loan`, the records of one shape that name the subject,
+     *  `Loan for this`, or one stored or inverse relationship of [subject], `loans`. */
+    private fun recordedElementShape(source: Expr, subject: String): String? {
+        if (source is ShapeForSource)
+            return source.shape.takeIf { shape -> source.forExpr == PathExpr("this") && namesRecordsByDeclaration(shape) }
+        if (source !is PathExpr || source.segs.isNotEmpty()) return null
+        if (namesRecordsByDeclaration(source.root)) return source.root
+        val relationship = soleRelationshipOf(source, subject) ?: return null
+        return (relationship.type as? VType.Coll)?.shape?.takeIf { shape -> namesRecordsByDeclaration(shape) }
+    }
+
+    /**
+     * Whether deleting a record of [deletion]'s shape can change what [expression] reads on a
+     * record of [readOn] that is not deleted. A deletion takes its record out of every count and
+     * test of its shape, turns each optional reference at it absent, and takes it out of each
+     * `many` field that held it (Reference §12, "Deleting a record that others point at").
+     */
+    private fun deletionChangesReadsOfRemaining(expression: Expr, deletion: CommitKind.Delete, readOn: String): Boolean {
+        val reads = ReadSummary().also { summary -> model.collectExpr(expression, readOn, summary) }
+        if (catalog.deletionTouchesOthers(deletion, reads)) return true
+        return (reads.fields + reads.collFields).any { (owner, fieldName) ->
+            val listedShape = (model.membersOf(owner)[fieldName]?.type as? VType.Coll)?.shape
+            listedShape != null && model.typeAccepts(listedShape, deletion.shape)
+        }
     }
 
     private fun readsOnlyOwnFields(where: Expr, shape: String): Boolean {
@@ -725,20 +780,38 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         return resolved.steps
     }
 
-    /** A create of the fold's element shape adds one contribution; the
-     *  door-checked nevers pin its sign. Anything else is unproven. */
+    /**
+     * How a commit of kind [k] moves a count or a sum. A new record of the element shape adds one
+     * contribution, whose sign the door-checked nevers pin. A deleted record that can only be
+     * taken out of the collection takes one contribution away, the opposite sign. Anything else
+     * is unproven.
+     */
     private fun aggDelta(e: AggCall, k: CommitKind, subject: String): SD {
         val elem = elementShapeOf(e.collection, subject) ?: return SD.UNKNOWN
-        if (k !is CommitKind.Create || !model.typeAccepts(elem, k.shape)) return SD.UNKNOWN
-        return when (e.name) {
-            "count" -> SD.NONNEG
-            "sum" -> when (staticFieldSign(elem, e.field ?: return SD.UNKNOWN, mutableSetOf())) {
-                SS.NONNEG -> SD.NONNEG
-                SS.NONPOS -> SD.NONPOS
-                SS.UNKNOWN -> SD.UNKNOWN
-            }
+        return when {
+            k is CommitKind.Create && model.typeAccepts(elem, k.shape) -> contributionSign(e, elem)
+            k is CommitKind.Delete && deletionTakesOneContributionAway(e, k, subject, elem) -> sdNeg(contributionSign(e, elem))
             else -> SD.UNKNOWN
         }
+    }
+
+    /** The sign of what one record of [elem] adds to the count or sum [e]. */
+    private fun contributionSign(e: AggCall, elem: String): SD = when (e.name) {
+        "count" -> SD.NONNEG
+        "sum" -> when (staticFieldSign(elem, e.field ?: return SD.UNKNOWN, mutableSetOf())) {
+            SS.NONNEG -> SD.NONNEG
+            SS.NONPOS -> SD.NONPOS
+            SS.UNKNOWN -> SD.UNKNOWN
+        }
+        else -> SD.UNKNOWN
+    }
+
+    /** Whether [deletion] can only take the deleted record's own contribution out of the count or
+     *  sum [aggregate]: no record joins the collection, and no remaining record's summed field changes. */
+    private fun deletionTakesOneContributionAway(aggregate: AggCall, deletion: CommitKind.Delete, subject: String, elementShape: String): Boolean {
+        if (!deletionOnlyRemovesElements(aggregate.collection, deletion, subject)) return false
+        val summedField = aggregate.field ?: return true
+        return !deletionChangesReadsOfRemaining(PathExpr(summedField), deletion, elementShape)
     }
 
     private fun sdNeg(s: SD): SD = when (s) {

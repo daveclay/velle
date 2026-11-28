@@ -204,6 +204,57 @@ class StateFlowGenTest {
         assertTrue("out --> MemberWhileAnyAcquisition : commitGift" in member, member)
     }
 
+    @Test
+    fun `a rule deleting a record is drawn only out of a refinement that counts or tests the records by name`() {
+        val member = memberStateFlow(
+            """
+            act Member { name: text }
+
+            shape Borrowing {
+                member: one Member
+                dueOn: Date
+            }
+
+            act Loan is Borrowing { title: text }
+
+            act Purchase { member: one Member }
+
+            act Gift { member: one Member }
+
+            shape Acquisition = Purchase or Gift
+
+            shape MemberWhileAnyBorrowing = Member where exists (Borrowing)
+
+            shape MemberWithABorrowing = Member where exists Borrowing for this
+
+            shape MemberWhileAnyAcquisition = Member where count(Acquisition) > 0
+
+            shape MemberWhileAnyPurchase = Member where exists (Purchase)
+
+            shape MemberWithFewPurchases = Member where count(Purchase) < 3
+
+            transient act Withdraw { loan: one Loan }
+
+            rule RemoveLoan when Withdraw {
+                delete loan
+            }
+
+            transient act Refund { purchase: one Purchase }
+
+            rule RemovePurchase when Refund {
+                delete purchase
+            }
+            """.trimIndent()
+        )
+
+        assertTrue("MemberWhileAnyBorrowing --> out : RemoveLoan deletes Loan\n" in member, member)
+        assertTrue("MemberWithABorrowing --> out : RemoveLoan deletes Loan\n" in member, member)
+        assertTrue("MemberWhileAnyAcquisition --> out : RemovePurchase deletes Purchase\n" in member, member)
+        assertTrue("MemberWhileAnyPurchase --> out : RemovePurchase deletes Purchase\n" in member, member)
+        assertTrue("out --> MemberWithFewPurchases : RemovePurchase deletes Purchase\n" in member, member)
+        assertFalse("may flip" in member.substringBefore("## Rule graph"), member)
+    }
+
     private fun memberStateFlow(spec: String): String =
         DiagramGen.generate(spec, "Library").substringAfter("## State flow").substringAfter("### Member").substringBefore("\n### ")
 }

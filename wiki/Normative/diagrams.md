@@ -112,7 +112,13 @@ Arrow directions are proven, not guessed, from five sources:
   payment amount positive, so `sum(payments, amount)` only grows and `balance`
   only falls — the boundary rejection is what licenses drawing the
   Payment arrow toward Paid and never away. Where the senses conflict, the
-  edge honestly says *may flip* and is drawn in both directions.
+  edge honestly says *may flip* and is drawn in both directions. A deleted
+  record takes its own contribution away, so it moves a fold the opposite
+  way to a new record: a rule deleting a Purchase can only take a member out
+  of `Member where count(Purchase) > 0` and can only put one into `Member
+  where count(Purchase) < 3`, and it lowers a sum whose field is proven
+  positive. A deletion moves a sum both ways when the sign of the field is
+  not proven.
 - **Time as a commit kind.** A predicate reading `today` gets a "time passes"
   edge in the direction the clock can move it — `due < today` can only be
   satisfied by time, never unsatisfied.
@@ -129,9 +135,20 @@ Arrow directions are proven, not guessed, from five sources:
   exists (paymentExtensions where endsOn >= today)` can only stop holding as
   time passes. In `examples/peptides/peptides.velle`, a new
   PhytotoxicityReport can only put a trial into `HaltedTrial`. A new record
-  of the collection can only make the `exists` hold. A deletion, or a change
-  to the reference that puts a record in the collection, keeps the arrow in
-  both directions.
+  of the collection can only make the `exists` hold. A deleted record of the
+  collection can only make it stop holding: a rule deleting a Purchase can
+  only take a member out of `Member where exists (Purchase)`, and a
+  `not exists` moves the other way. This is read for a collection with one
+  source: the records of one name, a shape others take with `is` and a union
+  among them, the records of one shape `for this`, or one relationship of
+  the record. Its `where`, when it has one, must read nothing the deletion
+  changes on the records that remain. `exists (Purchase where replaces is
+  none)`, with `replaces: one Purchase?`, moves both ways when a Purchase is
+  deleted, because the deletion turns `replaces` absent on the purchase that
+  named the deleted one. So does a `where` that counts or tests the records
+  of the deleted shape. A deletion of any other collection, and a change to
+  the reference that puts a record in the collection, keep the arrow in both
+  directions.
 - **The values a rule gives the record it creates.** A rule's creation
   is read for the values it gives the new record's fields. A value is known
   when it is a constant, or `today` or `now` moved by a constant span of
