@@ -134,11 +134,14 @@ One commit on the branch, then `tools/work finish`:
    `checks.md` V<n>, `patterns.md` heading, a test). Do not edit
    `QUESTIONS.md`. The row is given to `tools/work finish` (§6), which removes
    the OQ's line and puts the row at the top of the table.
-2. Residue finds a home: `tools/work open "<section>" "<the action,
-   verb-first>"` gives it a tagged line of its own on `main`, and the line
-   names the OQ that holds its context when one does. Every work item has a
-   tag (Dave, 2026-11-11). A build never edits the file of another OQ; that
-   file belongs to whoever holds that OQ.
+2. Residue finds a home: `tools/work open --decision "<section>" "<the
+   action, verb-first>"`, or the same with `--no-decision`, gives it a
+   tagged line of its own on `main` that says whether it needs a decision
+   from Dave (the `oq` skill §2 says which), and the line names the OQ that
+   holds its context when one does. Every work item has a tag (Dave,
+   2026-11-11). A build never edits the file of another OQ; that file
+   belongs to whoever holds that OQ. An OQ opened this way that needs no
+   decision is built next without asking (§6, "The OQs a build opens").
 3. Every reference to the file is repointed. Grep repo-wide for the tag
    across `wiki/`, `working-docs/`, `compiler/`, `stores/`, `apis/`,
    `extensions/`, `examples/`, test names, comments, and KDoc. Pointers from
@@ -199,6 +202,8 @@ repointed to its new home in the same commit. Code never cites
   comment citations of it.
 - No survey example of the settled OQ left under
   `working-docs/examples/survey/`, and no line for one in its README.
+- Every OQ the build opened that needs no decision is built or being built,
+  and the report names each one that needs Dave's decision.
 
 ## 6. On the branch, finishing, and managing sessions
 
@@ -226,10 +231,28 @@ daemon on the machine, and the other builds fail with it.
   committing (`git checkout -- examples/<m>/output` for the tracked ones).
 - Never change `working-docs/QUESTIONS.md` or
   `working-docs/examples/survey/README.md` on the branch. A question the
-  build uncovers is opened with `tools/work open`, which prints its tag. A
+  build uncovers is opened with `tools/work open --decision` or
+  `--no-decision`, which prints its tag. A
   new survey file takes its name from `tools/work survey`, which writes its
   README row. `tools/work finish` refuses a branch that changes either file.
 - The settling commit (§4) is made on the branch.
+
+### The OQs a build opens
+
+Dave, 2026-11-28: "if it does not need a decision from me, it should just
+proceed to fix the subsequent OQ". A build opens an OQ for its residue (§4,
+item 2), for a question it uncovers, or for a failure of the slow tests.
+
+- When the new OQ needs no decision, it is built without asking Dave. A
+  session working alone finishes the branch it is on, then takes the new OQ
+  with `tools/work start` and builds it the same way. A worker names the new
+  OQ in its report, and the managing session starts a worker for it at once.
+- This repeats: an OQ opened by that build which needs no decision is built
+  next, until none is left.
+- When the new OQ needs Dave's decision, nobody builds it. The report to
+  Dave names it and says in one sentence what he is asked to decide.
+- When another session already holds the new OQ, `tools/work start` refuses.
+  Leave it to that session and say so in the report.
 
 ### Managing sessions
 
@@ -251,7 +274,8 @@ background, so that the session stays free to talk to Dave.
   done on its branch, and give the worker `tools/work resume oq<n>`.
 - A design conversation is handed over the same way. Its OQ is taken with
   `--discuss`, and its worker investigates, writes the OQ's file with the
-  decisions for Dave, runs `tools/work waiting`, and reports. The managing
+  decisions for Dave, commits it, runs `tools/work waiting`, which puts the
+  file on `main` and links the OQ's line to it, and reports. The managing
   session then points Dave at the file and the section, and the talk with
   Dave happens in the managing session.
 - When one OQ must be built before another, because the second depends on
@@ -319,7 +343,8 @@ ends. No session owns it.
   when the failure does not say. A failed run does not stop `finish` (Dave,
   2026-11-28).
 - A fix is work like any other: `tools/work open` gives it a tag, and it is
-  built and finished on its own branch.
+  built and finished on its own branch. A fix that needs no decision is
+  built without asking ("The OQs a build opens").
 - After a pass, grep the generated files for the tag of every OQ merged
   since the pass before (§4, item 3).
 

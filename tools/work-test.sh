@@ -13,7 +13,7 @@ FAILED_CHECKS=0
 OUTPUT=""
 
 work() {
-  (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
+  (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_IDEA="$SANDBOX/idea" WORK_IDEA_RUNNING="${IDEA_RUNNING:-false}" WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
     WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
 }
 
@@ -163,15 +163,20 @@ check "the flag is written once" test "$(questions | grep -c 'being built since'
 
 echo "open and reword"
 new_repository
-succeeds "open adds a line" open "acts" "Make an act refuse a late request"
+succeeds "open adds a line" open --no-decision "acts" "Make an act refuse a late request"
 check "open prints the tag" output_says "OQ5"
 check "open raises next free" questions_say "next free: OQ6"
 check "open puts the line at the end of its section" test "$(questions | grep -n 'OQ5' | cut -d: -f1)" = "$(( $(questions | grep -n 'OQ2' | cut -d: -f1) + 1 ))"
-succeeds "open adds a line to a section that has none" open "reads" "Make a read say its order"
-check "the second open takes the next tag" questions_say "- **OQ6** — Make a read say its order"
+succeeds "open adds a line to a section that has none" open --decision "reads" "Decide whether a read says its order"
+check "the second open takes the next tag" questions_say "- **OQ6** — Needs Dave's decision. Decide whether a read says its order"
 check "the line stands under its heading" test "$(questions | grep -n 'OQ6' | cut -d: -f1)" -gt "$(questions | grep -n '^## Reads' | cut -d: -f1)"
 check "the line stands above the settled table" test "$(questions | grep -n 'OQ6' | cut -d: -f1)" -lt "$(questions | grep -n '^## Settled' | cut -d: -f1)"
-refuses "open under a section that does not exist is refused" "no section" open "nonsense" "A line"
+check "open says the OQ needs no decision" questions_say "- **OQ5** — Needs no decision. Make an act refuse a late request"
+refuses "open that does not say whether Dave decides is refused" "needs a decision from Dave" open "acts" "A line"
+refuses "open whose line carries the sentence itself is refused" "out of the line" open --decision "acts" "Needs no decision. A line"
+refuses "reword that drops the opening sentence is refused" "begins with" reword oq5 "Make an act refuse a late request"
+succeeds "reword may change the opening sentence" reword oq5 "Needs Dave's decision. Decide whether an act refuses a late request"
+refuses "open under a section that does not exist is refused" "no section" open --no-decision "nonsense" "A line"
 succeeds "start before reword" start oq2 "worker"
 succeeds "reword replaces the text" reword oq2 "Decide what a read returns · D1 awaits Dave"
 check "reword keeps the link and the flag" questions_say "- **[OQ2](questions/OQ2-second.md)** — (being built since 2026-11-28) Decide what a read returns · D1 awaits Dave"
@@ -204,7 +209,7 @@ echo "more code" > "$REPOSITORY/compiler/Other.kt"
 commit_in "$REPOSITORY" "Code finishes on main from elsewhere"
 refuses "finish refuses a branch that is not rebased on main" "not rebased on main" finish oq2 -m "a read returns its records"
 git -C "$(worktree_of oq2)" rebase -q main
-succeeds "an open on main does not make a rebased branch stale" open "acts" "A line opened while the branch waits"
+succeeds "an open on main does not make a rebased branch stale" open --no-decision "acts" "A line opened while the branch waits"
 succeeds "finish merges a rebased, passing branch" finish oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
 check "the merge commit names the OQ" test "$(in_repository log -1 --format=%s)" = "Merge OQ2: a read returns its records"
 check "the merge is one merge commit" test "$(in_repository rev-list --parents -1 HEAD | wc -w | tr -d ' ')" = "3"
@@ -241,6 +246,42 @@ commit_in "$(worktree_of oq1)" "OQ1: its file"
 FAST_TESTS=false succeeds "finish of working documents alone runs no tests" finish oq1 -m "its file is written"
 check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
 check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
+
+echo "share"
+new_repository
+succeeds "start --discuss before share" start oq1 --discuss "design talk"
+refuses "share of an OQ with no file is refused" "has no file" share oq1
+echo "# OQ1 — Make an act say who asked" > "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
+refuses "share of an uncommitted file is refused" "uncommitted" share oq1
+commit_in "$(worktree_of oq1)" "OQ1: its file"
+succeeds "share puts the file on main" share oq1
+check "the file is on main" test -e "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+check "the line is linked and still flagged" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — (being discussed since 2026-11-28) Make an act say who asked"
+check "the OQ is still held" test -d "$(worktree_of oq1)"
+echo "D1" >> "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
+commit_in "$(worktree_of oq1)" "OQ1: D1"
+printf '#!/bin/sh\necho "$*" >> "%s/opened-in-idea"\n' "$SANDBOX" > "$SANDBOX/idea"
+chmod +x "$SANDBOX/idea"
+IDEA_RUNNING=true succeeds "waiting shares what was written since" waiting oq1 "D1"
+sleep 1
+check "waiting opens the file on main in the project's IDEA window when IDEA is running" grep -qx "$REPOSITORY $REPOSITORY/working-docs/questions/OQ1-who-asked.md" "$SANDBOX/opened-in-idea"
+rm -f "$SANDBOX/opened-in-idea"
+succeeds "waiting when IDEA is not running" waiting oq1 "D1"
+sleep 1
+check "waiting does not start IDEA" test ! -e "$SANDBOX/opened-in-idea"
+check "main has the later text" grep -qx "D1" "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+echo "D2" >> "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
+commit_in "$(worktree_of oq1)" "OQ1: D2"
+succeeds "finish after a share" finish oq1 -m "D1 and D2 await Dave"
+check "main has the last text" grep -qx "D2" "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+check "the line keeps its link and loses its flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
+succeeds "start of a build before share" start oq2 "builder"
+echo "code" > "$(worktree_of oq2)/code.txt"
+commit_in "$(worktree_of oq2)" "OQ2: code"
+refuses "share of a branch with code is refused" "changes code" share oq2
+succeeds "waiting on a branch with code still marks it" waiting oq2 "D1"
+succeeds "status after waiting" status
+check "status lists it as waiting" output_says "OQ2  D1"
 
 echo "finish of a branch that changes only CLAUDE.md files and skills"
 new_repository
@@ -308,12 +349,12 @@ refuses "the same survey name twice is refused" "already has a row" survey --num
 echo "reorganise"
 new_repository
 succeeds "reorganise begin holds the file" reorganise begin "a tidy of the sections"
-refuses "another write is refused meanwhile" "held for a reorganisation" open "acts" "A line"
+refuses "another write is refused meanwhile" "held for a reorganisation" open --no-decision "acts" "A line"
 sed -i.bak 's/^## Reads$/## Reads and stores/' "$REPOSITORY/working-docs/QUESTIONS.md"
 rm "$REPOSITORY/working-docs/QUESTIONS.md.bak"
 succeeds "reorganise done commits the edit" reorganise done "QUESTIONS.md: Reads is renamed"
 check "the edit is committed" test "$(in_repository log -1 --format=%s)" = "QUESTIONS.md: Reads is renamed"
-succeeds "writes go through again" open "reads and stores" "A line"
+succeeds "writes go through again" open --no-decision "reads and stores" "A line"
 succeeds "reorganise begin again" reorganise begin "a mistake"
 echo "rubbish" >> "$REPOSITORY/working-docs/QUESTIONS.md"
 succeeds "reorganise drop discards the edit" reorganise drop
