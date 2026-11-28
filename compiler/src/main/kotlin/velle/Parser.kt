@@ -921,8 +921,7 @@ class Parser(private val tokens: List<Token>) {
             t.isKw("this") -> { next(); PathExpr("this") }
             // `walk` is contextual (Tokens.kt, WALK_WORDS): the walk keyword only when a
             // relationship name follows it on the same line and that name is not an operator word
-            t.type == TokType.LIDENT && t.text == "walk" && peekAhead(1).type == TokType.LIDENT &&
-                peekAhead(1).text !in NOT_A_WALK_TARGET -> parseWalk()
+            atWalk() -> parseWalk()
             t.type == TokType.LIDENT -> parseNameOrCall()
             t.type == TokType.UIDENT -> { next(); PathExpr(t.text) }
             t.type == TokType.LPAREN -> parseParenPrimary()
@@ -931,8 +930,20 @@ class Parser(private val tokens: List<Token>) {
         }
     }
 
+    private fun atWalk(): Boolean = at(TokType.LIDENT) && peek().text == "walk" &&
+        peekAhead(1).type == TokType.LIDENT && peekAhead(1).text !in NOT_A_WALK_TARGET
+
+    /** A walk written in place as a function's collection, `count(walk recruits where gold)` (Reference §7, "Walks"). */
+    private fun parseWalkedCollection(): WalkExpr {
+        val walkToken = peek()
+        val walk = parseWalk()
+        if (walk.until != null)
+            fail("'walk ${walk.rel} until' names one record, not a collection: write 'walk ${walk.rel}' here, and filter it with 'where'", walkToken)
+        return walk
+    }
+
     /** `walk R`, `walk R for N steps`, `walk R until P` (Reference §7, "Walks"). */
-    private fun parseWalk(): Expr {
+    private fun parseWalk(): WalkExpr {
         val walkTok = next() // `walk`
         val rel = expect(TokType.LIDENT).text
         if (peek().isKw("for")) {
@@ -1059,9 +1070,10 @@ class Parser(private val tokens: List<Token>) {
                 if (peek().isKw("for")) { next(); ShapeForSource(shape, parseValue()) }
                 else parseBindingPathFrom(shape)
             }
+            atWalk() -> parseWalkedCollection()
             at(TokType.LIDENT) -> parseBindingPathFrom(next().text)
             peek().isKw("this") -> { next(); parseBindingPathFrom("this") }
-            else -> fail("expected a collection (relationship path or shape name)", peek())
+            else -> fail("expected a collection (relationship path, shape name, or walk)", peek())
         }
         var alias: String? = null
         if (peek().isKw("as")) { next(); alias = expect(TokType.LIDENT).text }

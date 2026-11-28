@@ -126,6 +126,7 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         recruits = (system.get(id, "recruits") as List<*>).map { system.refFor(it as Long) },
         downline = (system.get(id, "downline") as List<*>).map { system.refFor(it as Long) },
         closeDownline = (system.get(id, "closeDownline") as List<*>).map { system.refFor(it as Long) },
+        goldInDownline = (system.get(id, "goldInDownline") as BigDecimal).intValueExact(),
         streak = (system.get(id, "streak") as BigDecimal).intValueExact(),
         members = (system.get(id, "members") as List<*>).map { system.refFor(it as Long) },
         duesPayments = (system.get(id, "duesPayments") as List<*>).map { system.refFor(it as Long) },
@@ -209,6 +210,7 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         recruits = (system.get(id, "recruits") as List<*>).map { system.refFor(it as Long) },
         downline = (system.get(id, "downline") as List<*>).map { system.refFor(it as Long) },
         closeDownline = (system.get(id, "closeDownline") as List<*>).map { system.refFor(it as Long) },
+        goldInDownline = (system.get(id, "goldInDownline") as BigDecimal).intValueExact(),
         streak = (system.get(id, "streak") as BigDecimal).intValueExact(),
         members = (system.get(id, "members") as List<*>).map { system.refFor(it as Long) },
         duesPayments = (system.get(id, "duesPayments") as List<*>).map { system.refFor(it as Long) },
@@ -260,6 +262,7 @@ shape Member {
     -- whole branch in: the first member up the chain with no referrer, the
     -- member themself when they are the founder. `recruits` is one step down,
     -- `downline` every step, `closeDownline` two steps: recruits and theirs.
+    -- `goldInDownline` counts a walk written in place, kept to the gold members.
     -- A walk ends over any data, so nothing here needs a proof.
     -- velle: a walk over a stored `one` (upline, foundingReferrer) and over a
     -- derived `many` (downline); the depth and the stop condition are part
@@ -269,6 +272,7 @@ shape Member {
     recruits = (Member where referrer == this)
     downline: many Member = walk recruits
     closeDownline: many Member = walk recruits for 2 steps
+    goldInDownline: integer = count(walk recruits where tier == "gold")
 
     -- The member's current on-time streak: a selector read off the dues
     -- history (the recurrence below), never a stored counter.
@@ -506,6 +510,7 @@ data class Member(
     val recruits: List<Ref<Member>>,
     val downline: List<Ref<Member>>,
     val closeDownline: List<Ref<Member>>,
+    val goldInDownline: Int,
     val streak: Int,
     val members: List<Ref<Member>>,
     val duesPayments: List<Ref<DuesPayment>>,
@@ -634,6 +639,7 @@ data class CertifiedMember(
     val recruits: List<Ref<Member>>,
     val downline: List<Ref<Member>>,
     val closeDownline: List<Ref<Member>>,
+    val goldInDownline: Int,
     val streak: Int,
     val members: List<Ref<Member>>,
     val duesPayments: List<Ref<DuesPayment>>,
@@ -655,6 +661,7 @@ class MemberFields(path: List<String> = emptyList()) : Fields(path) {
     val referrer: MemberFields get() = MemberFields(fieldPath + "referrer")
     val tier: EnumField<Tier> get() = EnumField<Tier>(fieldPath + "tier") { it.word }
     val foundingReferrer: MemberFields get() = MemberFields(fieldPath + "foundingReferrer")
+    val goldInDownline: NumField get() = NumField(fieldPath + "goldInDownline")
     val streak: NumField get() = NumField(fieldPath + "streak")
     fun isCertifiedMember(): Expr = isA("CertifiedMember")
 }
@@ -714,6 +721,7 @@ class CertifiedMemberFields(path: List<String> = emptyList()) : Fields(path) {
     val referrer: MemberFields get() = MemberFields(fieldPath + "referrer")
     val tier: EnumField<Tier> get() = EnumField<Tier>(fieldPath + "tier") { it.word }
     val foundingReferrer: MemberFields get() = MemberFields(fieldPath + "foundingReferrer")
+    val goldInDownline: NumField get() = NumField(fieldPath + "goldInDownline")
     val streak: NumField get() = NumField(fieldPath + "streak")
 }
 

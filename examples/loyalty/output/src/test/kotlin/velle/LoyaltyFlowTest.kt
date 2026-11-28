@@ -109,6 +109,9 @@ open class LoyaltyFlowTest {
         assertIs<Commit.Accepted<*, *>>(sys.commit(NewPurchase(buyer, BigDecimal("150"))))
         assertEquals(Tier.gold, sys.read(buyer).tier)
         assertEquals(Tier.advocate, sys.read(recruiter).tier)
+        // the count reads a walk written in place: the buyer is the one gold member below the recruiter
+        assertEquals(1, sys.read(recruiter).goldInDownline)
+        assertEquals(0, sys.read(buyer).goldInDownline)
     }
 
     @Test

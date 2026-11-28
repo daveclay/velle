@@ -82,7 +82,7 @@ sum(<collection-expr>, <field>)
 sum(<many of values>)
 ```
 
-The first argument is any collection expression. A relationship filtered with `where`, such as `invoices where OverdueInvoice`, is one, so `count(invoices where OverdueInvoice)` needs no further syntax. A `many` of numbers or durations ([§5](Reference-05-Scalars)) is summed directly, with no field, as `sum(scores)`; `max(scores)` and `min(scores)` read its greatest and least value, and are absent when it is empty.
+The first argument is any collection expression. A relationship filtered with `where`, such as `invoices where OverdueInvoice`, is one, so `count(invoices where OverdueInvoice)` needs no further syntax. A walk's set written in place is one too ([§7, "Walks"](Reference-07-Derived-properties#walks-a-value-found-along-a-relationship)): `count(walk recruits where tier == "gold")`. A `many` of numbers or durations ([§5](Reference-05-Scalars)) is summed directly, with no field, as `sum(scores)`; `max(scores)` and `min(scores)` read its greatest and least value, and are absent when it is empty.
 
 ## Reaching through relationships
 
@@ -262,7 +262,9 @@ selectorCall   := ("latest" | "first") "(" collectionExpr
                                                                  -- position fails loudly ("by" is contextual, an
                                                                  -- ordinary identifier elsewhere)
 collectionExpr := binding ("," binding)* ("where" predicate)?
-binding        := path ("as" Identifier)?
+binding        := (path | walkSet) ("as" Identifier)?
+walkSet        := "walk" Identifier ("for" IntegerLiteral "steps")?   -- a walk's set written in place (§7, "Walks");
+                                                                       -- the "until" form names one record and is refused here
 
 duration       := IntegerLiteral ("seconds"|"minutes"|"hours"|"days"|"weeks")
 ```

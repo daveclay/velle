@@ -217,9 +217,11 @@ object Sentences {
         return if (isRelationship(collection)) records.existence() else records.existenceOfAShape()
     }
 
-    /** `exists (fills where ...)` is over the record's own relationship; `exists (Reminder where ...)` is over a shape. */
+    /** `exists (fills where ...)` and `exists (walk recruits where ...)` are over the record's own relationship; `exists (Reminder where ...)` is over a shape. */
     private fun isRelationship(collection: CollectionExpr): Boolean {
-        val source = collection.bindings.singleOrNull()?.source as? PathExpr ?: return false
+        val source = collection.bindings.singleOrNull()?.source
+        if (source is WalkExpr) return true
+        if (source !is PathExpr) return false
         return !source.root.first().isUpperCase() || source.segs.isNotEmpty()
     }
 
@@ -262,10 +264,18 @@ object Sentences {
     }
 
     /** `walk referrer` is every record reached by following referrer step by step; `walk ... until` has no words yet. */
-    private fun walk(expression: WalkExpr): String? {
-        if (expression.until != null) return null
-        val limit = expression.steps?.let { steps -> ", at most $steps steps away" } ?: ""
-        return "every record reached from it by following ${expression.rel} step by step$limit"
+    private fun walk(expression: WalkExpr): String? = reachedByWalk(expression)?.let { reached -> "every record $reached" }
+
+    /** A walk a function counts, sums, or selects from, `count(walk recruits where gold)`: "the records reached from it by ...". */
+    private fun walkRecords(walk: WalkExpr, filter: String): Records? {
+        val described = "the records ${reachedByWalk(walk) ?: return null}"
+        return Records(described, described, filter, ofTheRecord = true)
+    }
+
+    private fun reachedByWalk(walk: WalkExpr): String? {
+        if (walk.until != null) return null
+        val limit = walk.steps?.let { steps -> ", at most $steps steps away" } ?: ""
+        return "reached from it by following ${walk.rel} step by step$limit"
     }
 
     private fun path(expression: PathExpr, subject: Subject): String {
@@ -346,6 +356,7 @@ object Sentences {
                 Records("${source.shape} for $owner", "${source.shape} records for $owner", filter, ofTheRecord = false)
             }
             is PathExpr -> pathRecords(source, filter, subject)
+            is WalkExpr -> walkRecords(source, filter)
             else -> null
         }
     }

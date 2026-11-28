@@ -73,6 +73,7 @@ shape Member {
     recruits: many Member = (Member where referrer == this)
     downline: many Member = walk recruits
     closeDownline: many Member = walk recruits for 2 steps
+    goldInDownline: integer = count(walk recruits where tier == "gold")
 }
 ```
 
@@ -80,6 +81,7 @@ shape Member {
 - `walk referrer until referrer is none` is the nearest-match form. Velle checks the condition at the member themself first, then at each member up the chain, and answers the first at which it holds. A founder has no referrer, so a founder is their own founding referrer. When the condition holds nowhere, the value is `none`, so the type is `one Member?`. Inside the condition, bare names and `this` name the record being looked at.
 - `recruits` is an ordinary derived collection, one step down. `walk recruits` follows it every step. The relationship a walk follows may be stored or derived, `one` or `many`.
 - `walk recruits for 2 steps` is the same set cut off after two steps: recruits and their recruits. The number is a business fact and part of the meaning.
+- `count(walk recruits where tier == "gold")` counts a walk written in place. A walk's set may stand wherever a function takes a collection: in `count`, `sum`, `latest`, `first`, and `exists (...)` ([§10](Reference-10-Predicate-expressions)), with a `where` to keep only some of the records reached. No property has to name the walk first.
 
 A walk may follow a relationship typed with a union of shapes ([§9](Reference-09-Composing-refinements)). An escalation points at what it escalates, an alert or an earlier escalation. This example is not in the example files:
 
@@ -104,7 +106,7 @@ shape Chain = Escalation {
 - `walk source` reaches every escalation up the chain and the alert at its root. An alert has no `source`, so the walk ends there.
 - `walk source until this is Alert` answers the root. The condition is asked of each record reached, with `this` naming that record, so it reads what every shape of `Trail` shares and narrows with `is` for the rest ([§10](Reference-10-Predicate-expressions)). `until source is Alert` is refused, since an alert has no `source` to read.
 
-To walk only some of a relationship's records, declare the filtered collection as a derived property and walk that. To keep only some of the records a walk reaches, filter its set: `(walk recruits where tier == "gold")`.
+To walk only some of a relationship's records, declare the filtered collection as a derived property and walk that. To keep only some of the records a walk reaches, filter its set: `(walk recruits where tier == "gold")`. Inside a function the same filter needs no brackets of its own: `count(walk recruits where tier == "gold")`.
 
 A walk's set may be read by a prohibition. From `examples/batches/batches.velle`, where a batch may be mixed from other batches:
 
@@ -159,6 +161,7 @@ In every other case the compiler rejects the property and says why: the step is 
 - The compiler rejects a walk whose relationship is not a member of the shape the walk is written on ([checks.md, F1](checks#f1--name-resolution-and-casing)), or is not a relationship that points back at that shape ([checks.md, F2](checks#f2--type-checking)).
 - The compiler rejects an `until` condition over a walk through a union-typed relationship that reads a field only one shape of the union declares; narrow with `is` first ([checks.md, F1](checks#f1--name-resolution-and-casing)).
 - The compiler rejects `walk R until P` when `R` is a `many`. Two records at the same distance may both satisfy the condition, and "the nearest" has no single answer. The message says to walk a `one`, or to declare the set with `walk R` and select from it with `first(... by ...)` ([checks.md, F2](checks#f2--type-checking)).
+- The compiler rejects `walk R until P` written as a function's collection, as in `count(walk referrer until gold)`. That form names one record, and the message says to write `walk R` there and filter it with `where`.
 - The compiler rejects `for 0 steps`, and warns on `for 1 steps`, which is the relationship itself ([checks.md, F2](checks#f2--type-checking); [A2](checks#a2--dead-machinery)).
 - The compiler rejects a walk property declared with a type other than the walk's: `many S` for a set, `one S?` for `until` ([checks.md, F2](checks#f2--type-checking)).
 - The compiler rejects `x in records` when `x` is a value rather than a record, or a record of another shape ([checks.md, F2](checks#f2--type-checking)).

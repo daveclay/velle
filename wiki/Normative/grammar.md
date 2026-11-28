@@ -262,7 +262,8 @@ walk        := "walk" Identifier ("for" IntegerLiteral "steps" | "until" predica
                                          -- Reference §7, "Walks": the identifier is a relationship of the subject's own
                                          -- shape, stored or derived, pointing back at it; `walk R` and `walk R for N steps`
                                          -- are a `many` of that shape, `walk R until P` a `one ...?` and R a `one`; the set
-                                         -- forms filter like any set denotation, "(" walk "where" predicate ")" (Reference §6)
+                                         -- forms filter like any set denotation, "(" walk "where" predicate ")" (Reference §6),
+                                         -- and stand as a binding of a collectionExpr, `count(walk R where P)` (Reference §10)
 
 funcCall    := FunctionName "(" valueExpr ("," valueExpr)* ")"     -- a builtin (lowercase, uppercase, trim, length, max, min,
                                                                    -- abs, year, month, day, dayOfWeek, hour, minute,

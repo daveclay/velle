@@ -41,7 +41,7 @@ Every part has words.
 
 ## examples/loyalty/loyalty.velle
 
-- line 45, `walk ... until`: `foundingReferrer: one Member? = walk referrer until referrer is none`
+- line 46, `walk ... until`: `foundingReferrer: one Member? = walk referrer until referrer is none`
 
 ## examples/membership/membership.velle
 

@@ -37,6 +37,7 @@ shape Member {
     -- whole branch in: the first member up the chain with no referrer, the
     -- member themself when they are the founder. `recruits` is one step down,
     -- `downline` every step, `closeDownline` two steps: recruits and theirs.
+    -- `goldInDownline` counts a walk written in place, kept to the gold members.
     -- A walk ends over any data, so nothing here needs a proof.
     -- velle: a walk over a stored `one` (upline, foundingReferrer) and over a
     -- derived `many` (downline); the depth and the stop condition are part
@@ -46,6 +47,7 @@ shape Member {
     recruits = (Member where referrer == this)
     downline: many Member = walk recruits
     closeDownline: many Member = walk recruits for 2 steps
+    goldInDownline: integer = count(walk recruits where tier == "gold")
 
     -- The member's current on-time streak: a selector read off the dues
     -- history (the recurrence below), never a stored counter.

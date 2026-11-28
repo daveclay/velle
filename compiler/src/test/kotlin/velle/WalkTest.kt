@@ -345,4 +345,133 @@ class WalkTest {
             assertEquals(setOf(c, a), coll(sys.get(d, "verifiedInNetwork")).toSet())
         }
     }
+
+    // ── a walk written in place as a function's collection ──────────────────
+
+    private val referrals = """
+        act Member {
+            name: text
+            gold: boolean
+            points: integer
+            joinedOn: Date
+            referrer: one Member?
+            recruits: many Member = (Member where referrer == this)
+            below: integer = count(walk recruits)
+            goldBelow: integer = count(walk recruits where gold)
+            closeBelow: integer = count(walk recruits for 2 steps)
+            pointsBelow: integer = sum(walk recruits, points)
+            goldPointsBelow: integer = sum(walk recruits where gold, points)
+            newestBelow: one Member? = latest(walk recruits by joinedOn)
+            earliestGoldBelow: one Member? = first(walk recruits where gold by joinedOn)
+            hasGoldBelow: boolean = exists (walk recruits where gold)
+            hasGoldAbove: boolean = exists (walk referrer where gold)
+        }
+    """
+
+    @Test
+    fun `a walk written in place parses as the function's collection`() {
+        val counted = assertIs<AggCall>(derived(referrals, "Member", "goldBelow"))
+        assertEquals(WalkExpr("recruits"), counted.collection.bindings.single().source)
+        assertEquals(PathExpr("gold"), counted.collection.where)
+        val cutOff = assertIs<AggCall>(derived(referrals, "Member", "closeBelow"))
+        assertEquals(WalkExpr("recruits", steps = 2), cutOff.collection.bindings.single().source)
+        val found = assertIs<ExistsExpr>(derived(referrals, "Member", "hasGoldBelow"))
+        assertEquals(WalkExpr("recruits"), found.collection?.bindings?.single()?.source)
+    }
+
+    @Test
+    fun `count, sum, latest, first, and exists read a walk written in place`() {
+        val sys = system(referrals)
+        sys.scope {
+            fun member(name: String, gold: Boolean, points: Int, day: Int, referrer: Long?): Long = sys.mustCommit(
+                "Member", "name" to name, "gold" to gold, "points" to points,
+                "joinedOn" to java.time.LocalDate.of(2026, 1, day), "referrer" to referrer,
+            )
+            // Ada referred Ben, Ben referred Cy and Di, Cy referred Eve
+            val ada = member("Ada", gold = true, points = 1, day = 1, referrer = null)
+            val ben = member("Ben", gold = false, points = 10, day = 2, referrer = ada)
+            val cy = member("Cy", gold = true, points = 100, day = 3, referrer = ben)
+            val di = member("Di", gold = false, points = 1000, day = 4, referrer = ben)
+            val eve = member("Eve", gold = true, points = 10000, day = 5, referrer = cy)
+            assertEquals(java.math.BigDecimal(4), sys.get(ada, "below"))
+            assertEquals(java.math.BigDecimal(2), sys.get(ada, "goldBelow"))
+            assertEquals(java.math.BigDecimal(3), sys.get(ada, "closeBelow"), "Eve is three steps down")
+            assertEquals(java.math.BigDecimal(11110), sys.get(ada, "pointsBelow"))
+            assertEquals(java.math.BigDecimal(10100), sys.get(ada, "goldPointsBelow"))
+            assertEquals(eve, sys.get(ada, "newestBelow"))
+            assertEquals(cy, sys.get(ada, "earliestGoldBelow"))
+            assertEquals(true, sys.get(ada, "hasGoldBelow"))
+            assertEquals(false, sys.get(di, "hasGoldBelow"), "nobody below Di")
+            assertEquals(java.math.BigDecimal(0), sys.get(di, "below"))
+            assertNull(sys.get(di, "newestBelow"))
+            assertEquals(true, sys.get(eve, "hasGoldAbove"), "Cy and Ada are gold")
+            assertEquals(true, sys.get(ben, "hasGoldBelow"), "Cy is gold")
+        }
+    }
+
+    @Test
+    fun `a walk with until is one record, so a function's collection refuses it`() {
+        val error = kotlin.test.assertFailsWith<VelleSyntaxError> {
+            Parser.parse("""
+                act Member {
+                    gold: boolean
+                    referrer: one Member?
+                    above: integer = count(walk referrer until gold)
+                }
+            """.trimIndent())
+        }
+        assertTrue("'walk referrer until' names one record" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun `a walk written in place is checked like a named one`() {
+        assertHas("F1", """
+            act Member {
+                referrer: one Member?
+                below: integer = count(walk recruits)
+            }
+        """)
+    }
+
+    @Test
+    fun `a walk written in place may be named with as, and read inside another filter`() {
+        assertClean("""
+            act Member {
+                gold: boolean
+                points: integer
+                referrer: one Member?
+                recruits: many Member = (Member where referrer == this)
+                goldBelow: integer = count(walk recruits as recruit where recruit.gold)
+                matchedAcross: integer = count(walk recruits as below, walk referrer as above where below.points == above.points)
+                sponsors: integer = count(Member where exists (walk recruits where gold))
+            }
+            shape Sponsor = Member where count(walk recruits where gold) > 2
+        """)
+    }
+
+    private val noNamesake = """
+        act Member {
+            name: text
+            referrer: one Member?
+        }
+        never (Member where exists (walk referrer where name == this.name)) tolerates contention
+    """
+
+    @Test
+    fun `a prohibition reads a walk written in place`() {
+        val sys = system(noNamesake)
+        sys.scope {
+            val ada = sys.mustCommit("Member", "name" to "Ada", "referrer" to null)
+            val ben = sys.mustCommit("Member", "name" to "Ben", "referrer" to ada)
+            assertIs<CommitResult.Refused>(sys.commit("Member", mapOf("name" to "Ada", "referrer" to ben)), "an Ada two steps up")
+            sys.mustCommit("Member", "name" to "Cy", "referrer" to ben)
+        }
+    }
+
+    @Test
+    fun `a prohibition over a walk written in place draws the contention advisory until it tolerates it`() {
+        val untolerated = noNamesake.trimIndent().replace(" tolerates contention", "")
+        assertTrue(Validator.advisories(untolerated).any { advisory -> advisory.code == "A5" && "'walk referrer'" in advisory.message })
+        assertTrue(Validator.advisories(noNamesake.trimIndent()).none { advisory -> advisory.code == "A5" })
+    }
 }
