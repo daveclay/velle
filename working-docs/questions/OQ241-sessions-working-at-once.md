@@ -257,12 +257,12 @@ This OQ is itself built the old way, on `main` by one session, because the scrip
 
 ## 4. Work items
 
-- [ ] Write `tools/work` with `start`, `resume`, `land`, and `release` (D1, D6, D8).
-- [ ] Write `work open`, `work reword`, and the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
-- [ ] Write `work survey`, and have `work land` remove the README rows of survey files a branch moves or deletes (D7).
-- [ ] Write `work test` and the `verified` ref (D4, D5).
-- [ ] Write `work status`, with the item count of each held OQ, and `work waiting` (D6, D8).
-- [ ] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ, a `land` of a branch that touches `QUESTIONS.md`, and a `resume` of a worktree with uncommitted changes.
+- [x] Write `tools/work` with `start`, `resume`, `land`, and `release` (D1, D6, D8).
+- [x] Write `work open`, `work reword`, and the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
+- [x] Write `work survey`, and have `work land` remove the README rows of survey files a branch moves or deletes (D7).
+- [x] Write `work test` and the `verified` ref (D4, D5).
+- [x] Write `work status`, with the item count of each held OQ, and `work waiting` (D6, D8).
+- [x] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ, a `land` of a branch that touches `QUESTIONS.md`, and a `resume` of a worktree with uncommitted changes.
 - [ ] Add the rule to the root `CLAUDE.md` (D1).
 - [ ] Rewrite `.claude/skills/implement/SKILL.md` §0, §1, §4, §5, and §6 to the commands (D1 to D5, D7, D8).
 - [ ] Rewrite `.claude/skills/oq/SKILL.md` §1, §2, §3, and §4 to the commands (D1, D3, D6, D7, D8).

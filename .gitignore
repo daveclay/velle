@@ -11,3 +11,5 @@ target/
 .kotlin/
 # built by ./gradlew :compiler:skillJar, never checked in
 skills/velle-design/scripts/velle.jar
+# made by tools/work, one per OQ being worked
+.claude/worktrees/

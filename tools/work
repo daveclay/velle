@@ -1,0 +1,996 @@
+#!/usr/bin/env bash
+# work: the local build system that lets several sessions work on Velle at once.
+#
+# It hands out an open question (OQ) to one holder at a time, keeps every
+# session on its own branch in its own worktree, is the only writer of
+# working-docs/QUESTIONS.md and the survey README, runs the slow example
+# tests one at a time, and records the last commit of main that passed them
+# on the branch `verified`.
+#
+# Run `tools/work help` for the commands. State that is not in a commit lives
+# in the `work` directory inside the repository's shared .git directory, so
+# every worktree sees the same state.
+
+set -euo pipefail
+
+fail() {
+  echo "work: $*" >&2
+  exit 1
+}
+
+MAIN_DIR=$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+[ -n "$MAIN_DIR" ] || fail "not inside a git repository"
+
+# Every session runs the copy in the main checkout, never a branch's older copy.
+MAIN_COPY="$MAIN_DIR/tools/work"
+if [ -z "${WORK_NO_REEXEC:-}" ] && [ -x "$MAIN_COPY" ] && ! [ "$0" -ef "$MAIN_COPY" ]; then
+  exec "$MAIN_COPY" "$@"
+fi
+
+COMMON_DIR=$(cd "$MAIN_DIR" && cd "$(git rev-parse --git-common-dir)" && pwd)
+STATE_DIR="$COMMON_DIR/work"
+HOLDS_DIR="$STATE_DIR/holds"
+QUESTIONS_PATH="working-docs/QUESTIONS.md"
+QUESTIONS_FILE="$MAIN_DIR/$QUESTIONS_PATH"
+SURVEY_PATH="working-docs/examples/survey"
+SURVEY_README_PATH="$SURVEY_PATH/README.md"
+SURVEY_README_FILE="$MAIN_DIR/$SURVEY_README_PATH"
+WORKTREES_DIR="$MAIN_DIR/.claude/worktrees"
+SLOW_TESTS_DIR="$WORKTREES_DIR/slow-tests"
+TODAY=${WORK_TODAY:-$(date +%Y-%m-%d)}
+SLOW_TESTS_COMMAND=${WORK_SLOW_TESTS:-"./gradlew generate -q && ./gradlew test --continue -q"}
+LOCK_WAIT_SECONDS=${WORK_LOCK_WAIT:-900}
+LOCK_HELD=""
+TEST_LOCK_HELD=""
+
+main_git() {
+  git -C "$MAIN_DIR" "$@"
+}
+
+# ---------------------------------------------------------------- the lock
+
+# One lock serialises every write to main: QUESTIONS.md, the survey README,
+# a merge, and the commit of regenerated example output.
+take_lock() {
+  mkdir -p "$STATE_DIR" "$HOLDS_DIR"
+  local seconds_waited=0
+  while ! mkdir "$STATE_DIR/lock" 2>/dev/null; do
+    local owner
+    owner=$(cat "$STATE_DIR/lock/owner" 2>/dev/null || true)
+    case "$owner" in
+      "pid "*)
+        if ! kill -0 "${owner#pid }" 2>/dev/null; then
+          rm -rf "$STATE_DIR/lock"
+          continue
+        fi
+        ;;
+      "reorganise "*)
+        fail "QUESTIONS.md is held for a reorganisation (${owner#reorganise }). It ends with 'work reorganise done' or 'work reorganise drop'."
+        ;;
+    esac
+    seconds_waited=$((seconds_waited + 1))
+    [ "$seconds_waited" -le "$LOCK_WAIT_SECONDS" ] || fail "another work command has held the lock for $LOCK_WAIT_SECONDS seconds ($owner)"
+    sleep 1
+  done
+  echo "pid $$" > "$STATE_DIR/lock/owner"
+  LOCK_HELD=1
+}
+
+release_lock() {
+  if [ -n "$LOCK_HELD" ]; then
+    rm -rf "$STATE_DIR/lock"
+    LOCK_HELD=""
+  fi
+}
+
+release_everything() {
+  release_lock
+  if [ -n "$TEST_LOCK_HELD" ]; then
+    rm -rf "$STATE_DIR/test-lock"
+  fi
+}
+trap release_everything EXIT
+
+# ---------------------------------------------------------- main, and pushes
+
+require_main_checkout_on_main() {
+  [ "$(main_git symbolic-ref --short -q HEAD)" = "main" ] || fail "the main checkout ($MAIN_DIR) is not on the branch main"
+}
+
+require_shared_files_unchanged() {
+  require_main_checkout_on_main
+  local uncommitted
+  uncommitted=$(main_git status --porcelain -- "$QUESTIONS_PATH" "$SURVEY_README_PATH")
+  [ -z "$uncommitted" ] || fail "the main checkout has uncommitted changes the script did not make: $uncommitted"
+}
+
+require_main_checkout_clean() {
+  require_main_checkout_on_main
+  local uncommitted
+  uncommitted=$(main_git status --porcelain --untracked-files=no)
+  [ -z "$uncommitted" ] || fail "the main checkout has uncommitted changes, and no session edits the main checkout: $uncommitted"
+}
+
+has_origin() {
+  [ "${WORK_PUSH:-1}" != "0" ] && main_git remote | grep -qx origin
+}
+
+push_to_origin() {
+  if has_origin; then
+    main_git push -q origin "$@" || echo "work: the push of $* failed. The commit is local; push it by hand." >&2
+  fi
+}
+
+commit_on_main() {
+  local message=$1
+  shift
+  main_git commit -q -m "$message" -- "$@"
+  push_to_origin main
+}
+
+# ------------------------------------------------------------- OQ arguments
+
+# Sets OQ_NUMBER, OQ_BRANCH (oq241) and OQ_TAG (OQ241) from "oq241" or "OQ241".
+read_oq_argument() {
+  local argument=${1:-}
+  case "$argument" in
+    [oO][qQ][0-9]*) OQ_NUMBER=${argument#??} ;;
+    *) fail "expected an OQ such as oq241, got '$argument'" ;;
+  esac
+  case "$OQ_NUMBER" in
+    *[!0-9]*) fail "expected an OQ such as oq241, got '$argument'" ;;
+  esac
+  OQ_BRANCH="oq$OQ_NUMBER"
+  OQ_TAG="OQ$OQ_NUMBER"
+}
+
+branch_exists() {
+  main_git show-ref --verify -q "refs/heads/$1"
+}
+
+# The directory of the worktree that has the given branch checked out.
+worktree_of_branch() {
+  main_git worktree list --porcelain | awk -v wanted="branch refs/heads/$1" '
+    /^worktree / { directory = substr($0, 10) }
+    $0 == wanted { print directory }
+  '
+}
+
+oq_file_in() {
+  local directory=$1
+  { ls "$directory"/working-docs/questions/"$OQ_TAG"-*.md 2>/dev/null || true; } | head -1
+}
+
+# ---------------------------------------------------- edits of QUESTIONS.md
+
+AWK_QUESTION_LINE='
+  function is_question_line(line, number) {
+    return line ~ ("^- \\*\\*\\[?OQ" number "[]*]")
+  }
+'
+
+replace_file_with() {
+  local file=$1 replacement=$2
+  cat "$replacement" > "$file"
+  rm -f "$replacement"
+}
+
+# Prints the open line of the OQ, or nothing when it has none.
+question_line() {
+  awk -v number="$OQ_NUMBER" "$AWK_QUESTION_LINE"'
+    /^## Settled/ { exit }
+    is_question_line($0, number) { print; exit }
+  ' "$QUESTIONS_FILE"
+}
+
+require_question_line() {
+  [ -n "$(question_line)" ] || fail "$OQ_TAG has no open line in $QUESTIONS_PATH"
+}
+
+question_flag() {
+  question_line | sed -En 's/.*\(being (built|discussed) since ([0-9-]+)\).*/\1 \2/p'
+}
+
+# Rewrites the OQ line: WORK_EDIT is "flag", "unflag", "reword" or "remove".
+edit_question_line() {
+  local edit=$1 text=${2:-}
+  local rewritten
+  rewritten=$(mktemp)
+  WORK_EDIT="$edit" WORK_TEXT="$text" awk -v number="$OQ_NUMBER" "$AWK_QUESTION_LINE"'
+    BEGIN { edit = ENVIRON["WORK_EDIT"]; text = ENVIRON["WORK_TEXT"]; dash = " — " }
+    /^## Settled/ { settled = 1 }
+    !settled && !done && is_question_line($0, number) {
+      done = 1
+      if (edit == "remove") next
+      dash_at = index($0, dash)
+      head = substr($0, 1, dash_at + length(dash) - 1)
+      rest = substr($0, dash_at + length(dash))
+      flag = ""
+      if (match(rest, /^\(being (built|discussed) since [0-9-]+\) /)) {
+        flag = substr(rest, 1, RLENGTH)
+        rest = substr(rest, RLENGTH + 1)
+      }
+      if (edit == "flag") flag = text " "
+      if (edit == "unflag") flag = ""
+      if (edit == "reword") rest = text
+      $0 = head flag rest
+    }
+    { print }
+  ' "$QUESTIONS_FILE" > "$rewritten"
+  replace_file_with "$QUESTIONS_FILE" "$rewritten"
+}
+
+# A line whose OQ has a file on main is written in the linked form.
+link_question_line_to_its_file() {
+  local oq_file
+  oq_file=$(oq_file_in "$MAIN_DIR")
+  [ -n "$oq_file" ] || return 0
+  local rewritten
+  rewritten=$(mktemp)
+  WORK_TEXT="$(basename "$oq_file")" awk -v number="$OQ_NUMBER" '
+    BEGIN { file_name = ENVIRON["WORK_TEXT"]; plain = "- **OQ" number "**" }
+    /^## Settled/ { settled = 1 }
+    !settled && index($0, plain) == 1 {
+      $0 = "- **[OQ" number "](questions/" file_name ")**" substr($0, length(plain) + 1)
+    }
+    { print }
+  ' "$QUESTIONS_FILE" > "$rewritten"
+  replace_file_with "$QUESTIONS_FILE" "$rewritten"
+}
+
+add_settled_row() {
+  local row=$1 rewritten
+  rewritten=$(mktemp)
+  WORK_TEXT="$row" awk '
+    BEGIN { row = ENVIRON["WORK_TEXT"] }
+    { print }
+    /^## Settled/ { settled = 1 }
+    settled && !added && /^\|---/ { print row; added = 1 }
+  ' "$QUESTIONS_FILE" > "$rewritten"
+  grep -qF -- "$row" "$rewritten" || fail "no settled table found in $QUESTIONS_PATH"
+  replace_file_with "$QUESTIONS_FILE" "$rewritten"
+}
+
+# ------------------------------------------------------------------- holds
+
+hold_file() {
+  echo "$HOLDS_DIR/$OQ_BRANCH"
+}
+
+hold_value() {
+  local name=$1
+  { sed -n "s/^$name=//p" "$(hold_file)" 2>/dev/null || true; } | head -1
+}
+
+set_hold_value() {
+  local name=$1 value=$2 kept
+  mkdir -p "$HOLDS_DIR"
+  kept=$(mktemp)
+  grep -v "^$name=" "$(hold_file)" 2>/dev/null > "$kept" || true
+  [ -z "$value" ] || echo "$name=$value" >> "$kept"
+  cat "$kept" > "$(hold_file)"
+  rm -f "$kept"
+}
+
+write_flag() {
+  local kind=$1 label=$2
+  edit_question_line flag "(being $kind since $TODAY)"
+  local started="build started"
+  [ "$kind" = "built" ] || started="discussion started"
+  commit_on_main "$OQ_TAG: $started" "$QUESTIONS_PATH"
+  rm -f "$(hold_file)"
+  set_hold_value kind "$kind"
+  set_hold_value since "$TODAY"
+  set_hold_value label "$label"
+}
+
+# -------------------------------------------------------------------- start
+
+cmd_start() {
+  local kind="built" label=""
+  read_oq_argument "${1:-}"
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --discuss) kind="discussed" ;;
+      *) label=$1 ;;
+    esac
+    shift
+  done
+  [ -n "$label" ] || fail "start needs a label saying which session this is: work start $OQ_BRANCH \"worker under the stores round\""
+
+  take_lock
+  require_shared_files_unchanged
+  require_question_line
+  local flag
+  flag=$(question_flag)
+  [ -z "$flag" ] || fail "$OQ_TAG is held: being $flag ($(hold_value label)). Another session has it."
+  if branch_exists "$OQ_BRANCH"; then
+    fail "the branch $OQ_BRANCH exists though $OQ_TAG is not held. Take it up again with 'work resume $OQ_BRANCH', or delete the branch if it is left over."
+  fi
+
+  local worktree="$WORKTREES_DIR/$OQ_BRANCH"
+  main_git worktree add -q -b "$OQ_BRANCH" "$worktree" main || fail "could not create the worktree $worktree"
+  write_flag "$kind" "$label"
+  release_lock
+  echo "$OQ_TAG is yours, being $kind. Work only in:"
+  echo "$worktree"
+}
+
+# ------------------------------------------------------------------- resume
+
+print_work_items() {
+  local worktree=$1 oq_file
+  oq_file=$(oq_file_in "$worktree")
+  if [ -z "$oq_file" ]; then
+    echo "  $OQ_TAG has no file on its branch, so no work items. Its record is the commits:"
+    main_git log --format='    %h %s' "main..$OQ_BRANCH"
+    return 0
+  fi
+  echo "  done:"
+  grep '^- \[x\]' "$oq_file" | sed 's/^/    /' || true
+  echo "  next:"
+  grep -m1 '^- \[ \]' "$oq_file" | sed 's/^/    /' || echo "    every item is marked done"
+}
+
+cmd_resume() {
+  local kind="built"
+  read_oq_argument "${1:-}"
+  [ "${2:-}" != "--discuss" ] || kind="discussed"
+  branch_exists "$OQ_BRANCH" || fail "there is no branch $OQ_BRANCH to resume. Start with 'work start $OQ_BRANCH'."
+  local worktree
+  worktree=$(worktree_of_branch "$OQ_BRANCH")
+  if [ -z "$worktree" ]; then
+    worktree="$WORKTREES_DIR/$OQ_BRANCH"
+    main_git worktree add -q "$worktree" "$OQ_BRANCH" || fail "could not create the worktree $worktree"
+  fi
+
+  take_lock
+  require_shared_files_unchanged
+  require_question_line
+  if [ -z "$(question_flag)" ]; then
+    write_flag "$kind" "resumed $TODAY"
+  fi
+  release_lock
+
+  echo "$OQ_TAG, being $(question_flag). Work only in:"
+  echo "$worktree"
+  print_work_items "$worktree"
+  local uncommitted
+  uncommitted=$(git -C "$worktree" status --porcelain)
+  if [ -n "$uncommitted" ]; then
+    echo "  uncommitted changes, from the item that was under way. Read them, then finish the item or discard them:"
+    echo "$uncommitted" | sed 's/^/    /'
+  else
+    echo "  no uncommitted changes"
+  fi
+}
+
+# ------------------------------------------------------------------ release
+
+cmd_release() {
+  read_oq_argument "${1:-}"
+  take_lock
+  require_shared_files_unchanged
+  require_question_line
+  [ -n "$(question_flag)" ] || fail "$OQ_TAG is not held"
+  edit_question_line unflag
+  commit_on_main "$OQ_TAG: hold released, the branch $OQ_BRANCH is kept" "$QUESTIONS_PATH"
+  rm -f "$(hold_file)"
+  release_lock
+  echo "$OQ_TAG is no longer held. Its branch $OQ_BRANCH is kept; 'work resume $OQ_BRANCH' takes it up again."
+}
+
+# ----------------------------------------------------------- open and reword
+
+next_free_number() {
+  sed -n 's/.*next free: OQ\([0-9][0-9]*\).*/\1/p' "$QUESTIONS_FILE" | head -1
+}
+
+# The one section heading that contains the given words, compared without case.
+find_section_heading() {
+  local words=$1 headings
+  headings=$(grep '^## ' "$QUESTIONS_FILE" | grep -v '^## Settled' | grep -i -F -- "$words" || true)
+  [ -n "$headings" ] || fail "no section of $QUESTIONS_PATH contains '$words'"
+  [ "$(echo "$headings" | wc -l | tr -d ' ')" = "1" ] || fail "'$words' names more than one section: $(echo "$headings" | tr '\n' ' ')"
+  echo "$headings"
+}
+
+cmd_open() {
+  local section_words=${1:-} text=${2:-}
+  [ -n "$section_words" ] && [ -n "$text" ] || fail "usage: work open \"<words of the section heading>\" \"<the question, or the action verb-first>\""
+  take_lock
+  require_shared_files_unchanged
+  local heading number
+  heading=$(find_section_heading "$section_words")
+  number=$(next_free_number)
+  [ -n "$number" ] || fail "$QUESTIONS_PATH does not say 'next free: OQ<n>'"
+
+  local rewritten
+  rewritten=$(mktemp)
+  WORK_HEADING="$heading" WORK_TEXT="- **OQ$number** — $text" awk -v number="$number" '
+    BEGIN { heading = ENVIRON["WORK_HEADING"]; new_line = ENVIRON["WORK_TEXT"] }
+    { lines[NR] = $0 }
+    $0 == heading { heading_at = NR }
+    /^## / && heading_at && NR > heading_at && !section_end { section_end = NR }
+    END {
+      if (!section_end) section_end = NR + 1
+      insert_after = heading_at
+      for (line_number = heading_at + 1; line_number < section_end; line_number++)
+        if (lines[line_number] ~ /^- /) insert_after = line_number
+      for (line_number = 1; line_number <= NR; line_number++) {
+        line = lines[line_number]
+        sub("next free: OQ" number, "next free: OQ" (number + 1), line)
+        print line
+        if (line_number == insert_after) {
+          if (insert_after == heading_at) print ""
+          print new_line
+        }
+      }
+    }
+  ' "$QUESTIONS_FILE" > "$rewritten"
+  replace_file_with "$QUESTIONS_FILE" "$rewritten"
+  commit_on_main "OQ$number opened" "$QUESTIONS_PATH"
+  release_lock
+  echo "OQ$number"
+}
+
+cmd_reword() {
+  read_oq_argument "${1:-}"
+  local text=${2:-}
+  [ -n "$text" ] || fail "usage: work reword $OQ_BRANCH \"<the new text of the line, after the dash>\""
+  take_lock
+  require_shared_files_unchanged
+  require_question_line
+  edit_question_line reword "$text"
+  link_question_line_to_its_file
+  commit_on_main "$OQ_TAG: its line in QUESTIONS.md reworded" "$QUESTIONS_PATH"
+  release_lock
+}
+
+# --------------------------------------------------------------- reorganise
+
+cmd_reorganise() {
+  local step=${1:-} text=${2:-}
+  case "$step" in
+    begin)
+      [ -n "$text" ] || fail "usage: work reorganise begin \"<which session, and what for>\""
+      take_lock
+      require_shared_files_unchanged
+      echo "reorganise $text, since $(date '+%Y-%m-%d %H:%M')" > "$STATE_DIR/lock/owner"
+      LOCK_HELD=""
+      echo "QUESTIONS.md is yours to edit in the main checkout: $QUESTIONS_FILE"
+      echo "End with 'work reorganise done \"<commit message>\"' or 'work reorganise drop'."
+      ;;
+    done)
+      [ -n "$text" ] || fail "usage: work reorganise done \"<commit message>\""
+      grep -q '^reorganise ' "$STATE_DIR/lock/owner" 2>/dev/null || fail "no reorganisation is under way"
+      if [ -n "$(main_git status --porcelain -- "$QUESTIONS_PATH")" ]; then
+        commit_on_main "$text" "$QUESTIONS_PATH"
+      fi
+      rm -rf "$STATE_DIR/lock"
+      ;;
+    drop)
+      grep -q '^reorganise ' "$STATE_DIR/lock/owner" 2>/dev/null || fail "no reorganisation is under way"
+      main_git checkout -q -- "$QUESTIONS_PATH"
+      rm -rf "$STATE_DIR/lock"
+      ;;
+    *) fail "usage: work reorganise begin|done|drop" ;;
+  esac
+}
+
+# ------------------------------------------------------------------- survey
+
+next_survey_number() {
+  local highest
+  highest=$( { ls "$MAIN_DIR/$SURVEY_PATH" 2>/dev/null; sed -n 's/^| `\([0-9][0-9]*-.*\)/\1/p' "$SURVEY_README_FILE"; } \
+    | sed -n 's/^\([0-9][0-9]*\)-.*/\1/p' | sort -n | tail -1)
+  printf '%02d' $(( 10#${highest:-0} + 1 ))
+}
+
+cmd_survey() {
+  local number="" name="" cells=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --number) number=${2:-}; shift ;;
+      *) if [ -z "$name" ]; then name=$1; else cells=$1; fi ;;
+    esac
+    shift
+  done
+  [ -n "$name" ] && [ -n "$cells" ] || fail "usage: work survey [--number <nn>] \"<topic>-<accepted|refused|workaround>\" \"<what it spells> | <what the compiler says> | <OQ>\""
+  take_lock
+  require_shared_files_unchanged
+  [ -n "$number" ] || number=$(next_survey_number)
+  local file_name="$number-$name"
+  ! grep -qF -- "| \`$file_name\` |" "$SURVEY_README_FILE" || fail "the survey README already has a row for $file_name"
+
+  local rewritten
+  rewritten=$(mktemp)
+  WORK_TEXT="| \`$file_name\` | $cells |" awk '
+    BEGIN { row = ENVIRON["WORK_TEXT"] }
+    { lines[NR] = $0 }
+    /^\|/ { last_row = NR }
+    END {
+      for (line_number = 1; line_number <= NR; line_number++) {
+        print lines[line_number]
+        if (line_number == last_row) print row
+      }
+      if (!last_row) print row
+    }
+  ' "$SURVEY_README_FILE" > "$rewritten"
+  replace_file_with "$SURVEY_README_FILE" "$rewritten"
+  commit_on_main "Survey file $file_name: its number and README row" "$SURVEY_README_PATH"
+  release_lock
+  echo "$SURVEY_PATH/$file_name.velle"
+}
+
+remove_survey_rows() {
+  local file_names=$1 rewritten
+  [ -n "$file_names" ] || return 0
+  rewritten=$(mktemp)
+  WORK_TEXT="$file_names" awk '
+    BEGIN {
+      count = split(ENVIRON["WORK_TEXT"], names, "\n")
+      for (name_index = 1; name_index <= count; name_index++) removed["| `" names[name_index] "` |"] = 1
+    }
+    {
+      for (prefix in removed) if (index($0, prefix) == 1) next
+      print
+    }
+  ' "$SURVEY_README_FILE" > "$rewritten"
+  replace_file_with "$SURVEY_README_FILE" "$rewritten"
+}
+
+# --------------------------------------------------------------------- land
+
+# The tests of every module that is not an example, read from settings.gradle.kts.
+fast_tests_command() {
+  local worktree=$1
+  if [ -n "${WORK_FAST_TESTS:-}" ]; then
+    echo "$WORK_FAST_TESTS"
+    return 0
+  fi
+  local tasks
+  tasks=$(sed -n 's/^ *"\([^"]*\)",*$/\1/p' "$worktree/settings.gradle.kts" \
+    | grep -v '^examples:' | grep -v '^console$' | sed 's/.*/:&:test/' | tr '\n' ' ')
+  echo "./gradlew $tasks--continue -q"
+}
+
+# Names every failing test from the Gradle result files under a directory.
+print_failed_tests() {
+  local directory=$1
+  find "$directory" -path '*/build/test-results/test/*.xml' -newer "$STATE_DIR/tests-started" 2>/dev/null \
+    | while read -r result_file; do
+        awk '
+          /<testcase / {
+            test_name = $0; sub(/.* name="/, "", test_name); sub(/".*/, "", test_name)
+            class_name = $0; sub(/.* classname="/, "", class_name); sub(/".*/, "", class_name)
+          }
+          /<failure|<error/ { print class_name " > " test_name }
+        ' "$result_file"
+      done | sort -u
+}
+
+changed_only_working_docs() {
+  local file_names=$1
+  [ -z "$(echo "$file_names" | grep -v '^working-docs/' | grep -v '^$' || true)" ]
+}
+
+cmd_land() {
+  local message="" settled_row=""
+  read_oq_argument "${1:-}"
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -m) message=${2:-}; shift ;;
+      --settled) settled_row=${2:-}; shift ;;
+      *) fail "usage: work land $OQ_BRANCH -m \"<what Velle can now say>\" [--settled \"| $OQ_TAG — <title> | <where it retired> |\"]" ;;
+    esac
+    shift
+  done
+  [ -n "$message" ] || fail "land needs -m \"<what Velle can now say>\" for the merge commit"
+  if [ -n "$settled_row" ]; then
+    case "$settled_row" in
+      "| $OQ_TAG "*"|") ;;
+      *) fail "the settled row must read \"| $OQ_TAG — <title> | <where it retired> |\"" ;;
+    esac
+  fi
+
+  branch_exists "$OQ_BRANCH" || fail "there is no branch $OQ_BRANCH"
+  local worktree
+  worktree=$(worktree_of_branch "$OQ_BRANCH")
+  [ -n "$worktree" ] || fail "the branch $OQ_BRANCH has no worktree"
+  [ -z "$(git -C "$worktree" status --porcelain)" ] || fail "$worktree has uncommitted changes. Commit or discard them first."
+
+  # The branch must hold all of main's code. main also gains commits to the
+  # working documents from this script, and those never make a branch stale.
+  local main_when_tested branched_from changed_files
+  main_when_tested=$(main_git rev-parse main)
+  branched_from=$(main_git merge-base main "$OQ_BRANCH")
+  changed_only_working_docs "$(main_git diff --name-only "$branched_from" "$main_when_tested")" \
+    || fail "$OQ_BRANCH is not rebased on main. In $worktree run 'git rebase main', resolve, and land again."
+  changed_files=$(main_git diff --name-only "$branched_from" "$OQ_BRANCH")
+  ! echo "$changed_files" | grep -qx "$QUESTIONS_PATH" \
+    || fail "$OQ_BRANCH changes $QUESTIONS_PATH. Only this script writes that file. Take the change out of the branch and use 'work open', 'work reword', or the settled row of 'work land'."
+  ! echo "$changed_files" | grep -qx "$SURVEY_README_PATH" \
+    || fail "$OQ_BRANCH changes $SURVEY_README_PATH. Only this script writes that file. Take the change out of the branch and use 'work survey'."
+  if [ -n "$settled_row" ]; then
+    [ -z "$(main_git ls-tree -r --name-only "$OQ_BRANCH" -- working-docs/questions/ | grep "/$OQ_TAG-" || true)" ] \
+      || fail "a settled OQ has no file. 'git rm' the file of $OQ_TAG on the branch first."
+  fi
+
+  local docs_only=""
+  if changed_only_working_docs "$changed_files"; then
+    docs_only=1
+  else
+    mkdir -p "$STATE_DIR"
+    touch "$STATE_DIR/tests-started"
+    echo "Running the tests that are not example tests, in $worktree ..."
+    if ! (cd "$worktree" && eval "$(fast_tests_command "$worktree")"); then
+      echo "Failing tests:" >&2
+      print_failed_tests "$worktree" >&2
+      fail "$OQ_BRANCH is not landed: its tests fail"
+    fi
+  fi
+
+  take_lock
+  require_main_checkout_clean
+  require_question_line
+  grep -q '^## Settled' "$QUESTIONS_FILE" || fail "no settled table found in $QUESTIONS_PATH"
+  local main_now
+  main_now=$(main_git rev-parse main)
+  if [ "$main_now" != "$main_when_tested" ]; then
+    changed_only_working_docs "$(main_git diff --name-only "$main_when_tested" "$main_now")" \
+      || fail "main gained code while the tests ran. In $worktree run 'git rebase main' and land again."
+  fi
+
+  if [ -n "$changed_files" ]; then
+    if ! main_git merge -q --no-ff --no-commit "$OQ_BRANCH" 2>/dev/null; then
+      main_git merge --abort 2>/dev/null || true
+      fail "$OQ_BRANCH does not merge into main cleanly. In $worktree run 'git rebase main' and land again."
+    fi
+  fi
+  if [ -n "$settled_row" ]; then
+    edit_question_line remove
+    add_settled_row "$settled_row"
+  else
+    edit_question_line unflag
+    link_question_line_to_its_file
+  fi
+  remove_survey_rows "$(echo "$changed_files" | sed -n "s|^$SURVEY_PATH/\(.*\)\.velle$|\1|p" \
+    | while read -r survey_name; do
+        [ -e "$MAIN_DIR/$SURVEY_PATH/$survey_name.velle" ] || echo "$survey_name"
+      done)"
+  main_git add -- "$QUESTIONS_PATH" "$SURVEY_README_PATH"
+  if [ -n "$changed_files" ]; then
+    main_git commit -q -m "Merge $OQ_TAG: $message"
+  else
+    main_git commit -q -m "$OQ_TAG given back with nothing to merge: $message"
+  fi
+  push_to_origin main
+
+  main_git worktree remove --force "$worktree"
+  main_git branch -q -D "$OQ_BRANCH"
+  if has_origin && main_git show-ref --verify -q "refs/remotes/origin/$OQ_BRANCH"; then
+    main_git push -q origin --delete "$OQ_BRANCH" 2>/dev/null || true
+  fi
+  rm -f "$(hold_file)"
+  release_lock
+
+  echo "$OQ_TAG is landed on main and no longer held. The worktree $worktree is removed."
+  if [ -z "$docs_only" ]; then
+    request_slow_tests
+    echo "Built, examples not yet run. 'work status' says when the slow tests have passed."
+  fi
+}
+
+# --------------------------------------------------------------------- test
+
+request_slow_tests() {
+  mkdir -p "$STATE_DIR"
+  touch "$STATE_DIR/test-requested"
+  if [ "${WORK_START_TEST:-1}" != "0" ]; then
+    nohup "$0" test >> "$STATE_DIR/test-output" 2>&1 &
+  fi
+}
+
+verified_commit() {
+  main_git rev-parse -q --verify refs/heads/verified 2>/dev/null || true
+}
+
+last_run_value() {
+  { sed -n "s/^$1=//p" "$STATE_DIR/test-last" 2>/dev/null || true; } | head -1
+}
+
+# The OQs merged into main after the last commit that passed, oldest first.
+merges_since_verified() {
+  local until_commit=$1 verified
+  verified=$(verified_commit)
+  [ -n "$verified" ] || return 0
+  main_git log --merges --first-parent --reverse --format=%s "$verified..$until_commit" \
+    | sed -n 's/^Merge \(OQ[0-9][0-9]*\).*/\1/p' | tr '\n' ' ' | sed 's/ $//; s/ /, /g'
+}
+
+record_last_run() {
+  local result=$1 commit=$2 note=${3:-}
+  {
+    echo "result=$result"
+    echo "commit=$commit"
+    echo "finished=$(date '+%Y-%m-%d %H:%M')"
+    [ -z "$note" ] || echo "note=$note"
+  } > "$STATE_DIR/test-last"
+}
+
+# Commits the regenerated example output to main and prints the commit that now passes.
+commit_regenerated_output() {
+  local tested_commit=$1
+  if [ ! -d "$SLOW_TESTS_DIR/examples" ]; then
+    echo "$tested_commit"
+    return 0
+  fi
+  git -C "$SLOW_TESTS_DIR" add -A -- examples
+  if git -C "$SLOW_TESTS_DIR" diff --cached --quiet; then
+    echo "$tested_commit"
+    return 0
+  fi
+  local main_now merged
+  main_now=$(main_git rev-parse main)
+  if ! changed_only_working_docs "$(main_git diff --name-only "$tested_commit" "$main_now")"; then
+    echo "note: main gained code during the run, so the regenerated output waits for the next run" >&2
+    echo "$tested_commit"
+    return 0
+  fi
+  merged=$(merges_since_verified "$tested_commit")
+  git -C "$SLOW_TESTS_DIR" commit -q -m "Examples regenerated${merged:+ after $merged}"
+  if [ -n "$(main_git status --porcelain --untracked-files=no)" ] \
+    || ! main_git cherry-pick "$(git -C "$SLOW_TESTS_DIR" rev-parse HEAD)" >/dev/null 2>&1; then
+    main_git cherry-pick --abort 2>/dev/null || true
+    echo "note: the regenerated output could not be committed to main; the main checkout may have uncommitted changes" >&2
+    echo "$tested_commit"
+    return 0
+  fi
+  main_git rev-parse main
+}
+
+run_slow_tests_at() {
+  local commit=$1
+  if [ -d "$SLOW_TESTS_DIR" ]; then
+    git -C "$SLOW_TESTS_DIR" reset -q --hard
+    git -C "$SLOW_TESTS_DIR" clean -fdq
+    git -C "$SLOW_TESTS_DIR" checkout -q --detach "$commit"
+  else
+    main_git worktree add -q --detach "$SLOW_TESTS_DIR" "$commit"
+  fi
+  {
+    echo "pid=$$"
+    echo "commit=$commit"
+    echo "started=$(date '+%Y-%m-%d %H:%M')"
+  } > "$STATE_DIR/test-lock/run"
+  touch "$STATE_DIR/tests-started"
+
+  if (cd "$SLOW_TESTS_DIR" && eval "$SLOW_TESTS_COMMAND") > "$STATE_DIR/test-log" 2>&1; then
+    take_lock
+    local passing note
+    note=$(mktemp)
+    passing=$(commit_regenerated_output "$commit" 2> "$note")
+    main_git branch -q -f verified "$passing"
+    push_to_origin main
+    push_to_origin verified
+    record_last_run passed "$passing" "$(sed 's/^note: //' "$note")"
+    rm -f "$note" "$STATE_DIR/test-failures"
+    release_lock
+    echo "The slow tests passed on $(main_git rev-parse --short "$commit"). verified is $(main_git rev-parse --short "$passing")."
+  else
+    print_failed_tests "$SLOW_TESTS_DIR" > "$STATE_DIR/test-failures"
+    record_last_run failed "$commit" "merged since the last pass: $(merges_since_verified "$commit")"
+    echo "The slow tests failed on $(main_git rev-parse --short "$commit"). 'work status' names the failing tests."
+  fi
+}
+
+cmd_test() {
+  local again=""
+  [ "${1:-}" != "--again" ] || again=1
+  mkdir -p "$STATE_DIR"
+  touch "$STATE_DIR/test-requested"
+  if ! mkdir "$STATE_DIR/test-lock" 2>/dev/null; then
+    local running_pid
+    running_pid=$(sed -n 's/^pid=//p' "$STATE_DIR/test-lock/run" 2>/dev/null || true)
+    if [ -n "$running_pid" ] && kill -0 "$running_pid" 2>/dev/null; then
+      echo "The slow tests are running. Another run is asked for and starts when this one ends."
+      return 0
+    fi
+    rm -rf "$STATE_DIR/test-lock"
+    mkdir "$STATE_DIR/test-lock" 2>/dev/null || return 0
+  fi
+  TEST_LOCK_HELD=1
+  echo "pid=$$" > "$STATE_DIR/test-lock/run"
+
+  while [ -e "$STATE_DIR/test-requested" ]; do
+    rm -f "$STATE_DIR/test-requested"
+    local commit
+    commit=$(main_git rev-parse main)
+    if [ -z "$again" ] && [ "$commit" = "$(verified_commit)" ]; then
+      echo "main at $(main_git rev-parse --short "$commit") has already passed."
+      continue
+    fi
+    if [ -z "$again" ] && [ "$commit" = "$(last_run_value commit)" ] && [ "$(last_run_value result)" = "failed" ]; then
+      echo "main at $(main_git rev-parse --short "$commit") has already failed. 'work test --again' runs it once more."
+      continue
+    fi
+    again=""
+    run_slow_tests_at "$commit"
+  done
+  rm -rf "$STATE_DIR/test-lock"
+  TEST_LOCK_HELD=""
+}
+
+# ------------------------------------------------------------------ waiting
+
+cmd_waiting() {
+  read_oq_argument "${1:-}"
+  local what_for=${2:-}
+  [ -n "$what_for" ] || fail "usage: work waiting $OQ_BRANCH \"<what it waits on Dave for>\", or work waiting $OQ_BRANCH --answered"
+  [ -n "$(question_flag)" ] || fail "$OQ_TAG is not held"
+  if [ "$what_for" = "--answered" ]; then
+    set_hold_value waiting ""
+  else
+    set_hold_value waiting "$what_for"
+  fi
+}
+
+# ------------------------------------------------------------------- status
+
+held_oq_numbers() {
+  awk '
+    /^## Settled/ { exit }
+    /^- \*\*\[?OQ[0-9]+/ && /\(being (built|discussed) since [0-9-]+\)/ {
+      number = $0; sub(/^- \*\*\[?OQ/, "", number); sub(/[^0-9].*/, "", number); print number
+    }
+  ' "$QUESTIONS_FILE"
+}
+
+print_held_oq() {
+  read_oq_argument "oq$1"
+  local worktree label facts
+  worktree=$(worktree_of_branch "$OQ_BRANCH")
+  label=$(hold_value label)
+  echo "  $OQ_TAG  being $(question_flag | sed 's/ / since /')  ${label:-no label}"
+  if [ -z "$worktree" ]; then
+    echo "      no worktree. 'work resume $OQ_BRANCH' makes one, 'work release $OQ_BRANCH' gives the OQ back."
+    return 0
+  fi
+  facts="$(main_git rev-list --count "main..$OQ_BRANCH") commits"
+  if [ "$(main_git rev-list --count "main..$OQ_BRANCH")" != "0" ]; then
+    facts="$facts, last $(main_git log -1 --format=%cr "$OQ_BRANCH")"
+  fi
+  [ -z "$(git -C "$worktree" status --porcelain)" ] || facts="$facts, uncommitted changes"
+  local oq_file
+  oq_file=$(oq_file_in "$worktree")
+  if [ -n "$oq_file" ]; then
+    local items_done items_open
+    items_done=$(grep -c '^- \[x\]' "$oq_file" || true)
+    items_open=$(grep -c '^- \[ \]' "$oq_file" || true)
+    facts="$facts, $items_done of $((items_done + items_open)) items done"
+  fi
+  echo "      $worktree"
+  echo "      $facts"
+}
+
+print_slow_tests_status() {
+  echo "Slow tests"
+  local running_pid asked=""
+  [ ! -e "$STATE_DIR/test-requested" ] || asked=1
+  running_pid=$(sed -n 's/^pid=//p' "$STATE_DIR/test-lock/run" 2>/dev/null || true)
+  if [ -n "$running_pid" ] && kill -0 "$running_pid" 2>/dev/null; then
+    local running_commit
+    running_commit=$(sed -n 's/^commit=//p' "$STATE_DIR/test-lock/run")
+    echo "  running on ${running_commit:0:7} since $(sed -n 's/^started=//p' "$STATE_DIR/test-lock/run")${asked:+, another run is asked for}"
+  else
+    echo "  not running${asked:+, a run is asked for: 'work test' starts it}"
+  fi
+
+  if [ -e "$STATE_DIR/test-last" ]; then
+    local last_commit
+    last_commit=$(last_run_value commit)
+    echo "  last run: $(last_run_value result) on ${last_commit:0:7}, $(last_run_value finished)"
+    [ -z "$(last_run_value note)" ] || echo "    $(last_run_value note)"
+    if [ "$(last_run_value result)" = "failed" ]; then
+      echo "    failing tests (the whole output is in $STATE_DIR/test-log):"
+      sed 's/^/      /' "$STATE_DIR/test-failures" 2>/dev/null || true
+      echo "    the generated example files on main are older than the compiler there"
+    fi
+  fi
+
+  local verified
+  verified=$(verified_commit)
+  if [ -z "$verified" ]; then
+    echo "  last passed: no commit of main has passed yet"
+    return 0
+  fi
+  local merged
+  merged=$(merges_since_verified main)
+  echo "  last passed: ${verified:0:7} ($(main_git log -1 --format=%cd --date=short "$verified")), merged since: ${merged:-nothing}"
+}
+
+cmd_status() {
+  local held_numbers
+  held_numbers=$(held_oq_numbers)
+
+  local waiting_printed=""
+  for number in $held_numbers; do
+    read_oq_argument "oq$number"
+    local what_for
+    what_for=$(hold_value waiting)
+    [ -n "$what_for" ] || continue
+    [ -n "$waiting_printed" ] || echo "Waiting on Dave"
+    waiting_printed=1
+    echo "  $OQ_TAG  $what_for"
+  done
+  [ -z "$waiting_printed" ] || echo
+
+  echo "Held OQs"
+  [ -n "$held_numbers" ] || echo "  none"
+  for number in $held_numbers; do
+    print_held_oq "$number"
+  done
+
+  local left_over=""
+  for branch in $(main_git for-each-ref --format='%(refname:short)' 'refs/heads/oq[0-9]*'); do
+    read_oq_argument "${branch%%-*}" 2>/dev/null || continue
+    [ "$branch" = "$OQ_BRANCH" ] && [ -n "$(question_flag)" ] || left_over="$left_over $branch"
+  done
+  if [ -n "$left_over" ]; then
+    echo
+    echo "Branches of OQs nobody holds"
+    echo " $left_over"
+  fi
+
+  echo
+  print_slow_tests_status
+}
+
+# --------------------------------------------------------------------- help
+
+cmd_help() {
+  cat <<'HELP'
+work: several sessions work on Velle at once without stepping on each other.
+
+Taking and giving back an OQ
+  work start oq<n> [--discuss] "<label>"   take the OQ: a branch oq<n>, a worktree, the flag on its line
+  work resume oq<n> [--discuss]            take up a held OQ after a session was cut off; says what is done
+  work land oq<n> -m "<what Velle can now say>" [--settled "| OQ<n> — <title> | <where it retired> |"]
+                                           test, merge into main, give the OQ back, ask for the slow tests
+  work release oq<n>                       give back an OQ whose session died; the branch is kept
+  work waiting oq<n> "<what for>"          say the OQ waits on Dave; --answered clears it
+
+QUESTIONS.md and the survey README, written only here, on main
+  work open "<section words>" "<line>"     add a line with the next free tag; prints the tag
+  work reword oq<n> "<line>"               replace the text of the OQ's line
+  work reorganise begin "<label>"          hold QUESTIONS.md for a larger edit in the main checkout
+  work reorganise done "<commit message>"  commit that edit; 'work reorganise drop' discards it
+  work survey [--number <nn>] "<name>" "<spells> | <says> | <OQ>"
+                                           take a survey file number and write its README row
+
+The slow tests
+  work test [--again]                      regenerate the examples and run the full suite at main, one run at a time
+  work status                              what is held, by whom, what waits on Dave, and the slow tests
+HELP
+}
+
+command=${1:-help}
+[ $# -eq 0 ] || shift
+case "$command" in
+  start) cmd_start "$@" ;;
+  resume) cmd_resume "$@" ;;
+  land) cmd_land "$@" ;;
+  release) cmd_release "$@" ;;
+  waiting) cmd_waiting "$@" ;;
+  open) cmd_open "$@" ;;
+  reword) cmd_reword "$@" ;;
+  reorganise) cmd_reorganise "$@" ;;
+  survey) cmd_survey "$@" ;;
+  test) cmd_test "$@" ;;
+  status) cmd_status "$@" ;;
+  help|--help|-h) cmd_help ;;
+  *) fail "unknown command '$command'. 'work help' lists the commands." ;;
+esac
