@@ -919,11 +919,15 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
     private fun elementShapeOf(c: CollectionExpr, subject: String): String? =
         when (val src = c.bindings.lastOrNull()?.source) {
             is PathExpr ->
-                if (src.segs.isEmpty() && src.root in model.shapes) src.root
+                if (src.segs.isEmpty() && namesRecordsByDeclaration(src.root)) src.root
                 else model.pathElementShape(src, subject)
             is ShapeForSource -> src.shape.takeIf { it in model.shapes }
             else -> null
         }
+
+    /** A name whose records the declarations fix and no data decides: a shape, a shape others take with
+     *  `is`, or a union of shapes with no condition (Reference §9). */
+    private fun namesRecordsByDeclaration(name: String): Boolean = name in model.shapes || model.isStaticUnion(name)
 }
 
 // ── shared phrasing ──────────────────────────────────────────────────────────

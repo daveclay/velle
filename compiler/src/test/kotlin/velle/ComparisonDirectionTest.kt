@@ -358,6 +358,99 @@ class ComparisonDirectionTest {
         assertDoesNotSay("Time passing can now make a Member stop being a MemberWithLateBorrowing.", consequences)
     }
 
+    // ── a taken shape or a union counted or tested by name, with no field read ──
+
+    private val borrowingsByName = """
+        act Member { name: text }
+
+        shape Borrowing {
+            member: one Member
+            dueOn: Date
+        }
+
+        act Loan is Borrowing { title: text }
+
+        act Rental is Borrowing { fee: integer }
+
+        act Purchase { member: one Member }
+
+        act Gift { member: one Member }
+
+        shape Acquisition = Purchase or Gift
+
+        shape MemberWhileAnyBorrowingCounted = Member where count(Borrowing) > 0
+
+        shape MemberWhileAnyBorrowing = Member where exists (Borrowing)
+
+        shape MemberWhileAnyAcquisitionCounted = Member where count(Acquisition) > 0
+
+        shape MemberWhileAnyAcquisition = Member where exists (Acquisition)
+
+        shape MemberWhileAnyPurchase = Member where exists (Purchase)
+
+        shape MemberWhileAnyPurchaseCounted = Member where count(Purchase) > 0
+
+        transient act Withdraw { loan: one Loan }
+
+        rule RemoveLoan when Withdraw {
+            delete loan
+        }
+
+        transient act Refund { purchase: one Purchase }
+
+        rule RemovePurchase when Refund {
+            delete purchase
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a rule deleting a loan can make a member stop being one of a refinement that counts or tests the shape it takes by name`() {
+        val consequences = consequencesOf(borrowingsByName)
+
+        assertSays("RemoveLoan deleting a Loan can now make a Member stop being a MemberWhileAnyBorrowingCounted.", consequences)
+        assertSays("RemoveLoan deleting a Loan can now make a Member stop being a MemberWhileAnyBorrowing.", consequences)
+    }
+
+    @Test
+    fun `a rule deleting a purchase can make a member stop being one of a refinement that counts or tests its union by name`() {
+        val consequences = consequencesOf(borrowingsByName)
+
+        assertSays("RemovePurchase deleting a Purchase can now make a Member stop being a MemberWhileAnyAcquisitionCounted.", consequences)
+        assertSays("RemovePurchase deleting a Purchase can now make a Member stop being a MemberWhileAnyAcquisition.", consequences)
+    }
+
+    @Test
+    fun `a deleted purchase is still said to make a member become one of a refinement that tests the purchases by name`() {
+        val consequences = consequencesOf(borrowingsByName)
+
+        assertSays("RemovePurchase deleting a Purchase can now make a Member become a MemberWhileAnyPurchase.", consequences)
+        assertSays("RemovePurchase deleting a Purchase can now make a Member become a MemberWhileAnyPurchaseCounted.", consequences)
+    }
+
+    @Test
+    fun `a new loan or rental can make a member one of a refinement that counts or tests the shape they take by name`() {
+        val consequences = consequencesOf(borrowingsByName)
+
+        for (taker in listOf("Loan", "Rental")) {
+            assertSays("A new $taker can now make a Member become a MemberWhileAnyBorrowingCounted.", consequences)
+            assertSays("A new $taker can now make a Member become a MemberWhileAnyBorrowing.", consequences)
+            assertDoesNotSay("A new $taker can now make a Member stop being a MemberWhileAnyBorrowingCounted.", consequences)
+            assertDoesNotSay("A new $taker can now make a Member stop being a MemberWhileAnyBorrowing.", consequences)
+        }
+    }
+
+    @Test
+    fun `a new purchase or gift can make a member one of a refinement that counts or tests their union by name`() {
+        val consequences = consequencesOf(borrowingsByName)
+
+        for (operand in listOf("Purchase", "Gift")) {
+            assertSays("A new $operand can now make a Member become a MemberWhileAnyAcquisitionCounted.", consequences)
+            assertSays("A new $operand can now make a Member become a MemberWhileAnyAcquisition.", consequences)
+            assertDoesNotSay("A new $operand can now make a Member stop being a MemberWhileAnyAcquisitionCounted.", consequences)
+            assertDoesNotSay("A new $operand can now make a Member stop being a MemberWhileAnyAcquisition.", consequences)
+        }
+    }
+
     // ── a new record reached only through a reference an existing record holds (OQ222) ──
 
     private fun lateMembers(condition: String, extra: String = "") = """

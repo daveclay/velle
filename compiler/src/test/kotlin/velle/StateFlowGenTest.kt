@@ -171,6 +171,39 @@ class StateFlowGenTest {
         assertFalse("MemberWithLateBorrowing --> out : time passes" in member, member)
     }
 
+    @Test
+    fun `a new record of a shape taken with is, or of an operand of a union, is drawn into a refinement that tests the name alone`() {
+        val member = memberStateFlow(
+            """
+            act Member { name: text }
+
+            shape Borrowing {
+                member: one Member
+                dueOn: Date
+            }
+
+            act Loan is Borrowing { title: text }
+
+            act Rental is Borrowing { fee: integer }
+
+            act Purchase { member: one Member }
+
+            act Gift { member: one Member }
+
+            shape Acquisition = Purchase or Gift
+
+            shape MemberWhileAnyBorrowing = Member where count(Borrowing) > 0
+
+            shape MemberWhileAnyAcquisition = Member where exists (Acquisition)
+            """.trimIndent()
+        )
+
+        assertTrue("out --> MemberWhileAnyBorrowing : commitLoan" in member, member)
+        assertTrue("out --> MemberWhileAnyBorrowing : commitRental" in member, member)
+        assertTrue("out --> MemberWhileAnyAcquisition : commitPurchase" in member, member)
+        assertTrue("out --> MemberWhileAnyAcquisition : commitGift" in member, member)
+    }
+
     private fun memberStateFlow(spec: String): String =
         DiagramGen.generate(spec, "Library").substringAfter("## State flow").substringAfter("### Member").substringBefore("\n### ")
 }
