@@ -1,6 +1,6 @@
 # OQ241 — Several sessions work on Velle at once without stepping on each other
 
-**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D6 decided, D7 awaits Dave. Not built.
+**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D6 decided, D7 and D8 await Dave. Not built.
 
 **In plain terms:** Dave wants to work on several things at once. Today two sessions can edit the same directory, take the same question, and run the slow tests over each other. This question adds a small local build system: a script that hands out questions one holder at a time, keeps every session on its own branch, runs the slow tests one at a time, and remembers the last commit that passed.
 
@@ -30,8 +30,9 @@ Roster of decisions:
 - D5: a failed slow run does not stop landing. Decided.
 - D6: Dave can see which OQs are being worked, by whom, and which wait on him. Decided.
 - D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Awaits Dave.
+- D8: a worker marks each work item done and commits as it finishes it, so a session that is cut off can be picked up. Awaits Dave.
 
-The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, and `release`. Each is defined in the decision that introduces it.
+The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, `release`, `survey`, and `resume`. Each is defined in the decision that introduces it.
 
 ### D1. Every session that changes anything works on its own branch, and holds its OQ while it does · Decided 2026-11-28
 
@@ -194,9 +195,39 @@ Recommendation: yes. Both are in the conflict list of `implement` §6 "Merging" 
 - `.claude/skills/implement/SKILL.md` §6: the survey README rule and the survey number rule are removed.
 - `.claude/skills/oq/SKILL.md` §3: a survey file takes its number from `work survey`.
 
+### D8. A worker marks each work item done and commits as it finishes it
+
+Does a worker, on finishing a work item, change its `- [ ]` line in the OQ's file to `- [x]` and commit on its branch, so that a session cut off by a restart or a lost connection can be picked up where it stopped?
+
+What runs today: neither skill says anything about it. `.claude/skills/implement/SKILL.md` mentions work items once, at line 121, and `.claude/skills/oq/SKILL.md` never mentions marking one done. No file under `working-docs/questions/` holds a `- [x]` line. A worker reads the items as a list and commits at the settling commit (`implement` §4). A worker that is cut off leaves uncommitted changes in its worktree and nothing that says how far it got.
+
+Recommendation: yes.
+
+- After each work item the worker marks the line `- [x]` and commits the item's changes with it, on the OQ's branch. The commit message names the item. The branch is pushed, so the record also survives the loss of the laptop.
+- `work resume oq<n>` puts a new session in the existing worktree of a held OQ. It prints the items marked done, the first one not marked, and any uncommitted changes, which belong to the item that was under way. The new session reads those changes and either finishes the item or discards them.
+- `work status` prints "3 of 9 items done" for each held OQ, read from the OQ's file on its branch.
+- Under D3 the OQ's file is edited only on the OQ's branch, so the marks conflict with nothing. The file is deleted in the settling commit, so no `- [x]` line reaches `main` to be kept.
+
+**If we do it**
+- Pro: a cut-off build loses at most the item under way.
+- Pro: Dave sees how far each build is from `work status`.
+- Con: the branch holds commits in which the tests do not pass. The branch lands as one merge commit, so a `git bisect` over the merge commits is not affected.
+- Con: an OQ that is only a line in `QUESTIONS.md` has no file and no items. Its record is the commits alone.
+
+**If we don't**
+- Pro: one commit per OQ on the branch, as today.
+- Con: after a cut-off, the next session works out what was done by reading the uncommitted changes against the item list.
+
+#### Proposed changes
+
+- `.claude/skills/implement/SKILL.md` §1: after each work item, mark it `- [x]` and commit on the branch.
+- `.claude/skills/implement/SKILL.md` §6: a managing session whose worker stopped starts a new worker with `work resume oq<n>`.
+- `.claude/skills/oq/SKILL.md` §1: an OQ file's work-items section may hold `- [x]` lines while the OQ is being built.
+- `work`: the `resume` command, and the item count in `status`.
+
 ## 3. The build
 
-A sketch of mine, not decided by Dave. It is completed when D7 is answered.
+A sketch of mine, not decided by Dave. It is completed when D7 and D8 are answered.
 
 - The script is one shell script, `tools/work`, run from the main checkout so that every session runs the same copy. Its state is in git: the `oq<n>` branches, the `verified` ref, and lock directories inside the shared `.git` directory.
 - It is tested by `tools/work-test.sh`, which drives each command against a throwaway repository.
