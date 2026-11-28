@@ -1,6 +1,6 @@
 # OQ241 — Several sessions work on Velle at once without stepping on each other
 
-**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D8 decided. The build plan in §3 awaits Dave's read. Not built.
+**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D8 decided and built. D9 awaits Dave, and the last work item waits on it.
 
 **In plain terms:** Dave wants to work on several things at once. Today two sessions can edit the same directory, take the same question, and run the slow tests over each other. This question adds a small local build system: a script that hands out questions one holder at a time, keeps every session on its own branch, runs the slow tests one at a time, and remembers the last commit that passed.
 
@@ -31,6 +31,7 @@ Roster of decisions:
 - D6: Dave can see which OQs are being worked, by whom, and which wait on him. Decided.
 - D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Decided.
 - D8: a worker marks each work item done and commits as it finishes it, so a session that is cut off can be picked up. Decided.
+- D9: the branches and worktrees left from earlier rounds are removed. Awaits Dave.
 
 The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, `release`, `survey`, and `resume`. Each is defined in the decision that introduces it.
 
@@ -228,6 +229,29 @@ Recommendation: yes.
 - `work`: the `resume` command, and the item count in `status`.
 
 **Decided:** yes, 2026-11-28. Dave: "D8: yes".
+
+### D9. The branches and worktrees left from earlier rounds are removed
+
+Do I delete the 16 `oq*` branches left from earlier rounds, their 16 worktrees, and the worktree `final-step`?
+
+What is there, on 2026-11-28, from `git branch --merged main`, `git worktree list`, and `git status` in each worktree:
+
+- 16 branches: `oq179`, `oq185`, `oq188`, `oq199`, `oq200`, `oq203`, `oq204`, `oq207`, `oq208`, `oq209`, `oq210`, `oq212-oq213`, `oq214-d1`, `oq216-oq217`, `oq220`, `oq221`. Every one is merged into `main`, so no commit is lost by deleting it.
+- 16 worktrees, one per branch: `.claude/worktrees/oq179` and 15 named `.claude/worktrees/agent-<letters>`. None has an uncommitted change.
+- `.claude/worktrees/final-step`, on no branch, with no uncommitted change.
+- Four worktrees under another session's scratch directory, `/private/tmp/claude-503/-Users-daveclay-code-velle/117dba8f-043c-4084-800f-d3b7565a8fb4/scratchpad/check/w1` to `w4`, each on no branch with 2 uncommitted files. They are not mine and I do not propose to touch them.
+
+Recommendation: yes for the 16 branches, their worktrees, and `final-step`. `tools/work status` lists the 16 under "Branches of OQs nobody holds" until they go, and `tools/work start` refuses an OQ whose branch exists.
+
+**If we do it**
+- Pro: `status` shows only what is being worked.
+- Con: the build directories inside those worktrees go with them. Nothing in them is checked in.
+
+**If we don't**
+- Pro: nothing is deleted.
+- Con: the list of branches nobody holds stays 16 long.
+
+**Decided:**
 
 ## 3. The build
 
