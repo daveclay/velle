@@ -1,6 +1,6 @@
 # 21. `never`
 
-Every business has sentences of the form "this must not happen": no account is suspended while in good standing, no customer refers themselves, nobody but a licensed pharmacist verifies a fill. In Velle such a sentence is a *prohibition*: a configuration of records that the system will not allow to exist. You write a prohibition once, as a `never` or a `requires` declaration, and the compiler decides how to enforce it from where you wrote it. Written over a request, it turns the request away. Written over a stored record, it keeps the books clean against every act and every scheduled rule. Written over something only rules can produce, it is proved at compile time and never checked at all.
+Every business has sentences of the form "this must not happen": no account is suspended while in good standing, no customer refers themselves, nobody but a licensed pharmacist verifies a fill. In Velle such a sentence is a *prohibition*: a configuration of records that the system will not allow to exist. You write a prohibition once, as a `never` or a `requires` declaration, and the compiler decides how to enforce it from the shape it names. A prohibition over a request turns the request away. A prohibition over a stored record keeps the books clean against every act and every scheduled rule. A prohibition over something only rules can produce is proved at compile time and never checked at all.
 
 This page shows how to write a prohibition in each of its spellings, how to choose what to write it over, and what the compiler does with it. The code comes from `examples/pharmacy/pharmacy.velle`, `examples/shipping/shipping.velle`, `examples/billing/billing.velle`, `examples/loyalty/loyalty.velle`, and `examples/peptides/peptides.velle`.
 
@@ -79,9 +79,9 @@ A key says at most one, never at least one. An act that names a record by its ke
 
 A prohibition holds over the *settled* state at the end of each transaction. It is not checked after every commit inside a transaction. Suppose `never (Account where balance >= 0 and suspended)` is declared and a $50 deposit arrives for a suspended account at −$20. At the deposit's commit the account briefly has a non-negative balance and is still suspended. The rule that restores service fires as a consequence inside the same transaction and clears the flag. The transaction ends clean, so the deposit is valid. A rule that watches a transition may observe the forbidden configuration mid-transaction. The prohibition promises only what the state settles to.
 
-## Three kinds of prohibition, by what it is written over
+## Three kinds of prohibition, by the shape it names
 
-A prohibition is one of three things, depending on who could violate it ([GLOSSARY](GLOSSARY), "prohibition"). You choose which by choosing what you write it over.
+A prohibition is one of three things, depending on who could violate it ([GLOSSARY](GLOSSARY), "prohibition"). You choose which by choosing the shape the prohibition names.
 
 **A refusal** binds the caller. It is a prohibition over a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): a request that is not itself stored. It is checked once, when the request arrives, and the request is turned away if it fails. Whatever record a rule creates from an accepted request carries no trace of the check. `never (SubmitPayment where amount <= 0)` in `examples/billing/billing.velle` is a refusal.
 
@@ -91,8 +91,8 @@ A prohibition is one of three things, depending on who could violate it ([GLOSSA
 
 The same business sentence changes meaning with its placement. Take "nobody submits an invoice with a due date in the past":
 
-- Written over the request, `never (SubmitInvoice where dueOn < today)` is a refusal. The clock is read once, at the moment of the request. An invoice may age past its due date freely afterwards, which is an ordinary state the business acts on (the `OverdueInvoice` refinement and `RemindOverdue` rule in `examples/billing/billing.velle`).
-- Written over the record, `never (Invoice where dueOn < today)` is a constraint that no invoice could keep satisfying once its due date passes. The compiler rejects the declaration ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)).
+- Over the request, `never (SubmitInvoice where dueOn < today)` is a refusal. The clock is read once, at the moment of the request. An invoice may age past its due date freely afterwards, which is an ordinary state the business acts on (the `OverdueInvoice` refinement and `RemindOverdue` rule in `examples/billing/billing.velle`).
+- Over the record, `never (Invoice where dueOn < today)` is a constraint that no invoice could keep satisfying once its due date passes. The compiler rejects the declaration ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)).
 
 So a refusal needs the request and the record to be two shapes: a transient act, and a rule that creates the record from it. That is the ordinary transient pattern of [§4](Reference-04-State-and-commits); billing's `BillCustomer` act and its `OpenInvoice` rule are the worked case. Both placements of the invoice sentence sit side by side in `compiler/src/test/kotlin/velle/ValidatorTest.kt`.
 
@@ -119,7 +119,7 @@ A refusal may not yet read a field a rule assigns. `never (Borrow where exists (
 
 **A constraint may not read the clock.** Time advancing is a tick with nobody asking, so a constraint over a stored shape whose predicate reads `today` or `now`, directly or through a refinement it names, is an error ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)). The books could age into the forbidden state with no act to refuse. Three ways out:
 
-- State it on a transient request, where the clock is read once at the moment of the act. `never (PlantTrial where trial is not PermittedTrial)` in `examples/peptides/peptides.velle` is written over the planting request, not the planting record.
+- State it on a transient request, where the clock is read once at the moment of the act. `never (PlantTrial where trial is not PermittedTrial)` in `examples/peptides/peptides.velle` names the planting request, not the planting record.
 - Record the decision as a field the prohibition reads instead of the clock.
 - Retract it, when the sentence is really a state the business acts on. "An invoice is never unpaid past its due date" is an `OverdueInvoice` refinement and a scheduled rule, not a prohibition.
 
@@ -129,7 +129,7 @@ A refusal may not yet read a field a rule assigns. `never (Borrow where exists (
 
 **A record that arrived without an act is still checked.** A seeded row that already violates a constraint, or has aged into one, is rejected at the next act that reaches it, or thrown at the next tick.
 
-**A prohibition the rules cannot move shows a field present.** `never (Submission where parentLabel is some and parent is none)` says `parent` is present on every submission where `parentLabel is some` holds. A rule or property over `Submission`, or over a refinement within it, whose own conditions establish `parentLabel is some`, spelled the same, reads `parent.key` with a plain dot there, and a key filter may compare with `parent.key` ([§10, "Reaching through relationships"](Reference-10-Predicate-expressions#reaching-through-relationships); [checks.md, V11](checks#v11--narrowing-analysis), [V36](checks#v36--a-filter-over-a-key-is-one-record)). Written over a static union, or over a shape several shapes take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), the prohibition is enforced on every operand or taker and shows the field present on each of them: `never (Content where creditLine is some and source is none)` lets a property of `Post` read `source.name` where `creditLine is some` holds (`examples/gallery/gallery.velle`):
+**A prohibition the rules cannot move shows a field present.** `never (Submission where parentLabel is some and parent is none)` says `parent` is present on every submission where `parentLabel is some` holds. A rule or property over `Submission`, or over a refinement within it, whose own conditions establish `parentLabel is some`, spelled the same, reads `parent.key` with a plain dot there, and a key filter may compare with `parent.key` ([§10, "Reaching through relationships"](Reference-10-Predicate-expressions#reaching-through-relationships); [checks.md, V11](checks#v11--narrowing-analysis), [V36](checks#v36--a-filter-over-a-key-is-one-record)). Over a static union, or over a shape several shapes take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), the prohibition is enforced on every operand or taker and shows the field present on each of them: `never (Content where creditLine is some and source is none)` lets a property of `Post` read `source.name` where `creditLine is some` holds (`examples/gallery/gallery.velle`):
 
 ```
 act Submission {

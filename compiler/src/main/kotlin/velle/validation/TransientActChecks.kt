@@ -173,7 +173,7 @@ private fun Validator.checkRequestAnswered(act: String) {
     if (wordsAnswer(act, answers.filterNotNull())) return
     diagnostics.add(Diagnostic("V18", "a '$act' can arrive that no rule or 'never' answers, and it is " +
         "transient, so an unanswered one would be ignored with no record that it arrived. The compiler " +
-        "sees every '$act' answered when a rule or a 'never' is written over the bare '$act', or when two " +
+        "sees every '$act' answered when a rule or a 'never' names the bare '$act', or when two " +
         "answers have conditions that are each other's opposite, 'P' and 'not P'; add a rule over '$act' " +
         "with no condition, refuse the rest with 'never ($act where not P)', or write one rule on the " +
         "opposite condition whose reason is a conditional value (Reference §4)"))

@@ -163,8 +163,8 @@ The aggregates `count`, `sum`, `latest` and `first` have their own syntax, a col
 
 ## Related pages
 
-- [§5 Scalars](Reference-05-Scalars), the builtin functions and the types they are written over.
+- [§5 Scalars](Reference-05-Scalars), the builtin functions and the types they take.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), where a call goes and how an absent value narrows.
 - [§19 Self-referential folds](Reference-19-Self-referential-folds-and-tolerates), what the two fold facts buy a rule.
-- [Extension types](Extension-types), the types a function is written over, and the capabilities a type implements.
+- [Extension types](Extension-types), the types a function takes, and the capabilities a type implements.
 - [Store API](Store-API), the filter a call travels to the store in, and what the store may do with it.

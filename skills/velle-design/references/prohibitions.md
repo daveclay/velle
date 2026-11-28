@@ -16,11 +16,11 @@ Open this file when deciding how a "must not" is enforced, when a request may be
 
 ## 1. Three kinds of prohibition
 
-A prohibition is one of three things, decided by what it is written over. The author chooses by choosing where to write it.
+A prohibition is one of three things, decided by the shape it names. The author chooses by choosing which shape to name.
 
-- A **refusal** binds the caller. It is written over a transient act. It is checked once, when the request arrives, and the request is turned away if it fails. Nothing of the request is kept, and the record a rule creates from an accepted request carries no trace of the check.
-- A **constraint** binds the records. It is written over a kept shape or a kept act. It holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
-- A **guarantee** binds the spec's own rules. It is written over state only rules produce. Nobody is refused; the compiler must prove the rules never reach it.
+- A **refusal** binds the caller. It is a prohibition over a transient act. It is checked once, when the request arrives, and the request is turned away if it fails. Nothing of the request is kept, and the record a rule creates from an accepted request carries no trace of the check.
+- A **constraint** binds the records. It is a prohibition over a kept shape or a kept act. It holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
+- A **guarantee** binds the spec's own rules. It is a prohibition over state only rules produce. Nobody is refused; the compiler must prove the rules never reach it.
 
 The same sentence changes meaning with its placement. "Nobody submits an invoice due in the past":
 
@@ -43,7 +43,7 @@ shape OverdueInvoice = Invoice where due < today
 - Over the request, the clock is read once, when the request arrives. The invoice may then age past its due date freely, which is the ordinary state `OverdueInvoice` names.
 - Over the record, `never (Invoice where due < today)` would forbid what every invoice becomes in time. It is refused (§5).
 
-A constraint names the record the sentence is about, whichever side arrives last. `never (Shipment where order is CancelledOrder)` rejects a shipment for a cancelled order and a cancellation of a shipped order alike. To turn away only a request, write the prohibition over a transient act.
+A constraint names the record the sentence is about, whichever side arrives last. `never (Shipment where order is CancelledOrder)` rejects a shipment for a cancelled order and a cancellation of a shipped order alike. To turn away only a request, name a transient act in the prohibition.
 
 A rejection reaches the caller as data: the act, the records that would be in the forbidden state, and the prohibition as written. A requirement is reported as unmet, a `never` as reached.
 
@@ -54,7 +54,7 @@ A prohibition holds over the state when the transaction settles, never at a step
 - **At the door**, before any rule runs, when the condition reads nothing a rule writes, creates, or deletes. The verdict cannot change, so it is checked once. `never (LineItem where quantity <= 0)` is checked at the door.
 - **At the end of the transaction**, when the condition reads something the rules move.
 
-A sentence about the records that the request's own handling makes true belongs on the record the handling produces, not on the request. "A fill's number is its position among the prescription's fills" is a constraint on `Fill`. Written over the fill request against a count the handling grows, it would refuse every correctly numbered request.
+A sentence about the records that the request's own handling makes true belongs on the record the handling produces, not on the request. "A fill's number is its position among the prescription's fills" is a constraint on `Fill`. Stated on the fill request against a count the handling grows, it would refuse every correctly numbered request.
 
 ## 3. `never`, `requires`, and `to be`
 
@@ -224,7 +224,7 @@ Three answers to a request, which are not interchangeable:
 
 A transient act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the request, or a `never` over it. The compiler sees every request answered when:
 
-- a rule or a `never` is written over the bare act;
+- a rule or a `never` names the bare act;
 - two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do;
 - the act carries a field of fixed words, and the answers, each testing it with `==` or `in`, name every word between them.
 

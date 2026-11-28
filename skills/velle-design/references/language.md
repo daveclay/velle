@@ -152,7 +152,7 @@ rule RecordPayment when (SubmitPayment where amount > 0) {
 }
 ```
 
-> [V18] a 'SubmitPayment' can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. The compiler sees every 'SubmitPayment' answered when a rule or a 'never' is written over the bare 'SubmitPayment', or when two answers have conditions that are each other's opposite, 'P' and 'not P'; add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)', or write one rule on the opposite condition whose reason is a conditional value
+> [V18] a 'SubmitPayment' can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. The compiler sees every 'SubmitPayment' answered when a rule or a 'never' names the bare 'SubmitPayment', or when two answers have conditions that are each other's opposite, 'P' and 'not P'; add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)', or write one rule on the opposite condition whose reason is a conditional value
 
 Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [prohibitions.md](prohibitions.md).
 
@@ -741,7 +741,7 @@ rule Gone when leaving Invoice {
 
 ## 13. Prohibitions: `never`, `requires`, `unique`
 
-A prohibition says what must never be: a zero quantity, a customer referring themselves, two customers with one email. Write it once. The compiler decides how to enforce it from what it is written over.
+A prohibition says what must never be: a zero quantity, a customer referring themselves, two customers with one email. Write it once. The compiler decides how to enforce it from the shape it names.
 
 ```velle
 shape Staff { name: text, role: text }

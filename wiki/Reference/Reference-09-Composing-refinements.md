@@ -58,7 +58,7 @@ Three more rules apply to a union of shapes:
 
 - Its body may declare derived properties only. For `captured`, write `initially` on each shape. `undeletable` goes on a refinement of each shape.
 - A rule whose condition combines two shapes inline must name the union first.
-- A `transient act` may not be in a union. Two transient acts answered by one rule take the fields they share from one shape with `is`, below, and the rule is written over that shape.
+- A `transient act` may not be in a union. Two transient acts answered by one rule take the fields they share from one shape with `is`, below, and the rule names that shape.
 
 ## Sharing a field across shapes (`is`)
 

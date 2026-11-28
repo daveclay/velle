@@ -63,7 +63,7 @@ A second instance, found 2026-11-27 while writing a gateway that answers each re
 
 ### D1. Whether rules over every kind of a transient act's parts answer the act
 
-A batch arrives with rows of two kinds that take one shape, `CreateRow is Row` and `UpdateRow is Row`, in one list (OQ137, settled). The natural spelling is one rule per kind. Each fires once per row inside the batch's commit (Reference §9), and together they reach every row. V18 counts only an answer written over the batch, so it refuses the spec. Found 2026-11-17 by a stress pass of a domain spec, re-verified at commit 76cff78.
+A batch arrives with rows of two kinds that take one shape, `CreateRow is Row` and `UpdateRow is Row`, in one list (OQ137, settled). The natural spelling is one rule per kind. Each fires once per row inside the batch's commit (Reference §9), and together they reach every row. V18 counts only an answer that names the batch, so it refuses the spec. Found 2026-11-17 by a stress pass of a domain spec, re-verified at commit 76cff78.
 
 `working-docs/examples/survey/20-part-kind-rules-refused.velle`:
 

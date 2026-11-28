@@ -10,7 +10,7 @@
 
 ## 1. What runs today
 
-Two words used below. To **narrow** is the Reference's word (§10): after `target is Post` holds, `target` is read as a `Post`. A condition **governs** a read when the read only happens for records the condition holds on: the properties of a refinement, the body of a rule, and any refinement, rule, or `never` written over that refinement.
+Two words used below. To **narrow** is the Reference's word (§10): after `target is Post` holds, `target` is read as a `Post`. A condition **governs** a read when the read only happens for records the condition holds on: the properties of a refinement, the body of a rule, and any refinement, rule, or `never` that names that refinement.
 
 The compiler keeps two kinds of fact from a test. They are treated differently today.
 
@@ -40,7 +40,7 @@ The compiler is half way there already. The part that works out the type of an e
 
 ### D1. A condition's own `is` test counts for everything the condition governs · Decided 2026-11-28
 
-Does a refinement's or a rule's own `is` test let its properties, its body, and every refinement, rule, and `never` written over it read the shape the test shows, the way its own `is some` test already lets them read through an optional field?
+Does a refinement's or a rule's own `is` test let its properties, its body, and every refinement, rule, and `never` that names it read the shape the test shows, the way its own `is some` test already lets them read through an optional field?
 
 Recommendation: yes, for all of C1 to C8. A test that shows nothing today, such as one side of an `or`, keeps showing nothing. The condition's test counts for the condition's own record only: inside a filter in the body, a bare `target` is the filter's record's, and the test says nothing of it (`compiler/src/test/kotlin/velle/TestOnAnotherRecordTest.kt` pins this for `is some` today).
 
