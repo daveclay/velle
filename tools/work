@@ -130,15 +130,15 @@ commit_on_main() {
 
 # ------------------------------------------------------------- OQ arguments
 
-# Sets OQ_NUMBER, OQ_BRANCH (oq241) and OQ_TAG (OQ241) from "oq241" or "OQ241".
+# Sets OQ_NUMBER, OQ_BRANCH (oq12) and OQ_TAG (OQ12) from "oq12" or "OQ12".
 read_oq_argument() {
   local argument=${1:-}
   case "$argument" in
     [oO][qQ][0-9]*) OQ_NUMBER=${argument#??} ;;
-    *) fail "expected an OQ such as oq241, got '$argument'" ;;
+    *) fail "expected an OQ such as oq12, got '$argument'" ;;
   esac
   case "$OQ_NUMBER" in
-    *[!0-9]*) fail "expected an OQ such as oq241, got '$argument'" ;;
+    *[!0-9]*) fail "expected an OQ such as oq12, got '$argument'" ;;
   esac
   OQ_BRANCH="oq$OQ_NUMBER"
   OQ_TAG="OQ$OQ_NUMBER"
