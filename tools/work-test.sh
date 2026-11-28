@@ -242,6 +242,23 @@ FAST_TESTS=false succeeds "finish of working documents alone runs no tests" fini
 check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
 check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
 
+echo "finish of a branch that changes only CLAUDE.md files and skills"
+new_repository
+succeeds "start" start oq1 "worker"
+mkdir -p "$(worktree_of oq1)/.claude/skills/implement"
+echo "a rule" > "$(worktree_of oq1)/CLAUDE.md"
+echo "a rule for the compiler" > "$(worktree_of oq1)/compiler/CLAUDE.md"
+echo "a skill" > "$(worktree_of oq1)/.claude/skills/implement/SKILL.md"
+commit_in "$(worktree_of oq1)" "Rules and a skill"
+FAST_TESTS=false succeeds "finish of CLAUDE.md files and skills alone runs no tests" finish oq1 -m "the rules are written"
+check "the rules are on main" test -f "$REPOSITORY/compiler/CLAUDE.md"
+check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
+succeeds "start again" start oq2 "worker"
+echo "a rule" >> "$(worktree_of oq2)/CLAUDE.md"
+echo "code" > "$(worktree_of oq2)/compiler/CLAUDE.md.kt"
+commit_in "$(worktree_of oq2)" "A rule and some code"
+FAST_TESTS=false refuses "a branch that also changes code still runs its tests" "its tests fail" finish oq2 -m "a rule and some code"
+
 echo "resume, release, waiting, status"
 new_repository
 succeeds "start" start oq2 "worker under the reads round"

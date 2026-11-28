@@ -275,8 +275,9 @@ report. A session with no managing session finishes its own.
    the worktree, and asks for the slow tests.
 3. When it refuses, fix what it names on the branch and finish again.
 
-A branch that changes only files under `working-docs/` finishes with no tests
-run. A design conversation's branch finishes with no `--settled` row: its line
+A branch that changes only files under `working-docs/`, files under
+`.claude/skills/`, or a `CLAUDE.md` in any directory finishes with no tests
+run, and no slow run is asked for (Dave, 2026-11-28). A design conversation's branch finishes with no `--settled` row: its line
 stays and its flag goes.
 
 ### The slow tests
