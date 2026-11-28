@@ -256,7 +256,7 @@ private fun filteredPathOf(filter: SetExpr, forEachNamesOutside: Set<String>): P
  *  A test the filter writes on the outer subject, `this.note is some`, or on an outer `as` name,
  *  says nothing about the element and is left out. */
 private fun Validator.loopNarrowing(name: String, element: String, source: Expr?): Narrowing =
-    model.types.elementNarrowing((source as? SetExpr)?.collection, element, name, scopeByAlias.keys)
+    model.types.elementNarrowing((source as? SetExpr)?.collection, element, listOf(name), scopeByAlias.keys)
 
 /** What a `for each` name runs over, or null with a diagnostic when the source is not a collection. */
 private fun Validator.elementOfLoopSource(rule: RuleDecl, name: String, source: Expr, scope: String): LoopElement? {

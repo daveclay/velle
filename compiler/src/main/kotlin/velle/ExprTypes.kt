@@ -4,6 +4,7 @@ import velle.spec.PathStart
 import velle.spec.ResolvedPath
 import velle.spec.Scope
 import velle.spec.Step
+import velle.spec.SubjectSpelling
 import velle.spec.NamesAtFilter
 import velle.spec.TestedPaths
 
@@ -72,8 +73,8 @@ data class Narrowing(
      *  source shows about each element: `newKey` becomes `name.newKey`, and a path the filter's own
      *  `as` name [alias] roots moves under [name]. The tests established are dropped, since a
      *  prohibition's facts are read for `this` alone. */
-    fun under(name: String, alias: String?): Narrowing {
-        fun rekey(path: List<String>) = if (alias != null && path.firstOrNull() == alias) listOf(name) + path.drop(1) else listOf(name) + path
+    fun under(names: List<String>, alias: String?): Narrowing {
+        fun rekey(path: List<String>) = if (alias != null && path.firstOrNull() == alias) names + path.drop(1) else names + path
         return Narrowing(present.mapTo(linkedSetOf(), ::rekey), narrowed.mapKeys { (path, _) -> rekey(path) })
     }
 
@@ -169,7 +170,7 @@ class ExprTypes(private val model: Model) {
      *  selection as written, or a test that the collection it selects from is not empty. */
     private fun selectionShown(selection: Expr, scope: String, env: TypeEnv): Boolean {
         val present = scopeEnv(env, scope).present
-        if (readRoot(selection) in present) return true
+        if (readRoot(selection, env) in present) return true
         val collection = collectionSelectedFrom(selection) ?: return false
         return notEmptyPath(collection, env) in present
     }
@@ -191,7 +192,20 @@ class ExprTypes(private val model: Model) {
 
     /** The name the steps of a read through a non-path expression are kept under, as an alias keeps
      *  those of a path: the expression as written, `first(upload.rows by key)`. */
-    private fun readRoot(target: Expr): List<String> = listOf(Printer.expr(Access(target, emptyList())))
+    private fun readRoot(target: Expr, env: TypeEnv): List<String> = writtenNames(Access(target, emptyList()), env)
+
+    /**
+     * The names what a test shows of [expression] is kept under. An expression that reads the subject
+     * alone is kept as a path of the subject is (`velle.spec.TestedPaths`), in its one spelling
+     * (`velle.spec.SubjectSpelling`), so that a test on the subject before a filter and a read of the
+     * subject inside it meet. Any other is kept as written.
+     */
+    private fun writtenNames(expression: Expr, env: TypeEnv): List<String> {
+        val onSubject = subjectSpelling(env).of(expression) ?: return listOf(Printer.expr(expression))
+        return TestedPaths.ofSubject(env.insideFilter) + Printer.expr(onSubject)
+    }
+
+    private fun subjectSpelling(env: TypeEnv) = SubjectSpelling(env.insideFilter, env.boundNames, model::namesShapeOrRefinement)
 
     /**
      * The entry a collection shown not empty is kept under in [TypeEnv.present], beside the paths
@@ -200,7 +214,7 @@ class ExprTypes(private val model: Model) {
      */
     private fun notEmptyPath(collection: CollectionExpr, env: TypeEnv): List<String> {
         val relationship = collection.bindings.singleOrNull()?.takeIf { it.alias == null && collection.where == null }?.source as? PathExpr
-        val collectionNames = relationship?.let { path -> TestedPaths.of(path, env.insideFilter) } ?: listOf(Printer.expr(SetExpr(collection)))
+        val collectionNames = relationship?.let { path -> TestedPaths.of(path, env.insideFilter) } ?: writtenNames(SetExpr(collection), env)
         return collectionNames + NOT_EMPTY
     }
 
@@ -367,7 +381,7 @@ class ExprTypes(private val model: Model) {
      */
     fun untestedStepAfter(access: Access, scope: String, outer: TypeEnv): List<String>? {
         val target = bareOrNull(of(access.target, scope, outer)) as? VType.Inst ?: return null
-        return untestedStepAmong(access.segs, target.shape, readRoot(access.target), accessEnv(access, scope, outer))
+        return untestedStepAmong(access.segs, target.shape, readRoot(access.target, outer), accessEnv(access, scope, outer))
     }
 
     /** The first of [steps], read from [start] and kept under [prefix], that a plain dot follows while it may be absent. */
@@ -387,14 +401,14 @@ class ExprTypes(private val model: Model) {
     private fun accessType(expr: Access, scope: String, env: TypeEnv): VType? {
         val target = of(expr.target, scope, env) ?: return null
         if (target is VType.Coll) return collectionAccessType(target, expr.segs, env)
-        return along(bare(target).instanceShape(), expr.segs, readRoot(expr.target), optional = target is VType.Optional, accessEnv(expr, scope, env))
+        return along(bare(target).instanceShape(), expr.segs, readRoot(expr.target, env), optional = target is VType.Optional, accessEnv(expr, scope, env))
     }
 
     /** Whether a step of [expr] after its target is declared optional and not shown present: the
      *  read is then absent by declaration, whatever its target is (Reference §7). */
     private fun stepAbsentByDeclaration(expr: Access, scope: String, env: TypeEnv): Boolean {
         val target = bareOrNull(of(expr.target, scope, env)) as? VType.Inst ?: return false
-        return along(target.shape, expr.segs, readRoot(expr.target), optional = false, accessEnv(expr, scope, env)) is VType.Optional
+        return along(target.shape, expr.segs, readRoot(expr.target, env), optional = false, accessEnv(expr, scope, env)) is VType.Optional
     }
 
     /** What the steps after [expr]'s target are read under: the scope's own condition, and, after a
@@ -404,7 +418,7 @@ class ExprTypes(private val model: Model) {
         val env = scopeEnv(outer, scope)
         val collection = collectionSelectedFrom(expr.target) ?: return env
         val element = recordElement(collection, scope, outer) ?: return env
-        return env.with(elementNarrowing(collection, element, readRoot(expr.target).single(), env.aliases.keys))
+        return env.with(elementNarrowing(collection, element, readRoot(expr.target, outer), env.aliases.keys))
     }
 
     /**
@@ -413,14 +427,14 @@ class ExprTypes(private val model: Model) {
      * writes on the element. A test the filter writes on the outer subject, `this.note is some`,
      * or on an outer `as` name, says nothing about the element and is left out.
      */
-    fun elementNarrowing(collection: CollectionExpr?, element: String, name: String, outerAliases: Set<String>): Narrowing {
+    fun elementNarrowing(collection: CollectionExpr?, element: String, names: List<String>, outerAliases: Set<String>): Narrowing {
         val filterAlias = collection?.bindings?.singleOrNull()?.alias
         val elementTests = partsJoinedByAnd(collection?.where).filter { conjunct ->
             val root = testedRoot(conjunct)
             root != null && root != "this" && (root == filterAlias || root !in outerAliases)
         }
         val filter = elementTests.fold(Narrowing.NONE) { shown, test -> shown + narrowingOf(test, holds = true, element, TypeEnv(thisScope = element)) }
-        return (narrowingOf(element) + filter).under(name, filterAlias)
+        return (narrowingOf(element) + filter).under(names, filterAlias)
     }
 
     /** The root name of the path an `is` test reads, through a `not`; null for any other test. */
@@ -578,7 +592,7 @@ class ExprTypes(private val model: Model) {
      *  a selection shown present shows its collection not empty. */
     private fun presentReadNarrowing(read: Expr, scope: String, env: TypeEnv): Narrowing {
         val target = (read as? Access)?.target ?: read
-        val steps = readRoot(target) + ((read as? Access)?.segs?.map { seg -> seg.name } ?: emptyList())
+        val steps = readRoot(target, env) + ((read as? Access)?.segs?.map { seg -> seg.name } ?: emptyList())
         val selected = collectionSelectedFrom(target)?.let { collection -> setOf(notEmptyPath(collection, env)) } ?: emptySet()
         return Narrowing(present = Narrowing.stepsOf(steps) + selected)
     }
@@ -612,12 +626,17 @@ class ExprTypes(private val model: Model) {
 
     /**
      * The key [test] holding is established under, for the prohibitions on the subject to be matched
-     * against (Reference §21). Inside a filter only an `is` test spelled on `this` is a test of the
-     * subject; any other may read the filter's record, and establishes nothing.
+     * against (Reference §21). A test that reads the subject alone is established in its one spelling
+     * (`velle.spec.SubjectSpelling`), `this.state == "paid"` as `state == "paid"`. Inside a filter any
+     * other test reads the filter's record, and establishes nothing.
      */
     private fun establishedBy(test: Expr, env: TypeEnv): Set<String> {
-        val testsSubject = !env.insideFilter || (test is IsExpr && (test.subject as? PathExpr)?.root == "this")
-        return if (testsSubject) setOf(PresenceFacts.testKey(test)) else emptySet()
+        val onSubject = subjectSpelling(env).of(test)
+        return when {
+            onSubject != null -> setOf(PresenceFacts.testKey(onSubject))
+            env.insideFilter -> emptySet()
+            else -> setOf(PresenceFacts.testKey(test))
+        }
     }
 
     /** Every step of every path a comparison holding shows present: `attr?.kind == "relation"` shows `attr` and

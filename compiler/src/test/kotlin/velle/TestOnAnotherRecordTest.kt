@@ -195,34 +195,60 @@ class TestOnAnotherRecordTest {
         """))
     }
 
-    // ── still refused, though the test and the read name the same record ────────
+    // ── a test on an expression that reads the subject alone ────────────────────
 
-    /** OQ238. The thread's first comment is the same record outside the filter and inside it. */
     @Test
-    fun `a test on a selection from the subject does not yet license the same read inside a filter`() {
-        assertEquals(listOf("V11"), codesOf("""
+    fun `a test on a selection from the subject licenses the same selection read inside a filter`() {
+        val shapes = """
             act Member { name: text }
             act Thread { title: text }
             act Comment { owner: one Member?, thread: one Thread, words: text }
-        """.trimIndent(), """
+        """.trimIndent()
+        assertEquals(emptyList(), codesOf(shapes, """
             shape ThreadEchoingFirst = Thread where first(this.comments by words).owner is some and exists (comments where words == first(this.comments by words).owner.name)
+        """))
+        // outside the filter the thread's comments are read by the bare name too
+        assertEquals(emptyList(), codesOf(shapes, """
+            shape ThreadEchoingFirst = Thread where first(comments by words).owner is some and exists (comments where words == first(this.comments by words).owner.name)
         """))
     }
 
-    /** OQ239. The same comparison written before the filter is matched against the prohibition. */
     @Test
-    fun `a comparison on the subject written inside a filter is not yet matched against a prohibition on the subject`() {
+    fun `a test on a selection from the filter's record does not license a selection from the subject`() {
+        assertEquals(listOf("V11"), codesOf("""
+            act Member { name: text }
+            act Thread { title: text, parent: one Thread? }
+            act Comment { owner: one Member?, thread: one Thread, words: text }
+        """.trimIndent(), """
+            shape ThreadUnderEcho = Thread where first(comments by words).owner is some and exists (threads where title == first(comments by words).owner.name)
+        """))
+    }
+
+    @Test
+    fun `a comparison on the subject written inside a filter is matched against a prohibition on the subject`() {
         val shapes = """
             act Member { name: text }
             act Thread { state: text, reviewer: one Member? }
             act Comment { thread: one Thread, words: text }
             never (Thread where state == "reviewed" and reviewer is none)
         """.trimIndent()
-        assertEquals(listOf("V11"), codesOf(shapes, """
+        assertEquals(emptyList(), codesOf(shapes, """
             shape ThreadQuotingReviewer = Thread where exists (comments where this.state == "reviewed" and words == this.reviewer.name)
         """))
         assertEquals(emptyList(), codesOf(shapes, """
             shape ThreadQuotingReviewer = Thread where state == "reviewed" and exists (comments where words == this.reviewer.name)
+        """))
+    }
+
+    @Test
+    fun `a comparison that reads the filter's record is not matched against a prohibition on the subject`() {
+        assertEquals(listOf("V11"), codesOf("""
+            act Member { name: text }
+            act Thread { state: text, reviewer: one Member? }
+            act Comment { thread: one Thread, state: text, words: text }
+            never (Thread where state == "reviewed" and reviewer is none)
+        """.trimIndent(), """
+            shape ThreadQuotingReviewer = Thread where exists (comments where state == "reviewed" and words == this.reviewer.name)
         """))
     }
 }
