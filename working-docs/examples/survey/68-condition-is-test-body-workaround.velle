@@ -1,0 +1,17 @@
+-- A comment is about a post or a photo. PostComment is a comment about a post, and its property
+-- `quoted` reads the post's `body`.
+--
+-- What an author writes today: the test a second time, in an `if`, with a value for the `else`
+-- branch. Every PostComment's target is a Post, so the `else` value is never read. Validates.
+act Post { body: text }
+
+act Photo { caption: text }
+
+shape Content = Post or Photo
+
+act Comment { target: one Content }
+
+
+shape PostComment = Comment where target is Post {
+    quoted: text = if target is Post then target.body else ""
+}

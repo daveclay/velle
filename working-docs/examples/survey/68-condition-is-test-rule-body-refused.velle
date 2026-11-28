@@ -1,0 +1,26 @@
+-- A comment is about a post or a photo. PostComment is a comment about a post, as in
+-- `examples/gallery/gallery.velle`. Rule QuotePost fires for each PostComment and reads the
+-- post's `body` in its body.
+--
+-- The compiler refuses the read: "[F1] 'body' is declared on 'Post' separately, so it is not a
+-- member of 'Content'; read it after narrowing". The rule's own condition, PostComment, already
+-- says the target is a Post.
+act Post { body: text }
+
+act Photo { caption: text }
+
+shape Content = Post or Photo
+
+act Comment { target: one Content }
+
+
+shape PostComment = Comment where target is Post
+
+shape Quote {
+    of: one Comment
+    words: text
+}
+
+rule QuotePost when PostComment {
+    Quote from { of: this, words: target.body }
+}

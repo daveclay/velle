@@ -1,0 +1,18 @@
+-- A comment is about a post or a photo. PostComment is written as a comment that is not about
+-- a photo, which over `Content = Post or Photo` leaves a post (Reference §10). Its property
+-- `quoted` reads the post's `body`.
+--
+-- The compiler refuses the read: "[F1] 'body' is declared on 'Post' separately, so it is not a
+-- member of 'Content'; read it after narrowing".
+act Post { body: text }
+
+act Photo { caption: text }
+
+shape Content = Post or Photo
+
+act Comment { target: one Content }
+
+
+shape PostComment = Comment where target is not Photo {
+    quoted: text = target.body
+}
