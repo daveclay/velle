@@ -1,6 +1,6 @@
 ---
 name: implement
-description: How to build a decided OQ into Velle, from the implementation plan to the commit that settles it. Use when every decision in an OQ is decided and the work is to implement it in the compiler, document it in the wiki, write or update the examples that exercise it, regenerate the examples' output, run the suite, and land the settling commit that deletes the OQ file. Also use for any compiler change that needs the examples regenerated.
+description: How to build a decided OQ into Velle, from the implementation plan to the commit that settles it. Use when every decision in an OQ is decided and the work is to implement it in the compiler, document it in the wiki, write or update the examples that exercise it, regenerate the examples' output, run the suite, and make the settling commit that deletes the OQ file. Also use for any compiler change that needs the examples regenerated.
 ---
 
 # Building a decided OQ
@@ -152,7 +152,7 @@ One commit on the branch, then `tools/work finish`:
 5. `git rm` the OQ file. Never keep it for its reasoning; history is git.
 6. Commit message: `OQ<n> settled: <what Velle can now say>`.
 
-A settled OQ whose build has not landed stays on disk until this commit.
+A settled OQ whose build is not merged stays on disk until this commit.
 See the `oq` skill §6.
 
 ### Moving the survey examples
@@ -229,7 +229,7 @@ daemon on the machine, and the other builds fail with it.
   build uncovers is opened with `tools/work open`, which prints its tag. A
   new survey file takes its name from `tools/work survey`, which writes its
   README row. `tools/work finish` refuses a branch that changes either file.
-- The settling commit (§4) lands on the branch.
+- The settling commit (§4) is made on the branch.
 
 ### Managing sessions
 

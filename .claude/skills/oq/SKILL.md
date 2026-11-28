@@ -347,10 +347,10 @@ section before building. Then load the `implement` skill.
 ### How long the file lives
 
 Settled means Dave has answered every decision. Built means the result is
-in the code and the wiki. The file lives until the build lands.
+in the code and the wiki. The file lives until the build is merged.
 
 **Do not delete the file when the last decision is answered.** It is deleted
-in the commit that lands the build, and never while it is still being
+in the commit that settles the build, and never while it is still being
 revised. On 2026-11-11 I deleted OQ75 as soon as D3 was answered; Dave
 reversed D3 an hour later and asked "where did OQ75 go?" and "how do you know
 what to build?", and the file was rebuilt from the conversation. Precedent:
