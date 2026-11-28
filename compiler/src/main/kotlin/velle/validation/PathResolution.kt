@@ -22,6 +22,7 @@ internal fun Validator.scopeAt(scope: String): Scope = Scope(
     recordNames = scopeByAlias.toMap(),
     valueNames = scalarTypeByAlias.keys - scopeByAlias.keys,
     narrowed = scopeByNarrowedPath.toMap(),
+    inFilter = insideFilter,
 )
 
 /** F1 for a name that names nothing, F2 for a read through an optional actor or through a value. */

@@ -4,6 +4,8 @@ import velle.spec.PathStart
 import velle.spec.ResolvedPath
 import velle.spec.Scope
 import velle.spec.Step
+import velle.spec.NamesAtFilter
+import velle.spec.TestedPaths
 
 import velle.ext.VelleType
 import java.math.BigDecimal
@@ -22,7 +24,12 @@ data class TypeEnv(
     val narrowed: Map<List<String>, String> = emptyMap(),
     /** The tests the scope and the governing conditions establish, keyed as [PresenceFacts.testKey] keys them. */
     val established: Set<String> = emptySet(),
+    /** Whether the read is inside a filter's `where`, where a bare name is the filter's record's and `this` the subject's. */
+    val insideFilter: Boolean = false,
 ) {
+    /** Every name bound to a record or a value. */
+    val boundNames: Set<String> get() = aliases.keys + scalarAliases.keys
+
     fun with(narrowing: Narrowing): TypeEnv =
         if (narrowing.isEmpty()) this
         else copy(present = present + narrowing.present, narrowed = narrowed + narrowing.narrowed, established = established + narrowing.established)
@@ -42,6 +49,24 @@ data class Narrowing(
         established intersect other.established,
     )
     fun isEmpty() = present.isEmpty() && narrowed.isEmpty() && established.isEmpty()
+
+    /**
+     * The same facts as they are kept inside the `where` of a filter entered from a point that is
+     * itself [insideFilter] or not (`velle.spec.TestedPaths`): a fact about the subject is kept under
+     * `this`, and one about the record of a filter around this one is dropped. The tests established
+     * stay, since they were made on the subject.
+     */
+    fun insideFilterEntered(insideFilter: Boolean, names: NamesAtFilter): Narrowing = Narrowing(
+        present.mapNotNullTo(linkedSetOf()) { path -> TestedPaths.insideFilterEntered(path, insideFilter, names) },
+        TestedPaths.insideFilterEntered(narrowed, insideFilter, names),
+        established,
+    )
+
+    /** The facts about the records [boundNames] name, which hold wherever the names are in scope; the rest are dropped. */
+    fun ofBoundNames(boundNames: Set<String>): Narrowing = Narrowing(
+        present.filterTo(linkedSetOf()) { path -> TestedPaths.startsAtBoundName(path, boundNames) },
+        narrowed.filterKeys { path -> TestedPaths.startsAtBoundName(path, boundNames) },
+    )
 
     /** The same presence and narrowing kept under [name], as a `for each` name carries what its
      *  source shows about each element: `newKey` becomes `name.newKey`, and a path the filter's own
@@ -131,7 +156,7 @@ class ExprTypes(private val model: Model) {
     private fun absentOnlyOverEmptyShown(call: FunCall, resolved: FunctionResolver.Outcome.Ok, scope: String, env: TypeEnv): Boolean {
         if (!resolved.signature.absentOnlyWhenEmpty || resolved.argTypes.any { it is VType.Optional }) return false
         val collection = collectionTested(call.args.singleOrNull() ?: return false) ?: return false
-        return notEmptyPath(collection, scope, env) in scopeEnv(env, scope).present
+        return notEmptyPath(collection, env) in scopeEnv(env, scope).present
     }
 
     // ── a selection shown present (Reference §10) ────────────────────────────────
@@ -146,7 +171,7 @@ class ExprTypes(private val model: Model) {
         val present = scopeEnv(env, scope).present
         if (readRoot(selection) in present) return true
         val collection = collectionSelectedFrom(selection) ?: return false
-        return notEmptyPath(collection, scope, env) in present
+        return notEmptyPath(collection, env) in present
     }
 
     /** The collection a selection chooses its record from; null when [expr] is not a selection. */
@@ -170,21 +195,13 @@ class ExprTypes(private val model: Model) {
 
     /**
      * The entry a collection shown not empty is kept under in [TypeEnv.present], beside the paths
-     * shown present. A test and a selection meet by spelling: a relationship by its path, with or
-     * without `this`, and any other collection as written. A bare name inside a filter over
-     * another shape names that shape's member, and is kept apart from the subject's.
+     * shown present. A test and a selection meet by spelling: a relationship by its path, kept as
+     * every path is (`velle.spec.TestedPaths`), and any other collection as written.
      */
-    private fun notEmptyPath(collection: CollectionExpr, scope: String, env: TypeEnv): List<String> {
+    private fun notEmptyPath(collection: CollectionExpr, env: TypeEnv): List<String> {
         val relationship = collection.bindings.singleOrNull()?.takeIf { it.alias == null && collection.where == null }?.source as? PathExpr
-        val spelled = relationship?.let { relationshipSpelled(it, scope, env) } ?: Printer.expr(SetExpr(collection))
-        return listOf("not empty: $spelled")
-    }
-
-    private fun relationshipSpelled(relationship: PathExpr, scope: String, env: TypeEnv): String {
-        val names = PresenceFacts.namesOf(relationship).joinToString(".")
-        val readOffSubject = relationship.root == "this" || relationship.root in env.aliases
-        val insideFilterOverAnotherShape = env.thisScope != null && env.thisScope != scope
-        return if (readOffSubject || !insideFilterOverAnotherShape) names else "$scope's $names"
+        val collectionNames = relationship?.let { path -> TestedPaths.of(path, env.insideFilter) } ?: listOf(Printer.expr(SetExpr(collection)))
+        return collectionNames + NOT_EMPTY
     }
 
     /** The signature a call matches, or why none does; null when the name resolves to no function. */
@@ -272,12 +289,12 @@ class ExprTypes(private val model: Model) {
     /** The [Scope] a read at [element] in [env] is resolved at: `this` is the outer subject, an alias its binding. */
     private fun readScope(element: String, env: TypeEnv): Scope =
         Scope.of(element, env.aliases, env.thisScope ?: element)
-            .copy(valueNames = env.scalarAliases.keys)
+            .copy(valueNames = env.scalarAliases.keys, inFilter = env.insideFilter)
             .narrowedBy(env.narrowed)
 
     /** A path that starts at a record, `this` or an alias: the record itself when no name follows, narrowed when a test narrowed it. */
     private fun typeAfterRecord(start: PathStart, resolved: ResolvedPath, env: TypeEnv): VType? {
-        val prefix = if (start is PathStart.RecordName) listOf(start.name) else emptyList()
+        val prefix = if (start is PathStart.RecordName) listOf(start.name) else TestedPaths.ofSubject(env.insideFilter)
         if (resolved.steps.isNotEmpty()) return typeAlong(resolved.steps, prefix, optional = false, env)
         return resolved.endType?.instanceShape()?.let { shape -> VType.Inst(shape) }
     }
@@ -310,14 +327,20 @@ class ExprTypes(private val model: Model) {
      *  prohibitions the rules cannot move show there given the tests established (Reference §21). */
     private fun scopeEnv(outer: TypeEnv, scope: String): TypeEnv {
         val name = outer.thisScope ?: scope
-        val env = outer.with(narrowingOf(name))
-        val shown = model.presenceFacts.presentIn(name, env.established)
-        return if (shown.isEmpty()) env else env.with(Narrowing(present = shown))
+        val ownCondition = narrowingOf(name)
+        val shown = model.presenceFacts.presentIn(name, outer.established + ownCondition.established)
+        val ofSubject = ownCondition + Narrowing(present = shown)
+        // both are facts about the subject, read with no name bound, which a read inside a filter names with `this`
+        return outer.with(if (outer.insideFilter) ofSubject.insideFilterEntered(insideFilter = false, NamesAtFilter.NONE) else ofSubject)
     }
 
-    /** The names a path's present and narrowed steps are kept under: the alias with them when the
-     *  path starts at one, `r.field` under `r`, and the steps alone when it starts at `this`. */
-    private fun aliasPrefix(path: PathExpr, env: TypeEnv): List<String> = if (path.root in env.aliases) listOf(path.root) else emptyList()
+    /** The names the steps after a path's first name are kept under when it starts at a record: the alias,
+     *  `r.field` under `r`, or the subject's own names for `this`; none when it starts at a bare name. */
+    private fun recordPrefix(path: PathExpr, env: TypeEnv): List<String> = when (path.root) {
+        in env.aliases -> listOf(path.root)
+        "this" -> TestedPaths.ofSubject(env.insideFilter)
+        else -> emptyList()
+    }
 
     /**
      * The first step of [path] read with a plain dot while it may be absent (Reference §10; checks.md
@@ -334,7 +357,7 @@ class ExprTypes(private val model: Model) {
             else -> scope
         }
         val steps = if (startsAtRecord) path.segs else listOf(Seg(path.root, viaQdot = false)) + path.segs
-        return untestedStepAmong(steps, start, aliasPrefix(path, env), env)
+        return untestedStepAmong(steps, start, recordPrefix(path, env), env)
     }
 
     /**
@@ -549,14 +572,14 @@ class ExprTypes(private val model: Model) {
     private fun saysPresent(test: IsExpr, holds: Boolean) = if (holds) test.kind == "some" else test.kind == "none"
 
     private fun notEmptyNarrowing(tested: Expr, scope: String, env: TypeEnv): Narrowing =
-        collectionTested(tested)?.let { collection -> Narrowing(present = setOf(notEmptyPath(collection, scope, env))) } ?: Narrowing.NONE
+        collectionTested(tested)?.let { collection -> Narrowing(present = setOf(notEmptyPath(collection, env))) } ?: Narrowing.NONE
 
     /** `first(rows by key).parent is some` shows the selection, and `parent` read off it, present;
      *  a selection shown present shows its collection not empty. */
     private fun presentReadNarrowing(read: Expr, scope: String, env: TypeEnv): Narrowing {
         val target = (read as? Access)?.target ?: read
         val steps = readRoot(target) + ((read as? Access)?.segs?.map { seg -> seg.name } ?: emptyList())
-        val selected = collectionSelectedFrom(target)?.let { collection -> setOf(notEmptyPath(collection, scope, env)) } ?: emptySet()
+        val selected = collectionSelectedFrom(target)?.let { collection -> setOf(notEmptyPath(collection, env)) } ?: emptySet()
         return Narrowing(present = Narrowing.stepsOf(steps) + selected)
     }
 
@@ -569,22 +592,32 @@ class ExprTypes(private val model: Model) {
         // a comparison holding shows every path it reads present, since an absent value equals nothing,
         // is in nothing, and satisfies no ordered comparison (Reference §10); `!=` failing is `==` holding
         cond is Binary && (cond.op in PRESENCE_SHOWING_COMPARISONS && holds || cond.op == "!=" && !holds) ->
-            Narrowing(present = pathsCompared(cond, scope, env), established = if (holds) setOf(PresenceFacts.testKey(cond)) else emptySet())
+            Narrowing(present = pathsCompared(cond, scope, env), established = if (holds) establishedBy(cond, env) else emptySet())
         // `x not in [...]` failing is `x in [...]` holding
         cond is NotExpr && cond.inner is Binary && cond.inner.op == "in" -> narrowingOf(cond.inner, !holds, scope, env)
         cond is IsExpr && cond.subject is PathExpr -> {
-            val path = namesOf(cond.subject)
+            val path = TestedPaths.of(cond.subject, env.insideFilter)
             when {
                 cond.kind == "some" && holds || cond.kind == "none" && !holds ->
-                    Narrowing(present = Narrowing.stepsOf(path), established = setOf(PresenceFacts.testKey(IsExpr(cond.subject, "some"))))
+                    Narrowing(present = Narrowing.stepsOf(path), established = establishedBy(IsExpr(cond.subject, "some"), env))
                 cond.kind == "some" || cond.kind == "none" ->
-                    Narrowing(established = setOf(PresenceFacts.testKey(IsExpr(cond.subject, "none"))))
+                    Narrowing(established = establishedBy(IsExpr(cond.subject, "none"), env))
                 cond.kind == "refinement" -> refinementNarrowing(cond, holds, scope, env)
                 else -> Narrowing.NONE
             }
         }
-        holds -> Narrowing(established = setOf(PresenceFacts.testKey(cond)))
+        holds -> Narrowing(established = establishedBy(cond, env))
         else -> Narrowing.NONE
+    }
+
+    /**
+     * The key [test] holding is established under, for the prohibitions on the subject to be matched
+     * against (Reference §21). Inside a filter only an `is` test spelled on `this` is a test of the
+     * subject; any other may read the filter's record, and establishes nothing.
+     */
+    private fun establishedBy(test: Expr, env: TypeEnv): Set<String> {
+        val testsSubject = !env.insideFilter || (test is IsExpr && (test.subject as? PathExpr)?.root == "this")
+        return if (testsSubject) setOf(PresenceFacts.testKey(test)) else emptySet()
     }
 
     /** Every step of every path a comparison holding shows present: `attr?.kind == "relation"` shows `attr` and
@@ -595,21 +628,19 @@ class ExprTypes(private val model: Model) {
         fun shown(side: Expr, other: Expr) = side is PathExpr && !(equality && absenceDeclared(other, scope, env))
         return listOf(comparison.left to comparison.right, comparison.right to comparison.left)
             .filter { (side, other) -> shown(side, other) }
-            .flatMapTo(linkedSetOf()) { (side, _) -> Narrowing.stepsOf(namesOf(side as PathExpr)) }
+            .flatMapTo(linkedSetOf()) { (side, _) -> Narrowing.stepsOf(TestedPaths.of(side as PathExpr, env.insideFilter)) }
     }
 
     /** `x is Post` read as a `Post` where it holds, and over a union as the rest where it fails (`velle.spec.ShapeNarrowing`). */
     private fun refinementNarrowing(test: IsExpr, holds: Boolean, scope: String, env: TypeEnv): Narrowing {
         val narrowed = model.narrowing.shownBy(test, holds, readScope(scope, scopeEnv(env, scope)))
         if (narrowed.isEmpty()) return Narrowing.NONE
-        return Narrowing(narrowed = narrowed, established = if (holds) setOf(PresenceFacts.testKey(test)) else emptySet())
+        return Narrowing(narrowed = narrowed, established = if (holds) establishedBy(test, env) else emptySet())
     }
 
     /** A member's type: its declaration's, or, for a derived property that states none, its expression's (Reference §7). */
     fun memberType(member: MemberInfo): VType =
         member.derived?.takeIf { it.type == null }?.let { model.resolvedDerivedType(member.owner, it) } ?: member.type
-
-    private fun namesOf(path: PathExpr): List<String> = if (path.root == "this") path.segs.map { it.name } else listOf(path.root) + path.segs.map { it.name }
 
     /** The one type two branches share (Reference §7): the same type; a number of either kind; a
      *  record or a collection of the shape that admits both; absent when either branch may be. */
@@ -646,6 +677,9 @@ class ExprTypes(private val model: Model) {
     companion object {
         val ARITHMETIC_OPS = setOf("+", "-", "*", "/", "%")
         /** The comparisons that hold only on present operands (Reference §10). */
+/** The last name of the entry a collection shown not empty is kept under; no field has a name with a space. */
+        private const val NOT_EMPTY = "is not empty"
+
         val PRESENCE_SHOWING_COMPARISONS = setOf("==", "in", "<", "<=", ">", ">=")
         /** The element name of [emptyCollection], a name no shape has. */
         const val EMPTY_ELEMENT = "<empty>"

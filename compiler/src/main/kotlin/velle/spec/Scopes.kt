@@ -84,7 +84,7 @@ class ScopeRules(private val model: Model, private val paths: PathResolver, priv
         // a filter that names a refinement, `(claims where PaidClaim)`, holds that refinement's members
         val element = bound?.let { shape -> collection.where?.let { where -> model.membershipAtomOf(where, shape) } ?: shape }
         // the `where` reads bare names on the innermost element, while `this` keeps naming the subject
-        return FilterScopes(sources, element, scopeSoFar.inside(element ?: scope.element))
+        return FilterScopes(sources, element, scopeSoFar.inside(element ?: scope.element, NamesAtFilter.of(collection, scope.boundNames)))
     }
 
     /** What [binding] runs over when its source is read at [scope]. */
@@ -172,17 +172,18 @@ class ScopeRules(private val model: Model, private val paths: PathResolver, priv
     /**
      * The scope of a walk's `until` condition (Reference §7, "Walks"): it is asked of each record the
      * walk reaches, so `this` and a bare name both name that record. Names bound to other records stay.
-     * A narrowing of the record the walk starts from says nothing about a record it reaches, and is dropped.
+     * A narrowing of the record the walk starts from, or of the subject of a filter the walk is
+     * written in, says nothing about a record it reaches, and is dropped.
      */
     fun ofUntil(walk: WalkExpr, scope: Scope): Scope {
-        val target = model.walkTarget(walk, scope.element)
-        // over a union the condition reads the members every operand declares
-        val reached = target?.takeIf { shape -> model.isStaticUnion(shape) } ?: scope.element
-        val keptNames = scope.recordNames.keys + scope.valueNames
+        // a record the walk reaches is one of the relationship's target: over a union the condition reads the
+        // members every operand declares, and a refinement the walk is written in says nothing of that record
+        val reached = model.walkTarget(walk, scope.element) ?: scope.element
         return scope.copy(
             element = reached,
             subject = reached,
-            narrowed = scope.narrowed.filterKeys { names -> names.firstOrNull() in keptNames },
+            narrowed = scope.narrowed.filterKeys { names -> TestedPaths.startsAtBoundName(names, scope.boundNames) },
+            inFilter = false,
         )
     }
 }

@@ -143,7 +143,7 @@ class ScopeRulesTest {
     @Test
     fun `a walk's until reads this and a bare name on the record reached`() {
         val walk = derived("Loan", "first") as WalkExpr
-        val insideFilterOverLoans = Scope("Member").withRecordName("holder", "Member").inside("Loan")
+        val insideFilterOverLoans = Scope("Member").withRecordName("holder", "Member").inside("Loan", NamesAtFilter(boundAround = setOf("holder"), boundByFilter = emptySet()))
 
         val until = rules.ofUntil(walk, insideFilterOverLoans)
 

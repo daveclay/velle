@@ -2,7 +2,9 @@ package velle.validation
 
 import velle.*
 import velle.spec.Narrowings
-import velle.spec.ShapeNarrowing
+import velle.spec.Scope
+import velle.spec.NamesAtFilter
+import velle.spec.TestedPaths
 import velle.spec.partsJoinedByAnd
 
 // ── narrowing (Reference §10; V11's union slice) ────────────────────────────
@@ -18,7 +20,7 @@ internal data class NarrowedPrefix(val length: Int, val shape: String)
 
 internal fun Validator.narrowedPrefix(path: PathExpr): NarrowedPrefix? {
     for (length in path.segs.size downTo 0)
-        scopeByNarrowedPath[ShapeNarrowing.namesOf(PathExpr(path.root, path.segs.take(length)))]?.let { shape -> return NarrowedPrefix(length, shape) }
+        scopeByNarrowedPath[TestedPaths.of(PathExpr(path.root, path.segs.take(length)), insideFilter)]?.let { shape -> return NarrowedPrefix(length, shape) }
     return null
 }
 
@@ -36,7 +38,7 @@ private fun Validator.actorShownPresentBy(test: Expr, holds: Boolean): Pair<List
     val presentWhen = if (holds) "some" else "none"
     if (isTest.kind != presentWhen) return null
     val actor = optionalActorNamedBy(subject) ?: return null
-    return ShapeNarrowing.namesOf(subject) to actor.shape
+    return TestedPaths.of(subject, insideFilter) to actor.shape
 }
 
 /** The rule's optional actor when [path] is its bare name, else null. */
@@ -59,7 +61,9 @@ internal inline fun Validator.withPresence(condition: Expr, holds: Boolean, scop
 internal fun Validator.checkDotsLicensed(path: PathExpr, scope: String) {
     val step = model.types.untestedStep(path, scope, typeEnv()) ?: return
     // the `?.` goes on the dot after the step: the root is a step of its own unless it is `this`
-    val dotAfterStep = step.size - (if (path.root == "this") 0 else 1)
+    // inside a filter the subject's step is kept under `this`, which is then a name of [step] too
+    val rootIsInStep = path.root != "this" || step.first() == "this"
+    val dotAfterStep = step.size - (if (rootIsInStep) 1 else 0)
     val licensed = PathExpr(path.root, path.segs.mapIndexed { index, segment -> if (index == dotAfterStep) segment.copy(viaQdot = true) else segment })
     refuseUnlicensedDot(path, step, licensed)
 }
@@ -88,8 +92,8 @@ internal inline fun Validator.withNarrowing(narrowings: Narrowings, body: () -> 
     }
 }
 
-/** Checks [body] with [narrowings] the only ones in force: a walk's `until` reads another record than the one the tests around it narrowed. */
-internal inline fun Validator.withOnlyNarrowing(narrowings: Narrowings, body: () -> Unit) {
+/** Checks [body] with [narrowings] the only ones in force. */
+private inline fun Validator.withOnlyNarrowing(narrowings: Narrowings, body: () -> Unit) {
     val narrowingsOutside = scopeByNarrowedPath.toMap()
     scopeByNarrowedPath.clear()
     scopeByNarrowedPath.putAll(narrowings)
@@ -97,4 +101,39 @@ internal inline fun Validator.withOnlyNarrowing(narrowings: Narrowings, body: ()
         scopeByNarrowedPath.clear()
         scopeByNarrowedPath.putAll(narrowingsOutside)
     }
+}
+
+/** The validator's facts about what the tests around the expression being checked show, saved to be put back. */
+private class FactsOutside(val insideFilter: Boolean, val ruleNarrowing: velle.Narrowing, val branchNarrowing: velle.Narrowing)
+
+/** Checks [body] with the facts [respelled] and the point being [insideFilter] or not, and puts back what was in force. */
+private inline fun Validator.withFacts(insideFilter: Boolean, narrowings: Narrowings, respelled: (velle.Narrowing) -> velle.Narrowing, body: () -> Unit) {
+    val outside = FactsOutside(this.insideFilter, ruleNarrowing, branchNarrowing)
+    this.insideFilter = insideFilter
+    ruleNarrowing = respelled(outside.ruleNarrowing)
+    branchNarrowing = respelled(outside.branchNarrowing)
+    try { withOnlyNarrowing(narrowings, body) } finally {
+        this.insideFilter = outside.insideFilter
+        ruleNarrowing = outside.ruleNarrowing
+        branchNarrowing = outside.branchNarrowing
+    }
+}
+
+/**
+ * Checks [body], a filter's `where` read at [whereScope]: a bare name is the filter's record's, so what
+ * the tests around the filter showed of the subject is kept under `this`, and what they showed of the
+ * record of a filter around this one is dropped (`velle.spec.TestedPaths`).
+ */
+internal inline fun Validator.insideFilterWhere(whereScope: Scope, names: NamesAtFilter, body: () -> Unit) {
+    val enteredFromInsideFilter = insideFilter
+    withFacts(insideFilter = true, whereScope.narrowed, { facts -> facts.insideFilterEntered(enteredFromInsideFilter, names) }, body)
+}
+
+/**
+ * Checks [body], a walk's `until` read at [untilScope]: it is asked of each record the walk reaches, so
+ * only what the tests around the walk showed of a named record still holds.
+ */
+internal inline fun Validator.insideWalkUntil(untilScope: Scope, body: () -> Unit) {
+    val boundNames = untilScope.boundNames
+    withFacts(insideFilter = false, untilScope.narrowed, { facts -> facts.ofBoundNames(boundNames) }, body)
 }

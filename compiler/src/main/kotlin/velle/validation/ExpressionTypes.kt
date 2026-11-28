@@ -34,6 +34,7 @@ internal fun Validator.valueKind(type: VType?): String? = when (type) {
 internal fun Validator.typeEnv(): TypeEnv = TypeEnv(
     thisScope, scopeByAlias.toMap(), scalarTypeByAlias.toMap(),
     narrowed = scopeByNarrowedPath.toMap(),
+    insideFilter = insideFilter,
 ).with(ruleNarrowing).with(branchNarrowing)
 
 /** The type of an expression as the model reads it (`ExprTypes`), with its optionality

@@ -1,6 +1,8 @@
 package velle
 
 import velle.spec.Narrowings
+import velle.spec.NamesAtFilter
+import velle.spec.TestedPaths
 import velle.spec.PathStart
 import velle.spec.ResolvedPath
 import velle.spec.Scope as PathScope
@@ -651,11 +653,12 @@ class DomainAnalysis(private val model: Model) {
             val narrowed: Narrowings = emptyMap(),
         ) {
             fun innermost(): Scope = elements.lastOrNull() ?: subject
-            fun push(s: Scope, alias: String?) = Ctx(
-                subject, elements + s,
-                if (alias != null) aliases + (alias to s) else aliases,
-                narrowed,
-            )
+            fun push(s: Scope, alias: String?): Ctx {
+                val aliasesInside = if (alias != null) aliases + (alias to s) else aliases
+                // what a test showed is kept as it is spelled inside the filter (`velle.spec.TestedPaths`)
+                val narrowedInside = TestedPaths.insideFilterEntered(narrowed, insideFilter = elements.isNotEmpty(), NamesAtFilter(aliases.keys, setOfNotNull(alias)))
+                return Ctx(subject, elements + s, aliasesInside, narrowedInside)
+            }
 
             /** The same point with one more name bound. */
             fun withAlias(named: Pair<String, Scope>) = Ctx(subject, elements, aliases + named, narrowed)

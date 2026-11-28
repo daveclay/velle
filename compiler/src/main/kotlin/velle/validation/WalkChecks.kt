@@ -22,7 +22,7 @@ internal fun Validator.checkWalk(walk: WalkExpr, scope: String) {
     // the condition is asked of each record reached, with that record as `this` (Reference §7)
     walk.until?.let { condition ->
         val until = model.scopes.ofUntil(walk, scopeAt(scope))
-        withThisScope(until.subject) { withOnlyNarrowing(until.narrowed) { checkExpr(condition, until.element) } }
+        withThisScope(until.subject) { insideWalkUntil(until) { checkExpr(condition, until.element) } }
     }
 }
 

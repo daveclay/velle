@@ -32,7 +32,7 @@ data class Scope(
     val recordNames: Map<String, String> = emptyMap(),
     /** Names bound to a value, a `for each` name over numbers or scalar values, which no member resolves on. */
     val valueNames: Set<String> = emptySet(),
-    /** A path, as its names after any leading `this`, to the shape a governing `is` test narrowed it to. */
+    /** A path, as [TestedPaths] names it at this point, to the shape a governing `is` test narrowed it to. */
     val narrowed: Map<List<String>, String> = emptyMap(),
     /** Whether this point is inside a filter's `where`, `exists (Loan where ...)`, and not at the top of a condition. */
     val inFilter: Boolean = false,
@@ -43,8 +43,19 @@ data class Scope(
     /** The same point of the spec with [name] bound to a value. */
     fun withValueName(name: String): Scope = copy(recordNames = recordNames - name, valueNames = valueNames + name)
 
-    /** The scope of a filter's `where` over records of [element]: bare names move to it, `this` stays. */
-    fun inside(element: String): Scope = copy(element = element, inFilter = true)
+    /** Every name bound to a record or a value at this point. */
+    val boundNames: Set<String> get() = recordNames.keys + valueNames
+
+    /**
+     * The scope of a filter's `where` over records of [element]: bare names move to it, `this` stays.
+     * What a test showed of the subject is kept under `this`; what one showed of the record of a
+     * filter around this one is dropped, since a bare name no longer names that record.
+     */
+    fun inside(element: String, names: NamesAtFilter): Scope = copy(
+        element = element,
+        inFilter = true,
+        narrowed = TestedPaths.insideFilterEntered(narrowed, inFilter, names),
+    )
 
     /** The same point of the spec with the narrowings in [narrowings] in force as well. */
     fun narrowedBy(narrowings: Map<List<String>, String>): Scope =
@@ -138,8 +149,7 @@ class PathResolver(private val model: Model) {
         return when (start) {
             is PathStart.ValueName -> ResolvedPath(path, start, emptyList(), path.segs.firstOrNull()?.let { seg -> UnresolvedStep(seg.name, null) }, null)
             is PathStart.ShapeName -> resolveShapeName(path, start)
-            // `this is RenameEntry` narrows the subject itself: its key is the empty path
-            is PathStart.Subject -> walk(path, start, VType.Inst(scope.narrowed[emptyList()] ?: start.shape), emptyList(), path.segs.map { seg -> seg.name }, emptyList(), scope)
+            is PathStart.Subject -> resolveFromSubject(path, start, scope)
             is PathStart.RecordName -> walk(path, start, startTypeOfRecordName(start, scope), emptyList(), path.segs.map { seg -> seg.name }, listOf(start.name), scope)
             is PathStart.Element -> resolveFromElement(path, start, scope)
             is PathStart.FoundRecord -> resolveAfter(start.shape, path.segs.map { seg -> seg.name })
@@ -169,6 +179,13 @@ class PathResolver(private val model: Model) {
         path.root in scope.recordNames -> PathStart.RecordName(path.root, scope.recordNames.getValue(path.root))
         path.root in model.shapes || path.root in model.refinements -> PathStart.ShapeName(path.root)
         else -> PathStart.Element(scope.element)
+    }
+
+    /** `this is RenameEntry` narrows the subject itself: the fact is kept under the subject's own names. */
+    private fun resolveFromSubject(path: PathExpr, start: PathStart.Subject, scope: Scope): ResolvedPath {
+        val subjectNames = TestedPaths.ofSubject(scope.inFilter)
+        val startType = VType.Inst(scope.narrowed[subjectNames] ?: start.shape)
+        return walk(path, start, startType, emptyList(), path.segs.map { seg -> seg.name }, subjectNames, scope)
     }
 
     /** A record name's own narrowing, `actor is Member` read as `actor.name`, applies to its first step. */

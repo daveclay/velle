@@ -4,6 +4,7 @@ import velle.*
 import velle.ext.Summable
 import velle.spec.BoundElement
 import velle.spec.FilterScopes
+import velle.spec.NamesAtFilter
 
 // ── collections and selectors (Reference §5, §10; checks F1, F2, E3) ────────
 //
@@ -44,16 +45,19 @@ internal fun Validator.checkCollection(
     val introduced = IntroducedAliases()
     val read = CollectionRead(collection, sumField, orderBy)
     // which records each binding gives and what the `where` is read on is the model's answer (`velle.spec.ScopeRules`)
-    val filter = model.scopes.ofFilter(collection, scopeAt(scope))
-    if (bindingsAccepted(read, filter, scope, introduced)) checkFilterAndSelectors(read, filter.where.element)
+    val scopeAround = scopeAt(scope)
+    val filter = model.scopes.ofFilter(collection, scopeAround)
+    val names = NamesAtFilter.of(collection, scopeAround.boundNames)
+    if (bindingsAccepted(read, filter, scope, introduced)) checkFilterAndSelectors(read, filter.where, names)
     // the `as` names end with the collection, whether or not a binding was refused
     introduced.recordAliases.forEach { alias -> scopeByAlias.remove(alias) }
     introduced.valueAliases.forEach { alias -> scalarTypeByAlias.remove(alias) }
 }
 
 /** The collection's `where`, `sum` field, and `by` datums, read on the records its bindings give. */
-private fun Validator.checkFilterAndSelectors(read: CollectionRead, elementShape: String) {
-    read.collection.where?.let { where -> checkExpr(where, elementShape) }
+private fun Validator.checkFilterAndSelectors(read: CollectionRead, whereScope: velle.spec.Scope, names: NamesAtFilter) {
+    val elementShape = whereScope.element
+    read.collection.where?.let { where -> insideFilterWhere(whereScope, names) { checkExpr(where, elementShape) } }
     read.sumField?.let { field -> checkSumField(elementShape, field) }
     // selectors' `by` datums: each must be an orderable member of the
     // element — the author's ordering statement, typechecked (F2, Reference §10)

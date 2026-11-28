@@ -141,7 +141,11 @@ class Validator(internal val model: Model) {
     /** The `for each` blocks around the statement being checked, outermost first (Reference §14). */
     internal var enclosingBlocks: List<ForEach> = emptyList()
 
-    /** Each narrowed path, by its names after any leading `this` (`velle.spec.ShapeNarrowing.namesOf`), to the
+    /** Whether the expression being checked is inside a filter's `where`, where a bare name is the filter's
+     *  record's and `this` the subject's (Reference §10). */
+    internal var insideFilter: Boolean = false
+
+    /** Each narrowed path, by the names `velle.spec.TestedPaths` keeps it under, to the
      *  shape it is narrowed to, while a licensed branch is checked. */
     internal val scopeByNarrowedPath = mutableMapOf<List<String>, String>()
 

@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * Places where two parts of the compiler disagree about what one path in a spec means, pinned
  * before every path was resolved once into one model (`velle.spec`). Each test asserts what the compiler does
  * today and says in its comment which parts disagree and what the other part answers, so the
- * test is flipped when the parts are made to agree. Every one but number 19 has been flipped.
+ * test is flipped when the parts are made to agree. Every one has been flipped.
  */
 class PathResolutionDisagreementTest {
 
@@ -547,32 +547,35 @@ class PathResolutionDisagreementTest {
         assertEquals(emptyList(), widenings.map { widening -> widening.toString() })
     }
 
-    // ── 19. open, OQ236: a test on the subject, taken by the validator to hold for a filter's record ──
+    // ── 19. a test on the subject, read by the validator as a test on a filter's record ──
 
     @Test
-    fun `a test on the subject is taken to hold for a field of the same name on a filter's record`() {
-        val spec = """
+    fun `a test on the subject does not hold for a field of the same name on a filter's record`() {
+        val shapes = """
             act Post { body: text }
             act Photo { caption: text }
             shape Content = Post or Photo
             act Thread { target: one Content }
             act Comment { target: one Content, thread: one Thread }
-            shape ThreadWithEmptyComment = Thread where target is Post and exists (comments where target.body == "")
         """.trimIndent()
 
-        // the validator keeps what 'target is Post' shows under the name 'target', and inside the
-        // filter that name is the comment's field, which no test narrowed
-        assertEquals(emptyList(), Validator.validate(spec))
+        // inside the filter `target` is the comment's field, which the test on the thread's did not narrow
+        val testedOnThread = "shape ThreadWithEmptyComment = Thread where target is Post and exists (comments where target.body == \"\")"
+        assertEquals(listOf("F1"), Validator.validate(shapes + "\n" + testedOnThread).map { diagnostic -> diagnostic.code })
 
-        // the running system reads the comment's target, a Photo, and has no 'body' to read
+        // tested on the comment, the read is of a Post, and a comment about a photo is passed over
+        val testedOnComment = "shape ThreadWithEmptyComment = Thread where exists (comments where target is Post and target.body == \"\")"
+        val spec = shapes + "\n" + testedOnComment
+        assertEquals(emptyList(), Validator.validate(spec))
         val system = VelleSystem(Model(Parser.parse(spec)))
         system.scope {
-            val post = accepted(system.commit("Post", mapOf("body" to "hello")))
+            val emptyPost = accepted(system.commit("Post", mapOf("body" to "")))
             val photo = accepted(system.commit("Photo", mapOf("caption" to "sunset")))
-            val thread = accepted(system.commit("Thread", mapOf("target" to post)))
+            val thread = accepted(system.commit("Thread", mapOf("target" to emptyPost)))
             accepted(system.commit("Comment", mapOf("target" to photo, "thread" to thread)))
-            val failure = runCatching { system.isMember(thread, "ThreadWithEmptyComment") }.exceptionOrNull()
-            assertIs<VelleRuntimeError>(failure)
+            assertEquals(false, system.isMember(thread, "ThreadWithEmptyComment"))
+            accepted(system.commit("Comment", mapOf("target" to emptyPost, "thread" to thread)))
+            assertEquals(true, system.isMember(thread, "ThreadWithEmptyComment"))
         }
     }
 }
