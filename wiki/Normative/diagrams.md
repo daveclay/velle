@@ -103,7 +103,12 @@ and turn proved-disjoint axes into declared ones.
 Arrow directions are proven, not guessed, from five sources:
 
 - **Monotone `exists` atoms.** `exists X for this` can only be satisfied,
-  never unsatisfied — v0 has no delete (OQ37) — so a refinement guarded by one
+  never unsatisfied, when no rule deletes an X and no rule sets a field the
+  test reads. `X for this` and a relationship such as `loans` read the
+  reference that says which record an X belongs to, so a rule that gives a
+  loan to another member, `loan.member = receiver`, or to none, lets
+  `exists Loan for this` stop holding, and the diagram draws that member as
+  one that may enter and leave. When no rule does either, a refinement guarded by one
   is a one-way state, a negated one is born-a-member with a one-way exit, and
   a conjunction of a positive and a negated atom is a **once-through chain**:
   never a member → member → out permanently, with the terminal state drawn

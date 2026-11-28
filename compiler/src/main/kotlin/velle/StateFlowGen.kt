@@ -18,7 +18,8 @@ import velle.spec.subExpressionsOf
  *
  * Arrow directions are proven, not guessed:
  *  - an `exists X for this` atom can only be satisfied, never unsatisfied —
- *    when no rule deletes the witness (OQ37) — so its edges are one-way, and a conjunction of
+ *    when no rule deletes the witness (OQ37) and no rule sets a field the test reads, the
+ *    reference the witness is found by among them — so its edges are one-way, and a conjunction of
  *    a positive and a negated atom yields the once-through chain: never a
  *    member, then a member, then out permanently;
  *  - a comparison moves one way when the fold behind it has a pinned sign:
@@ -45,6 +46,7 @@ internal object StateFlowGen {
                     "is one *axis* of membership, varying independently of its siblings. Arrow directions " +
                     "are proven from the spec (an `exists` can only be satisfied — " +
                     (if (model.deletedShapes.isEmpty()) "v0 never deletes" else "where no rule deletes the witness (OQ37)") +
+                    (if (someRuleSetsAReference(model, catalog)) ", and where no rule sets the reference its records are found by" else "") +
                     " — and " +
                     "a fold moves one way when the door-checked prohibitions pin the sign of every " +
                     "contribution); where no proof exists, the edge says **may flip** and is drawn in both " +
@@ -144,7 +146,8 @@ private class ShapeFlow(
 
     /** The one-way notes' justification: the mono proof only holds where the
      *  witness has no deleter, and the phrasing says which claim is being made. */
-    val noDelete = if (model.deletedShapes.isEmpty()) "v0 never deletes" else "no rule deletes the witness (OQ37)"
+    val noDelete = (if (model.deletedShapes.isEmpty()) "v0 never deletes" else "no rule deletes the witness (OQ37)") +
+        (if (someRuleSetsAReference(model, catalog)) ", and no rule sets the reference its records are found by" else "")
 
     fun render(): String = buildString {
         val axes = groupIntoAxes()
@@ -345,6 +348,12 @@ private class ShapeFlow(
     }
 }
 
+/** Whether some rule assigns a field that refers to one record, such as a loan's `member`. An
+ *  `exists` that finds its records by that field can stop holding, so the diagrams say when none is set. */
+private fun someRuleSetsAReference(model: Model, catalog: KindCatalog): Boolean =
+    catalog.causes.map { cause -> cause.kind }.filterIsInstance<CommitKind.Assign>()
+        .any { assignment -> model.membersOf(assignment.shape)[assignment.field]?.type?.instanceShape() != null }
+
 // ── the transient act: partitions decided once, at the commit ────────────────
 
 private class TransientFlow(val model: Model, val base: String, refs: List<RefinementDecl>) {
@@ -430,16 +439,22 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
             val elem = e.shape ?: e.collection?.takeIf { it.where == null }?.let { elementShapeOf(it, subject) }
             // one-way only while nothing deletes the witness (OQ37): a deleter
             // makes the exists un-satisfiable again, so the edge may flip
+            // a rule that sets the reference a record is found by takes the record away from one subject
             if (elem != null && elem in model.shapes && elem !in model.transients &&
-                elem !in model.deletedShapes) Mono.UP else Mono.UNKNOWN
+                elem !in model.deletedShapes && !readsFieldSomeRuleAssigns(e, subject)) Mono.UP else Mono.UNKNOWN
         }
         is IsExpr -> e.refinement?.let { name ->
-            if (!guard.add(name)) Mono.UNKNOWN
+            if (!guard.add(name) || readsFieldSomeRuleAssigns(e, subject)) Mono.UNKNOWN
             else (model.refinements[name]?.expr as? RefName)?.where
                 ?.let { w -> model.baseOf(name)?.let { mono(w, it, guard) } } ?: Mono.UNKNOWN
         } ?: Mono.UNKNOWN
         else -> Mono.UNKNOWN
     }
+
+    /** Whether some rule assigns a field that [expression] reads, read with [subject] as its scope.
+     *  `Loan for this` and `loans` read the loan's reference to the member (`Model.collectExpr`). */
+    private fun readsFieldSomeRuleAssigns(expression: Expr, subject: String): Boolean =
+        catalog.causes.any { cause -> cause.kind is CommitKind.Assign && touchesExpr(expression, cause.kind, subject) }
 
     private fun monoAnd(a: Mono, b: Mono): Mono = when {
         a == Mono.FLAT -> b

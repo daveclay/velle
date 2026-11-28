@@ -40,8 +40,17 @@ private fun Validator.checkSingularOverBase(read: SingularRead, base: String) {
         diagnostics.add(Diagnostic("V12", "${read.demand}, but the compiler cannot see that a record is never a member " +
             "of '$refinement' twice: $why; ${read.selectFix}"))
     }
+    movedMemberWrite(base)?.let { write ->
+        diagnostics.add(Diagnostic("V12", "${read.demand}, but rule '${write.rule.name}' sets '$base.${write.member.name}', " +
+            "so an '$refinement' could be given to a record that already has one; ${read.selectFix}"))
+    }
     for (rule in model.rules.values) checkCreationsGuarded(read, rule, base)
 }
+
+/** The first write that sets a reference field of [base]. The creation guard counts the members
+ *  each record has when one is created, and a member whose reference is set afterwards is counted for no one. */
+private fun Validator.movedMemberWrite(base: String): Write? =
+    writes.firstOrNull { write -> write.owner == base && write.member.type.instanceShape() != null }
 
 private fun Validator.checkCreationsGuarded(read: SingularRead, rule: RuleDecl, base: String) {
     val creations = rule.body.statements().filterIsInstance<Creation>().filter { creation -> creation.shape == base }
@@ -56,7 +65,8 @@ private fun Validator.checkCreationsGuarded(read: SingularRead, rule: RuleDecl, 
 /**
  * Anti-monotone: once an instance leaves R it can never re-enter, so guarded
  * creation bounds membership forever. v0's provable conjunct forms: `not
- * exists ...` (monotone while no rule deletes the witness — OQ37), and `not <flag>`
+ * exists ...` (monotone while no rule deletes the witness — OQ37 — and no rule sets a field
+ * the test reads, and the test does not read the date or the time), and `not <flag>`
  * where every writer assigns literal true (a one-way latch, checked against
  * the same write set V1 walks). Returns null when proven, else the reason.
  */
@@ -71,7 +81,7 @@ private fun Validator.antiMonotoneFailure(refinement: String, base: String): Str
 private fun Validator.reentryReason(conjunct: Expr, refinement: String, base: String): String? {
     val tested = (conjunct as? NotExpr)?.inner
     return when {
-        tested is ExistsExpr -> deletedWitnessReason(tested, refinement, base)
+        tested is ExistsExpr -> deletedWitnessReason(tested, refinement, base) ?: changedWitnessReason(tested, refinement, base)
         tested is PathExpr && tested.segs.isEmpty() -> unlatchedFlagReason(tested.root, refinement, base)
         else -> "a condition of '$refinement' is not a 'not exists ...' or 'not <flag>' test, so a record " +
             "that leaves '$refinement' could join it again"
@@ -87,6 +97,20 @@ private fun Validator.deletedWitnessReason(exists: ExistsExpr, refinement: Strin
     if (witnessBase !in model.deletedShapes) return null
     return "a rule deletes '$witnessBase', so a record that left '$refinement' because a '$witnessBase' existed " +
         "could join it again when that '$witnessBase' is deleted"
+}
+
+/** `not exists W`: the reason it fails when a rule sets a field the test reads, or the test reads
+ *  the date or the time, else null. `W for this` and a relationship such as `retirements` read the
+ *  reference that says which record a W is for, so a rule setting it is found here. */
+private fun Validator.changedWitnessReason(exists: ExistsExpr, refinement: String, base: String): String? {
+    val reads = ReadSummary().also { summary -> model.collectExpr(exists, base, summary) }
+    if (reads.readsTime)
+        return "the 'not exists' test of '$refinement' reads the date or the time, so a record that left " +
+            "'$refinement' could join it again as time passes"
+    val fieldsRead = reads.fields + reads.collFields
+    val changingWrite = writes.firstOrNull { write -> (write.owner to write.member.name) in fieldsRead } ?: return null
+    return "rule '${changingWrite.rule.name}' sets '${changingWrite.owner}.${changingWrite.member.name}', which the " +
+        "'not exists' test of '$refinement' reads, so a record that left '$refinement' could join it again"
 }
 
 /** The shape of the records `exists W for ...` or `exists (<source> where ...)` tests for: a shape
