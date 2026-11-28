@@ -13,7 +13,7 @@ FAILED_CHECKS=0
 OUTPUT=""
 
 work() {
-  (cd "$REPOSITORY" && WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST=0 WORK_LOCK_WAIT=5 \
+  (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
     WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
 }
 
@@ -218,6 +218,20 @@ check "the worktree is removed" test ! -d "$(worktree_of oq2)"
 check "the merge is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
 check "the slow tests are asked for" test -e "$REPOSITORY/.git/work/test-requested"
 check "land says the examples are not yet run" output_says "examples not yet run"
+
+echo "land called from inside the worktree it removes"
+new_repository
+succeeds "start" start oq1 "worker"
+echo "built" > "$(worktree_of oq1)/compiler/Acts.kt"
+commit_in "$(worktree_of oq1)" "Acts say who asked"
+CALLED_FROM="$(worktree_of oq1)" START_TEST=1 succeeds "land from inside the worktree" land oq1 -m "an act says who asked"
+check "the worktree is removed" test ! -d "$(worktree_of oq1)"
+for second in 1 2 3 4 5 6 7 8 9 10; do
+  [ "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)" ] && break
+  sleep 1
+done
+check "the slow run that land started still ran, and passed" test "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)"
+check "the request is used up" test ! -e "$REPOSITORY/.git/work/test-requested"
 
 echo "land of a design conversation"
 new_repository
