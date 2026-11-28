@@ -268,6 +268,10 @@ succeeds "survey --number shares a number" survey --number 02 "new-topic-workaro
 check "the shared number is used" output_says "02-new-topic-workaround.velle"
 succeeds "the next survey takes the next number" survey "third-topic-accepted" "another | passes | OQ1"
 check "the number after 02 is 03" output_says "03-third-topic-accepted.velle"
+succeeds "survey --replace rewrites a row" survey --replace "01-old-refused" "an old spelling | refused | OQ1"
+check "the row names its new OQ" grep -qF '| `01-old-refused` | an old spelling | refused | OQ1 |' "$REPOSITORY/working-docs/examples/survey/README.md"
+check "the row is not doubled" test "$(grep -c '01-old-refused' "$REPOSITORY/working-docs/examples/survey/README.md")" = "1"
+refuses "survey --replace of a file with no row is refused" "no row" survey --replace "09-none-refused" "a | b | OQ1"
 refuses "the same survey name twice is refused" "already has a row" survey --number 02 "new-topic-refused" "again | refused | OQ1"
 
 echo "reorganise"

@@ -29,10 +29,29 @@ a question by default are under "Design principles" there.
 and `examples/`. Nothing else. No TODO.md, no investigate-, break-, or
 audit- files. An investigation is part of an OQ file and dies with it.
 
+### Who writes what
+
+Dave runs several sessions at once (root `CLAUDE.md`, "Several sessions at
+once"; Dave, 2026-11-28).
+
+- `working-docs/QUESTIONS.md` is written only by `tools/work`, on `main`:
+  `open` adds a line, `reword` replaces a line's text, `start` and `land`
+  write and remove the flag, and `land` moves a settled OQ to the table.
+  Never edit it by hand, on `main` or on a branch. A change that fits none
+  of those, such as moving a section, is made between
+  `tools/work reorganise begin` and `tools/work reorganise done`. Read the
+  file from the main checkout; a branch's copy is out of date.
+- An OQ's file is edited only by the session that holds the OQ, on the OQ's
+  branch. `tools/work start oq<n> --discuss "<which session this is>"` takes
+  the OQ for a design conversation and prints the worktree to edit in.
+  `tools/work land oq<n> -m "<where it stands now>"` merges the file's
+  changes and gives the OQ back; follow it with `tools/work reword` when the
+  status in the line has changed.
+
 ### QUESTIONS.md, the directory
 
 - Opening paragraphs state the rules and the next free tag
-  (`next free: OQ<n>`). Bump the number every time an OQ is opened.
+  (`next free: OQ<n>`). `tools/work open` raises the number.
 - Sections are the part of Velle an OQ changes (Calibration, Prohibitions,
   Validator proofs, Expressions, Acts, Serialization domains, Describing
   and comparing a spec, Compiler messages, Spec generation, Reads, Serving,
@@ -99,7 +118,9 @@ Below the rule, numbered sections `## 1.`, `## 2.` ... Typical shape:
 4. Work items: the file's `- [ ]` lines, one action each, verb-first. This
    is the only place a work item lives (Dave, 2026-11-11). An OQ opened
    from a single work item has at least this section; a decision it needs
-   is still a `### D<n>.` section with an explicit question.
+   is still a `### D<n>.` section with an explicit question. While the OQ
+   is being built, a finished item reads `- [x]`, marked in the commit that
+   finished it (Dave, 2026-11-28; the `implement` skill §1).
 
 A decision section (Dave, 2026-11-11):
 
@@ -155,18 +176,22 @@ another OQ keeps a one-line pointer in place.
 
 1. **Check for an existing OQ first.** Grep `QUESTIONS.md` and
    `questions/` for the topic. Do not open an OQ when a relevant one exists
-   (Dave, 2026-10-14). Residue from a settled OQ goes to an existing OQ's
-   work-items section when one holds its context; otherwise it is a tagged
-   line of its own, since every work item has a tag (Dave, 2026-11-11). A
-   new tag for residue is the rule, not something to ask about.
-2. Take the next free tag from `QUESTIONS.md`, bump it there. Tags are never
-   reused or renumbered. Gaps mean settled.
-3. Write the file with the header above when the context does not fit in
-   one line; "In plain terms" is mandatory in a file. A one-line OQ has no
-   file.
-4. Add the OQ line under the right section of `QUESTIONS.md`, linked when
-   a file exists. `- [ ]` items go in the file's work-items section, never
-   under the line.
+   (Dave, 2026-10-14). Residue from a settled OQ is a tagged line of its
+   own, naming the OQ that holds its context when one does, since every
+   work item has a tag (Dave, 2026-11-11) and a session never edits the
+   file of an OQ it does not hold. A new tag for residue is the rule, not
+   something to ask about.
+2. `tools/work open "<words of the section heading>" "<the question in
+   plain words, or the action verb-first, with its status>"`. It adds the
+   line under that section with the next free tag, raises `next free`, and
+   prints the tag. Tags are never reused or renumbered. Gaps mean settled.
+3. A one-line OQ has no file and is now open. When the context does not fit
+   in one line, take the OQ with `tools/work start oq<n> --discuss "<which
+   session this is>"` and write the file, with the header above, in the
+   worktree that command prints; "In plain terms" is mandatory in a file.
+   `- [ ]` items go in the file's work-items section, never under the line.
+4. `tools/work land oq<n> -m "<where it stands now>"` merges the file into
+   `main` and writes the line in its linked form.
 5. Opening at birth: any design question with discussion worth keeping, or
    referenced from more than one doc, gets its tag the moment it surfaces,
    wherever it surfaced (a wiki pass, a stress pass, a chat).
@@ -183,7 +208,11 @@ and the cases, and nowhere else. No separate investigation file.
 - **One survey file per spelling.** Each case is a `.velle` file under
   `working-docs/examples/survey/`, named
   `<nn>-<topic>-<accepted|refused|workaround>.velle`, with a line in that
-  folder's README saying what it produces. `accepted` means it validates
+  folder's README saying what it produces. `tools/work survey "<topic>-<accepted|refused|workaround>"
+  "<what it spells> | <what the compiler says> | OQ<n>"` takes the next
+  number, writes the README line on `main`, and prints the file to write on
+  the branch; `--number <nn>` puts a second file of the same topic under
+  the first one's number. The README is never edited by hand. `accepted` means it validates
   although the Reference does not admit it; `refused` means the compiler
   refuses it; `workaround` is what an author writes today instead.
 - **A probe that needs the runtime is a test**, such as
@@ -211,6 +240,12 @@ provide room for context"). The chat message points at the file and section.
 It does not carry the decision list itself. When Dave answers, record the
 answer in that section's `**Decided:**` paragraph and add `· Decided <date>`
 to its header (shape in §1).
+
+A session that stops to wait for Dave's answer runs
+`tools/work waiting oq<n> "<the decision, by its label and a few words>"`,
+so that `tools/work status` lists the OQ under what waits on him, and
+`tools/work waiting oq<n> --answered` once he has answered (Dave,
+2026-11-28).
 
 Each decision section:
 
@@ -338,7 +373,8 @@ name (`checks.md` V23).
 
 ## 8. Before reporting done
 
-- Does `QUESTIONS.md` still say the right next free tag?
+- Was every change to `QUESTIONS.md` and to the survey README made through
+  `tools/work`, and every change to an OQ's file made on that OQ's branch?
 - Is there any `- [ ]` line in `QUESTIONS.md`? There must be none; every
   work item is in an OQ file.
 - Does every linked OQ line in `QUESTIONS.md` point at a file that exists,

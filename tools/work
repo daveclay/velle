@@ -488,15 +488,38 @@ next_survey_number() {
   printf '%02d' $(( 10#${highest:-0} + 1 ))
 }
 
+# Replaces the cells of a survey file's README row, as when its gap moves to another OQ.
+replace_survey_row() {
+  local file_name=$1 cells=$2 rewritten
+  [ -n "$cells" ] || fail "usage: work survey --replace \"<nn>-<name>\" \"<what it spells> | <what the compiler says> | <OQ>\""
+  take_lock
+  require_shared_files_unchanged
+  grep -qF -- "| \`$file_name\` |" "$SURVEY_README_FILE" || fail "the survey README has no row for $file_name"
+  rewritten=$(mktemp)
+  WORK_PREFIX="| \`$file_name\` |" WORK_TEXT="| \`$file_name\` | $cells |" awk '
+    BEGIN { prefix = ENVIRON["WORK_PREFIX"]; row = ENVIRON["WORK_TEXT"] }
+    index($0, prefix) == 1 { print row; next }
+    { print }
+  ' "$SURVEY_README_FILE" > "$rewritten"
+  replace_file_with "$SURVEY_README_FILE" "$rewritten"
+  commit_on_main "Survey file $file_name: its README row rewritten" "$SURVEY_README_PATH"
+  release_lock
+}
+
 cmd_survey() {
-  local number="" name="" cells=""
+  local number="" name="" cells="" replaced_file=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --number) number=${2:-}; shift ;;
+      --replace) replaced_file=${2:-}; shift ;;
       *) if [ -z "$name" ]; then name=$1; else cells=$1; fi ;;
     esac
     shift
   done
+  if [ -n "$replaced_file" ]; then
+    replace_survey_row "$replaced_file" "$name"
+    return 0
+  fi
   [ -n "$name" ] && [ -n "$cells" ] || fail "usage: work survey [--number <nn>] \"<topic>-<accepted|refused|workaround>\" \"<what it spells> | <what the compiler says> | <OQ>\""
   take_lock
   require_shared_files_unchanged
@@ -970,6 +993,8 @@ QUESTIONS.md and the survey README, written only here, on main
   work reorganise done "<commit message>"  commit that edit; 'work reorganise drop' discards it
   work survey [--number <nn>] "<name>" "<spells> | <says> | <OQ>"
                                            take a survey file number and write its README row
+  work survey --replace "<nn>-<name>" "<spells> | <says> | <OQ>"
+                                           rewrite the README row of a survey file that stays
 
 The slow tests
   work test [--again]                      regenerate the examples and run the full suite at main, one run at a time
