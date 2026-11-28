@@ -44,6 +44,10 @@ Dave runs several sessions on this repository at the same time. The script
   are written only by `tools/work`, on `main`. A branch that changes either
   is refused by `finish`. Read both from the main checkout, never from a
   branch's copy, which is out of date.
+- Every newly opened OQ says at the front of its line whether it needs a
+  decision from Dave. An OQ that a build opens and that needs no decision is
+  built next without asking; one that needs his decision is reported to him
+  (the `oq` skill §2, the `implement` skill §6, "The OQs a build opens").
 - `tools/work status` says which OQs are held and by whom, which wait on
   Dave, whether the slow example tests are running, and the last commit of
   `main` that passed them, which the branch `verified` points at.

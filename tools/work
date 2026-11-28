@@ -402,9 +402,37 @@ find_section_heading() {
   echo "$headings"
 }
 
+# The sentence at the front of a line's text that says whether the OQ needs a
+# decision from Dave. `open` writes one of the two on every new line.
+NEEDS_DECISION="Needs Dave's decision."
+NEEDS_NO_DECISION="Needs no decision."
+
+decision_sentence_of() {
+  local text=$1
+  case "$text" in
+    "$NEEDS_DECISION"*) echo "$NEEDS_DECISION" ;;
+    "$NEEDS_NO_DECISION"*) echo "$NEEDS_NO_DECISION" ;;
+  esac
+}
+
+# The text of the OQ's line after the dash, without the flag.
+question_text() {
+  question_line | sed -E 's/^.* — //; s/^\(being (built|discussed) since [0-9-]+\) //' 
+}
+
 cmd_open() {
+  local usage="usage: work open --decision|--no-decision \"<words of the section heading>\" \"<the question, or the action verb-first>\""
+  local decision_sentence=""
+  case "${1:-}" in
+    --decision) decision_sentence=$NEEDS_DECISION ;;
+    --no-decision) decision_sentence=$NEEDS_NO_DECISION ;;
+    *) fail "say whether the new OQ needs a decision from Dave. $usage" ;;
+  esac
+  shift
   local section_words=${1:-} text=${2:-}
-  [ -n "$section_words" ] && [ -n "$text" ] || fail "usage: work open \"<words of the section heading>\" \"<the question, or the action verb-first>\""
+  [ -n "$section_words" ] && [ -n "$text" ] || fail "$usage"
+  [ -z "$(decision_sentence_of "$text")" ] || fail "leave \"$(decision_sentence_of "$text")\" out of the line: --decision or --no-decision writes it"
+  text="$decision_sentence $text"
   take_lock
   require_shared_files_unchanged
   local heading number
@@ -448,6 +476,9 @@ cmd_reword() {
   take_lock
   require_shared_files_unchanged
   require_question_line
+  if [ -n "$(decision_sentence_of "$(question_text)")" ] && [ -z "$(decision_sentence_of "$text")" ]; then
+    fail "the new text of $OQ_TAG's line begins with \"$NEEDS_DECISION\" or \"$NEEDS_NO_DECISION\", as the line does now"
+  fi
   edit_question_line reword "$text"
   link_question_line_to_its_file
   commit_on_main "$OQ_TAG: its line in QUESTIONS.md reworded" "$QUESTIONS_PATH"
@@ -996,8 +1027,10 @@ Taking and giving back an OQ
   work waiting oq<n> "<what for>"          say the OQ waits on Dave; --answered clears it
 
 QUESTIONS.md and the survey README, written only here, on main
-  work open "<section words>" "<line>"     add a line with the next free tag; prints the tag
-  work reword oq<n> "<line>"               replace the text of the OQ's line
+  work open --decision|--no-decision "<section words>" "<line>"
+                                           add a line with the next free tag, saying at its front whether
+                                           the OQ needs a decision from Dave; prints the tag
+  work reword oq<n> "<line>"               replace the text of the OQ's line, keeping that opening sentence
   work reorganise begin "<label>"          hold QUESTIONS.md for a larger edit in the main checkout
   work reorganise done "<commit message>"  commit that edit; 'work reorganise drop' discards it
   work survey [--number <nn>] "<name>" "<spells> | <says> | <OQ>"

@@ -35,7 +35,8 @@ Dave runs several sessions at once (root `CLAUDE.md`, "Several sessions at
 once"; Dave, 2026-11-28).
 
 - `working-docs/QUESTIONS.md` is written only by `tools/work`, on `main`:
-  `open` adds a line, `reword` replaces a line's text, `start` and `finish`
+  `open` adds a line that says whether the OQ needs a decision from Dave,
+  `reword` replaces a line's text, `start` and `finish`
   write and remove the flag, and `finish` moves a settled OQ to the table.
   Never edit it by hand, on `main` or on a branch. A change that fits none
   of those, such as moving a section, is made between
@@ -77,6 +78,12 @@ once"; Dave, 2026-11-28).
   it's just one line, it just needs an OQ number"). When its context
   outgrows the line, write the file and turn the line into the linked form;
   the tag does not change.
+- Every line opened since 2026-11-28 begins, after the dash and the flag,
+  with one of two sentences: "Needs Dave's decision." or "Needs no
+  decision." (Dave, 2026-11-28: "it should clearly indicate whether it needs
+  a decision from me"). `tools/work open` writes the sentence (§2), and
+  `tools/work reword` refuses a new text that drops it. A line opened before
+  that date gains the sentence the next time it is reworded.
 - No `- [ ]` line, ever. A work item with context lives in its OQ's file
   (Dave, 2026-11-11: "QUESTIONS.md is a directory, the OQ contains the
   details, work items, etc."). Before 2026-11-11 a work item could stand
@@ -106,6 +113,8 @@ Rules for the header (Dave, 2026-11-11):
 
 - Status, In plain terms, and See are three separate paragraphs. Never
   stack them as consecutive lines of one paragraph.
+- Status says in so many words whether the OQ needs a decision from Dave:
+  "needs Dave's decision: D1 and D2 await him", or "needs no decision".
 - Status says where the question stands and nothing more. It does not
   restate what any decision decided; that lives in the decision's own
   `### D<n>.` section and nowhere else in the file. "D1 and D3 settled, D2
@@ -186,10 +195,23 @@ another OQ keeps a one-line pointer in place.
    work item has a tag (Dave, 2026-11-11) and a session never edits the
    file of an OQ it does not hold. A new tag for residue is the rule, not
    something to ask about.
-2. `tools/work open "<words of the section heading>" "<the question in
-   plain words, or the action verb-first, with its status>"`. It adds the
-   line under that section with the next free tag, raises `next free`, and
-   prints the tag. Tags are never reused or renumbered. Gaps mean settled.
+2. `tools/work open --decision "<words of the section heading>" "<the
+   question in plain words, or the action verb-first, with its status>"`,
+   or the same with `--no-decision`. It is refused without one of the two.
+   It adds the line under that section with the next free tag, writes
+   "Needs Dave's decision." or "Needs no decision." at the front of the
+   line, raises `next free`, and prints the tag. Tags are never reused or
+   renumbered. Gaps mean settled.
+
+   An OQ needs no decision when the wiki, a decided OQ, or a rule Dave has
+   stated already says what the right result is, and the work only makes
+   the code, a message, a document, or a test match it. It needs Dave's
+   decision when it changes what the language accepts or means, changes
+   what a product owner reads or writes, or has more than one reasonable
+   result with different costs for Velle. When unsure, it needs his
+   decision. When an OQ opened as needing none turns out to need one, stop,
+   write the decision into its file (§4), reword the line to begin "Needs
+   Dave's decision.", and run `tools/work waiting`.
 3. A one-line OQ has no file and is now open. When the context does not fit
    in one line, take the OQ with `tools/work start oq<n> --discuss "<which
    session this is>"` and write the file, with the header above, in the
@@ -377,6 +399,9 @@ at settling. Cite Reference pages as `Reference §N`, finalized docs by bare
 name (`checks.md` V23).
 
 ## 8. Before reporting done
+
+- Does the line of every OQ opened in this session say whether it needs a
+  decision from Dave, and does the report to Dave name each one that does?
 
 - Was every change to `QUESTIONS.md` and to the survey README made through
   `tools/work`, and every change to an OQ's file made on that OQ's branch?
