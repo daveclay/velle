@@ -1,6 +1,6 @@
 # OQ241 — Several sessions work on Velle at once without stepping on each other
 
-**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D8 decided and built. D9 awaits Dave, and the last work item waits on it.
+**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D9 decided and built.
 
 **In plain terms:** Dave wants to work on several things at once. Today two sessions can edit the same directory, take the same question, and run the slow tests over each other. This question adds a small local build system: a script that hands out questions one holder at a time, keeps every session on its own branch, runs the slow tests one at a time, and remembers the last commit that passed.
 
@@ -31,7 +31,7 @@ Roster of decisions:
 - D6: Dave can see which OQs are being worked, by whom, and which wait on him. Decided.
 - D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Decided.
 - D8: a worker marks each work item done and commits as it finishes it, so a session that is cut off can be picked up. Decided.
-- D9: the branches and worktrees left from earlier rounds are removed. Awaits Dave.
+- D9: the branches and worktrees left from earlier rounds are removed. Decided.
 
 The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, `release`, `survey`, and `resume`. Each is defined in the decision that introduces it.
 
@@ -230,7 +230,7 @@ Recommendation: yes.
 
 **Decided:** yes, 2026-11-28. Dave: "D8: yes".
 
-### D9. The branches and worktrees left from earlier rounds are removed
+### D9. The branches and worktrees left from earlier rounds are removed · Decided 2026-11-28
 
 Do I delete the 16 `oq*` branches left from earlier rounds, their 16 worktrees, and the worktree `final-step`?
 
@@ -251,7 +251,7 @@ Recommendation: yes for the 16 branches, their worktrees, and `final-step`. `too
 - Pro: nothing is deleted.
 - Con: the list of branches nobody holds stays 16 long.
 
-**Decided:**
+**Decided:** yes, 2026-11-28. Dave: "D9: yes remove old branches". The 16 branches, their worktrees, and `final-step` were removed the same day, with 14 merged `worktree-agent-*` branches left by the same rounds. `worktree-agent-afd0837a488505a64` holds one commit that is not on `main` and was kept.
 
 ## 3. The build
 
@@ -290,4 +290,4 @@ This OQ is itself built the old way, on `main` by one session, because the scrip
 - [x] Add the rule to the root `CLAUDE.md` (D1).
 - [x] Rewrite `.claude/skills/implement/SKILL.md` §0, §1, §4, §5, and §6 to the commands (D1 to D5, D7, D8).
 - [x] Rewrite `.claude/skills/oq/SKILL.md` §1, §2, §3, and §4 to the commands (D1, D3, D6, D7, D8).
-- [ ] List the `oq*` branches and the worktrees under `.claude/worktrees/` with `git worktree list` and `git branch --merged main`, show Dave which are merged, and remove the ones he agrees to.
+- [x] List the `oq*` branches and the worktrees under `.claude/worktrees/` with `git worktree list` and `git branch --merged main`, show Dave which are merged, and remove the ones he agrees to.
