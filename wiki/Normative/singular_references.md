@@ -46,8 +46,10 @@ The license is an inductive proof over commits with two legs, both checked whole
 
 1. **Every producer is guarded.** Every rule that creates the base shape must carry the entry guard — `not exists OpenDelinquencyFlag for this` — correlated on the field the creation populates. And the base must not be an `act`: no guard can stop an external committer from landing a second instance.
 2. **Membership can't recur.** The refinement's predicate must be *anti-monotone* — once an instance leaves, it can never re-enter — so members only ever appear at guarded creation. Two predicate forms are provably anti-monotone:
-   - `not exists W for this` — the **evidence pair**. Facts are monotone (Velle has no delete), so once the resolution lands, the flag is closed forever.
+   - `not exists W for this` — the **evidence pair**. Once the resolution is committed, the flag is closed for good, provided nothing can take the resolution away from it: no rule deletes a W, no rule sets a field the test reads, the reference from a W to its flag among them, and the test does not read the date or the time.
    - `not <flag>` where **every** writer assigns `true` — a **one-way latch**. The compiler walks the writers (every assignment targets a literal static path, so it knows them all) and verifies none can re-open.
+
+A rule that sets a reference field of the base shape, giving a flag to another account, also ends the proof: the guard counted the open flags of each account when the flag was created, and a flag moved afterwards could join an account that already has one.
 
 Everything else fails closed: use `latest`/`first`.
 
