@@ -35,6 +35,11 @@ Dave runs several sessions on this repository at the same time. The script
   the repository in another directory) under `.claude/worktrees/`. Every
   edit and every commit happens there. `tools/work finish oq<n>` merges it.
 - A design conversation holds its OQ the same way, with `--discuss`.
+- A worktree keeps the files of two OQs apart. It does not get them worked
+  at the same time. A session that holds one OQ and is given another gives
+  each to a worker of its own, started in the background in that OQ's
+  worktree, and works neither itself (the `implement` skill, "Managing
+  sessions").
 - `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
   are written only by `tools/work`, on `main`. A branch that changes either
   is refused by `finish`. Read both from the main checkout, never from a
