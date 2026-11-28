@@ -157,9 +157,10 @@ class HeldReferenceResidueTest {
         """.trimIndent())
 
         // no fine that exists names the new loan, and no loan or rental that exists names the new member
-        assertTrue("- A new Loan can now make a Fine become a FineOfLateMember." in consequences, consequences)
-        assertTrue("- A new Rental can now make a Fine become a FineOfLateMember." in consequences, consequences)
-        assertTrue("- A new Member can now make a Fine become a FineOfLateMember." in consequences, consequences)
+        for (newRecord in listOf("Loan", "Rental", "Member")) {
+            assertTrue("- A new $newRecord can now make a Fine become a FineOfLateMember." in consequences, consequences)
+            assertTrue("- A new $newRecord can now make a Fine stop being a FineOfLateMember." in consequences, consequences)
+        }
     }
 
     // ── the prohibitions the sequence diagram lists ──────────────────────────
