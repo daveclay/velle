@@ -35,8 +35,8 @@ Dave runs several sessions at once (root `CLAUDE.md`, "Several sessions at
 once"; Dave, 2026-11-28).
 
 - `working-docs/QUESTIONS.md` is written only by `tools/work`, on `main`:
-  `open` adds a line, `reword` replaces a line's text, `start` and `land`
-  write and remove the flag, and `land` moves a settled OQ to the table.
+  `open` adds a line, `reword` replaces a line's text, `start` and `finish`
+  write and remove the flag, and `finish` moves a settled OQ to the table.
   Never edit it by hand, on `main` or on a branch. A change that fits none
   of those, such as moving a section, is made between
   `tools/work reorganise begin` and `tools/work reorganise done`. Read the
@@ -44,7 +44,7 @@ once"; Dave, 2026-11-28).
 - An OQ's file is edited only by the session that holds the OQ, on the OQ's
   branch. `tools/work start oq<n> --discuss "<which session this is>"` takes
   the OQ for a design conversation and prints the worktree to edit in.
-  `tools/work land oq<n> -m "<where it stands now>"` merges the file's
+  `tools/work finish oq<n> -m "<where it stands now>"` merges the file's
   changes and gives the OQ back; follow it with `tools/work reword` when the
   status in the line has changed.
 
@@ -190,7 +190,7 @@ another OQ keeps a one-line pointer in place.
    session this is>"` and write the file, with the header above, in the
    worktree that command prints; "In plain terms" is mandatory in a file.
    `- [ ]` items go in the file's work-items section, never under the line.
-4. `tools/work land oq<n> -m "<where it stands now>"` merges the file into
+4. `tools/work finish oq<n> -m "<where it stands now>"` merges the file into
    `main` and writes the line in its linked form.
 5. Opening at birth: any design question with discussion worth keeping, or
    referenced from more than one doc, gets its tag the moment it surfaces,

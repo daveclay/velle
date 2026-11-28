@@ -58,7 +58,7 @@ session alone:
 6. **Settle** (§4).
 
 Every build is on its own branch (§0), so steps 2 and 5 are done as §6
-says: a branch does not regenerate the examples, and `tools/work land` runs
+says: a branch does not regenerate the examples, and `tools/work finish` runs
 the tests. Read §6 before starting.
 
 After each work item of the OQ's file, change its `- [ ]` to `- [x]`, commit
@@ -106,7 +106,7 @@ and for reading a run that failed.
 ## 3. Running the suite
 
 The full suite is run by `tools/work test`, one run at a time, after a
-branch lands. A session does not run it in its own worktree.
+branch is merged. A session does not run it in its own worktree.
 
 `./gradlew test --continue -q`. The suite has no expected
 failures: every failing test is a failure to fix or to report. Name them by
@@ -127,12 +127,12 @@ never against `LocalDate.now()`.
 
 ## 4. The settling commit
 
-One commit on the branch, then `tools/work land`:
+One commit on the branch, then `tools/work finish`:
 
 1. Write the row for the settled table, `| OQ<n> — <title> | <where it
    retired> |`: the decisions in brief and where each retired (Reference §N,
    `checks.md` V<n>, `patterns.md` heading, a test). Do not edit
-   `QUESTIONS.md`. The row is given to `tools/work land` (§6), which removes
+   `QUESTIONS.md`. The row is given to `tools/work finish` (§6), which removes
    the OQ's line and puts the row at the top of the table.
 2. Residue finds a home: `tools/work open "<section>" "<the action,
    verb-first>"` gives it a tagged line of its own on `main`, and the line
@@ -146,7 +146,7 @@ One commit on the branch, then `tools/work land`:
    `working-docs/questions/`. The generated files under `examples/*/output/`
    are grepped after `tools/work test` has regenerated them.
 4. Every survey example of the OQ leaves `working-docs/examples/survey/`
-   (below). `tools/work land` removes the README row of each survey file
+   (below). `tools/work finish` removes the README row of each survey file
    the branch moved or deleted. A survey file that stays has its row
    rewritten with `tools/work survey --replace`.
 5. `git rm` the OQ file. Never keep it for its reasoning; history is git.
@@ -188,7 +188,7 @@ repointed to its new home in the same commit. Code never cites
 
 ## 5. Before reporting done
 
-- `tools/work land` accepted the branch. Until `tools/work status` shows the
+- `tools/work finish` accepted the branch. Until `tools/work status` shows the
   slow tests passed on a commit that holds the merge, the report says
   "built, examples not yet run", never "done".
 - Once they have passed: every module is regenerated and its golden test
@@ -200,7 +200,7 @@ repointed to its new home in the same commit. Code never cites
 - No survey example of the settled OQ left under
   `working-docs/examples/survey/`, and no line for one in its README.
 
-## 6. On the branch, landing, and managing sessions
+## 6. On the branch, finishing, and managing sessions
 
 Dave, 2026-11-27 and 2026-11-28. Every OQ is built on its own branch in its
 own worktree (§0), whether one session builds it or a managing session
@@ -228,12 +228,12 @@ daemon on the machine, and the other builds fail with it.
   `working-docs/examples/survey/README.md` on the branch. A question the
   build uncovers is opened with `tools/work open`, which prints its tag. A
   new survey file takes its name from `tools/work survey`, which writes its
-  README row. `tools/work land` refuses a branch that changes either file.
+  README row. `tools/work finish` refuses a branch that changes either file.
 - The settling commit (§4) lands on the branch.
 
 ### Managing sessions
 
-A managing session gives several OQs to workers and lands what they build.
+A managing session gives several OQs to workers and merges what they build.
 Dave may run more than one managing session at a time. They do not talk to
 each other; `tools/work` keeps them apart. A managing session never edits
 code in the main checkout.
@@ -254,17 +254,17 @@ A worker that stopped is replaced by a new one given
 `tools/work waiting oq<n> "<what for>"`, so that `tools/work status` lists
 it.
 
-### Landing
+### Finishing a branch
 
-The managing session lands one branch at a time, in the order the workers
-report. A session with no managing session lands its own.
+The managing session finishes one branch at a time, in the order the workers
+report. A session with no managing session finishes its own.
 
 1. In the worktree, `git rebase main`. Resolve each conflict, one commit of
    the branch at a time: for code or a wiki page two branches both changed,
    keep what each OQ built; read both sides, never take one whole. Say in
    the report to Dave which file it was and what was kept.
    `GIT_EDITOR=true git rebase --continue` after each.
-2. `tools/work land oq<n> -m "<what Velle can now say>" --settled "| OQ<n>
+2. `tools/work finish oq<n> -m "<what Velle can now say>" --settled "| OQ<n>
    — <title> | <where it retired> |"`. It refuses a branch that is not
    rebased on `main`'s code, that has uncommitted changes, that changes
    `QUESTIONS.md` or the survey README, or whose settled OQ still has its
@@ -273,17 +273,17 @@ report. A session with no managing session lands its own.
    merges the branch as one merge commit, `Merge OQ<n>: ...`, removes the
    OQ's line and flag, adds the settled row, pushes, deletes the branch and
    the worktree, and asks for the slow tests.
-3. When it refuses, fix what it names on the branch and land again.
+3. When it refuses, fix what it names on the branch and finish again.
 
-A branch that changes only files under `working-docs/` lands with no tests
-run. A design conversation's branch lands with no `--settled` row: its line
+A branch that changes only files under `working-docs/` finishes with no tests
+run. A design conversation's branch finishes with no `--settled` row: its line
 stays and its flag goes.
 
 ### The slow tests
 
 `tools/work test` regenerates every module (§2) and runs the full suite
 (§3) at one commit of `main`, in the worktree `.claude/worktrees/slow-tests`.
-`land` starts it. A run asked for while one is going starts when that one
+`finish` starts it. A run asked for while one is going starts when that one
 ends. No session owns it.
 
 - On a pass it commits the regenerated output to `main` as
@@ -292,11 +292,11 @@ ends. No session owns it.
 - On a failure `tools/work status` names the failing tests and the OQs
   merged since `verified`. Name the OQ that caused each failure;
   `git bisect` over the merge commits from `verified` to `main` finds it
-  when the failure does not say. A failed run does not stop `land` (Dave,
+  when the failure does not say. A failed run does not stop `finish` (Dave,
   2026-11-28).
 - A fix is work like any other: `tools/work open` gives it a tag, and it is
-  built and landed on its own branch.
-- After a pass, grep the generated files for the tag of every OQ landed
+  built and finished on its own branch.
+- After a pass, grep the generated files for the tag of every OQ merged
   since the pass before (§4, item 3).
 
 Until `verified` holds a merge, `main` is not known to pass the example
