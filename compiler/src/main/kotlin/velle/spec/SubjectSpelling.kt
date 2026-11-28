@@ -49,22 +49,35 @@ class SubjectSpelling(
         is PathExpr -> ofPath(expression)
         is WalkExpr -> expression.takeUnless { insideFilter }
         is Binary -> both(expression.left, expression.right) { left, right -> expression.copy(left = left, right = right) }
-        is NotExpr -> of(expression.inner)?.let { inner -> expression.copy(inner = inner) }
-        is UnaryMinus -> of(expression.inner)?.let { inner -> expression.copy(inner = inner) }
-        is IsExpr -> of(expression.subject)?.let { subject -> expression.copy(subject = subject) }
-        is Access -> of(expression.target)?.let { target -> expression.copy(target = target) }
+        is NotExpr -> one(expression.inner) { inner -> expression.copy(inner = inner) }
+        is UnaryMinus -> one(expression.inner) { inner -> expression.copy(inner = inner) }
+        is IsExpr -> one(expression.subject) { subject -> expression.copy(subject = subject) }
+        is Access -> one(expression.target) { target -> expression.copy(target = target) }
+        else -> ofCallOrFoundRecord(expression)
+    }
+
+    /** A conditional, a call, a list, a text with pieces, or a record found for another. */
+    private fun ofCallOrFoundRecord(expression: Expr): Expr? = when (expression) {
         is IfExpr -> ofConditional(expression)
-        is FunCall -> each(expression.args)?.let { arguments -> expression.copy(args = arguments) }
-        is ListLit -> each(expression.items)?.let { items -> expression.copy(items = items) }
+        is FunCall -> all(expression.args) { arguments -> expression.copy(args = arguments) }
+        is ListLit -> all(expression.items) { items -> expression.copy(items = items) }
         is Interpolation -> ofInterpolation(expression)
-        is SingularFor -> of(expression.forExpr)?.let { subject -> expression.copy(forExpr = subject) }
-        is ShapeForSource -> of(expression.forExpr)?.let { subject -> expression.copy(forExpr = subject) }
+        is SingularFor -> one(expression.forExpr) { subject -> expression.copy(forExpr = subject) }
+        is ShapeForSource -> one(expression.forExpr) { subject -> expression.copy(forExpr = subject) }
+        else -> ofCollectionRead(expression)
+    }
+
+    /** A collection, a function over one, or a test that one has a record; a literal reads no record and is kept. */
+    private fun ofCollectionRead(expression: Expr): Expr? = when (expression) {
         is SetExpr -> ofCollection(expression.collection)?.let { collection -> expression.copy(collection = collection) }
         is AggCall -> ofCollection(expression.collection)?.let { collection -> expression.copy(collection = collection) }
         is ExistsExpr -> ofExists(expression)
-        // a literal reads no record
         else -> expression
     }
+
+    private fun one(part: Expr, rebuilt: (Expr) -> Expr): Expr? = of(part)?.let(rebuilt)
+
+    private fun all(parts: List<Expr>, rebuilt: (List<Expr>) -> Expr): Expr? = each(parts)?.let(rebuilt)
 
     private fun ofPath(path: PathExpr): PathExpr? = when {
         path.root == SUBJECT -> withoutSubjectName(path)
@@ -76,7 +89,7 @@ class SubjectSpelling(
     /** `this.comments` as `comments`; null when the bare name would name something else. */
     private fun withoutSubjectName(path: PathExpr): PathExpr? {
         val firstStep = path.segs.firstOrNull() ?: return path
-        if (firstStep.viaQdot || firstStep.name in boundNames || namesShape(firstStep.name)) return null
+        if (firstStep.viaQdot || firstStep.name in boundNames) return null
         return PathExpr(firstStep.name, path.segs.drop(1))
     }
 
