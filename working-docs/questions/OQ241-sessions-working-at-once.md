@@ -1,0 +1,215 @@
+# OQ241 — Several sessions work on Velle at once without stepping on each other
+
+**Status:** opened 2026-11-28 from a chat with Dave about running two managing sessions at the same time. D1 to D6 decided, D7 awaits Dave. Not built.
+
+**In plain terms:** Dave wants to work on several things at once. Today two sessions can edit the same directory, take the same question, and run the slow tests over each other. This question adds a small local build system: a script that hands out questions one holder at a time, keeps every session on its own branch, runs the slow tests one at a time, and remembers the last commit that passed.
+
+**See:** `.claude/skills/implement/SKILL.md` §0 (the "being built" flag) and §6 (several OQs at once), which this replaces in part. `.claude/skills/oq/SKILL.md` §2 (opening an OQ), which changes under D3. Root `CLAUDE.md`, which gains the rule in D1.
+
+---
+
+## 1. What runs today
+
+Three terms used below. A **worktree** is a second checkout of the repository in another directory, on its own branch. The **main checkout** is `/Users/daveclay/code/velle` itself, on `main`. The **slow tests** are the example tests: regenerating every module under `examples/*/output` and running the full suite (`implement` §2 and §3).
+
+- **A session Dave starts himself builds in the main checkout.** `implement` §6 says each OQ gets a branch and a worktree only "when the session that manages the workers says more than one OQ is being built at the same time", and ends "Without that word from the managing session, §1 to §5 apply unchanged." §1 to §5 build on `main`. A second session, or a managing session with one OQ, therefore edits the main checkout. Dave saw this on 2026-11-28.
+- **The flag is hand-written.** `implement` §0 has the session write "(being built since <date>)" on the OQ's line in `working-docs/QUESTIONS.md`, commit, and push. Two sessions can both read the line before either writes it.
+- **Residue tags are handed out by one managing session.** §6 "Before the workers start" gives each worker two tags "above `next free`". Two managing sessions read the same `next free` and hand out the same tags.
+- **`QUESTIONS.md` is edited on every branch.** §6 "Merging" has a conflict rule for it, for `working-docs/examples/survey/README.md`, and for a survey file number two branches both took.
+- **The final step has one owner.** §6 "The final step" runs the slow tests once, on `main`, in the main checkout, "after the last branch has merged". With two managing sessions there are two last branches and one directory.
+- **Nothing records which commit of `main` last passed.** §6 ends "Until that commit, `main` is not known to pass the example tests", and no file or ref says which commit that was.
+
+## 2. What to decide
+
+Roster of decisions:
+
+- D1: every session works on its own branch and holds its OQ. Decided.
+- D2: managing sessions stay, and two may run at once. Decided.
+- D3: `QUESTIONS.md` is written only by the script. Decided.
+- D4: the slow tests run one at a time and the last passing commit is recorded. Decided.
+- D5: a failed slow run does not stop landing. Decided.
+- D6: Dave can see which OQs are being worked, by whom, and which wait on him. Decided.
+- D7: the survey README and the survey file numbers are handled like `QUESTIONS.md`. Awaits Dave.
+
+The script is called `work` below. Its commands are `start`, `land`, `test`, `status`, `open`, `reword`, `waiting`, and `release`. Each is defined in the decision that introduces it.
+
+### D1. Every session that changes anything works on its own branch, and holds its OQ while it does · Decided 2026-11-28
+
+Does every session that changes a file do so on a branch and worktree of its own, taken by checking out the OQ it works on?
+
+Recommendation: yes. `work start oq<n>` creates branch `oq<n>` and the worktree `.claude/worktrees/oq<n>`, and fails when the branch exists. Git refuses to create a branch twice, so the branch is the lock and two sessions cannot both hold one OQ. `work land oq<n>` checks the branch is rebased on `main`, runs the tests that are not example tests, merges with one merge commit, pushes, and deletes the branch and worktree, which gives the OQ back. One `land` runs at a time. This holds for a design conversation as much as for a build, since both edit the OQ's file.
+
+**If we do it**
+- Pro: no session edits the main checkout, so two sessions cannot overwrite each other.
+- Pro: taking an OQ is atomic. Today it is a line two sessions can both write.
+- Con: a session on a branch reads an out-of-date copy of anything that changed on `main` since it started.
+- Con: the branches left from earlier rounds read as held OQs and must be cleared first.
+
+**If we don't**
+- Pro: a single session keeps working in the main checkout with no extra step.
+- Con: a second session collides with the first, as on 2026-11-28.
+
+#### Proposed changes
+
+- Root `CLAUDE.md`: a rule that no session edits the main checkout, and that work on an OQ begins with `work start`.
+- `.claude/skills/implement/SKILL.md` §0: replaced by `work start oq<n>`.
+- `.claude/skills/implement/SKILL.md` §6: the opening paragraph loses "Without that word from the managing session, §1 to §5 apply unchanged"; a build is always on a branch. "Merging" steps 1, 5, 6, and 7 become `work land oq<n>`.
+- `.claude/skills/oq/SKILL.md`: a design conversation on an OQ starts with `work start` and edits the OQ's file only on that branch.
+
+**Decided:** yes, 2026-11-28. Dave: "OQ's need a lock/checkout mechanism. every session that makes changes happens on its own branch."
+
+### D2. Managing sessions stay, and two may run at once · Decided 2026-11-28
+
+Does the managing session of `implement` §6 stay, with two of them able to run side by side?
+
+Recommendation: yes. A managing session still briefs its workers and resolves the conflicts of its round. Two managing sessions do not talk to each other. They meet only through the script: `start` refuses an OQ the other holds, `land` runs one at a time, and the slow tests are shared (D4).
+
+**If we do it**
+- Pro: Dave talks to two sessions, each with the context of one effort, in place of one session holding both.
+- Con: when workers under different managing sessions change the same compiler file, the second to land resolves the conflict without the first one's reasoning.
+
+**If we don't**
+- Pro: one session sees every conflict of the day.
+- Con: that session's context fills with unrelated work, which is what Dave reported.
+
+#### Proposed changes
+
+- `.claude/skills/implement/SKILL.md` §6: says in so many words that more than one managing session may run, and that a managing session never edits code in the main checkout.
+
+**Decided:** yes, 2026-11-28. Dave: "I definitely want to keep the managing session capability" and "I expect I'll run two".
+
+### D3. `QUESTIONS.md` is written only by the script, on `main` · Decided 2026-11-28
+
+Is `working-docs/QUESTIONS.md` a shared resource that no branch edits, written only by the script, on `main`, one write at a time?
+
+Recommendation: yes. Each write is committed alone and pushed.
+
+- `work open "<line>"` under a named section adds the line with the next free tag and raises `next free`. A question a build uncovers is real whether or not that build lands, so it goes straight to `main`.
+- `work start oq<n>` writes the flag on the OQ's line: "(being built since <date>)" for a build, "(being discussed since <date>)" for a design conversation.
+- `work land oq<n>` with the settled row removes the line and its flag and puts the row at the top of the settled table, in the merge commit.
+- `work reword oq<n> "<line>"` replaces the line's text.
+- `work land` refuses a branch whose changes touch `QUESTIONS.md`.
+
+**If we do it**
+- Pro: the file never conflicts, and two sessions never take the same tag.
+- Pro: the flag is written by `start` and removed by `land`, so it cannot disagree with the branch.
+- Con: a session on a branch must read the file from `main`, not from its own copy.
+- Con: moving sections or rewriting many lines fits none of the commands and needs its own way in.
+
+**If we don't**
+- Pro: a session edits the file like any other.
+- Con: every branch edits it, so every rebase meets it, and the conflict rule in `implement` §6 stays.
+
+#### Proposed changes
+
+- `.claude/skills/oq/SKILL.md` §2: steps 2 and 4 become `work open`. A session reads `QUESTIONS.md` from `main`.
+- `.claude/skills/implement/SKILL.md` §4: the settled row is given to `work land`.
+- `.claude/skills/implement/SKILL.md` §6: the `QUESTIONS.md` conflict rule and the handing out of residue tags are removed.
+- `work`: a command that holds the file's lock while one session reorganises it on `main`.
+
+**Decided:** yes, 2026-11-28. Dave: "QUESTIONS is a shared resource like the slow running tests and the OQs".
+
+### D4. The slow tests run one at a time, and the last commit of `main` that passed is recorded · Decided 2026-11-28
+
+Does the script own the slow tests: one run at a time, known to be running or not, with the last passing commit of `main` recorded?
+
+Recommendation: yes. `work test` checks out one commit of `main` in a worktree of its own, regenerates the examples, and runs the full suite. While it runs, a lock directory inside the shared `.git` directory holds its process id, the commit, and the start time. A run asked for during a run is remembered, and the runner goes again when it finishes. On a pass it commits the regenerated output to `main` and moves a git ref (a named pointer to a commit) called `verified` to that commit. On a failure it records the failing tests and the merges since `verified`, which is the range `git bisect` searches. `work land` asks for a run after each merge.
+
+**If we do it**
+- Pro: the slow tests need no owner, so two managing sessions cannot run them over each other.
+- Pro: `verified` answers "which commit of `main` last passed".
+- Con: the regenerated output on `main` is committed only on a pass, so while runs fail it is older than the compiler there.
+
+**If we don't**
+- Pro: nothing to build.
+- Con: each managing session runs the final step in the main checkout, and nothing says which commit passed.
+
+#### Proposed changes
+
+- `.claude/skills/implement/SKILL.md` §6 "The final step": replaced by `work test`, which no session has to own.
+- `.claude/skills/implement/SKILL.md` §5: the checks that wait for the final step read `work status`.
+
+**Decided:** yes, 2026-11-28. Dave: "the long-running tests need to be coordinated whether they're 'running' or not. need to track which sha on main was last successful test".
+
+### D5. A failed slow run does not stop further landing · Decided 2026-11-28
+
+Does a failed run of the slow tests stop `work land` until `main` passes again?
+
+Recommendation: no. The failure shows in `work status`, and the merges since `verified` name the suspects. A fix lands like any other branch, and the next passing run moves `verified` past all of them.
+
+**If landing stops**
+- Pro: `main` gains no more merges while it fails, so the range to search stays short.
+- Con: one failure leaves both managing sessions idle.
+
+**If landing continues**
+- Pro: unrelated work keeps moving.
+- Con: the range since `verified` grows, and a later merge can hide behind an earlier failure.
+
+**Decided:** no, it does not stop, 2026-11-28. Dave: "it should not".
+
+### D6. Dave can see which OQs are being worked, by whom, and which wait on him · Decided 2026-11-28
+
+Does Dave get one place that says which OQs are held, which session holds each, and which are waiting on a decision of his?
+
+Recommendation: yes, in two places. The flag on the OQ's line in `QUESTIONS.md` (D3). And `work status`, run in any terminal without a session, which prints:
+
+- the OQs waiting on Dave, first, each with what it waits for;
+- every held OQ: build or discussion, since when, its worktree, the session's label, its number of commits, the time of the last one, and whether it has uncommitted changes, so a hold whose session has died can be spotted;
+- the slow tests: running or not, on which commit, since when, whether another run is asked for, the last passing commit, and the merges since.
+
+`work start` takes a short label from the session, such as "worker under the stores round". `work waiting oq<n> "<what for>"` marks an OQ as waiting on Dave. `work release oq<n>` removes the flag of a dead hold and keeps the branch.
+
+**If we do it**
+- Pro: Dave sees the whole day's work without asking a session.
+- Con: "waiting" is true only when the session says so.
+
+**If we don't**
+- Pro: two fewer commands.
+- Con: Dave reads the flags and cannot tell which session holds what, or what is blocked on him.
+
+#### Proposed changes
+
+- `work`: the `status`, `waiting`, and `release` commands, and the label on `start`.
+- `.claude/skills/oq/SKILL.md` §4: a session that asks Dave for a decision runs `work waiting`.
+
+**Decided:** yes, with the label and the waiting list, 2026-11-28. Dave: "I need a way to know which OQs are being worked", and of the label and the waiting list, "may as well add them in".
+
+### D7. The survey README and the survey file numbers are handled like `QUESTIONS.md`
+
+Does the script also hand out survey file numbers and write the rows of `working-docs/examples/survey/README.md` on `main`?
+
+Recommendation: yes. Both are in the conflict list of `implement` §6 "Merging" for the same reason as `QUESTIONS.md`: every branch that adds a survey file picks the next number and adds a README row. `work survey "<name>" "<README row>"` would take the next number, write the row on `main`, and print the file name to use on the branch. `work land` would remove the rows of survey files the branch moves or deletes.
+
+**If we do it**
+- Pro: the last two conflict rules for working documents leave `implement` §6. What remains is code and wiki pages.
+- Con: a README row exists on `main` before the survey file does, until the branch lands. A branch that is abandoned leaves a row to remove.
+
+**If we don't**
+- Pro: the script stays smaller.
+- Con: two branches can still take the same number, and the managing session still renumbers the later one by hand.
+
+#### Proposed changes
+
+- `work`: the `survey` command, and `land` removing README rows.
+- `.claude/skills/implement/SKILL.md` §6: the survey README rule and the survey number rule are removed.
+- `.claude/skills/oq/SKILL.md` §3: a survey file takes its number from `work survey`.
+
+## 3. The build
+
+A sketch of mine, not decided by Dave. It is completed when D7 is answered.
+
+- The script is one shell script, `tools/work`, run from the main checkout so that every session runs the same copy. Its state is in git: the `oq<n>` branches, the `verified` ref, and lock directories inside the shared `.git` directory.
+- It is tested by `tools/work-test.sh`, which drives each command against a throwaway repository.
+- Order: the script and its test, then the root `CLAUDE.md` rule, then the two skills, then the clearing of old branches.
+
+## 4. Work items
+
+- [ ] Write `tools/work` with `start`, `land`, `open`, `reword`, and `release` (D1, D3, D6).
+- [ ] Write `work test` and the `verified` ref (D4, D5).
+- [ ] Write `work status` and `work waiting` (D6).
+- [ ] Write the command that holds the `QUESTIONS.md` lock for a reorganisation (D3).
+- [ ] Write `tools/work-test.sh`, one case per command, including two `start`s of one OQ and a `land` of a branch that touches `QUESTIONS.md`.
+- [ ] Add the rule to the root `CLAUDE.md` (D1).
+- [ ] Rewrite `.claude/skills/implement/SKILL.md` §0, §4, §5, and §6 to the commands (D1 to D4).
+- [ ] Rewrite `.claude/skills/oq/SKILL.md` §2 and §4 to the commands (D1, D3, D6).
+- [ ] List the `oq*` branches and the worktrees under `.claude/worktrees/` with `git worktree list` and `git branch --merged main`, show Dave which are merged, and remove the ones he agrees to.
