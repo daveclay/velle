@@ -1268,7 +1268,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
         (basesOrSelf(scope) intersect basesOrSelf(member.owner)).ifEmpty { setOf(member.owner) }
 
     /** The base shapes whose records [name] holds; a name the spec does not declare stands for itself. */
-    private fun basesOrSelf(name: String): Set<String> =
+    fun basesOrSelf(name: String): Set<String> =
         if (namesShapeOrRefinement(name)) basesOf(name) else setOf(name)
 
     private fun record(scope: String, m: MemberInfo, s: ReadSummary, heldReference: Boolean = false) {

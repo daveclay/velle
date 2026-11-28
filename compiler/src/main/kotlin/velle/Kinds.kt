@@ -82,17 +82,25 @@ internal class KindCatalog(private val model: Model) {
      * consults the predicate makes of the shape.
      */
     fun deletionTouchesOthers(k: CommitKind.Delete, s: ReadSummary): Boolean = s.opaque ||
-        k.shape in s.existsShapes || k.shape in s.collShapes ||
+        k.shape in shapesConsulted(s) ||
         (s.fields + s.collFields).any { (o, f) ->
             model.membersOf(o)[f]?.type?.instanceShape()?.let { k.shape in model.basesOf(it) } == true
         }
+
+    /**
+     * The base shapes whose records a predicate counts or tests by name. A name is recorded as the author
+     * wrote it, and a shape others take with `is`, a union, or a refinement stands for the base shapes
+     * whose records it holds, which are the shapes a new or a deleted record names (Reference §9).
+     */
+    private fun shapesConsulted(s: ReadSummary): Set<String> =
+        (s.existsShapes + s.collShapes).flatMap { nameWritten -> model.basesOrSelf(nameWritten) }.toSet()
 
     /** Can this kind change the value of a predicate with this read summary? */
     fun touches(k: CommitKind, s: ReadSummary): Boolean = s.opaque || when (k) {
         // a new record that every read reaches through a reference an existing subject holds is named by no
         // existing subject, so it cannot move one (OQ222); a subject naming it is new, or written, itself
         is CommitKind.Create ->
-            k.shape in s.existsShapes || k.shape in s.collShapes ||
+            k.shape in shapesConsulted(s) ||
                 k.shape !in s.readOnlyThroughHeldReference() &&
                 (s.fields.any { it.first == k.shape } || s.collFields.any { it.first == k.shape })
         is CommitKind.Assign ->
@@ -100,7 +108,7 @@ internal class KindCatalog(private val model: Model) {
         // a deletion flips existence/aggregate consults of the shape and turns
         // reference reads at it absent (OQ37) — Create's test plus the ref-target check
         is CommitKind.Delete ->
-            k.shape in s.existsShapes || k.shape in s.collShapes ||
+            k.shape in shapesConsulted(s) ||
                 s.fields.any { it.first == k.shape } || s.collFields.any { it.first == k.shape } ||
                 (s.fields + s.collFields).any { (o, f) ->
                     model.membersOf(o)[f]?.type?.instanceShape()?.let { k.shape in model.basesOf(it) } == true
