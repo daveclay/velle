@@ -38,6 +38,7 @@ object AnswerInWords {
         is NotProvenReason.ExampleNotBuilt -> "the only record it found to show otherwise holds a value no field can hold"
         is NotProvenReason.ThroughUnknowns -> notWorkedOut(reason.unknowns)
         is NotProvenReason.FaultInVelle -> "of a fault in Velle itself"
+        is NotProvenReason.NotAsked -> reason.why
     }
 
     /**
@@ -78,5 +79,11 @@ object AnswerInWords {
         UnknownReason.QUERY_RECORD -> "since it does not reason about a record a query supplies"
         UnknownReason.UNION_RECORD -> "since it does not know the shape of a record that may be of several shapes"
         UnknownReason.FAILS_AT_RUN_TIME -> "which can fail when the spec runs"
+        UnknownReason.LOOP -> "since it does not reason about what a `for each` does, which runs once per element"
+        UnknownReason.WRITE_THROUGH_COLLECTION -> "since it does not reason about which records a write to a collection reaches"
+        UnknownReason.STARTING_VALUE -> "since it does not reason about the starting value of a created record"
+        UnknownReason.VALUE_READ_AS_FIELD_TYPE -> "since it does not reason about a value the field's type reads as one of its own"
+        UnknownReason.DELETED_RECORD -> "since it does not reason about a record the body deletes"
+        UnknownReason.CHANGED_BY_THE_BODY -> "since it does not reason about how the body changes it"
     }
 }

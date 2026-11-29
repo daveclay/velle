@@ -3,7 +3,8 @@ package velle.translation
 /**
  * Why the translation wrote a fresh unknown in place of a formula: one of the forms the table of expression
  * forms marks as one the solver cannot decide (M1 to M18 in `working-docs/questions/OQ257-proofs-by-a-solver.md`,
- * Stage 3), or a case in which `eval` throws.
+ * Stage 3), a case in which `eval` throws, or a change a rule's body makes that the translation of a body does not
+ * follow (the table of a rule body, Stage 5).
  */
 enum class UnknownReason(val label: String, val words: String) {
     DIVISION("M1", "a division or a remainder"),
@@ -24,6 +25,12 @@ enum class UnknownReason(val label: String, val words: String) {
     TEXT_WITH_OTHER_PIECE("M16", "a text with a piece that is not a text"),
     QUERY_RECORD("M17", "a record the query API supplies"),
     UNION_RECORD("M18", "the shape of a record typed as a union of shapes"),
+    LOOP("body", "what a `for each` does, which runs an unknown number of times"),
+    WRITE_THROUGH_COLLECTION("body", "a write to every record of a collection"),
+    STARTING_VALUE("body", "the starting value of a field of a created record"),
+    VALUE_READ_AS_FIELD_TYPE("body", "a value written to a field of another type, which the field's type reads"),
+    DELETED_RECORD("body", "a field of a record the body deletes"),
+    CHANGED_BY_THE_BODY("body", "a value the body changes in a way the compiler does not follow"),
     FAILS_AT_RUN_TIME("throw", "a case in which the runtime fails");
 
     /** Whether this is one of the marked forms, rather than a failure at run time. */

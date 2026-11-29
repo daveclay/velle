@@ -56,6 +56,16 @@ class SingularProofCreationGuardTest {
     private fun singularProofMessages(spec: String): List<String> =
         Validator.validate(spec).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
 
+    /**
+     * V16's refusal of a rule whose body leaves its account in its condition: the new flag is for another account, for
+     * none, or made by a `for each` that may run no times, so the rule fires again from what it creates.
+     */
+    private val stillInItsCondition = "rule 'OpenDelinquencyEpisode' fires from what it creates itself, round and round, and never " +
+        "makes its own condition false; guard it so it fires once per record (Reference §18)"
+
+    private fun loopMessages(spec: String): List<String> =
+        Validator.validate(spec).filter { diagnostic -> diagnostic.code == "V16" }.map { diagnostic -> diagnostic.message }
+
     private fun countedByAnotherField(reader: String, foundBy: String, countedBy: String) = listOf(
         "rule '$reader' reads '(OpenDelinquencyFlag for ...)' as one record and finds it by '$foundBy', but rule " +
             "'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' after checking only that no 'OpenDelinquencyFlag' exists with " +
@@ -115,7 +125,8 @@ class SingularProofCreationGuardTest {
         val flagValues = "account: this.parent, reviewer: owner, note: \"opened\""
         val spec = flags("${openedPerAccount(flagValues = flagValues)}\n$readByAccount", flagFields = "account: one Account?, reviewer: one Member, note: text")
 
-        assertEquals(notChecked("Remind"), everyMessage(spec))
+        assertEquals(notChecked("Remind"), singularProofMessages(spec))
+        assertEquals(listOf(stillInItsCondition), loopMessages(spec))
     }
 
     @Test
@@ -139,7 +150,8 @@ class SingularProofCreationGuardTest {
         val flagValues = "reviewer: owner, note: \"opened\""
         val spec = flags("${openedPerAccount(flagValues = flagValues)}\n$readByAccount", flagFields = "account: one Account? initially none, reviewer: one Member, note: text")
 
-        assertEquals(notChecked("Remind"), everyMessage(spec))
+        assertEquals(notChecked("Remind"), singularProofMessages(spec))
+        assertEquals(listOf(stillInItsCondition), loopMessages(spec))
     }
 
     @Test
@@ -152,7 +164,8 @@ class SingularProofCreationGuardTest {
             }
         """.trimIndent()
 
-        assertEquals(severalPerFiring("Remind"), everyMessage(flags("$opening\n$readByAccount")))
+        assertEquals(severalPerFiring("Remind"), singularProofMessages(flags("$opening\n$readByAccount")))
+        assertEquals(listOf(stillInItsCondition), loopMessages(flags("$opening\n$readByAccount")))
     }
 
     @Test

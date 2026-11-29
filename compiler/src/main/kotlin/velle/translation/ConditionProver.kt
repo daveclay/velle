@@ -19,11 +19,14 @@ data class ConditionQuestion(val base: String, val conditions: List<Condition>)
  */
 class ConditionProver(
     private val model: Model,
+    /** How a question about a rule's body is answered the first time. */
+    private val askingOfBody: (velle.RuleDecl) -> ConditionAnswer = { rule -> bodyAskedOfAFreshSolver(model, rule) },
     /** How a question is answered the first time; a test may stand in for the solver to force an answer. */
     private val asking: (ConditionQuestion) -> ConditionAnswer = { question -> askedOfAFreshSolver(model, question) },
 ) {
 
     private val answers = linkedMapOf<ConditionQuestion, ConditionAnswer>()
+    private val bodyAnswers = linkedMapOf<String, ConditionAnswer>()
 
     /** Every question asked so far, in the order first asked. */
     val asked: List<ConditionQuestion> get() = answers.keys.toList()
@@ -33,7 +36,7 @@ class ConditionProver(
      * evaluator disagrees with. Each is a diagnostic of its own, so the spec does not compile, and the check that asked
      * adds nothing of its own, since the fault is Velle's and not the author's.
      */
-    val faults: Set<String> get() = answers.values.mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
+    val faults: Set<String> get() = (answers.values + bodyAnswers.values).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =
@@ -46,6 +49,14 @@ class ConditionProver(
     fun coverEvery(base: String, conditions: List<Condition>): ConditionAnswer =
         canAllHold(base, conditions.map { condition -> negated(condition) })
 
+    /**
+     * Does firing [rule] take its record out of the rule's own condition? Asked as "can the condition still hold for
+     * the record after the body?" ([RuleBodyQuestions]): proven means it cannot, and a confirmed example is a record
+     * the rule would fire for again. Asked of a solver of its own the first time and kept.
+     */
+    fun leavesItsCondition(rule: velle.RuleDecl): ConditionAnswer =
+        bodyAnswers.getOrPut(rule.name) { askingOfBody(rule) }
+
     /** The answer to [question], asked of a solver of its own the first time and kept. */
     fun answer(question: ConditionQuestion): ConditionAnswer =
         answers.getOrPut(question) { asking(question) }
@@ -56,6 +67,9 @@ class ConditionProver(
     companion object {
         private fun askedOfAFreshSolver(model: Model, question: ConditionQuestion): ConditionAnswer =
             Solver.forOneQuestion().use { solver -> ConditionQuestions(model, solver).canAllHold(question.base, question.conditions).answer }
+
+        private fun bodyAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl): ConditionAnswer =
+            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).staysInItsCondition(rule).answer }
 
         /** The condition that holds exactly when [condition] does not. */
         fun negated(condition: Condition): Condition = when (condition) {

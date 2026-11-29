@@ -208,6 +208,7 @@ class CorpusConditionsTest {
             NotProvenReason.SolverCouldNotTell -> tally.couldNotTell++
             is NotProvenReason.ExampleNotBuilt -> tally.notBuilt++
             is NotProvenReason.FaultInVelle -> tally.faults += label
+            is NotProvenReason.NotAsked -> tally.couldNotTell++
             is NotProvenReason.ThroughUnknowns -> reason.unknowns.map { unknown -> unknown.reason.label }.toSet()
                 .forEach { mark -> tally.notProvenThrough.merge(mark, 1, Int::plus) }
         }

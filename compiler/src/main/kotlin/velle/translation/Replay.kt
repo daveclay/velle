@@ -2,6 +2,7 @@ package velle.translation
 
 import velle.Evaluator
 import velle.Model
+import velle.RuleDecl
 import velle.Value
 import velle.VelleSystem
 import java.time.Instant
@@ -31,6 +32,30 @@ object Replay {
             val subjectHandle = handles.getValue(example.subject)
             conditions.firstNotNullOfOrNull { condition -> disagreement(system, condition, subjectHandle) } ?: Replayed.Confirmed
         }
+    }
+
+    /**
+     * The replay of an example for a rule's body: the example's records are made, the rule's condition must hold for
+     * the subject, the body's mutations are applied with no other rule fired, and the condition must still hold for
+     * the subject, which the body must not have deleted. Confirmed means the rule would fire again for the record.
+     */
+    fun ofBody(model: Model, example: Example, rule: RuleDecl): Replayed {
+        val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
+        val condition = Condition.Membership(rule.condition)
+        return system.scope {
+            val subjectHandle = madeRecords(system, example).getValue(example.subject)
+            disagreement(system, condition, subjectHandle) ?: afterTheBody(system, rule, condition, subjectHandle)
+        }
+    }
+
+    private fun afterTheBody(system: VelleSystem, rule: RuleDecl, condition: Condition, subjectHandle: Long): Replayed {
+        try {
+            system.commitProcessor.applyWithNothingFired(system.ruleFiring.mutationsOf(rule, subjectHandle))
+        } catch (failure: Exception) {
+            return Replayed.Disagreed(condition, "the body failed: ${failure.message}")
+        }
+        if (subjectHandle in system.workingSet.pendingDeleted) return Replayed.Disagreed(condition, "the body deletes the record")
+        return disagreement(system, condition, subjectHandle) ?: Replayed.Confirmed
     }
 
     /**

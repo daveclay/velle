@@ -4,9 +4,7 @@ import velle.Model
 import velle.Parser
 import velle.RuleDecl
 import velle.Validator
-import velle.validation.deletesSubject
-import velle.validation.disarmed
-import velle.validation.guardAtoms
+import velle.validation.isGuarded
 import velle.validation.isRefusal
 
 /**
@@ -50,10 +48,9 @@ internal fun provenClaims(source: String): ProvenClaims {
 }
 
 /**
- * A rule whose condition its own body makes false: a guard the body disarms, or a body that deletes the
- * subject. The same reading V16 gives a rule that breaks a cascade (`cascadeBroken` in
- * `compiler/src/main/kotlin/velle/validation/QuiescenceCheck.kt`), and the one V2 asks of a rule that fires
- * again after a boundary or on a schedule.
+ * A rule whose condition its own body provably makes false, asked of the solver through the translation of the
+ * body (`leavesItsCondition` in `compiler/src/main/kotlin/velle/validation/GuardChecks.kt`): the answer V2, V4,
+ * V8, and V16 read.
  */
 private fun Validator.disarmsItself(rule: RuleDecl): Boolean =
-    guardAtoms(rule).any { atom -> disarmed(rule, atom) } || deletesSubject(rule)
+    isGuarded(rule)

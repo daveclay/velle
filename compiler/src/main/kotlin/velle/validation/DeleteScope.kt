@@ -70,11 +70,6 @@ internal fun Validator.deleteReachingInWords(verdict: ProverVerdict, name: Strin
 private fun Validator.conditionScope(condition: RefExpr): String? =
     (condition as? RefName)?.name?.takeIf { name -> name in model.shapes || name in model.refinements } ?: model.baseOfExpr(condition)
 
-/** Does this rule's body delete its own subject? Deleting `this` leaves
- *  every trigger state — the structural disarm (V2/V16). */
-internal fun Validator.deletesSubject(rule: RuleDecl): Boolean =
-    rule.body.any { it is DeleteStmt && it.target == PathExpr("this") }
-
 /** How a diagnostic names a delete: the rule, the shape, and the statement as written. */
 internal fun Validator.deleteSiteLabel(site: DeleteSite) =
     "rule '${site.rule.name}' deletes a '${site.shape}' ('delete ${Printer.expr(site.stmt.target)}')"

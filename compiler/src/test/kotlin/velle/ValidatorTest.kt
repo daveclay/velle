@@ -613,7 +613,7 @@ class ValidatorTest {
         // the task stays in OpenTask, so Remind would fire for it again at every tick
         val v2 = diags(remindSpec("false")).filter { diagnostic -> diagnostic.code == "V2" }
         assertEquals(1, v2.size, "got: ${diags(remindSpec("false"))}")
-        assertTrue(v2.single().message.contains("set 'done' to true"), "got: ${v2.single().message}")
+        assertTrue(v2.single().message.contains("for example a Task with done false still meets its condition"), "got: ${v2.single().message}")
     }
 
     @Test

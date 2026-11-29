@@ -49,6 +49,12 @@ internal class CommitProcessor(private val system: VelleSystem) {
         return createdIds
     }
 
+    /**
+     * [mutations] applied to the working set as a commit applies them, with no rule fired, no capture taken, and no
+     * prohibition checked: the state one body leaves, for the replay of a solver's example (`velle.translation.Replay`).
+     */
+    fun applyWithNothingFired(mutations: List<Mutation>): List<Long> = applyMutations(mutations, Transaction(), emptyMap())
+
     private fun applyMutations(mutations: List<Mutation>, transaction: Transaction, before: Map<ConditionWatcher, Set<Long>>): List<Long> {
         val createdIds = mutableListOf<Long>()
         val wroteStored = mutableSetOf<Long>()

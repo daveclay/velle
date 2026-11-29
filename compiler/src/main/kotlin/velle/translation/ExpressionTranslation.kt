@@ -73,8 +73,27 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 
-/** Where an expression is read: on [record], in [scope] (a shape or a refinement), as `eval`'s `Ctx(scope, id)`. */
-data class Place(val scope: String, val record: RecordTerm)
+/**
+ * Where an expression is read: on [record], in [scope] (a shape or a refinement), as `eval`'s `Ctx(scope, id)`.
+ * [thisRecord] is the record `this` names, as `eval`'s `subjectId`: [record] itself, except inside the `where` of a
+ * collection, whose bare names read the element and whose `this` reads the record outside.
+ */
+data class Place(val scope: String, val record: RecordTerm, val thisRecord: RecordTerm = record)
+
+/**
+ * How the state after a rule's body is read: a stored field, and a form the solver cannot decide, each in terms of
+ * the state before the body ([velle.translation.StateAfterTheBody]). A translation with none reads the state as it is.
+ */
+interface StateAfter {
+    /** The value of the stored field [declared] of [record] after the body. */
+    fun storedField(record: RecordTerm, declared: MemberInfo): Term
+
+    /**
+     * The value after the body of the marked form [expression] at [place], printed [printed], of [type]; null when
+     * nothing is known of it, and it is then a fresh unknown.
+     */
+    fun markedForm(reason: UnknownReason, expression: Expr, printed: String, place: Place, type: VType?): Term?
+}
 
 /** A constant of an extension type, a `uuid`, or `bytes` the translation wrote: [value] is the type's own value, [code] stands for it. */
 data class OpaqueConstant(val typeName: String, val value: Any, val code: IntegerFormula)
@@ -90,11 +109,20 @@ data class FieldRead(val owner: String, val field: String, val record: RecordTer
  * Stage 3. One translation serves one question, so the same expression read on the same record becomes the same
  * unknown in every condition of that question.
  */
-class ExpressionTranslation(private val model: Model, formulas: FormulaManager) {
+class ExpressionTranslation(
+    private val model: Model,
+    formulas: FormulaManager,
+    /** How the state after a rule's body is read; null for the state as it is. */
+    private val stateAfter: StateAfter? = null,
+    /** The translation whose `now` and `today` this one reads: one commit reads one clock. */
+    private val clockOf: ExpressionTranslation? = null,
+    /** Put before the name of every function this translation declares, so two translations of one question never share one. */
+    private val namePrefix: String = "",
+) {
     private val arithmetic = Arithmetic(formulas)
-    private val booleans = formulas.booleanFormulaManager
+    internal val booleans = formulas.booleanFormulaManager
     private val rationals = formulas.rationalFormulaManager
-    private val integers = formulas.integerFormulaManager
+    internal val integers = formulas.integerFormulaManager
     private val strings = formulas.stringFormulaManager
     private val functions = formulas.ufManager
 
@@ -125,13 +153,17 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
     val constantsMet: List<OpaqueConstant> get() = opaqueConstants.values.toList()
     private var depth = 0
 
-    val now: DateTimeTerm by lazy {
+    private val ownNow: DateTimeTerm by lazy {
         clockRead = true
         DateTimeTerm(arithmetic.yes, rationals.makeVariable("now"))
     }
 
+    val now: DateTimeTerm get() = clockOf?.now ?: ownNow
+
+    val today: DateTerm get() = clockOf?.today ?: ownToday
+
     /** `today` is the date of [now] in some zone, and a zone is at most 18 hours from UTC (`java.time.ZoneOffset`). */
-    val today: DateTerm by lazy {
+    private val ownToday: DateTerm by lazy {
         val days = rationals.makeVariable("today")
         val dayStarts = rationals.multiply(days, arithmetic.number(SECONDS_PER_DAY))
         facts += arithmetic.isWhole(days)
@@ -222,11 +254,27 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         is ExistsExpr -> unknown(UnknownReason.EXISTS, expression, place, VType.Bool)
         is AggCall -> aggregate(expression, place)
         is FunCall -> call(expression, place)
-        is SingularFor -> unknown(UnknownReason.SELECTED_RECORD, expression, place)
+        is SingularFor -> singularFor(expression, place)
         is Access -> access(expression, place)
         is SetExpr -> unknown(UnknownReason.COLLECTION, expression, place)
         is WalkExpr -> unknown(UnknownReason.WALK, expression, place)
         is ShapeForSource -> failing(expression, place)
+    }
+
+    /**
+     * `(Shape for x)`: an unknown record (M7), with the one fact `evalSingularFor` makes true of it: when it is present,
+     * `x` is present and the record's one reference field of `x`'s type holds `x` (`instancesReferencing`).
+     */
+    private fun singularFor(expression: SingularFor, place: Place): Term {
+        val selected = unknown(UnknownReason.SELECTED_RECORD, expression, place)
+        if (selected !is RecordTerm) return selected
+        val target = translate(expression.forExpr, place) as? RecordTerm ?: return selected
+        val targetShape = concreteShape(target) ?: return selected
+        val field = model.typeMatchedFields(expression.shape, targetShape).singleOrNull() ?: return selected
+        val held = memberOnAnyScope(selected, field, place) as? RecordTerm ?: return selected
+        val linked = arithmetic.and(arithmetic.and(target.present, held.present), integers.equal(held.id, target.id))
+        facts += booleans.implication(selected.present, linked)
+        return selected
     }
 
     private fun durationLiteral(expression: DurationLit, place: Place): Term {
@@ -263,7 +311,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     private fun path(expression: PathExpr, place: Place): Term {
         val root = when {
-            expression.root == "this" -> place.record
+            expression.root == "this" -> place.thisRecord
             // a bare shape or refinement name tests the record it is read on; `eval` reads nothing after it
             expression.root in model.refinements || expression.root in model.shapes ->
                 return BooleanTerm(arithmetic.yes, shapeMembershipWithin(place.record, expression.root))
@@ -323,8 +371,12 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
     private fun isRegex(type: VType): Boolean =
         ((type as? VType.Optional)?.inner ?: type) == VType.Ext(velle.ext.builtin.RegexType.QUALIFIED_NAME)
 
-    /** A stored field: the field's function applied to the record's number. Required fields are present. */
-    private fun storedField(record: RecordTerm, declared: MemberInfo): Term {
+    /** A stored field: as the state after a rule's body has it, when this translation reads that state. */
+    private fun storedField(record: RecordTerm, declared: MemberInfo): Term =
+        stateAfter?.storedField(record, declared) ?: storedFieldAsItIs(record, declared)
+
+    /** A stored field as the state has it: the field's function applied to the record's number. Required fields are present. */
+    fun storedFieldAsItIs(record: RecordTerm, declared: MemberInfo): Term {
         val owner = concreteShape(record) ?: declared.owner
         val required = declared.stored && declared.type !is VType.Optional
         val type = if (required) declared.type else optional(declared.type)
@@ -694,7 +746,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     /** A text is empty when absent or blank by `String.isBlank`; a collection is M8; anything else present throws. */
     private fun emptiness(subject: Term, empty: Boolean, expression: IsExpr, place: Place): BooleanFormula {
-        if (subject is CollectionTerm) return booleanUnknown(UnknownReason.COLLECTION, Printer.expr(expression), place)
+        if (subject is CollectionTerm) return (unknown(UnknownReason.COLLECTION, expression, place, VType.Bool) as BooleanTerm).value
         if (subject is AbsentTerm) return if (empty) arithmetic.yes else arithmetic.no
         if (subject is TextTerm && subject.words == null) {
             val blank = arithmetic.or(arithmetic.not(subject.present), strings.`in`(subject.value, blankText()))
@@ -780,6 +832,58 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     private fun isOneOf(text: StringFormula, type: EnumType): BooleanFormula =
         type.words.map { word -> strings.equal(text, strings.makeString(word)) }.fold(arithmetic.no) { any, isWord -> arithmetic.or(any, isWord) }
+
+    // ── what the translation of a rule's body uses ───────────────────────────
+
+    /** The record's own shape, when its static type names one; null for a union of shapes. */
+    fun shapeOf(record: RecordTerm): String? = concreteShape(record)
+
+    /** [whenTrue] where [condition] holds and [whenFalse] where it does not; [expression] names it if the two cannot be one value. */
+    fun choice(condition: BooleanFormula, whenTrue: Term, whenFalse: Term, expression: Expr, place: Place): Term =
+        if (booleans.isFalse(condition)) whenFalse else choose(condition, whenTrue, whenFalse, expression, place)
+
+    /** A fresh value of [type] for [record], an unknown met for [reason] and printed [printed], the same for the same [printed] and record. */
+    fun freshValue(reason: UnknownReason, printed: String, place: Place, type: VType?): Term = unknown(reason, printed, place, type)
+
+    /** Whether [term] is a value a field of [type] holds as it is, so writing it stores it unchanged. */
+    /**
+     * The value [expression] stores in a field of [type], as `CommitProcessor.coerceCollection` fits it: as written when
+     * it already holds as that type, and a number or text constant read through an extension type's literal reader,
+     * such as `"allergy"` stored in a field of a word type. Null for any other value, which the caller makes unknown.
+     */
+    fun storedAs(expression: Expr, place: Place, type: VType): Term? {
+        val written = translate(expression, place)
+        if (holdsAsWritten(written, type)) return written
+        val bare = (type as? VType.Optional)?.inner ?: type
+        val registered = (bare as? VType.Ext)?.let { extension -> model.registry[extension.qualifiedName] } ?: return null
+        val read = when {
+            literalNumber(expression) != null -> registered.readLiteral(literalNumber(expression), null)
+            expression is TextLit -> registered.readLiteral(null, expression.value)
+            else -> return null
+        }
+        val value = (read as? LiteralRead.Ok)?.value ?: return null
+        return constantOfRaw(value, registered)?.takeIf { term -> holdsAsWritten(term, type) }
+    }
+
+    fun holdsAsWritten(term: Term, type: VType): Boolean {
+        val bare = (type as? VType.Optional)?.inner ?: type
+        if (term is AbsentTerm) return type is VType.Optional
+        return when (bare) {
+            is VType.Num -> term is NumberTerm
+            VType.Text -> term is TextTerm && term.words == null
+            VType.Bool -> term is BooleanTerm
+            VType.DateT -> term is DateTerm
+            VType.DateTimeT -> term is DateTimeTerm
+            VType.DurationT -> term is DurationTerm
+            VType.TimeT -> term is TimeTerm
+            VType.UuidT -> term is OpaqueTerm && term.typeName == "uuid"
+            VType.BytesT -> term is OpaqueTerm && term.typeName == "bytes"
+            is VType.Ext -> (model.registry[bare.qualifiedName] as? EnumType)?.let { words -> term is TextTerm && term.words === words }
+                ?: (term is OpaqueTerm && term.typeName == bare.qualifiedName)
+            is VType.Inst -> term is RecordTerm && concreteShape(term)?.let { shape -> model.typeAccepts(bare.shape, shape) } == true
+            else -> false
+        }
+    }
 
     // ── terms ────────────────────────────────────────────────────────────────
 
@@ -903,13 +1007,19 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
     // ── unknowns ─────────────────────────────────────────────────────────────
 
     /** The fresh unknown [expression] becomes at [place], of [type]: the same expression on the same record is the same unknown. */
-    private fun unknown(reason: UnknownReason, expression: Expr, place: Place, type: VType? = typeOf(expression, place)): Term =
-        unknown(reason, Printer.expr(expression), place, type)
+    private fun unknown(reason: UnknownReason, expression: Expr, place: Place, type: VType? = typeOf(expression, place)): Term {
+        val printed = Printer.expr(expression)
+        stateAfter?.markedForm(reason, expression, printed, place, type)?.let { after -> return after }
+        return unknown(reason, printed, place, type)
+    }
+
+    /** The unknown [expression] is at [place] in this translation, the same one every time it is asked for. */
+    fun unknownOf(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term = unknown(reason, Printer.expr(expression), place, type)
 
     private fun unknown(reason: UnknownReason, printed: String, place: Place, type: VType?): Term {
         unknownsMet += UnknownMet(reason, printed, place.scope)
         val key = "${reason.name}|${scopeOfNames(place)}|$printed"
-        val name = unknownNames.getOrPut(key) { "unknown!${unknownNames.size}" }
+        val name = unknownNames.getOrPut(key) { "${namePrefix}unknown!${unknownNames.size}" }
         return termOfType(type, name, listOf(place.record.id))
     }
 

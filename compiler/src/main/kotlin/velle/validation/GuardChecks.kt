@@ -1,58 +1,49 @@
 package velle.validation
 
 import velle.*
+import velle.translation.ProverVerdict
 
-// ── guards: atoms and disarm (V2), boundary/apparatus (V4), captures (V7) ─
+// ── guards: a body that takes its record out of its condition (V2), boundary/apparatus (V4), captures (V7) ─
 
-internal sealed interface GuardAtom {
-    data class Witness(val shape: String) : GuardAtom
-    data class Flag(val name: String) : GuardAtom
+/**
+ * Whether firing [rule] takes its record out of the rule's own condition, asked of the solver through the
+ * translation of the body (checks.md V2): the condition held before the body; can it hold after? Only "proven"
+ * makes the rule guarded. V2, V4, V8, V16, and A4 read this one answer.
+ */
+internal fun Validator.leavesItsCondition(rule: RuleDecl): ProverVerdict =
+    ProverVerdict(model.baseOfExpr(rule.condition) ?: rule.name, conditions.leavesItsCondition(rule))
+
+/**
+ * Whether [rule] is guarded: firing it provably takes its record out of its condition. A fault in Velle counts as
+ * guarded, since the fault is its own diagnostic and the check that asked adds nothing beside it.
+ */
+internal fun Validator.isGuarded(rule: RuleDecl): Boolean = leavesItsCondition(rule).checkAddsNothing
+
+/**
+ * Whether [rule]'s condition has a part that says something has not happened yet: a conjunct written with `not`.
+ * The author's mark that the rule is meant to fire once per record, which V2 then holds the body to.
+ */
+private fun Validator.marksItselfGuarded(rule: RuleDecl): Boolean =
+    conditionConjuncts(rule.condition).any { conjunct -> conjunct is NotExpr } || hasNegatedPart(rule.condition)
+
+private fun hasNegatedPart(condition: RefExpr): Boolean = when (condition) {
+    is RefNot -> true
+    is RefAnd -> hasNegatedPart(condition.left) || hasNegatedPart(condition.right)
+    is RefName, is RefOr -> false
 }
 
-/** The guards in a rule's condition: each negated conjunct its body can make true. */
-internal fun Validator.guardAtoms(rule: RuleDecl): List<GuardAtom> =
-    conditionConjuncts(rule.condition).mapNotNull { conjunct ->
-        val negated = (conjunct as? NotExpr)?.inner ?: return@mapNotNull null
-        guardAtomOf(negated)
-    }
+/** Why [verdict] does not make the rule guarded, as a clause: the example that stays in the condition, or what the compiler could not see through. */
+private fun whyNotGuarded(verdict: ProverVerdict): String =
+    verdict.exampleInWords?.let { example -> "for example $example still meets its condition after the body runs" }
+        ?: "the compiler cannot prove its body takes the record out of its condition, because ${verdict.notProvenInWords}"
 
-/** The guard a negated conjunct states: `not exists` a witness, or `not` a flag. */
-private fun Validator.guardAtomOf(negated: Expr): GuardAtom? = when {
-    negated is ExistsExpr && negated.shape != null ->
-        GuardAtom.Witness(model.declaredBaseOf(negated.shape) ?: negated.shape)
-    negated is ExistsExpr && negated.collection != null -> collectionWitness(negated.collection)
-    negated is PathExpr && negated.segs.isEmpty() -> GuardAtom.Flag(negated.root)
-    else -> null
-}
-
-private fun Validator.collectionWitness(collection: CollectionExpr): GuardAtom.Witness? {
-    val source = collection.bindings.firstOrNull()?.source as? PathExpr ?: return null
-    if (source.root !in model.shapes && source.root !in model.refinements) return null
-    return GuardAtom.Witness(model.baseOf(source.root) ?: source.root)
-}
-
-internal fun Validator.disarmed(rule: RuleDecl, atom: GuardAtom): Boolean = when (atom) {
-    // a witness over a shape several shapes take with `is`, or a static union, is produced
-    // by a record of any of them (Reference §9)
-    is GuardAtom.Witness -> rule.body.statements().filterIsInstance<Creation>().any { model.typeAccepts(atom.shape, it.shape) }
-    is GuardAtom.Flag -> rule.body.filterIsInstance<Assignment>().any { assignment -> setsFlagTrue(assignment, atom.name) }
-}
-
-/** A guard `not <flag>` is made false only by setting the flag to literal true; any other value,
- *  `false` or one the compiler cannot tell, leaves the record in the trigger state. */
-private fun setsFlagTrue(assignment: Assignment, flag: String): Boolean {
-    val target = assignment.target
-    val assignsFlag = target.segs.lastOrNull()?.name == flag || (target.segs.isEmpty() && target.root == flag)
-    return assignsFlag && assignment.value == BoolLit(true)
-}
-
-/** The shapes a body can create to produce the witness: a shape with records of its own, or
- *  every shape that takes a taken shape, or every operand of a static union (Reference §9). */
-private fun Validator.witnessShapes(shape: String): List<String> =
-    if (shape in model.shapes) listOf(shape) else model.basesOf(shape).toList()
-
-/** V4: a rule behind the `after commit` boundary needs a guard, so a lost firing is found, and a backup schedule, so it is retried. */
-private fun Validator.afterCommitProblem(rule: RuleDecl, noGuard: Boolean, noSchedule: Boolean): String? {
+/**
+ * V4: a rule behind the `after commit` boundary needs a guard, so a lost firing is found, and a backup schedule, so it
+ * is retried. A rule is guarded when its body provably takes its record out of its condition. A rule whose condition
+ * has a `not` part and is not proven is V2's to refuse, with the reason, so V4 does not say it again.
+ */
+private fun Validator.afterCommitProblem(rule: RuleDecl, verdict: ProverVerdict, noSchedule: Boolean): String? {
+    val noGuard = !verdict.proven && !heldToItsGuardByV2(rule)
     val guardFix = "trigger the rule on a guard, a condition its body makes false by creating a record or setting a field"
     return when {
         noGuard && noSchedule -> "rule '${rule.name}' fires 'after commit', in a transaction of its own, so a firing " +
@@ -66,33 +57,41 @@ private fun Validator.afterCommitProblem(rule: RuleDecl, noGuard: Boolean, noSch
     }
 }
 
+/** Whether V2 holds [rule] to taking its record out of its condition: its condition has a `not` part and it fires on entering. */
+private fun Validator.heldToItsGuardByV2(rule: RuleDecl): Boolean = marksItselfGuarded(rule) && !rule.leaving
+
 internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
-    val atoms = guardAtoms(rule)
     val schedules = rule.triggers.filter { it != "commit" }
-    if (rule.preposition == "after") {
-        afterCommitProblem(rule, atoms.isEmpty(), schedules.isEmpty())?.let { problem -> diagnostics.add(Diagnostic("V4", problem)) }
-    }
     val reEvaluates = rule.preposition == "after" || schedules.isNotEmpty()
-    if (reEvaluates) checkDisarm(rule, atoms)
+    if (reEvaluates) {
+        val verdict = leavesItsCondition(rule)
+        if (!verdict.isFault) {
+            if (rule.preposition == "after") afterCommitProblem(rule, verdict, schedules.isEmpty())?.let { problem -> diagnostics.add(Diagnostic("V4", problem)) }
+            if (heldToItsGuardByV2(rule)) checkDisarm(rule, verdict)
+        }
+    }
     // V7: a capture-reading rule is transaction-bound
     if (rule.leaving) checkCaptureAcrossBoundary(rule, reEvaluates)
 }
 
-/** V2: a guarded rule that can re-evaluate (boundary or tick) must disarm its own
- *  trigger. Falsifying any one conjunct falsifies the conjunction, so one
- *  disarmed atom discharges the proof — the others are conditions, not guards.
- *  Deleting the subject is the structural disarm: the trigger state has
- *  no member left to re-fire on (OQ37). */
-private fun Validator.checkDisarm(rule: RuleDecl, atoms: List<GuardAtom>) {
-    if (atoms.isEmpty() || atoms.any { disarmed(rule, it) } || deletesSubject(rule)) return
-    val what = atoms.joinToString(" or ") { atom -> disarmingAction(atom) }
-    diagnostics.add(Diagnostic("V2", "rule '${rule.name}' never leaves its trigger state, so it would fire again " +
-        "for the same record; its body must $what to make its own condition false (Reference §18)"))
-}
-
-private fun Validator.disarmingAction(atom: GuardAtom): String = when (atom) {
-    is GuardAtom.Witness -> "produce a " + witnessShapes(atom.shape).joinToString(" or ") { "'$it'" }
-    is GuardAtom.Flag -> "set '${atom.name}' to true"
+/**
+ * V2: a rule that can fire again for the same record, after a boundary or on a schedule, and whose condition says
+ * something has not happened yet, must take its record out of its condition when it fires. The solver is asked
+ * whether the condition can still hold for the record after the body; any condition the body provably makes false is
+ * a guard, and deleting the record is one.
+ */
+private fun Validator.checkDisarm(rule: RuleDecl, verdict: ProverVerdict) {
+    if (verdict.checkAddsNothing) return
+    val message = if (verdict.exampleInWords != null) {
+        "rule '${rule.name}' never leaves its trigger state, so it would fire again for the same record: ${whyNotGuarded(verdict)}; " +
+            "make the body change what its condition reads so the condition becomes false, for example by creating the record " +
+            "a 'not exists' waits for or by setting the field the condition tests (Reference §18)"
+    } else {
+        "rule '${rule.name}' may never leave its trigger state, so it may fire again for the same record: ${whyNotGuarded(verdict)}; " +
+            "write the guard as a condition the compiler can follow, such as a 'not exists' of a record the body creates " +
+            "or a field the body sets (Reference §18)"
+    }
+    diagnostics.add(Diagnostic("V2", message))
 }
 
 private fun Validator.checkCaptureAcrossBoundary(rule: RuleDecl, reEvaluates: Boolean) {

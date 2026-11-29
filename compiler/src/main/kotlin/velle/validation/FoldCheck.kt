@@ -51,7 +51,7 @@ private fun builtinOperatorFacts(fieldType: VType, op: String): TypeRegistry.Fol
 private fun Validator.checkFoldFiresOnce(write: Write, toleration: String?) {
     val rule = write.rule
     val onSchedule = rule.triggers.any { trigger -> trigger != "commit" }
-    val guarded = guardAtoms(rule).any { atom -> disarmed(rule, atom) }
+    val guarded = isGuarded(rule)
     val duplicationExposed = (rule.preposition == "after" || onSchedule) && !guarded
     if (duplicationExposed && toleration != "duplication")
         diagnostics.add(Diagnostic("V8", "'${write.owner}.${write.member.name}' is computed from its own value by rule " +

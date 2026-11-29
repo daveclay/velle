@@ -51,6 +51,9 @@ sealed interface NotProvenReason {
      * spec. Velle cannot trust its own verdict, so the spec does not compile, with [message].
      */
     data class FaultInVelle(val message: String) : NotProvenReason
+
+    /** The question is not one the compiler asks of this rule, for the reason [why], a clause that follows "because". */
+    data class NotAsked(val why: String) : NotProvenReason
 }
 
 /** [answer], and the solver steps the question took. */
@@ -116,6 +119,13 @@ object FaultInVelleMessage {
     fun of(base: String, condition: Condition, example: Example): String =
         "Velle could not check this spec, because of a fault in Velle itself, not in the spec. " +
             "Velle's prover found ${example.describedInWords(base)}, and reported that it meets `${condition.printed}`; " +
+            "Velle's own runtime says it does not. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
+            "Please report this to the people who maintain Velle, with the spec."
+
+    /** The fault for a rule's body: the prover found a record that still meets the rule's condition after the body runs, and the runtime says it does not. */
+    fun ofBody(base: String, rule: velle.RuleDecl, example: Example): String =
+        "Velle could not check this spec, because of a fault in Velle itself, not in the spec. " +
+            "Velle's prover found ${example.describedInWords(base)}, and reported that it still meets the condition of rule '${rule.name}' after the rule's body runs; " +
             "Velle's own runtime says it does not. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
             "Please report this to the people who maintain Velle, with the spec."
 }
