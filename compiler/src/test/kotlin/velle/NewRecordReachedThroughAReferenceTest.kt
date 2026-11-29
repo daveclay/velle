@@ -503,11 +503,14 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     @Test
-    fun `gallery - commitPost is still said to check the prohibition on commenting on one's own post`() {
+    fun `gallery - the frame of a new post does not list the prohibition on commenting on one's own post, and that of a new comment does`() {
         val document = DiagramGen.generate(example("gallery"), "Gallery")
         val commitPost = document.substringAfter("### commitPost").substringBefore("### commit")
-        // a new post is the target of no comment that exists, but the reference is typed with the union Content
-        assertTrue("target.author == author" in commitPost, commitPost)
+        val commitComment = document.substringAfter("### commitComment").substringBefore("### commit")
+
+        // a new post is the target of no comment that exists
+        assertTrue("target.author == author" !in commitPost, commitPost)
+        assertTrue("transaction-end check — never Comment where (target is Post) and (target.author == author)" in commitComment, commitComment)
     }
 
     // ── a filter and a union beside an act that arrives with its parts ──────────────
@@ -631,32 +634,57 @@ class NewRecordReachedThroughAReferenceTest {
 
     // ── the prohibitions the sequence diagram lists ──────────────────────────
 
+    private val loansOfBannedMembers = """
+        act Member { name: text }
+
+        act Loan {
+            member: one Member
+            title: text
+        }
+
+        shape LoanOfLateMember = Loan where member.name == "late"
+
+        shape Notice { loan: one Loan }
+
+        rule Notify when LoanOfLateMember {
+            Notice from { loan: this }
+        }
+
+        never (Loan where member.name == "banned")
+
+        never (Member where count(loans) > 1)
+    """.trimIndent()
+
     @Test
-    fun `the sequence diagram still shows a new member checking a prohibition over the loans of banned members`() {
-        val spec = """
-            act Member { name: text }
+    fun `a banned member is accepted, a loan naming one is refused, and so is a second loan of one member`() {
+        val sys = systemOf(loansOfBannedMembers)
+        sys.scope {
+            val bannedMember = accepted(sys.commit("Member", mapOf("name" to "banned")))
+            assertIs<CommitResult.Refused>(sys.commit("Loan", mapOf("member" to bannedMember, "title" to "Dune")))
 
-            act Loan {
-                member: one Member
-                title: text
-            }
+            val ada = accepted(sys.commit("Member", mapOf("name" to "Ada")))
+            accepted(sys.commit("Loan", mapOf("member" to ada, "title" to "Dune")))
+            assertIs<CommitResult.Refused>(sys.commit("Loan", mapOf("member" to ada, "title" to "Emma")))
+        }
+    }
 
-            shape LoanOfLateMember = Loan where member.name == "late"
+    @Test
+    fun `the frame of a new member lists the prohibition over members and not the one over the loans of banned members`() {
+        val commitMember = sequenceDiagramOf(loansOfBannedMembers, "Member")
 
-            shape Notice { loan: one Loan }
-
-            rule Notify when LoanOfLateMember {
-                Notice from { loan: this }
-            }
-
-            never (Loan where member.name == "banned")
-        """.trimIndent()
-        assertEquals(emptyList(), Validator.validate(spec), "the spec validates")
-        val commitMember = DiagramGen.generate(spec, "Library").substringAfter("### commitMember").substringBefore("### commit")
-
-        // plain shapes and `one` references from the subject: the rule is gone from the frame (OQ222), the prohibition is not
         assertTrue("no rules fire inside this envelope" in commitMember, commitMember)
-        assertTrue("transaction-end check — never Loan where member.name == \"banned\"" in commitMember, commitMember)
+        // no loan that exists names the new member, so the commit can break no prohibition over loans
+        assertTrue("never Loan where member.name == \"banned\"" !in commitMember, commitMember)
+        // the new member is a record of the shape the second prohibition is over
+        assertTrue("transaction-end check — never Member where count(loans) > 1" in commitMember, commitMember)
+    }
+
+    @Test
+    fun `the frame of a new loan lists the prohibition over loans and the one that counts a member's loans`() {
+        val commitLoan = sequenceDiagramOf(loansOfBannedMembers, "Loan")
+
+        assertTrue("transaction-end check — never Loan where member.name == \"banned\"" in commitLoan, commitLoan)
+        assertTrue("transaction-end check — never Member where count(loans) > 1" in commitLoan, commitLoan)
     }
 
     @Test

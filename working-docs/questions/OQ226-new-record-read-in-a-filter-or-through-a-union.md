@@ -320,8 +320,8 @@ After that, in order, for whichever decisions are yes:
 - [x] Build D4 if decided yes: change the `CommitKind.Create` branch of `KindCatalog.touches` and delete the held-reference bookkeeping in `Model.kt`.
 - [x] Build D1 if decided yes and D4 no: mark a path inside a filter in `stepsThroughHeldReference`.
 - [x] Build D2 if decided yes and D4 no: stop `stepsThroughHeldReference` breaking at a union or a shape others take with `is`.
-- [ ] Build D3 if decided yes: list a prohibition in a frame by `KindCatalog.touches` (`DiagramGen.kt`, `renderEnvelope`).
-- [ ] Turn each test named under a decided decision from today's answer to the new one.
+- [x] Build D3 if decided yes: list a prohibition in a frame by `KindCatalog.touches` (`DiagramGen.kt`, `renderEnvelope`).
+- [x] Turn each test named under a decided decision from today's answer to the new one.
 - [ ] Regenerate the examples' output and account for every change.
 - [ ] Rewrite "A new record reached only through a reference" in `wiki/Normative/diagrams.md`, and check `wiki/Guides/Comparing-specs.md` for a line the change makes false.
 - [ ] Make the settling commit.

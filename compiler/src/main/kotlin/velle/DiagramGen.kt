@@ -111,8 +111,8 @@ object DiagramGen {
         }
 
         /** One transaction frame: the opening block renders its own lines and returns
-         *  the commit kinds that seed the in-envelope cascade; transaction-end never
-         *  notes close the frame. */
+         *  the commit kinds that seed the in-envelope cascade; the frame closes with a
+         *  transaction-end note for each prohibition one of its commit kinds can break. */
         private fun renderEnvelope(
             label: String,
             deferred: MutableList<Pair<RuleDecl, String>>,
@@ -120,11 +120,11 @@ object DiagramGen {
             opening: () -> List<CommitKind>,
         ) {
             txnCount++
-            val touched = mutableSetOf<String>()
+            val kindsOfTheFrame = mutableSetOf<CommitKind>()
             sb.appendLine("    critical T$txnCount — ${esc(label)}")
             val seed = opening()
             val queue = ArrayDeque(seed)
-            seed.forEach { note(it, touched) }
+            kindsOfTheFrame.addAll(seed)
             var fizzle = true
             while (queue.isNotEmpty()) {
                 val k = queue.removeFirst()
@@ -135,7 +135,8 @@ object DiagramGen {
                             fired.add(rule.name)
                             fizzle = false
                             val produced = renderFiring(rule, deferred)
-                            produced.forEach { queue.add(it); note(it, touched) }
+                            queue.addAll(produced)
+                            kindsOfTheFrame.addAll(produced)
                         }
                         firesAfterCommit(rule) -> {
                             fired.add(rule.name)
@@ -145,9 +146,9 @@ object DiagramGen {
                 }
             }
             if (fizzle && noteIfQuiet) sb.appendLine("        Note over S: no rules fire inside this envelope")
+            allKinds.addAll(kindsOfTheFrame)
             for (never in model.nevers) {
-                val reads = model.summaryOfRefExpr(never.target).touchedShapes().map { model.baseOf(it) ?: it }
-                if (reads.none { it in touched }) continue
+                if (kindsOfTheFrame.none { kind -> canBreak(kind, never) }) continue
                 val spelled = when {
                     never.keyDeclaration != null -> Printer.prohibitionBody(never)
                     never.requirement == null -> "never " + Printer.refExpr(never.target)
@@ -214,14 +215,12 @@ object DiagramGen {
             return catalog.touches(k, condSummary(rule))
         }
 
-        private fun note(k: CommitKind, touched: MutableSet<String>) {
-            allKinds.add(k)
-            when (k) {
-                is CommitKind.Create -> touched.add(k.shape)
-                is CommitKind.Assign -> touched.add(k.shape)
-                is CommitKind.Delete -> touched.add(k.shape)
-                CommitKind.TimePasses -> {}
-            }
+        /** Whether a commit of kind [k] can make a record break [never]: it creates a record of the
+         *  shape the prohibition is over, or it changes what the prohibition's condition reads of a
+         *  record that was already there. The same test [affects] makes for a rule. */
+        private fun canBreak(k: CommitKind, never: NeverDecl): Boolean {
+            val createsItsSubject = k is CommitKind.Create && k.shape in model.basesOfExpr(never.target)
+            return createsItsSubject || catalog.touches(k, model.summaryOfRefExpr(never.target))
         }
 
         private fun describe(k: CommitKind) = when (k) {
