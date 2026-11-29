@@ -20,7 +20,7 @@ On a spec whose answer changes: "I understand that moving to a solver might chan
 
 On what the solver cannot decide: "the sum, count, walk etc behavior will need to be supported, even if the SMT validator can't make a ruling about it. Authors accept that velle can't prove everything - velle still provides sufficient validation and proof that it is still useful."
 
-And, when I read that as a change to what Velle refuses: "I didn't expect anything I said to change what velle does today". Asked whether a spec that validates today through a `sum`, a `count`, or a walk keeps its hand-written check when the solver cannot prove it, or is reported to him to rule on, he chose the report.
+And, when I read that as a change to what Velle refuses: "I didn't expect anything I said to change what velle does today". Asked whether a spec that validates today through a `sum`, a `count`, or a walk keeps its hand-written check when the solver cannot prove it, or is reported to him to rule on, he chose the report. And on that report: "If it's supported today, and fails using the solver, I will want to be able to ask questions about whether we were proving that thing today but the solver cannot. If we are able to prove something that the solver cannot, we'll want to keep that proof mechanism."
 
 These are his directions. The three decisions in §5 are my proposal for meeting them and are not decided.
 
@@ -91,7 +91,7 @@ Does the validator stop deciding by spelling altogether: every condition and rul
 
 I recommend yes. It is the machine of §4, and it is what `checks.md` V9 set out to be for conditions, extended to rule bodies.
 
-It is built in two stages of the same translation, and the order is the only thing staged. Conditions come first, since they need no account of what a commit does. Rule bodies come second. No check keeps a recognizer for "what the translation does not cover": the translation covers every construct, and a formula the solver cannot decide is not proven, and is refused as today.
+It is built in two stages of the same translation, and the order is the only thing staged. Conditions come first, since they need no account of what a commit does. Rule bodies come second. The translation covers every construct, and a formula the solver cannot decide is not proven, and is refused as today. A hand-written proof stays in one case only: Dave rules, from the report in §6, that it proves something the solver cannot (his direction, §1).
 
 Stage one, against `working-docs/examples/survey/67-exclusive-comparisons-refused.velle`:
 
@@ -251,9 +251,9 @@ Not written until the decisions are answered. The order I would propose: D3's th
 
 - **Refused before, valid now.** The solver saw what the hand-written code could not. This is the purpose, and the report only lists it.
 - **Valid before, refused now, with example values.** The solver shows a case that breaks what the check proves, so the hand-written code was wrong to accept the spec, as in OQ255 and OQ256.
-- **Valid before, not proven now.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record. The hand-written check is not kept for these constructs (Dave, §1). The file is reported like any other. 
+- **Valid before, not proven now.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record. For each such file the report also says what today's hand-written check relies on to accept it, in a sentence Dave can question, with the function and line that does it. That argument is one of two things: a proof, which holds for every spec the check accepts, or an acceptance by spelling, which holds for this spec and not for another written the same way. 
 
-Dave rules on each file of the second and third kinds: the spec is rewritten, or the language or the translation changes so that it validates. The branch is merged after his rulings are carried out, so `main` never holds an example that does not validate.
+Dave rules on each file of the second and third kinds: the spec is rewritten, or the language or the translation changes so that it validates, or, for the third kind, today's proof is kept. A proof Dave keeps (§1) stays in the validator beside the solver for that check, and `checks.md` names it in the check's entry with what it proves that the solver cannot. An acceptance by spelling is not kept. The branch is merged after his rulings are carried out, so `main` never holds an example that does not validate.
 
 ## 7. Work items
 
