@@ -162,14 +162,18 @@ class ProofsHoldAtRunTimeTest {
 
     // ── the specs ────────────────────────────────────────────────────────────
 
-    /** `examples/<system>/<system>.velle` for every system. */
+    /** Every `.velle` file in each folder under `examples/`, whatever its name. */
     private fun exampleSystems(): List<Pair<String, String>> {
         val examples = repositoryRoot().resolve("examples")
         return Files.list(examples).use { directories -> directories.toList() }.sorted()
-            .map { directory -> directory.resolve("${directory.fileName}.velle") }
-            .filter { spec -> Files.isRegularFile(spec) }
+            .filter { directory -> Files.isDirectory(directory) }
+            .flatMap { directory -> velleFilesIn(directory) }
             .map { spec -> "examples/${spec.fileName}" to Files.readString(spec) }
     }
+
+    private fun velleFilesIn(directory: Path): List<Path> =
+        Files.list(directory).use { files -> files.toList() }.sorted()
+            .filter { file -> file.fileName.toString().endsWith(".velle") }
 
     /** Every file under `working-docs/examples/survey/`; the ones that do not validate are left out by the caller. */
     private fun surveyFiles(): List<Pair<String, String>> {
