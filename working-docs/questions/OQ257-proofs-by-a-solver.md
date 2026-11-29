@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan in §6 is written and awaits Dave's look before the build begins, with one build question, B1. Nothing is built.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Nothing is built.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -255,7 +255,7 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 
 ## 6. The build, once decided
 
-The build is five stages. Each leaves `main` passing its tests and is useful without the ones after it. Within a stage the order is the `implement` skill's: code, wiki, examples, tests.
+The build is five stages on one branch, merged into `main` once, after the last stage (B1). The branch takes in `main` at the start of each stage, so that changes to the hand-written checks made meanwhile are met one stage at a time. Within a stage the order is the `implement` skill's: code, wiki, examples, tests.
 
 **Stage 1. The run of every accepted spec through the runtime (D3, third check).** It needs no solver and also checks today's hand-written code, so it comes first.
 
@@ -297,7 +297,9 @@ The build is five stages. Each leaves `main` passing its tests and is useful wit
 - `checks.md`: each moved check's entry says what is asked of the solver and what is refused as not proven. `evaluation.md` and the Reference are not changed, since no meaning changes.
 - The settled row for OQ257, and a tagged line for each item of OQ53 and for OQ81 that the build did or did not answer.
 
-**B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommend each stage is opened as an OQ of its own from this file, needing no decision, built and merged alone, with this file kept until the last one settles. The alternative is one long branch.
+**B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommended each stage as an OQ of its own, built and merged alone. The alternative was one long branch.
+
+**Answered:** merge after all the stages are done (Dave, 2026-11-29). One branch, one merge. The reports of files whose answer changed still reach Dave stage by stage, on the branch, before the merge.
 
 **A spec whose answer changes is ruled on by Dave** (his direction, §1). Each check moves to the solver on its own branch, and the hand-written code for that check is deleted on that branch. Before the branch is merged, every file under `examples/` and `working-docs/examples/survey/` is compiled both ways, and each file whose answer changed is reported to Dave with the check, the old answer, the new answer, and the solver's example values when it gave any. A change is one of three kinds:
 
@@ -310,7 +312,6 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 ## 7. Work items
 
 - [x] Try Z3's WebAssembly build on the JVM before D2 is decided. Done 2026-11-29; the result is at `/Users/daveclay/code/jvm-z3`, outside Velle, and D2 does not use it.
-- [ ] Answer B1: whether each stage is merged on its own.
 - [ ] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
 - [ ] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
 - [ ] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
