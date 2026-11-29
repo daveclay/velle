@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D2 awaits him. D1 and D3 are decided. Nothing is built.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -22,7 +22,7 @@ On what the solver cannot decide: "the sum, count, walk etc behavior will need t
 
 And, when I read that as a change to what Velle refuses: "I didn't expect anything I said to change what velle does today". Asked whether a spec that validates today through a `sum`, a `count`, or a walk keeps its hand-written check when the solver cannot prove it, or is reported to him to rule on, he chose the report. And on that report: "If it's supported today, and fails using the solver, I will want to be able to ask questions about whether we were proving that thing today but the solver cannot. If we are able to prove something that the solver cannot, we'll want to keep that proof mechanism."
 
-These are his directions. The three decisions in §5 are my proposal for meeting them and are not decided.
+These are his directions. The three decisions in §5 are my proposal for meeting them.
 
 ## 2. The words used here
 
@@ -85,7 +85,7 @@ The work is bounded by the size of the language. It grows when a construct is ad
 
 Nothing proposed here stops a spec author writing anything the Reference admits. A spec that validates today can still get a different answer from the solver, and §6 says how each such spec reaches Dave.
 
-### D1. The validator is one translation of the language and a solver, and the recognizers are deleted
+### D1. The validator is one translation of the language and a solver, and the recognizers are deleted · Decided 2026-11-29
 
 Does the validator stop deciding by spelling altogether: every condition and rule body translated once, every check a fixed thing asked of an SMT solver, and each recognizer deleted when its check has moved?
 
@@ -176,6 +176,8 @@ No rule about which spellings count as a guard is involved, so OQ177 needs no de
 - `GLOSSARY.md` gains "SMT solver" and "translation".
 - `67-exclusive-comparisons-refused.velle` and `27-guard-field-absent-refused.velle` validate and move to tests.
 
+**Decided:** yes (Dave, 2026-11-29). A hand-written proof that he rules, from the report in §6, proves something the solver cannot is kept beside the solver (his direction, §1).
+
 ### D2. The compiler may carry a native library for each platform, to get the most used solver
 
 Is it acceptable that the compiler's jar carries Z3's native library for macOS, Linux, and Windows, and no longer runs on a platform it carries no library for?
@@ -211,7 +213,7 @@ This leans against no design principle that I can see. The principle "a binding 
 - The compiler reports a solver that cannot start as its own message, naming the platform.
 - `compiler/CLAUDE.md` says that the validator reaches the solver only through JavaSMT.
 
-### D3. Three checks make a mistake in the translation show itself
+### D3. Three checks make a mistake in the translation show itself · Decided 2026-11-29
 
 Does the machine carry these three checks on its own translation, the first two built with the translation and the third before it?
 
@@ -243,6 +245,8 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 - `compiler/src/test/kotlin/velle/` gains the test that runs each spec under `examples/` and each passing file under `working-docs/examples/survey/` through the runtime for every sequence of up to a fixed number of acts.
 - `checks.md` names the three in its opening as the checks on the validator itself.
 
+**Decided:** yes (Dave, 2026-11-29).
+
 ## 6. The build, once decided
 
 Not written until the decisions are answered. The order I would propose: D3's third check, then D2's check of the Z3 package, then the translation for expressions with D3's first two checks, then stage one of D1, then the translation for rule bodies, then stage two of D1 check by check.
@@ -257,7 +261,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 
 ## 7. Work items
 
-- [ ] Decide D1, D2, and D3.
+- [ ] Decide D2.
 - [ ] Before D2 is built, confirm which platforms the published Z3 package for Java carries a native library for, and how much it adds to `skills/velle-design/scripts/velle.jar`.
 - [ ] Before D1 is built, list every expression form of `Ast.kt` with the formula it becomes, and mark the ones a solver cannot decide. Then count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [ ] Before stage two of D1 is built, translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
