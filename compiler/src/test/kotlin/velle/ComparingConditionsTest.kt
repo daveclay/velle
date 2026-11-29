@@ -274,7 +274,7 @@ class ComparingConditionsTest {
 
     @Test
     fun `the diagrams draw exactly one branch for partitions the solver proves exclusive and covering`() {
-        val doc = DiagramGen.generate(partitioned("amount <= 100"), "Withdrawals")
+        val doc = DiagramGen.generate(partitioned("amount < 101"), "Withdrawals")
         assertTrue("so every Withdraw takes exactly one branch" in doc, doc)
         assertTrue("yes — exactly one branch, the guards exclude each other and cover every Withdraw" in doc, doc)
     }
