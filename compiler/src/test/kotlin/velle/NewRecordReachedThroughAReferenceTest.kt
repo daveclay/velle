@@ -98,7 +98,7 @@ class NewRecordReachedThroughAReferenceTest {
     @Test
     fun `the reports give no new member as a cause for a loan that reads the member's name through its reference`() {
         assertNoCause(readThroughOneReference, newRecord = "Member", subject = "Loan")
-        assertTrue("commitLoan --> MarkWatched" in ruleGraphOf(readThroughOneReference), ruleGraphOf(readThroughOneReference))
+        assertTrue("commitLoan -->|\"when Watched\"| MarkWatched" in ruleGraphOf(readThroughOneReference), ruleGraphOf(readThroughOneReference))
     }
 
     private val readInsideAFilter = library("Branch where exists (loans where member.name == \"late\")")

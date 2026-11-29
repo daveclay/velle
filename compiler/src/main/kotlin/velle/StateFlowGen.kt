@@ -828,7 +828,8 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
     }
 
     /** [initTruth] lifted to refinement expressions: does the condition hold for
-     *  a brand-new instance of its base shape, created with the [given] values? */
+     *  a brand-new instance of its base shape, created with the [given] values?
+     *  True and false are proven; null is not known, and is never read as either. */
     fun initTruthRef(e: RefExpr, given: Map<String, Expr> = emptyMap(), guard: MutableSet<String> = mutableSetOf()): Boolean? = when (e) {
         is RefName -> {
             val nameTruth: Boolean? = when {
@@ -838,7 +839,8 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
                     else initTruthRef(model.refinements.getValue(e.name).expr, given, guard)
                 else -> null
             }
-            val whereTruth: Boolean? = e.where?.let { initTruth(it, e.name, given) } ?: true
+            // no `where` holds for every record; a `where` that is not known stays not known
+            val whereTruth: Boolean? = if (e.where == null) true else initTruth(e.where, e.name, given)
             when {
                 nameTruth == false || whereTruth == false -> false
                 nameTruth == true && whereTruth == true -> true
