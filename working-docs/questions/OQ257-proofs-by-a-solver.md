@@ -583,6 +583,43 @@ The solver answers "can hold" in 456 steps: a Fill of negative quantity is retur
 
 **What this says about the body translation.** A time window needs nothing special: `today` read twice is two unknowns ordered in time, and the arithmetic does the rest. A sum needs a statement per body of how it moves, in terms of the records the body creates, deletes, and changes, and the sums before can stay unknown. A prohibition over records the body does not touch must be known to be unchanged, which is a statement over every record, as `exists` is.
 
+#### The table of a rule body, written 2026-11-29 before the translation
+
+**What the runtime does with a body**, read from `RuleFiring.fire` and `CommitProcessor.apply` in `compiler/src/main/kotlin/velle/`:
+
+- Every statement reads the state before the body. `RuleFiring.execute` evaluates each value, target, and `from` block and adds a `Mutation` to a list; nothing is written until `CommitProcessor.apply` takes the whole list as one commit. So `this.a = 1` and then `this.b = a` gives `b` the old `a`.
+- The mutations are applied in the order `orderedItems` gives (`BodyOrder.kt`: the body's order, with a creation named by `as` moved before the statements that read its name). Two writes of one field of one record leave the last one.
+- A commit that writes a stored field of a record advances every `on update` timestamp of that record to `now`. A created record gets its `initially` values, computed before it joins its shape, and its timestamps set to `now`.
+- A firing that fails commits nothing: a required field given an absent value (`FiringFailed` in `addCreation`), an assignment through an absent reference (`resolveTarget`), a delete of an absent record, or any `VelleRuntimeError` while the body is evaluated. A failed firing is not a firing that did its work, and `ProofsHoldAtRunTimeTest` counts only committed firings.
+- The commit fires other rules, each a firing and a commit of its own. They are not part of this body.
+- `today` and `now` are read once per commit (`Session.clock`), so they are the same before and after the body.
+
+**The question V2, V4, V8, V16, and A4 ask.** For a rule, with `this` its subject: the rule's condition holds for `this` before the body; the body succeeded; `this` was not deleted by it; can the condition hold for `this` after the body? "Never" is proven: firing makes the record leave the condition, so it fires again only for a new entry. Shown wrong needs the solver's example to be confirmed by the runtime: the example's records are made, the body's mutations are applied with no other rule fired, and the condition is read again. Anything else is not proven.
+
+**One case per body form** (`BodyItem` in `Ast.kt`). Values, targets, and `from` blocks are translated in the state before the body, at the rule's subject.
+
+| Form | What it does to the state after |
+|---|---|
+| `target = value`, a plain path | the field of the record the target names is the value; the body succeeds only when that record is present. A value of a kind the field does not hold as written (a number into a `Money`, a text into a type declared by its words, a collection) is a fresh unknown of the field's type, since the runtime reads it through the field's type |
+| `target = value` through a `many` (fan-out) or with a filtered left side | every record of any shape with a field of that name may have it written: the field is a fresh unknown where a fresh "written" unknown holds, and unchanged elsewhere |
+| `Shape from { ... }` or `Shape for x`, outside a `for each` | one new record, named by a fresh number different from every record read before the body, with each given field the translated value, a field with `initially` a fresh unknown, `for x` the one reference field whose type takes `x`'s shape, and any other field absent. The body succeeds only when every required field given is present |
+| `for each ... { ... }` | the number of times it runs is not known. Every assignment inside is the fan-out row above. Every creation inside makes records of its shape that the solver knows nothing of. Every delete inside may delete any record |
+| `delete this` | `this` is gone, so the question is not asked of it |
+| `delete <path>` | the record the path names is gone; a field read through it afterwards is a fresh unknown |
+| `then` | nothing; it orders statements and the commit is one |
+
+**A field read after the body.** A stored field of record `r` is its value before, then, in the body's order, the value of each write whose target may be `r` (an if-then-else on the two numbers being equal), with a fresh unknown where `r` may be a deleted record. A field of a created record starts from its `from` block instead. An `on update` timestamp of a record the body may write is a fresh unknown. A derived field is its expression read after the body, so it follows the stored fields it reads.
+
+**A marked form read after the body** (the marks of the table of expression forms):
+
+| Form | Its value after the body |
+|---|---|
+| any marked form whose reads the body does not touch: no record created or deleted of a shape it ranges over, and no field written that it reads, by `ReadSummary` of `Model.collectExpr`, the summary the runtime itself uses to decide which commits can change a condition | its value before, the same unknown |
+| `exists Shape for x`, `exists (Shape where p)` over one shape or refinement, and `is empty` or `is not empty`, `exists`, or `count` over an inverse collection, when the body only creates records of that shape outside a `for each`, and writes and deletes nothing the filter, the reference field, or `x` reads | `exists` and `is not empty`: its value before, or some created record meets the filter (the shape, the refinement's condition, the reference field pointing at the record, the `where` read on the created record with `this` the outer record). `is empty`: the negation. `count`: its value before plus one for each created record that meets the filter |
+| any other marked form | a fresh unknown, sound because the solver may choose it freely |
+
+What this leaves unknown: a `sum` changed by the body, a `count` or `exists` changed by a delete or by a write to a field its filter reads, every collection read as a value, a `latest` or `first` whose records change, a captured value, and anything a `for each` creates or writes.
+
 **B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommended each stage as an OQ of its own, built and merged alone. The alternative was one long branch.
 
 **Answered:** merge after all the stages are done (Dave, 2026-11-29). One branch, one merge. The reports of files whose answer changed still reach Dave stage by stage, on the branch, before the merge.
