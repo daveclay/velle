@@ -226,7 +226,7 @@ I recommend yes to all three.
 A mistake in a translation case errs one of two ways. If it makes a condition look possible that is not, legitimate specs are refused, and every example using the construct stops validating the same day. That kind is loud. If it makes a condition look impossible that is possible, wrong specs are accepted and nothing fails. That kind is quiet, and it is the kind OQ255 and OQ256 are. It is most likely where Velle's meaning differs from ordinary arithmetic: a comparison against an absent value, whole numbers beside decimals, dates and durations, `today` and `now`. The three checks exist for the quiet kind.
 
 - **The translation is compared with the evaluator, construct by construct.** A test builds expressions and field values at random, runs each through `eval`, and asks the solver for the same expression with those values fixed. A disagreement names the one case that is wrong. This is possible only because the translation and the evaluator have a case for the same constructs.
-- **Every example the solver hands back is replayed.** When the solver says "both can hold, for an Order with amount 101", the compiler runs that record through `eval` before printing it. If the evaluator disagrees, the compiler reports a fault in itself and never blames the author's spec. This runs on every compile.
+- **Every example the solver hands back is replayed.** When the solver says "both can hold, for an Order with amount 101", the compiler runs that record through `eval` before printing it. If the evaluator disagrees, the compiler reports a fault in itself and never blames the author's spec. The spec still does not compile: Velle cannot trust its own verdict on that check, so under fail-closed it cannot accept the spec, and the author is blocked by a bug in Velle until Velle is fixed. This runs on every compile, and it is the only one of the three checks an author's machine runs. The other two run in Velle's own tests.
 - **Every accepted example runs through the real runtime.** A test takes each spec the validator accepts, commits every sequence of a few acts over a few records, and fails when a guarantee is broken, a guarded rule fires twice for one record, or a read proven to find one record finds two. It is the backstop behind the first two, and the only one of the three that also checks today's recognizers, so it is built first.
 
 **If we do it**
@@ -249,7 +249,7 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 - `compiler/src/test/kotlin/velle/` gains the test that runs each spec under `examples/` and each passing file under `working-docs/examples/survey/` through the runtime for every sequence of up to a fixed number of acts.
 - `checks.md` names the three in its opening as the checks on the validator itself.
 
-**Decided:** yes (Dave, 2026-11-29).
+**Decided:** yes (Dave, 2026-11-29). On the replay, the same day: he is the only one writing Velle and wants to find these bugs, so it runs on every compile now. He is not sure the whole runtime belongs in the validator "just so some poor engineer gets blocked by velle's own logic", and when Velle is published he may leave the replay out for end users or make it a mode of the validator that is chosen.
 
 ## 6. The build, once decided
 
@@ -266,6 +266,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 ## 7. Work items
 
 - [ ] Decide D2.
+- [ ] Before Velle is published to authors other than Dave, decide whether the replay of the solver's examples through `eval` runs for them, is a mode they choose, or is left out (D3). Left out, the validator an author runs does not need the evaluator, which bears on OQ264.
 - [ ] Before D2 is decided, try Z3's WebAssembly build on Chicory: whether it loads, whether it answers the formula for `67-exclusive-comparisons-refused.velle`, how long it takes beside the native library, and how much it adds to the jar.
 - [ ] Before D2 is built, confirm which platforms the published Z3 package for Java carries a native library for, and how much it adds to `skills/velle-design/scripts/velle.jar`.
 - [ ] Before D1 is built, list every expression form of `Ast.kt` with the formula it becomes, and mark the ones a solver cannot decide. Then count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
