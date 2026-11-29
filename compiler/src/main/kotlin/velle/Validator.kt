@@ -6,9 +6,15 @@ import velle.validation.*
 /**
  * The v0 validator: the coarse, fail-closed slices of checks.md.
  *
- * Where checks.md calls for a prover (predicate disjointness, never-induction,
- * confluence), v0 proves the syntactic cases and fails closed on the rest —
- * calibration against realistic specs is OQ16's deferred work. Not yet
+ * Every check that compares two conditions (V1, V5, V15, V18, V23, V24, V25,
+ * V27, V28, A6) asks [conditions], which asks the SMT solver one question at a
+ * time (checks.md V9). Only "proven" lets a check pass. Still open: rule
+ * bodies are not translated, so the guard proofs of V2, the `never` proofs of
+ * V10, and the one-record proofs of V12 read the spelling and fail closed on
+ * the rest (OQ257, Stage 5); the
+ * solver does not order two values of an extension type (OQ269); the other
+ * expressions the translation does not work out are listed in checks.md V9.
+ * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 at-most-one proofs beyond the
  * refinement slice (base-shape to-one-inverse proofs stay runtime-enforced),
  * and of the A-series A1 and A3; A2 and A4 to A10 are advisory, via

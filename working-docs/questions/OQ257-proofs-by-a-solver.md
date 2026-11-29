@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1, 2, and 3 are built on the branch `oq257`; nothing in the validator calls the solver yet.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`: every check that compares two conditions asks the solver, and no file under `examples/` or `working-docs/examples/survey/` changed from valid to refused (§6, "Stage 4: specs whose answer changed"), so Stage 4 asks nothing of Dave. Stage 5 is next.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -498,6 +498,32 @@ Two more are not faults but are worth knowing. `not (amount > 100)` and `amount 
 - `checks.md`: V9 says the engine is an SMT solver and what the translation covers. Each entry that says "syntactic complement" says what the solver decides. `GLOSSARY.md` gains "SMT solver" and "translation".
 - `working-docs/examples/survey/67-exclusive-comparisons-refused.velle` and its workaround become a test in `compiler/src/test/kotlin/velle/` and leave the survey folder.
 
+#### Stage 4: specs whose answer changed
+
+No spec went from valid to refused, so there is nothing for Dave to rule on from Stage 4 and no decision section D4. The comparison is `tools/compare-answers`, which builds the skill's jar from `main` in a temporary worktree and from the branch, validates every file under `examples/` and `working-docs/examples/survey/` with each, and prints each file whose output differs. Run on 2026-11-29 against commit `7e7a951b` of the branch:
+
+- **Refused before, valid now: 2 files.**
+  - `working-docs/examples/survey/64-answer-chain-refused.velle`, refused before by V18. Its answers cover every request, which the comparison by spelling did not see.
+  - `working-docs/examples/survey/67-exclusive-comparisons-refused.velle`, refused before by V1 for `LargeOrder` (`amount > 100`) and `SmallOrder` (`amount <= 100`). It is removed with its workaround, and `ComparingConditionsTest` holds the three spellings, each asserted to validate.
+- **Valid before, refused now, with an example: none.**
+- **Valid before, not proven now: none.**
+- **Refused both times, with another message: 2 files.**
+  - `working-docs/examples/survey/17-shared-field-transient-union-refused.velle` loses its two V18 messages, for `RenameEntry` and `MoveEntry`: the rule over the union `EntryChange` answers both. It is still refused by V17 and F1.
+  - `working-docs/examples/survey/20-part-kind-rules-refused.velle` has the new V18 text, "an Upload can arrive that no rule or 'never' answers ...".
+- **Every file under `examples/`** gives the same output both times.
+
+**The diagrams.** Of the examples, `examples/billing/billing.velle` and `examples/bookings/bookings.velle` write diagrams. Bookings' are unchanged. Billing's change in three places:
+
+- The state-flow diagram of `Invoice` draws `PaidInvoice` (`total > 0 and balance <= 0`) and `OverdueInvoice` (`balance > 0 and due < today`) as two axes of their own, where `main` drew them as one. `balance` is `Money`, and the translation does not order two values of an extension type (M14), so the solver does not prove the two apart. The comparison by spelling took `balance <= 0` and `balance > 0` as opposites whatever the type. OQ269 translates the ordering of an `Ordered` extension type; `StateFlowGenTest` pins the two axes until then.
+- The sentence under the `ChangeDueDate` choice reads "The two guards exclude each other and between them cover every ChangeDueDate, so every ChangeDueDate takes exactly one branch: each request gets a decision."
+- The rule graph's edge reads "yes — exactly one branch, the guards exclude each other and cover every ChangeDueDate".
+
+**The time it takes.** Measured on 2026-11-29 on Dave's machine:
+
+- `./gradlew :compiler:cleanTest :compiler:test`: 19 s before, at commit `9a4bba24`, and 37 s after, each the second of two runs. 27 of the 1,437 tests are new. The rest is spread over every test that validates a spec, since each now asks the solver.
+- `java -jar velle.jar validate examples/pharmacy/pharmacy.velle`: 0.54 s before, 1.75 s after. About 0.6 s of it is the solver's first start in the process, measured in Stage 3; the rest is the questions.
+- `java -jar velle.jar validate examples/peptides/peptides.velle`: 0.44 s before, 1.37 s after.
+
 **Stage 5. What a rule's body does (D1, stage two).** One check at a time, each with its own report.
 
 - Translate OQ53's V25 exhibit and its V29 exhibit by hand first, and record in this file whether the solver answers each.
@@ -525,11 +551,11 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Try Z3's WebAssembly build on the JVM before D2 is decided. Done 2026-11-29; the result is at `/Users/daveclay/code/jvm-z3`, outside Velle, and D2 does not use it.
 - [x] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
 - [x] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
-- [ ] Stage 4: before the validator first calls the solver, give `working-docs/examples/survey/check.sh` JavaSMT's jars on its classpath, which today holds only `compiler.jar` and the Kotlin standard library, and turn `SolverStart.CannotStart` into the command's exit code 3, which `skills/velle-design/scripts/velle` already uses for a machine that cannot run the compiler.
+- [x] Stage 4: before the validator first calls the solver, give `working-docs/examples/survey/check.sh` JavaSMT's jars on its classpath, which today holds only `compiler.jar` and the Kotlin standard library, and turn `SolverStart.CannotStart` into the command's exit code 3, which `skills/velle-design/scripts/velle` already uses for a machine that cannot run the compiler.
 - [x] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [x] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.
-- [ ] Stage 4: `ProofsHoldAtRunTimeTest`, stage 1's run, finds a system's spec by its folder's name, so it misses `examples/partition-drift/partition_drift.velle`. List every `.velle` file in each folder, as `CorpusConditionsTest` does, and add any finding it shows.
-- [ ] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.
+- [x] Stage 4: `ProofsHoldAtRunTimeTest`, stage 1's run, finds a system's spec by its folder's name, so it misses `examples/partition-drift/partition_drift.velle`. List every `.velle` file in each folder, as `CorpusConditionsTest` does, and add any finding it shows.
+- [x] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.
 - [ ] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
 - [ ] Stage 5: write the translation of a rule body.
 - [ ] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.

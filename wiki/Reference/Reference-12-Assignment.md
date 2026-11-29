@@ -252,7 +252,7 @@ Only a `never` is checked when the commit ends. A rule's condition is read befor
 
 - **Rejects** assigning a derived property, or any left side that is not a fixed path to a stored field.
 - **Rejects** a filter on the left over one record rather than a collection, `(member where name == "").name`; the test belongs in the rule's condition ([checks.md, V20](checks#v20--collection-assignment-legality)). The filter is checked as any filter is ([§10](Reference-10-Predicate-expressions)).
-- **Rejects** two assignments to the same field whose triggers could fire from one commit, and names both rules ([checks.md, V1](checks#v1--one-writer-disjointness)).
+- **Rejects** two assignments to the same field whose triggers could fire from one commit, unless it proves their conditions never hold for one record, however they are written: `amount > 100` and `amount < 101` never do. It names both rules, and either a record that fires both or the expression it does not work out ([checks.md, V1](checks#v1--one-writer-disjointness)).
 - **Rejects** an assignment in a shape body.
 - **Rejects** assigning a value of another type than the field's, `note.locked = 5` on a `boolean`, and assigning a value that may be absent by declaration to a required field, naming the `is some` test to write or the `?` to declare ([checks.md, F2](checks#f2--type-checking)).
 - **Rejects** a `delete` whose target is a collection or a transient act, two deletes of one record in one commit, and a commit that both assigns a field of a record and deletes it ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
