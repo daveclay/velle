@@ -80,8 +80,7 @@ stateDiagram-v2
 stateDiagram-v2
     state "not Unserved" as out
     note right of out : which side a new Waitlist starts on depends on its committed values
-    out --> Unserved : Book inserts Booking — may flip
-    Unserved --> out : Book inserts Booking — may flip
+    Unserved --> out : Book inserts Booking
     out --> Unserved : ApplyCancel inserts Cancellation — may flip
     Unserved --> out : ApplyCancel inserts Cancellation — may flip
 ```
@@ -98,8 +97,7 @@ flowchart LR
     Book["Book"]
     ApplyCancel["ApplyCancel"]
     TellWaitlist["TellWaitlist"]
-    commitWaitlist -.->|"swept every Hourly"| TellWaitlist
-    Book -.->|"inserts Booking — swept every Hourly — when Untold"| TellWaitlist
+    commitWaitlist -.->|"swept every Hourly — when Untold"| TellWaitlist
     ApplyCancel -.->|"inserts Cancellation — swept every Hourly — when Untold"| TellWaitlist
     TellWaitlist -.->|"inserts Notice — disarms its own guard"| TellWaitlist
 ```
