@@ -589,6 +589,43 @@ class ValidatorTest {
         assertTrue(codes(src).contains("V2"), "got: ${diags(src)}")
     }
 
+    private fun remindSpec(doneValue: String) = """
+        act Task {
+            title: text
+            urgent: boolean
+            done: boolean initially false
+        }
+
+        shape OpenTask = Task where not done
+
+        shape Reminder {
+            task: one Task
+        }
+
+        rule Remind when OpenTask after commit, Daily {
+            done = $doneValue
+            Reminder from { task: this }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `V2 - setting the guarded flag back to false does not disarm`() {
+        // the task stays in OpenTask, so Remind would fire for it again at every tick
+        val v2 = diags(remindSpec("false")).filter { diagnostic -> diagnostic.code == "V2" }
+        assertEquals(1, v2.size, "got: ${diags(remindSpec("false"))}")
+        assertTrue(v2.single().message.contains("set 'done' to true"), "got: ${v2.single().message}")
+    }
+
+    @Test
+    fun `V2 - a value the compiler cannot tell is true does not disarm`() {
+        assertTrue(codes(remindSpec("urgent")).contains("V2"), "got: ${diags(remindSpec("urgent"))}")
+    }
+
+    @Test
+    fun `V2 - setting the guarded flag to true disarms`() {
+        assertTrue(!codes(remindSpec("true")).contains("V2"), "got: ${diags(remindSpec("true"))}")
+    }
+
     @Test
     fun `V4 - after commit without apparatus is the stranding error`() {
         val src = """
