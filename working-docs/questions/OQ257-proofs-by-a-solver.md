@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D1, D2, D3, and D4 await him. Nothing is built.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -16,7 +16,9 @@ On what the validator should be: "I want velle's validator to be a proof machine
 
 On a mistake in the translation: "the translator isn't chasing every little thing, but the flip side is that if it makes a mistake, it's a universal mistake. I would hope a mistake would be an obvious bug, and then solving it means solving a whole range of potential expressions rather than each individual expression."
 
-These are his directions. The four decisions in §5 are my proposal for meeting them and are not decided.
+On a spec whose answer changes: "I understand that moving to a solver might change which specs are currently valid or not; that's acceptable and expected. I also expect that if that happens, I'll need to rule on whether it _should_ be valid or not."
+
+These are his directions. The three decisions in §5 are my proposal for meeting them and are not decided.
 
 ## 2. The words used here
 
@@ -28,7 +30,7 @@ These are his directions. The four decisions in §5 are my proposal for meeting 
 
 The checks are named by their numbers in `checks.md`: V1 (two rules that assign one field never fire together), V2 (a guarded rule's body makes its own trigger false), V4 (a rule that fires after commit and on a schedule has a guard), V5 (no rule writes a frozen field), V9 (whether two refinements overlap, and whether a set of them covers a shape), V10 (what each `never` owes), V12 (a read of one record finds at most one), V14 (well-foundedness), V15 (rules fired by one commit do not depend on their order), V16 (rules that fire each other come to rest), V18 (every transient act gets an answer), V23 (a `delete` is legal), V24 (a delete strands no reference), V25 (a delete re-arms no guard), V26 (a delete keeps every `never`), V27 (the deletion gate), V29 (a firing with no caller keeps every `never`), E2 (a type's declared facts hold on its samples).
 
-The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (what happens to a spec that validates today only through a recognizer).
+The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself).
 
 ## 3. What runs today
 
@@ -77,7 +79,7 @@ The work is bounded by the size of the language. It grows when a construct is ad
 
 ## 5. What to decide
 
-Nothing proposed here stops a spec author writing anything the Reference admits. D4 covers the one way a spec that validates today could stop validating.
+Nothing proposed here stops a spec author writing anything the Reference admits. A spec that validates today can still get a different answer from the solver, and §6 says how each such spec reaches Dave.
 
 ### D1. The validator is one translation of the language and a solver, and the recognizers are deleted
 
@@ -237,39 +239,21 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 - `compiler/src/test/kotlin/velle/` gains the test that runs each spec under `examples/` and each passing file under `working-docs/examples/survey/` through the runtime for every sequence of up to a fixed number of acts.
 - `checks.md` names the three in its opening as the checks on the validator itself.
 
-### D4. A recognizer is deleted only when no example or survey file loses by it, and a spec that would lose is brought to Dave
-
-When a check has moved to the solver and a spec that validates today is then refused, is the recognizer kept until you have ruled on that spec?
-
-I recommend yes: the recognizer is deleted in the commit where every file under `examples/` and every passing file under `working-docs/examples/survey/` gets the answer it gets today or a better one. A file that would lose opens an OQ of its own that needs your decision, and the recognizer stays, for that check only, until you answer.
-
-A spec can lose in two ways, and they need opposite answers:
-
-- **The recognizer was wrong to accept it.** The spec breaks what the check claims to prove, as in OQ255 and OQ256. The solver's example shows how. The right result is the refusal, and the example is rewritten.
-- **The recognizer was right, and the solver cannot tell.** The spec is sound, but its proof runs through a `sum`, a `count`, a walk, or a formula about every record that the solver gives up on. Here deleting the recognizer takes away something a product owner can say today.
-
-I cannot tell you today how many files fall in the second group. The third work item in §7 is to find out before D1 is built.
-
-**If the recognizer is kept until you rule**
-- Pro: nothing that validates today stops validating without your say.
-- Con: while any such case is open, that check has two ways of deciding, and its answer for that one pattern again depends on spelling. This is the state §1 wants to leave, kept alive for as long as the case is open.
-
-**If every recognizer is deleted when its check moves**
-- Pro: the validator is the machine of §4 and nothing else from the first day.
-- Con: an example system could stop validating with no spelling that brings it back, and the only remedies are to restructure the spec or to remove the prohibition.
-
-#### Proposed changes
-
-- Each check's move is its own commit, and its message names every example and survey file whose answer changed.
-- A file that would lose opens an OQ through `tools/work open --decision`, naming the file, the check, and which of the two ways it lost.
-
 ## 6. The build, once decided
 
-Not written until the decisions are answered. The order I would propose: D3's third check, then D2's check of the Z3 package, then the translation for expressions with D3's first two checks, then stage one of D1, then the translation for rule bodies, then stage two of D1 check by check under D4.
+Not written until the decisions are answered. The order I would propose: D3's third check, then D2's check of the Z3 package, then the translation for expressions with D3's first two checks, then stage one of D1, then the translation for rule bodies, then stage two of D1 check by check.
+
+**A spec whose answer changes is ruled on by Dave** (his direction, §1). Each check moves to the solver on its own branch, and the hand-written code for that check is deleted on that branch. Before the branch is merged, every file under `examples/` and `working-docs/examples/survey/` is compiled both ways, and each file whose answer changed is reported to Dave with the check, the old answer, the new answer, and the solver's example values when it gave any. A change is one of three kinds:
+
+- **Refused before, valid now.** The solver saw what the hand-written code could not. This is the purpose, and the report only lists it.
+- **Valid before, refused now, with example values.** The solver shows a case that breaks what the check proves, so the hand-written code was wrong to accept the spec, as in OQ255 and OQ256.
+- **Valid before, refused now, because the solver could not tell.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record.
+
+Dave rules on each file of the second and third kinds: the spec is rewritten, or the language or the translation changes so that it validates. The branch is merged after his rulings are carried out, so `main` never holds an example that does not validate.
 
 ## 7. Work items
 
-- [ ] Decide D1, D2, D3, and D4.
+- [ ] Decide D1, D2, and D3.
 - [ ] Before D2 is built, confirm which platforms the published Z3 package for Java carries a native library for, and how much it adds to `skills/velle-design/scripts/velle.jar`.
 - [ ] Before D1 is built, list every expression form of `Ast.kt` with the formula it becomes, and mark the ones a solver cannot decide. Then count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [ ] Before stage two of D1 is built, translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
