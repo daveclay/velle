@@ -1,6 +1,6 @@
 # Open questions — the directory
 
-One line per open question (OQ) here, and nothing else. An OQ whose context fits in its line is only the line. An OQ with more lives in `questions/OQ<n>-*.md`, where the file's header states the question in plain terms before the dense part begins, and the discussion, the decisions, and the work items as `- [ ]` lines are in the file. OQ tags are stable — numbers are never renumbered or reused (next free: OQ264), so references like `OQ16` stay valid forever, and gaps in the sequence are questions already settled (table at the bottom).
+One line per open question (OQ) here, and nothing else. An OQ whose context fits in its line is only the line. An OQ with more lives in `questions/OQ<n>-*.md`, where the file's header states the question in plain terms before the dense part begins, and the discussion, the decisions, and the work items as `- [ ]` lines are in the file. OQ tags are stable — numbers are never renumbered or reused (next free: OQ265), so references like `OQ16` stay valid forever, and gaps in the sequence are questions already settled (table at the bottom).
 
 **Every work item has a tag** (Dave, 2026-11-11). A work item is one action, verb-first, one line. It is a `- [ ]` line in the file of the OQ that holds its context, or, when no OQ holds it, an OQ of its own: a tagged line here, `- **OQ<n>** — <the action>`, with a file only once its context outgrows the line. A `- [ ]` line never stands here, so every piece of work can be named by a tag. This file is a directory; an OQ file holds the details. OQs are grouped by the part of Velle they change, not by where they were found; S-numbers, P-numbers, and B-numbers are findings of the peptides, pharmacy, and batches passes, recorded in OQ16's calibration record.
 
@@ -138,6 +138,8 @@ A frontend framework grown from the console: given the model description and not
 - **OQ164** — decide whether the compiler advises on a rule that can never succeed because it always makes a required reference to the record it deletes: `working-docs/examples/survey/24-delete-and-point-at-one-rule-accepted.velle` validates, and every request to it is refused when its commit ends (`HeldRecordTest`, "a rule that points a new record at the record it deletes is refused on every request") · opened 2026-11-21 as residue of OQ162
 
 ## Compiler structure
+
+- **OQ264** — Needs Dave's decision. does the runtime move out of `compiler/` into a module of its own, so that the compiler and validator need not be written in Kotlin or run on the JVM, and so that a second runtime in TypeScript for Node.js could stand beside the Kotlin one? · opened 2026-11-29 from a conversation with Dave, who raised both reasons while discussing OQ257 and said it is not part of OQ257; not designed. What it must answer: `compiler/` holds the compiler and the evaluator together; OQ257 D3 compares the validator's translation with `eval` and replays the solver's examples through it; the compiler loads and runs extension types, which are Kotlin libraries (`checks.md` E2); the stores, the API layer, and the generated code are Kotlin; and two runtimes are two statements of what a spec means, which need one set of tests both must pass
 
 
 ## Larger language questions
