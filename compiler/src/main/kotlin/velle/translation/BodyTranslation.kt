@@ -8,6 +8,7 @@ import velle.Creation
 import velle.DeleteStmt
 import velle.ForEach
 import velle.Model
+import velle.NowLit
 import velle.PathExpr
 import velle.Printer
 import velle.RefName
@@ -18,6 +19,7 @@ import velle.ThenMarker
 import velle.VType
 import velle.orderedItems
 import velle.takesAbsence
+import velle.updateTimestampsOf
 
 /** One change a rule's body makes, translated in the state before the body, in the order the commit applies it. */
 sealed interface Effect {
@@ -259,11 +261,26 @@ class StateAfterTheBody(
         val createdRecord = createdByNumber[record.id]
         var term = if (createdRecord != null) createdField(createdRecord, declared, place) else before.storedFieldAsItIs(record, declared)
         for (effect in effects) term = afterEffect(effect, term, record, owner, declared, place)
-        if (declared.timestamp && touches.writesAnyFieldOf(owner)) {
-            term = after.choice(touchedHere(UnknownReason.CHANGED_BY_THE_BODY, "${declared.owner}.${declared.name}", place),
-                fresh(UnknownReason.CHANGED_BY_THE_BODY, "${declared.owner}.${declared.name}", place, declared.type), term, PathExpr(declared.name), place)
-        }
+        val advancesOnWrite = declared.timestamp && model.updateTimestampsOf(owner).any { timestamp -> timestamp.name == declared.name }
+        if (advancesOnWrite && createdRecord == null && touches.writesAnyFieldOf(owner)) term = advancedTimestamp(term, record, owner, declared, place)
         return term
+    }
+
+    /**
+     * An `on update` timestamp of a record the body writes: `CommitProcessor` sets it to the commit's `now`, the clock
+     * the condition reads. A write the translation does not place, inside a `for each`, may or may not reach the record.
+     */
+    private fun advancedTimestamp(term: Term, record: RecordTerm, owner: String, declared: velle.MemberInfo, place: Place): Term {
+        val now = before.translate(NowLit, place)
+        val reached = effects.mapNotNull { effect ->
+            when (effect) {
+                is Effect.Written -> if (effect.shape == owner) integers.equal(effect.target.id, record.id) else null
+                is Effect.WrittenSomewhere -> touchedHere(effect.reason, effect.printed, place)
+                else -> null
+            }
+        }
+        if (reached.isEmpty()) return term
+        return after.choice(booleans.or(reached), now, term, PathExpr(declared.name), place)
     }
 
     private fun createdField(record: CreatedRecord, declared: velle.MemberInfo, place: Place): Term {
@@ -271,7 +288,9 @@ class StateAfterTheBody(
             return record.fields[declared.name] ?: fresh(UnknownReason.VALUE_READ_AS_FIELD_TYPE, "${record.shape}.${declared.name}", place, declared.type)
         }
         val field = model.shapes[record.shape]?.members?.filterIsInstance<StoredProp>()?.find { stored -> stored.name == declared.name }
-        if (field == null || field.initially != null || declared.timestamp) {
+        // every timestamp of a new record starts at the commit's `now` (`CommitProcessor`), the clock the condition reads
+        if (declared.timestamp) return before.translate(NowLit, place)
+        if (field == null || field.initially != null) {
             return fresh(UnknownReason.STARTING_VALUE, "${record.shape}.${declared.name}", place, declared.type)
         }
         return AbsentTerm(booleans.makeFalse())

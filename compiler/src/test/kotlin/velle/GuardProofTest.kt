@@ -135,6 +135,41 @@ class GuardProofTest {
         }
     """.trimIndent())
 
+    /** A condition over a shape several shapes take with `is` holds records of each taker; the proof is asked once per taker. */
+    private fun asks(noticeFor: String) = """
+        shape Ask {
+            note: text
+        }
+
+        shape Build is Ask {}
+        shape Removal is Ask {}
+
+        shape Notice {
+            about: one Ask?
+        }
+
+        shape Unnoticed = Ask where not exists (Notice where about == this)
+
+        act Report {
+            build: one Build
+        }
+
+        rule TellOwner when Unnoticed on Hourly {
+            Notice from { about: $noticeFor }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a guard over a shape several shapes take is proven for each of them`() = assertValidates(asks("this"))
+
+    @Test
+    fun `a guard over a shape several shapes take is refused when the body makes the record for another one`() {
+        val source = asks("(if note == \"x\" then this else none)")
+        val v2 = refusals("V2", source)
+        assertEquals(1, v2.size, "got: ${diagnostics(source)}")
+        assertTrue("for example a Build" in v2.single(), v2.single())
+    }
+
     // ── bodies that do not leave their condition ─────────────────────────────
 
     private fun remind(doneValue: String) = """

@@ -14,9 +14,24 @@ import velle.solver.Satisfiability
  */
 class RuleBodyQuestions(private val model: Model, private val solver: RunningSolver) {
 
+    /**
+     * The question for each base shape the condition's records can have, one at a time: a condition over a shape
+     * several shapes take with `is`, or over a union, holds records of several bases, and a record has one. Proven when
+     * it is proven for every base; otherwise the first answer that is not.
+     */
     fun staysInItsCondition(rule: RuleDecl): AnsweredQuestion {
         unasked(rule)?.let { why -> return AnsweredQuestion(ConditionAnswer.NotProven(NotProvenReason.NotAsked(why)), 0) }
-        val base = model.baseOfExpr(rule.condition)!!
+        val bases = model.basesOfExpr(rule.condition).sorted()
+        var steps = 0L
+        for (base in bases) {
+            val asked = askedFor(rule, base)
+            steps += asked.steps
+            if (asked.answer != ConditionAnswer.Proven) return AnsweredQuestion(asked.answer, steps)
+        }
+        return AnsweredQuestion(ConditionAnswer.Proven, steps)
+    }
+
+    private fun askedFor(rule: RuleDecl, base: String): AnsweredQuestion {
         val scope = conditionScopeOf(rule, base)
         val body = BodyTranslation(model, solver.formulas).of(rule, base, scope)
         val booleans = solver.formulas.booleanFormulaManager
@@ -38,7 +53,7 @@ class RuleBodyQuestions(private val model: Model, private val solver: RunningSol
     /** Why the question is not asked of [rule]; null when it is. */
     private fun unasked(rule: RuleDecl): String? = when {
         rule.leaving -> "it fires when a record leaves its condition, and the compiler proves only that a firing takes a record out of a condition"
-        model.baseOfExpr(rule.condition) == null -> "its condition is over records of more than one shape"
+        model.basesOfExpr(rule.condition).isEmpty() -> "its condition names no shape the compiler knows"
         else -> null
     }
 
