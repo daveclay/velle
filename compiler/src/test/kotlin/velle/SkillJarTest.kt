@@ -117,6 +117,56 @@ class SkillJarTest {
         assertTrue("./gradlew :compiler:skillJar" in run.output, run.output)
     }
 
+    /**
+     * A Java program, run by the `java` launcher straight from its source, that starts the solver
+     * through `velle.solver.Solver` and asks it one question. It is kept outside the jar's folder,
+     * so that the folder holds nothing but the jar.
+     */
+    private val solverProbeSource = """
+        import java.util.List;
+        import org.sosy_lab.java_smt.api.IntegerFormulaManager;
+        import org.sosy_lab.java_smt.api.NumeralFormula.IntegerFormula;
+        import velle.solver.Platform;
+        import velle.solver.RunningSolver;
+        import velle.solver.Solver;
+        import velle.solver.SolverStart;
+
+        public class SolverProbe {
+            public static void main(String[] arguments) {
+                SolverStart start = Solver.INSTANCE.start(Platform.Companion.current(), Solver.STEP_LIMIT);
+                if (start instanceof SolverStart.CannotStart cannotStart) {
+                    System.out.println(cannotStart.getMessage());
+                    System.exit(1);
+                }
+                try (RunningSolver solver = ((SolverStart.Started) start).getSolver()) {
+                    IntegerFormulaManager integers = solver.getFormulas().getIntegerFormulaManager();
+                    IntegerFormula amount = integers.makeVariable("amount");
+                    IntegerFormula hundred = integers.makeNumber(100);
+                    System.out.println(solver.check(List.of(integers.greaterThan(amount, hundred), integers.lessOrEquals(amount, hundred))));
+                }
+            }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `the jar alone starts the solver from the native files it carries, in a folder that holds nothing else`() {
+        val folderWithOnlyTheJar = Files.createTempDirectory("only-the-jar").toFile()
+        File("../skills/velle-design/scripts/velle.jar").copyTo(File(folderWithOnlyTheJar, "velle.jar"))
+        val probeFolder = Files.createTempDirectory("solver-probe").toFile()
+        val probeSource = File(probeFolder, "SolverProbe.java")
+        probeSource.writeText(solverProbeSource)
+        val java = File(System.getProperty("java.home"), "bin/java").path
+
+        val process = ProcessBuilder(java, "--class-path", "velle.jar", probeSource.path)
+            .directory(folderWithOnlyTheJar)
+            .redirectErrorStream(true)
+            .start()
+        val run = Run(process.inputStream.bufferedReader().readText(), process.waitFor())
+
+        assertEquals(Run("NeverHolds\n", 0), run)
+        assertEquals(listOf("velle.jar"), folderWithOnlyTheJar.list()?.toList())
+    }
+
     @Test
     fun `the skill's best practices are the wiki's, copied when the jar is built`() {
         val wikiPage = File("../wiki/Guides/Best-practices.md")

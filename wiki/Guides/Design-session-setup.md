@@ -57,6 +57,10 @@ An assistant in a browser tab, which can neither run a command on your machine n
 ## What every setup needs
 
 - **Java 21 or later.** Both setups run the compiler from a jar file. `java -version` says which Java a machine has.
+- **A machine the compiler runs on.** The compiler proves a spec with the Z3 solver, a program it carries inside its jar for each kind of machine. It runs on:
+  - macOS 15 or later, on Apple and Intel processors.
+  - Linux on x64 and arm64 processors, with glibc 2.38 or later. Ubuntu 24.04 and later have it. `ldd --version` says which glibc a machine has.
+  - Windows on x64 processors, with Microsoft's Visual C++ Redistributable for x64 installed.
 - **A clone of the Velle repository,** to build from. The jars are not checked in and are not published anywhere.
 - **git, if you want history.** In setup A, when the spec is in a git repository and you ask for it, the assistant makes one git commit per accepted decision. The message holds the decision in the words of the person who made it, the compiler's account of the edit, and the discussion. Without git the session works the same and keeps no history. Only the end-of-session report, every change at once, says what the session did.
 
@@ -175,6 +179,7 @@ Both jars carry the compiler and Velle's own [extension type](Extension-types) l
 
 - **"The Velle compiler needs Java 21 or later".** The machine has no `java` command, or an older one. Install Java 21 or later.
 - **"The Velle compiler's jar is missing".** The skill folder was not built. Run `./gradlew :compiler:skill` in the Velle repository. If you copied the folder rather than linking it, copy it once more.
+- **"The Velle compiler cannot run on this machine"** or **"The Velle compiler cannot start the Z3 solver".** The machine is not one the compiler runs on, or it lacks what the solver needs there. The message names the machine and what it needs, from the list under "What every setup needs" on this page. Nothing in the spec causes it.
 - **The spec names a type no library registers.** The skill's jar carries the compiler and Velle's own [extension type](Extension-types) library, `velle.finance`, and nothing else. A spec whose `Order` has a field `price: Euro`, with `Euro` from a library of your own, is refused:
 
   ```

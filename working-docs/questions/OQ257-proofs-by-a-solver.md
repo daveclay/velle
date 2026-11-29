@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Nothing is built.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 and 2 are built on the branch `oq257`.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -271,6 +271,20 @@ The build is five stages on one branch, merged into `main` once, after the last 
 - The compiler reports a solver that cannot start as its own message, naming the platform. A test pins the message.
 - `compiler/CLAUDE.md`: the validator reaches the solver only through JavaSMT.
 
+**What Stage 2 confirmed, 2026-11-29.** Built on the branch; nothing in the validator calls the solver yet.
+
+- The versions are JavaSMT 7.0.0 and the Z3 build `org.sosy-lab:javasmt-solver-z3:4.17.0-1009b13`, the one JavaSMT 7.0.0 names in its own POM. Both are named in `compiler/build.gradle.kts`.
+- Every platform D2 asked for is carried: macOS on Apple and Intel processors, Linux on x64 and arm64, and Windows on x64. `compiler/build.gradle.kts` packs the five pairs of native files into the jar at `z3-natives/<platform>/`. Windows on Arm processors is not published by JavaSMT and is not carried; `SolverCannotStartTest` pins its message.
+- The skill's jar, `skills/velle-design/scripts/velle.jar`, was 4,651,306 bytes before and is 65,999,858 bytes after, built by `./gradlew :compiler:skillJar` on this branch. The native files are 138,225,304 bytes before compression. The authoring server's jar, `apis/mcp/build/libs/velle-authoring-mcp.jar`, carries them too and is 72,308,552 bytes. Neither jar is checked in.
+- The Linux library asks for glibc 2.38 and the C++ library of GCC 13 (`GLIBCXX_3.4.32`), which Ubuntu 24.04 and later have. `Z3NativeRequirementsTest` reads both from the library files.
+- The Windows library links against `VCRUNTIME140.dll` and `MSVCP140.dll`, so it needs Microsoft's Visual C++ Redistributable installed. `Z3NativeRequirementsTest` pins it.
+- The macOS libraries need macOS 15 or later, on both processors. `Z3NativeRequirementsTest` reads it from each library's build version. A Mac on macOS 14 or earlier cannot run the compiler once the validator calls the solver.
+- The solver is started in one place, `Solver.start` in `compiler/src/main/kotlin/velle/solver/Solver.kt`. It unpacks the pair for this machine to a temporary folder and hands JavaSMT a loader that loads them by full path, since JavaSMT never unpacks a native library from inside a jar. `SkillJarTest` ("the jar alone starts the solver ...") runs the jar copied into an empty folder and asks it one question, so the packaging is checked and not only the build's classpath.
+- The step limit is Z3's `rlimit`, passed as the JavaSMT option `solver.z3.furtherOptions`, and is 200,000 steps (`Solver.STEP_LIMIT`). A spent limit comes back from JavaSMT as `InterruptedException("canceled")` and is answered "could not tell". The limit holds for each question, not for the solver as a whole: a question after a spent one is still answered. `SolverTest` pins the contradiction, the example amount, the spent limit, the same answer twice, and the question after a spent limit.
+- A library that does not load comes back from JavaSMT as an `InvalidConfigurationException` caused by an `UnsatisfiedLinkError`, and becomes the message of `SolverCannotStart`, naming the machine and what it needs. `SolverCannotStartTest` pins each message by loading another platform's files on this machine, which fails the way an old glibc or a missing Visual C++ runtime fails.
+- The annotation-only libraries `spotbugs-annotations` (LGPL 2.1) and `jsr305` are left out of every jar the compiler is built into, with no effect on the tests. The comment on the dependency in `compiler/build.gradle.kts` names the licences of what remains.
+- This build ran on macOS 15 on an Apple processor only. The trial before it also ran Linux. Neither ran macOS on Intel processors or Windows, so those two platforms are carried and not yet seen to start.
+
 **Stage 3. The translation of expressions, with its two checks (D1, D3).**
 
 - A table in this file, written first: every expression form of `Ast.kt` with the formula it becomes, and a mark on each form the solver cannot decide.
@@ -313,7 +327,8 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 
 - [x] Try Z3's WebAssembly build on the JVM before D2 is decided. Done 2026-11-29; the result is at `/Users/daveclay/code/jvm-z3`, outside Velle, and D2 does not use it.
 - [x] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
-- [ ] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
+- [x] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
+- [ ] Stage 4: before the validator first calls the solver, give `working-docs/examples/survey/check.sh` JavaSMT's jars on its classpath, which today holds only `compiler.jar` and the Kotlin standard library, and turn `SolverStart.CannotStart` into the command's exit code 3, which `skills/velle-design/scripts/velle` already uses for a machine that cannot run the compiler.
 - [ ] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [ ] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.
 - [ ] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.

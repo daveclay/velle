@@ -17,7 +17,49 @@ val skillLibraries: Configuration by configurations.creating {
     isCanBeResolved = true
 }
 
+// The solver the validator proves with: Z3, called through JavaSMT (velle.solver.Solver). The Z3
+// build is the one JavaSMT names in its own POM and is tested with.
+val javaSmtVersion = "7.0.0"
+val z3Version = "4.17.0-1009b13"
+
+/** Z3's native files, one pair per platform. They are kept off the classpath and packed as resources by packZ3Natives. */
+val z3Natives: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+/** One platform Z3 is carried for: its folder inside the jar, the architecture in Maven's classifier, and the file extension. */
+data class NativePlatform(val folder: String, val architecture: String, val extension: String)
+
+// The folder names are read back by velle.solver.Platform, which names the same five.
+val nativePlatforms = listOf(
+    NativePlatform("macos-arm64", "arm64", "dylib"),
+    NativePlatform("macos-x64", "x64", "dylib"),
+    NativePlatform("linux-arm64", "arm64", "so"),
+    NativePlatform("linux-x64", "x64", "so"),
+    NativePlatform("windows-x64", "x64", "dll"),
+)
+
+/** The two native files of Z3: the solver itself, and the Java bindings that call it. */
+val z3LibraryNames = listOf("libz3", "libz3java")
+
 dependencies {
+    implementation("org.sosy-lab:java-smt:$javaSmtVersion") {
+        // Annotation-only libraries that nothing reads at run time. spotbugs-annotations is LGPL 2.1,
+        // so they are left out, and every jar built from this module carries only permissively
+        // licensed code: JavaSMT and SoSy-Lab Common (Apache 2.0), Guava and the libraries it
+        // brings (Apache 2.0), checker-qual and animal-sniffer-annotations (MIT), and Z3 (MIT).
+        exclude(group = "com.github.spotbugs", module = "spotbugs-annotations")
+        exclude(group = "com.google.code.findbugs", module = "jsr305")
+    }
+    // Z3's Java bindings (package com.microsoft.z3). Its POM has packaging "pom", so the jar is named.
+    implementation("org.sosy-lab:javasmt-solver-z3:$z3Version@jar")
+    for (platform in nativePlatforms) {
+        for (libraryName in z3LibraryNames) {
+            z3Natives("org.sosy-lab:javasmt-solver-z3:$z3Version:$libraryName-${platform.architecture}@${platform.extension}")
+        }
+    }
     testImplementation(kotlin("test"))
     // the compiler's tests read examples/billing/billing.velle, whose amounts are `Money`
     // (Reference §5, extension types): the type library it names
@@ -55,6 +97,30 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
+// ── Z3's native files, packed as resources ───────────────────────────────────
+
+// JavaSMT never unpacks a native library from inside a jar, so the compiler carries them as
+// resources at z3-natives/<platform>/libz3.<extension> and libz3java.<extension>, and
+// velle.solver.Z3NativeLoader unpacks the pair for this machine. The published names carry the
+// version and the architecture; each file is renamed to the name its neighbour links against.
+val packZ3Natives = tasks.register<Sync>("packZ3Natives") {
+    description = "Copy Z3's native files for every platform the compiler runs on into one resource folder"
+    into(layout.buildDirectory.dir("z3-native-resources"))
+    for (platform in nativePlatforms) {
+        for (libraryName in z3LibraryNames) {
+            val publishedSuffix = "-$libraryName-${platform.architecture}.${platform.extension}"
+            from(z3Natives.filter { nativeFile -> nativeFile.name.endsWith(publishedSuffix) }) {
+                into("z3-natives/${platform.folder}")
+                rename { "$libraryName.${platform.extension}" }
+            }
+        }
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(packZ3Natives)
+}
+
 // ── The skill's jar (OQ174) ──────────────────────────────────────────────────
 
 val skillFolder = rootProject.layout.projectDirectory.dir("skills/velle-design")
@@ -86,7 +152,7 @@ val copyBestPractices = tasks.register<Copy>("copyBestPractices") {
 }
 
 tasks.register<Jar>("skillJar") {
-    description = "Build skills/velle-design/scripts/velle.jar: the compiler, the Kotlin standard library, extensions/finance, and apis/json"
+    description = "Build skills/velle-design/scripts/velle.jar: the compiler with Z3's native files, the Kotlin standard library, JavaSMT, extensions/finance, and apis/json"
     dependsOn(skillServices)
     destinationDirectory.set(skillFolder.dir("scripts"))
     archiveFileName.set("velle.jar")
