@@ -50,8 +50,10 @@ class ProofsHoldAtRunTimeTest {
     """.trimIndent()
 
     /**
-     * A rule guarded by `not done` whose body sets `done` to false: V2 reads the assignment as the disarm, but the
-     * task stays in `OpenTask`, so the rule fires for it again at every tick.
+     * A rule guarded by `not done` whose body sets `done` to false: the task stays in `OpenTask`, so the rule fires
+     * for it again at every tick. V2 refuses it, since the body sets the flag its guard tests to something other
+     * than true. It is run here with the claim V2 made before it refused this spec, that `Remind` makes its own
+     * condition false ([claimThatRemindDisarmsItself]), so the check of a rule that fires twice has a break to find.
      */
     private val flagSetBackToFalse = """
         act Task { title: text, done: boolean initially false }
@@ -63,15 +65,18 @@ class ProofsHoldAtRunTimeTest {
         }
     """.trimIndent()
 
+    /** The validator's claims about [flagSetBackToFalse], with `Remind` read as making its own condition false. */
+    private fun claimThatRemindDisarmsItself(): ProvenClaims =
+        provenClaims(flagSetBackToFalse).copy(rulesThatDisarmThemselves = setOf("Remind"))
+
     /** Each claim a run is known to break, to the tag of the question that holds it. */
     private val knownFindings: Map<Finding, String> = mapOf(
         Finding("two-opening-rules", BrokenClaim.SINGULAR_READ_FINDS_TWO, "OpenDelinquencyFlag.account") to "OQ258",
-        Finding("flag-set-back-to-false", BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD, "Remind") to "OQ265",
     )
 
     @Test
     fun `no run of an accepted spec breaks what the validator proved`() {
-        val corpus = listOf("two-opening-rules" to twoOpeningRules, "flag-set-back-to-false" to flagSetBackToFalse) +
+        val corpus = listOf("two-opening-rules" to twoOpeningRules) +
             exampleSystems() + surveyFiles()
         val reports = corpus.filter { (_, source) -> validates(source) }
             .map { (name, source) -> explored(name, source) }
@@ -91,10 +96,10 @@ class ProofsHoldAtRunTimeTest {
         runCatching { Validator.validate(source).isEmpty() }.getOrDefault(false)
 
     /** The report of [name], printed as soon as it is done, with how long it took. */
-    private fun explored(name: String, source: String): ExplorationReport {
+    private fun explored(name: String, source: String, claims: ProvenClaims = provenClaims(source)): ExplorationReport {
         val started = System.nanoTime()
         val report = try {
-            SequenceExplorer(name, source, depth, DEPTH_IN_GROWN_WORLD).explore()
+            SequenceExplorer(name, source, depth, DEPTH_IN_GROWN_WORLD, claims).explore()
         } catch (failure: Exception) {
             throw AssertionError("$name could not be run: ${failure.message}", failure)
         }
@@ -131,8 +136,8 @@ class ProofsHoldAtRunTimeTest {
 
     /**
      * Each check finds the break it looks for when the validator's claim is false: on the two specs above,
-     * which the validator refuses and which are run here all the same, and on the two accepted specs of the
-     * known findings. A check that found nothing would pass the test above while checking nothing.
+     * which the validator refuses and which are run here all the same, on [flagSetBackToFalse] with the claim V2
+     * once made about it, and on the accepted spec of the known finding. A check that found nothing would pass the test above while checking nothing.
      */
     @Test
     fun `each check finds the break it looks for`() {
@@ -142,9 +147,11 @@ class ProofsHoldAtRunTimeTest {
             "flag-set-back-to-false" to (flagSetBackToFalse to BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD),
             "two-opening-rules" to (twoOpeningRules to BrokenClaim.SINGULAR_READ_FINDS_TWO),
         )
+        val claimsGiven = mapOf("flag-set-back-to-false" to claimThatRemindDisarmsItself())
         for ((name, specAndClaim) in expected) {
             val (source, claim) = specAndClaim
-            val claimsBroken = explored(name, source).findings.keys.map { finding -> finding.claim }
+            val claims = claimsGiven[name] ?: provenClaims(source)
+            val claimsBroken = explored(name, source, claims).findings.keys.map { finding -> finding.claim }
             assertTrue(claim in claimsBroken, "$name: expected '${claim.sentence}', found $claimsBroken")
         }
     }

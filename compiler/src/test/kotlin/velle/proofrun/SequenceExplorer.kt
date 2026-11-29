@@ -63,9 +63,10 @@ internal class SequenceExplorer(
     private val depth: Int,
     /** How many steps a sequence from the grown world may have. */
     private val depthInGrownWorld: Int,
+    /** What the validator claims about the spec; a test of the checks themselves may give claims of its own. */
+    private val claims: ProvenClaims = provenClaims(source),
 ) {
     private val model = Model(Parser.parse(source))
-    private val claims = provenClaims(source)
     private val system = VelleSystem(model)
     private val clockStart: Instant = system.now
     private val choices = StepChoices(model, LiteralPools(model.decls), clockStart)

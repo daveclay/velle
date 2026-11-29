@@ -13,7 +13,7 @@ import velle.validation.isRefusal
  * What the validator claims about one spec that running it can contradict, read from the validator's own
  * analyses after it has accepted the spec.
  */
-internal class ProvenClaims(
+internal data class ProvenClaims(
     /**
      * The rules the validator reads as making their own condition false when they fire (checks.md V2, V4,
      * V16): such a rule fires for a record again only once the record has left its condition and come back,
