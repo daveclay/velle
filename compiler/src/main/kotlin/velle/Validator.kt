@@ -8,11 +8,13 @@ import velle.validation.*
  *
  * Every check that compares two conditions (V1, V5, V15, V18, V23, V24, V25,
  * V27, V28, A6) asks [conditions], which asks the SMT solver one question at a
- * time (checks.md V9). Only "proven" lets a check pass. Still open: rule
- * bodies are not translated, so the guard proofs of V2, the `never` proofs of
- * V10, and the one-record proofs of V12 read the spelling and fail closed on
- * the rest (OQ257, Stage 5); the
- * solver does not order two values of an extension type (OQ269); the other
+ * time (checks.md V9). Only "proven" lets a check pass. The guard proof
+ * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
+ * rule's body (`translation/BodyTranslation.kt`). Still open: the `never`
+ * proofs of V10, V26, and V29 and the one-record proofs of V12 read the
+ * spelling and fail closed on the rest (OQ257, Stage 5); the body translation
+ * does not follow a sum the body changes, a count or `exists` a delete or a
+ * filter-field write changes, or anything a `for each` does, and the other
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 at-most-one proofs beyond the

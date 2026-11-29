@@ -72,7 +72,7 @@ class GuardProofTest {
 
     // ── guards the spelling-based proof refused ──────────────────────────────
 
-    /** The spelling of `working-docs/examples/survey/27-guard-field-absent-refused.velle`, which Reference §18 offers. */
+    /** The spelling Reference §18 "How to write one" offers, a field absent until the body sets it (OQ177). */
     @Test
     fun `a field absent until the body sets it is a guard`() = assertValidates("""
         act Account {
@@ -176,6 +176,44 @@ class GuardProofTest {
 
     @Test
     fun `setting the flag to true is a guard`() = assertValidates(remind("true"))
+
+    /**
+     * Every statement of a body reads the state before the body (`RuleFiring.execute` evaluates them all before
+     * `CommitProcessor` applies any), so `marked = ready` stores the `ready` the record had before `ready = true`. The
+     * guard `not marked` stays true for a record that was not ready, and the proof must say so.
+     */
+    private val readsTheStateBefore = """
+        shape Job {
+            ready: boolean
+            marked: boolean
+        }
+
+        shape UnmarkedJob = Job where not marked
+
+        rule Mark when UnmarkedJob on Daily {
+            ready = true
+            marked = ready
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a statement reads the state before the body, not what an earlier statement wrote`() {
+        val v2 = refusals("V2", readsTheStateBefore)
+        assertEquals(1, v2.size, "got: ${diagnostics(readsTheStateBefore)}")
+        assertTrue("for example a Job with " in v2.single() && "ready false" in v2.single(), v2.single())
+    }
+
+    @Test
+    fun `the runtime stores the value a statement read before the body`() {
+        val model = Model(Parser.parse(readsTheStateBefore))
+        val system = VelleSystem(model)
+        system.scope {
+            val job = system.envelope.seed("Job", mapOf("ready" to Value.VBool(false), "marked" to Value.VBool(false)))
+            system.commitProcessor.applyWithNothingFired(system.ruleFiring.mutationsOf(model.rules.getValue("Mark"), job))
+            assertEquals(Value.VBool(true), system.instance(job)?.fields?.get("ready"))
+            assertEquals(Value.VBool(false), system.instance(job)?.fields?.get("marked"))
+        }
+    }
 
     @Test
     fun `a body that creates a record its guard does not wait for is refused`() {

@@ -50,9 +50,9 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 }
 ```
 
-Here the guard is `not applied`, and `this.applied = true` makes it false. The compiler checks a created record and a set flag the same way.
+Here the guard is `not applied`, and `this.applied = true` makes it false.
 
-How much the evidence records is your choice. A boolean says *that* it happened. A field `appliedOn: Date?` says *when*: the guard becomes `appliedOn is none` and the body sets `this.appliedOn = now`. A record like `ReceiptEmail` can carry anything else worth keeping.
+A guard is any condition the body provably makes false. The spellings on this page are examples, not a list the compiler knows: it reads what the body does and asks whether the condition can still hold for the record afterwards. How much the evidence records is your choice. A boolean says *that* it happened. A field `appliedOn: DateTime?` says *when*: the guard becomes `appliedOn is none` and the body sets `this.appliedOn = now`. A record like `ReceiptEmail` can carry anything else worth keeping. A body that deletes the record takes it out of every condition, so it needs no guard of its own.
 
 The evidence must be a record or field the spec declares; Velle keeps no hidden list of firings. An evidence record is an ordinary shape: other rules can trigger on it, and reacting to a failure record (`when FailedCharge`) works like reacting to a success.
 
@@ -82,6 +82,7 @@ Once per deposit, once per customer ever, at most once every three days: each is
 
 ## What the compiler checks
 
-- **It rejects** a guarded rule whose body does not make its own guard false. A version of `ApplyDeposit` that forgets `this.applied = true`, or writes `this.applied = false`, fails with "this rule never leaves its trigger state", because it would apply the deposit again every hour ([checks.md, V2](checks#v2--disarm-proof)). Only the guard part of the condition must be made false; other `not` parts are ordinary conditions.
+- **It proves** that the body takes the record out of the rule's condition. For a rule that fires `after commit` or on a schedule and whose condition has a part written with `not`, the compiler asks its solver: the condition held for the record before the body ran; can it still hold afterwards? Every statement of the body reads the record as it was before the body, so `this.marked = ready` after `this.ready = true` stores the old `ready`. Making any one part of the condition false is enough; the other parts are ordinary conditions ([checks.md, V2](checks#v2--disarm-proof)).
+- **It rejects** a rule whose body leaves its record in its condition. A version of `ApplyDeposit` that forgets `this.applied = true`, or writes `this.applied = false`, fails with "this rule never leaves its trigger state", with a deposit that stays ("for example a Deposit with applied false still meets its condition after the body runs"), because it would apply the deposit again every hour. A body the compiler cannot follow, such as a creation inside a `for each` or a condition over a sum the body adds to, fails with "may never leave", naming what it could not see through; write the guard over a record the body creates or a field it sets.
 - **It rejects** `after commit` on a rule with no guard or no backup schedule, because a lost firing could never be found ([checks.md, V4](checks#v4--boundaryapparatus-both-ways)).
 - **It checks** that a flag used as evidence has one writing rule, like any stored field ([checks.md, V1](checks#v1--one-writer-disjointness); [§12](Reference-12-Assignment)). A body like `member.balance = member.balance + amount` gets the checks in [§19](Reference-19-Self-referential-folds-and-tolerates).
