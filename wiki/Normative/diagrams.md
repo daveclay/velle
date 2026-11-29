@@ -129,7 +129,18 @@ Arrow directions are proven, not guessed, from five sources:
   only put a member into `Member where count(Purchase where amount > 50) >
   2`. It moves `Member where count(Purchase where count(Purchase) < 3) > 0`
   both ways, because a third purchase takes every purchase out of the
-  `where`.
+  `where`. The collection may be a refinement named on its own. With `shape
+  LargePurchase = Purchase where amount > 50`, a new Purchase can only put a
+  member into `Member where count(LargePurchase) > 0`. A change that cannot
+  add a record to the collection, remove one, or move one in or out leaves
+  the same records in it. The fold then moves the way the `where` moves on
+  each record. A new Voucher can only take a member out of `Member where
+  count(Purchase where count(vouchers) < 1) > 0`, because a voucher can only
+  take a purchase out of the `where`. A sum is read this way when the change
+  leaves the summed field as it was and the sign of the field is proven. A
+  `where` the change moves both ways keeps both arrows: a new Voucher moves
+  `count(Purchase where count(vouchers) < 1 or count(vouchers) > 2) > 0`
+  both ways.
 - **Time as a commit kind.** A predicate reading `today` gets a "time passes"
   edge in the direction the clock can move it — `due < today` can only be
   satisfied by time, never unsatisfied.
@@ -158,7 +169,19 @@ Arrow directions are proven, not guessed, from five sources:
   third purchase takes every purchase out of the `where`. A `where` that
   reads a derived field counting the purchases moves both ways too. A
   collection with several sources, and a source that is a derived list, are
-  read the same way, source by source. A deleted record of the
+  read the same way, source by source. A new record of any source can only
+  make the `exists` hold, the first source as much as the last. In
+  `examples/membership/membership.velle`, `MemberWithDisputedCharge = Member
+  where exists (tickets as tix, charges as ch where tix.subject ==
+  ch.reference)`, and the rule FileTicket creating a Ticket can only put a
+  member in, as a new Charge can. A `where` that counts the tickets, such as
+  `count(Ticket where subject == ch.reference) < 2`, moves both ways for a
+  new Ticket. A source may be a refinement named on its own. With `shape
+  LargePurchase = Purchase where amount > 50`, a new Purchase can only put a
+  member into `Member where exists (LargePurchase)`. The refinement's own
+  condition is read as a `where` is: a new Purchase moves `Member where
+  exists (PurchaseAmongFew)` both ways when `shape PurchaseAmongFew =
+  Purchase where count(Purchase) < 3`. A deleted record of the
   collection can only make it stop holding: a rule deleting a Purchase can
   only take a member out of `Member where exists (Purchase)`, and a
   `not exists` moves the other way. This is read for a collection with one

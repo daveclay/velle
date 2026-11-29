@@ -524,7 +524,7 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         }
         is Binary -> when (e.op) {
             "and", "or" -> combineDir(dir(e.left, k, subject, guard, creations), dir(e.right, k, subject, guard, creations))
-            "<", "<=", ">", ">=" -> cmpDir(e, k, subject)
+            "<", "<=", ">", ">=" -> cmpDir(e, k, subject, guard)
             else -> opaqueDir(e, k, subject)
         }
         is ExistsExpr -> existsDir(e, k, subject, guard, creations)
@@ -534,10 +534,13 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
 
     private fun existsDir(e: ExistsExpr, k: CommitKind, subject: String, guard: MutableSet<String>, creations: List<Creation>): Dir {
         if (!touchesExpr(e, k, subject)) return Dir.NONE
-        val elementShape = e.shape ?: e.collection?.let { collection -> elementShapeOf(collection, subject) }
-        // a record of any shape a taken shape or a static union covers makes it exist (Reference §9)
-        if (k is CommitKind.Create && elementShape != null && model.typeAccepts(elementShape, k.shape))
-            return if (creationOnlyAddsTested(e, k, subject)) creationDir(e.collection?.where, k.shape, creations) else Dir.UNKNOWN
+        if (k is CommitKind.Create && creationCanJoinTested(e, k, subject)) {
+            if (!creationOnlyAddsTested(e, k, subject)) return Dir.UNKNOWN
+            // the values a rule gives the new record are read only where the filter's bare names name it
+            val elementShape = e.shape ?: e.collection?.let { collection -> elementShapeOf(collection, subject) }
+            val filterNamesTheNewRecord = elementShape != null && model.typeAccepts(elementShape, k.shape)
+            return creationDir(e.collection?.where, k.shape, if (filterNamesTheNewRecord) creations else emptyList())
+        }
         if (k is CommitKind.Delete && deletionOnlyRemovesTested(e, k, subject)) return Dir.TOWARD_FALSE
         val fixedCollection = fixedFilteredCollection(e.collection, k, subject) ?: return Dir.UNKNOWN
         // the same elements before and after: the exists moves the way the filter moves on each one
@@ -555,6 +558,27 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         if (where == null || creations.isEmpty() || !readsOnlyOwnFields(where, createdShape)) return Dir.TOWARD_TRUE
         val mayHold = creations.any { creation -> initTruth(where, createdShape, creation.givenValues()) != false }
         return if (mayHold) Dir.TOWARD_TRUE else Dir.NONE
+    }
+
+    /** Whether a record of [creation]'s shape can be one of the records the `exists` [tested] tests,
+     *  read on a [subject]: a record of the shape it names, or of any source of its collection. */
+    private fun creationCanJoinTested(tested: ExistsExpr, creation: CommitKind.Create, subject: String): Boolean {
+        if (tested.collection != null) return creationCanJoinASource(tested.collection, creation, subject)
+        // a record of any shape a taken shape or a static union covers makes it exist (Reference §9)
+        return tested.shape != null && model.typeAccepts(tested.shape, creation.shape)
+    }
+
+    /**
+     * Whether a record of [creation]'s shape can be one of the records some source of [collection]
+     * runs over, read on a [subject]. A source may name a shape, a shape others take with `is`, a
+     * union, or a refinement, each of which holds the records of its base shapes (Reference §9).
+     */
+    private fun creationCanJoinASource(collection: CollectionExpr, creation: CommitKind.Create, subject: String): Boolean {
+        val sourceScopes = model.scopes.ofFilter(collection, velle.spec.Scope(subject)).sources
+        return collection.bindings.indices.any { index ->
+            val recordsOfSource = model.scopes.elementOf(collection.bindings[index], sourceScopes[index]) as? velle.spec.BoundElement.Records
+            recordsOfSource != null && model.namesShapeOrRefinement(recordsOfSource.shape) && model.typeAccepts(recordsOfSource.shape, creation.shape)
+        }
     }
 
     /** Whether creating a record of [creation]'s shape can only add a record to what the `exists`
@@ -863,8 +887,8 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
     private fun opaqueDir(e: Expr, k: CommitKind, subject: String): Dir =
         if (touchesExpr(e, k, subject)) Dir.UNKNOWN else Dir.NONE
 
-    private fun cmpDir(e: Binary, k: CommitKind, subject: String): Dir {
-        val delta = sdAdd(signDelta(e.left, k, subject), sdNeg(signDelta(e.right, k, subject)))
+    private fun cmpDir(e: Binary, k: CommitKind, subject: String, guard: MutableSet<String>): Dir {
+        val delta = sdAdd(signDelta(e.left, k, subject, guard), sdNeg(signDelta(e.right, k, subject, guard)))
         return when (delta) {
             SD.ZERO -> Dir.NONE
             SD.UNKNOWN -> Dir.UNKNOWN
@@ -887,27 +911,27 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
 
     // ── numeric deltas: which way can this kind move a value? ────────────────
 
-    private fun signDelta(e: Expr, k: CommitKind, subject: String): SD {
+    private fun signDelta(e: Expr, k: CommitKind, subject: String, guard: MutableSet<String>): SD {
         if (!touchesExpr(e, k, subject)) return SD.ZERO
         return when (e) {
             TodayLit, NowLit -> SD.NONNEG // touched only by the passage of time
-            is PathExpr -> pathDelta(e, k, subject)
-            is UnaryMinus -> sdNeg(signDelta(e.inner, k, subject))
+            is PathExpr -> pathDelta(e, k, subject, guard)
+            is UnaryMinus -> sdNeg(signDelta(e.inner, k, subject, guard))
             is Binary -> when (e.op) {
-                "+" -> sdAdd(signDelta(e.left, k, subject), signDelta(e.right, k, subject))
-                "-" -> sdAdd(signDelta(e.left, k, subject), sdNeg(signDelta(e.right, k, subject)))
+                "+" -> sdAdd(signDelta(e.left, k, subject, guard), signDelta(e.right, k, subject, guard))
+                "-" -> sdAdd(signDelta(e.left, k, subject, guard), sdNeg(signDelta(e.right, k, subject, guard)))
                 else -> SD.UNKNOWN
             }
-            is AggCall -> aggDelta(e, k, subject)
+            is AggCall -> aggDelta(e, k, subject, guard)
             is FunCall -> if ((e.name == "max" || e.name == "min") && e.args.isNotEmpty())
-                e.args.map { signDelta(it, k, subject) }.reduce(::sdJoin) else SD.UNKNOWN
+                e.args.map { signDelta(it, k, subject, guard) }.reduce(::sdJoin) else SD.UNKNOWN
             else -> SD.UNKNOWN
         }
     }
 
     /** How a commit of kind [k] moves the derived field at the end of [path]: unknown when a commit
      *  can move a reference on the way, or the path goes through a collection. */
-    private fun pathDelta(path: PathExpr, k: CommitKind, subject: String): SD {
+    private fun pathDelta(path: PathExpr, k: CommitKind, subject: String, guard: MutableSet<String>): SD {
         val steps = stepsThroughOneReferences(path, subject) ?: return SD.UNKNOWN
         val stepsBeforeLast = steps.dropLast(1)
         val movesAReferenceOnTheWay = stepsBeforeLast.any { step ->
@@ -915,7 +939,7 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         }
         if (movesAReferenceOnTheWay) return SD.UNKNOWN
         val end = steps.last().member
-        return end.derived?.let { derived -> signDelta(derived.expr, k, end.owner) } ?: SD.UNKNOWN
+        return end.derived?.let { derived -> signDelta(derived.expr, k, end.owner, guard) } ?: SD.UNKNOWN
     }
 
     /** The steps of [path] read on a [subject], when every name resolves through references to one
@@ -930,23 +954,45 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
 
     /**
      * How a commit of kind [k] moves a count or a sum. A new record that can only be added to the
-     * collection adds one contribution, whose sign the door-checked nevers pin. A deleted record
+     * collection adds its own contribution, whose sign the door-checked nevers pin. A deleted record
      * that can only be taken out of the collection takes one contribution away, the opposite
-     * sign. Anything else is unproven.
+     * sign. A commit that leaves the collection's records as they were moves it the way the filter
+     * moves on each record ([deltaThroughTheFilter]). Anything else is unproven.
      */
-    private fun aggDelta(e: AggCall, k: CommitKind, subject: String): SD {
-        val elem = elementShapeOf(e.collection, subject) ?: return SD.UNKNOWN
+    private fun aggDelta(e: AggCall, k: CommitKind, subject: String, guard: MutableSet<String>): SD {
+        val elem = elementShapeOf(e.collection, subject)
         return when {
             k is CommitKind.Create && creationAddsOneContribution(e, k, subject, elem) -> contributionSign(e, elem)
-            k is CommitKind.Delete && deletionTakesOneContributionAway(e, k, subject, elem) -> sdNeg(contributionSign(e, elem))
-            else -> SD.UNKNOWN
+            k is CommitKind.Delete && elem != null && deletionTakesOneContributionAway(e, k, subject, elem) -> sdNeg(contributionSign(e, elem))
+            else -> deltaThroughTheFilter(e, k, subject, guard)
         }
     }
 
-    /** The sign of what one record of [elem] adds to the count or sum [e]. */
-    private fun contributionSign(e: AggCall, elem: String): SD = when (e.name) {
+    /**
+     * How a commit of kind [k] moves the count or sum [aggregate] when it cannot add a record to
+     * the collection, remove one, or re-point one in or out ([fixedFilteredCollection]), and it
+     * changes no summed field. The collection holds the same records, so a filter that can only
+     * start holding on a record can only add that record's contribution, and one that can only stop
+     * holding can only take it away. A new Voucher lowers `count(Purchase where count(vouchers) < 1)`.
+     */
+    private fun deltaThroughTheFilter(aggregate: AggCall, k: CommitKind, subject: String, guard: MutableSet<String>): SD {
+        val fixedCollection = fixedFilteredCollection(aggregate.collection, k, subject) ?: return SD.UNKNOWN
+        val summedField = aggregate.field
+        if (summedField != null && touchesExpr(PathExpr(summedField), k, fixedCollection.elementShape)) return SD.UNKNOWN
+        val contribution = contributionSign(aggregate, fixedCollection.elementShape)
+        return when (dir(fixedCollection.where, k, fixedCollection.elementShape, guard)) {
+            Dir.TOWARD_TRUE -> contribution
+            Dir.TOWARD_FALSE -> sdNeg(contribution)
+            Dir.NONE -> SD.ZERO
+            Dir.UNKNOWN -> SD.UNKNOWN
+        }
+    }
+
+    /** The sign of what one record of [elem] adds to the count or sum [e]. A sum over records
+     *  whose shape is not known has no proven sign. */
+    private fun contributionSign(e: AggCall, elem: String?): SD = when (e.name) {
         "count" -> SD.NONNEG
-        "sum" -> when (staticFieldSign(elem, e.field ?: return SD.UNKNOWN, mutableSetOf())) {
+        "sum" -> when (staticFieldSign(elem ?: return SD.UNKNOWN, e.field ?: return SD.UNKNOWN, mutableSetOf())) {
             SS.NONNEG -> SD.NONNEG
             SS.NONPOS -> SD.NONPOS
             SS.UNKNOWN -> SD.UNKNOWN
@@ -955,11 +1001,13 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
     }
 
     /** Whether [creation] can only add the new record's own contribution to the count or sum
-     *  [aggregate]: no record leaves the collection, and no summed field of a record already there changes. */
-    private fun creationAddsOneContribution(aggregate: AggCall, creation: CommitKind.Create, subject: String, elementShape: String): Boolean {
-        if (!model.typeAccepts(elementShape, creation.shape)) return false
+     *  [aggregate]: the new record can join a source of the collection, no record leaves it, and no
+     *  summed field of a record already there changes. [elementShape] is the shape the summed field is read on. */
+    private fun creationAddsOneContribution(aggregate: AggCall, creation: CommitKind.Create, subject: String, elementShape: String?): Boolean {
+        if (!creationCanJoinASource(aggregate.collection, creation, subject)) return false
         if (!creationOnlyAddsElements(aggregate.collection, creation, velle.spec.Scope(subject))) return false
         val summedField = aggregate.field ?: return true
+        if (elementShape == null) return false
         return !creationChangesReadsOfExisting(PathExpr(summedField), creation, velle.spec.Scope(elementShape))
     }
 
