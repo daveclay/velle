@@ -23,7 +23,7 @@ internal fun Validator.isGuarded(rule: RuleDecl): Boolean = leavesItsCondition(r
  * Whether [rule]'s condition has a part that says something has not happened yet: a conjunct written with `not`.
  * The author's mark that the rule is meant to fire once per record, which V2 then holds the body to.
  */
-private fun Validator.marksItselfGuarded(rule: RuleDecl): Boolean =
+internal fun Validator.marksItselfGuarded(rule: RuleDecl): Boolean =
     conditionConjuncts(rule.condition).any { conjunct -> conjunct is NotExpr } || hasNegatedPart(rule.condition)
 
 private fun hasNegatedPart(condition: RefExpr): Boolean = when (condition) {
@@ -61,7 +61,7 @@ private fun Validator.afterCommitProblem(rule: RuleDecl, verdict: ProverVerdict,
 private fun Validator.heldToItsGuardByV2(rule: RuleDecl): Boolean = marksItselfGuarded(rule) && !rule.leaving
 
 internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
-    val schedules = rule.triggers.filter { it != "commit" }
+    val schedules = rule.triggers.filter { trigger -> trigger != "commit" }
     val reEvaluates = rule.preposition == "after" || schedules.isNotEmpty()
     if (reEvaluates) {
         val verdict = leavesItsCondition(rule)

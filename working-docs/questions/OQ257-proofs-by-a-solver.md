@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`: every check that compares two conditions asks the solver, and no file under `examples/` or `working-docs/examples/survey/` changed from valid to refused (§6, "Stage 4: specs whose answer changed"), so Stage 4 asks nothing of Dave. Stage 5 is next.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`: every check that compares two conditions asks the solver, and no file under `examples/` or `working-docs/examples/survey/` changed from valid to refused (§6, "Stage 4: specs whose answer changed"), so Stage 4 asks nothing of Dave. In Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built, and no file changed from valid to refused (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, V29, and V12 are next.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -602,13 +602,13 @@ The solver answers "can hold" in 456 steps: a Fill of negative quantity is retur
 |---|---|
 | `target = value`, a plain path | the field of the record the target names is the value; the body succeeds only when that record is present. A value of a kind the field does not hold as written (a number into a `Money`, a text into a type declared by its words, a collection) is a fresh unknown of the field's type, since the runtime reads it through the field's type |
 | `target = value` through a `many` (fan-out) or with a filtered left side | every record of any shape with a field of that name may have it written: the field is a fresh unknown where a fresh "written" unknown holds, and unchanged elsewhere |
-| `Shape from { ... }` or `Shape for x`, outside a `for each` | one new record, named by a fresh number different from every record read before the body, with each given field the translated value, a field with `initially` a fresh unknown, `for x` the one reference field whose type takes `x`'s shape, and any other field absent. The body succeeds only when every required field given is present |
+| `Shape from { ... }` or `Shape for x`, outside a `for each` | one new record, named by a fresh number different from every record read before the body, with each given field the translated value, a field with an `initially` that reads no record (`today`, `now`, a constant) that value, any other `initially` a fresh unknown, every timestamp the commit's `now`, `for x` the one reference field whose type takes `x`'s shape, and any other field absent. The body succeeds only when every required field given is present |
 | `for each ... { ... }` | the number of times it runs is not known. Every assignment inside is the fan-out row above. Every creation inside makes records of its shape that the solver knows nothing of. Every delete inside may delete any record |
 | `delete this` | `this` is gone, so the question is not asked of it |
 | `delete <path>` | the record the path names is gone; a field read through it afterwards is a fresh unknown |
 | `then` | nothing; it orders statements and the commit is one |
 
-**A field read after the body.** A stored field of record `r` is its value before, then, in the body's order, the value of each write whose target may be `r` (an if-then-else on the two numbers being equal), with a fresh unknown where `r` may be a deleted record. A field of a created record starts from its `from` block instead. An `on update` timestamp of a record the body may write is a fresh unknown. A derived field is its expression read after the body, so it follows the stored fields it reads.
+**A field read after the body.** A stored field of record `r` is its value before, then, in the body's order, the value of each write whose target may be `r` (an if-then-else on the two numbers being equal), with a fresh unknown where `r` may be a deleted record. A field of a created record starts from its `from` block instead. An `on update` timestamp of a record the body writes is the commit's `now`. A derived field is its expression read after the body, so it follows the stored fields it reads.
 
 **A marked form read after the body** (the marks of the table of expression forms):
 
@@ -619,6 +619,36 @@ The solver answers "can hold" in 456 steps: a Fill of negative quantity is retur
 | any other marked form | a fresh unknown, sound because the solver may choose it freely |
 
 What this leaves unknown: a `sum` changed by the body, a `count` or `exists` changed by a delete or by a write to a field its filter reads, every collection read as a value, a `latest` or `first` whose records change, a captured value, and anything a `for each` creates or writes.
+
+#### Stage 5: the translation of a rule body, built 2026-11-29
+
+The translation of a rule's body is built, and V2, V4, V8, V16, and A4 ask the solver of it. The recognizer of guards in `GuardChecks.kt` (`GuardAtom`, `guardAtoms`, `disarmed`, `setsFlagTrue`, `witnessShapes`, `disarmingAction`) and `deletesSubject` in `DeleteScope.kt` are deleted.
+
+**The entry point.** `BodyTranslation(model, formulas).of(rule, base, scope)` in `compiler/src/main/kotlin/velle/translation/BodyTranslation.kt` takes a rule, the base shape of its subject, and the scope `RuleFiring.conditionScopeName` reads the body in, and gives a `TranslatedBody`:
+
+- `subject`, the rule's record; `before` and `after`, two `ExpressionTranslation`s that translate any expression or condition in the state before and after the body (`translate`, `predicate`, `membership`), sharing one clock;
+- `succeeded`, the conditions under which the body commits (every written record present, every required field given a present value);
+- `subjectDeleted`, the condition under which the body deletes the subject;
+- `facts`, the formulas that must be asserted with any question, and `unknownsMet`, every unknown either state met and every change of the body the translation does not follow.
+
+A question is a list of formulas built from these, asked with `RunningSolver.ask(question + body.facts, wanted)`. The guard proof is `RuleBodyQuestions.staysInItsCondition` in `RuleBodyQuestions.kt`: the condition held for the subject before, the body succeeded, the subject was not deleted, and the condition holds after. A check reaches it through `ConditionProver.leavesItsCondition(rule)`, which asks each rule once of a fresh solver and keeps the answer. A condition over several base shapes, such as a shape several shapes take with `is`, is asked once per base, and is proven only when every base is.
+
+**What it covers.** Every `BodyItem` form, one case each, as the table above says. A creation's given fields are read through the field's type as `CommitProcessor` reads them, so `kind: "allergy"` into a field of a word type is that word. A created record's timestamps, and the `on update` timestamps of a record the body writes, are the commit's `now`. `(Shape for x)` carries the one fact `evalSingularFor` makes true of it: when present, its reference field holds `x`.
+
+**What it makes unknown.** A `sum` the body changes; a `count` or `exists` a delete or a write to a field its filter reads changes; every collection read as a value; a `latest` or `first` whose records change; a captured value; every write, creation, and delete inside a `for each`; a value stored in a field that does not hold it as written and is not a constant the field's type reads. Each is a fresh unknown, so a question through one is not proven, and the message names it.
+
+**Which rules V2 asks of.** The proof does not depend on spelling, and which rules V2 holds to it still does: a rule that fires `after commit` or on a schedule, does not fire on `leaving`, and has a part of its condition written with `not`, the mark that the rule means to fire once per record. The deleted recognizer asked of a rule with a `not exists` or a `not <flag>` part, so no rule that V2 held before is let go. Of the rules under `examples/` that can fire again and have no `not` part, `compiler/src/test/kotlin/velle/GuardScopeTest.kt` lists four: `CountVisit` and `ScoreEngagement` in `examples/membership/membership.velle` and `SnapshotControlled` in `examples/pharmacy/pharmacy.velle` fire again by design, and the proof shows each wrong; `RestoreService` in `examples/membership/membership.velle` is proven. Holding every rule that can fire again to the proof would refuse the three. V4 holds every `after commit` rule to the proof, whatever its spelling.
+
+**The checks on it.** `compiler/src/test/kotlin/velle/translation/BodyTranslationMatchesRuntimeTest.kt` builds 150 small bodies and conditions at random (seed 20261129, printed), asks each the guard proof, and commits each body through the runtime on 40 random records when the answer is "proven": no proven body leaves a record in its condition. Every example the solver gives is replayed through the runtime before it is printed (`Replay.ofBody`). Changing the created record's filter to "always meets" in `StateAfterTheBody.combined` makes the test fail at case 55. `compiler/src/test/kotlin/velle/GuardProofTest.kt` pins each spelling of a guard, that a statement reads the state before the body, and the refusals with their examples.
+
+#### Stage 5, the guard proof: specs whose answer changed
+
+No spec went from valid to refused, so the guard proof asks no ruling of Dave about a spec. The comparison is `tools/compare-answers cb0fa61e`, the last commit before the guard proof, run on 2026-11-29 after the commit "the guard proof asked once per base shape"; the comparison against `main` lists, besides these, the changes of Stage 4, which "Stage 4: specs whose answer changed" reports.
+
+- **Refused before, valid now: 1.** `working-docs/examples/survey/27-guard-field-absent-refused.velle`, refused before by V4 and V16. Its guard `appliedOn is none`, with the body setting `this.appliedOn = now`, is proven. The file is deleted and its spelling stands in `GuardProofTest`, "a field absent until the body sets it is a guard"; its workaround `27-guard-not-flag-workaround.velle`, valid before and after, is deleted with it (the `implement` skill, "Moving the survey examples"). This answers OQ177.
+- **Valid before, refused now, with example values: 0.**
+- **Valid before, not proven now: 0.** Two survey files were not proven by the first build and are proven since: `65-ask-answer-silence-taken-three-times.velle` and `65-for-over-union-of-takers-workaround.velle`, whose rules `GiveUpWaiting` and `TellOwner` have conditions over a shape several shapes take with `is`, and whose rule `Look` reads a created record's `timestamp on create`. The question is now asked once per base shape, and a created record's timestamps are the commit's `now`.
+- **Message changed: 2 diagnostics specs.** `compiler/src/test/resources/diagnostics/V2-guard-never-made-false.velle` and `V2-guard-over-taken-shape-never-made-false.velle` draw V2 with an example in place of the action the deleted recognizer named ("its body must set 'applied' to true"). `V2-guard-not-proven.velle` is new. `wiki/Normative/diagnostics.md` is regenerated.
 
 **B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommended each stage as an OQ of its own, built and merged alone. The alternative was one long branch.
 
@@ -643,8 +673,8 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Stage 4: `ProofsHoldAtRunTimeTest`, stage 1's run, finds a system's spec by its folder's name, so it misses `examples/partition-drift/partition_drift.velle`. List every `.velle` file in each folder, as `CorpusConditionsTest` does, and add any finding it shows.
 - [x] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.
 - [x] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
-- [ ] Stage 5: write the translation of a rule body.
-- [ ] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
+- [x] Stage 5: write the translation of a rule body.
+- [x] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
 - [ ] Stage 5: move V10, V26, and V29 to the solver, with their report.
 - [ ] Stage 5: move V12 to the solver, with its report.
 - [ ] Before Velle is published to authors other than Dave, decide whether the replay of the solver's examples through `eval` runs for them, is a mode they choose, or is left out (D3). Left out, the validator an author runs does not need the evaluator, which bears on OQ264.
