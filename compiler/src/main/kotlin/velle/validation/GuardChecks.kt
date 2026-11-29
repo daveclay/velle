@@ -35,8 +35,15 @@ internal fun Validator.disarmed(rule: RuleDecl, atom: GuardAtom): Boolean = when
     // a witness over a shape several shapes take with `is`, or a static union, is produced
     // by a record of any of them (Reference §9)
     is GuardAtom.Witness -> rule.body.statements().filterIsInstance<Creation>().any { model.typeAccepts(atom.shape, it.shape) }
-    is GuardAtom.Flag -> rule.body.filterIsInstance<Assignment>()
-        .any { it.target.segs.lastOrNull()?.name == atom.name || (it.target.segs.isEmpty() && it.target.root == atom.name) }
+    is GuardAtom.Flag -> rule.body.filterIsInstance<Assignment>().any { assignment -> setsFlagTrue(assignment, atom.name) }
+}
+
+/** A guard `not <flag>` is made false only by setting the flag to literal true; any other value,
+ *  `false` or one the compiler cannot tell, leaves the record in the trigger state. */
+private fun setsFlagTrue(assignment: Assignment, flag: String): Boolean {
+    val target = assignment.target
+    val assignsFlag = target.segs.lastOrNull()?.name == flag || (target.segs.isEmpty() && target.root == flag)
+    return assignsFlag && assignment.value == BoolLit(true)
 }
 
 /** The shapes a body can create to produce the witness: a shape with records of its own, or
@@ -85,7 +92,7 @@ private fun Validator.checkDisarm(rule: RuleDecl, atoms: List<GuardAtom>) {
 
 private fun Validator.disarmingAction(atom: GuardAtom): String = when (atom) {
     is GuardAtom.Witness -> "produce a " + witnessShapes(atom.shape).joinToString(" or ") { "'$it'" }
-    is GuardAtom.Flag -> "assign '${atom.name}'"
+    is GuardAtom.Flag -> "set '${atom.name}' to true"
 }
 
 private fun Validator.checkCaptureAcrossBoundary(rule: RuleDecl, reEvaluates: Boolean) {

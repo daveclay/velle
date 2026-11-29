@@ -115,7 +115,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 }
 ```
 
-> [V2] rule 'ApplyDeposit' never leaves its trigger state, so it would fire again for the same record; its body must assign 'applied' to make its own condition false
+> [V2] rule 'ApplyDeposit' never leaves its trigger state, so it would fire again for the same record; its body must set 'applied' to true to make its own condition false
 
 ## 3. `after commit`: work outside the request's transaction
 

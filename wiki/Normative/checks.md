@@ -42,7 +42,7 @@ A `from { ... }` block supplies every field the created shape declares (minus la
 
 ### V2 — Disarm proof
 
-([§18](Reference-18-Run-once-guards).) A guarded rule's body must provably falsify its own trigger predicate — produce the witness the `not exists` reads, or assign the flag the predicate tests. A witness over a shape several shapes take with `is`, or a static union ([§9](Reference-09-Composing-refinements)), is produced by a record of any of them, and the message names each. Falsifying any one conjunct falsifies the conjunction, so one disarmed guard atom discharges the proof; the trigger's other `not`-atoms are conditions, not guards (`ActiveMember`'s `not suspended` owes no disarm to a rule guarded by a witness). Failure: "this rule never leaves its trigger state."
+([§18](Reference-18-Run-once-guards).) A guarded rule's body must provably falsify its own trigger predicate — produce the witness the `not exists` reads, or set the flag a `not <flag>` predicate tests to `true`. An assignment of `false` to that flag, or of a value the compiler cannot tell is `true`, leaves the record in the trigger state and does not discharge the proof. A witness over a shape several shapes take with `is`, or a static union ([§9](Reference-09-Composing-refinements)), is produced by a record of any of them, and the message names each. Falsifying any one conjunct falsifies the conjunction, so one disarmed guard atom discharges the proof; the trigger's other `not`-atoms are conditions, not guards (`ActiveMember`'s `not suspended` owes no disarm to a rule guarded by a witness). Failure: "this rule never leaves its trigger state."
 
 ### V3 — Unfireable rule
 
