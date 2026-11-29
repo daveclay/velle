@@ -16,14 +16,24 @@ import velle.spec.partsJoinedByAnd
 
 internal fun Validator.checkSingularProofs() {
     forEachSpecExpr { site, expr ->
-        if (expr is SingularFor && expr.shape in model.refinements) checkSingularRead(SingularRead(site, expr.shape))
+        if (expr is SingularFor && expr.shape in model.refinements)
+            checkSingularRead(SingularRead(site, expr.shape, fieldsSingularReadsFindBy[expr].orEmpty()))
     }
 }
 
-/** A `(refinement for ...)` read as one record at [site], with the two phrases every V12 message about it shares. */
-private data class SingularRead(val site: String, val refinement: String) {
+/**
+ * A `(refinement for ...)` read as one record at [site], with the two phrases every V12 message about it shares.
+ * [fieldsFoundBy] holds the field of the refinement that takes the record after `for`, the field the read finds
+ * its record by. It is empty when the expression checks named no one field (V13 refuses the read).
+ */
+private data class SingularRead(val site: String, val refinement: String, val fieldsFoundBy: Set<String>) {
     val demand get() = "$site reads '($refinement for ...)' as one record"
     val selectFix get() = "select one with 'latest($refinement where ... by ...)' or 'first(...)' instead"
+
+    /** Whether a rule that sets [member] could change which record this read finds a member for.
+     *  With no one field known, a rule setting any reference could. */
+    fun findsItsRecordBy(member: MemberInfo): Boolean =
+        if (fieldsFoundBy.isEmpty()) member.type.instanceShape() != null else member.name in fieldsFoundBy
 }
 
 private fun Validator.checkSingularRead(read: SingularRead) {
@@ -40,17 +50,19 @@ private fun Validator.checkSingularOverBase(read: SingularRead, base: String) {
         diagnostics.add(Diagnostic("V12", "${read.demand}, but the compiler cannot see that a record is never a member " +
             "of '$refinement' twice: $why; ${read.selectFix}"))
     }
-    movedMemberWrite(base)?.let { write ->
-        diagnostics.add(Diagnostic("V12", "${read.demand}, but rule '${write.rule.name}' sets '$base.${write.member.name}', " +
+    movedMemberWrite(read, base)?.let { write ->
+        diagnostics.add(Diagnostic("V12", "${read.demand}, but rule '${write.rule.name}' sets '${write.owner}.${write.member.name}', " +
             "so an '$refinement' could be given to a record that already has one; ${read.selectFix}"))
     }
     for (rule in model.rules.values) checkCreationsGuarded(read, rule, base)
 }
 
-/** The first write that sets a reference field of [base]. The creation guard counts the members
- *  each record has when one is created, and a member whose reference is set afterwards is counted for no one. */
-private fun Validator.movedMemberWrite(base: String): Write? =
-    writes.firstOrNull { write -> write.owner == base && write.member.type.instanceShape() != null }
+/** The first write that sets, on a record that may be one of [base], the field [read] finds its record by.
+ *  The creation guard counts the members each record has when one is created, and a member whose reference
+ *  is set afterwards is counted for no one. A write to a shape [base] takes with `is`, or to a union it is
+ *  an operand of, may set the field of one of its records (Reference §9). */
+private fun Validator.movedMemberWrite(read: SingularRead, base: String): Write? =
+    writes.firstOrNull { write -> model.typeAccepts(write.owner, base) && read.findsItsRecordBy(write.member) }
 
 private fun Validator.checkCreationsGuarded(read: SingularRead, rule: RuleDecl, base: String) {
     val creations = rule.body.statements().filterIsInstance<Creation>().filter { creation -> creation.shape == base }

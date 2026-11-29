@@ -49,7 +49,7 @@ The license is an inductive proof over commits with two legs, both checked whole
    - `not exists W for this` — the **evidence pair**. Once the resolution is committed, the flag is closed for good, provided nothing can take the resolution away from it: no rule deletes a W, no rule sets a field the test reads, the reference from a W to its flag among them, and the test does not read the date or the time.
    - `not <flag>` where **every** writer assigns `true` — a **one-way latch**. The compiler walks the writers (every assignment targets a literal static path, so it knows them all) and verifies none can re-open.
 
-A rule that sets a reference field of the base shape, giving a flag to another account, also ends the proof: the guard counted the open flags of each account when the flag was created, and a flag moved afterwards could join an account that already has one.
+A rule that sets the field the read finds its flag by also ends the proof. `(OpenDelinquencyFlag for this)` on an account finds the flag by `account`, the one field of the flag that takes an account. A rule that sets `flag.account` gives the flag to another account. The guard counted the open flags of each account when the flag was created, so a flag moved afterwards could join an account that already has one. A rule that sets any other field of the flag keeps the proof: with `reviewer: one Member?` on the flag, a rule may set `flag.reviewer`.
 
 Everything else fails closed: use `latest`/`first`.
 

@@ -192,6 +192,7 @@ private fun Validator.checkSingularFor(singular: SingularFor, scope: String) {
         refuseSingularForMatchingSeveralFields(singular, matchedFields)
         return
     }
+    matchedFields.singleOrNull()?.let { matchedField -> fieldsSingularReadsFindBy.getOrPut(singular) { mutableSetOf() }.add(matchedField) }
     val valueAfterFor = valueKind(scalarTypeOf(singular.forExpr, scope))
     if (valueAfterFor != null) {
         refuseValueAfterFor(Printer.expr(singular), singular.forExpr, valueAfterFor,

@@ -152,6 +152,11 @@ class Validator(internal val model: Model) {
     /** What the governing tests of the branch being checked show: paths present and tests established (Reference §10). */
     internal var branchNarrowing: Narrowing = Narrowing.NONE
 
+    /** Each `(Shape for x)` the expression checks accepted, to the field of the shape that takes `x`: the
+     *  field the read finds its record by (Reference §10). A read spelled the same in two places holds the
+     *  field of each place. */
+    internal val fieldsSingularReadsFindBy = mutableMapOf<SingularFor, MutableSet<String>>()
+
     // ── Analyses of the whole spec, worked out once ─────────────────────────
 
     /** Each assignment written directly in a rule body, resolved to the field it writes. */
