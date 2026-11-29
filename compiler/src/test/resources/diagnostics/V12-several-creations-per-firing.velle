@@ -1,0 +1,43 @@
+-- `(OpenDelinquencyFlag for this)` read as one record, where the rule that opens a flag creates one for each notice of the account.
+act Account {
+    balance: decimal
+}
+
+act BalanceReport {
+    account: one Account
+    reported: decimal
+}
+
+shape Notice {
+    account: one Account
+    sentOn: Date initially today
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    notice: one Notice
+    flaggedOn: Date initially today
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag
+    resolvedOn: Date initially today
+}
+
+shape Delinquent = Account where balance < 0
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+rule RecordBalance when BalanceReport {
+    account.balance = reported
+}
+
+rule OpenDelinquencyEpisode
+    when (Delinquent where not exists OpenDelinquencyFlag for this) {
+    for each sent in notices {
+        DelinquencyFlag from { account: this, notice: sent }
+    }
+}
+
+rule CloseDelinquencyEpisode when leaving Delinquent {
+    DelinquencyResolution from { flag: (OpenDelinquencyFlag for this) }
+}

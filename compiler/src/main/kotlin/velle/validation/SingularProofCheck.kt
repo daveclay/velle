@@ -9,7 +9,8 @@ import velle.spec.partsJoinedByAnd
 // singularity proof (Reference §10; §20 "Episodes as data"): at most one
 // member of R can reference a given subject. The proof is inductive over
 // commits, with two legs — every producer of R's base carries the entry
-// guard, and R's predicate is anti-monotone (membership, once lost, can't
+// guard, counted by the field the read finds its record by, for the record
+// the new member is created for, and R's predicate is anti-monotone (membership, once lost, can't
 // return, so members only ever appear at guarded creation). v0 proves the
 // coarse fail-closed slice of each leg; base-shape singular references
 // stay runtime-enforced (V12 beyond this slice is TODO, checks.md).
@@ -65,13 +66,46 @@ private fun Validator.movedMemberWrite(read: SingularRead, base: String): Write?
     writes.firstOrNull { write -> model.typeAccepts(write.owner, base) && read.findsItsRecordBy(write.member) }
 
 private fun Validator.checkCreationsGuarded(read: SingularRead, rule: RuleDecl, base: String) {
-    val creations = rule.body.statements().filterIsInstance<Creation>().filter { creation -> creation.shape == base }
-    for (creation in creations) {
-        if (creationGuarded(rule, creation, read.refinement, base)) continue
-        diagnostics.add(Diagnostic("V12", "${read.demand}, but rule '${rule.name}' creates a '$base' without " +
-            "checking that no '${read.refinement}' exists for it, so two could exist at once; condition the rule " +
-            "on 'not exists ${read.refinement} for ...', or ${read.selectFix}"))
-    }
+    val creations = rule.creationsWithLoops().filter { (creation, _) -> creation.shape == base }
+    val reasonsWithLoops = creations.map { (creation, loops) -> uncountedCreationReason(read, rule, creation, base) to loops }
+    val loopsOfCountedCreations = reasonsWithLoops.filter { (reason, _) -> reason == null }.map { (_, loops) -> loops }
+    val reasons = reasonsWithLoops.mapNotNull { (reason, _) -> reason } +
+        listOfNotNull(severalPerFiringReason(read, rule, loopsOfCountedCreations, base))
+    for (reason in reasons) diagnostics.add(Diagnostic("V12", "$reason, or ${read.selectFix}"))
+}
+
+/**
+ * Why [rule] could give a record a second member of the refinement with this [creation], or null when its
+ * condition tests that the record the new member is created for has none. The test must count the members
+ * by the field [read] finds its record by: a test by another field says nothing about that record.
+ */
+private fun Validator.uncountedCreationReason(read: SingularRead, rule: RuleDecl, creation: Creation, base: String): String? {
+    val refinement = read.refinement
+    val fieldsCounted = fieldsCountedForSubject(rule, creation, refinement, base)
+    if (fieldsCounted.isEmpty())
+        return "${read.demand}, but rule '${rule.name}' creates a '$base' without checking that no '$refinement' exists " +
+            "for it, so two could exist at once; condition the rule on 'not exists $refinement for ...'"
+    val fieldNotCounted = read.fieldsFoundBy.firstOrNull { field -> field !in fieldsCounted } ?: return null
+    return "${read.demand} and finds it by '$fieldNotCounted', but rule '${rule.name}' creates a '$base' after checking only " +
+        "that no '$refinement' exists with the same '${fieldsCounted.first()}', so two could exist with the same " +
+        "'$fieldNotCounted'; create it with '$fieldNotCounted: this' in a rule conditioned on " +
+        "'not exists ($refinement where $fieldNotCounted == this)'"
+}
+
+/**
+ * Why the creations of [rule] that are each for the rule's subject, under a test that counted its members,
+ * could still give the subject two: the test is made once for a firing, so it covers one creation, written
+ * outside any `for each` block. [loopsOfCountedCreations] holds, for each such creation, the blocks around it.
+ * Null when the rule creates at most one.
+ */
+private fun severalPerFiringReason(
+    read: SingularRead, rule: RuleDecl, loopsOfCountedCreations: List<List<LoopBinding>>, base: String,
+): String? {
+    val createdInBlock = loopsOfCountedCreations.any { loops -> loops.isNotEmpty() }
+    if (loopsOfCountedCreations.size < 2 && !createdInBlock) return null
+    return "${read.demand}, but rule '${rule.name}' can create more than one '$base' each time it fires, and it checks " +
+        "that no '${read.refinement}' exists once, before any of them is created, so two could exist at once; " +
+        "create one '$base' in the rule, outside any 'for each' block"
 }
 
 /**
@@ -174,16 +208,18 @@ private fun Validator.namedConjuncts(named: RefName): List<Expr>? {
 private val thisPath = PathExpr("this")
 
 /**
- * Does [rule]'s condition carry the entry guard for [refinement], correlated on a
- * field this [creation] populates with `this`? Accepted guard spellings:
- * `not exists R for this` (correlating field resolved by type match) and
- * `not exists (R where f == this)`.
+ * The fields by which [rule]'s condition counts the members of [refinement] its subject has, each of them a
+ * field this [creation] gives the subject: the test and the creation then name one record through one field.
+ * Accepted test spellings: `not exists R for this` (the field is the one that takes the subject) and
+ * `not exists (R where field == this)`. Empty when the condition holds no such test.
  */
-private fun Validator.creationGuarded(rule: RuleDecl, creation: Creation, refinement: String, base: String): Boolean {
-    val scope = subjectScope(rule) ?: return false
-    val correlated = fieldsSetToSubject(creation, base, scope)
-    val conjuncts = refPredicateConjuncts(rule.condition) ?: return false
-    return conjuncts.any { conjunct -> isEntryGuard(conjunct, refinement, base, scope, correlated) }
+private fun Validator.fieldsCountedForSubject(rule: RuleDecl, creation: Creation, refinement: String, base: String): Set<String> {
+    val scope = subjectScope(rule) ?: return emptySet()
+    val fieldsSetToSubject = fieldsSetToSubject(creation, base, scope)
+    val conjuncts = refPredicateConjuncts(rule.condition) ?: return emptySet()
+    return conjuncts.mapNotNull { conjunct -> fieldCountedForSubject(conjunct, refinement, base, scope) }
+        .filter { field -> field in fieldsSetToSubject }
+        .toSet()
 }
 
 /** The fields [creation] sets to the subject: written `field = this`, or the one field of [base] a `for this` fills by type. */
@@ -192,23 +228,22 @@ private fun Validator.fieldsSetToSubject(creation: Creation, base: String, scope
     if (creation.forExpr == thisPath) typeMatchedFields(base, thisPath, scope).singleOrNull()?.let { fieldName -> add(fieldName) }
 }
 
-/** [conjunct] is `not exists R for this` or `not exists (R where field == this)` over a [correlated] field. */
-private fun Validator.isEntryGuard(conjunct: Expr, refinement: String, base: String, scope: String, correlated: Set<String>): Boolean {
-    val exists = (conjunct as? NotExpr)?.inner as? ExistsExpr ?: return false
-    if (exists.shape == refinement && exists.forExpr == thisPath)
-        return typeMatchedFields(base, thisPath, scope).singleOrNull() in correlated
-    val collection = exists.collection ?: return false
-    return isCorrelatedQuery(collection, refinement, correlated)
+/** The field [conjunct] counts the subject's members of [refinement] by, when it is `not exists R for this`
+ *  or `not exists (R where field == this)`; null for any other condition. */
+private fun Validator.fieldCountedForSubject(conjunct: Expr, refinement: String, base: String, scope: String): String? {
+    val exists = (conjunct as? NotExpr)?.inner as? ExistsExpr ?: return null
+    if (exists.shape == refinement && exists.forExpr == thisPath) return typeMatchedFields(base, thisPath, scope).singleOrNull()
+    return exists.collection?.let { collection -> fieldComparedWithSubject(collection, refinement) }
 }
 
-/** `(R where field == this)` or `(R where this == field)`, with field one of [correlated]. */
-private fun isCorrelatedQuery(collection: CollectionExpr, refinement: String, correlated: Set<String>): Boolean {
-    if (collection.bindings.singleOrNull()?.source != PathExpr(refinement)) return false
-    val equality = collection.where as? Binary ?: return false
-    if (equality.op != "==") return false
-    return isCorrelatedField(equality.left, equality.right, correlated) || isCorrelatedField(equality.right, equality.left, correlated)
+/** The field of `(R where field == this)` or `(R where this == field)`; null for any other collection. */
+private fun fieldComparedWithSubject(collection: CollectionExpr, refinement: String): String? {
+    if (collection.bindings.singleOrNull()?.source != PathExpr(refinement)) return null
+    val equality = collection.where as? Binary ?: return null
+    if (equality.op != "==") return null
+    return bareFieldBesideSubject(equality.left, equality.right) ?: bareFieldBesideSubject(equality.right, equality.left)
 }
 
-/** [fieldSide] is a bare field of [correlated] and [subjectSide] is `this`. */
-private fun isCorrelatedField(fieldSide: Expr, subjectSide: Expr, correlated: Set<String>): Boolean =
-    subjectSide == thisPath && fieldSide is PathExpr && fieldSide.segs.isEmpty() && fieldSide.root in correlated
+/** The name [fieldSide] spells when it is a bare field and [subjectSide] is `this`. */
+private fun bareFieldBesideSubject(fieldSide: Expr, subjectSide: Expr): String? =
+    (fieldSide as? PathExpr)?.takeIf { path -> subjectSide == thisPath && path.segs.isEmpty() }?.root

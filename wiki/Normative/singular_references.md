@@ -44,12 +44,14 @@ flag: (OpenDelinquencyFlag for this)         -- the one open flag for this accou
 
 The license is an inductive proof over commits with two legs, both checked whole-spec:
 
-1. **Every producer is guarded.** Every rule that creates the base shape must carry the entry guard — `not exists OpenDelinquencyFlag for this` — correlated on the field the creation populates. And the base must not be an `act`: no guard can stop an external committer from landing a second instance.
+1. **Every producer is guarded.** Every rule that creates the base shape tests that the record the new flag is created for has no open flag yet. Its condition holds `not exists OpenDelinquencyFlag for this`, and its creation gives `this` to the field the read finds its flag by, `account: this`. The test may also be written `not exists (OpenDelinquencyFlag where account == this)`. The rule creates one flag each time it fires, outside any `for each` block, because the test is made once per firing. And the base must not be an `act`: no guard can stop an external committer from landing a second instance.
 2. **Membership can't recur.** The refinement's predicate must be *anti-monotone* — once an instance leaves, it can never re-enter — so members only ever appear at guarded creation. Two predicate forms are provably anti-monotone:
    - `not exists W for this` — the **evidence pair**. Once the resolution is committed, the flag is closed for good, provided nothing can take the resolution away from it: no rule deletes a W, no rule sets a field the test reads, the reference from a W to its flag among them, and the test does not read the date or the time.
    - `not <flag>` where **every** writer assigns `true` — a **one-way latch**. The compiler walks the writers (every assignment targets a literal static path, so it knows them all) and verifies none can re-open.
 
 A rule that sets the field the read finds its flag by also ends the proof. `(OpenDelinquencyFlag for this)` on an account finds the flag by `account`, the one field of the flag that takes an account. A rule that sets `flag.account` gives the flag to another account. The guard counted the open flags of each account when the flag was created, so a flag moved afterwards could join an account that already has one. A rule that sets any other field of the flag keeps the proof: with `reviewer: one Member?` on the flag, a rule may set `flag.reviewer`.
+
+The test in the creating rule counts the open flags by that same field. With `reviewer: one Member` on the flag, a rule over a member that creates a flag with `reviewer: this` under `not exists OpenDelinquencyFlag for this` counts the open flags of the reviewer. That rule keeps `(OpenDelinquencyFlag for member)` to one flag. It says nothing about the account: two members can each open a flag on one account, so `(OpenDelinquencyFlag for account)` is refused. A spec that reads the open flag both ways is refused for the read whose field the test does not count by.
 
 Everything else fails closed: use `latest`/`first`.
 
@@ -122,6 +124,40 @@ rule FlagManually when ManualFlag {
 ```
 
 Guard the rule's condition, or switch the singular references to `latest`/`first`.
+
+**A producer that counts by another field.** The flag is read by its account, and the rule counts the open flags of the reviewer:
+
+```
+shape DelinquencyFlag {
+    account: one Account
+    reviewer: one Member
+}
+
+rule OpenDelinquencyEpisode
+    when (Struggling where not exists OpenDelinquencyFlag for this) {      -- this is a Member: counts by reviewer
+    DelinquencyFlag from { reviewer: this, account: home }
+}
+
+flag: (OpenDelinquencyFlag for account)
+-- ✘ V12: "finds it by 'account', but rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' after
+--   checking only that no 'OpenDelinquencyFlag' exists with the same 'reviewer'"
+```
+
+Create the flag in a rule over the account, with `account: this` under `not exists OpenDelinquencyFlag for this`, or select with `latest`/`first`.
+
+**A producer that creates several.** The test is made once, before the rule creates anything, so it covers one creation:
+
+```
+rule OpenDelinquencyEpisode
+    when (Delinquent where not exists OpenDelinquencyFlag for this) {
+    for each sent in notices {
+        DelinquencyFlag from { account: this, notice: sent }     -- one open flag per notice, all on this account
+    }
+}
+-- ✘ V12: "rule 'OpenDelinquencyEpisode' can create more than one 'DelinquencyFlag' each time it fires"
+```
+
+Two creations of the flag for `this` written one after the other in the rule are refused the same way.
 
 **A re-openable flag.** The boolean spelling of "open" is fine — until something writes it back:
 

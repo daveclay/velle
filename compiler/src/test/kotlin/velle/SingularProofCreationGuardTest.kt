@@ -1,0 +1,207 @@
+package velle
+
+import java.math.BigDecimal
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+
+/**
+ * V12 reads `(OpenDelinquencyFlag for account)` as one record only when every rule that creates a flag
+ * has checked that the account the new flag is created for has no open flag yet. The read finds its
+ * flag by one field, `account`. The rule's `not exists` test must count the open flags by that same
+ * field, for the record the rule gives that field, and the rule must create one flag each time it fires.
+ */
+class SingularProofCreationGuardTest {
+
+    private val selectFix = "select one with 'latest(OpenDelinquencyFlag where ... by ...)' or 'first(...)' instead"
+
+    /** Flags that carry an account and a reviewer, with [rules] appended: the rules that open flags and the reads. */
+    private fun flags(rules: String, flagFields: String = "account: one Account, reviewer: one Member, note: text") = """
+        act Account { balance: decimal, parent: one Account?, owner: one Member }
+        act Member { score: decimal, home: one Account }
+        act BalanceReport { account: one Account, reported: decimal }
+        act ScoreReport { member: one Member, reported: decimal }
+        shape Notice { account: one Account, body: text }
+        shape DelinquencyFlag { $flagFields }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape Struggling = Member where score < 0
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        rule RecordBalance when BalanceReport { account.balance = reported }
+        rule RecordScore when ScoreReport { member.score = reported }
+        shape Letter { body: text? }
+    """.trimIndent() + "\n" + rules.trimIndent()
+
+    private val readByAccount = """
+        act Reminder { account: one Account }
+        rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+    """.trimIndent()
+
+    private val readByReviewer = """
+        act Review { member: one Member }
+        rule Summarize when Review { Letter from { body: (OpenDelinquencyFlag for member)?.note } }
+    """.trimIndent()
+
+    /** A rule over the delinquent accounts that opens a flag under [guard] with the fields [flagValues]. */
+    private fun openedPerAccount(guard: String = "not exists OpenDelinquencyFlag for this", flagValues: String = "account: this, reviewer: owner, note: \"opened\"") =
+        "rule OpenDelinquencyEpisode when (Delinquent where $guard) {\n    DelinquencyFlag from { $flagValues }\n}"
+
+    /** A rule over the struggling members that opens a flag on the member's home account under [guard]. */
+    private fun openedPerReviewer(guard: String) =
+        "rule OpenDelinquencyEpisode when (Struggling where $guard) {\n    DelinquencyFlag from { reviewer: this, account: home, note: \"opened\" }\n}"
+
+    private fun everyMessage(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.message }
+
+    private fun singularProofMessages(spec: String): List<String> =
+        Validator.validate(spec).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
+
+    private fun countedByAnotherField(reader: String, foundBy: String, countedBy: String) = listOf(
+        "rule '$reader' reads '(OpenDelinquencyFlag for ...)' as one record and finds it by '$foundBy', but rule " +
+            "'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' after checking only that no 'OpenDelinquencyFlag' exists with " +
+            "the same '$countedBy', so two could exist with the same '$foundBy'; create it with '$foundBy: this' in a rule " +
+            "conditioned on 'not exists (OpenDelinquencyFlag where $foundBy == this)', or $selectFix"
+    )
+
+    private fun notChecked(reader: String) = listOf(
+        "rule '$reader' reads '(OpenDelinquencyFlag for ...)' as one record, but rule 'OpenDelinquencyEpisode' creates a " +
+            "'DelinquencyFlag' without checking that no 'OpenDelinquencyFlag' exists for it, so two could exist at once; " +
+            "condition the rule on 'not exists OpenDelinquencyFlag for ...', or $selectFix"
+    )
+
+    private fun severalPerFiring(reader: String) = listOf(
+        "rule '$reader' reads '(OpenDelinquencyFlag for ...)' as one record, but rule 'OpenDelinquencyEpisode' can create more " +
+            "than one 'DelinquencyFlag' each time it fires, and it checks that no 'OpenDelinquencyFlag' exists once, before " +
+            "any of them is created, so two could exist at once; create one 'DelinquencyFlag' in the rule, outside any " +
+            "'for each' block, or $selectFix"
+    )
+
+    @Test
+    fun `V12 - a flag created for this account under a test that counts the open flags of this account is one record`() {
+        assertEquals(emptyList(), everyMessage(flags("${openedPerAccount()}\n$readByAccount")))
+    }
+
+    @Test
+    fun `V12 - the test written as a filter on the field the read finds its record by is one record`() {
+        val guard = "not exists (OpenDelinquencyFlag where account == this)"
+
+        assertEquals(emptyList(), everyMessage(flags("${openedPerAccount(guard)}\n$readByAccount")))
+    }
+
+    @Test
+    fun `V12 - a read by account is refused where the rule that opens a flag counts the open flags by reviewer`() {
+        val guards = listOf("not exists OpenDelinquencyFlag for this", "not exists (OpenDelinquencyFlag where reviewer == this)")
+
+        for (guard in guards)
+            assertEquals(countedByAnotherField("Remind", "account", "reviewer"), everyMessage(flags("${openedPerReviewer(guard)}\n$readByAccount")), guard)
+    }
+
+    @Test
+    fun `V12 - a read by reviewer is accepted where the rule that opens a flag counts the open flags by reviewer`() {
+        val guard = "not exists OpenDelinquencyFlag for this"
+
+        assertEquals(emptyList(), everyMessage(flags("${openedPerReviewer(guard)}\n$readByReviewer")))
+    }
+
+    @Test
+    fun `V12 - of two reads by different fields the one the test does not count by is refused`() {
+        val spec = flags("${openedPerAccount()}\n$readByAccount\n$readByReviewer")
+
+        assertEquals(countedByAnotherField("Summarize", "reviewer", "account"), everyMessage(spec))
+    }
+
+    @Test
+    fun `V12 - a flag created for another account than the one the test counted for is refused`() {
+        val flagValues = "account: this.parent, reviewer: owner, note: \"opened\""
+        val spec = flags("${openedPerAccount(flagValues = flagValues)}\n$readByAccount", flagFields = "account: one Account?, reviewer: one Member, note: text")
+
+        assertEquals(notChecked("Remind"), everyMessage(spec))
+    }
+
+    @Test
+    fun `V12 - a test that counts for a record reached through the subject is refused`() {
+        val guards = listOf("not exists OpenDelinquencyFlag for home", "not exists (OpenDelinquencyFlag where account == this.home)")
+
+        for (guard in guards)
+            assertEquals(notChecked("Remind"), everyMessage(flags("${openedPerReviewer(guard)}\n$readByAccount")), guard)
+    }
+
+    @Test
+    fun `V12 - a test that counts every flag of the account through the relationship or the base shape is refused`() {
+        val guards = listOf("not exists (delinquencyFlags)", "not exists (this.delinquencyFlags)", "not exists DelinquencyFlag for this")
+
+        for (guard in guards)
+            assertEquals(notChecked("Remind"), singularProofMessages(flags("${openedPerAccount(guard)}\n$readByAccount")), guard)
+    }
+
+    @Test
+    fun `V12 - a flag whose account is left to its starting value is refused`() {
+        val flagValues = "reviewer: owner, note: \"opened\""
+        val spec = flags("${openedPerAccount(flagValues = flagValues)}\n$readByAccount", flagFields = "account: one Account? initially none, reviewer: one Member, note: text")
+
+        assertEquals(notChecked("Remind"), everyMessage(spec))
+    }
+
+    @Test
+    fun `V12 - a rule that creates a flag for this account in a for each block is refused`() {
+        val opening = """
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                for each notice in notices {
+                    DelinquencyFlag from { account: this, reviewer: owner, note: notice.body }
+                }
+            }
+        """.trimIndent()
+
+        assertEquals(severalPerFiring("Remind"), everyMessage(flags("$opening\n$readByAccount")))
+    }
+
+    @Test
+    fun `V12 - a rule that creates two flags for this account is refused, whether or not the two are written alike`() {
+        for (secondNote in listOf("opened again", "opened")) {
+            val opening = """
+                rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                    DelinquencyFlag from { account: this, reviewer: owner, note: "opened" }
+                    DelinquencyFlag from { account: this, reviewer: owner, note: "$secondNote" }
+                }
+            """.trimIndent()
+
+            assertEquals(severalPerFiring("Remind"), singularProofMessages(flags("$opening\n$readByAccount")), secondNote)
+        }
+    }
+
+    @Test
+    fun `V12 - two rules that each open a flag for this account under their own test are accepted, and the read finds two flags`() {
+        val spec = """
+            act Account { balance: decimal }
+            act BalanceReport { account: one Account, reported: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Owing = Account where balance < 10
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule RecordBalance when BalanceReport { account.balance = reported }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "owing" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent()
+
+        // one report takes the account into both refinements, each rule reads its test before the other
+        // has created its flag, and the account has two open flags (OQ258)
+        assertEquals(emptyList(), everyMessage(spec))
+        val system = VelleSystem(Model(Parser.parse(spec)))
+        system.scope {
+            val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(20)))).id
+            assertIs<CommitResult.Accepted>(system.commit("BalanceReport", mapOf("account" to account, "reported" to BigDecimal(-5))))
+
+            assertEquals(2, system.instancesOf("DelinquencyFlag").size)
+            val failure = assertFailsWith<VelleRuntimeError> { system.commit("Reminder", mapOf("account" to account)) }
+            assertEquals("(OpenDelinquencyFlag for ...) is not singular (2 matches) — at-most-one proof gap", failure.message)
+        }
+    }
+}

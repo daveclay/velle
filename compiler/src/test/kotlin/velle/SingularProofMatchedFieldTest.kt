@@ -233,29 +233,6 @@ class SingularProofMatchedFieldTest {
     }
 
     @Test
-    fun `V12 - a read by account is accepted where the rule that opens a flag counts the open flags by reviewer`() {
-        val spec = """
-            act Account { balance: decimal }
-            act Member { score: decimal, home: one Account }
-            act ScoreReport { member: one Member, reported: decimal }
-            shape DelinquencyFlag { account: one Account, reviewer: one Member, note: text }
-            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
-            shape Struggling = Member where score < 0
-            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
-            rule RecordScore when ScoreReport { member.score = reported }
-            rule OpenDelinquencyEpisode when (Struggling where not exists OpenDelinquencyFlag for this) {
-                DelinquencyFlag from { reviewer: this, account: home, note: "opened" }
-            }
-            act Reminder { account: one Account }
-            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
-            shape Letter { body: text? }
-        """.trimIndent()
-
-        // two members with one home account each open a flag on it, and the read by account finds two (OQ255)
-        assertEquals(emptyList(), everyMessage(spec))
-    }
-
-    @Test
     fun `V12 - a resolution given to another flag through the shape it takes its flag from is accepted`() {
         val spec = """
             act Account { balance: decimal }
