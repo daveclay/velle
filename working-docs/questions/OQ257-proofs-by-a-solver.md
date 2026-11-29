@@ -535,6 +535,54 @@ No spec went from valid to refused, so there is nothing for Dave to rule on from
 - `checks.md`: each moved check's entry says what is asked of the solver and what is refused as not proven. `evaluation.md` and the Reference are not changed, since no meaning changes.
 - The settled row for OQ257, and a tagged line for each item of OQ53 and for OQ81 that the build did or did not answer.
 
+#### Stage 5: two exhibits translated by hand, 2026-11-29
+
+The solver answers both, and the second answer is that the spec as written can break its prohibition. Each formula is SMT-LIB text in `compiler/src/test/kotlin/velle/solver/HandTranslatedExhibitsTest.kt`, asked through `RunningSolver.ask`; the test pins each answer. A record is a whole number, a field is a function from it the solver chooses, and a date is a whole number of days.
+
+**V25, the 90-day delete against the 3-day guard** (OQ53, "V25"). `rule RemindOverdue` fires while `not exists (Reminder where invoice == this and sentOn > today - 3 days)`, and `rule PruneOldReminders` deletes a Reminder `r` with `sentOn < today - 90 days`.
+
+```
+(declare-fun inStoreBefore (Int) Bool)            ; which records are in the store before the delete
+(declare-fun invoice (Int) Int)                   ; Reminder.invoice
+(declare-fun sentOn (Int) Int)                    ; Reminder.sentOn, in days
+(declare-const r Int)                             ; the Reminder the prune deletes
+(declare-const i Int)                             ; any Invoice
+(declare-const pruneDay Int)                      ; `today` when the prune runs
+(declare-const guardDay Int)                      ; `today` when the guard is read again
+(define-fun inStoreAfter ((m Int)) Bool (and (inStoreBefore m) (not (= m r))))
+(define-fun meetsGuardFilter ((m Int) (day Int)) Bool (and (= (invoice m) i) (> (sentOn m) (- day 3))))
+(assert (inStoreBefore r))
+(assert (< (sentOn r) (- pruneDay 90)))           ; the prune's condition held for r
+(assert (>= guardDay pruneDay))                   ; the guard is read on the same day or later
+(assert (exists ((m Int)) (and (inStoreBefore m) (meetsGuardFilter m guardDay))))       ; the guard was false
+(assert (not (exists ((m Int)) (and (inStoreAfter m) (meetsGuardFilter m guardDay)))))  ; and is true after
+```
+
+The solver answers "never" in 1,610 steps. What it took: the `exists` written as what it is, a quantifier over the records in the store, and the store after a delete written as the store before less the deleted record. No fact about the window was added; the solver finds that `r` cannot meet both `sentOn > guardDay - 3` and `sentOn < pruneDay - 90` with `guardDay >= pruneDay`. The two days are two unknowns because the guard is read on a later tick than the delete, which is what V25 asks about.
+
+**V29, the return to stock** (OQ53, "V29, V10, V26", cut down to `working-docs/examples/survey/68-never-over-sum-refused.velle`). `onHand = received - sum(fills, quantity) + sum(returns, quantity)`, `never (StockLot where onHand < 0)`, and `rule ReturnUncollected` creates `Return from { lot: lot, fill: this, quantity: quantity }`.
+
+```
+(declare-fun received (Int) Int)                  ; StockLot.received
+(declare-fun fillSumBefore (Int) Int)             ; sum(fills, quantity) of each lot, an unknown (M6)
+(declare-fun returnSumBefore (Int) Int)           ; sum(returns, quantity) of each lot, an unknown (M6)
+(declare-fun lotOfFill (Int) Int)                 ; Fill.lot
+(declare-fun quantityOfFill (Int) Int)            ; Fill.quantity
+(declare-const f Int)                             ; the Fill the rule fires for
+(declare-const l Int)                             ; any StockLot
+(define-fun returnQuantity () Int (quantityOfFill f))   ; the created Return's quantity: quantity
+(define-fun returnLot () Int (lotOfFill f))             ; the created Return's lot: lot
+(define-fun returnSumAfter ((lot Int)) Int (+ (returnSumBefore lot) (ite (= lot returnLot) returnQuantity 0)))
+(define-fun onHandBefore ((lot Int)) Int (+ (- (received lot) (fillSumBefore lot)) (returnSumBefore lot)))
+(define-fun onHandAfter ((lot Int)) Int (+ (- (received lot) (fillSumBefore lot)) (returnSumAfter lot)))
+(assert (>= (onHandBefore l) 0))                  ; the prohibition held for l before
+(assert (< (onHandAfter l) 0))                    ; and is broken after
+```
+
+The solver answers "can hold" in 456 steps: a Fill of negative quantity is returned, and its Return lowers the lot's balance. The survey file declares no bound on `Fill.quantity`, so the comment in it, "The return can only raise the balance", is not true of the spec as written. With `(assert (>= returnQuantity 0))` added, or `(assert (forall ((fill Int)) (>= (quantityOfFill fill) 0)))`, the stand-in for a prohibition `never (Fill where quantity < 0)`, it answers "never" (878 steps for the second). What it took: the one fact about adding a record to a sum, that the sum of a lot's `returns` after the body is the sum before plus the created Return's quantity when the Return points at that lot and unchanged for every other lot, and that `sum(fills, quantity)` is unchanged because the body creates, deletes, and assigns no Fill. Both sums stay unknowns; only how each moves across the body is stated. Pharmacy's own spelling, `sum(fills where ConsumingFill, quantity)`, needs one more fact of the same kind: a record that leaves the filter of a sum takes its amount out of it.
+
+**What this says about the body translation.** A time window needs nothing special: `today` read twice is two unknowns ordered in time, and the arithmetic does the rest. A sum needs a statement per body of how it moves, in terms of the records the body creates, deletes, and changes, and the sums before can stay unknown. A prohibition over records the body does not touch must be known to be unchanged, which is a statement over every record, as `exists` is.
+
 **B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommended each stage as an OQ of its own, built and merged alone. The alternative was one long branch.
 
 **Answered:** merge after all the stages are done (Dave, 2026-11-29). One branch, one merge. The reports of files whose answer changed still reach Dave stage by stage, on the branch, before the merge.
@@ -557,7 +605,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.
 - [x] Stage 4: `ProofsHoldAtRunTimeTest`, stage 1's run, finds a system's spec by its folder's name, so it misses `examples/partition-drift/partition_drift.velle`. List every `.velle` file in each folder, as `CorpusConditionsTest` does, and add any finding it shows.
 - [x] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.
-- [ ] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
+- [x] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
 - [ ] Stage 5: write the translation of a rule body.
 - [ ] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
 - [ ] Stage 5: move V10, V26, and V29 to the solver, with their report.
