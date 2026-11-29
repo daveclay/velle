@@ -41,14 +41,14 @@ Checked against the compiler built from the committed source on 2026-11-29.
 
 `working-docs/examples/survey/67-exclusive-comparisons-refused.velle` shows the cost. Two rules assign `Order.tier`, one over `amount > 100` and one over `amount <= 100`, and V1 refuses them: "rules 'MarkLarge' and 'MarkSmall' both assign Order.tier and their triggers are not provably disjoint". `67-exclusive-comparisons-workaround.velle` passes with the second condition written `not (amount > 100)`.
 
+**The general comparison was designed and never built.** `checks.md` V9 names "the predicate-level engine: can two refinements overlap; does a set of refinements partition a base shape", one shared piece for V1, V5, and V18 to call, and V18's entry says "The full proof is V9's exhaustiveness engine, once built." OQ54 waits on it. The three comparisons above stand in its place. It is about two conditions, not about what a rule's body does, so it is what D1 would get from a solver, and it was never meant to cover the recognizers below, which are D3's.
+
 **Proofs about what a rule does are recognizers.**
 
 - `working-docs/examples/survey/27-guard-field-absent-refused.velle`: a guard written `appliedOn is none` whose body sets `this.appliedOn = now` is refused by V4 and V16 as unguarded. The body plainly makes the condition false. The recognizer knows `not exists` and `not` a boolean field and nothing else (OQ177).
 - OQ255: `creationGuarded` in `compiler/src/main/kotlin/velle/validation/SingularProofCheck.kt` accepts any `not exists Refinement for this` on the creating rule, including one that counts by a different field than the read uses. The validator accepts a spec it should refuse.
 - OQ256: `changedWitnessReason` in the same file compares shapes by name and misses a field declared on a shape taken with `is`. Again it accepts a spec it should refuse.
 - OQ53 holds eleven work items. Most are a legitimate spec refused, written up with a "Wanted:" that names one more spelling to teach one check.
-
-**The engine that would do this in general was designed and never built.** `checks.md` V9 names "the predicate-level engine: can two refinements overlap; does a set of refinements partition a base shape", and V18's entry says "The full proof is V9's exhaustiveness engine, once built." OQ54 waits on it.
 
 **The compiler has no dependency.** `compiler/build.gradle.kts` declares none outside tests, and the skill's jar, `skills/velle-design/scripts/velle.jar`, is the compiler, the Kotlin standard library, and Velle's own libraries. It runs wherever Java 21 runs.
 
