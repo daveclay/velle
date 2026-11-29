@@ -217,10 +217,14 @@ object DiagramGen {
 
         /** Whether a commit of kind [k] can make a record break [never]: it creates a record of the
          *  shape the prohibition is over, or it changes what the prohibition's condition reads of a
-         *  record that was already there. The same test [affects] makes for a rule. */
+         *  record that was already there. A request that is not kept is there in its own commit
+         *  alone, so only that commit can break a prohibition over it. The same test [affects]
+         *  makes for a rule. */
         private fun canBreak(k: CommitKind, never: NeverDecl): Boolean {
-            val createsItsSubject = k is CommitKind.Create && k.shape in model.basesOfExpr(never.target)
-            return createsItsSubject || catalog.touches(k, model.summaryOfRefExpr(never.target))
+            val subjects = model.basesOfExpr(never.target)
+            if (k is CommitKind.Create && k.shape in subjects) return true
+            val someSubjectIsKept = subjects.any { subject -> subject !in model.transients }
+            return someSubjectIsKept && catalog.touches(k, model.summaryOfRefExpr(never.target))
         }
 
         private fun describe(k: CommitKind) = when (k) {

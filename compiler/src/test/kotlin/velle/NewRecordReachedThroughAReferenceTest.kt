@@ -24,8 +24,9 @@ class NewRecordReachedThroughAReferenceTest {
 
     // ── each way a condition reads a field of a shape it neither counts nor tests ──
 
-    /** A library whose shape `Watched` is [condition], with a rule that marks each record that becomes one. */
-    private fun library(condition: String, extra: String = "") = listOf(
+    /** A library whose shape `Watched` is [condition], with a rule that marks each record that becomes one,
+     *  or that stops being one when [markedWhen] says `when leaving Watched`. */
+    private fun library(condition: String, extra: String = "", markedWhen: String = "when Watched") = listOf(
         "act Member { name: text }",
         "act Branch { name: text }",
         "act Loan {",
@@ -37,7 +38,7 @@ class NewRecordReachedThroughAReferenceTest {
         extra,
         "shape Watched = $condition",
         "shape Mark { note: text }",
-        "rule MarkWatched when Watched { Mark from { note: \"moved\" } }",
+        "rule MarkWatched $markedWhen { Mark from { note: \"moved\" } }",
     ).joinToString("\n\n")
 
     /** The records of one running library, committed through its acts. */
@@ -319,6 +320,64 @@ class NewRecordReachedThroughAReferenceTest {
         assertCause(memberTestedByNameAsWell, newRecord = "Member", subject = "Loan")
     }
 
+    // ── a condition that counts or tests records of its own subject's shape ──
+
+    private val otherLoansOfTheSameMember = library("Loan where exists (member.loans as other where other != this)")
+
+    @Test
+    fun `a second loan of a member moves the member's first loan, which then has another loan beside it`() {
+        inLibrary(otherLoansOfTheSameMember) {
+            val ada = member("Ada")
+            loan(ada, branch("Central"))
+            assertEquals(0, marks)
+
+            loan(ada, branch("North"))
+            // the new loan is born with another beside it, and the first loan now has one too
+            assertEquals(2, marks)
+        }
+    }
+
+    @Test
+    fun `the reports give a new loan as a cause for a loan that tests the other loans of its member`() {
+        assertCause(otherLoansOfTheSameMember, newRecord = "Loan", subject = "Loan")
+        assertTrue("    out --> Watched : commitLoan\n" in stateFlowOf(otherLoansOfTheSameMember), stateFlowOf(otherLoansOfTheSameMember))
+    }
+
+    private val theOnlyLoanOfItsMember = library("Loan where not exists (member.loans as other where other != this)", markedWhen = "when leaving Watched")
+
+    @Test
+    fun `a second loan of a member makes the member's first loan stop being the only one`() {
+        inLibrary(theOnlyLoanOfItsMember) {
+            val ada = member("Ada")
+            loan(ada, branch("Central"))
+            assertEquals(0, marks)
+
+            loan(ada, branch("North"))
+            assertEquals(1, marks)
+        }
+    }
+
+    @Test
+    fun `the reports give a new loan as a cause for a loan to stop being the only loan of its member, and for the rule over loans that stop`() {
+        val consequences = consequencesOf(theOnlyLoanOfItsMember)
+
+        assertTrue("- A new Loan can now make a Loan stop being a Watched." in consequences, consequences)
+        assertTrue("- A new Loan can now cause MarkWatched to run." in consequences, consequences)
+        assertTrue(drawsEdge(ruleGraphOf(theOnlyLoanOfItsMember), "commitLoan", "MarkWatched"), ruleGraphOf(theOnlyLoanOfItsMember))
+        assertTrue("Note over S: MarkWatched — when leaving Watched" in sequenceDiagramOf(theOnlyLoanOfItsMember, "Loan"), sequenceDiagramOf(theOnlyLoanOfItsMember, "Loan"))
+    }
+
+    @Test
+    fun `pharmacy - a new order arriving with a prescription is said to move another prescription of the patient into conflict`() {
+        val report = SpecComparison.report(SpecVersion("empty.velle", ""), SpecVersion("pharmacy.velle", example("pharmacy")))
+        val consequences = report.substringAfter("## What that changes")
+
+        // InteractionConflict tests the patient's other prescriptions, and the new prescription is one of them
+        assertTrue("- A new PrescriberOrder arriving with a Prescription can now make a Prescription become an InteractionConflict." in consequences, consequences)
+        // no prescription that exists names the new order
+        assertTrue("- A new PrescriberOrder can now make a Prescription become an InteractionConflict." !in consequences, consequences)
+    }
+
     // ── a reference typed with a union, and with a shape others take with `is` ──
 
     private val commentsOnLatePosts = """
@@ -577,6 +636,9 @@ class NewRecordReachedThroughAReferenceTest {
     private fun drawsEdge(ruleGraph: String, source: String, rule: String): Boolean =
         ruleGraph.lines().any { line -> Regex("""\s*$source -\.?->(\|.*\|)? $rule""").matches(line) }
 
+    private fun stateFlowOf(spec: String): String =
+        DiagramGen.generate(spec, "Library").substringAfter("## State flow").substringBefore("## Rule graph")
+
     private fun sequenceDiagramOf(spec: String, act: String): String =
         DiagramGen.generate(spec, "Library").substringAfter("### commit$act").substringBefore("### commit")
 
@@ -685,6 +747,58 @@ class NewRecordReachedThroughAReferenceTest {
 
         assertTrue("transaction-end check — never Loan where member.name == \"banned\"" in commitLoan, commitLoan)
         assertTrue("transaction-end check — never Member where count(loans) > 1" in commitLoan, commitLoan)
+    }
+
+    private val borrowingRefusedAfterTwoLoans = """
+        act Member { name: text }
+
+        act Gift {
+            member: one Member
+            title: text
+        }
+
+        transient act Borrow {
+            member: one Member
+            title: text
+        }
+
+        shape Loan {
+            member: one Member
+            title: text
+        }
+
+        rule LendGift when Gift {
+            Loan from { member: member, title: title }
+        }
+
+        rule Lend when Borrow {
+            Loan from { member: member, title: title }
+        }
+
+        never (Borrow where count(member.loans) > 2)
+    """.trimIndent()
+
+    @Test
+    fun `gifts that take a member past two loans are accepted, and a request to borrow by that member is then refused`() {
+        val sys = systemOf(borrowingRefusedAfterTwoLoans)
+        sys.scope {
+            val member = accepted(sys.commit("Member", mapOf("name" to "Ada")))
+            accepted(sys.commit("Borrow", mapOf("member" to member, "title" to "Dune")))
+
+            accepted(sys.commit("Gift", mapOf("member" to member, "title" to "Emma")))
+            accepted(sys.commit("Gift", mapOf("member" to member, "title" to "Ulysses")))
+
+            assertIs<CommitResult.Refused>(sys.commit("Borrow", mapOf("member" to member, "title" to "Persuasion")))
+        }
+    }
+
+    @Test
+    fun `a prohibition over a request that is not kept is listed in the frame of that request alone`() {
+        val check = "transaction-end check — never Borrow where count(member.loans) > 2"
+
+        assertTrue(check in sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Borrow"), sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Borrow"))
+        // a gift creates a loan the prohibition counts, and no request to borrow exists in that commit
+        assertTrue(check !in sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Gift"), sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Gift"))
     }
 
     @Test
