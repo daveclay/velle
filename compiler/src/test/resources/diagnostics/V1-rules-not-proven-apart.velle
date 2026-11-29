@@ -1,0 +1,7 @@
+-- Two rules assign one field, one while a payment exists and one while there are fewer than two payments.
+act Invoice { status: text? }
+act Payment { invoice: one Invoice }
+shape PaidInvoice = Invoice where exists Payment for this
+shape FewPayments = Invoice where count(Payment where invoice == this) < 2
+rule MarkPaid when PaidInvoice { this.status = "paid" }
+rule MarkFew when FewPayments { this.status = "few" }

@@ -222,11 +222,13 @@ Three answers to a request, which are not interchangeable:
 
 ## 7. Answering every transient request
 
-A transient act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the request, or a `never` over it. The compiler sees every request answered when:
+A transient act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the request, or a `never` over it. The compiler proves every request answered when no request can arrive that none of the answers' conditions holds for, however the conditions are written. For example:
 
 - a rule or a `never` names the bare act;
-- two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do;
-- the act carries a field of fixed words, and the answers, each testing it with `==` or `in`, name every word between them.
+- two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do, or `amount > 100` and `amount <= 100`;
+- the act carries a field of fixed words, and the answers name every word between them.
+
+The compiler does not work out a `sum`, a `count`, or whether a record `exists`, so answers that differ only through one of those are not proven. The same expression read in two answers is still seen as one value, so `exists X for this` and `not exists X for this` answer every request.
 
 ```velle
 Verdict is one of "approved", "declined", "error"
@@ -247,7 +249,7 @@ rule RecordDecline when (ProcessorVerdict where outcome in ["declined", "error"]
 }
 ```
 
-Anything else is refused. To refuse for several reasons, write one rule on the opposite condition whose reason field is an `if`. A word no answer names is refused by name:
+Anything else is refused. To refuse for several reasons, write one rule on the opposite condition whose reason field is an `if`. When a request can arrive that no answer holds for, the compiler names one, with its field values:
 
 ```velle refused
 Outcome is one of "approved", "declined", "error"
@@ -266,7 +268,7 @@ rule RecordDecline when (Review where outcome == "declined") {
 }
 ```
 
-> [V18] a 'Review' whose 'outcome' is "error" can arrive and no rule or 'never' answers it, and it is transient, so it would be ignored with no record that it arrived; the answers name "approved" and "declined" of the three words of 'Outcome'. Answer "error" in a rule, or refuse it with 'never (Review where outcome == "error")'
+> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 ## 8. Who may commit an act
 

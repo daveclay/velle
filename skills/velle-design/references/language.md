@@ -138,7 +138,7 @@ never (Order where length(cardNumber) < 12)
 - `CorrectEmail` is kept, so there is always a record that the correction happened. Choose `act` when the request is itself a business fact, `transient act` when only its outcome matters.
 - `transient cardNumber: text` on a kept act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
 
-**Every transient request gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Two answers with opposite conditions, `P` and `not P`, answer all. Answers that test a field of fixed words (§4) with `==` or `in` answer all when they name every word.
+**Every transient request gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
 
 **Refused.** A transient act answered only in part:
 
@@ -152,7 +152,7 @@ rule RecordPayment when (SubmitPayment where amount > 0) {
 }
 ```
 
-> [V18] a 'SubmitPayment' can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. The compiler sees every 'SubmitPayment' answered when a rule or a 'never' names the bare 'SubmitPayment', or when two answers have conditions that are each other's opposite, 'P' and 'not P'; add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)', or write one rule on the opposite condition whose reason is a conditional value
+> [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [prohibitions.md](prohibitions.md).
 
@@ -483,7 +483,7 @@ rule ApplyDueChange when ChangeDueDate {
 }
 ```
 
-> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen by 'IssuedInvoice' — the trigger does not provably exclude membership; partition the act
+> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and the compiler cannot prove it never writes one that is a member, because it does not work out the value of `exists Issuance for this`, since it does not reason about which records exist. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
 
 ## 9. Conditions
 
@@ -614,7 +614,7 @@ rule NormalizeEmail when CorrectEmail {
 }
 ```
 
-> [V1] rules 'ApplyEmailCorrection' and 'NormalizeEmail' both assign Customer.email and their triggers are not provably disjoint
+> [V1] rules 'ApplyEmailCorrection' and 'NormalizeEmail' both assign Customer.email, and both can fire for one record, for example a CorrectEmail. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Customer.email in one rule
 
 Deleting through a collection:
 

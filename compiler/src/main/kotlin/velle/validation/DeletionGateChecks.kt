@@ -18,10 +18,10 @@ internal fun Validator.checkUndeletable() {
         val gatedSites = model.deleteSites.filter { site -> site.shape == base }
         for (site in gatedSites) {
             val whyReached = deleteReachingInWords(deleteReaching(site, refinementName), refinementName) ?: continue
-            diagnostics.add(Diagnostic("V27", "${deleteSiteLabel(site)}, and a member of '$refinementName' is undeletable, " +
-                "and $whyReached. Condition the rule so it deletes only records outside '$refinementName', " +
-                "such as 'not ($refinementName)' or the opposite of what '$refinementName' requires, so a refused " +
-                "delete is kept as data (Reference §8, \"Frozen fields\")"))
+            diagnostics.add(Diagnostic("V27", "${deleteSiteLabel(site)}, but a member of '$refinementName' is undeletable, " +
+                "and $whyReached. Condition the rule so it deletes only records outside '$refinementName', such as " +
+                "'not (${Printer.expr(site.stmt.target)} is $refinementName)', so a refused delete is kept as data " +
+                "(Reference §8, \"Frozen fields\")"))
         }
         if (gatedSites.isEmpty() && model.deleteSites.isNotEmpty())
             diagnostics.add(Diagnostic("A2", "'$refinementName' declares `undeletable` but no rule deletes " +

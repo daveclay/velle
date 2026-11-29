@@ -180,7 +180,7 @@ private fun Validator.checkRequestAnswered(act: String) {
 
 /** "a Request with outcome \"error\" can arrive that no rule or 'never' answers", or why the compiler cannot prove none can. */
 private fun unansweredInWords(act: String, verdict: ProverVerdict): String {
-    verdict.exampleInWords?.let { example -> return "$example can arrive, and no rule or 'never' answers it" }
+    verdict.exampleInWords?.let { example -> return "$example can arrive that no rule or 'never' answers" }
     return "the compiler cannot prove that a rule or a 'never' answers every '$act', because ${verdict.notProvenInWords}"
 }
 

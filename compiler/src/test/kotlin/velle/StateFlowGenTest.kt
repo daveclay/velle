@@ -13,17 +13,20 @@ class StateFlowGenTest {
     private val receipt = flow.substringAfter("### Receipt").substringBefore("\n### ")
     private val change = flow.substringAfter("### ChangeDueDate")
 
+    /** `balance` is `Money`, and the solver does not order two values of an extension type (OQ269), so it does not
+     *  prove `balance <= 0` and `balance > 0` apart, and PaidInvoice and OverdueInvoice are drawn as two axes. */
     @Test
-    fun `disjoint payment memberships share one axis with directed and hedged edges`() {
-        assertTrue("**PaidInvoice / OverdueInvoice**" in invoice, "complementary balance comparisons should group")
+    fun `payment memberships the solver does not prove apart get an axis each, with directed and hedged edges`() {
+        assertTrue("**PaidInvoice** — may enter and leave." in invoice)
+        assertTrue("**OverdueInvoice** — may enter and leave." in invoice)
         // a LineItem with a positive quantity and no negative price only raises the balance: one way into Overdue
-        assertTrue("otherwise --> OverdueInvoice : commitLineItem" in invoice)
-        assertFalse("OverdueInvoice --> otherwise : commitLineItem" in invoice, "a LineItem can never clear an overdue balance")
+        assertTrue("out --> OverdueInvoice : commitLineItem\n" in invoice)
+        assertFalse("OverdueInvoice --> out : commitLineItem" in invoice, "a LineItem can never clear an overdue balance")
         // a LineItem moves total and balance in opposite senses — no proof, hedge both ways
-        assertTrue("otherwise --> PaidInvoice : commitLineItem — may flip" in invoice)
-        assertTrue("PaidInvoice --> otherwise : commitLineItem — may flip" in invoice)
+        assertTrue("out --> PaidInvoice : commitLineItem — may flip" in invoice)
+        assertTrue("PaidInvoice --> out : commitLineItem — may flip" in invoice)
         // `due < today` can only be satisfied by the clock advancing
-        assertTrue("otherwise --> OverdueInvoice : time passes" in invoice)
+        assertTrue("out --> OverdueInvoice : time passes" in invoice)
         // a rule's write with no provable direction hedges too
         assertTrue("ApplyDueChange writes Invoice.due — may flip" in invoice)
     }
@@ -34,10 +37,10 @@ class StateFlowGenTest {
      *  RecordPayment, so every payment edge is hedged both ways. This pins what is drawn today. */
     @Test
     fun `a payment is drawn as able to un-pay an invoice`() {
-        assertTrue("otherwise --> PaidInvoice : RecordPayment inserts Payment — may flip" in invoice)
-        assertTrue("PaidInvoice --> otherwise : RecordPayment inserts Payment — may flip" in invoice)
-        assertTrue("otherwise --> OverdueInvoice : RecordPayment inserts Payment — may flip" in invoice)
-        assertTrue("OverdueInvoice --> otherwise : RecordPayment inserts Payment — may flip" in invoice)
+        assertTrue("out --> PaidInvoice : RecordPayment inserts Payment — may flip" in invoice)
+        assertTrue("PaidInvoice --> out : RecordPayment inserts Payment — may flip" in invoice)
+        assertTrue("out --> OverdueInvoice : RecordPayment inserts Payment — may flip" in invoice)
+        assertTrue("OverdueInvoice --> out : RecordPayment inserts Payment — may flip" in invoice)
     }
 
     @Test

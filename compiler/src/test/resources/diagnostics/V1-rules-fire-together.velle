@@ -1,0 +1,6 @@
+-- Two rules assign one field over conditions that can both hold: an order over 100 is also over 50.
+act Order { amount: integer, tier: text? }
+shape LargeOrder = Order where amount > 100
+shape MiddleOrder = Order where amount > 50
+rule MarkLarge when LargeOrder { this.tier = "large" }
+rule MarkMiddle when MiddleOrder { this.tier = "middle" }

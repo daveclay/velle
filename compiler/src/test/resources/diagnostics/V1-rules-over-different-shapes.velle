@@ -1,0 +1,5 @@
+-- Two rules over different shapes assign one field of the invoice, and one commit can change both.
+act Invoice { status: text? }
+act Payment { invoice: one Invoice }
+rule MarkOpen when (Invoice where exists Payment for this) { this.status = "open" }
+rule MarkPaid when Payment { invoice.status = "paid" }

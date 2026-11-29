@@ -43,7 +43,8 @@ class CorpusConditionsTest {
             val answered = order.associateWith { question ->
                 Solver.forOneQuestion().use { solver -> ConditionQuestions(model, solver).canAllHold(question.base, question.conditions) }
             }
-            name to questions.map { question -> answered.getValue(question) }
+            // compared as printed: a value of a type declared by its words is equal by its text, not by object
+            name to questions.map { question -> answered.getValue(question).toString() }
         }
         val first = answers(reversed = false)
         val second = answers(reversed = true)

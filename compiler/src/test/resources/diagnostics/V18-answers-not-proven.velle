@@ -1,0 +1,12 @@
+-- A transient act answered by two rules, one over a sum and one over a count, which the compiler does not work out.
+act Account { name: text }
+act Deposit { account: one Account, amount: decimal }
+transient act Withdraw { account: one Account, amount: decimal }
+shape Withdrawal { account: one Account, amount: decimal }
+shape Refusal { account: one Account }
+rule Pay when (Withdraw where sum(account.deposits, amount) >= amount) {
+    Withdrawal from { account: account, amount: amount }
+}
+rule Refuse when (Withdraw where count(account.deposits) < 1) {
+    Refusal from { account: account }
+}

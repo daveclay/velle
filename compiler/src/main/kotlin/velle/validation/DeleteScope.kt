@@ -59,8 +59,9 @@ internal fun Validator.deleteExcludes(site: DeleteSite, name: String): Boolean =
  * Why the delete at a site may reach a member of [name], as the clause after "and": "it can delete one, for example
  * a Listing with ...", or "the compiler cannot prove it never deletes one, because ...". Null when it is proven.
  */
-internal fun deleteReachingInWords(verdict: ProverVerdict, name: String): String? {
+internal fun Validator.deleteReachingInWords(verdict: ProverVerdict, name: String): String? {
     if (verdict.checkAddsNothing) return null
+    if (name in model.shapes) return "it can delete any '$name'"
     verdict.exampleInWords?.let { example -> return "it can delete a member of '$name', for example when the rule fires for $example" }
     return "the compiler cannot prove it never deletes a member of '$name', because ${verdict.notProvenInWords}"
 }

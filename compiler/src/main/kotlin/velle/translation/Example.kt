@@ -38,7 +38,7 @@ data class Example(
 ) {
     /** "an Order with amount 101", then each other record the same way. */
     fun describedInWords(base: String): String {
-        val others = fields.keys.filter { record -> record != subject }
+        val others = fields.keys.filter { record -> record != subject && !fields[record].isNullOrEmpty() }
         val described = (listOf(subject) + others).map { record -> recordInWords(record) }
         val clock = now?.let { moment -> " at $moment" } ?: ""
         return described.joinToString(", and ") + clock
@@ -52,9 +52,18 @@ data class Example(
 
     private fun valueInWords(field: String, value: ExampleValue): String = when (value) {
         ExampleValue.Absent -> "no $field"
-        is ExampleValue.ReferenceTo -> "$field ${if (value.record == subject) "itself" else "the ${value.record.shape} below"}"
+        is ExampleValue.ReferenceTo -> "$field ${referenceInWords(value.record)}"
         is ExampleValue.Of -> "$field ${valueText(value.value)}"
     }
+
+    /** "itself", "the Account below" for a record described after, or "a Payment" for one the example says nothing more of. */
+    private fun referenceInWords(record: ExampleRecord): String = when {
+        record == subject -> "itself"
+        fields[record].isNullOrEmpty() -> "${articleFor(record.shape)} ${record.shape}"
+        else -> "the ${record.shape} below"
+    }
+
+    private fun articleFor(shape: String) = if (shape.first().lowercaseChar() in "aeiou") "an" else "a"
 
     private fun valueText(value: Value): String = when (value) {
         is Value.VNum -> value.v.toPlainString()

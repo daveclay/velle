@@ -175,7 +175,7 @@ class FilteredAssignmentTest {
                 member.loans.flagged = false
             }
         """.trimIndent()
-        assertEquals(listOf("[V1] rules 'Flag' and 'Reset' both assign Loan.flagged and their triggers are not provably disjoint"),
+        assertEquals(listOf("[V1] rules 'Flag' and 'Reset' both assign Loan.flagged, and both can fire for one record, for example a FlagLate. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Loan.flagged in one rule (Reference §12)"),
             messagesOf(spec))
     }
 
