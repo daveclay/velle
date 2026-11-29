@@ -2,8 +2,6 @@ package velle
 
 import velle.spec.PathResolver
 import velle.spec.PathStart
-import velle.spec.Reach
-import velle.spec.ResolvedPath
 import velle.spec.BoundElement
 import velle.spec.Scope
 import velle.spec.ScopeRules
@@ -1041,7 +1039,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     private fun collectRefExpr(expr: RefExpr, s: ReadSummary) {
         when (expr) {
             is RefName -> {
-                if (expr.name in refinements) s.absorb(predicateSummary(expr.name), asOwn = true)
+                if (expr.name in refinements) s.absorb(predicateSummary(expr.name))
                 expr.where?.let { where -> collect(where, Scope(if (expr.name in refinements || expr.name in shapes) expr.name else baseOfExpr(expr) ?: return), s) }
             }
             is RefNot -> collectRefExpr(expr.inner, s)
@@ -1056,11 +1054,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
         collectExprAt(e, Scope.of(subject, aliases, root), s)
 
     /** Collect reads of an expression read at [scope], the scope of a filter's `where` among them. */
-    fun collectExprAt(e: Expr, scope: Scope, s: ReadSummary) {
-        // an expression handed in on its own is not known to be a condition's top (OQ222)
-        s.outsideConditionDepth++
-        try { collect(e, scope, s) } finally { s.outsideConditionDepth-- }
-    }
+    fun collectExprAt(e: Expr, scope: Scope, s: ReadSummary) = collect(e, scope, s)
 
     /** Collect the reads of [expression] read at [scope]. */
     private fun collect(expression: Expr, scope: Scope, summary: ReadSummary) {
@@ -1141,7 +1135,6 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
         for (holding in holdingFields(heldShape)) {
             summary.existsShapes.add(holding.shape)
             summary.fields.add(holding.shape to holding.field)
-            summary.readOtherwise.add(holding.shape)
         }
     }
 
@@ -1248,32 +1241,9 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
         val resolved = paths.resolve(path, scope)
         // a bare refinement name is a membership atom: it reads what the refinement's predicate reads
         (resolved.start as? PathStart.ShapeName)?.let { named -> if (named.name in refinements) summary.absorb(predicateSummary(named.name)) }
-        val heldSteps = stepsThroughHeldReference(resolved, scope, summary)
-        resolved.steps.forEachIndexed { index, step -> record(step.readOn, step.member, summary, heldReference = index in heldSteps) }
+        resolved.steps.forEach { step -> record(step.readOn, step.member, summary) }
         if (!resolved.resolves) summary.opaque = true
     }
-
-    /**
-     * The steps of [resolved] reached through a chain of `one` references from the subject (OQ222): the path
-     * is written at the top of the condition itself, starts at the subject, and every reference on the way is
-     * typed with a plain shape, not a union or a shape others take with `is`. The first step is the subject's
-     * own field, never such a step.
-     */
-    private fun stepsThroughHeldReference(resolved: ResolvedPath, scope: Scope, summary: ReadSummary): Set<Int> {
-        if (summary.outsideConditionDepth > 0 || scope.inFilter) return emptySet()
-        val startsAtSubject = resolved.start is PathStart.Subject || resolved.start is PathStart.Element && scope.element == scope.subject
-        if (!startsAtSubject) return emptySet()
-        val held = mutableSetOf<Int>()
-        for (index in 1 until resolved.steps.size) {
-            if (resolved.steps[index].reach != Reach.ONE_REFERENCE) break
-            if (!isPlainShape(resolved.steps[index - 1].member.type.instanceShape())) break
-            held.add(index)
-        }
-        return held
-    }
-
-    /** A shape that is its own only base: not a union, and not a shape others take with `is`. */
-    private fun isPlainShape(shape: String?): Boolean = shape != null && shape in shapes && basesOf(shape) == setOf(shape)
 
     /**
      * The base shapes whose records a read or a write of [member] lands on when it is read on a record of
@@ -1287,21 +1257,17 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     fun basesOrSelf(name: String): Set<String> =
         if (namesShapeOrRefinement(name)) basesOf(name) else setOf(name)
 
-    private fun record(scope: String, m: MemberInfo, s: ReadSummary, heldReference: Boolean = false) {
+    private fun record(scope: String, m: MemberInfo, s: ReadSummary) {
         val readBases = recordsHolding(scope, m)
-        (if (heldReference) s.readThroughHeldReference else s.readOtherwise).addAll(readBases)
         if (m.stored) readBases.forEach { base -> s.fields.add(base to m.name) }
         // an inferred inverse is the declared side read from the other end: which records it
         // holds is the reference field each of them stores (Reference §6)
-        m.inverse?.let { declaredSide -> basesOrSelf(declaredSide.shape).forEach { base -> s.fields.add(base to declaredSide.field); s.readOtherwise.add(base) } }
+        m.inverse?.let { declaredSide -> basesOrSelf(declaredSide.shape).forEach { base -> s.fields.add(base to declaredSide.field) } }
         if (m.timestamp) readBases.forEach { base -> s.collFields.add(base to m.name) }
         (m.type as? VType.Coll)?.let { collection -> s.collShapes.addAll(basesOrSelf(collection.shape)) }
         m.derived?.let { d ->
             val key = m.owner to m.name
-            if (s.derivedSeen.add(key)) {
-                s.outsideConditionDepth++
-                try { collect(d.expr, Scope(m.owner), s) } finally { s.outsideConditionDepth-- }
-            }
+            if (s.derivedSeen.add(key)) collect(d.expr, Scope(m.owner), s)
         }
     }
 
@@ -1451,26 +1417,8 @@ class ReadSummary(val includesHeldReads: Boolean = true) {
      *  soundness must then treat the summary as "may read anything" */
     var opaque = false
 
-    /** Shapes a field is read on through a chain of `one` references from the subject, written at the
-     *  top of the condition itself (OQ222): a record an existing subject already names. */
-    val readThroughHeldReference = mutableSetOf<String>()
-    /** Shapes a field is read on in any other way: as the subject, through a collection, an inverse, a
-     *  derived field, a refinement named inside the condition, an alias, or inside a filter. */
-    val readOtherwise = mutableSetOf<String>()
-    /** How deep the walk is inside reads that are not the condition itself: a derived field's formula,
-     *  or an expression a caller hands the read analysis on its own, such as a filter's `where`. */
-    internal var outsideConditionDepth = 0
-
-    /** Shapes whose every field read is through a reference an existing subject holds: a new record of
-     *  one is named by no existing subject, so it cannot move the condition (OQ222). */
-    fun readOnlyThroughHeldReference(): Set<String> = readThroughHeldReference - readOtherwise
-
-    /** Takes in what [other] reads. [asOwn] is true when [other] is the condition itself, a refinement that is
-     *  the rule's condition; a refinement named inside a condition is not, so every read of it counts as otherwise. */
-    fun absorb(other: ReadSummary, asOwn: Boolean = false) {
-        if (asOwn) readThroughHeldReference.addAll(other.readThroughHeldReference)
-        else readOtherwise.addAll(other.readThroughHeldReference)
-        readOtherwise.addAll(other.readOtherwise)
+    /** Takes in what [other] reads. */
+    fun absorb(other: ReadSummary) {
         fields.addAll(other.fields)
         existsShapes.addAll(other.existsShapes)
         if (other.readsTime) readsTime = true

@@ -114,18 +114,20 @@ internal class KindCatalog(private val model: Model) {
     private fun shapesConsulted(s: ReadSummary): Set<String> =
         (s.existsShapes + s.collShapes).flatMap { nameWritten -> model.basesOrSelf(nameWritten) }.toSet()
 
-    /** Can this kind change the value of a predicate with this read summary? */
+    /**
+     * Can this kind change the value of a predicate with this read summary on a record that was already
+     * there? A new record can only where the predicate counts or tests its shape ([creationTouchesOthers]),
+     * which is the test the running system makes of what a commit created (`ConditionWatcher.canChangeUnder`).
+     * A field of the new record's shape read through a reference changes nothing: no record that was already
+     * there names the new one. Whether a new record of the predicate's own subject is born holding it is
+     * asked apart, by each caller.
+     */
     fun touches(k: CommitKind, s: ReadSummary): Boolean = s.opaque || when (k) {
-        // a new record that every read reaches through a reference an existing subject holds is named by no
-        // existing subject, so it cannot move one (OQ222); a subject naming it is new, or written, itself
-        is CommitKind.Create ->
-            k.shape in shapesConsulted(s) ||
-                k.shape !in s.readOnlyThroughHeldReference() &&
-                (s.fields.any { it.first == k.shape } || s.collFields.any { it.first == k.shape })
+        is CommitKind.Create -> creationTouchesOthers(k, s)
         is CommitKind.Assign ->
             (k.shape to k.field) in s.fields || (k.shape to k.field) in s.collFields
         // a deletion flips existence/aggregate consults of the shape and turns
-        // reference reads at it absent (OQ37) — Create's test plus the ref-target check
+        // reference reads at it absent (OQ37): the consults, every field read on the shape, and the ref-target check
         is CommitKind.Delete ->
             k.shape in shapesConsulted(s) ||
                 s.fields.any { it.first == k.shape } || s.collFields.any { it.first == k.shape } ||

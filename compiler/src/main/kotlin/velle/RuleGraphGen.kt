@@ -202,31 +202,40 @@ internal object RuleGraphGen {
         private fun edge(from: String, k: CommitKind, kindDesc: String?, target: RuleDecl, creations: List<Creation> = emptyList()): Boolean {
             val base = model.baseOfExpr(target.condition) ?: return false
             if (base in model.transients) return false // partition rules are wired through the dispatch diamond
-            var guard: String? = guardText(target)
-            if (k is CommitKind.Create && k.shape == base) {
-                if (target.leaving) return false // a birth cannot cause an exit
-                when (conditionAtBirth(target.condition, creations)) {
-                    false -> return false // provably not a member at birth
-                    true -> guard = null // provably fires for every new instance
-                    null -> {}
-                }
-            } else if (k is CommitKind.Delete && k.shape == base && target.trigger.onDeletion) {
-                // the deletion itself is the exit cause this rule reacts to
-            } else {
-                if (target.trigger == Trigger.DELETED) return false // fires only at deletions of its own shape
-                val touched =
-                    if (k is CommitKind.Delete && k.shape == base) catalog.deletionTouchesOthers(k, summaryOf(target))
-                    else catalog.touches(k, summaryOf(target))
-                if (!touched) return false
-                when (analysis.dirRef(target.condition, k, creations = creations)) {
-                    Dir.TOWARD_TRUE -> if (target.leaving) return false
-                    Dir.TOWARD_FALSE -> if (!target.leaving) return false
-                    Dir.NONE -> return false
-                    Dir.UNKNOWN -> {}
-                }
-            }
+            val guardAsWritten = guardText(target)
+            val heldAtBirth = heldByTheRecordCreated(k, base, target, creations)
+            // the deletion itself is the exit cause a rule over deleted records reacts to
+            val reactsToTheDeletion = k is CommitKind.Delete && k.shape == base && target.trigger.onDeletion
+            val canRun = heldAtBirth != false || reactsToTheDeletion || movesARecordAlreadyThere(k, base, target, creations)
+            if (!canRun) return false
+            // a rule that provably fires for every new record is drawn with no guard
+            val guard = if (heldAtBirth == true) null else guardAsWritten
             emit(from, target.name, listOfNotNull(kindDesc, timing(target), guard), dotted = timing(target) != null)
             return true
+        }
+
+        /** Whether [target]'s condition, written over [base], holds for the record a commit of [kind] creates,
+         *  so that the rule runs over it: null when unknown, and false for any other commit, for a record proven
+         *  born outside, and for a rule that waits for a record to leave, since a birth is no exit. */
+        private fun heldByTheRecordCreated(kind: CommitKind, base: String, target: RuleDecl, creations: List<Creation>): Boolean? {
+            val createsTheSubject = kind is CommitKind.Create && kind.shape == base
+            return if (createsTheSubject && !target.leaving) conditionAtBirth(target.condition, creations) else false
+        }
+
+        /** Whether a commit of [kind] can move the condition of [target], written over [base], on a record
+         *  that was already there, in the direction that runs the rule. */
+        private fun movesARecordAlreadyThere(kind: CommitKind, base: String, target: RuleDecl, creations: List<Creation>): Boolean {
+            if (target.trigger == Trigger.DELETED) return false // fires only at deletions of its own shape
+            val touched =
+                if (kind is CommitKind.Delete && kind.shape == base) catalog.deletionTouchesOthers(kind, summaryOf(target))
+                else catalog.touches(kind, summaryOf(target))
+            if (!touched) return false
+            return when (analysis.dirRef(target.condition, kind, creations = creations)) {
+                Dir.TOWARD_TRUE -> !target.leaving
+                Dir.TOWARD_FALSE -> target.leaving
+                Dir.NONE -> false
+                Dir.UNKNOWN -> true
+            }
         }
 
         /**
@@ -240,8 +249,10 @@ internal object RuleGraphGen {
         }
 
         private fun selfEdge(rule: RuleDecl, k: CommitKind, kindDesc: String, creations: List<Creation>) {
-            if (!catalog.touches(k, summaryOf(rule))) return
-            val direction = analysis.dirRef(rule.condition, k, creations = creations)
+            // a record the rule creates of its own subject, not proven born outside its condition, can run it again
+            val subject = model.baseOfExpr(rule.condition)
+            val canRunOverItsCreation = subject != null && heldByTheRecordCreated(k, subject, rule, creations) != false
+            val direction = if (canRunOverItsCreation) Dir.UNKNOWN else directionOnOthers(rule, k, creations)
             val verb = when (direction) {
                 Dir.TOWARD_FALSE -> "disarms its own guard"
                 Dir.TOWARD_TRUE -> "re-arms its own condition"
@@ -252,6 +263,10 @@ internal object RuleGraphGen {
             val awayFromRunning = if (rule.leaving) Dir.TOWARD_TRUE else Dir.TOWARD_FALSE
             emit(rule.name, rule.name, listOf(kindDesc, verb), dotted = timing(rule) != null, causesRun = direction != awayFromRunning)
         }
+
+        /** How a commit of [kind] by [rule] moves its condition on the records that were already there. */
+        private fun directionOnOthers(rule: RuleDecl, kind: CommitKind, creations: List<Creation>): Dir =
+            if (catalog.touches(kind, summaryOf(rule))) analysis.dirRef(rule.condition, kind, creations = creations) else Dir.NONE
 
         private fun guardText(rule: RuleDecl): String? {
             val cond = rule.condition

@@ -110,8 +110,9 @@ internal object StateFlowFacts {
     fun movesOf(model: Model, catalog: KindCatalog, analysis: FlowAnalysis, base: String, refinement: RefinementDecl): List<MembershipMove> {
         val where = refinement.whereExpr()!!
         val summary = model.predicateSummary(refinement.name)
+        // a new record of the base shape is listed like any other when the condition counts or tests
+        // that shape: it can move a record that was already there. Its own birth is the start arrow.
         return catalog.causes
-            .filterNot { cause -> cause.kind is CommitKind.Create && cause.kind.shape == base }
             .filter { cause -> catalog.touches(cause.kind, summary) }
             .map { cause -> MembershipMove(base, refinement.name, cause, analysis.dir(where, cause.kind, base, creations = cause.creations)) }
             .filter { move -> move.direction != Dir.NONE }
