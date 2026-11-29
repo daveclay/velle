@@ -121,7 +121,12 @@ internal object RuleGraphGen {
                 lines.add("q$act -->|\"passes\"| env$act[\"the $act envelope\"]")
                 src = "env$act"
             }
-            for (rule in model.rules.values) edge(src, CommitKind.Create(act), null, rule)
+            // one edge per rule: the act's own record is asked first, then each part that arrives with it
+            val rulesDrawn = mutableSetOf<String>()
+            for (newRecord in catalog.recordsArrivingWith(act)) for (rule in model.rules.values) {
+                if (rule.name in rulesDrawn) continue
+                if (edge(src, newRecord, null, rule)) rulesDrawn.add(rule.name)
+            }
         }
 
         /** A `never` compiled to the commit boundary: targets the act
@@ -137,7 +142,18 @@ internal object RuleGraphGen {
 
         // ── a transient act: the decided-once dispatch ───────────────────────
 
+        /** A part that arrives with a transient act runs the rules written over it once, at the
+         *  act's commit (Reference §6, "A request that is not kept, with its parts"). */
+        private fun partsOfTransient(act: String) {
+            val partShapes = catalog.recordsArrivingWith(act).map { newRecord -> newRecord.shape }.filter { shape -> shape != act }
+            for (rule in model.rules.values) {
+                if (model.baseOfExpr(rule.condition) !in partShapes) continue
+                emit("commit$act", rule.name, listOfNotNull(timing(rule), guardText(rule)), dotted = timing(rule) != null)
+            }
+        }
+
         private fun renderTransient(act: String) {
+            partsOfTransient(act)
             val partitions = model.refinements.values.filter {
                 (it.expr as? RefName)?.let { e -> e.name == act && e.where != null } == true
             }
@@ -181,34 +197,36 @@ internal object RuleGraphGen {
 
         // ── the may-fire edges, pruned by the direction proofs ───────────────
 
-        /** [creations] are the source rule's creation statements of a created shape; empty for an act arriving. */
-        private fun edge(from: String, k: CommitKind, kindDesc: String?, target: RuleDecl, creations: List<Creation> = emptyList()) {
-            val base = model.baseOfExpr(target.condition) ?: return
-            if (base in model.transients) return // partition rules are wired through the dispatch diamond
+        /** Draws the edge when a commit of kind [k] can run [target], and says whether it drew one.
+         *  [creations] are the source rule's creation statements of a created shape; empty for an act arriving. */
+        private fun edge(from: String, k: CommitKind, kindDesc: String?, target: RuleDecl, creations: List<Creation> = emptyList()): Boolean {
+            val base = model.baseOfExpr(target.condition) ?: return false
+            if (base in model.transients) return false // partition rules are wired through the dispatch diamond
             var guard: String? = guardText(target)
             if (k is CommitKind.Create && k.shape == base) {
-                if (target.leaving) return // a birth cannot cause an exit
+                if (target.leaving) return false // a birth cannot cause an exit
                 when (conditionAtBirth(target.condition, creations)) {
-                    false -> return // provably not a member at birth
+                    false -> return false // provably not a member at birth
                     true -> guard = null // provably fires for every new instance
                     null -> {}
                 }
             } else if (k is CommitKind.Delete && k.shape == base && target.trigger.onDeletion) {
                 // the deletion itself is the exit cause this rule reacts to
             } else {
-                if (target.trigger == Trigger.DELETED) return // fires only at deletions of its own shape
+                if (target.trigger == Trigger.DELETED) return false // fires only at deletions of its own shape
                 val touched =
                     if (k is CommitKind.Delete && k.shape == base) catalog.deletionTouchesOthers(k, summaryOf(target))
                     else catalog.touches(k, summaryOf(target))
-                if (!touched) return
+                if (!touched) return false
                 when (analysis.dirRef(target.condition, k, creations = creations)) {
-                    Dir.TOWARD_TRUE -> if (target.leaving) return
-                    Dir.TOWARD_FALSE -> if (!target.leaving) return
-                    Dir.NONE -> return
+                    Dir.TOWARD_TRUE -> if (target.leaving) return false
+                    Dir.TOWARD_FALSE -> if (!target.leaving) return false
+                    Dir.NONE -> return false
                     Dir.UNKNOWN -> {}
                 }
             }
             emit(from, target.name, listOfNotNull(kindDesc, timing(target), guard), dotted = timing(target) != null)
+            return true
         }
 
         /**

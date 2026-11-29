@@ -20,8 +20,10 @@ internal sealed interface CommitKind {
 
 /** A commit kind paired with a human-readable origin that can produce it. For a rule's
  *  creation, [creations] are the rule's creation statements of that shape, read for the values
- *  they give; empty for every other cause, an act arriving among them. */
-internal data class Cause(val kind: CommitKind, val label: String, val creations: List<Creation> = emptyList())
+ *  they give; empty for every other cause, an act arriving among them. [act] is the act whose
+ *  commit holds the new record, the act's own or one that arrives with it as a part; null for
+ *  every other cause. */
+internal data class Cause(val kind: CommitKind, val label: String, val creations: List<Creation> = emptyList(), val act: String? = null)
 
 internal class KindCatalog(private val model: Model) {
 
@@ -29,7 +31,7 @@ internal class KindCatalog(private val model: Model) {
      *  acts, the rule bodies, and time itself. */
     val causes: List<Cause> by lazy {
         buildList {
-            for (act in model.exposed) add(Cause(CommitKind.Create(act), "commit$act"))
+            for (act in model.exposed) for (newRecord in recordsArrivingWith(act)) add(Cause(newRecord, "commit$act", act = act))
             for (rule in model.rules.values) for (k in producedKinds(rule)) when (k) {
                 is CommitKind.Create -> add(Cause(k, "${rule.name} inserts ${k.shape}", creationsOf(rule, k.shape)))
                 is CommitKind.Assign -> add(Cause(k, "${rule.name} writes ${k.shape}.${k.field}"))
@@ -39,6 +41,14 @@ internal class KindCatalog(private val model: Model) {
             add(Cause(CommitKind.TimePasses, "time passes"))
         }.distinct()
     }
+
+    /**
+     * The new records one commit of [act] can hold: the act's own, and a record of every shape
+     * that can arrive with it as a part, the parts of parts among them (Reference §6, "Inline part
+     * creation"). A part that may be left out is listed, since it may arrive.
+     */
+    fun recordsArrivingWith(act: String): List<CommitKind.Create> =
+        model.closureShapes(act).map { shape -> CommitKind.Create(shape) }
 
     /** The creation statements of [rule]'s body that create a record of [shape]. */
     fun creationsOf(rule: RuleDecl, shape: String): List<Creation> =

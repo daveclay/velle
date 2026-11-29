@@ -293,7 +293,11 @@ private class ShapeFlow(
 
     private fun causesFor(r: RefinementDecl): Causes {
         val moves = StateFlowFacts.movesOf(model, catalog, analysis, base, r)
-        fun labels(direction: Dir) = moves.filter { move -> move.direction == direction }.map { move -> move.cause.label }.distinct()
+        // one commit of an act holds a new record of the act and of each part that arrives with it;
+        // the arrow says which way that commit can move the state, and "may flip" when its records differ
+        val directionByLabel = moves.groupBy({ move -> move.cause.label }, { move -> move.direction })
+            .mapValues { (_, directions) -> directions.distinct().singleOrNull() ?: Dir.UNKNOWN }
+        fun labels(direction: Dir) = directionByLabel.filterValues { labelDirection -> labelDirection == direction }.keys.toList()
         return Causes(labels(Dir.TOWARD_TRUE), labels(Dir.TOWARD_FALSE), labels(Dir.UNKNOWN))
     }
 
@@ -359,6 +363,13 @@ private fun someRuleSetsAReference(model: Model, catalog: KindCatalog): Boolean 
 private class TransientFlow(val model: Model, val base: String, refs: List<RefinementDecl>) {
     val partitions = refs.filter { (it.expr as? RefName)?.let { e -> e.name == base && e.where != null } == true }
 
+    /** The commit that decides the partitions: the act's own, or, for a part, the commit of each
+     *  act it arrives with (Reference §6, "Inline part creation"). */
+    private val decidingCommit: String =
+        if (base in model.exposed) "commit$base"
+        else model.exposed.filter { act -> base in model.closureShapes(act) }
+            .joinToString(" or ") { act -> "commit$act" } + ", for each $base that arrives with it"
+
     fun render(): String = buildString {
         appendLine(
             "A transient act is an input, not state: its partitions are decided once, at the " +
@@ -369,7 +380,7 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
         appendLine("```mermaid")
         appendLine("stateDiagram-v2")
         appendLine("    state decide <<choice>>")
-        appendLine("    [*] --> decide : commit$base")
+        appendLine("    [*] --> decide : $decidingCommit")
         val total = partitions.size == 2 && complements(partitions[0], partitions[1])
         for (p in partitions) {
             appendLine("    decide --> ${p.name} : ${mermaidEsc(Printer.expr(p.whereExpr()!!))}")
@@ -1046,9 +1057,10 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
             }
             else -> null
         }
-        // nothing can reference an instance that does not exist yet
+        // nothing can reference an instance that does not exist yet, but a record that arrives
+        // in the same commit can
         is ExistsExpr -> when {
-            e.shape != null -> if (e.forExpr == PathExpr("this")) false else null
+            e.shape != null -> if (e.forExpr == PathExpr("this") && !model.canArriveInOneCommit(scope, e.shape)) false else null
             e.collection != null -> if (birthEmpty(e.collection, scope)) false else null
             else -> null
         }
@@ -1092,10 +1104,12 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
     }
 
     /** Inverse collections are empty at birth — nothing referenced the
-     *  instance before it existed. */
+     *  instance before it existed. A collection of records that can arrive in the
+     *  same commit as the instance, as its parts do, is not known to be empty. */
     private fun birthEmpty(c: CollectionExpr, scope: String): Boolean = c.bindings.all { b ->
         (b.source as? PathExpr)?.let { p ->
-            p.segs.isEmpty() && model.membersOf(scope)[p.root]?.inverse != null
+            val referencingShape = model.membersOf(scope)[p.root]?.inverse?.shape
+            p.segs.isEmpty() && referencingShape != null && !model.canArriveInOneCommit(scope, referencingShape)
         } == true
     }
 

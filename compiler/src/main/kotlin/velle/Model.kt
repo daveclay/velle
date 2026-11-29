@@ -911,6 +911,18 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     }
 
     /**
+     * Whether a new record of [shape] and a new record of [otherShape] can arrive in one commit
+     * of an act that has parts (Reference §6, "Inline part creation"), so that one of them can
+     * name the other from the moment both exist. Either name may be a refinement, a union, or a
+     * shape others take with `is`.
+     */
+    fun canArriveInOneCommit(shape: String, otherShape: String): Boolean =
+        exposed.filter { act -> closures[act].orEmpty().isNotEmpty() }.any { act ->
+            val arriving = closureShapes(act)
+            basesOrSelf(shape).any { base -> base in arriving } && basesOrSelf(otherShape).any { base -> base in arriving }
+        }
+
+    /**
      * The stored relationship fields of [shape], `one` or `many`, arriving at a
      * level of [act]'s closure declared with [edges] and pointed at by [backRef],
      * that may reference a new record elsewhere in the same act (Reference §6, "a
