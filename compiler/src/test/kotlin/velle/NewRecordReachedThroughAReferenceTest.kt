@@ -572,6 +572,32 @@ class NewRecordReachedThroughAReferenceTest {
         assertTrue("transaction-end check — never Comment where (target is Post) and (target.author == author)" in commitComment, commitComment)
     }
 
+    @Test
+    fun `examples - the comparison names no new record that the condition only reads through a reference`() {
+        // each line named a new record that no record already there names: a Note no BareEdit names, an Order
+        // no ChangeShippingAddress names, a Drug no StockLot of a Fill names, an AssayProtocol no LabExperiment names
+        val linesThatAreGone = mapOf(
+            "partition-drift/partition_drift" to "- MaterializeNote creating a Note can now make a BareEdit become an ApplicableBareEdit.",
+            "payments/payments" to "- AcceptOrder can now cause ApplyAddressChange to run.",
+            "pharmacy/pharmacy" to "- A new Drug can now cause LogControlled to run.",
+            "peptides/peptides" to "- A new AssayProtocol can now make a LabExperiment become a HitExperiment.",
+        )
+        for ((spec, line) in linesThatAreGone) {
+            val report = SpecComparison.report(SpecVersion("empty.velle", ""), SpecVersion("spec.velle", File("../examples/$spec.velle").readText()))
+            assertTrue(line !in report, "$spec still says: $line")
+        }
+    }
+
+    @Test
+    fun `examples - a frame lists no rule over records leaving a refinement for a record the frame only creates`() {
+        // a new Listing leaves no refinement, and neither does a new Member
+        val moderation = DiagramGen.generate(example("moderation"), "Moderation").substringAfter("### commitListing").substringBefore("### commit")
+        val membership = DiagramGen.generate(example("membership"), "Membership").substringAfter("### commitSignUp").substringBefore("### commit")
+
+        assertTrue("AnnouncePublication — when leaving not deleted Draft" !in moderation, moderation)
+        assertTrue("CloseDelinquencyEpisode — when leaving Delinquent" !in membership, membership)
+    }
+
     // ── a filter and a union beside an act that arrives with its parts ──────────────
 
     private val loansAtABranchArrivingWithTheirMember = """

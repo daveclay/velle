@@ -194,17 +194,24 @@ Arrow directions are proven, not guessed, from five sources:
   arrow says "may flip". A record whose parts can arrive with it does not
   start with none of them: for `Member where not exists (loans)`, the diagram
   says which side a new Member starts on depends on its committed values.
-- **A new record reached only through a reference.** In `Loan where
-  member.name == "late"`, a loan's condition reads the member the loan names.
-  A loan names its member when it is created, or when a rule sets its
-  `member`. So a new member is named by no loan that already exists. A new
+- **A new record and the records already there.** A new record moves the
+  condition of a record that was already there only when the condition counts
+  or tests the records of the new record's shape. It may name the shape, as
+  `exists (Member where name == "late")` does, or read a collection of it, as
+  `count(loans) > 2` does. Reading a field through a reference is neither. In
+  `Loan where member.name == "late"`, a loan's condition reads the member the
+  loan names. A loan names its member when it is created, or when a rule sets
+  its `member`. So a new member is named by no loan that already exists. A new
   Member draws no arrow into or out of that refinement, and `velle compare`
-  lists no such change. A loan that arrives with its member is a new Loan of
-  the member's commit, and is counted as one. This holds when the condition reads the field through
-  `one` references that start at its subject and are written in the condition
-  itself. The new record still counts when the condition reaches it through a
-  collection, a derived field, a refinement it names, a reference typed with a
-  union, or a filter over another shape.
+  lists no such change. The same holds wherever the condition reads the
+  field. In `Branch where exists (loans where member.name == "late")` a new
+  Loan draws the arrow, because the condition tests the branch's loans, and a
+  new Member draws none. A loan that arrives with its member is a new Loan of
+  the member's commit, and is counted as one. A condition can count or test
+  records of its own subject's shape. In `Loan where exists (member.loans as
+  other where other != this)` a new Loan draws an arrow for the loans already
+  there. The running system makes the same test of each new record when it
+  decides which conditions to look at again.
 
 Entry and exit decorate the states: `when X` rules as entry actions, `when
 leaving X` as exit actions, `captured` fields as entry captures, `frozen` as a
@@ -289,6 +296,15 @@ One diagram per act, showing the act's **may-fire cascade**:
   shape that can arrive with it, such as "insert each OrderLine that arrives
   with the Order". The rules and the checks in the frame are those any of
   these records can reach.
+- **A frame lists the prohibitions its commit can break.** A prohibition is
+  listed when the frame creates a record of the shape the prohibition is
+  over, or changes what its condition reads of a record that was already
+  there, by the test the state-flow diagram makes. In
+  `examples/gallery/gallery.velle`, `never (Comment where target is Post and
+  target.author == author)` is listed in the frame of a new Comment. It is
+  not listed in the frame of a new Post, because no comment that exists names
+  the new post. A prohibition over a transient act is listed in the frame of
+  that act alone, since the act's record is there in no other commit.
 - **`after commit` is an async arrow** — UML's open arrowhead means "the
   sender does not wait for this," which is exactly the declared boundary: the
   arrow leaves the triggering frame and starts a new one, entered only after

@@ -214,23 +214,23 @@ internal object RuleGraphGen {
             return true
         }
 
-        /** Whether [target]'s condition, written over [base], holds for the record a commit of kind [k] creates,
+        /** Whether [target]'s condition, written over [base], holds for the record a commit of [kind] creates,
          *  so that the rule runs over it: null when unknown, and false for any other commit, for a record proven
          *  born outside, and for a rule that waits for a record to leave, since a birth is no exit. */
-        private fun heldByTheRecordCreated(k: CommitKind, base: String, target: RuleDecl, creations: List<Creation>): Boolean? {
-            val createsTheSubject = k is CommitKind.Create && k.shape == base
+        private fun heldByTheRecordCreated(kind: CommitKind, base: String, target: RuleDecl, creations: List<Creation>): Boolean? {
+            val createsTheSubject = kind is CommitKind.Create && kind.shape == base
             return if (createsTheSubject && !target.leaving) conditionAtBirth(target.condition, creations) else false
         }
 
-        /** Whether a commit of kind [k] can move the condition of [target], written over [base], on a record
+        /** Whether a commit of [kind] can move the condition of [target], written over [base], on a record
          *  that was already there, in the direction that runs the rule. */
-        private fun movesARecordAlreadyThere(k: CommitKind, base: String, target: RuleDecl, creations: List<Creation>): Boolean {
+        private fun movesARecordAlreadyThere(kind: CommitKind, base: String, target: RuleDecl, creations: List<Creation>): Boolean {
             if (target.trigger == Trigger.DELETED) return false // fires only at deletions of its own shape
             val touched =
-                if (k is CommitKind.Delete && k.shape == base) catalog.deletionTouchesOthers(k, summaryOf(target))
-                else catalog.touches(k, summaryOf(target))
+                if (kind is CommitKind.Delete && kind.shape == base) catalog.deletionTouchesOthers(kind, summaryOf(target))
+                else catalog.touches(kind, summaryOf(target))
             if (!touched) return false
-            return when (analysis.dirRef(target.condition, k, creations = creations)) {
+            return when (analysis.dirRef(target.condition, kind, creations = creations)) {
                 Dir.TOWARD_TRUE -> !target.leaving
                 Dir.TOWARD_FALSE -> target.leaving
                 Dir.NONE -> false
@@ -264,9 +264,9 @@ internal object RuleGraphGen {
             emit(rule.name, rule.name, listOf(kindDesc, verb), dotted = timing(rule) != null, causesRun = direction != awayFromRunning)
         }
 
-        /** How a commit of kind [k] by [rule] moves its condition on the records that were already there. */
-        private fun directionOnOthers(rule: RuleDecl, k: CommitKind, creations: List<Creation>): Dir =
-            if (catalog.touches(k, summaryOf(rule))) analysis.dirRef(rule.condition, k, creations = creations) else Dir.NONE
+        /** How a commit of [kind] by [rule] moves its condition on the records that were already there. */
+        private fun directionOnOthers(rule: RuleDecl, kind: CommitKind, creations: List<Creation>): Dir =
+            if (catalog.touches(kind, summaryOf(rule))) analysis.dirRef(rule.condition, kind, creations = creations) else Dir.NONE
 
         private fun guardText(rule: RuleDecl): String? {
             val cond = rule.condition
