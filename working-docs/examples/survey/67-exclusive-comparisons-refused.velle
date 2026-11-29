@@ -1,0 +1,21 @@
+-- Two rules assign one field. An order is over 100 or it is not, so the two
+-- rules never fire for the same order. The compiler compares the two
+-- conditions as written and does not see that `amount > 100` and
+-- `amount <= 100` exclude each other, so it refuses the pair with V1.
+
+act Order {
+    amount: integer
+    tier: text?
+}
+
+shape LargeOrder = Order where amount > 100
+
+shape SmallOrder = Order where amount <= 100
+
+rule MarkLarge when LargeOrder {
+    this.tier = "large"
+}
+
+rule MarkSmall when SmallOrder {
+    this.tier = "small"
+}
