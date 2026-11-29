@@ -20,7 +20,7 @@ On a spec whose answer changes: "I understand that moving to a solver might chan
 
 On what the solver cannot decide: "the sum, count, walk etc behavior will need to be supported, even if the SMT validator can't make a ruling about it. Authors accept that velle can't prove everything - velle still provides sufficient validation and proof that it is still useful."
 
-And, when I read that as a change to what Velle refuses: "I didn't expect anything I said to change what velle does today".
+And, when I read that as a change to what Velle refuses: "I didn't expect anything I said to change what velle does today". Asked whether a spec that validates today through a `sum`, a `count`, or a walk keeps its hand-written check when the solver cannot prove it, or is reported to him to rule on, he chose the report.
 
 These are his directions. The three decisions in §5 are my proposal for meeting them and are not decided.
 
@@ -251,7 +251,7 @@ Not written until the decisions are answered. The order I would propose: D3's th
 
 - **Refused before, valid now.** The solver saw what the hand-written code could not. This is the purpose, and the report only lists it.
 - **Valid before, refused now, with example values.** The solver shows a case that breaks what the check proves, so the hand-written code was wrong to accept the spec, as in OQ255 and OQ256.
-- **Valid before, not proven now.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record. 
+- **Valid before, not proven now.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record. The hand-written check is not kept for these constructs (Dave, §1). The file is reported like any other. 
 
 Dave rules on each file of the second and third kinds: the spec is rewritten, or the language or the translation changes so that it validates. The branch is merged after his rulings are carried out, so `main` never holds an example that does not validate.
 
