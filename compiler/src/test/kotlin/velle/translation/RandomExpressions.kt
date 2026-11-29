@@ -36,7 +36,7 @@ import kotlin.random.Random
  */
 internal class RandomExpressions(private val random: Random) {
 
-    enum class Kind { NUMBER, TEXT, WORD, BOOLEAN, DATE, DATETIME, DURATION, TIME, RECORD }
+    enum class Kind { NUMBER, TEXT, WORD, BOOLEAN, DATE, DATETIME, DURATION, TIME, RECORD, PRICE }
 
     fun of(kind: Kind, depth: Int): Expr = when (kind) {
         Kind.NUMBER -> number(depth)
@@ -48,13 +48,21 @@ internal class RandomExpressions(private val random: Random) {
         Kind.DURATION -> duration(depth)
         Kind.TIME -> time(depth)
         Kind.RECORD -> record(depth)
+        Kind.PRICE -> price(depth)
     }
 
     private fun <T> pick(vararg choices: T): T = choices[random.nextInt(choices.size)]
 
     private fun anyKind(): Kind = Kind.entries[random.nextInt(Kind.entries.size)]
 
-    private fun orderedKind(): Kind = pick(Kind.NUMBER, Kind.DATE, Kind.DATETIME, Kind.DURATION, Kind.TIME)
+    /**
+     * Any kind but a `Price`. `eval` reads any number or text beside a `Price` through the type's literal reader, a
+     * field as well as a constant, and the translation reads only a constant (a field beside one is M14), so a
+     * comparison of two kinds keeps a `Price` out.
+     */
+    private fun anyKindButPrice(): Kind = Kind.entries.filter { kind -> kind != Kind.PRICE }.let { kinds -> kinds[random.nextInt(kinds.size)] }
+
+    private fun orderedKind(): Kind = pick(Kind.NUMBER, Kind.DATE, Kind.DATETIME, Kind.DURATION, Kind.TIME, Kind.PRICE)
 
     private fun ifThen(depth: Int, kind: Kind): Expr = IfExpr(condition(depth - 1), of(kind, depth - 1), of(kind, depth - 1))
 
@@ -129,6 +137,15 @@ internal class RandomExpressions(private val random: Random) {
         return if (random.nextBoolean()) Binary(pick("+", "-"), time(depth - 1), duration(depth - 1)) else ifThen(depth, Kind.TIME)
     }
 
+    /** A `Price`, the test extension type that declares an order: a field, or a choice between two. */
+    private fun price(depth: Int): Expr {
+        if (depth <= 0) return pick(PathExpr("price"), PathExpr("cost"), NoneLit)
+        return if (random.nextBoolean()) ifThen(depth, Kind.PRICE) else price(0)
+    }
+
+    /** A number constant the type reads as a `Price`: whole, or in cents. */
+    private fun priceConstant(): Expr = pick(IntLit(random.nextLong(-1, 12)), DecLit(pick("2.5", "0.1", "10.01", "-1.00")))
+
     /**
      * A record of one shape, `Other` or `Thing`. A choice between records of two shapes is M18, a marked form, so a
      * record expression keeps to the shape it starts with.
@@ -161,12 +178,14 @@ internal class RandomExpressions(private val random: Random) {
 
     private fun comparison(depth: Int): Expr {
         val operator = pick("==", "!=", "<", "<=", ">", ">=")
-        return when (random.nextInt(6)) {
+        return when (random.nextInt(7)) {
+            // an ordered extension value beside a number constant, which the type reads as one of its own
+            6 -> if (random.nextBoolean()) Binary(operator, price(depth - 1), priceConstant()) else Binary(operator, priceConstant(), price(depth - 1))
             // a constant beside a value of another type, read as that type
             0 -> Binary(pick("==", "!="), word(depth - 1), TextLit(pick("clerk", "manager", "boss")))
             1 -> Binary(operator, date(depth - 1), TextLit(pick("2026-01-01", "2026-01-03")))
             2 -> Binary(operator, time(depth - 1), TextLit(pick("09:00", "12:00")))
-            3 -> Binary(pick("==", "!="), of(anyKind(), depth - 1), of(anyKind(), depth - 1))
+            3 -> Binary(pick("==", "!="), of(anyKindButPrice(), depth - 1), of(anyKindButPrice(), depth - 1))
             else -> {
                 val kind = if (operator == "==" || operator == "!=") anyKind() else orderedKind()
                 Binary(operator, of(kind, depth - 1), of(kind, depth - 1))
@@ -177,6 +196,7 @@ internal class RandomExpressions(private val random: Random) {
     companion object {
         /** The spec the expressions are read on: one field of each type, an optional reference, a derived field, and three refinements. */
         val SPEC = """
+            uses velle.test.Price
             Role is one of "clerk", "manager"
             act Other { n: integer?, label: text? }
             shape Named = Other where label is some
@@ -191,6 +211,8 @@ internal class RandomExpressions(private val random: Random) {
                 clock: time?
                 role: Role?
                 other: one Other?
+                price: Price?
+                cost: Price?
                 twice: integer = a * 2
             }
             shape Big = Thing where a > 10

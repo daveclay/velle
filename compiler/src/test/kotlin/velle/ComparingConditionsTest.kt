@@ -72,6 +72,43 @@ class ComparingConditionsTest {
         )
     }
 
+    // ── V1 over an extension type that declares an order ─────────────────────
+
+    /** `velle.test.Price` is a test extension type that declares itself `Ordered`, as `Money` in `extensions/finance` does. */
+    private fun pricedOrders(smallCondition: String) = """
+        uses velle.test.Price
+
+        act Order {
+            amount: Price
+            tier: text?
+        }
+
+        shape LargeOrder = Order where amount > 100
+
+        shape SmallOrder = Order where $smallCondition
+
+        rule MarkLarge when LargeOrder {
+            this.tier = "large"
+        }
+
+        rule MarkSmall when SmallOrder {
+            this.tier = "small"
+        }
+    """.trimIndent()
+
+    @Test
+    fun `V1 - two rules over a Price above 100 and at most 100 validate, since the type declares an order`() =
+        assertValidates(pricedOrders("amount <= 100"))
+
+    @Test
+    fun `V1 - two rules over a Price above 100 and at most 99_99 validate, since the type orders its constants`() =
+        assertValidates(pricedOrders("amount <= 99.99"))
+
+    @Test
+    fun `V1 - two rules over a Price above 100 and above 50 are still refused`() {
+        assertRefusedBy("V1", pricedOrders("amount > 50"))
+    }
+
     // ── V15: the co-firing gate ──────────────────────────────────────────────
 
     private fun siblings(readerCondition: String) = """

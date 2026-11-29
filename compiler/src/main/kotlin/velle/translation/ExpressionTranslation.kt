@@ -63,6 +63,9 @@ import velle.ext.builtin.TimePart
 import velle.ext.builtin.Trim
 import velle.ext.builtin.Uppercase
 import velle.readLiteral
+import velle.canonicalAny
+import velle.equalAny
+import velle.orderingOrNull
 import velle.LiteralRead
 import java.math.BigDecimal
 import java.time.Instant
@@ -72,6 +75,9 @@ import java.util.UUID
 
 /** Where an expression is read: on [record], in [scope] (a shape or a refinement), as `eval`'s `Ctx(scope, id)`. */
 data class Place(val scope: String, val record: RecordTerm)
+
+/** A constant of an extension type, a `uuid`, or `bytes` the translation wrote: [value] is the type's own value, [code] stands for it. */
+data class OpaqueConstant(val typeName: String, val value: Any, val code: IntegerFormula)
 
 /** One field the translation read, so an example can say what the solver chose for it. */
 data class FieldRead(val owner: String, val field: String, val record: RecordTerm, val type: VType, val term: Term)
@@ -113,7 +119,10 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         private set
 
     private val unknownNames = mutableMapOf<String, String>()
-    private val opaqueConstants = mutableMapOf<Pair<String, String>, IntegerFormula>()
+    private val opaqueConstants = mutableMapOf<Pair<String, String>, OpaqueConstant>()
+
+    /** Every constant of an extension type, a `uuid`, or `bytes` written, with the value it stands for. */
+    val constantsMet: List<OpaqueConstant> get() = opaqueConstants.values.toList()
     private var depth = 0
 
     val now: DateTimeTerm by lazy {
@@ -420,7 +429,8 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         is OpaqueTerm -> when (term.typeName) {
             "uuid" -> model.registry.typeFor(VType.UuidT)
             "bytes" -> model.registry.typeFor(VType.BytesT)
-            else -> null
+            UNTYPED -> null
+            else -> model.registry[term.typeName]
         }
         else -> null
     }
@@ -505,6 +515,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
     }
 
     private fun orderedValues(operator: String, left: Term, right: Term): BooleanFormula? {
+        if (left is OpaqueTerm && right is OpaqueTerm) return orderedExtensionValues(operator, left, right)
         val leftValue = orderedValue(left) ?: return null
         val rightValue = orderedValue(right) ?: return null
         if (left::class != right::class) return null
@@ -513,6 +524,23 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
             "<=" -> rationals.lessOrEquals(leftValue, rightValue)
             ">" -> rationals.greaterThan(leftValue, rightValue)
             else -> rationals.greaterOrEquals(leftValue, rightValue)
+        }
+    }
+
+    /**
+     * Two values of one extension type that declares an order (`velle.ext.Ordered`), compared as `compareValues` does,
+     * by the type's own ordering. Each value's code is its place in that order: the type's `equal` agrees with the
+     * ordering (`checks.md` E2), so equal codes are equal values, and any finite set of values of a total order can be
+     * given whole numbers that keep it. Null for a type with no declared order, and for `uuid` and `bytes`.
+     */
+    private fun orderedExtensionValues(operator: String, left: OpaqueTerm, right: OpaqueTerm): BooleanFormula? {
+        if (left.typeName != right.typeName || left.typeName in BUILTIN_OPAQUE) return null
+        model.registry[left.typeName]?.orderingOrNull ?: return null
+        return when (operator) {
+            "<" -> integers.lessThan(left.code, right.code)
+            "<=" -> integers.lessOrEquals(left.code, right.code)
+            ">" -> integers.greaterThan(left.code, right.code)
+            else -> integers.greaterOrEquals(left.code, right.code)
         }
     }
 
@@ -930,8 +958,9 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         is Instant -> dateTimeConstant(raw)
         is java.time.Duration -> Value.VDuration.ofWholeSeconds(raw)?.let { span -> DurationTerm(arithmetic.yes, arithmetic.number(span.seconds()), span.unit) }
         is LocalTime -> timeConstant(raw)
-        is UUID -> OpaqueTerm(arithmetic.yes, opaqueConstant("uuid", raw.toString()), "uuid")
-        else -> null
+        is UUID -> OpaqueTerm(arithmetic.yes, opaqueConstant("uuid", raw, type), "uuid")
+        else -> if (type is velle.ext.builtin.BuiltinType<*>) null
+        else OpaqueTerm(arithmetic.yes, opaqueConstant(type.qualifiedName, raw, type), type.qualifiedName)
     }
 
     private fun dateConstant(date: LocalDate) = DateTerm(arithmetic.yes, arithmetic.number(date.toEpochDay()))
@@ -941,11 +970,32 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     private fun timeConstant(time: LocalTime) = TimeTerm(arithmetic.yes, arithmetic.number(BigDecimal.valueOf(time.toNanoOfDay(), 9)))
 
-    /** A whole number standing for one constant of [typeName], different from every other constant of that type. */
-    private fun opaqueConstant(typeName: String, canonical: String): IntegerFormula = opaqueConstants.getOrPut(typeName to canonical) {
+    /**
+     * A whole number standing for the constant [raw] of [typeName], read through [type]'s own interface only: it is
+     * different from every constant of the type that the type's `equal` says is another value, and when the type
+     * declares an order, it is below or above each of them as the type's ordering says.
+     */
+    private fun opaqueConstant(typeName: String, raw: Any, type: velle.ext.VelleType<*>): IntegerFormula {
+        val key = typeName to type.canonicalAny(raw)
+        opaqueConstants[key]?.let { known -> return known.code }
         val code = integers.makeVariable("constant!$typeName!${opaqueConstants.size}")
-        opaqueConstants.filterKeys { (otherType, _) -> otherType == typeName }.values.forEach { other -> facts += arithmetic.not(integers.equal(code, other)) }
-        code
+        val ordering = type.orderingOrNull
+        for (other in opaqueConstants.values.filter { constant -> constant.typeName == typeName }) {
+            facts += placedAgainst(code, raw, other, type, ordering)
+        }
+        opaqueConstants[key] = OpaqueConstant(typeName, raw, code)
+        return code
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun placedAgainst(code: IntegerFormula, raw: Any, other: OpaqueConstant, type: velle.ext.VelleType<*>, ordering: Comparator<*>?): BooleanFormula {
+        if (ordering == null) return if (type.equalAny(raw, other.value)) integers.equal(code, other.code) else arithmetic.not(integers.equal(code, other.code))
+        val compared = (ordering as Comparator<Any>).compare(raw, other.value)
+        return when {
+            compared < 0 -> integers.lessThan(code, other.code)
+            compared > 0 -> integers.greaterThan(code, other.code)
+            else -> integers.equal(code, other.code)
+        }
     }
 
     companion object {

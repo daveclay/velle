@@ -25,6 +25,7 @@ import velle.TextPiece
 import velle.UnaryMinus
 import velle.Value
 import velle.VelleSystem
+import velle.ext.Cents
 import velle.solver.RunningSolver
 import velle.solver.Satisfiability
 import velle.solver.Solver
@@ -110,6 +111,8 @@ class TranslationMatchesEvalTest {
             "clock" to sometimes(Value.VTime(LocalTime.of(random.nextInt(0, 24), random.pick(0, 30), 0, random.pick(0, 250_000_000)))),
             "role" to sometimes(Value.VExt(model.enums.getValue("Role"), random.pick("clerk", "manager"))),
             "other" to sometimes(Value.VRef(OTHER_NUMBER)),
+            "price" to sometimes(priceOf(random)),
+            "cost" to sometimes(priceOf(random)),
         )
         val other = mapOf(
             "n" to sometimes(Value.VNum(BigDecimal(random.nextInt(-2, 15)))),
@@ -119,6 +122,11 @@ class TranslationMatchesEvalTest {
         val zone = random.pick<ZoneId>(ZoneOffset.UTC, ZoneOffset.ofHours(10), ZoneOffset.ofHours(-9))
         return World(thing, other, now, zone)
     }
+
+    private val priceType = model.registry["velle.test.Price"]!!
+
+    /** A `Price` near the constants the generator writes, so comparisons fall either way. */
+    private fun priceOf(random: Random): Value = Value.VExt(priceType, Cents(random.pick(-100L, 0L, 10L, 250L, 1000L, 1001L, 1100L)))
 
     /** The world's records made in a system of their own, as the replay makes an example's, and [read] run inside it. */
     private fun <T> inWorld(world: World, read: (VelleSystem, Long) -> T): T {
@@ -204,6 +212,9 @@ class TranslationMatchesEvalTest {
             val value = fields[read.field] ?: Value.VNone
             fixed += booleans.implication(integers.equal(read.record.id, integers.makeNumber(number)), matches(formulas, read.term, value))
         }
+        for (constant in translation.constantsMet) {
+            fixed += integers.equal(constant.code, integers.makeNumber((constant.value as Cents).cents))
+        }
         if (translation.clockRead) fixed += matches(formulas, translation.now, Value.VDateTime(world.now))
         if (translation.todayRead) fixed += matches(formulas, translation.today, Value.VDate(world.now.atZone(world.zone).toLocalDate()))
         return fixed
@@ -229,6 +240,9 @@ class TranslationMatchesEvalTest {
             term is DateTimeTerm && value is Value.VDateTime -> rationals.equal(term.seconds, rationals.makeNumber(secondsOf(value.v)))
             term is DurationTerm && value is Value.VDuration -> rationals.equal(term.seconds, rationals.makeNumber(value.seconds()))
             term is TimeTerm && value is Value.VTime -> rationals.equal(term.seconds, rationals.makeNumber(BigDecimal.valueOf(value.v.toNanoOfDay(), 9)))
+            // a `Price`'s code is its cents, an order the type's own ordering keeps
+            term is OpaqueTerm && value is Value.VExt && value.v is Cents ->
+                formulas.integerFormulaManager.equal(term.code, formulas.integerFormulaManager.makeNumber((value.v as Cents).cents))
             term is RecordTerm && value is Value.VRef -> formulas.integerFormulaManager.equal(term.id, formulas.integerFormulaManager.makeNumber(value.id))
             else -> null
         }
@@ -251,7 +265,7 @@ class TranslationMatchesEvalTest {
     /** The names of the forms [expression] is built from, as the table names them. */
     private fun formsIn(expression: Expr): Set<String> {
         val own = when (expression) {
-            is Binary -> setOf("Binary ${expression.op}")
+            is Binary -> setOf("Binary ${expression.op}") + (if (expression.op in ORDERINGS && readsAPrice(expression)) setOf("ordering of an ordered extension type") else emptySet())
             is IsExpr -> setOf("IsExpr ${expression.kind}")
             is FunCall -> setOf("FunCall ${expression.name}")
             is PathExpr -> setOf("PathExpr") + expression.segs.map { segment -> if (segment.viaQdot) "Seg ?." else "Seg ." } +
@@ -262,6 +276,9 @@ class TranslationMatchesEvalTest {
         }
         return own + partsOf(expression).flatMap { part -> formsIn(part) }
     }
+
+    private fun readsAPrice(comparison: Binary): Boolean =
+        listOf(comparison.left, comparison.right).any { side -> side is PathExpr && (side.root == "price" || side.root == "cost") }
 
     private fun partsOf(expression: Expr): List<Expr> = when (expression) {
         is Binary -> listOf(expression.left, expression.right)
@@ -300,7 +317,8 @@ class TranslationMatchesEvalTest {
             "FunCall abs", "FunCall max", "FunCall min", "FunCall role",
             "FunCall weeks", "FunCall days", "FunCall hours", "FunCall minutes", "FunCall seconds",
             "FunCall weeksStarted", "FunCall daysStarted", "FunCall hoursStarted", "FunCall minutesStarted",
-            "RefName", "RefAnd", "RefOr", "RefNot",
+            "RefName", "RefAnd", "RefOr", "RefNot", "ordering of an ordered extension type",
         )
+        val ORDERINGS = setOf("<", "<=", ">", ">=")
     }
 }
