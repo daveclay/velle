@@ -317,9 +317,9 @@ After that, in order, for whichever decisions are yes:
 
 - [x] Wait for OQ248 to be built, and check that the three part cases in `HeldReferenceResidueTest` then name the new part as the cause.
 - [x] Pin, before any change, that a rule creating a Member and a Loan naming it at an existing Branch is listed as creating a Loan for `Branch where exists (loans where member.name == "late")` (`ComparisonDirectionTest`).
-- [ ] Build D4 if decided yes: change the `CommitKind.Create` branch of `KindCatalog.touches` and delete the held-reference bookkeeping in `Model.kt`.
-- [ ] Build D1 if decided yes and D4 no: mark a path inside a filter in `stepsThroughHeldReference`.
-- [ ] Build D2 if decided yes and D4 no: stop `stepsThroughHeldReference` breaking at a union or a shape others take with `is`.
+- [x] Build D4 if decided yes: change the `CommitKind.Create` branch of `KindCatalog.touches` and delete the held-reference bookkeeping in `Model.kt`.
+- [x] Build D1 if decided yes and D4 no: mark a path inside a filter in `stepsThroughHeldReference`.
+- [x] Build D2 if decided yes and D4 no: stop `stepsThroughHeldReference` breaking at a union or a shape others take with `is`.
 - [ ] Build D3 if decided yes: list a prohibition in a frame by `KindCatalog.touches` (`DiagramGen.kt`, `renderEnvelope`).
 - [ ] Turn each test named under a decided decision from today's answer to the new one.
 - [ ] Regenerate the examples' output and account for every change.

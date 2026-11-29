@@ -784,7 +784,7 @@ class ComparisonDirectionTest {
         for (refinement in refinementsANewPurchaseOnlyJoins) assertOnlyBecomes("A new Purchase", refinement, consequences)
     }
 
-    // ── a new record reached only through a reference an existing record holds (OQ222) ──
+    // ── a new record reached only through a reference an existing record holds ──
 
     private fun lateMembers(condition: String, extra: String = "") = """
         act Member { name: text }
@@ -867,14 +867,15 @@ class ComparisonDirectionTest {
     }
 
     @Test
-    fun `a new member is still a cause when the condition names a refinement of the member`() {
+    fun `a new member is no cause when the condition names a refinement of the member`() {
         val consequences = consequencesOf(lateMembers("Loan where member is LateMember", "shape LateMember = Member where name == \"late\""))
 
-        assertSays("A new Member can now make a Loan become a LoanOfLateMember.", consequences)
+        assertDoesNotSay("A new Member can now make a Loan become a LoanOfLateMember.", consequences)
+        assertDoesNotSay("A new Member can now make a Loan stop being a LoanOfLateMember.", consequences)
     }
 
     @Test
-    fun `a new member is still a cause when the condition reads it through a derived field`() {
+    fun `a new member is no cause when the condition reads it through a derived field`() {
         val consequences = consequencesOf("""
             act Member { name: text }
 
@@ -886,11 +887,12 @@ class ComparisonDirectionTest {
             shape LoanOfLateMember = Loan where memberName == "late"
         """.trimIndent())
 
-        assertSays("A new Member can now make a Loan become a LoanOfLateMember.", consequences)
+        assertDoesNotSay("A new Member can now make a Loan become a LoanOfLateMember.", consequences)
+        assertDoesNotSay("A new Member can now make a Loan stop being a LoanOfLateMember.", consequences)
     }
 
     @Test
-    fun `a new member is still a cause when the condition reads it inside a filter over another shape`() {
+    fun `a new member is no cause when the condition reads it inside a filter over another shape, and a new loan is`() {
         val consequences = consequencesOf("""
             act Member { name: text }
 
@@ -904,11 +906,14 @@ class ComparisonDirectionTest {
             shape BranchWithLateMember = Branch where exists (loans where member.name == "late")
         """.trimIndent())
 
-        assertSays("A new Member can now make a Branch become a BranchWithLateMember.", consequences)
+        assertDoesNotSay("A new Member can now make a Branch become a BranchWithLateMember.", consequences)
+        assertDoesNotSay("A new Member can now make a Branch stop being a BranchWithLateMember.", consequences)
+        // the loan joins the loans of a branch that already exists
+        assertSays("A new Loan can now make a Branch become a BranchWithLateMember.", consequences)
     }
 
     @Test
-    fun `a new post is still a cause when the condition reads it through a reference typed with a union`() {
+    fun `a new post is no cause when the condition reads it through a reference typed with a union`() {
         val consequences = consequencesOf("""
             act Post { title: text }
 
@@ -921,7 +926,8 @@ class ComparisonDirectionTest {
             shape CommentOnLatePost = Comment where target is Post and target.title == "late"
         """.trimIndent())
 
-        assertSays("A new Post can now make a Comment become a CommentOnLatePost.", consequences)
+        assertDoesNotSay("A new Post can now make a Comment become a CommentOnLatePost.", consequences)
+        assertDoesNotSay("A new Post can now make a Comment stop being a CommentOnLatePost.", consequences)
     }
 
     // ── a rule's creation is read for the values it gives the record ─────────

@@ -240,8 +240,7 @@ internal object RuleGraphGen {
         }
 
         private fun selfEdge(rule: RuleDecl, k: CommitKind, kindDesc: String, creations: List<Creation>) {
-            if (!catalog.touches(k, summaryOf(rule))) return
-            val direction = analysis.dirRef(rule.condition, k, creations = creations)
+            val direction = if (canRunOverOwnCreation(rule, k, creations)) Dir.UNKNOWN else directionOnOthers(rule, k, creations)
             val verb = when (direction) {
                 Dir.TOWARD_FALSE -> "disarms its own guard"
                 Dir.TOWARD_TRUE -> "re-arms its own condition"
@@ -252,6 +251,17 @@ internal object RuleGraphGen {
             val awayFromRunning = if (rule.leaving) Dir.TOWARD_TRUE else Dir.TOWARD_FALSE
             emit(rule.name, rule.name, listOf(kindDesc, verb), dotted = timing(rule) != null, causesRun = direction != awayFromRunning)
         }
+
+        /** Whether [k] is [rule] creating a record of the shape its own condition is written over, which the
+         *  rule can then run over: it waits for no record to leave, and the record is not proven born outside. */
+        private fun canRunOverOwnCreation(rule: RuleDecl, k: CommitKind, creations: List<Creation>): Boolean {
+            val createsOwnSubject = k is CommitKind.Create && k.shape == model.baseOfExpr(rule.condition)
+            return createsOwnSubject && !rule.leaving && conditionAtBirth(rule.condition, creations) != false
+        }
+
+        /** How a commit of kind [k] by [rule] moves its condition on the records that were already there. */
+        private fun directionOnOthers(rule: RuleDecl, k: CommitKind, creations: List<Creation>): Dir =
+            if (catalog.touches(k, summaryOf(rule))) analysis.dirRef(rule.condition, k, creations = creations) else Dir.NONE
 
         private fun guardText(rule: RuleDecl): String? {
             val cond = rule.condition
