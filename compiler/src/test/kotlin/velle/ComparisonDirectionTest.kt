@@ -575,14 +575,6 @@ class ComparisonDirectionTest {
     }
 
     @Test
-    fun `a new purchase is still said only to make a member become one of a refinement whose filter counts the purchases`() {
-        val consequences = consequencesOf(refunds)
-
-        // a third purchase takes every purchase out of the filter, so "stop being" is also true and is not said
-        assertOnlyBecomes("A new Purchase", "MemberWhileAPurchaseIsOneOfFew", consequences)
-    }
-
-    @Test
     fun `a deleted voucher can put a member into a refinement whose filter counts the vouchers of each purchase`() {
         val consequences = consequencesOf(refunds)
 
@@ -643,6 +635,153 @@ class ComparisonDirectionTest {
             assertDoesNotSay("A new $operand can now make a Member stop being a MemberWhileAnyAcquisitionCounted.", consequences)
             assertDoesNotSay("A new $operand can now make a Member stop being a MemberWhileAnyAcquisition.", consequences)
         }
+    }
+
+    // ── a new record moves a count or a test one way only when it changes nothing read of the records already there ──
+
+    private val arrivals = """
+        act Member {
+            name: text
+            limit: integer
+            purchaseCount: integer = count(purchases)
+            ownPurchases: many Purchase = (Purchase where member == this)
+            purchasesWhileFew: many Purchase = (Purchase where member == this and count(Purchase) < 3)
+        }
+
+        act Purchase {
+            member: one Member
+            amount: integer
+            replaces: one Purchase?
+            voucherCount: integer = count(vouchers)
+            purchasesInAll: integer = count(Purchase)
+            vouchersWhilePurchasesAreFew: integer = count(Voucher where count(Purchase) < 3)
+        }
+
+        never (Purchase where amount <= 0)
+
+        act Gift { member: one Member }
+
+        shape Acquisition = Purchase or Gift
+
+        shape Borrowing { member: one Member }
+
+        act Loan is Borrowing { title: text }
+
+        act Voucher { purchase: one Purchase }
+
+        shape PurchaseAmongFew = Purchase where count(Purchase) < 3
+
+        shape MemberWhileAPurchaseIsOneOfFew = Member where exists (Purchase where count(Purchase) < 3)
+
+        shape MemberWhileFewPurchasesAreCounted = Member where count(Purchase where count(Purchase) < 3) > 0
+
+        shape MemberWhileAPurchaseSeesFew = Member where exists (Purchase where purchasesInAll < 3)
+
+        shape MemberWhileAnAcquisitionIsOneOfFew = Member where exists (Acquisition where count(Acquisition) < 3)
+
+        shape MemberWhileABorrowingIsOneOfFew = Member where exists (Borrowing where count(Borrowing) < 3)
+
+        shape MemberWhileVouchersOfFewPurchases = Member where sum(Purchase, vouchersWhilePurchasesAreFew) > 5
+
+        shape MemberWhileAPurchaseAmongFew = Member where exists (PurchaseAmongFew)
+
+        shape MemberWhilePurchasesAmongFewAreCounted = Member where count(PurchaseAmongFew) > 0
+
+        shape MemberWithAPurchaseWhileFew = Member where exists (purchasesWhileFew)
+
+        shape MemberWithAPurchaseAboveTheCount = Member where exists (Purchase where amount > this.purchaseCount)
+
+        shape MemberWhileAPurchaseHasNoVoucher = Member where exists (Purchase where count(vouchers) < 1)
+
+        shape MemberWhileAPurchaseHasNoVoucherCounted = Member where exists (Purchase where voucherCount < 1)
+
+        shape MemberWhileUnusedPurchasesAreCounted = Member where count(Purchase where count(vouchers) < 1) > 0
+
+        shape MemberWithLargePurchase = Member where exists (Purchase where amount > 50)
+
+        shape MemberWithOwnLargePurchase = Member where exists (Purchase where member == this and amount > 50)
+
+        shape MemberWithLargePurchaseOfTheirs = Member where exists (purchases where amount > 50)
+
+        shape MemberWhileANamedMemberBuys = Member where exists (Purchase where member.name == "late")
+
+        shape MemberWithAnOwnPurchase = Member where exists (ownPurchases)
+
+        shape MemberWithAPurchaseAboveTheLimit = Member where exists (Purchase where amount > this.limit)
+
+        shape MemberWhileAFirstPurchase = Member where exists (Purchase where replaces is none)
+
+        shape MemberWhileLargePurchasesAreMany = Member where count(Purchase where amount > 50) > 2
+
+        shape MemberWhileMuchIsSpent = Member where sum(Purchase, amount) > 100
+
+        shape MemberWhileMuchIsSpentOnLargePurchases = Member where sum(Purchase where amount > 50, amount) > 100
+    """.trimIndent()
+
+    @Test
+    fun `a new purchase moves a member both ways when the filter counts the purchases`() {
+        assertMovesBothWays("A new Purchase", "MemberWhileAPurchaseIsOneOfFew", consequencesOf(refunds))
+
+        val consequences = consequencesOf(arrivals)
+        assertMovesBothWays("A new Purchase", "MemberWhileAPurchaseIsOneOfFew", consequences)
+        assertMovesBothWays("A new Purchase", "MemberWhileFewPurchasesAreCounted", consequences)
+    }
+
+    @Test
+    fun `a new purchase moves a member both ways when the filter reads a derived field that counts the purchases`() {
+        val consequences = consequencesOf(arrivals)
+
+        assertMovesBothWays("A new Purchase", "MemberWhileAPurchaseSeesFew", consequences)
+        assertMovesBothWays("A new Purchase", "MemberWithAPurchaseAboveTheCount", consequences)
+    }
+
+    @Test
+    fun `a new record of a union or of a taken shape moves a member both ways when the filter counts the records by that name`() {
+        val consequences = consequencesOf(arrivals)
+
+        assertMovesBothWays("A new Purchase", "MemberWhileAnAcquisitionIsOneOfFew", consequences)
+        assertMovesBothWays("A new Gift", "MemberWhileAnAcquisitionIsOneOfFew", consequences)
+        assertMovesBothWays("A new Loan", "MemberWhileABorrowingIsOneOfFew", consequences)
+    }
+
+    @Test
+    fun `a new purchase moves a sum both ways when the summed field counts by a filter the purchase changes`() {
+        val consequences = consequencesOf(arrivals)
+
+        assertMovesBothWays("A new Purchase", "MemberWhileVouchersOfFewPurchases", consequences)
+    }
+
+    @Test
+    fun `a new purchase moves a member both ways when the records tested are a refinement or a derived list that counts the purchases`() {
+        val consequences = consequencesOf(arrivals)
+
+        assertMovesBothWays("A new Purchase", "MemberWhileAPurchaseAmongFew", consequences)
+        assertMovesBothWays("A new Purchase", "MemberWhilePurchasesAmongFewAreCounted", consequences)
+        assertMovesBothWays("A new Purchase", "MemberWithAPurchaseWhileFew", consequences)
+    }
+
+    @Test
+    fun `a new voucher can only take a member out of a refinement whose filter counts the vouchers of each purchase, and a new purchase only put one in`() {
+        val consequences = consequencesOf(arrivals)
+
+        val refinementsOverUnusedPurchases = listOf(
+            "MemberWhileAPurchaseHasNoVoucher", "MemberWhileAPurchaseHasNoVoucherCounted", "MemberWhileUnusedPurchasesAreCounted",
+        )
+        for (refinement in refinementsOverUnusedPurchases) assertOnlyBecomes("A new Purchase", refinement, consequences)
+        assertOnlyStops("A new Voucher", "MemberWhileAPurchaseHasNoVoucher", consequences)
+        assertOnlyStops("A new Voucher", "MemberWhileAPurchaseHasNoVoucherCounted", consequences)
+    }
+
+    @Test
+    fun `a new purchase can only put a member into a refinement whose filter reads what no purchase changes`() {
+        val consequences = consequencesOf(arrivals)
+
+        val refinementsANewPurchaseOnlyJoins = listOf(
+            "MemberWithLargePurchase", "MemberWithOwnLargePurchase", "MemberWithLargePurchaseOfTheirs", "MemberWhileANamedMemberBuys",
+            "MemberWithAnOwnPurchase", "MemberWithAPurchaseAboveTheLimit", "MemberWhileAFirstPurchase",
+            "MemberWhileLargePurchasesAreMany", "MemberWhileMuchIsSpent", "MemberWhileMuchIsSpentOnLargePurchases",
+        )
+        for (refinement in refinementsANewPurchaseOnlyJoins) assertOnlyBecomes("A new Purchase", refinement, consequences)
     }
 
     // ── a new record reached only through a reference an existing record holds (OQ222) ──

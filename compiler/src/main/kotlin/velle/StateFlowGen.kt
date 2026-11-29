@@ -503,7 +503,7 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
         val elementShape = e.shape ?: e.collection?.let { collection -> elementShapeOf(collection, subject) }
         // a record of any shape a taken shape or a static union covers makes it exist (Reference §9)
         if (k is CommitKind.Create && elementShape != null && model.typeAccepts(elementShape, k.shape))
-            return creationDir(e.collection?.where, k.shape, creations)
+            return if (creationOnlyAddsTested(e, k, subject)) creationDir(e.collection?.where, k.shape, creations) else Dir.UNKNOWN
         if (k is CommitKind.Delete && deletionOnlyRemovesTested(e, k, subject)) return Dir.TOWARD_FALSE
         val fixedCollection = fixedFilteredCollection(e.collection, k, subject) ?: return Dir.UNKNOWN
         // the same elements before and after: the exists moves the way the filter moves on each one
@@ -512,15 +512,112 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
 
     /**
      * Which way a creation of a [createdShape] record moves an `exists` over a collection
-     * filtered by [where]. A new element can only make it hold, and does not when [where] is
-     * provably false, at the moment of creation, for every record the rule's [creations] make.
-     * That reading needs [where] to read only the new record's own fields, so that creating it
-     * changes nothing [where] reads of the elements already there.
+     * filtered by [where], when the creation can only add a record to what the `exists` tests
+     * ([creationOnlyAddsTested]). A new element can only make it hold, and does not when [where]
+     * is provably false, at the moment of creation, for every record the rule's [creations] make.
+     * That last reading needs [where] to read only the new record's own fields.
      */
     private fun creationDir(where: Expr?, createdShape: String, creations: List<Creation>): Dir {
         if (where == null || creations.isEmpty() || !readsOnlyOwnFields(where, createdShape)) return Dir.TOWARD_TRUE
         val mayHold = creations.any { creation -> initTruth(where, createdShape, creation.givenValues()) != false }
         return if (mayHold) Dir.TOWARD_TRUE else Dir.NONE
+    }
+
+    /** Whether creating a record of [creation]'s shape can only add a record to what the `exists`
+     *  [tested] tests, read on a [subject], so that the creation can only make it hold. */
+    private fun creationOnlyAddsTested(tested: ExistsExpr, creation: CommitKind.Create, subject: String): Boolean {
+        val subjectScope = velle.spec.Scope(subject)
+        if (tested.collection != null) return creationOnlyAddsElements(tested.collection, creation, subjectScope)
+        // `exists Shape` and `exists Shape for <record>`
+        val testedShape = tested.shape ?: return false
+        return creationOnlyAddsRecordsFor(testedShape, tested.forExpr, creation, subjectScope)
+    }
+
+    /**
+     * Whether creating a record of [creation]'s shape can only add a record to [collection], read
+     * at [scope]: it takes none out of any source, and it changes nothing the filter reads of the
+     * records already there. [derivedListsBeingRead] holds the derived lists this question is
+     * already being asked of. False for every collection this cannot be proven for.
+     */
+    private fun creationOnlyAddsElements(
+        collection: CollectionExpr,
+        creation: CommitKind.Create,
+        scope: velle.spec.Scope,
+        derivedListsBeingRead: Set<Pair<String, String>> = emptySet(),
+    ): Boolean {
+        val filterScopes = model.scopes.ofFilter(collection, scope)
+        val everySourceOnlyGains = collection.bindings.indices.all { index ->
+            creationOnlyAddsToSource(collection.bindings[index].source, creation, filterScopes.sources[index], derivedListsBeingRead)
+        }
+        if (!everySourceOnlyGains) return false
+        val where = collection.where ?: return true
+        return !creationChangesReadsOfExisting(where, creation, filterScopes.where)
+    }
+
+    /** Whether creating a record of [creation]'s shape can only add a record to the records
+     *  [source] holds, read at [scope]: the records of one name, `Loan`, the records of one shape
+     *  found by a record, `Loan for this`, or a path of fields, `loans`. */
+    private fun creationOnlyAddsToSource(
+        source: Expr,
+        creation: CommitKind.Create,
+        scope: velle.spec.Scope,
+        derivedListsBeingRead: Set<Pair<String, String>>,
+    ): Boolean {
+        if (source is ShapeForSource) return creationOnlyAddsRecordsFor(source.shape, source.forExpr, creation, scope)
+        if (source !is PathExpr) return false
+        val namesRecords = source.segs.isEmpty() && (namesRecordsByDeclaration(source.root) || source.root in model.refinements)
+        if (namesRecords) return creationOnlyAddsRecordsNamed(source.root, creation)
+        return creationOnlyAddsAlongPath(source, creation, scope, derivedListsBeingRead)
+    }
+
+    /** Whether a creation can only add a record to `[shape] for [forExpr]`, or to every record of
+     *  [shape] when [forExpr] is null: the record [forExpr] finds, read at [scope], must stay the same. */
+    private fun creationOnlyAddsRecordsFor(shape: String, forExpr: Expr?, creation: CommitKind.Create, scope: velle.spec.Scope): Boolean {
+        if (!creationOnlyAddsRecordsNamed(shape, creation)) return false
+        return forExpr == null || !creationChangesReadsOfExisting(forExpr, creation, scope)
+    }
+
+    /** Whether a creation can only add a record to the records [name] names: a name whose records
+     *  the declarations fix, or a refinement whose condition reads nothing the creation changes. */
+    private fun creationOnlyAddsRecordsNamed(name: String, creation: CommitKind.Create): Boolean {
+        if (namesRecordsByDeclaration(name)) return true
+        return name in model.refinements && !catalog.creationTouchesOthers(creation, model.predicateSummary(name))
+    }
+
+    /** Whether a creation can only add a record to what [path] reaches, read at [scope]: every
+     *  field on the way is one a creation leaves as it was or adds a record to. */
+    private fun creationOnlyAddsAlongPath(
+        path: PathExpr,
+        creation: CommitKind.Create,
+        scope: velle.spec.Scope,
+        derivedListsBeingRead: Set<Pair<String, String>>,
+    ): Boolean {
+        val resolved = model.paths.resolve(path, scope)
+        val startsAtARecord = resolved.start is velle.spec.PathStart.Subject || resolved.start is velle.spec.PathStart.Element ||
+            resolved.start is velle.spec.PathStart.RecordName
+        if (!startsAtARecord || !resolved.resolves || resolved.steps.isEmpty()) return false
+        return resolved.steps.all { step -> creationOnlyAddsToField(step.member, creation, derivedListsBeingRead) }
+    }
+
+    /**
+     * Whether a creation can only add a record to what [field] holds on a record already there.
+     * A stored field keeps its value, and an inverse relationship gains the new record that names
+     * its owner. A derived list is read as the collection it is derived from. Any other derived
+     * field is unproven.
+     */
+    private fun creationOnlyAddsToField(field: MemberInfo, creation: CommitKind.Create, derivedListsBeingRead: Set<Pair<String, String>>): Boolean {
+        val formula = field.derived ?: return true
+        val derivedList = field.owner to field.name
+        val listedCollection = (formula.expr as? SetExpr)?.collection
+        if (listedCollection == null || derivedList in derivedListsBeingRead) return false
+        return creationOnlyAddsElements(listedCollection, creation, velle.spec.Scope(field.owner), derivedListsBeingRead + derivedList)
+    }
+
+    /** Whether creating a record of [creation]'s shape can change what [expression], read at
+     *  [scope], reads on a record that was already there. */
+    private fun creationChangesReadsOfExisting(expression: Expr, creation: CommitKind.Create, scope: velle.spec.Scope): Boolean {
+        val reads = ReadSummary().also { summary -> model.collectExprAt(expression, scope, summary) }
+        return catalog.creationTouchesOthers(creation, reads)
     }
 
     /** Whether deleting a record of [deletion]'s shape can only take a record out of what the
@@ -796,15 +893,15 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
     }
 
     /**
-     * How a commit of kind [k] moves a count or a sum. A new record of the element shape adds one
-     * contribution, whose sign the door-checked nevers pin. A deleted record that can only be
-     * taken out of the collection takes one contribution away, the opposite sign. Anything else
-     * is unproven.
+     * How a commit of kind [k] moves a count or a sum. A new record that can only be added to the
+     * collection adds one contribution, whose sign the door-checked nevers pin. A deleted record
+     * that can only be taken out of the collection takes one contribution away, the opposite
+     * sign. Anything else is unproven.
      */
     private fun aggDelta(e: AggCall, k: CommitKind, subject: String): SD {
         val elem = elementShapeOf(e.collection, subject) ?: return SD.UNKNOWN
         return when {
-            k is CommitKind.Create && model.typeAccepts(elem, k.shape) -> contributionSign(e, elem)
+            k is CommitKind.Create && creationAddsOneContribution(e, k, subject, elem) -> contributionSign(e, elem)
             k is CommitKind.Delete && deletionTakesOneContributionAway(e, k, subject, elem) -> sdNeg(contributionSign(e, elem))
             else -> SD.UNKNOWN
         }
@@ -819,6 +916,15 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
             SS.UNKNOWN -> SD.UNKNOWN
         }
         else -> SD.UNKNOWN
+    }
+
+    /** Whether [creation] can only add the new record's own contribution to the count or sum
+     *  [aggregate]: no record leaves the collection, and no summed field of a record already there changes. */
+    private fun creationAddsOneContribution(aggregate: AggCall, creation: CommitKind.Create, subject: String, elementShape: String): Boolean {
+        if (!model.typeAccepts(elementShape, creation.shape)) return false
+        if (!creationOnlyAddsElements(aggregate.collection, creation, velle.spec.Scope(subject))) return false
+        val summedField = aggregate.field ?: return true
+        return !creationChangesReadsOfExisting(PathExpr(summedField), creation, velle.spec.Scope(elementShape))
     }
 
     /** Whether [deletion] can only take the deleted record's own contribution out of the count or

@@ -255,6 +255,33 @@ class StateFlowGenTest {
         assertFalse("may flip" in member.substringBefore("## Rule graph"), member)
     }
 
+    @Test
+    fun `a new record is drawn both ways for a refinement whose filter counts the records, and one way in when the filter reads its own fields`() {
+        val member = memberStateFlow(
+            """
+            act Member { name: text }
+
+            act Purchase {
+                member: one Member
+                amount: integer
+            }
+
+            shape MemberWhileAPurchaseIsOneOfFew = Member where exists (Purchase where count(Purchase) < 3)
+
+            shape MemberWhileFewPurchasesAreCounted = Member where count(Purchase where count(Purchase) < 3) > 0
+
+            shape MemberWithLargePurchase = Member where exists (Purchase where amount > 50)
+            """.trimIndent()
+        )
+
+        assertTrue("out --> MemberWhileAPurchaseIsOneOfFew : commitPurchase — may flip\n" in member, member)
+        assertTrue("MemberWhileAPurchaseIsOneOfFew --> out : commitPurchase — may flip\n" in member, member)
+        assertTrue("out --> MemberWhileFewPurchasesAreCounted : commitPurchase — may flip\n" in member, member)
+        assertTrue("MemberWhileFewPurchasesAreCounted --> out : commitPurchase — may flip\n" in member, member)
+        assertTrue("out --> MemberWithLargePurchase : commitPurchase\n" in member, member)
+        assertFalse("MemberWithLargePurchase --> out" in member, member)
+    }
+
     private fun memberStateFlow(spec: String): String =
         DiagramGen.generate(spec, "Library").substringAfter("## State flow").substringAfter("### Member").substringBefore("\n### ")
 }
