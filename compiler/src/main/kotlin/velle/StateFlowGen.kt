@@ -206,19 +206,26 @@ private class ShapeFlow(
         val mono = analysis.mono(where, base)
         val init = analysis.initTruth(where, base)
         val causes = causesFor(r)
+        // a title says permanent only when no arrow the other way is drawn: the two proofs must agree
+        val canOnlyEnter = mono == Mono.UP && causes.exit.isEmpty() && causes.flip.isEmpty()
+        val canOnlyLeave = mono == Mono.DOWN && causes.enter.isEmpty() && causes.flip.isEmpty()
         return when {
-            mono == Mono.UP && init == false -> oneWayIn(r, causes)
-            mono == Mono.DOWN && init == true -> bornMember(r, causes)
+            canOnlyEnter && init == false -> oneWayIn(r, causes, startIsKnown = true)
+            canOnlyEnter && init == null -> oneWayIn(r, causes, startIsKnown = false)
+            canOnlyLeave && init == true -> bornMember(r, causes)
+            canOnlyLeave && init == null -> oneWayOut(r, causes)
             mono == Mono.UPDOWN && init == false -> onceThrough(r, causes)
             else -> churnSingle(r, causes, init)
         }
     }
 
-    private fun oneWayIn(r: RefinementDecl, c: Causes): String = diagram(
+    /** Entry is permanent whether or not a new record is known to start outside; when it is not
+     *  known, the diagram says so in place of the start arrow. */
+    private fun oneWayIn(r: RefinementDecl, c: Causes, startIsKnown: Boolean): String = diagram(
         "**${r.name}** — one-way: entry is permanent."
     ) {
         appendLine("    state \"not yet ${r.name}\" as pre")
-        appendLine("    [*] --> pre : a new $base")
+        if (startIsKnown) appendLine("    [*] --> pre : a new $base") else startIsNotKnown(this, "pre")
         edges(this, "pre", r.name, c)
         note(this, r.name, "one-way — ${Printer.expr(r.whereExpr()!!)} can never stop holding ($noDelete)")
         stateNotes(this, r)
@@ -232,11 +239,25 @@ private class ShapeFlow(
             "    [*] --> ${r.name} : a new $base is born a member — " +
                 "${mermaidEsc(Printer.expr(r.whereExpr()!!))} already holds"
         )
-        edges(this, "post", r.name, c, exitOnly = true)
-        val settled = (r.whereExpr() as? NotExpr)?.inner?.let { Printer.expr(it) }
-        note(this, "post", "one-way — " + (settled?.let { "$it now holds forever ($noDelete)" }
-            ?: "membership cannot return"))
-        stateNotes(this, r)
+        leavingForGood(this, r, c)
+    }
+
+    /** Leaving is permanent, and a new record is not known to start as a member. */
+    private fun oneWayOut(refinement: RefinementDecl, causes: Causes): String = diagram(
+        "**${refinement.name}** — one-way: leaving is permanent."
+    ) {
+        appendLine("    state \"not ${refinement.name}\" as post")
+        startIsNotKnown(this, "post")
+        leavingForGood(this, refinement, causes)
+    }
+
+    /** The arrows out of [refinement] and the note saying why no record comes back. */
+    private fun leavingForGood(diagramText: StringBuilder, refinement: RefinementDecl, causes: Causes) {
+        edges(diagramText, "post", refinement.name, causes)
+        val settled = (refinement.whereExpr() as? NotExpr)?.inner?.let { negated -> Printer.expr(negated) }
+        val reason = settled?.let { condition -> "$condition now holds forever ($noDelete)" } ?: "membership cannot return"
+        note(diagramText, "post", "one-way — $reason")
+        stateNotes(diagramText, refinement)
     }
 
     private fun onceThrough(r: RefinementDecl, c: Causes): String = diagram(
@@ -267,7 +288,7 @@ private class ShapeFlow(
         when (init) {
             false -> appendLine("    [*] --> out : a new $base")
             true -> appendLine("    [*] --> ${r.name} : a new $base is born a member")
-            null -> note(this, "out", "which side a new $base starts on depends on its committed values")
+            null -> startIsNotKnown(this, "out")
         }
         edges(this, "out", r.name, c)
         stateNotes(this, r)
@@ -302,19 +323,20 @@ private class ShapeFlow(
         return Causes(labels(Dir.TOWARD_TRUE), labels(Dir.TOWARD_FALSE), labels(Dir.UNKNOWN))
     }
 
-    /** exitOnly: the axis only models leaving (born a member) — entries have
-     *  nowhere to come from, so only exits and hedges render. */
-    private fun edges(sb: StringBuilder, outState: String, member: String, c: Causes, exitOnly: Boolean = false) {
-        for (label in c.enter) if (!exitOnly) edge(sb, outState, member, label)
+    private fun edges(sb: StringBuilder, outState: String, member: String, c: Causes) {
+        for (label in c.enter) edge(sb, outState, member, label)
         for (label in c.exit) edge(sb, member, outState, label)
         for (label in c.flip) {
-            if (!exitOnly) edge(sb, outState, member, "$label — may flip")
+            edge(sb, outState, member, "$label — may flip")
             edge(sb, member, outState, "$label — may flip")
         }
     }
 
     private fun edge(sb: StringBuilder, from: String, to: String, label: String) =
         sb.appendLine("    $from --> $to : ${mermaidEsc(label)}")
+
+    private fun startIsNotKnown(diagramText: StringBuilder, outsideState: String) =
+        note(diagramText, outsideState, "which side a new $base starts on depends on its committed values")
 
     // a second ':' inside a state note breaks Mermaid's note grammar
     private fun note(sb: StringBuilder, state: String, text: String) =

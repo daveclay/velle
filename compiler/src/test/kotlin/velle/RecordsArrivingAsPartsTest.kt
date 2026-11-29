@@ -298,7 +298,8 @@ class RecordsArrivingAsPartsTest {
 
         assertTrue("born a member" !in stateFlow, stateFlow)
         assertTrue("which side a new Member starts on depends on its committed values" in stateFlow, stateFlow)
-        assertTrue("    MemberWithoutLoans --> out : commitMember\n" in stateFlow, stateFlow)
+        assertTrue("**MemberWithoutLoans** — one-way: leaving is permanent." in stateFlow, stateFlow)
+        assertTrue("    MemberWithoutLoans --> post : commitMember\n" in stateFlow, stateFlow)
     }
 
     @Test
@@ -310,19 +311,20 @@ class RecordsArrivingAsPartsTest {
         assertTrue("a new Member is born a member" in stateFlowOf(loansOnTheirOwn), stateFlowOf(loansOnTheirOwn))
     }
 
-    /** OQ254: a loan is never deleted and never moved here, so a member with a loan stays one. The
-     *  diagram draws the one arrow in and no arrow out. Its title is weaker than that, because a
-     *  member can arrive with its loans and so is not known to start outside. */
+    /** A loan is never deleted and never moved here, so a member with a loan stays one. The diagram
+     *  draws the one arrow in and no arrow out, and says entry is permanent. A member can arrive
+     *  with its loans, so the diagram says its start is not known. */
     @Test
-    fun `the state-flow diagram titles a refinement over the parts of an act as one that may be left`() {
+    fun `the state-flow diagram says entry is permanent for a refinement over the parts of an act`() {
         val membersWithLoans = membersCountedByTheirLoans.replace("Member where not exists (loans)", "Member where exists (loans)")
             .replace("MemberWithoutLoans", "MemberWithLoans")
         assertEquals(emptyList(), Validator.validate(membersWithLoans), "the spec validates")
         val stateFlow = stateFlowOf(membersWithLoans)
 
-        assertTrue("**MemberWithLoans** — may enter and leave." in stateFlow, stateFlow)
-        assertTrue("    out --> MemberWithLoans : commitMember\n" in stateFlow, stateFlow)
-        assertTrue("MemberWithLoans --> out" !in stateFlow, stateFlow)
+        assertTrue("**MemberWithLoans** — one-way: entry is permanent." in stateFlow, stateFlow)
+        assertTrue("which side a new Member starts on depends on its committed values" in stateFlow, stateFlow)
+        assertTrue("    pre --> MemberWithLoans : commitMember\n" in stateFlow, stateFlow)
+        assertTrue("MemberWithLoans -->" !in stateFlow, stateFlow)
     }
 
     // ── the parts of a request that is not kept ──────────────────────────────

@@ -213,6 +213,33 @@ Arrow directions are proven, not guessed, from five sources:
   there. The running system makes the same test of each new record when it
   decides which conditions to look at again.
 
+Each diagram of one refinement has a title that says what is proven of its
+arrows:
+
+- **one-way: entry is permanent.** A record can enter and can never leave. No
+  arrow out is drawn.
+- **born a member; leaving is permanent.** Every new record starts as a
+  member. A record can leave and can never come back. No arrow in is drawn.
+- **one-way: leaving is permanent.** A record can leave and can never come
+  back, and a new record may start on either side. No arrow in is drawn.
+- **once through: enter once, leave once, never again.** A new record starts
+  outside, can enter, and can then leave for good.
+- **may enter and leave.** Every other refinement. The arrows drawn say which
+  ways a record can move.
+
+A title says permanent only when no arrow the other way is drawn. A change
+that may move a record either way is drawn "may flip" in both directions, and
+the title is then "may enter and leave".
+
+The diagram draws a start arrow when every new record starts on the same
+side. When the side depends on the values the record is created with, the
+diagram has no start arrow and a note says so: "which side a new Member
+starts on depends on its committed values". With `act Member { name: text }
+with loans`, a new member may arrive with loans or with none. So `Member
+where exists (loans)` is titled "one-way: entry is permanent" and `Member
+where not exists (loans)` is titled "one-way: leaving is permanent", each
+with that note.
+
 Entry and exit decorate the states: `when X` rules as entry actions, `when
 leaving X` as exit actions, `captured` fields as entry captures, `frozen` as a
 property of being in the state. A transient act renders as UML's choice
