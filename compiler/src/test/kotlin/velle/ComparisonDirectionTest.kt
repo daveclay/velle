@@ -834,6 +834,32 @@ class ComparisonDirectionTest {
     }
 
     @Test
+    fun `a rule making a member and a loan naming it at a branch is listed as creating the loan that moves the branch`() {
+        val consequences = consequencesOf("""
+            act Member { name: text }
+
+            act Branch { name: text }
+
+            act Loan {
+                member: one Member
+                branch: one Branch
+            }
+
+            transient act Join { name: text, branch: one Branch }
+
+            rule Enrol when Join {
+                Member from { name: name } as joined
+                Loan from { member: joined, branch: branch }
+            }
+
+            shape BranchWithLateMember = Branch where exists (loans where member.name == "late")
+        """.trimIndent())
+
+        // the loan Enrol creates joins the loans of a branch that already exists
+        assertSays("Enrol creating a Loan can now make a Branch become a BranchWithLateMember.", consequences)
+    }
+
+    @Test
     fun `a new member is still a cause when the condition also reads members a second way`() {
         val consequences = consequencesOf(lateMembers("Loan where member.name == \"late\" or exists (Member where name == \"late\")"))
 
