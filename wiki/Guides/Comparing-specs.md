@@ -87,11 +87,14 @@ Each sentence names only what the spec names: a shape, an act, a refinement, a r
 | Fact | A sentence it gives |
 |---|---|
 | Which commit can move a record into or out of a refinement | "A new LineItem can now make an Invoice stop being an OverdueInvoice." |
+| Which commit can move a record through a part that arrives with the act | "A new Member arriving with a Loan can now make a Branch become a BranchWithLateLoan." |
 | Which commit can cause which rule to run | "A new UnarchiveRequest can no longer cause RemindOverdue to run." |
 | Which prohibitions are checked when the act arrives, before any rule runs | "Whether a LineItem is refused when its quantity is at most 0 is now checked when it arrives, before any rule runs." |
 | What an act's work waits its turn behind | "A new SubmitPayment now waits its turn behind other work on the same SubmitPayment.invoice." |
 | The compiler's advisories | "The compiler now advises: ..." |
 | The generated cases | "The compiler no longer writes 2 of the example tests it writes from the spec. They checked that a LineItem whose price is below 0.00 is refused, and that a LineItem whose price is 0.00 is accepted." |
+
+A commit of an act declared `with` parts ([Reference §6, "Inline part creation"](Reference-06-Relationships#inline-part-creation-with)) is counted as a new record of the act and of every part that can arrive with it. A rule one of those parts can cause to run is reported under the act. For `examples/orders/orders.velle`, where `rule ReserveStock when OrderLine` runs for each line of an order: "A new Order can now cause ReserveStock to run."
 
 Every one of these is a "can" or a "can no longer". The compiler draws a possibility whenever it cannot prove it impossible, so the report never says what will happen. A consequence it cannot prove impossible may still be one the business never sees.
 

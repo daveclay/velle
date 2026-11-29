@@ -11,8 +11,9 @@ import kotlin.test.assertTrue
  * through a reference an existing record holds, but not in the form the compiler drops it for: a
  * read inside a filter over another shape, and a read through a reference typed with a union.
  * After the two examples come the cases the question turns on: the two forms beside an act that arrives
- * with its parts, where the new record is a true cause; a reference typed with a shape others take with
- * `is`; and the prohibitions the sequence diagram lists. Each test holds today's answer (QUESTIONS.md, OQ226).
+ * with its parts, where the commit is a true cause and the part that arrives is counted as a new record
+ * of it; a reference typed with a shape others take with `is`; and the prohibitions the sequence
+ * diagram lists. Each test holds today's answer (QUESTIONS.md, OQ226).
  */
 class HeldReferenceResidueTest {
 
@@ -94,6 +95,9 @@ class HeldReferenceResidueTest {
     private fun ruleGraphOf(spec: String): String =
         DiagramGen.generate(spec, "Library").substringAfter("## Rule graph").substringBefore("## Sequence diagrams")
 
+    private fun sequenceDiagramOf(spec: String, act: String): String =
+        DiagramGen.generate(spec, "Library").substringAfter("### commit$act").substringBefore("### commit")
+
     @Test
     fun `a late member arriving with a loan at a branch runs the rule over branches with a late member`() {
         val sys = systemOf(loansAtABranchArrivingWithTheirMember)
@@ -108,13 +112,17 @@ class HeldReferenceResidueTest {
     }
 
     @Test
-    fun `the new member read inside the filter is the only cause the reports give for that branch`() {
+    fun `the reports give the loan arriving with the member as a cause for that branch, beside the new member read inside the filter`() {
         val consequences = consequencesOf(loansAtABranchArrivingWithTheirMember)
+        val commitMember = sequenceDiagramOf(loansAtABranchArrivingWithTheirMember, "Member")
 
-        // the read of Member's name inside the filter over the branch's loans is what keeps these lines
+        // the loan that arrives with the member joins the branch's loans: the cause that is true
+        assertTrue("- A new Member arriving with a Loan can now make a Branch become a BranchWithLateMember." in consequences, consequences)
+        assertTrue("S->>S: insert each Loan that arrives with the Member" in commitMember, commitMember)
+        assertTrue("Note over S: NotifyBranch — when BranchWithLateMember" in commitMember, commitMember)
+        // the read of Member's name inside the filter over the branch's loans is what keeps this line
         assertTrue("- A new Member can now make a Branch become a BranchWithLateMember." in consequences, consequences)
         assertTrue("- A new Member can now cause NotifyBranch to run." in consequences, consequences)
-        assertTrue("A new Loan" !in consequences, consequences)
         assertTrue("commitMember -->|\"when BranchWithLateMember\"| NotifyBranch" in ruleGraphOf(loansAtABranchArrivingWithTheirMember), ruleGraphOf(loansAtABranchArrivingWithTheirMember))
     }
 
@@ -129,12 +137,15 @@ class HeldReferenceResidueTest {
     }
 
     @Test
-    fun `the new post read through the reference typed with a union is the only cause the reports give for that rule`() {
+    fun `the reports count the comment arriving with the post, beside the new post read through the reference typed with a union`() {
         val consequences = consequencesOf(commentsArrivingWithTheirPost)
+        val commitPost = sequenceDiagramOf(commentsArrivingWithTheirPost, "Post")
 
-        // the union Content as the type of `target` is what keeps these lines
+        // the comment that arrives with the post is a new record of the rule's own subject
+        assertTrue("S->>S: insert each Comment that arrives with the Post" in commitPost, commitPost)
+        assertTrue("Note over S: FlagComment — when CommentOnLatePost" in commitPost, commitPost)
+        // the union Content as the type of `target` is what makes the new Post a cause by itself
         assertTrue("- A new Post can now cause FlagComment to run." in consequences, consequences)
-        assertTrue("A new Comment" !in consequences, consequences)
         assertTrue("commitPost -->|\"when CommentOnLatePost\"| FlagComment" in ruleGraphOf(commentsArrivingWithTheirPost), ruleGraphOf(commentsArrivingWithTheirPost))
     }
 
@@ -212,7 +223,8 @@ class HeldReferenceResidueTest {
             assertIs<CommitResult.Refused>(result, "the commit is refused: $result")
         }
         val commitMember = DiagramGen.generate(spec, "Library").substringAfter("### commitMember")
-        // the frame is counted as a new Member alone, and the check is listed because the prohibition reads a field of Member
+        // the frame counts the loan that arrives with the member, and the prohibition is over loans
+        assertTrue("S->>S: insert each Loan that arrives with the Member" in commitMember, commitMember)
         assertTrue("transaction-end check — never Loan where member.name == \"banned\"" in commitMember, commitMember)
     }
 }

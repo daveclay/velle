@@ -69,14 +69,20 @@ internal object Consequences {
     // ── moving a record into or out of a refinement ─────────────────────────────
 
     private fun membership(before: SpecFacts, after: SpecFacts): List<Consequence> {
-        val keys = (before.moves + after.moves).map { move -> Triple(move.base, move.refinement, move.cause.label) }.distinct()
-        return keys.flatMap { (base, refinement, label) ->
-            val beforeMove = before.moves.firstOrNull { move -> move.refinement == refinement && move.cause.label == label && move.base == base }
-            val afterMove = after.moves.firstOrNull { move -> move.refinement == refinement && move.cause.label == label && move.base == base }
+        val keys = (before.moves + after.moves).map { move -> keyOf(move) }.distinct()
+        return keys.flatMap { key ->
+            val beforeMove = before.moves.firstOrNull { move -> keyOf(move) == key }
+            val afterMove = after.moves.firstOrNull { move -> keyOf(move) == key }
             val cause = (afterMove ?: beforeMove)!!.cause
-            membershipChange(base, refinement, cause, beforeMove?.direction, afterMove?.direction)
+            membershipChange(key.base, key.refinement, cause, beforeMove?.direction, afterMove?.direction)
         }
     }
+
+    /** What makes a move the same move in two specs. The kind is part of it: one commit of an act
+     *  holds a new record of the act and of each part, and each is a cause of its own. */
+    private data class MoveKey(val base: String, val refinement: String, val causeLabel: String, val causeKind: CommitKind)
+
+    private fun keyOf(move: MembershipMove) = MoveKey(move.base, move.refinement, move.cause.label, move.cause.kind)
 
     private fun movesIn(direction: Dir?) = direction == Dir.TOWARD_TRUE || direction == Dir.UNKNOWN
     private fun movesOut(direction: Dir?) = direction == Dir.TOWARD_FALSE || direction == Dir.UNKNOWN
@@ -100,7 +106,11 @@ internal object Consequences {
     }
 
     private fun causeWords(cause: Cause): String = when (val kind = cause.kind) {
-        is CommitKind.Create -> if (cause.label == "commit${kind.shape}") "a new ${kind.shape}" else "${ruleOf(cause)} creating ${Sentences.withArticle(kind.shape)}"
+        is CommitKind.Create -> when (cause.act) {
+            null -> "${ruleOf(cause)} creating ${Sentences.withArticle(kind.shape)}"
+            kind.shape -> "a new ${kind.shape}"
+            else -> "a new ${cause.act} arriving with ${Sentences.withArticle(kind.shape)}"
+        }
         is CommitKind.Assign -> "${ruleOf(cause)} setting ${kind.shape}'s ${kind.field}"
         is CommitKind.Delete -> "${ruleOf(cause)} deleting ${Sentences.withArticle(kind.shape)}"
         CommitKind.TimePasses -> "time passing"
@@ -109,7 +119,7 @@ internal object Consequences {
     private fun ruleOf(cause: Cause): String = cause.label.substringBefore(' ')
 
     private fun causeNames(cause: Cause): Set<String> = when (val kind = cause.kind) {
-        is CommitKind.Create -> setOf(kind.shape, ruleOf(cause))
+        is CommitKind.Create -> setOfNotNull(kind.shape, ruleOf(cause), cause.act)
         is CommitKind.Assign -> setOf(kind.shape, kind.field, ruleOf(cause))
         is CommitKind.Delete -> setOf(kind.shape, ruleOf(cause))
         CommitKind.TimePasses -> emptySet()
