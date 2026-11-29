@@ -7,6 +7,7 @@ import org.sosy_lab.common.log.LogManager
 import org.sosy_lab.java_smt.SolverContextFactory
 import org.sosy_lab.java_smt.SolverContextFactory.Solvers
 import org.sosy_lab.java_smt.api.BooleanFormula
+import org.sosy_lab.java_smt.api.Formula
 import org.sosy_lab.java_smt.api.FormulaManager
 import org.sosy_lab.java_smt.api.SolverContext
 import org.sosy_lab.java_smt.api.SolverContext.ProverOptions
@@ -96,8 +97,44 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
             }
         }
 
+    /**
+     * Whether [conditions] can all hold together, with how many steps the solver took. When they can, the
+     * example gives the value of each formula of [wanted] under its name, and nothing else.
+     */
+    fun ask(conditions: List<BooleanFormula>, wanted: Map<String, Formula>): Answered =
+        context.newProverEnvironment(ProverOptions.GENERATE_MODELS).use { prover ->
+            conditions.forEach { condition -> prover.addConstraint(condition) }
+            val satisfiability = try {
+                if (prover.isUnsat) Satisfiability.NeverHolds
+                else prover.model.use { model -> Satisfiability.CanHold(wanted.mapValues { (_, formula) -> model.evaluate(formula) ?: Unassigned }) }
+            } catch (spentStepLimit: InterruptedException) {
+                Satisfiability.CouldNotTell
+            }
+            Answered(satisfiability, stepsSinceLastQuestion(prover.statistics))
+        }
+
+    /** Z3's count of steps so far, over every question this solver was asked; read after each question. */
+    private var stepsCountedBefore: Long = 0
+
+    /**
+     * The steps one question took, the count its step limit is checked against. Z3 reports the steps of every
+     * question asked of one solver as one running count, so a question's own are what the count grew by.
+     */
+    private fun stepsSinceLastQuestion(statistics: Map<String, String>): Long {
+        val stepsCounted = statistics["rlimit count"]?.toLongOrNull() ?: return 0
+        val stepsOfThisQuestion = stepsCounted - stepsCountedBefore
+        stepsCountedBefore = stepsCounted
+        return stepsOfThisQuestion
+    }
+
     override fun close() = context.close()
 }
+
+/** The answer to [RunningSolver.ask], with the solver steps it took. */
+data class Answered(val satisfiability: Satisfiability, val steps: Long)
+
+/** The value of a wanted formula the solver's example left open: any value makes the example hold. */
+data object Unassigned
 
 /** The messages for a solver that cannot run on this machine. Nothing in the author's spec causes either. */
 object SolverCannotStart {

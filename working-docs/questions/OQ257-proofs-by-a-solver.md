@@ -295,7 +295,7 @@ The build is five stages on one branch, merged into `main` once, after the last 
 
 #### The table of expression forms, written 2026-11-29 before the translation
 
-The translation follows `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` construct by construct. Every row below says what `eval` does and what formula the translation writes. A form marked **M** is one the solver cannot decide: it becomes a fresh unknown of its static type, and the same expression over the same record always becomes the same unknown, so `exists (X where p)` in one condition and `not exists (X where p)` in another are still seen as exclusive. The marks are named M1 to M17 so the counts below can name them.
+The translation follows `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` construct by construct. Every row below says what `eval` does and what formula the translation writes. A form marked **M** is one the solver cannot decide: it becomes a fresh unknown of its static type, and the same expression over the same record always becomes the same unknown, so `exists (X where p)` in one condition and `not exists (X where p)` in another are still seen as exclusive. The marks are named M1 to M18 so the counts below can name them.
 
 **How each value is represented.** Every value is a pair: whether it is present, and what it is when it is. A required field is always present. An optional field (`?`) has a presence of its own, which the solver chooses. Required references are taken as present, as the validator's other checks do (V24 forbids a delete that strands one).
 
@@ -394,7 +394,7 @@ The translation follows `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` 
 
 **The truth of a condition.** `truthy` in `eval` reads an absent value as false and throws on anything but a boolean. The formula of a condition is "present and true".
 
-**The marks.** M1 division and remainder. M2 a text pattern, `like` or `matches`. M3 `is held`. M4 `exists`. M5 `count`. M6 `sum`. M7 a selected record: `latest`, `first`, a key lookup, `(Shape for x)`. M8 a collection read as a value: an inverse, a stored `many`, `(Shape where p)`, `empty`, and `in`, `contains`, `is empty`, `==`, `+`, `-`, `max`, `min` over one. M9 a walk. M10 a change of case or a trim. M11 a part of the calendar or the clock. M12 a text read as another type. M13 an ordering or a length of texts. M14 anything an extension type or an extension function computes. M15 a captured value. M16 a text with a piece that is not a text. M17 a record supplied by the query API.
+**The marks.** M1 division and remainder. M2 a text pattern, `like` or `matches`. M3 `is held`. M4 `exists`. M5 `count`. M6 `sum`. M7 a selected record: `latest`, `first`, a key lookup, `(Shape for x)`. M8 a collection read as a value: an inverse, a stored `many`, `(Shape where p)`, `empty`, and `in`, `contains`, `is empty`, `==`, `+`, `-`, `max`, `min` over one. M9 a walk. M10 a change of case or a trim. M11 a part of the calendar or the clock. M12 a text read as another type. M13 an ordering of texts or of `bytes`, or the length of a text. M14 anything an extension type or an extension function computes. M15 a captured value. M16 a text with a piece that is not a text. M17 a record supplied by the query API. M18 the shape of a record whose static type is a union of shapes (Reference §9), which the translation does not know, so a test of its shape is an unknown.
 
 **Stage 4. Comparing conditions (D1, stage one).**
 

@@ -1,0 +1,195 @@
+package velle.translation
+
+import org.sosy_lab.common.rationals.Rational
+import org.sosy_lab.java_smt.api.Formula
+import velle.EnumType
+import velle.Model
+import velle.VType
+import velle.Value
+import velle.solver.Unassigned
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.UUID
+
+/** One record of an example: its shape, and the number the solver named it by. */
+data class ExampleRecord(val shape: String, val number: BigInteger)
+
+/** A field's value in an example: a value, a reference to another record of the example, or absent. */
+sealed interface ExampleValue {
+    data class Of(val value: Value) : ExampleValue
+    data class ReferenceTo(val record: ExampleRecord) : ExampleValue
+    data object Absent : ExampleValue
+}
+
+/**
+ * The records the solver's example describes: the [subject] and the records it reaches, with every field the
+ * conditions read, and the clock when they read it.
+ */
+data class Example(
+    val subject: ExampleRecord,
+    val fields: Map<ExampleRecord, Map<String, ExampleValue>>,
+    val now: Instant?,
+    val zone: ZoneId,
+) {
+    /** "an Order with amount 101", then each other record the same way. */
+    fun describedInWords(base: String): String {
+        val others = fields.keys.filter { record -> record != subject }
+        val described = (listOf(subject) + others).map { record -> recordInWords(record) }
+        val clock = now?.let { moment -> " at $moment" } ?: ""
+        return described.joinToString(", and ") + clock
+    }
+
+    private fun recordInWords(record: ExampleRecord): String {
+        val values = fields[record].orEmpty().entries.joinToString(" and ") { (field, value) -> valueInWords(field, value) }
+        val article = if (record.shape.first().lowercaseChar() in "aeiou") "an" else "a"
+        return if (values.isEmpty()) "$article ${record.shape}" else "$article ${record.shape} with $values"
+    }
+
+    private fun valueInWords(field: String, value: ExampleValue): String = when (value) {
+        ExampleValue.Absent -> "no $field"
+        is ExampleValue.ReferenceTo -> "$field ${if (value.record == subject) "itself" else "the ${value.record.shape} below"}"
+        is ExampleValue.Of -> "$field ${valueText(value.value)}"
+    }
+
+    private fun valueText(value: Value): String = when (value) {
+        is Value.VNum -> value.v.toPlainString()
+        is Value.VText -> "\"${value.v}\""
+        is Value.VBool -> value.v.toString()
+        is Value.VDate -> value.v.toString()
+        is Value.VDateTime -> value.v.toString()
+        is Value.VDuration -> "${value.amount} ${value.unit}"
+        is Value.VTime -> value.v.toString()
+        is Value.VExt -> "\"${value.v}\""
+        else -> value.toString()
+    }
+}
+
+/** An example built from the solver's values, or why none could be. */
+sealed interface BuiltExample {
+    data class Built(val example: Example) : BuiltExample
+    data class NotBuilt(val why: String) : BuiltExample
+}
+
+/** The values the solver is asked for with a question, and the example built from what it gives. */
+internal object ExampleValues {
+
+    fun wanted(translation: ExpressionTranslation, subject: RecordTerm): WantedValues {
+        val wanted = linkedMapOf<String, Formula>("this" to subject.id)
+        for ((index, read) in translation.fieldReads.withIndex()) {
+            wanted["read!$index!id"] = read.record.id
+            wanted["read!$index!present"] = read.term.present
+            valueFormula(read.term)?.let { value -> wanted["read!$index!value"] = value }
+        }
+        if (translation.clockRead) wanted["now"] = translation.now.seconds
+        if (translation.todayRead) wanted["today"] = translation.today.days
+        return wanted
+    }
+
+    private fun valueFormula(term: Term): Formula? = when (term) {
+        is NumberTerm -> term.value
+        is TextTerm -> term.value
+        is BooleanTerm -> term.value
+        is DateTerm -> term.days
+        is DateTimeTerm -> term.seconds
+        is DurationTerm -> term.seconds
+        is TimeTerm -> term.seconds
+        is OpaqueTerm -> term.code
+        is RecordTerm -> term.id
+        is CollectionTerm, is AbsentTerm -> null
+    }
+
+    fun example(model: Model, base: String, translation: ExpressionTranslation, values: Map<String, Any>): BuiltExample {
+        val subject = ExampleRecord(base, wholeNumber(values["this"]) ?: BigInteger.ZERO)
+        val fields = linkedMapOf<ExampleRecord, MutableMap<String, ExampleValue>>(subject to linkedMapOf())
+        for ((index, read) in translation.fieldReads.withIndex()) {
+            val record = ExampleRecord(read.owner, wholeNumber(values["read!$index!id"]) ?: BigInteger.valueOf(-1L - index))
+            val present = values["read!$index!present"] == true
+            val value = if (!present) ExampleValue.Absent
+            else exampleValue(model, read.type, values["read!$index!value"])
+                ?: return BuiltExample.NotBuilt("the value the prover chose for ${read.owner}.${read.field} is not one the field can hold")
+            fields.getOrPut(record) { linkedMapOf() }[read.field] = value
+        }
+        val clock = clockOf(translation, values) ?: return BuiltExample.NotBuilt("the prover's moment is not one the clock can show")
+        return BuiltExample.Built(Example(subject, fields, clock.first, clock.second))
+    }
+
+    /** The moment and the zone that make `today` the solver's date for its `now`; UTC when the conditions read no date. */
+    private fun clockOf(translation: ExpressionTranslation, values: Map<String, Any>): Pair<Instant?, ZoneId>? {
+        if (!translation.clockRead) return null to ZoneOffset.UTC
+        val nowSeconds = exactDecimal(values["now"]) ?: return null
+        val now = instantOf(nowSeconds) ?: return null
+        if (!translation.todayRead) return now to ZoneOffset.UTC
+        val today = wholeNumber(values["today"])?.toLong() ?: return null
+        // the offset that puts `now` on `today`: at least the start of the day less now, and below its end
+        val lowestOffset = BigDecimal.valueOf(today * ExpressionTranslation.SECONDS_PER_DAY).subtract(nowSeconds)
+        val offset = lowestOffset.setScale(0, java.math.RoundingMode.CEILING).toLong()
+            .coerceIn(-ExpressionTranslation.MOST_ZONE_OFFSET, ExpressionTranslation.MOST_ZONE_OFFSET)
+        return now to ZoneOffset.ofTotalSeconds(offset.toInt())
+    }
+
+    private fun exampleValue(model: Model, type: VType, chosen: Any?): ExampleValue? {
+        val bare = (type as? VType.Optional)?.inner ?: type
+        if (bare is VType.Inst) return referenceTo(model, bare.shape, chosen)
+        return scalarValue(model, bare, chosen)?.let { value -> ExampleValue.Of(value) }
+    }
+
+    private fun referenceTo(model: Model, shape: String, chosen: Any?): ExampleValue? {
+        val concrete = if (shape in model.shapes && shape !in model.sharedShapes) shape else model.baseOf(shape) ?: return null
+        return ExampleValue.ReferenceTo(ExampleRecord(concrete, wholeNumber(chosen) ?: BigInteger.ZERO))
+    }
+
+    private fun scalarValue(model: Model, type: VType, chosen: Any?): Value? = when (type) {
+        is VType.Num -> exactDecimal(chosen)?.let { number -> Value.VNum(number) }
+        VType.Text -> Value.VText(textOf(chosen))
+        VType.Bool -> Value.VBool(chosen == true)
+        VType.DateT -> wholeNumber(chosen)?.let { days -> Value.VDate(LocalDate.ofEpochDay(days.toLong())) }
+        VType.DateTimeT -> exactDecimal(chosen)?.let { seconds -> instantOf(seconds) }?.let { moment -> Value.VDateTime(moment) }
+        VType.DurationT -> wholeNumber(chosen)?.let { seconds -> Value.VDuration.ofSeconds(seconds.toLong()) }
+        VType.TimeT -> exactDecimal(chosen)?.let { seconds -> timeOf(seconds) }?.let { time -> Value.VTime(time) }
+        VType.UuidT -> wholeNumber(chosen)?.let { code -> Value.VUuid(UUID(0L, code.toLong())) }
+        is VType.Ext -> (model.registry[type.qualifiedName] as? EnumType)?.let { words -> Value.VExt(words, textOf(chosen).ifEmpty { words.words.first() }) }
+        else -> null
+    }
+
+    private fun instantOf(seconds: BigDecimal): Instant? {
+        val nanos = seconds.movePointRight(9)
+        if (nanos.stripTrailingZeros().scale() > 0) return null
+        val wholeSeconds = seconds.setScale(0, java.math.RoundingMode.FLOOR)
+        val nanoPart = nanos.subtract(wholeSeconds.movePointRight(9)).toLong()
+        return runCatching { Instant.ofEpochSecond(wholeSeconds.toLong(), nanoPart) }.getOrNull()
+    }
+
+    private fun timeOf(seconds: BigDecimal): LocalTime? {
+        val nanos = seconds.movePointRight(9)
+        if (nanos.stripTrailingZeros().scale() > 0) return null
+        return runCatching { LocalTime.ofNanoOfDay(nanos.toLong()) }.getOrNull()
+    }
+
+    /** A number the solver gave, exactly as a decimal; null for one with no end, such as 1/3. Any number does for one it left open. */
+    private fun exactDecimal(chosen: Any?): BigDecimal? = when (chosen) {
+        is BigInteger -> BigDecimal(chosen)
+        is BigDecimal -> chosen
+        is Long -> BigDecimal.valueOf(chosen)
+        is Int -> BigDecimal.valueOf(chosen.toLong())
+        is Rational -> runCatching { BigDecimal(chosen.num).divide(BigDecimal(chosen.den)) }.getOrNull()
+        Unassigned -> BigDecimal.ZERO
+        else -> null
+    }
+
+    private fun wholeNumber(chosen: Any?): BigInteger? = exactDecimal(chosen)?.let { number ->
+        runCatching { number.toBigIntegerExact() }.getOrNull()
+    }
+
+    /** A text the solver gave, with the solver's `\u{...}` escapes read back as characters. */
+    private fun textOf(chosen: Any?): String {
+        val text = chosen as? String ?: return ""
+        return ESCAPE.replace(text) { match -> String(Character.toChars(match.groupValues[1].toInt(16))) }
+    }
+
+    private val ESCAPE = Regex("""\\u\{([0-9a-fA-F]+)\}""")
+}
