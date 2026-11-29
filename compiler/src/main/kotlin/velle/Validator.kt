@@ -1,5 +1,6 @@
 package velle
 
+import velle.translation.ConditionProver
 import velle.validation.*
 
 /**
@@ -19,7 +20,7 @@ import velle.validation.*
  * `velle/validation/`, as extension functions on this class, and [run] calls
  * them in order.
  */
-class Validator(internal val model: Model) {
+class Validator(internal val model: Model, internal val conditions: ConditionProver = ConditionProver(model)) {
     internal val diagnostics = model.diagnostics
 
     companion object {
@@ -79,6 +80,7 @@ class Validator(internal val model: Model) {
         checkContention()             // A5 (advisory, OQ40)
         checkDeadOptionality()        // A2 (advisory: `? initially required` nothing can absent)
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
+        reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 
     /**

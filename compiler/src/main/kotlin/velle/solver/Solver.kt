@@ -9,6 +9,8 @@ import org.sosy_lab.java_smt.SolverContextFactory.Solvers
 import org.sosy_lab.java_smt.api.BooleanFormula
 import org.sosy_lab.java_smt.api.Formula
 import org.sosy_lab.java_smt.api.FormulaManager
+import org.sosy_lab.java_smt.api.Model
+import org.sosy_lab.java_smt.api.StringFormula
 import org.sosy_lab.java_smt.api.SolverContext
 import org.sosy_lab.java_smt.api.SolverContext.ProverOptions
 import java.nio.file.Path
@@ -24,6 +26,44 @@ object Solver {
 
     /** How many of Z3's steps one question may take before it is answered [Satisfiability.CouldNotTell]. */
     const val STEP_LIMIT = 200_000
+
+    /** The machine the validator's questions are asked on: this one, unless a test names another. */
+    private var questionPlatform: Platform? = null
+
+    /** Why the solver cannot run on [questionPlatform], once a question has found out; null until then, or when it runs. */
+    private var cannotStartOnThisMachine: SolverStart.CannotStart? = null
+
+    /**
+     * A solver of its own for one of the validator's questions, so that no answer depends on the questions asked before
+     * it. The native files are unpacked and loaded once per process, by the first question; each later question costs one
+     * fresh solver context. When the solver cannot run on this machine, every question throws [SolverUnavailable], and
+     * the compiler stops with its message instead of judging the spec.
+     */
+    @Synchronized
+    fun forOneQuestion(): RunningSolver {
+        cannotStartOnThisMachine?.let { cannotStart -> throw SolverUnavailable(cannotStart.message) }
+        return when (val start = start(questionPlatform ?: Platform.current())) {
+            is SolverStart.Started -> start.solver
+            is SolverStart.CannotStart -> {
+                cannotStartOnThisMachine = start
+                throw SolverUnavailable(start.message)
+            }
+        }
+    }
+
+    /** Runs [body] with the validator's questions asked as on [platform], as a test of a machine the solver cannot run on does. */
+    @Synchronized
+    internal fun <T> askingAsOn(platform: Platform, body: () -> T): T {
+        val platformBefore = questionPlatform
+        questionPlatform = platform
+        cannotStartOnThisMachine = null
+        try {
+            return body()
+        } finally {
+            questionPlatform = platformBefore
+            cannotStartOnThisMachine = null
+        }
+    }
 
     fun start(platform: Platform = Platform.current(), stepLimit: Int = STEP_LIMIT): SolverStart {
         val nativeFolder = Z3NativeFiles.unpackedFolder(platform)
@@ -57,6 +97,13 @@ object Solver {
         )
     }
 }
+
+/**
+ * The solver cannot run on this machine, so the compiler cannot judge any spec on it. Thrown by the first question the
+ * validator asks; the command catches it and stops with [message] and the exit code for a machine that cannot run the
+ * compiler. Nothing in the author's spec causes it.
+ */
+class SolverUnavailable(override val message: String) : RuntimeException(message)
 
 /** Whether [Solver.start] started the solver on this machine. */
 sealed interface SolverStart {
@@ -106,12 +153,22 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
             conditions.forEach { condition -> prover.addConstraint(condition) }
             val satisfiability = try {
                 if (prover.isUnsat) Satisfiability.NeverHolds
-                else prover.model.use { model -> Satisfiability.CanHold(wanted.mapValues { (_, formula) -> model.evaluate(formula) ?: Unassigned }) }
+                else prover.model.use { model -> Satisfiability.CanHold(wanted.mapValues { (_, formula) -> valueIn(model, formula) }) }
             } catch (spentStepLimit: InterruptedException) {
                 Satisfiability.CouldNotTell
             }
             Answered(satisfiability, stepsSinceLastQuestion(prover.statistics))
         }
+
+    /**
+     * The value [model] gives [formula]. Z3 may give a text as a joining of single characters, which JavaSMT does not
+     * read as a value; it is read here, character by character. [Unassigned] when the model leaves the formula open.
+     */
+    private fun valueIn(model: Model, formula: Formula): Any {
+        model.evaluate(formula)?.let { value -> return value }
+        if (formula !is StringFormula) return Unassigned
+        return JoinedCharacters.text(model.eval(formula).toString()) ?: Unassigned
+    }
 
     /** Z3's count of steps so far, over every question this solver was asked; read after each question. */
     private var stepsCountedBefore: Long = 0
@@ -156,5 +213,19 @@ object SolverCannotStart {
         OperatingSystem.LINUX -> "On Linux the solver needs glibc 2.38 or later, which Ubuntu 24.04 and later have."
         OperatingSystem.WINDOWS -> "On Windows the solver needs Microsoft's Visual C++ Redistributable for x64 installed."
         null -> WHERE_IT_RUNS
+    }
+}
+
+/** A text Z3 prints as a joining of literals and single characters, `(str.++ (seq.unit (_ Char 101)) "rror")`. */
+internal object JoinedCharacters {
+    private val piece = Regex("""\(_ Char (\d+)\)|"((?:[^"]|"")*)"""")
+    private val joining = Regex("""[\s()]|str\.\+\+|seq\.unit""")
+
+    /** The text, or null when [printed] holds anything but literals and characters joined. */
+    fun text(printed: String): String? {
+        if (piece.replace(printed, "").replace(joining, "").isNotEmpty()) return null
+        return piece.findAll(printed).joinToString("") { match ->
+            match.groups[1]?.let { code -> String(Character.toChars(code.value.toInt())) } ?: match.groupValues[2].replace("\"\"", "\"")
+        }
     }
 }

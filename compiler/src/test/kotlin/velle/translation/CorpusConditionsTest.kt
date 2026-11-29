@@ -8,7 +8,6 @@ import velle.Validator
 import velle.solver.RunningSolver
 import velle.solver.Solver
 import velle.solver.SolverStart
-import velle.validation.provablyDisjoint
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -17,14 +16,12 @@ import kotlin.test.fail
 
 /**
  * The translation run over every spec under `examples/`, whether or not it validates, and every file under
- * `working-docs/examples/survey/` that validates, as a report for `working-docs/questions/OQ257-proofs-by-a-solver.md`, Stage 3. Nothing in the validator
- * calls the translation yet, so this changes no answer; it measures.
+ * `working-docs/examples/survey/` that validates, as a report for `working-docs/questions/OQ257-proofs-by-a-solver.md`, Stage 3. It measures and
+ * changes no answer.
  *
  * - How many rule conditions, refinement conditions, and prohibitions run through a form the table marks, and which.
  * - Every pair of rules over one base shape asked "can both conditions hold for one record?": how many the solver proves
  *   exclusive, shows can hold together, and leaves not proven, and through which marks.
- * - For every pair today's `provablyDisjoint` calls disjoint, whether the solver proves it too. Each one it does not is
- *   listed by file and rule names.
  * - The most solver steps any question took, against [Solver.STEP_LIMIT].
  */
 class CorpusConditionsTest {
@@ -33,24 +30,33 @@ class CorpusConditionsTest {
     private val specs: List<Pair<String, String>> by lazy { exampleSystems() + surveyFiles().filter { (_, source) -> validates(source) } }
 
     /**
-     * Every spec's pairs asked twice, each spec of a solver of its own as a compile would be: the answers and the steps
-     * are the same both times.
+     * Every spec's pairs asked twice, each question of a solver of its own as the validator asks it, the second time in
+     * the opposite order: the answers and the steps are the same both times, so no answer depends on the questions
+     * asked before it.
      */
     @Test
-    fun `every spec gets the same answers in the same steps twice`() {
-        fun answers() = specs.map { (name, source) ->
-            val model = Model(Parser.parse(source))
-            startedSolver().use { solver ->
-                val questions = ConditionQuestions(model, solver)
-                name to model.rules.values.groupBy { rule -> model.basesOfExpr(rule.condition).singleOrNull() }
-                    .filterKeys { base -> base != null }
-                    .flatMap { (base, rules) -> rules.flatMap { first -> rules.map { second -> questions.canAllHold(base!!, listOf(Condition.Membership(first.condition), Condition.Membership(second.condition))) } } }
+    fun `every spec gets the same answers in the same steps twice, in either order`() {
+        val questionsBySpec = specs.map { (name, source) -> name to pairQuestions(Model(Parser.parse(source))) }
+        fun answers(reversed: Boolean) = questionsBySpec.map { (name, questions) ->
+            val model = Model(Parser.parse(specs.first { (specName, _) -> specName == name }.second))
+            val order = if (reversed) questions.reversed() else questions
+            val answered = order.associateWith { question ->
+                Solver.forOneQuestion().use { solver -> ConditionQuestions(model, solver).canAllHold(question.base, question.conditions) }
             }
+            name to questions.map { question -> answered.getValue(question) }
         }
-        val first = answers()
-        val second = answers()
+        val first = answers(reversed = false)
+        val second = answers(reversed = true)
         assertTrue(first == second, "answers differ: " + first.zip(second).filter { (one, other) -> one != other }.map { (one, _) -> one.first })
     }
+
+    /** Every pair of rules over one base, as one question each. */
+    private fun pairQuestions(model: Model): List<ConditionQuestion> =
+        model.rules.values.groupBy { rule -> model.basesOfExpr(rule.condition).singleOrNull() }
+            .filterKeys { base -> base != null }
+            .flatMap { (base, rules) ->
+                rules.flatMap { first -> rules.map { second -> ConditionQuestion(base!!, listOf(Condition.Membership(first.condition), Condition.Membership(second.condition))) } }
+            }
 
     @Test
     fun `every condition of the examples and the survey through the translation`() {
@@ -144,15 +150,10 @@ class CorpusConditionsTest {
         var coverageQuestions = 0
         var hardestCoverageSteps = 0L
         var hardestCoverage = ""
-        var disjointToday = 0
-        val disjointTodayNotProven = mutableListOf<String>()
-        val provenNotDisjointToday = mutableListOf<String>()
 
         fun summary() = buildString {
             appendLine("asked $asked: proven exclusive $proven, shown to hold together $shownWrong, not proven $notProven")
             appendLine("    not proven, through: $notProvenThrough; the solver could not tell: $couldNotTell; example not built: $notBuilt; faults in Velle: ${faults.size} $faults")
-            appendLine("today's provablyDisjoint calls $disjointToday of them disjoint; the solver does not prove ${disjointTodayNotProven.size}: $disjointTodayNotProven")
-            appendLine("the solver proves ${provenNotDisjointToday.size} that today's code does not: $provenNotDisjointToday")
             appendLine("pairs of rules over different bases or a union, not asked: $acrossBases")
             appendLine("the hardest pairwise question took $hardestSteps steps ($hardestPair)")
             append("$coverageQuestions questions \"can a record meet none of the rules over its base?\"; the hardest took $hardestCoverageSteps steps ($hardestCoverage)")
@@ -160,7 +161,6 @@ class CorpusConditionsTest {
     }
 
     private fun askPairs(name: String, model: Model, solver: RunningSolver, tally: PairTally) {
-        val validator = Validator(model).also { validator -> validator.run() }
         val questions = ConditionQuestions(model, solver)
         val rulesByBase = model.rules.values.groupBy { rule -> model.basesOfExpr(rule.condition).singleOrNull() }
         val allRules = model.rules.size
@@ -169,7 +169,7 @@ class CorpusConditionsTest {
         for ((base, rules) in rulesByBase) {
             if (base == null) continue
             for ((index, first) in rules.withIndex()) {
-                for (second in rules.drop(index + 1)) askPair(name, base, first, second, questions, validator, tally)
+                for (second in rules.drop(index + 1)) askPair(name, base, first, second, questions, tally)
             }
             askCoverage(name, base, rules, questions, tally)
         }
@@ -186,7 +186,7 @@ class CorpusConditionsTest {
         }
     }
 
-    private fun askPair(name: String, base: String, first: RuleDecl, second: RuleDecl, questions: ConditionQuestions, validator: Validator, tally: PairTally) {
+    private fun askPair(name: String, base: String, first: RuleDecl, second: RuleDecl, questions: ConditionQuestions, tally: PairTally) {
         val label = "$name ${first.name} and ${second.name}"
         val answered = questions.canAllHold(base, listOf(Condition.Membership(first.condition), Condition.Membership(second.condition)))
         tally.asked++
@@ -194,11 +194,6 @@ class CorpusConditionsTest {
             tally.hardestSteps = answered.steps
             tally.hardestPair = label
         }
-        val disjointToday = validator.provablyDisjoint(first, second)
-        if (disjointToday) tally.disjointToday++
-        val proven = answered.answer == ConditionAnswer.Proven
-        if (disjointToday && !proven) tally.disjointTodayNotProven += "$label (${describe(answered.answer)})"
-        if (proven && !disjointToday) tally.provenNotDisjointToday += label
         when (val answer = answered.answer) {
             ConditionAnswer.Proven -> tally.proven++
             is ConditionAnswer.ShownWrong -> tally.shownWrong++
@@ -214,15 +209,6 @@ class CorpusConditionsTest {
             is NotProvenReason.FaultInVelle -> tally.faults += label
             is NotProvenReason.ThroughUnknowns -> reason.unknowns.map { unknown -> unknown.reason.label }.toSet()
                 .forEach { mark -> tally.notProvenThrough.merge(mark, 1, Int::plus) }
-        }
-    }
-
-    private fun describe(answer: ConditionAnswer): String = when (answer) {
-        ConditionAnswer.Proven -> "proven"
-        is ConditionAnswer.ShownWrong -> "shown to hold together: ${answer.example.describedInWords(answer.example.subject.shape)}"
-        is ConditionAnswer.NotProven -> when (val reason = answer.reason) {
-            is NotProvenReason.ThroughUnknowns -> "not proven, through ${reason.unknowns.map { unknown -> "${unknown.reason.label} `${unknown.expression}`" }.toSet()}"
-            else -> "not proven: $reason"
         }
     }
 

@@ -19,10 +19,11 @@ import velle.*
 internal fun Validator.canCoFire(first: RuleDecl, second: RuleDecl): Boolean =
     possibleCommits.any { commit -> canGainSubject(commit, first) && canGainSubject(commit, second) }
 
-/** Can two sibling rules interfere: not provably disjoint, able to fire
- *  from one commit, and not an entrant and leaver that exclude each other? */
+/** Can two sibling rules interfere: able to fire from one commit, not an
+ *  entrant and leaver that exclude each other, and not proven never to fire
+ *  for one record? The solver is asked last, when the others leave it open. */
 internal fun Validator.canInterfere(first: RuleDecl, second: RuleDecl): Boolean =
-    !provablyDisjoint(first, second) && canCoFire(first, second) && !enterLeaveExclusive(first, second)
+    canCoFire(first, second) && !enterLeaveExclusive(first, second) && !neverFireTogether(first, second)
 
 private fun Validator.canGainSubject(commit: PossibleCommit, rule: RuleDecl): Boolean {
     val bases = model.basesOfExpr(rule.condition)

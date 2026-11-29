@@ -121,6 +121,24 @@ sourceSets.main {
     resources.srcDir(packZ3Natives)
 }
 
+// ── The classpath beside compiler.jar ──────────────────────────────────────
+
+// working-docs/examples/survey/check.sh runs compiler.jar, which needs JavaSMT, Z3's Java bindings,
+// and the Kotlin standard library beside it. Building the jar writes their paths to
+// compiler/build/libs/compiler-classpath.txt, one classpath line the script reads.
+val writeCompilerClasspath = tasks.register("writeCompilerClasspath") {
+    description = "Write the runtime classpath compiler.jar needs to build/libs/compiler-classpath.txt"
+    val runtimeJars = configurations.runtimeClasspath
+    val classpathFile = layout.buildDirectory.file("libs/compiler-classpath.txt")
+    inputs.files(runtimeJars)
+    outputs.file(classpathFile)
+    doLast {
+        classpathFile.get().asFile.writeText(runtimeJars.get().files.joinToString(File.pathSeparator) { jar -> jar.absolutePath } + "\n")
+    }
+}
+
+tasks.jar { finalizedBy(writeCompilerClasspath) }
+
 // ── The skill's jar (OQ174) ──────────────────────────────────────────────────
 
 val skillFolder = rootProject.layout.projectDirectory.dir("skills/velle-design")

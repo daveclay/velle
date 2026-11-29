@@ -1,6 +1,10 @@
 package velle.validation
 
 import velle.*
+import velle.translation.Condition
+import velle.translation.ConditionAnswer
+import velle.translation.NotProvenReason
+import velle.translation.ProverVerdict
 
 // ── V23–V28: delete (OQ37), the scope of a delete ────────────────────────
 //
@@ -9,55 +13,61 @@ import velle.*
 // category. The boundary principle (Reference §12 "Deletion";
 // checks.md V23–V28): a delete errors when it can break
 // something the spec proves or declares — never merely because state
-// changes; recalculation is drift, the design working. The disjointness
-// prover is deliberately the shared refinement-overlap one — syntactic
-// conjunct complements — and nothing finer (ruled conservative,
-// 2026-08-14): no window arithmetic, no lifetime analysis. The accepted
-// false positive's discharge is restructure, never a signature (guard
-// re-arming is not `tolerates`-signable — ruled, 2026-08-14).
+// changes; recalculation is drift, the design working. Whether a delete
+// can reach a state is asked of the solver, as every comparison of
+// conditions is: the deleting rule's condition beside the state's. No
+// window arithmetic and no lifetime analysis. The discharge of a refusal
+// is restructure, never a signature (guard re-arming is not
+// `tolerates`-signable).
 //
-// This file holds what the delete checks share: which records a delete
-// can reach, and how a diagnostic names the delete.
+// This file holds what the delete checks share: whether a delete can reach
+// a state, and how a diagnostic names the delete.
 
 /** Whether [target] is `this` itself, the deleting rule's own subject. */
 internal fun isTheSubjectItself(target: PathExpr): Boolean = target.root == "this" && target.segs.isEmpty()
 
-/** The conjuncts provably constraining which instances a delete site can
- *  target: for `delete this`, the deleting rule's own condition; for a
- *  path target, the predicates of every refinement the condition asserts
- *  of that path (`<path> is R` conjuncts). Empty means "any instance". */
-private fun Validator.deleteScopeConjuncts(site: DeleteSite): List<Expr> {
-    val target = site.stmt.target
-    val ruleConditionConjuncts = conditionConjuncts(site.rule.condition)
-    if (isTheSubjectItself(target)) return ruleConditionConjuncts
-    return ruleConditionConjuncts.flatMap { conjunct -> refinementConjunctsAsserted(conjunct, target) }
+/**
+ * Whether the delete at [site] can reach a record that is a member of [name], a refinement or a shape. The question
+ * is [ruleReaching]'s, for the record the delete names.
+ */
+internal fun Validator.deleteReaching(site: DeleteSite, name: String): ProverVerdict = ruleReaching(site.rule, site.stmt.target, name)
+
+/**
+ * Whether, when [rule] acts, the record [target] names can be a member of [name], asked of the solver: can the
+ * rule's record meet what the rule fires on, and [target] be a member of [name]? A rule that enters its condition acts
+ * while its record is in it; a rule that leaves its condition acts after its record has left it (Reference §11, §13).
+ * The first base of the rule's condition not proven is the answer.
+ */
+internal fun Validator.ruleReaching(rule: RuleDecl, target: PathExpr, name: String): ProverVerdict {
+    val bases = model.basesOfExpr(rule.condition)
+    if (bases.isEmpty()) return ProverVerdict("", ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell))
+    val whatTheRuleFiresOn = if (rule.leaving) RefNot(rule.condition) else rule.condition
+    val targetIsMember = IsExpr(target, "refinement", name)
+    val scope = conditionScope(rule.condition)
+    return bases.sorted()
+        .map { base ->
+            val reachedConditions = listOf(Condition.Membership(whatTheRuleFiresOn), Condition.Predicate(targetIsMember, scope ?: base))
+            ProverVerdict(base, conditions.canAllHold(base, reachedConditions))
+        }
+        .firstOrNull { verdict -> !verdict.proven } ?: ProverVerdict.PROVEN_FOR_EVERY_BASE
 }
 
-/** The predicate conjuncts of the refinement [conjunct] asserts of [target] (`<target> is R`), or none. */
-private fun Validator.refinementConjunctsAsserted(conjunct: Expr, target: PathExpr): List<Expr> {
-    val isTest = conjunct as? IsExpr ?: return emptyList()
-    if (isTest.kind != "refinement" || isTest.subject != target) return emptyList()
-    return isTest.refinement?.let { refinementName -> refPredicateConjuncts(RefName(refinementName)) } ?: emptyList()
+/** Whether the delete at [site] provably never reaches a member of [name], or a fault in Velle stands in for the answer. */
+internal fun Validator.deleteExcludes(site: DeleteSite, name: String): Boolean = deleteReaching(site, name).checkAddsNothing
+
+/**
+ * Why the delete at a site may reach a member of [name], as the clause after "and": "it can delete one, for example
+ * a Listing with ...", or "the compiler cannot prove it never deletes one, because ...". Null when it is proven.
+ */
+internal fun deleteReachingInWords(verdict: ProverVerdict, name: String): String? {
+    if (verdict.checkAddsNothing) return null
+    verdict.exampleInWords?.let { example -> return "it can delete a member of '$name', for example when the rule fires for $example" }
+    return "the compiler cannot prove it never deletes a member of '$name', because ${verdict.notProvenInWords}"
 }
 
-/** The shared prover, aimed at deletion: the delete scope provably excludes
- *  membership in [name] when a scope conjunct is the syntactic complement
- *  of one of [name]'s predicate conjuncts. A base shape has no conjuncts,
- *  so nothing excludes it — fail closed. */
-internal fun Validator.deleteExcludes(site: DeleteSite, name: String): Boolean {
-    val membershipConjuncts = refPredicateConjuncts(RefName(name)) ?: return false
-    if (membershipConjuncts.isEmpty()) return false
-    val scopeConjuncts = deleteScopeConjuncts(site)
-    // the explicit spelling: a `not (<target path> is Name)` conjunct on the condition
-    val conditionSaysNotMember = conditionConjuncts(site.rule.condition)
-        .any { conjunct -> conjunct == NotExpr(IsExpr(site.stmt.target, "refinement", name)) }
-    return conditionSaysNotMember || scopeConjuncts.any { scopeConjunct ->
-        membershipConjuncts.any { membershipConjunct -> areComplements(scopeConjunct, membershipConjunct) }
-    }
-}
-
-/** Whether one of [first] and [second] is `not` the other, spelled exactly. */
-private fun areComplements(first: Expr, second: Expr): Boolean = first == NotExpr(second) || second == NotExpr(first)
+/** The shape or refinement a condition's own fields are read in: the name it gives, or its one base. */
+private fun Validator.conditionScope(condition: RefExpr): String? =
+    (condition as? RefName)?.name?.takeIf { name -> name in model.shapes || name in model.refinements } ?: model.baseOfExpr(condition)
 
 /** Does this rule's body delete its own subject? Deleting `this` leaves
  *  every trigger state — the structural disarm (V2/V16). */

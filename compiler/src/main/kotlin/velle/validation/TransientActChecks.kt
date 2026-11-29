@@ -1,6 +1,8 @@
 package velle.validation
 
 import velle.*
+import velle.translation.Condition
+import velle.translation.ProverVerdict
 
 // ── V17/V18: transient acts (Reference §4, "Transient acts") ────────────────
 //
@@ -8,8 +10,8 @@ import velle.*
 // input to the state, not a member of it. V17 (isolation): nothing durable
 // or later may depend on it. V18 (totality): every request gets a response
 // — an act no rule answers would be ignored with no record it ever
-// arrived; v0 proves the coarse slice (a bare-shape rule, or a syntactic
-// complement pair) and fails closed otherwise.
+// arrived. The solver is asked whether an act can arrive that meets none of
+// the answers' conditions; only a proof that none can passes.
 
 internal fun Validator.checkTransients() {
     if (model.transients.isEmpty()) return
@@ -166,17 +168,20 @@ private fun Validator.checkRequestAnswered(act: String) {
     }
     val refusals = model.nevers.filter { never -> act in model.basesOfExpr(never.target) }
     if (handlers.any { rule -> isBareOver(act, rule.condition) } || refusals.any { never -> isBareOver(act, never.target) }) return
-    val answers: List<List<Expr>?> =
-        handlers.map { rule -> refPredicateConjuncts(rule.condition) } +
-            refusals.map { never -> refPredicateConjuncts(never.target) }
-    if (hasComplementPair(answers)) return
-    if (wordsAnswer(act, answers.filterNotNull())) return
-    diagnostics.add(Diagnostic("V18", "a '$act' can arrive that no rule or 'never' answers, and it is " +
-        "transient, so an unanswered one would be ignored with no record that it arrived. The compiler " +
-        "sees every '$act' answered when a rule or a 'never' names the bare '$act', or when two " +
-        "answers have conditions that are each other's opposite, 'P' and 'not P'; add a rule over '$act' " +
-        "with no condition, refuse the rest with 'never ($act where not P)', or write one rule on the " +
-        "opposite condition whose reason is a conditional value (Reference §4)"))
+    val answers = handlers.map { rule -> Condition.Membership(rule.condition) } +
+        refusals.map { never -> Condition.Membership(never.target) }
+    val verdict = ProverVerdict(act, conditions.coverEvery(act, answers))
+    if (verdict.checkAddsNothing) return
+    diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and it is transient, so an unanswered one " +
+        "would be ignored with no record that it arrived. Add a rule over '$act' with no condition, refuse the rest " +
+        "with 'never ($act where not P)' beside a rule on 'P', or write one rule whose reason is a conditional " +
+        "value (Reference §4)"))
+}
+
+/** "a Request with outcome \"error\" can arrive that no rule or 'never' answers", or why the compiler cannot prove none can. */
+private fun unansweredInWords(act: String, verdict: ProverVerdict): String {
+    verdict.exampleInWords?.let { example -> return "$example can arrive, and no rule or 'never' answers it" }
+    return "the compiler cannot prove that a rule or a 'never' answers every '$act', because ${verdict.notProvenInWords}"
 }
 
 /** [condition] is the bare [act], or a bare shape it takes, with no `where`. */
@@ -184,79 +189,3 @@ private fun Validator.isBareOver(act: String, condition: RefExpr): Boolean {
     val named = condition as? RefName ?: return false
     return (named.name == act || named.name in model.sharedShapes) && named.where == null
 }
-
-/** Two of [answers] each have one condition, and the two are `P` and `not P`. */
-private fun hasComplementPair(answers: List<List<Expr>?>): Boolean =
-    answers.any { first ->
-        answers.any { second -> first !== second && areOpposites(first?.singleOrNull(), second?.singleOrNull()) }
-    }
-
-private fun areOpposites(first: Expr?, second: Expr?): Boolean =
-    first != null && second != null && (first == NotExpr(second) || second == NotExpr(first))
-
-/**
- * V18 over a field declared by its words (Reference §5): the answers whose one condition
- * names words of one such field of [act] cover it when every word is named. When some
- * are named and others not, each missing word is reported by name, and the act counts
- * as answered here so the general sentence is not added on top. Returns whether this
- * case decided the act.
- */
-private fun Validator.wordsAnswer(act: String, answers: List<List<Expr>>): Boolean {
-    val actShape = model.shapes[act] ?: return false
-    for (field in actShape.members.filterIsInstance<StoredProp>()) {
-        val wordsType = (field.type as? ScalarType)?.let { scalar -> model.typeScope[scalar.name] } as? EnumType ?: continue
-        val named = answers.mapNotNull { conditions -> conditions.singleOrNull() }.flatMap { condition -> wordsNamedBy(condition, field.name) }.toSet()
-        if (named.isEmpty()) continue
-        reportUnansweredWords(act, field.name, wordsType, named)
-        return true
-    }
-    return false
-}
-
-private fun Validator.reportUnansweredWords(act: String, fieldName: String, wordsType: EnumType, named: Set<String>) {
-    val namedWords = named.filter { word -> word in wordsType.words }.joinToString(" and ") { word -> "\"$word\"" }
-    for (word in wordsType.words.filter { word -> word !in named })
-        diagnostics.add(Diagnostic("V18", "a '$act' whose '$fieldName' is \"$word\" can arrive and no rule or 'never' answers it, " +
-            "and it is transient, so it would be ignored with no record that it arrived; the answers name " +
-            "$namedWords of the ${numberWord(wordsType.words.size)} words of '${wordsType.name}'. " +
-            "Answer \"$word\" in a rule, or refuse it with 'never ($act where $fieldName == \"$word\")' (Reference §4)"))
-}
-
-/** The words a condition names for [field]: `field == "w"`, `"w" == field`, `field in ["w", ...]`,
- *  and `or` between those; empty when the condition is anything else. */
-private fun wordsNamedBy(condition: Expr, field: String): List<String> {
-    if (condition !is Binary) return emptyList()
-    return when (condition.op) {
-        "==" -> wordOfEquality(condition, field)
-        "in" -> wordsOfMembership(condition, field)
-        "or" -> wordsOfEither(condition, field)
-        else -> emptyList()
-    }
-}
-
-/** `field == "w"` or `"w" == field`. */
-private fun wordOfEquality(equality: Binary, field: String): List<String> {
-    val word = when {
-        readsField(equality.left, field) -> equality.right as? TextLit
-        readsField(equality.right, field) -> equality.left as? TextLit
-        else -> null
-    }
-    return listOfNotNull(word?.value)
-}
-
-/** `field in ["w", ...]`, every item a word. */
-private fun wordsOfMembership(membership: Binary, field: String): List<String> {
-    val list = membership.right as? ListLit ?: return emptyList()
-    if (!readsField(membership.left, field) || !list.items.all { item -> item is TextLit }) return emptyList()
-    return list.items.map { item -> (item as TextLit).value }
-}
-
-/** `A or B`, both sides naming words. */
-private fun wordsOfEither(either: Binary, field: String): List<String> {
-    val left = wordsNamedBy(either.left, field)
-    val right = wordsNamedBy(either.right, field)
-    return if (left.isEmpty() || right.isEmpty()) emptyList() else left + right
-}
-
-/** `field` or `this.field`. */
-private fun readsField(expr: Expr, field: String) = expr == PathExpr(field) || fieldNameOfThis(expr) == field

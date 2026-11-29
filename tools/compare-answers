@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# compare-answers: what the compiler on another commit and the compiler in this checkout say of
+# every spec under examples/ and working-docs/examples/survey/.
+#
+#   tools/compare-answers [<commit, default main>] [<output folder>]
+#
+# It builds the skill's jar (skills/velle-design/scripts/velle.jar, which carries the compiler,
+# its solver, and Velle's extension libraries) twice: once from <commit> in a temporary detached
+# worktree, removed afterwards, and once from this checkout. It runs `velle validate` with each
+# on every spec, keeps both outputs under <output folder>/before and <output folder>/after, and
+# prints one line per spec whose output differs:
+#
+#   refused before, valid now      the spec validates now; the checks that refused it before
+#   valid before, refused now      the spec does not validate now; what the compiler says now
+#   message changed                refused both times, with different text
+#   advice changed                 valid both times, with different advisories
+#
+# A spec whose output is the same both times is not printed. The exit code is 0 either way.
+
+set -euo pipefail
+
+REPOSITORY=$(git rev-parse --show-toplevel)
+BEFORE_COMMIT=${1:-main}
+OUTPUT=${2:-$(mktemp -d)}
+mkdir -p "$OUTPUT/before" "$OUTPUT/after"
+
+build_jar() { # <checkout> <jar to write>
+  (cd "$1" && ./gradlew :compiler:skillJar -q >/dev/null)
+  cp "$1/skills/velle-design/scripts/velle.jar" "$2"
+}
+
+BASELINE=$(mktemp -d)/baseline
+git -C "$REPOSITORY" worktree add --detach "$BASELINE" "$BEFORE_COMMIT" >/dev/null 2>&1
+trap 'git -C "$REPOSITORY" worktree remove --force "$BASELINE" >/dev/null 2>&1 || true' EXIT
+build_jar "$BASELINE" "$OUTPUT/before.jar"
+git -C "$REPOSITORY" worktree remove --force "$BASELINE" >/dev/null 2>&1
+trap - EXIT
+build_jar "$REPOSITORY" "$OUTPUT/after.jar"
+
+# a spec's name in the output folder: its path with each / as __
+specs() {
+  (cd "$REPOSITORY" && ls examples/*/*.velle working-docs/examples/survey/*.velle)
+}
+
+run_both() { # <spec path, relative to the repository>
+  local name=${1//\//__}
+  for side in before after; do
+    local status=0
+    (cd "$REPOSITORY" && java -jar "$OUTPUT/$side.jar" validate "$1") > "$OUTPUT/$side/$name.txt" 2>&1 || status=$?
+    echo "$status" > "$OUTPUT/$side/$name.status"
+  done
+}
+
+for spec in $(specs); do run_both "$spec"; done
+
+for spec in $(specs); do
+  name=${spec//\//__}
+  before_status=$(cat "$OUTPUT/before/$name.status")
+  after_status=$(cat "$OUTPUT/after/$name.status")
+  if cmp -s "$OUTPUT/before/$name.txt" "$OUTPUT/after/$name.txt" && [ "$before_status" = "$after_status" ]; then continue; fi
+  if [ "$before_status" != 0 ] && [ "$after_status" = 0 ]; then
+    checks=$(grep -o '^- \[[A-Z][0-9]*\]' "$OUTPUT/before/$name.txt" | sort -u | tr -d '\n -' || true)
+    echo "refused before, valid now | $spec | refused before by $checks"
+  elif [ "$before_status" = 0 ] && [ "$after_status" != 0 ]; then
+    echo "valid before, refused now | $spec | exit $after_status"
+    grep '^- \[' "$OUTPUT/after/$name.txt" | sed 's/^/    /' || sed 's/^/    /' "$OUTPUT/after/$name.txt"
+  elif [ "$before_status" != 0 ]; then
+    echo "message changed | $spec"
+    diff "$OUTPUT/before/$name.txt" "$OUTPUT/after/$name.txt" | grep '^[<>] - \[' | sed 's/^/    /' || true
+  else
+    echo "advice changed | $spec"
+    diff "$OUTPUT/before/$name.txt" "$OUTPUT/after/$name.txt" | grep '^[<>] - \[' | sed 's/^/    /' || true
+  fi
+done
+echo "outputs kept in $OUTPUT"

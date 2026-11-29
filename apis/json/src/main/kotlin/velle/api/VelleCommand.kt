@@ -19,6 +19,6 @@ object VelleCommand {
         if (arguments.firstOrNull() != "try") return Cli.run(arguments)
         val operands = arguments.drop(1)
         if (operands.size != 2) return CommandOutcome(Cli.usage, CommandOutcome.USAGE)
-        return TryCommand.run(operands[0], operands[1])
+        return Cli.unlessTheMachineCannotRun { TryCommand.run(operands[0], operands[1]) }
     }
 }

@@ -11,8 +11,8 @@ package velle
  * means "every edge whose guard holds fires, in no order" (V16), never a
  * choice being made. A decision diamond appears only where exclusivity is
  * proven: the accept/refuse split a door-checked `never` compiles to,
- * and a transient act's provably exclusive partitions (complements: exactly
- * one branch, always). Edge style carries the transaction structure — solid
+ * and a transient act's partitions the solver proves exclusive (with two
+ * that also cover every act: exactly one branch, always). Edge style carries the transaction structure — solid
  * fires inside the same envelope, dotted crosses a boundary (`after commit`,
  * or armed now and swept at the labeled tick).
  *
@@ -164,15 +164,12 @@ internal object RuleGraphGen {
             if (partitions.isEmpty()) return
             val exclusive = partitions.size >= 2 &&
                 partitions.indices.all { i -> (i + 1 until partitions.size).all { j -> analysis.disjoint(partitions[i], partitions[j]) } }
-            val complementPair = partitions.size == 2 && run {
-                val (a, b) = partitions.map { it.whereExpr()!! }
-                a == NotExpr(b) || b == NotExpr(a)
-            }
-            if (complementPair) {
-                val positive = partitions.first { it.whereExpr() !is NotExpr }
+            val exactlyOneOfTwo = partitions.size == 2 && analysis.splitTheirShape(partitions[0], partitions[1])
+            if (exactlyOneOfTwo) {
+                val positive = partitions.firstOrNull { it.whereExpr() !is NotExpr } ?: partitions.first()
                 val negative = partitions.first { it !== positive }
                 lines.add("commit$act --> q$act{\"${esc(Printer.expr(positive.whereExpr()!!))} ?\"}")
-                branch(act, "yes — exactly one branch, the guards are complements", positive)
+                branch(act, "yes — exactly one branch, the guards exclude each other and cover every $act", positive)
                 branch(act, "no", negative)
             } else if (exclusive) {
                 lines.add("commit$act --> q$act{\"decided once, at this commit\"}")
