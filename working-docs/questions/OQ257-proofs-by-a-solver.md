@@ -293,6 +293,109 @@ The build is five stages on one branch, merged into `main` once, after the last 
 - The function that turns a solver's example into a diagnostic, which replays the example through `eval` first and reports a disagreement as a fault in Velle (D3, second check). A test pins the fault's message.
 - The limit on the solver's work is set in solver steps, never seconds, and a test shows the same spec gets the same answer twice.
 
+#### The table of expression forms, written 2026-11-29 before the translation
+
+The translation follows `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` construct by construct. Every row below says what `eval` does and what formula the translation writes. A form marked **M** is one the solver cannot decide: it becomes a fresh unknown of its static type, and the same expression over the same record always becomes the same unknown, so `exists (X where p)` in one condition and `not exists (X where p)` in another are still seen as exclusive. The marks are named M1 to M17 so the counts below can name them.
+
+**How each value is represented.** Every value is a pair: whether it is present, and what it is when it is. A required field is always present. An optional field (`?`) has a presence of its own, which the solver chooses. Required references are taken as present, as the validator's other checks do (V24 forbids a delete that strands one).
+
+| Type | Its value in the formula |
+|---|---|
+| `integer`, `long` | a number the solver must keep whole |
+| `decimal`, `double` | a rational number, exact. `eval` holds every number as a `BigDecimal`, also exact, until a division |
+| `boolean` | true or false |
+| `text` | a string of the solver's string theory |
+| `Date` | a whole number of days since 1970-01-01 |
+| `DateTime` | a rational number of seconds since 1970-01-01T00:00Z, so a part of a second is kept |
+| `duration` | a whole number of seconds, as `Value.VDuration.seconds()` |
+| `time` | a rational number of seconds since midnight, at least 0 and below 86,400 |
+| `uuid`, `bytes` | a whole number standing for the value, compared only for equality |
+| a type declared by its words, `Role is one of "a", "b"` | a string that is one of the words |
+| an extension type such as `Money` | a whole number standing for the value, compared only for equality between two values of the type (M14 for everything else) |
+| a reference to a record | a whole number naming the record, with the record's shape known from the static type. Each field of each shape is a function from that number to the field's value, so two paths that reach one record read one value |
+| a collection, of records or of values | M8: nothing is known of it but what its unknowns say |
+| absent | the presence is false and the value is ignored |
+
+`today` and `now` are two unknowns for each question, the same everywhere in it. The only fact tying them is that `today` is the date of `now` in some zone, that is, within 18 hours of it, since `effectiveToday` is `effectiveNow` read in the system's zone (`compiler/src/main/kotlin/velle/Runtime.kt:76`) and a zone's offset is at most 18 hours.
+
+**Where `eval` throws.** A case in which `eval` throws a `VelleRuntimeError` or an `ArithmeticException` becomes, under the condition that it throws, a fresh unknown of its type. A formula that is false under every value of that unknown is false in every run that does not throw, so a "never" answer is still sound, and a "can hold" example through such a case is never confirmed by the replay, which runs `eval` and sees it throw.
+
+| Form | What `eval` does | The formula |
+|---|---|---|
+| `IntLit`, `DecLit` | the number, as a `BigDecimal` | the rational constant |
+| `TextLit` | the text | the string constant |
+| `BoolLit` | the boolean | the constant |
+| `NoneLit` | absent | presence false |
+| `DurationLit`, `3 days` | `VDuration(3, "days")`, which keeps its unit | `3 * 86,400` seconds, with its unit remembered for `Date + duration` |
+| `NowLit`, `TodayLit` | the clock's moment, and its date in the system's zone | the question's `now` and `today` unknowns |
+| `EmptyLit` | the empty collection | M8 |
+| `ListLit`, `[a, b]` | the values, legal only on the right of `in` | the list of its items' formulas, used by `in` |
+| `Interpolation`, `"INV-${n}"` | each piece in its type's canonical text, absent when any piece is | the concatenation when every piece is a text; **M16** when a piece is another type, since the canonical text of a number or a date is not a formula the solver has |
+| `ValueLit` | the value the query API supplies | the constant of a scalar value; **M17** for a record |
+| `RefLit` | the record the query API supplies | **M17** |
+| `PathExpr` rooted at `this` | the subject | the subject's number |
+| `PathExpr`, a bare shape or refinement name | whether the innermost record is a member | the membership formula below |
+| `PathExpr`, a field | `readMember`: a stored field's value, absent when unset; a derived field's own expression on that record; an inverse or a stored `many`, a collection | a stored field is the field's function applied to the record's number; a derived field is its expression translated on that record; a collection is M8; a captured value is **M15**; the record's `id` is the record's number |
+| `Seg`, `.name` | on a record, that record's member; on an absent value, a `VelleRuntimeError` | the member of the record the number names; absent through `.` is a throw, an unknown |
+| `Seg`, `?.name` | on an absent value, absent | absent when the left is absent |
+| a member found only on a refinement the record is in | the refinement's derived field when the record is a member, a throw otherwise | the derived field's formula when the membership formula holds, an unknown otherwise |
+| `UnaryMinus` | the negated number; a `VelleRuntimeError` on anything else | the negation |
+| `NotExpr` | `!truthy(inner)`: true when the inner is false or absent | not (present and true) |
+| `and`, `or` | `truthy` of each side, the right not read when the left decides | the conjunction or disjunction of `present and true` |
+| `IfExpr` | the then-value when the condition is `truthy`, the else-value otherwise | if-then-else, presence and value alike |
+| `==`, `!=` | `valueEquals` after a constant beside another type is read as that type (`unify`). Two absent values are equal; an absent and a present one are not. Two numbers are equal by value, so `1 == 1.0`. Two durations are equal by seconds, so `1 days == 24 hours`. Two values of different kinds are not equal | both absent, or both present and equal. A text or number literal beside a value of another type is read at translation time through that type's literal reader, as `unify` does at run time; a refused literal is a throw |
+| `<`, `<=`, `>`, `>=` | false when either side is absent (Reference §10); otherwise `compareValues`, which throws on two values it cannot order, such as two booleans | both present and the ordering of the two values. **M13** for two texts, since `String.compareTo` orders by UTF-16 units and the solver by code points, which disagree on characters outside the first 65,536 |
+| `+`, `-` on numbers | exact sum or difference | the same |
+| `+`, `-` on durations | seconds added or taken away | the same |
+| `-` on two `Date`s | the days between, as a duration in days | the difference in days, times 86,400 seconds |
+| `-` on two `DateTime`s, or two `time`s | `Duration.between`, cut to whole seconds toward zero | the difference, cut toward zero |
+| `Date + duration`, `Date - duration` | days or weeks added; a duration in any other unit throws. A duration literal keeps its unit; a stored or computed one is read in the largest unit that divides it, so `72 hours` written as such throws and a zero duration computed throws | for a literal, the days added or a throw by its unit; for anything else, the days added when the seconds are a whole number of days, and an unknown otherwise, since the unit is not part of the value |
+| `DateTime ± duration` | seconds added or taken away | the same |
+| `time ± duration` | wrapped past midnight | the sum less the whole days in it |
+| `+`, `-` on collections | union or removal | M8 |
+| `*` | product of two numbers | the product. Two unknown factors make the formula nonlinear, which the solver decides for decimals and may answer "could not tell" for whole numbers |
+| `/` | `BigDecimal.divide` rounded to 16 significant digits (`MathContext.DECIMAL64`); an `ArithmeticException` when the divisor is zero | **M1**, since the rounding is not exact arithmetic: `1 / 3 * 3 == 1` is false under `eval` and true over rationals |
+| `%` | `BigDecimal.remainder`, keeping the sign of the left; throws on zero | **M1** |
+| `+`, `-`, `*`, `/` with an extension value | the type's declared operator table | **M14** |
+| `in [a, b]` | false when the left is absent; otherwise whether it equals some item (`valueEquals`, with no reading of constants) | present, and equal to one of the items |
+| `in` a collection of records or values | membership by identity or by value | **M8** |
+| `contains`, `starts with`, `ends with` on texts | Kotlin's `contains`, `startsWith`, `endsWith`; false when either side is absent | the string theory's `contains`, `prefixof`, `suffixof`, both sides present |
+| `contains` on a `many` of values | membership | **M8** |
+| `like`, `matches` | a pattern match | **M2** |
+| `is none`, `is some` | whether the value is absent | the presence, negated or not |
+| `is empty`, `is not empty` on a text | absent, or nothing but whitespace by `String.isBlank` | absent, or every character one of those `Character.isWhitespace` accepts, as a regular expression over those characters |
+| `is empty`, `is not empty` on a collection | the collection's size is zero | **M8** |
+| `is <Refinement>` | false when the subject is not a record; otherwise membership | present, and the membership formula on that record |
+| `is held` | some record that still exists points at it through a required reference | **M3** |
+| membership of a record in a refinement | the record's shape is one of the refinement's bases and the refinement's condition holds on it, then its `where` | the same, the condition translated on that record. A shape name is the record's shape |
+| `RefAnd`, `RefOr`, `RefNot` | conjunction, disjunction, negation of memberships | the same |
+| `ExistsExpr`, `exists Shape for x` | false when `x` is absent; otherwise whether a record of the shape points at `x` | **M4** |
+| `ExistsExpr`, `exists (collection)` | whether some combination passes the `where` | **M4** |
+| `AggCall` `count` | the number of combinations or values | **M5**, with the facts that it is whole and not negative |
+| `AggCall` `sum` | the sum; no time for an empty `many duration`; the type's own sum for an extension type | **M6** |
+| `AggCall` `latest`, `first` | the record with the greatest or least ordering values; absent over nothing; throws on a tie | **M7**, a record unknown whose fields are then read as any record's are |
+| `SingularFor`, `(Shape for x)` | the one record pointing at `x`, absent when none, a throw when two | **M7** |
+| `Access`, `latest(...).field` | the target, then each member; absent once a step is absent | the target's formula, then each member as for a path |
+| `SetExpr`, `(Shape where p)` | a collection | **M8** |
+| `WalkExpr` | records reached by following a relationship | **M9** |
+| `ShapeForSource` | a throw: it is a collection source, not a value | an unknown; it only appears inside M4 to M8 |
+| `lowercase`, `uppercase`, `trim` | Kotlin's own, by Unicode case rules | **M10** |
+| `length` | the text's length in UTF-16 units | **M13**, since the solver counts code points |
+| `abs` | the absolute value of a number or a duration | if-then-else on the sign |
+| `year`, `month`, `day`, `dayOfWeek`, `hour`, `minute` | a part of the calendar date or time of day, a `DateTime` read in the system's zone | **M11** |
+| `weeks`, `days`, `hours`, `minutes`, `seconds` | the whole units, cut toward zero | the seconds divided by the unit, cut toward zero |
+| `weeksStarted`, `daysStarted`, `hoursStarted`, `minutesStarted` | the whole units plus the sign of what is left | the same |
+| `max`, `min` of two or more values | the greatest or least; absent when any argument is absent | if-then-else over the arguments; absent when any is |
+| `max`, `min` of a `many` | the greatest or least value, absent when empty | **M8** |
+| `number`, `date`, `datetime`, `regex` | a text read as another type, absent when it is not one | **M12** |
+| the reading function of a type declared by its words, `role(value)` | the word when the text is one, absent otherwise | the text when it is one of the words, absent otherwise |
+| a function an extension library registers | its Kotlin | **M14** |
+| any argument absent, any function | absent, without calling the body | absent |
+
+**The truth of a condition.** `truthy` in `eval` reads an absent value as false and throws on anything but a boolean. The formula of a condition is "present and true".
+
+**The marks.** M1 division and remainder. M2 a text pattern, `like` or `matches`. M3 `is held`. M4 `exists`. M5 `count`. M6 `sum`. M7 a selected record: `latest`, `first`, a key lookup, `(Shape for x)`. M8 a collection read as a value: an inverse, a stored `many`, `(Shape where p)`, `empty`, and `in`, `contains`, `is empty`, `==`, `+`, `-`, `max`, `min` over one. M9 a walk. M10 a change of case or a trim. M11 a part of the calendar or the clock. M12 a text read as another type. M13 an ordering or a length of texts. M14 anything an extension type or an extension function computes. M15 a captured value. M16 a text with a piece that is not a text. M17 a record supplied by the query API.
+
 **Stage 4. Comparing conditions (D1, stage one).**
 
 - One function asks the solver whether two conditions can hold together. `provablyDisjoint` in `RuleDisjointness.kt`, `areComplements` in `DeleteScope.kt`, and `complementary` in `StateFlowGen.kt` are replaced by it and deleted.
