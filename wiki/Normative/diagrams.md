@@ -182,12 +182,25 @@ Arrow directions are proven, not guessed, from five sources:
   no arrow into a refinement that asks for it. Any other value, such as one read from the act, counts as able
   to make the `where` hold. So does every value of a record that arrives as
   an act, since the caller chooses it.
+- **The parts that arrive with an act.** An act declared `with` parts
+  ([Reference §6, "Inline part creation"](Reference-06-Relationships#inline-part-creation-with))
+  lands as one commit that creates the act's record and a record of each
+  part, the parts of parts among them. Every diagram, and `velle compare`,
+  counts all of them as new records of that one commit. With `act Member {
+  name: text } with loans`, the commit of a Member draws the arrow into
+  `Branch where exists (loans where title == "late")`, because a loan can
+  arrive with the member. The arrow is labelled `commitMember`, the one
+  commit. When the member and the loan move the state different ways, the
+  arrow says "may flip". A record whose parts can arrive with it does not
+  start with none of them: for `Member where not exists (loans)`, the diagram
+  says which side a new Member starts on depends on its committed values.
 - **A new record reached only through a reference.** In `Loan where
   member.name == "late"`, a loan's condition reads the member the loan names.
   A loan names its member when it is created, or when a rule sets its
   `member`. So a new member is named by no loan that already exists. A new
   Member draws no arrow into or out of that refinement, and `velle compare`
-  lists no such change. This holds when the condition reads the field through
+  lists no such change. A loan that arrives with its member is a new Loan of
+  the member's commit, and is counted as one. This holds when the condition reads the field through
   `one` references that start at its subject and are written in the condition
   itself. The new record still counts when the condition reaches it through a
   collection, a derived field, a refinement it names, a reference typed with a
@@ -241,6 +254,13 @@ semantics:
   a rule creates is read with the values the rule gives it, so a rule that
   creates a loan due seven days from today draws no edge to a rule over loans
   due before today.
+- **An act's edges cover the parts that arrive with it.** In
+  `examples/orders/orders.velle` the act `Order` is declared `with`
+  `orderLines`, so the order's commit has an edge to `ReserveStock`, the rule
+  over `OrderLine`: each line that arrives runs that rule in the order's
+  commit. One edge is drawn to each rule, whichever of the commit's records
+  reaches it. A transient act has an edge to each rule written over one of
+  its parts.
 - **Guard-disarm is a labeled self-loop.** A rule whose own write provably
   moves its own condition toward false gets a self-edge reading "disarms its
   own guard" — the canonical-guard pattern ([Reference §13](Reference-13-Exit-triggers)) made visible as
@@ -264,7 +284,11 @@ One diagram per act, showing the act's **may-fire cascade**:
 - **The transaction envelope is a frame** — UML's `critical` region means
   "everything in this box is one atomic unit," which is exactly what an
   envelope is: the act's commit, its in-transaction firings, and the
-  transaction-end `never` check, standing or falling together.
+  transaction-end `never` check, standing or falling together. An act
+  declared `with` parts shows one `insert` line for the act and one for each
+  shape that can arrive with it, such as "insert each OrderLine that arrives
+  with the Order". The rules and the checks in the frame are those any of
+  these records can reach.
 - **`after commit` is an async arrow** — UML's open arrowhead means "the
   sender does not wait for this," which is exactly the declared boundary: the
   arrow leaves the triggering frame and starts a new one, entered only after

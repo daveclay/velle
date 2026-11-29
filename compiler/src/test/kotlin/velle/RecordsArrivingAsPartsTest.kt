@@ -310,6 +310,21 @@ class RecordsArrivingAsPartsTest {
         assertTrue("a new Member is born a member" in stateFlowOf(loansOnTheirOwn), stateFlowOf(loansOnTheirOwn))
     }
 
+    /** OQ254: a loan is never deleted and never moved here, so a member with a loan stays one. The
+     *  diagram draws the one arrow in and no arrow out. Its title is weaker than that, because a
+     *  member can arrive with its loans and so is not known to start outside. */
+    @Test
+    fun `the state-flow diagram titles a refinement over the parts of an act as one that may be left`() {
+        val membersWithLoans = membersCountedByTheirLoans.replace("Member where not exists (loans)", "Member where exists (loans)")
+            .replace("MemberWithoutLoans", "MemberWithLoans")
+        assertEquals(emptyList(), Validator.validate(membersWithLoans), "the spec validates")
+        val stateFlow = stateFlowOf(membersWithLoans)
+
+        assertTrue("**MemberWithLoans** — may enter and leave." in stateFlow, stateFlow)
+        assertTrue("    out --> MemberWithLoans : commitMember\n" in stateFlow, stateFlow)
+        assertTrue("MemberWithLoans --> out" !in stateFlow, stateFlow)
+    }
+
     // ── the parts of a request that is not kept ──────────────────────────────
 
     @Test

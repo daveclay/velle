@@ -2,6 +2,7 @@ package velle
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -77,5 +78,27 @@ class RuleGraphGenTest {
     @Test
     fun `long conditions truncate to a legend`() {
         assertTrue("- **RemindOverdue** fires when ActionableOverdue where not (exists (Reminder" in graph)
+    }
+
+    /** OQ253: whether a new Loan is a LateLoan depends on the title its caller gives it, and the
+     *  edge is drawn as if the rule ran for every new Loan. This pins what is drawn today; the
+     *  fix draws `commitLoan -->|"when LateLoan"| Notify`. */
+    @Test
+    fun `an edge from an act loses the rule's guard when the condition is not known for a new record`() {
+        val spec = """
+            act Loan { title: text }
+
+            shape LateLoan = Loan where title == "late"
+
+            shape Notice { loan: one Loan }
+
+            rule Notify when LateLoan {
+                Notice from { loan: this }
+            }
+        """.trimIndent()
+        assertEquals(emptyList(), Validator.validate(spec), "the spec validates")
+        val ruleGraph = DiagramGen.generate(spec, "Library").substringAfter("## Rule graph").substringBefore("## Sequence diagrams")
+
+        assertTrue("    commitLoan --> Notify\n" in ruleGraph, ruleGraph)
     }
 }
