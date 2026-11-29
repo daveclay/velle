@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D1, D2, D3, and D4 await him. Nothing is built.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -18,7 +18,9 @@ On a mistake in the translation: "the translator isn't chasing every little thin
 
 On a spec whose answer changes: "I understand that moving to a solver might change which specs are currently valid or not; that's acceptable and expected. I also expect that if that happens, I'll need to rule on whether it _should_ be valid or not."
 
-These are his directions. The three decisions in §5 are my proposal for meeting them and are not decided.
+On what the solver cannot decide: "the sum, count, walk etc behavior will need to be supported, even if the SMT validator can't make a ruling about it. Authors accept that velle can't prove everything - velle still provides sufficient validation and proof that it is still useful."
+
+These are his directions. The four decisions in §5 are my proposal for meeting them and are not decided.
 
 ## 2. The words used here
 
@@ -30,7 +32,7 @@ These are his directions. The three decisions in §5 are my proposal for meeting
 
 The checks are named by their numbers in `checks.md`: V1 (two rules that assign one field never fire together), V2 (a guarded rule's body makes its own trigger false), V4 (a rule that fires after commit and on a schedule has a guard), V5 (no rule writes a frozen field), V9 (whether two refinements overlap, and whether a set of them covers a shape), V10 (what each `never` owes), V12 (a read of one record finds at most one), V14 (well-foundedness), V15 (rules fired by one commit do not depend on their order), V16 (rules that fire each other come to rest), V18 (every transient act gets an answer), V23 (a `delete` is legal), V24 (a delete strands no reference), V25 (a delete re-arms no guard), V26 (a delete keeps every `never`), V27 (the deletion gate), V29 (a firing with no caller keeps every `never`), E2 (a type's declared facts hold on its samples).
 
-The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself).
+The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (what the compiler does with what the solver can neither prove nor show wrong).
 
 ## 3. What runs today
 
@@ -65,7 +67,7 @@ Five steps, the first two of which exist.
 2. The Model is built from the tree (`Model.kt`).
 3. **The translation** turns every condition and every rule body into a formula, one construct at a time. It makes no judgement about what a rule "is". It has about thirty cases for expressions and five for rule bodies, the same count as the evaluator.
 4. **Each check asks the solver one fixed thing** about those formulas. V1 asks "can these two conditions both hold for one record?". V18 asks "is there an act none of these conditions holds for?". V2 asks "can the trigger still hold after the body ran?". V10 asks "the `never` held before, the rule fired; can the `never` be broken after?". The number of these is the number of checks, not the number of spellings.
-5. The answer becomes a diagnostic. "Never" passes the check. Example values are printed in the author's words as the case that breaks it. "Could not tell" is a refusal, by the fail-closed rule in `GLOSSARY.md`.
+5. The answer is one of three. **Proven:** the solver answered "never", and the check passes. **Shown wrong:** the solver gave example values and the evaluator confirms them (D3), and they are printed in the author's words as the case that breaks the check. **Not proven:** the solver could not tell, or its example is not a real record, which happens when the formula runs through a construct the solver knows only as an unknown function. What the compiler does with "not proven" is D4.
 
 There is no step that decides which spellings count. Two spellings of one logic become two formulas, and the solver, not Velle, knows they are the same.
 
@@ -73,7 +75,7 @@ The work is bounded by the size of the language. It grows when a construct is ad
 
 **Where the machine is still behind, and why respelling does not help**
 
-- **Constructs a solver cannot decide.** A `sum` or `count` over a collection of unknown size, a walk over a relationship (OQ81's case), a text pattern, and anything an extension type computes in Kotlin. Each translates to a function the solver knows little about, plus whatever facts are declared for it (`checks.md` E2 for an extension type). Many formulas over them come back "could not tell". Each of these is a limit of the solver's power and needs its own decision when a spec meets it.
+- **Constructs a solver cannot decide.** A `sum` or `count` over a collection of unknown size, a walk over a relationship (OQ81's case), a text pattern, and anything an extension type computes in Kotlin. Each translates to a function the solver knows little about, plus whatever facts are declared for it (`checks.md` E2 for an extension type). Many formulas over them come back not proven. These constructs stay in the language and keep running as they do today (Dave, §1). What the compiler says when a proof runs through one is D4.
 - **The remedy in a diagnostic.** The solver supplies example values. The sentence that names the fix ("guard it so it fires once per record") is written per check.
 - **The checks about the shape of the rule graph.** V14 and the cycle search in V16 are graph searches, not proofs about conditions, and stay as they are.
 
@@ -87,7 +89,7 @@ Does the validator stop deciding by spelling altogether: every condition and rul
 
 I recommend yes. It is the machine of §4, and it is what `checks.md` V9 set out to be for conditions, extended to rule bodies.
 
-It is built in two stages of the same translation, and the order is the only thing staged. Conditions come first, since they need no account of what a commit does. Rule bodies come second. No check keeps a recognizer for "what the translation does not cover": the translation covers every construct, and a formula the solver cannot decide is refused.
+It is built in two stages of the same translation, and the order is the only thing staged. Conditions come first, since they need no account of what a commit does. Rule bodies come second. No check keeps a recognizer for "what the translation does not cover": the translation covers every construct, and a formula the solver cannot decide is not proven, which D4 handles.
 
 Stage one, against `working-docs/examples/survey/67-exclusive-comparisons-refused.velle`:
 
@@ -152,7 +154,7 @@ No rule about which spellings count as a guard is involved, so OQ177 needs no de
 - Pro: OQ53's items on V2, V10, V24, V25, V26, and V29 become things asked of the solver. I have not translated any of them to confirm the solver answers.
 - Con: a mistake in one case of the translation is a mistake in every check and every spec that uses the construct. Dave has said this is the trade he wants. D3 is what makes such a mistake show itself.
 - Con: stage two is the larger piece of work by a wide margin. The translation must say what a commit is, what creating and deleting a record does to every `exists` and every inverse collection, and what the clock does.
-- Con: formulas about "every record" are where a solver most often cannot tell, and a spec that meets one is refused with no respelling to try. The cases are listed in §4.
+- Con: formulas about "every record" are where a solver most often cannot tell, and a spec that meets one is not proven, with no respelling that gets it proven. The cases are listed in §4, and D4 says what follows.
 - Con: the same spec must get the same answer on every machine, so the limit on how long the solver may work counts the solver's steps, never seconds.
 - Con: the solver's version becomes part of what Velle accepts. An upgrade is tested against every example and survey file before it is taken.
 - Con: the compiler gains its first dependency. D2.
@@ -239,6 +241,82 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 - `compiler/src/test/kotlin/velle/` gains the test that runs each spec under `examples/` and each passing file under `working-docs/examples/survey/` through the runtime for every sequence of up to a fixed number of acts.
 - `checks.md` names the three in its opening as the checks on the validator itself.
 
+### D4. A spec the solver can neither prove nor show wrong is accepted, and the compiler says what it did not prove
+
+When a check comes back not proven, is the spec accepted with a notice that names what was not proven and what checks it at run time, in place of today's refusal?
+
+I recommend yes, with the two conditions below. Dave's direction in §1 is that `sum`, `count`, and walks are supported even where the solver cannot rule, and that authors accept Velle cannot prove everything. This decision is about how that is carried out, because it replaces a rule the wiki states today. `checks.md` opens with fail-closed: "uncertainty is an error, never a warning". Under this decision uncertainty is a notice, and only a spec shown wrong is an error.
+
+The two conditions:
+
+- **Shown wrong is still an error.** When the solver gives example values and the evaluator confirms them, the spec is refused with that example. Only "not proven" is accepted.
+- **Something at run time stands behind every accepted "not proven".** For a prohibition that already exists: the runtime checks every `never` when a transaction ends (`evaluation.md` S5), so an unproven guarantee is enforced as a constraint is, and the commit that would break it is refused. For V16 a limit on how deep rules may fire each other already stops the transaction (`evaluation.md` S3). For a check with nothing behind it at run time, the spec stays refused until a run-time check exists. I found none for V1, two rules assigning one field in one commit. The second work item in §7 is to list them all.
+
+Against `working-docs/examples/survey/68-never-over-sum-refused.velle`:
+
+```
+act StockLot {                                    -- a stored shape
+    received: integer                             -- given when the lot is recorded
+    onHand: integer = received - sum(fills, quantity) + sum(returns, quantity)
+                                                  -- derived: the solver sees each `sum` as an unknown
+}                                                 --   number, since the collection has no fixed size
+
+act Fill {                                        -- a stored shape; `fills` on StockLot is its inverse
+    lot: one StockLot                             -- a required reference
+    quantity: integer
+    collected: boolean initially false            -- false until the customer collects
+}
+
+act Return {                                      -- a stored shape; `returns` on StockLot is its inverse
+    lot: one StockLot
+    fill: one Fill
+    quantity: integer
+}
+
+shape Uncollected = Fill where not collected and not exists Return for this
+                                                  -- the rule's trigger state, left when a Return exists
+
+never (StockLot where onHand < 0)                 -- the prohibition: stock never goes below zero
+
+rule ReturnUncollected when Uncollected on Nightly {
+    Return from { lot: lot, fill: this, quantity: quantity }
+}                                                 -- today: V29 sees that the rule creates a Return the
+                                                  --   prohibition reads, and refuses the rule
+                                                  -- proposed: the solver is asked "onHand was not below
+                                                  --   zero, a Return was created; can onHand be below
+                                                  --   zero?". If it answers "never", the rule passes
+                                                  --   with nothing said. If it cannot tell, the spec is
+                                                  --   accepted with the notice: "not proven: rule
+                                                  --   'ReturnUncollected' keeps 'never (StockLot where
+                                                  --   onHand < 0)'; checked when each transaction ends"
+```
+
+Whether the solver proves this one depends on how much the translation tells it about a `sum` when one record is added. The fifth work item in §7 is to find out, on the exhibit this file is cut down from.
+
+**The case this leaves open: a rule that fires with nobody asking.** `ReturnUncollected` fires on a schedule. If a firing ever did break the prohibition, the run-time check would refuse it with no caller to tell, the rule's guard would not have changed, and the same record would be refused at every tick. That is the reason V29 refuses the spec today. Accepting it on "not proven" means accepting that this can happen in a running system, and that the refusal must reach a person some other way. The principle is that a rejection, from an act or from a tick, must reach a human with what was rejected and why.
+
+**If we do it**
+- Pro: an author can state a rule of the business over a total, a count, or a chain of records, and the system enforces it, which they cannot do today. The pharmacy pass gave up "stock never goes below zero" for this reason (OQ53).
+- Pro: OQ81 is answered: a prohibition over a walk is enforced at run time where it is not proven.
+- Pro: the notice is honest about the difference between proven and enforced, and the author sees which of their prohibitions are which.
+- Con: it gives up fail-closed as `checks.md` states it. A spec that compiles no longer means every check was proven. "Proven" and "not proven, checked at run time" must stay visibly apart in everything the compiler prints, or the word "guarantee" in `GLOSSARY.md` stops meaning what it says.
+- Con: it leans against the principle that a design in which a wrong state cannot be represented beats one in which it is checked. For these prohibitions the state is checked.
+- Con: a scheduled rule can be refused at every tick, as above.
+- Con: a notice an author sees on every compile is soon not read. The principle for an advisory is that an explicit spelling silences it, so each unproven item may want a word the author writes to accept it. I have not proposed that word.
+
+**If we don't, and "not proven" stays a refusal**
+- Pro: a spec that compiles means every check was proven, with no second class.
+- Con: it goes against Dave's direction in §1: a prohibition or a guard whose proof runs through a `sum`, a `count`, or a walk cannot be written, however sound.
+- Con: the author's only remedies are to restructure the spec or to remove the prohibition, which loses the business rule.
+
+#### Proposed changes
+
+- `checks.md` replaces the fail-closed paragraph: a check ends proven, shown wrong, or not proven, and says for each check what stands behind "not proven" at run time.
+- `GLOSSARY.md` rewrites "fail-closed" and "guarantee" to match, and gains "not proven".
+- The compiler gains the notice, printed apart from errors and advisories, one line per unproven item, naming the rule, the prohibition or the check, and the run-time check behind it.
+- `evaluation.md` S5 says a `never` broken at run time is a bug only for a prohibition the compiler proved, and is a rejection for one it reported as not proven.
+- `68-never-over-sum-refused.velle` validates with the notice and moves to a test.
+
 ## 6. The build, once decided
 
 Not written until the decisions are answered. The order I would propose: D3's third check, then D2's check of the Z3 package, then the translation for expressions with D3's first two checks, then stage one of D1, then the translation for rule bodies, then stage two of D1 check by check.
@@ -247,13 +325,14 @@ Not written until the decisions are answered. The order I would propose: D3's th
 
 - **Refused before, valid now.** The solver saw what the hand-written code could not. This is the purpose, and the report only lists it.
 - **Valid before, refused now, with example values.** The solver shows a case that breaks what the check proves, so the hand-written code was wrong to accept the spec, as in OQ255 and OQ256.
-- **Valid before, refused now, because the solver could not tell.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record.
+- **Valid before, not proven now.** The spec may be sound, with a proof that runs through a `sum`, a `count`, a walk, or a formula about every record. What the compiler does with it follows D4.
 
-Dave rules on each file of the second and third kinds: the spec is rewritten, or the language or the translation changes so that it validates. The branch is merged after his rulings are carried out, so `main` never holds an example that does not validate.
+Dave rules on each file of the second kind, and of the third kind where D4 leaves it refused: the spec is rewritten, or the language or the translation changes so that it validates. The branch is merged after his rulings are carried out, so `main` never holds an example that does not validate.
 
 ## 7. Work items
 
-- [ ] Decide D1, D2, and D3.
+- [ ] Decide D1, D2, D3, and D4.
+- [ ] Before D4 is built, list for every check what the runtime does today when the thing the check proves is false, as `evaluation.md` S3 and S5 do for V16 and for a `never`, and name the checks with nothing behind them.
 - [ ] Before D2 is built, confirm which platforms the published Z3 package for Java carries a native library for, and how much it adds to `skills/velle-design/scripts/velle.jar`.
 - [ ] Before D1 is built, list every expression form of `Ast.kt` with the formula it becomes, and mark the ones a solver cannot decide. Then count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [ ] Before stage two of D1 is built, translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
