@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`: every check that compares two conditions asks the solver, and no file under `examples/` or `working-docs/examples/survey/` changed from valid to refused (§6, "Stage 4: specs whose answer changed"), so Stage 4 asks nothing of Dave. In Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built, and no file changed from valid to refused (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, V29, and V12 are next.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D4 awaits him; D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, V29, and V12 are next. D4 does not block them.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -22,7 +22,7 @@ On what the solver cannot decide: "the sum, count, walk etc behavior will need t
 
 And, when I read that as a change to what Velle refuses: "I didn't expect anything I said to change what velle does today". Asked whether a spec that validates today through a `sum`, a `count`, or a walk keeps its hand-written check when the solver cannot prove it, or is reported to him to rule on, he chose the report. And on that report: "If it's supported today, and fails using the solver, I will want to be able to ask questions about whether we were proving that thing today but the solver cannot. If we are able to prove something that the solver cannot, we'll want to keep that proof mechanism."
 
-These are his directions. The three decisions in §5 are my proposal for meeting them.
+These are his directions. D1, D2, and D3 in §5 are my proposal for meeting them.
 
 ## 2. The words used here
 
@@ -34,7 +34,7 @@ These are his directions. The three decisions in §5 are my proposal for meeting
 
 The checks are named by their numbers in `checks.md`: V1 (two rules that assign one field never fire together), V2 (a guarded rule's body makes its own trigger false), V4 (a rule that fires after commit and on a schedule has a guard), V5 (no rule writes a frozen field), V9 (whether two refinements overlap, and whether a set of them covers a shape), V10 (what each `never` owes), V12 (a read of one record finds at most one), V14 (well-foundedness), V15 (rules fired by one commit do not depend on their order), V16 (rules that fire each other come to rest), V18 (every transient act gets an answer), V23 (a `delete` is legal), V24 (a delete strands no reference), V25 (a delete re-arms no guard), V26 (a delete keeps every `never`), V27 (the deletion gate), V29 (a firing with no caller keeps every `never`), E2 (a type's declared facts hold on its samples).
 
-The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself). B1 is a build question in §6: whether each stage of the build is merged on its own.
+The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (which rules V2 holds to the guard proof). B1 is a build question in §6: whether each stage of the build is merged on its own.
 
 ## 3. What runs today
 
@@ -252,6 +252,124 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 - `checks.md` names the three in its opening as the checks on the validator itself.
 
 **Decided:** yes (Dave, 2026-11-29). On the replay, the same day: he is the only one writing Velle and wants to find these bugs, so it runs on every compile now. He is not sure the whole runtime belongs in the validator "just so some poor engineer gets blocked by velle's own logic", and when Velle is published he may leave the replay out for end users or make it a mode of the validator that is chosen.
+
+### D4. Which rules V2 holds to the guard proof stops depending on how the condition is spelled
+
+Which rules must prove that firing takes their record out of their condition: only those whose condition has a part written with `not`, as today, or every rule that can fire again for the same record, with some way for a rule that repeats on purpose to pass?
+
+I recommend option C below: every rule that can fire again is held to the proof, and a rule that is not proven passes when the solver proves that firing it a second time changes nothing, or when every field it changes again is declared `tolerates duplication`. It is the only option in which no spelling of the condition and no new keyword decides anything.
+
+**What runs today.** The guard proof itself reads no spelling (§6, "Stage 5: the translation of a rule body"). Which rules it is asked of does. V2 asks it of a rule that fires `after commit` or on a schedule, does not fire on `leaving`, and has a part of its condition written with `not` (`marksItselfGuarded` in `compiler/src/main/kotlin/velle/validation/GuardChecks.kt`). V4 asks it of every `after commit` rule, whatever its spelling. `compiler/src/test/kotlin/velle/GuardScopeTest.kt` lists the four rules under `examples/` that can fire again and have no `not` part, with what the proof says of each:
+
+| Rule | File | The proof | Why it fires again |
+|---|---|---|---|
+| `CountVisit` | `examples/membership/membership.velle` | shown wrong | it adds each visit to the counter again every hour |
+| `ScoreEngagement` | `examples/membership/membership.velle` | shown wrong | it sets the score again every night |
+| `SnapshotControlled` | `examples/pharmacy/pharmacy.velle` | shown wrong | it takes a new snapshot every month |
+| `RestoreService` | `examples/membership/membership.velle` | proven | it does not; it sets `suspended` to false |
+
+The two nightly suspension rules of `examples/membership/membership.velle` show what the spelling decides. They are mirror images, and only one is held:
+
+```
+shape Member {                                    -- a stored shape
+    name: text                                    -- the member's name
+    balance: decimal initially 0                  -- moved by deposits and charges
+    suspended: boolean initially false            -- written by the two rules below
+    visitCount: long initially 0 tolerates duplication
+                                                  -- the author accepts a count that may run high
+    engagementScore: double initially 0           -- written by ScoreEngagement
+}                                                 -- (other fields of the file left out)
+
+act Visit {                                       -- a stored act, made by a caller
+    member: one Member                            -- the member visiting; `visits` on a Member is the
+    minutes: integer                              --   Visits whose member is that Member
+}
+
+shape Delinquent = Member where balance < 0       -- translated: balance < 0
+
+rule SuspendDelinquents when (Delinquent where not suspended) on Nightly {
+                                                  -- today: held by V2, since `not suspended` is a `not` part
+    this.suspended = true                         -- the proof: suspended is true afterwards, so the
+}                                                 --   condition cannot hold; proven
+
+rule RestoreService when (Member where suspended and balance >= 0) on Nightly {
+                                                  -- today: not held, since no part is written with `not`
+    this.suspended = false                        -- the proof would say: suspended is false afterwards;
+}                                                 --   proven, though nothing asks
+
+rule ScoreEngagement when Member on Nightly {     -- today: not held; every member, every night
+    this.engagementScore = count(visits)          -- the proof: a member stays a Member; shown wrong.
+}                                                 --   Firing again writes the same score, so it changes nothing
+```
+
+And the two that repeat and change something each time, with `Member` and `Visit` as above:
+
+```
+rule CountVisit when Visit on commit, Hourly {    -- today: not held; fires on the visit's commit and
+                                                  --   again every hour for every visit
+    member.visitCount = member.visitCount + 1     -- the proof: a Visit stays a Visit; shown wrong. Each firing
+}                                                 --   adds one again, and visitCount says `tolerates duplication`
+```
+
+```
+act Drug {                                        -- in examples/pharmacy/pharmacy.velle, a stored act
+    schedule: integer                             -- the controlled-substance schedule, 0 to 5
+    onHand: integer = sum(stockLots, onHand)      -- derived from the drug's stock lots
+}                                                 -- (other fields of the file left out)
+
+shape Controlled = Drug where schedule >= 2       -- translated: schedule >= 2
+
+shape ControlledInventorySnapshot {               -- a stored shape, made only by the rule below
+    drug: one Drug                                -- the drug counted
+    onHand: integer                               -- the count, copied
+    takenOn: Date                                 -- the day it was taken
+}
+
+rule SnapshotControlled when Controlled on Monthly {
+                                                  -- today: not held; every controlled drug, every month
+    ControlledInventorySnapshot from { drug: this, onHand: onHand, takenOn: today }
+                                                  -- the proof: a Controlled drug stays one; shown wrong.
+}                                                 --   Each firing creates one more snapshot
+```
+
+The options:
+
+- **A. Keep today's scope.** V2 holds a rule to the proof when its condition has a `not` part.
+- **B. Hold every rule that can fire again, and give the language a clause that says a rule repeats on purpose**, written in the rule's header as `tolerates loss` is. The three rules shown wrong gain the clause.
+- **C. Hold every rule that can fire again, and accept a second firing that does no harm.** A rule that is not proven to leave its condition passes when the solver proves that firing it again, in the state its first firing left, changes nothing, or when every field the second firing changes is declared `tolerates duplication` ([Reference §19](Reference-19-Self-referential-folds-and-tolerates)). Anything else is refused, and the author writes what "once" means as a guard, as Reference §18 says: "The guard's condition decides what 'once' means, and that is a business rule". Under C, `RestoreService` is proven, `ScoreEngagement` passes because a second firing writes the score it already holds, `CountVisit` passes through `visitCount: long initially 0 tolerates duplication`, and `SnapshotControlled` is refused until its condition says how often a snapshot is taken, such as `Controlled where not exists (ControlledInventorySnapshot where drug == this and takenOn == today)`, which the body makes false.
+- **D. Hold by trigger.** A rule that fires `on commit` or `after commit` and also on a schedule has the schedule as a backup, so it means once per record and is held; a rule on a schedule alone repeats with its trigger and is held only when its condition has a `not` part. This decides by the trigger's spelling instead of the condition's, and still lets `RestoreService` and `ScoreEngagement` go unasked.
+
+**A. Keep today's scope**
+- Pro: nothing changes; no spec changes its answer.
+- Con: the answer depends on how a condition is spelled, which is what §1 asks to end. `RestoreService` and `SuspendDelinquents` above are the same rule turned around, and only one is checked.
+- Con: an author who writes `appliedOn is none` instead of `not applied`, and whose body forgets to set it, gets no V2 error on a schedule-only rule. The fault shows only at run time, as a deposit applied twice.
+
+**B. A clause that says a rule repeats**
+- Pro: every rule that can fire again is checked, and the author states the intent in one visible word.
+- Con: a new keyword, and a marker that silences a check, which the design principles prefer an explicit spelling of the logic to.
+- Con: the clause says nothing about whether repeating is harmless. `ScoreEngagement`, which is harmless, and a rule that charges a member every night by mistake would both be written with it.
+- Con: `examples/membership/membership.velle` and `examples/pharmacy/pharmacy.velle` gain the clause on three rules.
+
+**C. Accept a second firing that does no harm**
+- Pro: nothing about the spelling of a condition or a new keyword decides anything; the solver answers a question about what the body does.
+- Pro: it uses a clause the language already has. `tolerates duplication` already says, on the field, that the business accepts a value counted twice, and V8 already reads it.
+- Pro: a harmless repeat, such as a score recomputed every night, passes with no change to the spec.
+- Con: a second question for the solver to answer, the body run twice in a row, which is new work in the translation of a body. A body whose second firing the translation cannot follow, such as one with a `for each`, is not proven and is refused.
+- Con: `SnapshotControlled` in `examples/pharmacy/pharmacy.velle` is refused until its condition says once per day or per month. So would be any spec under `working-docs/examples/survey/` with a schedule-only rule that creates a record each tick; `GuardScopeTest` lists only `examples/`, and the survey files are not yet counted.
+- Con: `CountVisit` passes, and it counts every visit again every hour. The file's comment calls the hazard "a rare double-count"; under C the compiler accepts what the field's declaration says and does not judge it.
+
+**D. Hold by trigger**
+- Pro: the rules with a backup schedule are the ones Reference §18 names as needing a guard, and V4 already treats `after commit` this way.
+- Con: it still decides by spelling, the trigger's instead of the condition's.
+- Con: `CountVisit` is held and refused, though its field says `tolerates duplication`; it would need C's acceptance as well.
+
+#### Proposed changes
+
+- Under C: `compiler/src/main/kotlin/velle/validation/GuardChecks.kt` loses `marksItselfGuarded`, and V2 asks every rule that fires `after commit` or on a schedule and not on `leaving`.
+- Under C: `compiler/src/main/kotlin/velle/translation/RuleBodyQuestions.kt` gains the question "the body fired once; can firing it again in the state it left change a stored field, other than one declared `tolerates duplication`, or create or delete a record?".
+- Under C: `examples/pharmacy/pharmacy.velle` `SnapshotControlled` gains a guard on the day it was taken.
+- Under C: `wiki/Normative/checks.md` V2 and `wiki/Reference/Reference-18-Run-once-guards.md` "What the compiler checks" say which rules are held and that a harmless repeat passes.
+- Under C: `compiler/src/test/kotlin/velle/GuardScopeTest.kt` is replaced by a test of the four rules' answers under the new scope.
 
 ## 6. The build, once decided
 
@@ -500,7 +618,7 @@ Two more are not faults but are worth knowing. `not (amount > 100)` and `amount 
 
 #### Stage 4: specs whose answer changed
 
-No spec went from valid to refused, so there is nothing for Dave to rule on from Stage 4 and no decision section D4. The comparison is `tools/compare-answers`, which builds the skill's jar from `main` in a temporary worktree and from the branch, validates every file under `examples/` and `working-docs/examples/survey/` with each, and prints each file whose output differs. Run on 2026-11-29 against commit `7e7a951b` of the branch:
+No spec went from valid to refused, so there is nothing for Dave to rule on from Stage 4 and no decision section for it. The comparison is `tools/compare-answers`, which builds the skill's jar from `main` in a temporary worktree and from the branch, validates every file under `examples/` and `working-docs/examples/survey/` with each, and prints each file whose output differs. Run on 2026-11-29 against commit `7e7a951b` of the branch:
 
 - **Refused before, valid now: 2 files.**
   - `working-docs/examples/survey/64-answer-chain-refused.velle`, refused before by V18. Its answers cover every request, which the comparison by spelling did not see.
@@ -637,7 +755,7 @@ A question is a list of formulas built from these, asked with `RunningSolver.ask
 
 **What it makes unknown.** A `sum` the body changes; a `count` or `exists` a delete or a write to a field its filter reads changes; every collection read as a value; a `latest` or `first` whose records change; a captured value; every write, creation, and delete inside a `for each`; a value stored in a field that does not hold it as written and is not a constant the field's type reads. Each is a fresh unknown, so a question through one is not proven, and the message names it.
 
-**Which rules V2 asks of.** The proof does not depend on spelling, and which rules V2 holds to it still does: a rule that fires `after commit` or on a schedule, does not fire on `leaving`, and has a part of its condition written with `not`, the mark that the rule means to fire once per record. The deleted recognizer asked of a rule with a `not exists` or a `not <flag>` part, so no rule that V2 held before is let go. Of the rules under `examples/` that can fire again and have no `not` part, `compiler/src/test/kotlin/velle/GuardScopeTest.kt` lists four: `CountVisit` and `ScoreEngagement` in `examples/membership/membership.velle` and `SnapshotControlled` in `examples/pharmacy/pharmacy.velle` fire again by design, and the proof shows each wrong; `RestoreService` in `examples/membership/membership.velle` is proven. Holding every rule that can fire again to the proof would refuse the three. V4 holds every `after commit` rule to the proof, whatever its spelling.
+**Which rules V2 asks of.** The proof does not depend on spelling, and which rules V2 holds to it still does: a rule that fires `after commit` or on a schedule, does not fire on `leaving`, and has a part of its condition written with `not`, the mark that the rule means to fire once per record. The deleted recognizer asked of a rule with a `not exists` or a `not <flag>` part, so no rule that V2 held before is let go. Of the rules under `examples/` that can fire again and have no `not` part, `compiler/src/test/kotlin/velle/GuardScopeTest.kt` lists four: `CountVisit` and `ScoreEngagement` in `examples/membership/membership.velle` and `SnapshotControlled` in `examples/pharmacy/pharmacy.velle` fire again by design, and the proof shows each wrong; `RestoreService` in `examples/membership/membership.velle` is proven. Holding every rule that can fire again to the proof would refuse the three. Which rules V2 should hold is D4, for Dave. V4 holds every `after commit` rule to the proof, whatever its spelling.
 
 **The checks on it.** `compiler/src/test/kotlin/velle/translation/BodyTranslationMatchesRuntimeTest.kt` builds 150 small bodies and conditions at random (seed 20261129, printed), asks each the guard proof, and commits each body through the runtime on 40 random records when the answer is "proven": no proven body leaves a record in its condition. Every example the solver gives is replayed through the runtime before it is printed (`Replay.ofBody`). Changing the created record's filter to "always meets" in `StateAfterTheBody.combined` makes the test fail at case 55. `compiler/src/test/kotlin/velle/GuardProofTest.kt` pins each spelling of a guard, that a statement reads the state before the body, and the refusals with their examples.
 
