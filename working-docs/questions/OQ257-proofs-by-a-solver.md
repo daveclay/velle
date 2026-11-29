@@ -205,6 +205,10 @@ The options, with what I found on 2026-11-29 and have not tried:
 - Con: the LGPL conditions on the skill's jar.
 - Con: weaker on the formulas stage two needs. Its own description says it cannot give example values for a formula with "for every" in it.
 
+**Dave, 2026-11-29: no for SMTInterpol.** The solver is Z3. What stays open is how the compiler carries it.
+
+**A third way to carry Z3, raised by Dave on 2026-11-29 and not tried by anyone I could find.** Z3 publishes a build of its own C++ source as WebAssembly, a portable compiled form made for browsers. Chicory, now a Bytecode Alliance project named Endive, is a WebAssembly runtime written in plain Java that turns such a file into JVM bytecode. A pure-Java SQLite driver, `sqlite4j`, is built this way from SQLite's C source. Z3 carried this way would be the same Z3, with the bugs its users have found already fixed, running wherever Java runs with no native library. The unknowns are whether Z3's build loads at all outside a browser, since it expects threads and a browser's supporting code, and how much slower it runs. The second work item in §7 is to try it.
+
 This leans against no design principle that I can see. The principle "a binding is a library, chosen by the owner of the spec" is about stores and types at run time. The solver decides what the language accepts, so two owners with two solvers would have two languages. One solver, chosen by Velle.
 
 #### Proposed changes
@@ -262,6 +266,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 ## 7. Work items
 
 - [ ] Decide D2.
+- [ ] Before D2 is decided, try Z3's WebAssembly build on Chicory: whether it loads, whether it answers the formula for `67-exclusive-comparisons-refused.velle`, how long it takes beside the native library, and how much it adds to the jar.
 - [ ] Before D2 is built, confirm which platforms the published Z3 package for Java carries a native library for, and how much it adds to `skills/velle-design/scripts/velle.jar`.
 - [ ] Before D1 is built, list every expression form of `Ast.kt` with the formula it becomes, and mark the ones a solver cannot decide. Then count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [ ] Before stage two of D1 is built, translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
@@ -274,3 +279,5 @@ Read on 2026-11-29 and not tried:
 - SMTInterpol, its licence and what it reasons about: https://ultimate.informatik.uni-freiburg.de/smtinterpol/
 - The Z3 package that carries its native libraries: https://github.com/tudo-aqua/z3-turnkey
 - Boogie and Why3 as the languages other verifiers translate to: https://arxiv.org/abs/1601.00516
+- Chicory, the WebAssembly runtime in plain Java, and what is built on it: https://github.com/dylibso/chicory
+- `sqlite4j`, SQLite compiled to WebAssembly and run on the JVM: https://quarkus.io/blog/sqlite4j-pure-java-sqlite/
