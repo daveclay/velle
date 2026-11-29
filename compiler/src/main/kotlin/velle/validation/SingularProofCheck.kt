@@ -134,13 +134,14 @@ private fun Validator.reentryReason(conjunct: Expr, refinement: String, base: St
     }
 }
 
-/** `not exists W`: the reason it fails when a rule deletes W's base, else null. [base] is the
- *  shape whose records the refinement holds, where a path in the test starts. */
+/** `not exists W`: the reason it fails when a rule deletes a record W can be, else null. W may be a shape
+ *  others take with `is`, or a union, and then any of their records is one. [base] is the shape whose
+ *  records the refinement holds, where a path in the test starts. */
 private fun Validator.deletedWitnessReason(exists: ExistsExpr, refinement: String, base: String): String? {
     // 'not exists W' was anti-monotone because facts persisted; a
     // deleter of W makes re-entry by deletion possible (OQ37)
-    val witnessBase = witnessShape(exists, base)?.let { shape -> model.baseOf(shape) } ?: return null
-    if (witnessBase !in model.deletedShapes) return null
+    val witnessBases = witnessShape(exists, base)?.let { shape -> model.basesOrSelf(shape) } ?: return null
+    val witnessBase = witnessBases.firstOrNull { witnessBase -> witnessBase in model.deletedShapes } ?: return null
     return "a rule deletes '$witnessBase', so a record that left '$refinement' because a '$witnessBase' existed " +
         "could join it again when that '$witnessBase' is deleted"
 }
@@ -154,10 +155,16 @@ private fun Validator.changedWitnessReason(exists: ExistsExpr, refinement: Strin
         return "the 'not exists' test of '$refinement' reads the date or the time, so a record that left " +
             "'$refinement' could join it again as time passes"
     val fieldsRead = reads.fields + reads.collFields
-    val changingWrite = writes.firstOrNull { write -> (write.owner to write.member.name) in fieldsRead } ?: return null
+    val changingWrite = writes.firstOrNull { write -> fieldsWritten(write).any { field -> field in fieldsRead } } ?: return null
     return "rule '${changingWrite.rule.name}' sets '${changingWrite.owner}.${changingWrite.member.name}', which the " +
         "'not exists' test of '$refinement' reads, so a record that left '$refinement' could join it again"
 }
+
+/** The field [write] sets, under each base shape the written record can be: a write made on a shape others
+ *  take with `is`, or on a union, sets the field on a record of any of them (Reference §9). A read is
+ *  recorded the same way (`Model.recordsHolding`), so the two are compared base shape by base shape. */
+private fun Validator.fieldsWritten(write: Write): List<Pair<String, String>> =
+    model.basesOrSelf(write.owner).map { writtenBase -> writtenBase to write.member.name }
 
 /** The shape of the records `exists W for ...` or `exists (<source> where ...)` tests for: a shape
  *  named bare, the records a path from [base] reaches (`this.retirements`, `retirements`), or a
@@ -174,10 +181,11 @@ private fun Validator.witnessShape(exists: ExistsExpr, base: String): String? {
     }
 }
 
-/** `not flag`: the reason it fails when a rule sets [flag] on [base] to anything but true, else null. */
+/** `not flag`: the reason it fails when a rule sets [flag] to anything but true on a record that may be
+ *  one of [base], else null. */
 private fun Validator.unlatchedFlagReason(flag: String, refinement: String, base: String): String? {
     val falseWriter = writes.firstOrNull { write ->
-        write.owner == base && write.member.name == flag && write.value != BoolLit(true)
+        model.typeAccepts(write.owner, base) && write.member.name == flag && write.value != BoolLit(true)
     } ?: return null
     return "rule '${falseWriter.rule.name}' sets '$flag' to something other than true, " +
         "so a record that left '$refinement' could join it again"
