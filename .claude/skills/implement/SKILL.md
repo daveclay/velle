@@ -108,7 +108,9 @@ and for reading a run that failed.
 The full suite is run by `tools/work test`, one run at a time, after a
 branch is merged. A session does not run it in its own worktree.
 
-`./gradlew test --continue -q`. The suite has no expected
+`./gradlew test --continue -q -PslowTests`. Without `-PslowTests` the
+tests tagged `slow` are left out, as `tools/work finish` leaves them out
+(`compiler/build.gradle.kts`). The suite has no expected
 failures: every failing test is a failure to fix or to report. Name them by
 parsing `**/build/test-results/test/*.xml` for `<testcase>` elements holding
 a `<failure>`.

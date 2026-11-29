@@ -44,7 +44,8 @@ SURVEY_README_FILE="$MAIN_DIR/$SURVEY_README_PATH"
 WORKTREES_DIR="$MAIN_DIR/.claude/worktrees"
 SLOW_TESTS_DIR="$WORKTREES_DIR/slow-tests"
 TODAY=${WORK_TODAY:-$(date +%Y-%m-%d)}
-SLOW_TESTS_COMMAND=${WORK_SLOW_TESTS:-"./gradlew generate -q && ./gradlew test --continue -q"}
+# -PslowTests runs the tests tagged slow as well, which `finish` leaves out (compiler/build.gradle.kts)
+SLOW_TESTS_COMMAND=${WORK_SLOW_TESTS:-"./gradlew generate -q && ./gradlew test --continue -q -PslowTests"}
 LOCK_WAIT_SECONDS=${WORK_LOCK_WAIT:-900}
 LOCK_HELD=""
 TEST_LOCK_HELD=""

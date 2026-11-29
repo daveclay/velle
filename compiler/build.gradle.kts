@@ -27,7 +27,17 @@ dependencies {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    // A test tagged `slow` runs only when the build is given -PslowTests, as the slow tests of `tools/work test`
+    // are; `tools/work finish` runs this module's tests without it.
+    val slowTests = providers.gradleProperty("slowTests").isPresent
+    useJUnitPlatform {
+        if (!slowTests) excludeTags("slow")
+    }
+    // ProofsHoldAtRunTimeTest runs every example's spec and every survey file
+    if (slowTests) {
+        inputs.files(rootProject.fileTree("examples") { include("*/*.velle") })
+        inputs.dir(rootProject.layout.projectDirectory.dir("working-docs/examples/survey"))
+    }
     // SkillJarTest runs skills/velle-design/scripts/velle, which runs the jar
     dependsOn("skillJar")
     // SkillReferenceTest checks the skill's language reference, so an edit to it reruns the tests

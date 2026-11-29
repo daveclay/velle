@@ -312,7 +312,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 ## 7. Work items
 
 - [x] Try Z3's WebAssembly build on the JVM before D2 is decided. Done 2026-11-29; the result is at `/Users/daveclay/code/jvm-z3`, outside Velle, and D2 does not use it.
-- [ ] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
+- [x] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
 - [ ] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
 - [ ] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
 - [ ] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.

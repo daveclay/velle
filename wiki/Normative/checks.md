@@ -8,6 +8,15 @@ Three principles govern every entry ([Reference §1](Reference-01-Principles), [
 - **Fail-closed.** Where a proof can't be completed, the spec is rejected — uncertainty is an error, never a warning. Legit-but-unprovable and dangerous-but-unprovable get the same diagnostic; the legit author has an answer to give (guard, prohibition, restructure, tolerance).
 - **Connected diagnostics.** A check that relates two constructs reports one diagnostic naming both sides (the writer and the freeze; the declaration that created an ambiguity and every reference it broke) — never an isolated error at either site.
 
+The validator is itself checked by running what it accepts. A test runs every system under `examples/` through the runtime, trying every short sequence of acts and scheduled ticks over a few records. It fails when a run breaks something the validator proved:
+
+- a record that a constraint or guarantee forbids ([§21](Reference-21-never)) is left after a transaction;
+- a firing with nobody asking is refused by one;
+- a rule whose body makes its own condition false ([V2](#v2--disarm-proof)) fires twice for a record that never left the condition;
+- a read proven to find at most one record ([V12](#v12--singular-reference-proofs)) finds two.
+
+The test is `compiler/src/test/kotlin/velle/proofrun/ProofsHoldAtRunTimeTest.kt`. It tries short sequences only, so it can show that a proof is wrong but never that one is right.
+
 Severity: **F** foundations (name/type layer), **V** required semantic checks (errors), **E** extension checks (the registered types and the stores that hold them, [§5](Reference-05-Scalars#extension-types)), **A** advisories (guidance the author may ignore, [§20](Reference-20-State-change-patterns)).
 
 ## Foundations
