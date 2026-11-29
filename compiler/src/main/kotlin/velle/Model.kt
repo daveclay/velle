@@ -1040,10 +1040,14 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     /** Collect reads of an expression evaluated with `subject` as its scope.
      *  [aliases] maps `as`-bound names to their element scopes (Reference §10). */
-    fun collectExpr(e: Expr, subject: String, s: ReadSummary, aliases: Map<String, String> = emptyMap(), root: String = subject) {
+    fun collectExpr(e: Expr, subject: String, s: ReadSummary, aliases: Map<String, String> = emptyMap(), root: String = subject) =
+        collectExprAt(e, Scope.of(subject, aliases, root), s)
+
+    /** Collect reads of an expression read at [scope], the scope of a filter's `where` among them. */
+    fun collectExprAt(e: Expr, scope: Scope, s: ReadSummary) {
         // an expression handed in on its own is not known to be a condition's top (OQ222)
         s.outsideConditionDepth++
-        try { collect(e, Scope.of(subject, aliases, root), s) } finally { s.outsideConditionDepth-- }
+        try { collect(e, scope, s) } finally { s.outsideConditionDepth-- }
     }
 
     /** Collect the reads of [expression] read at [scope]. */

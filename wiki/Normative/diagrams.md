@@ -123,7 +123,13 @@ Arrow directions are proven, not guessed, from five sources:
   of `Member where count(Purchase) > 0` and can only put one into `Member
   where count(Purchase) < 3`, and it lowers a sum whose field is proven
   positive. A deletion moves a sum both ways when the sign of the field is
-  not proven.
+  not proven. A new record moves a fold one way when it can only add its own
+  contribution: it joins the collection, and it changes nothing the `where`
+  or the summed field reads on the records already there. A new Purchase can
+  only put a member into `Member where count(Purchase where amount > 50) >
+  2`. It moves `Member where count(Purchase where count(Purchase) < 3) > 0`
+  both ways, because a third purchase takes every purchase out of the
+  `where`.
 - **Time as a commit kind.** A predicate reading `today` gets a "time passes"
   edge in the direction the clock can move it — `due < today` can only be
   satisfied by time, never unsatisfied.
@@ -140,7 +146,19 @@ Arrow directions are proven, not guessed, from five sources:
   exists (paymentExtensions where endsOn >= today)` can only stop holding as
   time passes. In `examples/peptides/peptides.velle`, a new
   PhytotoxicityReport can only put a trial into `HaltedTrial`. A new record
-  of the collection can only make the `exists` hold. A deleted record of the
+  of the collection can only make the `exists` hold when it can only join
+  the collection. Its `where`, when it has one, must read nothing the new
+  record changes on the records already there. A new record changes no field
+  of another record. It changes each count and each test of the records of
+  its shape, and the relationship of each record it names. So a new Purchase
+  can only put a member into `Member where exists (Purchase where amount >
+  50)`, and into `Member where exists (Purchase where count(vouchers) < 1)`,
+  which a new Voucher can only take a member out of. A new Purchase moves
+  `Member where exists (Purchase where count(Purchase) < 3)` both ways: a
+  third purchase takes every purchase out of the `where`. A `where` that
+  reads a derived field counting the purchases moves both ways too. A
+  collection with several sources, and a source that is a derived list, are
+  read the same way, source by source. A deleted record of the
   collection can only make it stop holding: a rule deleting a Purchase can
   only take a member out of `Member where exists (Purchase)`, and a
   `not exists` moves the other way. This is read for a collection with one

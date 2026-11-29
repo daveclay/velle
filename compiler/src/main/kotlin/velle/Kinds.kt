@@ -88,6 +88,15 @@ internal class KindCatalog(private val model: Model) {
         }
 
     /**
+     * Can creating a record of [creation]'s shape change what a predicate reads on a record that
+     * was already there? A creation writes no field of another record. It joins every count and
+     * test of its shape by name, and the inverse relationship of each record it names, so the
+     * predicate changes only where it counts or tests records of that shape.
+     */
+    fun creationTouchesOthers(creation: CommitKind.Create, reads: ReadSummary): Boolean =
+        reads.opaque || creation.shape in shapesConsulted(reads)
+
+    /**
      * The base shapes whose records a predicate counts or tests by name. A name is recorded as the author
      * wrote it, and a shape others take with `is`, a union, or a refinement stands for the base shapes
      * whose records it holds, which are the shapes a new or a deleted record names (Reference §9).
