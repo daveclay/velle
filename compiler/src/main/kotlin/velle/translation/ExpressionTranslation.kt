@@ -247,7 +247,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
     private fun negation(expression: UnaryMinus, place: Place): Term {
         val inner = translate(expression.inner, place)
         if (inner !is NumberTerm) return failing(expression, place)
-        return choose(inner.present, NumberTerm(arithmetic.yes, rationals.negate(inner.value)), failing(expression, place), expression, place)
+        return orFailing(inner.present, NumberTerm(arithmetic.yes, rationals.negate(inner.value)), expression, place)
     }
 
     // ── paths ────────────────────────────────────────────────────────────────
@@ -328,11 +328,12 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     /** One `.name` or `?.name` after [term], as `access` reads it; [prefix] is the path so far, for the unknowns. */
     private fun step(term: Term, segment: Seg, prefix: Expr, place: Place): Term {
-        val whenAbsent: Term = if (segment.viaQdot) AbsentTerm(arithmetic.no) else failing(prefix, place)
-        return when (term) {
-            is RecordTerm -> choose(term.present, memberOnAnyScope(term, segment.name, place), whenAbsent, prefix, place)
-            is AbsentTerm -> whenAbsent
-            else -> choose(term.present, failing(prefix, place), whenAbsent, prefix, place)
+        fun whenAbsent(): Term = if (segment.viaQdot) AbsentTerm(arithmetic.no) else failing(prefix, place)
+        return when {
+            term is AbsentTerm -> whenAbsent()
+            booleans.isTrue(term.present) && term is RecordTerm -> memberOnAnyScope(term, segment.name, place)
+            term is RecordTerm -> choose(term.present, memberOnAnyScope(term, segment.name, place), whenAbsent(), prefix, place)
+            else -> choose(term.present, failing(prefix, place), whenAbsent(), prefix, place)
         }
     }
 
@@ -538,7 +539,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         if (isExtensionValue(left) || isExtensionValue(right)) return unknown(UnknownReason.EXTENSION, expression, place)
         val adding = expression.op == "+"
         val result = presentSum(left, right, adding, expression, place) ?: return failing(expression, place)
-        return choose(arithmetic.and(left.present, right.present), result, failing(expression, place), expression, place)
+        return orFailing(arithmetic.and(left.present, right.present), result, expression, place)
     }
 
     /** An extension value, which `eval` hands to the type's operator table; a type declared by its words is one. */
@@ -579,7 +580,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         val moved = DateTerm(arithmetic.yes, if (adding) rationals.add(date.days, days) else rationals.subtract(date.days, days))
         return when (span.literalUnit) {
             "days", "weeks" -> moved
-            null -> choose(arithmetic.isWhole(days), moved, failing(expression, place), expression, place)
+            null -> orFailing(arithmetic.isWhole(days), moved, expression, place)
             else -> failing(expression, place)
         }
     }
@@ -590,7 +591,7 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
         if (isExtensionValue(left) || isExtensionValue(right)) return unknown(UnknownReason.EXTENSION, expression, place)
         if (left !is NumberTerm || right !is NumberTerm) return failing(expression, place)
         val product = NumberTerm(arithmetic.yes, rationals.multiply(left.value, right.value))
-        return choose(arithmetic.and(left.present, right.present), product, failing(expression, place), expression, place)
+        return orFailing(arithmetic.and(left.present, right.present), product, expression, place)
     }
 
     private fun quotient(expression: Binary, place: Place): Term {
@@ -754,6 +755,13 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     // ── terms ────────────────────────────────────────────────────────────────
 
+    /**
+     * [result] where [condition] holds, and where it does not, the unknown a throw becomes. When [condition] is plainly
+     * true, as for two required fields, no unknown is written, since no run can throw there.
+     */
+    private fun orFailing(condition: BooleanFormula, result: Term, expression: Expr, place: Place): Term =
+        if (booleans.isTrue(condition)) result else choose(condition, result, failing(expression, place), expression, place)
+
     /** [whenTrue] where [condition] holds and [whenFalse] where it does not: presence and value alike. */
     private fun choose(condition: BooleanFormula, whenTrue: Term, whenFalse: Term, expression: Expr, place: Place): Term {
         val present = booleans.ifThenElse(condition, whenTrue.present, whenFalse.present)
@@ -872,9 +880,21 @@ class ExpressionTranslation(private val model: Model, formulas: FormulaManager) 
 
     private fun unknown(reason: UnknownReason, printed: String, place: Place, type: VType?): Term {
         unknownsMet += UnknownMet(reason, printed, place.scope)
-        val key = "${reason.name}|${place.scope}|$printed"
+        val key = "${reason.name}|${scopeOfNames(place)}|$printed"
         val name = unknownNames.getOrPut(key) { "unknown!${unknownNames.size}" }
         return termOfType(type, name, listOf(place.record.id))
+    }
+
+    /**
+     * The scope an expression's names resolve in, for the key of its unknown: the record's base shape when [place]'s
+     * scope reads every name as the base does, so `exists X for this` read in a refinement and read on its base is
+     * one unknown; the scope itself when it declares members of its own, which a name might mean.
+     */
+    private fun scopeOfNames(place: Place): String {
+        val base = concreteShape(place.record) ?: return place.scope
+        if (place.scope == base) return base
+        val readsAsBase = runCatching { model.membersOf(place.scope) == model.membersOf(base) }.getOrDefault(false)
+        return if (readsAsBase) base else place.scope
     }
 
     private fun booleanUnknown(reason: UnknownReason, printed: String, place: Place): BooleanFormula =

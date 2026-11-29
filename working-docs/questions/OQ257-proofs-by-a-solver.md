@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 and 2 are built on the branch `oq257`.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1, 2, and 3 are built on the branch `oq257`; nothing in the validator calls the solver yet.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -396,6 +396,100 @@ The translation follows `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` 
 
 **The marks.** M1 division and remainder. M2 a text pattern, `like` or `matches`. M3 `is held`. M4 `exists`. M5 `count`. M6 `sum`. M7 a selected record: `latest`, `first`, a key lookup, `(Shape for x)`. M8 a collection read as a value: an inverse, a stored `many`, `(Shape where p)`, `empty`, and `in`, `contains`, `is empty`, `==`, `+`, `-`, `max`, `min` over one. M9 a walk. M10 a change of case or a trim. M11 a part of the calendar or the clock. M12 a text read as another type. M13 an ordering of texts or of `bytes`, or the length of a text. M14 anything an extension type or an extension function computes. M15 a captured value. M16 a text with a piece that is not a text. M17 a record supplied by the query API. M18 the shape of a record whose static type is a union of shapes (Reference §9), which the translation does not know, so a test of its shape is an unknown.
 
+#### What Stage 3 built and found, 2026-11-29
+
+Built on the branch; nothing in the validator calls the translation yet, and the examples were not run.
+
+- **The translation** is `compiler/src/main/kotlin/velle/translation/ExpressionTranslation.kt`, with the values of the table in `Terms.kt` and the marks in `Unknowns.kt`. Its `translate` is one `when` over the sealed `Expr` with no `else`, so a form added to `Ast.kt` later does not compile until it has a case. `membership` reads a rule's or a refinement's condition as `memberOfRefExpr` does.
+- **The question and its answer** are `ConditionQuestions.canAllHold` in `ConditionQuestion.kt`: proven (the solver answered "never"), shown wrong (an example the evaluator confirms), or not proven (the solver could not tell, the example ran through unknowns and the evaluator did not confirm it, or it holds a value no field can hold). A confirmed example is shown wrong even when the formulas ran through an unknown, since the evaluator ran it on real records; `ConditionQuestionsTest` pins each outcome.
+- **The replay** is `Replay.kt`: the example's records are made in a system of their own, with the clock at the example's moment and a zone that gives the example's `today`, and every condition is read by `eval`. A disagreement through no unknown is a fault in Velle, `NotProvenReason.FaultInVelle`, with the message pinned by `ConditionQuestionsTest` ("an example the evaluator disagrees with, through no unknown, is a fault in Velle with its own message"). Nothing prints it yet.
+- **The comparison with `eval`** is `TranslationMatchesEvalTest`, in the fast suite: 5,000 expressions at random from every unmarked form, over a spec with a field of each type, absent values among them, run through `eval` and asked of the solver with the values fixed. It takes about 3 seconds, fails when any unmarked form was never built, prints its seed, and takes another as `VELLE_TRANSLATION_SEED`. Where `eval` throws, it requires that the translation wrote an unknown; it did for all 603 such expressions of the fixed seed. Seeds 1 to 6 also pass. Its first runs found four faults in the translation, each fixed: a constant beside a value of another type is read as that type only when both are present; a choice between records of two shapes stays a record; an unknown of no known type in a branch not taken no longer spoils the other branch; and a throw is written as an unknown only where its guard is not plainly true.
+- **The counts and the pairs** come from `CorpusConditionsTest`, in the fast suite, about 3 seconds. It reads every spec under `examples/`, whether or not it validates, and the 56 survey files that validate, each spec asked of a solver of its own as a compile would ask it.
+
+**How much of real specs runs through a marked form.** Of the 72 files, 102 of 216 rule conditions, 188 of 256 refinement conditions, and 89 of 152 prohibitions run through at least one marked form, counting a refinement a condition names. `exists` (M4) is by far the commonest: 79 rule conditions, 119 refinement conditions, 27 prohibitions. Next are `count` (M5: 19, 35, 46; most of the 46 are the count prohibition a key stands for), `sum` (M6: 18, 22, 2), and a collection read as a value (M8: 18, 41, 5). The rest are few: a division (M1) 2 and 3, a text ordering or length (M13) 0, 2, 1, an extension type (M14) 2, 3, 2, a captured value (M15) 1, 1, 0, `is held` (M3) 3, 1, 6, a selected record (M7) 5, 9, 8, a text read as another type (M12) 0, 0, 2, a walk (M9) 0, 0, 2, a record of a union (M18) 0, 5, 2. Per file, as "conditions through a marked form of all conditions":
+
+| File | Rule conditions | Refinement conditions | Prohibitions | Marks met |
+|---|---|---|---|---|
+| `examples/batches/batches.velle` | 1 of 1 | 4 of 5 | 4 of 6 | M4, M5, M6, M8, M9, M18 |
+| `examples/billing/billing.velle` | 6 of 11 | 8 of 8 | 2 of 3 | M4, M6, M14 |
+| `examples/bookings/bookings.velle` | 1 of 3 | 3 of 3 | 3 of 3 | M4, M5 |
+| `examples/enrollment/enrollment.velle` | 0 of 6 | 3 of 5 | 0 of 1 | M5, M8 |
+| `examples/gallery/gallery.velle` | 1 of 2 | 5 of 8 | 1 of 2 | M5, M13, M18 |
+| `examples/loyalty/loyalty.velle` | 2 of 7 | 1 of 3 | 0 of 2 | M4 |
+| `examples/membership/membership.velle` | 7 of 21 | 11 of 18 | 1 of 4 | M4, M5 |
+| `examples/moderation/moderation.velle` | 1 of 11 | 0 of 4 | 2 of 3 | M3, M4 |
+| `examples/orders/orders.velle` | 0 of 5 | 2 of 3 | 3 of 4 | M4, M5, M13 |
+| `examples/partition-drift/partition_drift.velle` | 2 of 10 | 3 of 8 | 0 of 0 | M4 |
+| `examples/payments/payments.velle` | 13 of 19 | 24 of 27 | 0 of 2 | M4, M5, M6, M7, M8 |
+| `examples/peptides/peptides.velle` | 23 of 25 | 44 of 46 | 8 of 19 | M1, M4, M5, M6, M7, M8 |
+| `examples/pharmacy/pharmacy.velle` | 27 of 38 | 43 of 55 | 12 of 39 | M4, M5, M6, M7, M8, M15 |
+| `examples/platelayout/platelayout.velle` | 0 of 1 | 0 of 0 | 3 of 4 | M5 |
+| `examples/shipping/shipping.velle` | 0 of 0 | 2 of 2 | 1 of 1 | M4 |
+| `examples/vendors/vendors.velle` | 1 of 4 | 0 of 2 | 3 of 6 | M4, M5 |
+| `working-docs/examples/survey/02-lookup-recursion-stored-accepted.velle` | 0 of 0 | 0 of 0 | 2 of 2 | M5, M8, M9 |
+| `working-docs/examples/survey/03-assigned-field-workaround.velle` | 1 of 1 | 1 of 1 | 1 of 1 | M4, M7 |
+| `working-docs/examples/survey/04-transient-field.velle` | 0 of 1 | 0 of 0 | 2 of 2 | M4, M5 |
+| `working-docs/examples/survey/04-transient-with-parts.velle` | 0 of 1 | 0 of 0 | 1 of 1 | M5 |
+| `working-docs/examples/survey/05-text-as-number-function.velle` | 0 of 0 | 0 of 0 | 2 of 2 | M4, M7, M12 |
+| `working-docs/examples/survey/05-text-as-number-workaround.velle` | 0 of 0 | 0 of 0 | 4 of 4 | M4, M7 |
+| `working-docs/examples/survey/09-lookup-in-never-no-writer.velle` | 0 of 0 | 0 of 0 | 3 of 3 | M4, M5 |
+| `working-docs/examples/survey/09-lookup-in-rule-after-commit.velle` | 1 of 1 | 1 of 1 | 1 of 1 | M4, M5 |
+| `working-docs/examples/survey/09-lookup-in-rule-first.velle` | 1 of 1 | 1 of 1 | 2 of 2 | M4, M5 |
+| `working-docs/examples/survey/09-lookup-in-rule-guarded-no-never.velle` | 1 of 1 | 1 of 1 | 1 of 1 | M4, M5 |
+| `working-docs/examples/survey/09-lookup-in-rule-never-unpaired-guarded.velle` | 1 of 1 | 1 of 1 | 2 of 2 | M4, M5 |
+| `working-docs/examples/survey/09-lookup-in-rule-never-unpaired.velle` | 1 of 1 | 1 of 1 | 2 of 2 | M4, M5 |
+| `working-docs/examples/survey/09-lookup-in-rule-no-existence.velle` | 1 of 1 | 1 of 1 | 1 of 1 | M4, M5 |
+| `working-docs/examples/survey/11-optional-key.velle` | 1 of 1 | 1 of 1 | 2 of 2 | M4, M5 |
+| `working-docs/examples/survey/14-presence-through-path.velle` | 0 of 0 | 0 of 0 | 1 of 1 | M5 |
+| `working-docs/examples/survey/16-enumeration-declared.velle` | 0 of 0 | 0 of 1 | 2 of 2 | M4, M5, M7 |
+| `working-docs/examples/survey/16-enumeration-per-word-answers.velle` | 0 of 2 | 0 of 0 | 1 of 1 | M5 |
+| `working-docs/examples/survey/17-shared-field-inverted-workaround.velle` | 0 of 1 | 0 of 1 | 1 of 1 | M5 |
+| `working-docs/examples/survey/17-shared-field-is-direct.velle` | 0 of 2 | 0 of 3 | 2 of 2 | M5 |
+| `working-docs/examples/survey/17-shared-field-per-shape-workaround.velle` | 0 of 2 | 0 of 3 | 1 of 1 | M5 |
+| `working-docs/examples/survey/17-shared-field-union-branch-workaround.velle` | 0 of 1 | 0 of 1 | 1 of 1 | M5 |
+| `working-docs/examples/survey/18-presence-optional-comparison.velle` | 0 of 0 | 0 of 0 | 1 of 1 | M8 |
+| `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` | 0 of 1 | 0 of 0 | 1 of 1 | M3 |
+| `working-docs/examples/survey/24-delete-and-point-at-one-rule-accepted.velle` | 0 of 1 | 0 of 0 | 1 of 1 | M3 |
+| `working-docs/examples/survey/24-delete-pointed-at-condition.velle` | 2 of 2 | 0 of 0 | 0 of 0 | M3 |
+| `working-docs/examples/survey/24-delete-pointed-at-never.velle` | 0 of 1 | 0 of 0 | 1 of 1 | M3 |
+| `working-docs/examples/survey/24-delete-pointed-at-refinement.velle` | 1 of 1 | 1 of 1 | 1 of 1 | M3 |
+| `working-docs/examples/survey/33-positive-payment-enters-overdue-accepted.velle` | 0 of 0 | 2 of 2 | 0 of 1 | M6 |
+| `working-docs/examples/survey/40-nested-this-message-workaround.velle` | 0 of 0 | 2 of 2 | 0 of 0 | M4 |
+| `working-docs/examples/survey/41-act-called-request-accepted.velle` | 0 of 0 | 0 of 0 | 1 of 1 | M5 |
+| `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` | 1 of 3 | 1 of 2 | 0 of 0 | M4 |
+| `working-docs/examples/survey/46-unique-field-contention-line-accepted.velle` | 0 of 0 | 0 of 0 | 1 of 1 | M5 |
+| `working-docs/examples/survey/62-compare-time-field-of-this-accepted.velle` | 0 of 0 | 1 of 1 | 0 of 0 | M4 |
+| `working-docs/examples/survey/64-answer-chain-workaround.velle` | 0 of 2 | 6 of 6 | 2 of 2 | M4, M5, M7 |
+| `working-docs/examples/survey/65-ask-answer-silence-taken-three-times.velle` | 4 of 6 | 14 of 16 | 2 of 2 | M4, M5 |
+| `working-docs/examples/survey/65-for-over-union-of-takers-workaround.velle` | 1 of 3 | 0 of 4 | 0 of 0 | M4 |
+
+The other 20 survey files that validate run through no marked form: `04-transient-branch-fields.velle`, `04-transient-variants-one-list.velle`, `04-transient-variants-read-batch.velle`, `12-declared-type-decimal-in-integer-accepted.velle`, `18-presence-or-right-side.velle`, `19-template-that-is-data.velle`, `20-part-kind-rules-workaround.velle`, `21-first-into-required-guarded.velle`, `21-first-into-required-qdot.velle`, `21-max-into-required-guarded.velle`, `22-initially-later-field.velle`, `22-initially-own-collection.velle`, `22-initially-own-shape.velle`, `22-initially-selection-guarded.velle`, `22-initially-selection-in-from-workaround.velle`, `27-guard-not-flag-workaround.velle`, `44-describe-tautology-and-boolean-accepted.velle`, `45-example-test-skips-boundary-accepted.velle`, `46-unique-field-contention-line-before.velle`, `67-exclusive-comparisons-workaround.velle`.
+
+**The pairs of rules.** The 72 files hold 137 pairs of rules whose conditions are over one base shape, and 1,485 pairs over two bases or a union, which are not asked, since no one record is of two shapes. Of the 137:
+
+- 34 are proven exclusive.
+- 39 are shown to hold together, each with an example the evaluator confirmed.
+- 64 are not proven, all through unknowns: through `exists` (M4) in all 64, `count` (M5) in 25, `sum` (M6) in 17, a collection (M8) in 13, a captured value (M15) in 6, a selected record (M7) in 5, an extension type (M14) in 2, and a possible throw in 5. The solver never ran out of steps, every example could be built, and no fault in Velle was found.
+- Which of "shown" and "not proven" a pair through an unknown gets depends on which example the solver picks: an example that sets an `exists` to false can be confirmed, one that sets it to true cannot. One pair moved between the two when the questions before it were asked of the same solver. Each spec asked of a fresh solver gets the same answers in the same steps twice (`CorpusConditionsTest`, "every spec gets the same answers in the same steps twice").
+
+**The solver and today's `provablyDisjoint`.** Today's code calls 24 of the 137 pairs disjoint, and the solver proves every one of them. The first run did not: `ReserveStock` and `ReleaseStockOnExhaustion` in `examples/payments/payments.velle` read `exists StockReservation for this` once on `Order` and once inside `ExhaustedOrder`, and the translation keyed the unknown by the scope it was read in, so the two were two unknowns. It now keys by the base shape when the scope declares no names of its own, and `ConditionQuestionsTest` pins the case ("exists read on a shape and inside a refinement of it is one unknown"). The solver also proves 10 pairs exclusive that today's code does not:
+
+- `examples/billing/billing.velle`: `RemindOverdue` and `NoteUnarchival`. `NoteUnarchival` fires on `leaving ArchivedInvoice`, so its condition is the state it leaves; what Stage 4 asks for a `leaving` rule is its own question.
+- `examples/membership/membership.velle`: `TrackLowestBalance` and `RestoreService`, `RestoreService` and `OpenDelinquencyEpisode`, `RestoreService` and `CloseDelinquencyEpisode`.
+- `examples/moderation/moderation.velle`: `NoteDiscard` and `SweepOrphanedDrafts`.
+- `examples/payments/payments.velle`: `ShipOrder` and `RemindPayment`, `ShipOrder` and `OpenDunningEpisode`, `NoteSettlementReversal` and `RemindPayment`, `NoteSettlementReversal` and `OpenDunningEpisode`.
+- `working-docs/examples/survey/16-enumeration-per-word-answers.velle`: `RecordApproval` (`outcome == "approved"`) and `RecordFailure` (`outcome in ["declined", "error"]`).
+
+**The step limit stays at 200,000 steps** (`Solver.STEP_LIMIT`). The hardest pairwise question took 2,586 steps (`AlertAllergy` and `QueueAutoRefill` in `examples/pharmacy/pharmacy.velle`). The question Stage 4 will ask for V18, "can a record meet none of these rules?", was asked for each of the 39 bases with two rules or more, and the hardest took 4,033 steps (the 8 rules over `Order` in `examples/payments/payments.velle`). The limit is about 50 times the hardest, which leaves room for Stage 5's questions about rule bodies, and `CorpusConditionsTest` fails when any question takes a tenth of the limit or more, so a harder spec is seen before it reaches the limit. Z3 reports one running count of steps for every question asked of one solver, so `RunningSolver.ask` gives each question the growth of the count.
+
+**What `eval` does that the Reference does not say.** Each is an open question of its own, needing Dave's decision.
+
+- OQ266: a `Date` moved by a duration in any unit but days or weeks throws, and a stored duration keeps the unit it was written in or read back in, so `72 hours` throws where `3 days` does not.
+- OQ267: `-total` on a `Money` passes the validator and throws in `eval`.
+- OQ268: `/` rounds to 16 significant digits, and a zero divisor throws Java's `ArithmeticException`.
+
+Two more are not faults but are worth knowing. `not (amount > 100)` and `amount <= 100` differ when `amount` is absent: the first holds, the second does not, as Reference §10 says. And a derived field of a type declared by its words, `status: Status = if ... then "paid" else ...` in `examples/billing/billing.velle`, holds a plain text, where a stored one holds the type's value; `eval` compares the two as equal, and so does the translation.
+
 **Stage 4. Comparing conditions (D1, stage one).**
 
 - One function asks the solver whether two conditions can hold together. `provablyDisjoint` in `RuleDisjointness.kt`, `areComplements` in `DeleteScope.kt`, and `complementary` in `StateFlowGen.kt` are replaced by it and deleted.
@@ -432,8 +526,9 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
 - [x] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
 - [ ] Stage 4: before the validator first calls the solver, give `working-docs/examples/survey/check.sh` JavaSMT's jars on its classpath, which today holds only `compiler.jar` and the Kotlin standard library, and turn `SolverStart.CannotStart` into the command's exit code 3, which `skills/velle-design/scripts/velle` already uses for a machine that cannot run the compiler.
-- [ ] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
-- [ ] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.
+- [x] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
+- [x] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.
+- [ ] Stage 4: `ProofsHoldAtRunTimeTest`, stage 1's run, finds a system's spec by its folder's name, so it misses `examples/partition-drift/partition_drift.velle`. List every `.velle` file in each folder, as `CorpusConditionsTest` does, and add any finding it shows.
 - [ ] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.
 - [ ] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
 - [ ] Stage 5: write the translation of a rule body.

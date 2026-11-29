@@ -61,6 +61,23 @@ class ConditionQuestionsTest {
         assertEquals(ConditionAnswer.Proven, answer)
     }
 
+    /** `examples/payments/payments.velle` reads `exists StockReservation for this` on `Order` in one rule and inside `ExhaustedOrder` in another. */
+    @Test
+    fun `exists read on a shape and inside a refinement of it is one unknown`() {
+        val source = """
+            act Order { amount: decimal }
+            act StockReservation { order: one Order }
+            act FailedCharge { order: one Order }
+            shape ExhaustedOrder = Order where count(FailedCharge where order == this) >= 3
+            rule ReserveStock when (Order where not exists StockReservation for this) { amount = 0 }
+            rule Release when (ExhaustedOrder where exists StockReservation for this) { amount = 1 }
+        """.trimIndent()
+        val model = Model(Parser.parse(source))
+        val conditions = model.rules.values.map { rule -> Condition.Membership(rule.condition) }
+        val answer = startedSolver().use { solver -> ConditionQuestions(model, solver).canAllHold("Order", conditions) }.answer
+        assertEquals(ConditionAnswer.Proven, answer)
+    }
+
     @Test
     fun `an example that runs through exists is not proven, never shown wrong, when the evaluator does not confirm it`() {
         val source = """

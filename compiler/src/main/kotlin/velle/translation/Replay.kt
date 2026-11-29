@@ -37,7 +37,8 @@ object Replay {
      * after every record exists, so two records may name each other. Called inside the system's `scope`.
      */
     internal fun madeRecords(system: VelleSystem, example: Example): Map<ExampleRecord, Long> {
-        val records = (example.fields.keys + example.subject).distinct()
+        val referenced = example.fields.values.flatMap { fields -> fields.values.filterIsInstance<ExampleValue.ReferenceTo>().map { reference -> reference.record } }
+        val records = (listOf(example.subject) + example.fields.keys + referenced).distinct()
         val handles = records.associateWith { record -> system.envelope.seed(record.shape, emptyMap()) }
         for ((record, fields) in example.fields) {
             val instance = system.instance(handles.getValue(record)) ?: continue
