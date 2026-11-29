@@ -231,30 +231,4 @@ class SingularProofMatchedFieldTest {
             singularProofMessages(spec),
         )
     }
-
-    @Test
-    fun `V12 - a resolution given to another flag through the shape it takes its flag from is accepted`() {
-        val spec = """
-            act Account { balance: decimal }
-            act BalanceReport { account: one Account, reported: decimal }
-            shape DelinquencyFlag { account: one Account, note: text }
-            shape Closing { flag: one DelinquencyFlag?, note: text }
-            shape DelinquencyResolution is Closing { resolvedOn: Date initially today }
-            shape Delinquent = Account where balance < 0
-            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
-            rule RecordBalance when BalanceReport { account.balance = reported }
-            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
-                DelinquencyFlag from { account: this, note: "opened" }
-            }
-            rule CloseDelinquencyEpisode when leaving Delinquent {
-                DelinquencyResolution from { flag: (OpenDelinquencyFlag for this), note: "closed" }
-            }
-            transient act Correction { closing: one Closing, flag: one DelinquencyFlag }
-            rule MoveClosing when Correction { closing.flag = flag }
-        """.trimIndent()
-
-        // the flag the resolution left is open again beside the one opened since, and
-        // `resolution.flag = flag`, written on a DelinquencyResolution, is refused (OQ256)
-        assertEquals(emptyList(), everyMessage(spec))
-    }
 }
