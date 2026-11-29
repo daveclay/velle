@@ -80,25 +80,212 @@ class RuleGraphGenTest {
         assertTrue("- **RemindOverdue** fires when ActionableOverdue where not (exists (Reminder" in graph)
     }
 
-    /** OQ253: whether a new Loan is a LateLoan depends on the title its caller gives it, and the
-     *  edge is drawn as if the rule ran for every new Loan. This pins what is drawn today; the
-     *  fix draws `commitLoan -->|"when LateLoan"| Notify`. */
+    // ── the guard on an edge from a new record: proven to hold, proven not to hold, not known ──
+
+    private fun ruleGraphOf(spec: String): String {
+        assertEquals(emptyList(), Validator.validate(spec), "the spec validates")
+        return DiagramGen.generate(spec, "Library").substringAfter("## Rule graph").substringBefore("## Sequence diagrams")
+    }
+
+    private val noticeOfALoan = """
+        shape Notice { loan: one Loan }
+
+        rule Notify when NotedLoan {
+            Notice from { loan: this }
+        }
+    """.trimIndent()
+
+    /** Whether a new Loan is a NotedLoan depends on the title its caller gives it. */
     @Test
-    fun `an edge from an act loses the rule's guard when the condition is not known for a new record`() {
-        val spec = """
+    fun `an edge from an act keeps the rule's guard when the condition is not known for a new record`() {
+        val ruleGraph = ruleGraphOf("""
             act Loan { title: text }
 
-            shape LateLoan = Loan where title == "late"
+            shape NotedLoan = Loan where title == "late"
+
+        """.trimIndent() + "\n" + noticeOfALoan)
+
+        assertTrue("    commitLoan -->|\"when NotedLoan\"| Notify\n" in ruleGraph, ruleGraph)
+    }
+
+    /** No fine names a Loan that is only now being created, so every new Loan has none. */
+    @Test
+    fun `an edge from an act has no guard when the condition is proven for every new record`() {
+        val ruleGraph = ruleGraphOf("""
+            act Loan { title: text }
+
+            shape Fine { loan: one Loan }
+
+            shape NotedLoan = Loan where count(fines) == 0
+
+        """.trimIndent() + "\n" + noticeOfALoan)
+
+        assertTrue("    commitLoan --> Notify\n" in ruleGraph, ruleGraph)
+    }
+
+    @Test
+    fun `an act has no edge to a rule whose condition is proven not to hold for a new record`() {
+        val ruleGraph = ruleGraphOf("""
+            act Loan { title: text }
+
+            shape Fine { loan: one Loan }
+
+            shape NotedLoan = Loan where count(fines) > 0
+
+        """.trimIndent() + "\n" + noticeOfALoan)
+
+        assertFalse("commitLoan --" in ruleGraph, ruleGraph)
+    }
+
+    /** A condition written in the rule itself is not known for a new Loan either, and is printed as the rule spells it. */
+    @Test
+    fun `an edge from an act keeps a guard written in the rule when it is not known for a new record`() {
+        val ruleGraph = ruleGraphOf("""
+            act Loan { title: text }
 
             shape Notice { loan: one Loan }
 
-            rule Notify when LateLoan {
+            rule Notify when (Loan where title == "late") {
                 Notice from { loan: this }
             }
-        """.trimIndent()
-        assertEquals(emptyList(), Validator.validate(spec), "the spec validates")
-        val ruleGraph = DiagramGen.generate(spec, "Library").substringAfter("## Rule graph").substringBefore("## Sequence diagrams")
+        """.trimIndent())
 
-        assertTrue("    commitLoan --> Notify\n" in ruleGraph, ruleGraph)
+        assertTrue("    commitLoan -->|\"when Loan where title == 'late'\"| Notify\n" in ruleGraph, ruleGraph)
+    }
+
+    /** The rule gives the new Loan a title it reads from the request, so the title is not known. */
+    @Test
+    fun `an edge from a rule keeps the guard when the value the rule gives is not known`() {
+        val ruleGraph = ruleGraphOf("""
+            act Request { title: text }
+
+            shape Loan {
+                request: one Request
+                title: text
+            }
+
+            shape NotedLoan = Loan where title == "late"
+
+            rule OpenLoan when Request {
+                Loan from { request: this, title: title }
+            }
+
+        """.trimIndent() + "\n" + noticeOfALoan)
+
+        assertTrue("    OpenLoan -->|\"inserts Loan — when NotedLoan\"| Notify\n" in ruleGraph, ruleGraph)
+    }
+
+    /** A Loan arrives with its Member, with the title the caller gives it. */
+    @Test
+    fun `an edge from an act to a rule over its part keeps the guard when the condition is not known for a new part`() {
+        val ruleGraph = ruleGraphOf("""
+            act Member { name: text } with loans
+
+            shape Loan {
+                member: one Member
+                title: text
+            }
+
+            shape NotedLoan = Loan where title == "late"
+
+        """.trimIndent() + "\n" + noticeOfALoan)
+
+        assertTrue("    commitMember -->|\"when NotedLoan\"| Notify\n" in ruleGraph, ruleGraph)
+    }
+
+    /** A Line of a Request that is not kept, whose surcharge is always 0. */
+    private fun partsOfATransientAct(notedLine: String): String = """
+        transient act Request { name: text } with lines
+
+        shape Line {
+            request: one Request
+            sku: text
+            surcharge: integer = 0
+        }
+
+        shape NotedLine = Line where $notedLine
+
+        shape Notice { sku: text }
+
+        rule NoteRequest when Request {
+            Notice from { sku: name }
+        }
+
+        rule NoteLine when NotedLine {
+            Notice from { sku: sku }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `an edge from a transient act to a rule over its part keeps the guard when the condition is not known`() {
+        val ruleGraph = ruleGraphOf(partsOfATransientAct("sku == \"big\""))
+
+        assertTrue("    commitRequest -->|\"when NotedLine\"| NoteLine\n" in ruleGraph, ruleGraph)
+    }
+
+    @Test
+    fun `an edge from a transient act to a rule over its part has no guard when the condition is proven`() {
+        val ruleGraph = ruleGraphOf(partsOfATransientAct("surcharge == 0"))
+
+        assertTrue("    commitRequest --> NoteLine\n" in ruleGraph, ruleGraph)
+    }
+
+    @Test
+    fun `a transient act has no edge to a rule over its part whose condition is proven not to hold`() {
+        val ruleGraph = ruleGraphOf(partsOfATransientAct("surcharge > 0"))
+
+        assertFalse("NoteLine\n" in ruleGraph.substringAfter("NoteLine[\"NoteLine\"]"), ruleGraph)
+    }
+
+    /** OQ260: a committer may give `priority` another value than its starting value, and an Order
+     *  committed with priority 5 runs Notify. The graph and the state-flow diagram read the starting
+     *  value as the value of every new Order. This pins what is drawn today; the fix draws
+     *  `commitOrder -->|"when Urgent"| Notify` and no arrow that starts every new Order outside. */
+    @Test
+    fun `an act whose committer may replace a starting value is drawn as if every new record had it`() {
+        val spec = """
+            act Order { name: text, priority: integer initially 0 }
+
+            shape Urgent = Order where priority > 0
+
+            shape Notice { order: one Order }
+
+            rule Notify when Urgent {
+                Notice from { order: this }
+            }
+        """.trimIndent()
+        val system = VelleSystem(Model(Parser.parse(spec)))
+        system.scope {
+            system.commit("Order", mapOf("name" to "rush", "priority" to 5L))
+            assertEquals(1, system.instancesOf("Notice").size, "the rule runs for an Order committed with priority 5")
+        }
+
+        assertFalse("commitOrder --" in ruleGraphOf(spec), ruleGraphOf(spec))
+        val stateFlow = DiagramGen.generate(spec, "Library").substringAfter("## State flow").substringBefore("## Rule graph")
+        assertTrue("    [*] --> out : a new Order\n" in stateFlow, stateFlow)
+    }
+
+    /** OQ261: OpenLoan gives no `returned`, so every Loan it creates starts with `returned` false and
+     *  is a NotedLoan. A true-or-false field is not read at birth, so the edge keeps its guard.
+     *  This pins what is drawn today; the fix draws `OpenLoan -->|"inserts Loan"| Notify`. */
+    @Test
+    fun `an edge from a rule keeps the guard over a true-or-false field the rule leaves at its starting value`() {
+        val ruleGraph = ruleGraphOf("""
+            act Request { title: text }
+
+            shape Loan {
+                request: one Request
+                returned: boolean initially false
+            }
+
+            shape NotedLoan = Loan where not returned
+
+            rule OpenLoan when Request {
+                Loan from { request: this }
+            }
+
+        """.trimIndent() + "\n" + noticeOfALoan)
+
+        assertTrue("    OpenLoan -->|\"inserts Loan — when NotedLoan\"| Notify\n" in ruleGraph, ruleGraph)
     }
 }

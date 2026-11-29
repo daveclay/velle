@@ -288,6 +288,21 @@ semantics:
   a rule creates is read with the values the rule gives it, so a rule that
   creates a loan due seven days from today draws no edge to a rule over loans
   due before today.
+- **An edge from a new record carries the rule's guard unless the rule runs
+  for every new record.** A commit that creates a record of the shape a rule
+  is written over is asked whether the rule's condition holds for the record
+  at the moment it is created. There are three answers. When the condition
+  is proven to hold, the edge has no guard. In `examples/billing/billing.velle`
+  no `ReceiptEmail` names a `Receipt` that is only now being created, so
+  every new receipt is an `UnemailedReceipt`, and the edge from `SendReceipt`
+  to `EmailReceipt` reads "inserts Receipt" and the timing alone. When the
+  condition is proven not to hold, no edge is drawn for the new record. When
+  neither is proven, the edge carries the guard. In
+  `examples/pharmacy/pharmacy.velle` the shape `Controlled` is
+  `Drug where schedule >= 2`, and the committer gives a new drug its
+  schedule, so the edge to `SnapshotControlled` ends "when Controlled". An
+  edge from an act, from a part that arrives with an act, and from a rule
+  that creates the record are all labelled this way.
 - **An act's edges cover the parts that arrive with it.** In
   `examples/orders/orders.velle` the act `Order` is declared `with`
   `orderLines`, so the order's commit has an edge to `ReserveStock`, the rule

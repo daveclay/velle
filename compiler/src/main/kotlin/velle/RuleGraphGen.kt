@@ -148,7 +148,11 @@ internal object RuleGraphGen {
             val partShapes = catalog.recordsArrivingWith(act).map { newRecord -> newRecord.shape }.filter { shape -> shape != act }
             for (rule in model.rules.values) {
                 if (model.baseOfExpr(rule.condition) !in partShapes) continue
-                emit("commit$act", rule.name, listOfNotNull(timing(rule), guardText(rule)), dotted = timing(rule) != null)
+                // a part that is not kept is only ever new: the rule runs over it as its condition holds at birth
+                val heldAtBirth = if (rule.leaving) null else conditionAtBirth(rule.condition, emptyList())
+                if (heldAtBirth == false) continue
+                val guard = if (heldAtBirth == true) null else guardText(rule)
+                emit("commit$act", rule.name, listOfNotNull(timing(rule), guard), dotted = timing(rule) != null)
             }
         }
 
