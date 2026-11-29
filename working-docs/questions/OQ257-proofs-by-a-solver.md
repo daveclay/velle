@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D2 awaits him. D1 and D3 are decided. Nothing is built.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, and D3 are decided. The build plan in §6 is written and awaits Dave's look before the build begins, with one build question, B1. Nothing is built.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -34,7 +34,7 @@ These are his directions. The three decisions in §5 are my proposal for meeting
 
 The checks are named by their numbers in `checks.md`: V1 (two rules that assign one field never fire together), V2 (a guarded rule's body makes its own trigger false), V4 (a rule that fires after commit and on a schedule has a guard), V5 (no rule writes a frozen field), V9 (whether two refinements overlap, and whether a set of them covers a shape), V10 (what each `never` owes), V12 (a read of one record finds at most one), V14 (well-foundedness), V15 (rules fired by one commit do not depend on their order), V16 (rules that fire each other come to rest), V18 (every transient act gets an answer), V23 (a `delete` is legal), V24 (a delete strands no reference), V25 (a delete re-arms no guard), V26 (a delete keeps every `never`), V27 (the deletion gate), V29 (a firing with no caller keeps every `never`), E2 (a type's declared facts hold on its samples).
 
-The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself).
+The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself). B1 is a build question in §6: whether each stage of the build is merged on its own.
 
 ## 3. What runs today
 
@@ -178,7 +178,7 @@ No rule about which spellings count as a guard is involved, so OQ177 needs no de
 
 **Decided:** yes (Dave, 2026-11-29). A hand-written proof that he rules, from the report in §6, proves something the solver cannot is kept beside the solver (his direction, §1).
 
-### D2. The compiler may carry a native library for each platform, to get the most used solver
+### D2. The compiler may carry a native library for each platform, to get the most used solver · Decided 2026-11-29
 
 Is it acceptable that the compiler's jar carries Z3's native library for macOS, Linux, and Windows, and no longer runs on a platform it carries no library for?
 
@@ -217,6 +217,8 @@ This leans against no design principle that I can see. The principle "a binding 
 - The compiler reports a solver that cannot start as its own message, naming the platform.
 - `compiler/CLAUDE.md` says that the validator reaches the solver only through JavaSMT.
 
+**Decided:** yes: Z3, called through JavaSMT (Dave, 2026-11-29). SMTInterpol was ruled out the same day. The trial of Z3's WebAssembly build on the JVM was run the same day and its result is kept outside Velle, at `/Users/daveclay/code/jvm-z3`, as a project of its own: Z3 5.4.1 built from source answers there with no native library, and it is not what the compiler uses.
+
 ### D3. Three checks make a mistake in the translation show itself · Decided 2026-11-29
 
 Does the machine carry these three checks on its own translation, the first two built with the translation and the third before it?
@@ -253,7 +255,49 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 
 ## 6. The build, once decided
 
-Not written until the decisions are answered. The order I would propose: D3's third check, then D2's check of the Z3 package, then the translation for expressions with D3's first two checks, then stage one of D1, then the translation for rule bodies, then stage two of D1 check by check.
+The build is five stages. Each leaves `main` passing its tests and is useful without the ones after it. Within a stage the order is the `implement` skill's: code, wiki, examples, tests.
+
+**Stage 1. The run of every accepted spec through the runtime (D3, third check).** It needs no solver and also checks today's hand-written code, so it comes first.
+
+- `compiler/src/test/kotlin/velle/`: the test. For each spec under `examples/` and each passing file under `working-docs/examples/survey/`, every sequence of up to a fixed number of acts over a few records. After each commit it checks that no guarantee's forbidden record exists, that no rule with a proven guard has fired twice for one record, and that no read proven to find one record finds two.
+- It runs with the slow tests of `tools/work test`.
+- What it finds in today's validator is opened as an OQ per finding, each needing no decision when the wiki already says what is right.
+- `checks.md`: its opening names the test as a check on the validator itself.
+
+**Stage 2. The solver in the build (D2).**
+
+- Confirm which platforms the published Z3 package for Java carries a native library for, and what it adds to the size of `skills/velle-design/scripts/velle.jar`. If macOS on Apple or Intel processors, Linux, or Windows is missing, stop and report to Dave before going on.
+- `compiler/build.gradle.kts`: JavaSMT and Z3 as dependencies, carried by the `skillJar` task.
+- The compiler reports a solver that cannot start as its own message, naming the platform. A test pins the message.
+- `compiler/CLAUDE.md`: the validator reaches the solver only through JavaSMT.
+
+**Stage 3. The translation of expressions, with its two checks (D1, D3).**
+
+- A table in this file, written first: every expression form of `Ast.kt` with the formula it becomes, and a mark on each form the solver cannot decide.
+- `compiler/src/main/kotlin/velle/validation/`: the translation, one case per expression form. Nothing calls it yet.
+- `compiler/src/test/kotlin/velle/`: the test that compares the translation with `eval` over random expressions and values (D3, first check).
+- The function that turns a solver's example into a diagnostic, which replays the example through `eval` first and reports a disagreement as a fault in Velle (D3, second check). A test pins the fault's message.
+- The limit on the solver's work is set in solver steps, never seconds, and a test shows the same spec gets the same answer twice.
+
+**Stage 4. Comparing conditions (D1, stage one).**
+
+- One function asks the solver whether two conditions can hold together. `provablyDisjoint` in `RuleDisjointness.kt`, `areComplements` in `DeleteScope.kt`, and `complementary` in `StateFlowGen.kt` are replaced by it and deleted.
+- V18 asks the solver whether a set of conditions covers every act. This is the engine OQ54 waits on. OQ54's D1 and its `states of` section are not part of this build.
+- The report of every file whose answer changed, as below, and Dave's rulings carried out.
+- `checks.md`: V9 says the engine is an SMT solver and what the translation covers. Each entry that says "syntactic complement" says what the solver decides. `GLOSSARY.md` gains "SMT solver" and "translation".
+- `working-docs/examples/survey/67-exclusive-comparisons-refused.velle` and its workaround become a test in `compiler/src/test/kotlin/velle/` and leave the survey folder.
+
+**Stage 5. What a rule's body does (D1, stage two).** One check at a time, each with its own report.
+
+- Translate OQ53's V25 exhibit and its V29 exhibit by hand first, and record in this file whether the solver answers each.
+- `compiler/src/main/kotlin/velle/validation/`: the translation of a rule body, one case per `BodyItem`, with what a commit, a creation, a deletion, and the clock do to the records. Stage 1's test is its check, since the comparison with `eval` cannot cover a formula about every record.
+- V2, V4, and V16: the guard recognizer in `GuardChecks.kt` is replaced by "can the trigger still hold after the body ran?". `27-guard-field-absent-refused.velle` becomes a test and leaves the survey folder. OQ177 is answered by this.
+- V10, V26, and V29: the refusals by shape in `NeverObligationCheck.kt` and `NeverInductionChecks.kt` are replaced by "the `never` held before, the rule fired; can it be broken after?". `68-never-over-sum-refused.velle` becomes a test of whichever answer the solver gives.
+- V12: `creationGuarded` and `changedWitnessReason` in `SingularProofCheck.kt` are replaced by "can two records match after any rule fired?".
+- `checks.md`: each moved check's entry says what is asked of the solver and what is refused as not proven. `evaluation.md` and the Reference are not changed, since no meaning changes.
+- The settled row for OQ257, and a tagged line for each item of OQ53 and for OQ81 that the build did or did not answer.
+
+**B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommend each stage is opened as an OQ of its own from this file, needing no decision, built and merged alone, with this file kept until the last one settles. The alternative is one long branch.
 
 **A spec whose answer changes is ruled on by Dave** (his direction, §1). Each check moves to the solver on its own branch, and the hand-written code for that check is deleted on that branch. Before the branch is merged, every file under `examples/` and `working-docs/examples/survey/` is compiled both ways, and each file whose answer changed is reported to Dave with the check, the old answer, the new answer, and the solver's example values when it gave any. A change is one of three kinds:
 
@@ -265,12 +309,19 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 
 ## 7. Work items
 
-- [ ] Decide D2.
+- [x] Try Z3's WebAssembly build on the JVM before D2 is decided. Done 2026-11-29; the result is at `/Users/daveclay/code/jvm-z3`, outside Velle, and D2 does not use it.
+- [ ] Answer B1: whether each stage is merged on its own.
+- [ ] Stage 1: write the test that runs every accepted spec through the runtime, and open an OQ for each thing it finds.
+- [ ] Stage 2: confirm the platforms and the size of the published Z3 package for Java, then add JavaSMT and Z3 to the compiler's build and the skill's jar, with the message for a solver that cannot start.
+- [ ] Stage 3: write the table of every expression form of `Ast.kt` with the formula it becomes, marking the forms a solver cannot decide, and count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
+- [ ] Stage 3: write the translation of expressions, the test that compares it with `eval`, and the replay of the solver's examples.
+- [ ] Stage 4: replace the three comparisons of two conditions with one solver call, give V18 its coverage check, report every file whose answer changed to Dave, and carry out his rulings.
+- [ ] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
+- [ ] Stage 5: write the translation of a rule body.
+- [ ] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
+- [ ] Stage 5: move V10, V26, and V29 to the solver, with their report.
+- [ ] Stage 5: move V12 to the solver, with its report.
 - [ ] Before Velle is published to authors other than Dave, decide whether the replay of the solver's examples through `eval` runs for them, is a mode they choose, or is left out (D3). Left out, the validator an author runs does not need the evaluator, which bears on OQ264.
-- [ ] Before D2 is decided, try Z3's WebAssembly build on Chicory: whether it loads, whether it answers the formula for `67-exclusive-comparisons-refused.velle`, how long it takes beside the native library, and how much it adds to the jar.
-- [ ] Before D2 is built, confirm which platforms the published Z3 package for Java carries a native library for, and how much it adds to `skills/velle-design/scripts/velle.jar`.
-- [ ] Before D1 is built, list every expression form of `Ast.kt` with the formula it becomes, and mark the ones a solver cannot decide. Then count the files under `examples/` and `working-docs/examples/survey/` whose prohibitions and guards run through a marked form.
-- [ ] Before stage two of D1 is built, translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
 
 ## 8. Where the facts about the tools came from
 
