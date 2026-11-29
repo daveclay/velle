@@ -300,4 +300,166 @@ class PermanentEntryTest {
         assertTrue("**CardOfBorrower** — $entryIsPermanent." in card, card)
         assertTrue("(exists Stamp for this) and (member is MemberWithLoan) $canNeverStopHolding" in card, card)
     }
+
+    // ── a record whose start is not known ────────────────────────────────────
+
+    private val startIsNotKnown = "which side a new Member starts on depends on its committed values"
+
+    /** Loans can arrive with their member, so a new member is not known to start without one. */
+    private fun libraryOfLoansArrivingWithTheirMember(memberWithLoan: String, rules: String) = """
+        act Member { name: text } with loans
+
+        shape Loan {
+            member: one Member
+            title: text
+            dueOn: Date
+        }
+
+        transient act Transfer {
+            loan: one Loan
+            receiver: one Member
+        }
+
+        $rules
+
+        shape MemberWithLoan = Member where $memberWithLoan
+    """.trimIndent()
+
+    @Test
+    fun `entry is permanent for a member whose loans can arrive with it, and the diagram says its start is not known`() {
+        val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember("exists (loans)", noRule))
+
+        assertTrue("**MemberWithLoan** — $entryIsPermanent." in member, member)
+        assertTrue("note right of pre : $startIsNotKnown" in member, member)
+        assertFalse("[*] -->" in member, member)
+        assertTrue("pre --> MemberWithLoan : commitMember" in member, member)
+        assertTrue("exists (loans) $canNeverStopHolding" in member, member)
+        assertFalse("MemberWithLoan -->" in member, member)
+    }
+
+    @Test
+    fun `leaving is permanent for a member without a loan whose loans can arrive with it, and the diagram says its start is not known`() {
+        val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember("not exists (loans)", noRule))
+
+        assertTrue("**MemberWithLoan** — one-way: leaving is permanent." in member, member)
+        assertFalse("born a member" in member, member)
+        assertTrue("note right of post : $startIsNotKnown" in member, member)
+        assertFalse("[*] -->" in member, member)
+        assertTrue("MemberWithLoan --> post : commitMember" in member, member)
+        assertTrue("exists (loans) now holds forever" in member, member)
+        assertFalse("--> MemberWithLoan" in member, member)
+    }
+
+    @Test
+    fun `a member whose loans can arrive with it may stop being one with a loan when a rule gives the loan to another member`() {
+        val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember("exists (loans)", moveLoan))
+
+        assertMayEnterAndLeave(member, "MemberWithLoan --> out : MoveLoan writes Loan.member — may flip")
+        assertTrue("note right of out : $startIsNotKnown" in member, member)
+    }
+
+    @Test
+    fun `a member whose loans can arrive with it may stop being one with a loan when a rule deletes the loan`() {
+        val deleteLoan = """
+            rule DeleteLoan when Transfer {
+                delete loan
+            }
+        """.trimIndent()
+        val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember("exists (loans)", deleteLoan))
+
+        assertMayEnterAndLeave(member, "MemberWithLoan --> out : DeleteLoan deletes Loan")
+    }
+
+    @Test
+    fun `a member whose loans can arrive with it may stop having a loan that is not yet due as time passes`() {
+        val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember("exists (loans where dueOn >= today)", noRule))
+
+        assertMayEnterAndLeave(member, "MemberWithLoan --> out : time passes")
+    }
+
+    @Test
+    fun `a member without a loan whose loans can arrive with it may become one again when a rule deletes the loan`() {
+        val deleteLoan = """
+            rule DeleteLoan when Transfer {
+                delete loan
+            }
+        """.trimIndent()
+        val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember("not exists (loans)", deleteLoan))
+
+        assertTrue("**MemberWithLoan** — may enter and leave." in member, member)
+        assertFalse("leaving is permanent" in member, member)
+        assertTrue("out --> MemberWithLoan : DeleteLoan deletes Loan" in member, member)
+    }
+
+    @Test
+    fun `a card of a member with a loan is entered for good, and a new card is not known to start outside`() {
+        val cardOfBorrower = cards(noRule).replace("Card where exists Stamp for this and member is MemberWithLoan", "Card where member is MemberWithLoan")
+        val card = DiagramGen.generate(cardOfBorrower, "Library").substringAfter("## State flow").substringAfter("### Card").substringBefore("\n### ")
+
+        assertTrue("**CardOfBorrower** — $entryIsPermanent." in card, card)
+        assertTrue("note right of pre : which side a new Card starts on depends on its committed values" in card, card)
+        assertFalse("CardOfBorrower -->" in card, card)
+    }
+
+    /** A card's member goes absent when the member is deleted, so the card stops being one of a
+     *  member with a loan. The arrow out is drawn, and the title does not say permanent. */
+    private fun cardsOfMembersThatCanBeDeleted(cardOfBorrower: String) = """
+        act Member { name: text }
+
+        act Loan {
+            member: one Member? initially required
+            dueOn: Date
+        }
+
+        act Card {
+            member: one Member? initially required
+            number: text
+        }
+
+        act Stamp {
+            card: one Card
+        }
+
+        transient act Expel {
+            member: one Member
+        }
+
+        rule DeleteMember when Expel {
+            delete member
+        }
+
+        shape MemberWithLoan = Member where exists Loan for this
+
+        shape CardOfBorrower = Card where $cardOfBorrower
+    """.trimIndent()
+
+    @Test
+    fun `a card may stop being one of a member with a loan when a rule deletes the member, whether or not its start is known`() {
+        for (cardOfBorrower in listOf("member is MemberWithLoan", "exists Stamp for this and member is MemberWithLoan")) {
+            val spec = cardsOfMembersThatCanBeDeleted(cardOfBorrower)
+            assertTrue(Validator.validate(spec).isEmpty(), Validator.validate(spec).toString())
+            val card = cardStateFlow(spec)
+
+            assertTrue("**CardOfBorrower** — may enter and leave." in card, card)
+            assertFalse(canNeverStopHolding in card, card)
+            assertTrue("CardOfBorrower --> out : DeleteMember deletes Member — may flip" in card, card)
+        }
+    }
+
+    @Test
+    fun `every title that says permanent has no arrow the other way, and every diagram with arrows both ways says may enter and leave`() {
+        val conditions = listOf("exists (loans)", "not exists (loans)", "exists Loan for this", "not exists Loan for this")
+        val deleteLoan = "rule DeleteLoan when Transfer {\n    delete loan\n}"
+        for (condition in conditions) for (rules in listOf(noRule, moveLoan, deleteLoan)) {
+            val member = memberStateFlow(libraryOfLoansArrivingWithTheirMember(condition, rules))
+            val arrows = member.lines().filter { line -> "-->" in line && "[*]" !in line }
+            val arrowsIn = arrows.filter { line -> "--> MemberWithLoan" in line }
+            val arrowsOut = arrows.filter { line -> "MemberWithLoan -->" in line }
+            when {
+                "entry is permanent" in member -> assertTrue(arrowsOut.isEmpty(), member)
+                "leaving is permanent" in member -> assertTrue(arrowsIn.isEmpty(), member)
+                else -> assertTrue(arrowsIn.isNotEmpty() && arrowsOut.isNotEmpty(), member)
+            }
+        }
+    }
 }
