@@ -21,6 +21,8 @@ import velle.generated.membership.*
  *
  * never SelfReferral
  *
+ * never (Member where count(OpenDelinquencyFlag where member == this) > 1)
+ *
  */
 class MemberSpec : SpecSupport() {
 

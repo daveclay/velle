@@ -55,4 +55,5 @@ each case below is an executable test.
 ## Not yet generated
 
 - never #1: never over a refinement
-- never #4: non-comparison predicate
+- never #4: shape is not an act
+- never #5: non-comparison predicate

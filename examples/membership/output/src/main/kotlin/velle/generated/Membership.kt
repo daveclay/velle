@@ -26,6 +26,8 @@ class MembershipSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
      *  System-wide over DelinquencyFlag — consults OpenDelinquencyFlag through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over DelinquencyResolution — consults DelinquencyResolution through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over DelinquencyFlag — consults DelinquencyFlag correlated through 'member' (unexamined (A5)).
+     *  System-wide over DelinquencyResolution — consults DelinquencyResolution through a path the derivation cannot key (unexamined (A5)).
+     *  System-wide over DelinquencyFlag — consults DelinquencyFlag correlated through 'member' (unexamined (A5)).
      *  System-wide over AccountReview — consults AccountReview correlated through 'member' (unexamined (A5)).
      *  System-wide over AuditEntry — creates AuditEntry referencing an instance the derivation cannot key (unexamined (A5)).
      *  System-wide over Member — reads Member.name with no path back to any key (unexamined (A5)).
@@ -49,6 +51,8 @@ class MembershipSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
     /** Queue keys: [makeDeposit.member], [makeDeposit.member.plan], [makeDeposit.member.referredBy] — plus system-wide width below.
      *  System-wide over Member — reads Member.balance with no path back to any key (unexamined (A5)).
      *  System-wide over DelinquencyFlag — consults OpenDelinquencyFlag through a path the derivation cannot key (unexamined (A5)).
+     *  System-wide over DelinquencyResolution — consults DelinquencyResolution through a path the derivation cannot key (unexamined (A5)).
+     *  System-wide over DelinquencyFlag — consults DelinquencyFlag correlated through 'member' (unexamined (A5)).
      *  System-wide over DelinquencyResolution — consults DelinquencyResolution through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over DelinquencyFlag — consults DelinquencyFlag correlated through 'member' (unexamined (A5)).
      *  System-wide over AccountReview — consults AccountReview correlated through 'member' (unexamined (A5)).
@@ -1156,9 +1160,14 @@ rule OpenDelinquencyEpisode
     DelinquencyFlag from { member: this, flaggedOn: today }
 }
 
--- velle: `(OpenDelinquencyFlag for this)` is the proof-gated singular query
--- with a refinement subject (singular_references.md): licensed because the
--- entry rule's own guard proves at most one open flag per member
+-- A member has at most one open flag at a time.
+-- velle: a constraint (Reference §21), held at the end of every transaction;
+-- it is what lets the rule below read the member's open flag as one record
+never (Member where count(OpenDelinquencyFlag where member == this) > 1)
+
+-- velle: `(OpenDelinquencyFlag for this)` reads the one open flag of the
+-- member (singular_references.md); the compiler accepts it because the
+-- prohibition above says there is at most one
 rule CloseDelinquencyEpisode when leaving Delinquent {
     DelinquencyResolution from {
         flag: (OpenDelinquencyFlag for this)
