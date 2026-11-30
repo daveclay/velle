@@ -19,7 +19,7 @@
   - **recharge spec**: one creating rule, `OpenDelinquencyEpisode`, beside `Forgive` and `Recharge`, which sets a zeroed balance to -1 once.
   - **warnings spec**: `Forgive`, `Warn`, and `NoteClearing`, no flags; in `SiblingFiringsTest.kt`.
 - **The prohibition**: `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`, "an account has at most one open flag".
-- **V1, V2, V10, V12, V15, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition.V10 proves a guarantee rule by rule. V12 proves that a read written `(Refinement for x)` finds at most one record. V15 refuses sibling firings whose order changes the outcome.V29 asks a rule that fires with nobody asking to keep every constraint.
+- **V1, V2, V10, V12, V15, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 proves that a read written `(Refinement for x)` finds at most one record. V15 refuses sibling firings whose order changes the outcome. V29 asks a rule that fires with nobody asking to keep every constraint.
 - **Step 5, step 6**: the steps of `process(C)` in `evaluation.md` "Processing one commit". Step 5 chooses every firing a commit sets off; step 6 runs them.
 - **OQ275**: the open question of §3.
 
