@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * V12 reads `(OpenDelinquencyFlag for account)` as one record only when every rule that creates a flag
@@ -346,5 +347,167 @@ class SingularProofCreationGuardTest {
             }
         }
         assertEquals(listOf(1, 1), flagsByOrder)
+    }
+
+    // ── a prohibition that says an account has at most one open flag (OQ258 D1, option D) ──
+
+    private val atMostOneOpenFlag = "never (Account where count(OpenDelinquencyFlag where account == this) > 1)"
+
+    /** The pair spec with `Owing` defined by [owing], and [atMostOneOpenFlag] after it. */
+    private fun pairSpecLimited(owing: String) = """
+        act Account { balance: decimal }
+        act BalanceReport { account: one Account, reported: decimal }
+        shape DelinquencyFlag { account: one Account, note: text }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape Owing = Account where $owing
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        rule RecordBalance when BalanceReport { account.balance = reported }
+        rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "opened" }
+        }
+        rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "owing" }
+        }
+        shape Letter { body: text? }
+        act Reminder { account: one Account }
+        rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+    """.trimIndent() + "\n" + atMostOneOpenFlag
+
+    /** The account's balance report from 20 to -5 under [spec]: its result and how many flags the store then holds. */
+    private fun reportBelowZero(spec: String): Pair<CommitResult, Int> {
+        val system = VelleSystem(Model(Parser.parse(spec)))
+        return system.scope {
+            val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(20)))).id
+            val report = system.commit("BalanceReport", mapOf("account" to account, "reported" to BigDecimal(-5)))
+            report to system.instancesOf("DelinquencyFlag").size
+        }
+    }
+
+    @Test
+    fun `with a never limiting an account to one open flag, the pair spec is accepted, checked at the end of the transaction, and the balance report is refused naming it`() {
+        val spec = pairSpecLimited("balance < 10")
+
+        assertEquals(emptyList(), everyMessage(spec))
+        val (report, flags) = reportBelowZero(spec)
+        val refused = assertIs<CommitResult.Refused>(report)
+        assertEquals("BalanceReport refused: Account#1 would be an Account where count(OpenDelinquencyFlag where account == this) > 1.",
+            refused.reason.lines().first())
+        assertEquals(0, flags)
+    }
+
+    @Test
+    fun `with the same never, the exclusive spec is accepted and the balance report opens one flag`() {
+        val spec = pairSpecLimited("balance >= 0 and balance < 10")
+
+        assertEquals(emptyList(), everyMessage(spec))
+        val (report, flags) = reportBelowZero(spec)
+        assertIs<CommitResult.Accepted>(report)
+        assertEquals(1, flags)
+    }
+
+    @Test
+    fun `with the same never, the cleared spec is accepted, and an account at -5 is refused in one firing order and kept with one flag in the other`() {
+        val spec = """
+            act Account { balance: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Cleared = Account where balance >= 0
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule Forgive when Delinquent { balance = 0 }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "cleared" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent() + "\n" + atMostOneOpenFlag
+
+        assertEquals(emptyList(), everyMessage(spec))
+        val outcomes = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                val created = system.commit("Account", mapOf("balance" to BigDecimal(-5)))
+                (created is CommitResult.Accepted) to system.instancesOf("DelinquencyFlag").size
+            }
+        }
+        assertEquals(listOf(false to 0, true to 1), outcomes)
+    }
+
+    @Test
+    fun `one creating rule behind after commit keeps the read without a never, and the never written beside it is refused by V29`() {
+        val spec = """
+            act Account { balance: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) after commit, Hourly {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent()
+
+        assertEquals(emptyList(), everyMessage(spec))
+        val messages = Validator.validate(spec + "\n" + atMostOneOpenFlag).map { diagnostic -> diagnostic.toString() }
+        assertEquals(1, messages.size, messages.toString())
+        // the solver cannot relate the count of open flags to the rule's own 'not exists' test
+        assertTrue(messages.single().startsWith("[V29] rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on Hourly with nobody asking"), messages.toString())
+        assertTrue("does not work out the value of one of `count(OpenDelinquencyFlag where account == this)`, `exists OpenDelinquencyFlag for this`" in messages.single(), messages.toString())
+    }
+
+    @Test
+    fun `V12 - one creating rule is accepted, and a sibling that takes the account out and back into its condition makes two flags in one order and one in the other`() {
+        val spec = """
+            act Account { balance: decimal, recharged: boolean initially false }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Zeroed = Account where balance == 0
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule Forgive when Delinquent { balance = 0 }
+            rule Recharge when (Zeroed where not recharged) {
+                balance = -1
+                recharged = true
+            }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent()
+
+        // the account is created at -5: Forgive and OpenDelinquencyEpisode are both chosen. In declaration order
+        // Forgive sets 0, Recharge sets -1, the account enters OpenDelinquencyEpisode's condition again at that commit
+        // and a flag is opened; the firing chosen first then runs on its earlier test and opens a second (OQ258)
+        assertEquals(emptyList(), everyMessage(spec))
+        val flagsByOrder = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(-5))))
+                system.instancesOf("DelinquencyFlag").size
+            }
+        }
+        assertEquals(listOf(2, 1), flagsByOrder)
+    }
+
+    @Test
+    fun `membership and survey file 43 still validate with a never limiting each member to one open flag`() {
+        val membership = java.io.File("../examples/membership/membership.velle").readText() +
+            "\nnever (Member where count(OpenDelinquencyFlag where member == this) > 1)\n"
+        val survey43 = java.io.File("../working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle").readText() +
+            "\nnever (Member where count(OpenFlag where member == this) > 1)\n"
+
+        assertEquals(emptyList(), everyMessage(membership))
+        assertEquals(emptyList(), everyMessage(survey43))
     }
 }
