@@ -313,9 +313,10 @@ class ForEachAssignmentTest {
                 }
             }
         """.trimIndent()
-        assertEquals(listOf("V8"), diagnosticsOf(plain).map { diagnostic -> diagnostic.code })
-        assertEquals(diagnosticsOf(plain).map { diagnostic -> diagnostic.message },
-            diagnosticsOf(inBlock).map { diagnostic -> diagnostic.message })
+        // V2 refuses both as well, since a second firing adds one again, each with its own reason
+        assertEquals(listOf("V2", "V8"), diagnosticsOf(plain).map { diagnostic -> diagnostic.code })
+        assertEquals(diagnosticsOf(plain).filter { diagnostic -> diagnostic.code == "V8" }.map { diagnostic -> diagnostic.message },
+            diagnosticsOf(inBlock).filter { diagnostic -> diagnostic.code == "V8" }.map { diagnostic -> diagnostic.message })
         // on a commit alone, neither draws it
         assertEquals(emptyList(), diagnosticsOf(RENEW_LATE_LOANS))
     }

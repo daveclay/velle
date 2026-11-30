@@ -1082,14 +1082,17 @@ rule FollowUpClaim
 -- ── Administration: the monthly controlled-substance snapshot ────────────────
 
 -- Each month the balance of every controlled drug is written down, as the
--- regulator's inventory.
--- velle: a tick rule with no guard — one record per tick is the intent
+-- regulator's inventory, once on the day it is taken.
+-- velle: a tick rule guarded by the day: the snapshot it creates makes the
+-- condition false until the next day, so a second tick that day takes none
 shape ControlledInventorySnapshot {
     drug: one Drug
     onHand: integer
     takenOn: Date
 }
 
-rule SnapshotControlled when Controlled on Monthly {
+rule SnapshotControlled
+    when (Controlled where not exists (ControlledInventorySnapshot where drug == this and takenOn == today))
+    on Monthly {
     ControlledInventorySnapshot from { drug: this, onHand: onHand, takenOn: today }
 }

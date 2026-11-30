@@ -653,7 +653,10 @@ open class PharmacyFlowTest {
         assertEquals(setOf(oxy.key, codeine.key), snapshots.map { sys.read(it).drug.key }.toSet(), "controlled drugs only")
         assertEquals(50, sys.read(snapshots.single { sys.read(it).drug == oxy }).onHand)
         sys.tickMonthly()
-        assertEquals(4, sys.controlledInventorySnapshots().size, "one per drug per tick is the intent")
+        assertEquals(2, sys.controlledInventorySnapshots().size, "one per drug on the day it is taken")
+        sys.advanceDays(30)
+        sys.tickMonthly()
+        assertEquals(4, sys.controlledInventorySnapshots().size, "one per drug per month")
     }
 }
 

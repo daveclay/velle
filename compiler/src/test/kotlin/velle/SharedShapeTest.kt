@@ -24,7 +24,7 @@ class SharedShapeTest {
         act PlotInspection is Dated { site: one Site, plot: text }
         shape Overdue = Dated where due < today
         shape Reminder { about: one Dated, sentOn: Date }
-        rule RemindOverdue when Overdue on Daily { Reminder from { about: this, sentOn: today } }
+        rule RemindOverdue when (Overdue where not exists Reminder for this) on Daily { Reminder from { about: this, sentOn: today } }
     """.trimIndent()
 
     private val entryChanges = """
