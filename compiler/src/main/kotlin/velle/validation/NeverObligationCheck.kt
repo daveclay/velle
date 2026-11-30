@@ -2,7 +2,12 @@ package velle.validation
 
 import velle.*
 
-// ── V10: never obligations (coarse classification) ───────────────────────
+// ── V10: a guarantee the rules keep ──────────────────────────────────────
+//
+// A `never` over stored records that reads a field a rule assigns is a
+// guarantee: each rule assigning such a field must keep it, which the solver is
+// asked of the rule's body (NeverProofs.kt). A refusal, over a transient act,
+// that reads such a field is refused outright: it is answered at the request.
 
 internal fun Validator.checkNevers() {
     // a write and a read each name the base shape whose records hold the field (Reference §9)
@@ -19,10 +24,14 @@ private fun Validator.checkNeverReadsNoAssignedField(never: NeverDecl, written: 
     val reads = ReadSummary(includesHeldReads = !isRefusal)
     collectComposite(never.target, reads)
     (reads.fields intersect written).forEach { (shape, field) ->
-        val writer = writes.first { write -> (write.owner to write.member.name) == (shape to field) }.rule.name
-        val message = if (isRefusal) refusalReadsAssignedField(bases, shape, field, writer)
-            else guaranteeReadsAssignedField(shape, field, writer)
-        diagnostics.add(Diagnostic("V10", message))
+        val writers = writes.filter { write -> (write.owner to write.member.name) == (shape to field) }.map { write -> write.rule }.distinct()
+        if (isRefusal) {
+            diagnostics.add(Diagnostic("V10", refusalReadsAssignedField(bases, shape, field, writers.first().name)))
+            return@forEach
+        }
+        val unkept = writers.firstNotNullOfOrNull { writer -> keepsTheProhibition(writer, never).takeUnless { verdict -> verdict.keeps }?.let { verdict -> writer to verdict } }
+            ?: return@forEach
+        diagnostics.add(Diagnostic("V10", guaranteeNotKept(never, shape, field, unkept.first, unkept.second)))
     }
 }
 
@@ -35,7 +44,9 @@ private fun refusalReadsAssignedField(requests: Set<String>, shape: String, fiel
         "request's own rules create is checked after those rules run, so it sees them (Reference §21)"
 }
 
-private fun guaranteeReadsAssignedField(shape: String, field: String, writer: String): String =
-    "a 'never' reads '$shape.$field', which rule '$writer' assigns, so it is a guarantee that the rules keep " +
-        "it true, and the compiler cannot yet prove one over every assignment; read a field no rule assigns, " +
-        "or derive '$field' from the records the rule writes (Reference §21)"
+private fun guaranteeNotKept(never: NeverDecl, shape: String, field: String, writer: RuleDecl, verdict: velle.translation.ProverVerdict): String {
+    val fix = if (verdict.shownWrong) "change what rule '${writer.name}' writes so the prohibition still holds after it, or condition the rule so it does not fire then"
+        else "condition rule '${writer.name}' so the compiler can see the prohibition still holds after it, read a field no rule assigns, or derive '$field' from the records the rule writes"
+    return "the '${never.keyword}' (${Printer.prohibitionBody(never)}) reads '$shape.$field', which rule '${writer.name}' assigns, so it is a " +
+        "guarantee the rules must keep, and rule '${writer.name}' ${whyNotKept(verdict)}; $fix (Reference §21)"
+}

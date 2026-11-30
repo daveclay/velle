@@ -18,9 +18,9 @@ private fun Validator.rulesFiredByCommitsOf(rule: RuleDecl, commitRules: List<Ru
     return commitRules.filter { fired -> produced.any { commit -> affects(commit, fired) } }
 }
 
-/** Some rule of [cascade] makes its own condition false: a guard its body disarms, or it deletes its subject. */
+/** Some rule of [cascade] makes its own condition false when it fires (V2's question), which deleting its subject does. */
 private fun Validator.cascadeBroken(cascade: List<RuleDecl>): Boolean =
-    cascade.any { rule -> guardAtoms(rule).any { atom -> disarmed(rule, atom) } || deletesSubject(rule) }
+    cascade.any { rule -> isGuarded(rule) }
 
 /** V16: rules that each fire from what the one before creates, with no guard among them. */
 private fun Validator.cascadeMessage(rules: List<RuleDecl>): String {

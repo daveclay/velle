@@ -93,9 +93,10 @@ can be Issued *and* Overdue *and* Archived at once), so the honest rendering is
 not one flat state machine but one small machine per **axis** of membership,
 one section per base shape; a refinement over a union of shapes is an axis in
 the section of each operand. Refinements share an axis only when the compiler
-proves their predicates disjoint (whole-expression complements, or
-complementary comparisons on the same reads — `balance <= 0` against
-`balance > 0`); everything else gets its own two-state axis. Where a proof is
+proves their conditions can never hold for one record, however they are
+spelled ([`checks.md` V9](checks#v9--refinement-overlap-and-exhaustiveness)):
+`amount <= 100` against `amount > 100`, or `exists X for this` against
+`not exists X for this`. Everything else gets its own two-state axis. Where a proof is
 missing the diagram gets weaker, never wrong. The author-declared state
 partition ([Reference §22](Reference-22-Open-unresolved)) is the future sharpener — it would name the else-state
 and turn proved-disjoint axes into declared ones.
@@ -267,7 +268,8 @@ Entry and exit decorate the states: `when X` rules as entry actions, `when
 leaving X` as exit actions, `captured` fields as entry captures, `frozen` as a
 property of being in the state. A transient act renders as UML's choice
 pseudostate — partitions decided once, at the commit, the final state being
-the instance's removal — and when the partition guards are complements the
+the instance's removal — and when the compiler proves that the partition
+guards exclude each other and between them cover every request, the
 diagram states the totality outright: every commit takes exactly one branch,
 [V18](checks#v18--transient-totality-every-request-gets-a-response-coarse) as a picture.
 
@@ -297,7 +299,8 @@ semantics:
   `never` targeting the act and reading only its own stored fields
   becomes a boundary diamond — violated means refused, nothing begins), and a
   transient act's partitions when their guards are provably exclusive
-  (complements get a yes/no diamond annotated "exactly one branch").
+  (two guards proven to exclude each other and cover every request get a
+  yes/no diamond annotated "exactly one branch").
 - **Edge style is transaction structure.** Solid fires inside the same
   envelope; dotted crosses a boundary — `after commit`, or armed now and swept
   at the labeled tick.

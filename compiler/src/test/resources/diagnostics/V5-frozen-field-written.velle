@@ -1,0 +1,7 @@
+-- A rule writes a field frozen in a state, over a condition that holds for records in that state.
+act Invoice { amount: integer, due: Date }
+shape LargeInvoice = Invoice where amount > 100 {
+    frozen due
+}
+transient act ChangeDue { invoice: one Invoice, newDue: Date }
+rule ApplyDue when (ChangeDue where invoice.amount > 50) { invoice.due = newDue }

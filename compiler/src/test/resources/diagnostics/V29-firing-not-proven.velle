@@ -1,8 +1,4 @@
--- A balance that is a sum, a prohibition that it never goes below zero, and a
--- nightly rule that returns an uncollected fill to stock. The return can only
--- raise the balance. The compiler sees that the rule creates a record the
--- prohibition reads, cannot tell which way it moves the sum, and refuses the
--- rule with V29.
+-- A nightly rule creates a `Return`, which `never (StockLot where onHand < 0)` reads through a sum: the compiler cannot prove the return keeps the balance, since nothing says a fill's quantity is zero or more.
 
 act StockLot {
     received: integer

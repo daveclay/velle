@@ -87,7 +87,7 @@ private fun Validator.reportHeldRecordDeleted(site: DeleteSite, holding: Holding
  */
 private fun Validator.reportReferencesMadeBesideTheDelete(site: DeleteSite, holdingFields: List<HoldingField>) {
     for (rule in model.rules.values) {
-        if (rule !== site.rule && (provablyDisjoint(rule, site.rule) || !canCoFire(rule, site.rule))) continue
+        if (rule !== site.rule && (!canCoFire(rule, site.rule) || neverFireTogether(rule, site.rule))) continue
         val pointedField = holdingFields.firstOrNull { holding -> pointsRequiredReference(rule, holding) } ?: continue
         reportReferenceMadeBesideTheDelete(site, rule, pointedField)
     }

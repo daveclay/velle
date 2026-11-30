@@ -1,6 +1,9 @@
 package velle
 
 import velle.spec.partsJoinedByAnd
+import velle.translation.Condition
+import velle.translation.ConditionAnswer
+import velle.translation.ConditionProver
 import velle.spec.subExpressionsOf
 
 /**
@@ -10,9 +13,9 @@ import velle.spec.subExpressionsOf
  * A state is membership in a refinement — and memberships overlap (an Invoice
  * can be Issued and Overdue and Archived at once), so the honest rendering is
  * not one machine but one small machine per axis. Refinements share an axis
- * only when their predicates are provably disjoint (whole-expression
- * complements, or complementary comparisons on the same reads); everything
- * else gets its own two-state axis. That is the state-flow analog of the
+ * only when the solver proves no record is in both, the question the
+ * validator asks ([RefinementComparison]); everything else gets its own
+ * two-state axis. That is the state-flow analog of the
  * sequence diagrams' may-fire stance: where a proof is missing the diagram
  * gets weaker, never wrong.
  *
@@ -29,9 +32,10 @@ import velle.spec.subExpressionsOf
  *
  * A transient act renders as UML's choice pseudostate instead: its partitions
  * are decided once, at the act's commit, and the instance is not kept — the
- * final state *is* the removal at the envelope's close. When the partition
- * guards are complements, the diagram states the totality outright: every
- * commit takes exactly one branch.
+ * final state *is* the removal at the envelope's close. When the solver
+ * proves the two partition guards exclude each other and cover every act,
+ * the diagram states the totality outright: every commit takes exactly one
+ * branch.
  */
 internal object StateFlowGen {
 
@@ -385,6 +389,7 @@ private fun someRuleSetsAReference(model: Model, catalog: KindCatalog): Boolean 
 
 private class TransientFlow(val model: Model, val base: String, refs: List<RefinementDecl>) {
     val partitions = refs.filter { (it.expr as? RefName)?.let { e -> e.name == base && e.where != null } == true }
+    private val comparison = RefinementComparison(model)
 
     /** The commit that decides the partitions: the act's own, or, for a part, the commit of each
      *  act it arrives with (Reference §6, "Inline part creation"). */
@@ -404,7 +409,7 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
         appendLine("stateDiagram-v2")
         appendLine("    state decide <<choice>>")
         appendLine("    [*] --> decide : $decidingCommit")
-        val total = partitions.size == 2 && complements(partitions[0], partitions[1])
+        val total = partitions.size == 2 && comparison.splitTheirShape(partitions[0], partitions[1])
         for (p in partitions) {
             appendLine("    decide --> ${p.name} : ${mermaidEsc(Printer.expr(p.whereExpr()!!))}")
             val rules = model.rules.values.filter {
@@ -419,40 +424,50 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
         if (total) {
             appendLine()
             appendLine(
-                "The two guards are complements, so every $base takes exactly one branch — the " +
-                    "structural proof that each request gets a decision."
+                "The two guards exclude each other and between them cover every $base, so every $base " +
+                    "takes exactly one branch: each request gets a decision."
             )
         }
     }
 
-    private fun complements(a: RefinementDecl, b: RefinementDecl): Boolean {
-        val wa = a.whereExpr() ?: return false
-        val wb = b.whereExpr() ?: return false
-        return wa == NotExpr(wb) || wb == NotExpr(wa)
-    }
 }
 
 // ── the analyses: disjointness, monotonicity, direction, value at birth ──────
 // Shared with RuleGraphGen, which asks the same questions of rule conditions.
 
+/**
+ * What the diagrams ask about refinements of one shape, asked of the solver through the validator's
+ * [ConditionProver], so a diagram and the validator never disagree about whether two states can hold together.
+ * Only a proof counts: where the solver does not prove it, the diagram draws the weaker picture.
+ */
+internal class RefinementComparison(private val model: Model) {
+    private val conditions = ConditionProver(model)
+
+    /** No record is a member of both [first] and [second], proven for a record of every base they share. */
+    fun exclusive(first: RefinementDecl, second: RefinementDecl): Boolean {
+        val bases = model.basesOf(first.name)
+        if (bases.isEmpty() || bases != model.basesOf(second.name)) return false
+        val both = listOf(Condition.Membership(RefName(first.name)), Condition.Membership(RefName(second.name)))
+        return bases.all { base -> conditions.canAllHold(base, both) == ConditionAnswer.Proven }
+    }
+
+    /** Every record of their shape is in exactly one of [first] and [second], proven. */
+    fun splitTheirShape(first: RefinementDecl, second: RefinementDecl): Boolean {
+        if (!exclusive(first, second)) return false
+        val either = listOf(Condition.Membership(RefName(first.name)), Condition.Membership(RefName(second.name)))
+        return model.basesOf(first.name).all { base -> conditions.coverEvery(base, either) == ConditionAnswer.Proven }
+    }
+}
+
 internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
 
-    /** Provable disjointness: some conjunct of one is the complement of some
-     *  conjunct of the other. */
-    fun disjoint(a: RefinementDecl, b: RefinementDecl): Boolean {
-        val wa = a.whereExpr() ?: return false
-        val wb = b.whereExpr() ?: return false
-        return partsJoinedByAnd(wa).any { ca -> partsJoinedByAnd(wb).any { cb -> complementary(ca, cb) } }
-    }
+    private val comparison = RefinementComparison(model)
 
-    private val complementOps = setOf("<=" to ">", "<" to ">=", "==" to "!=")
+    /** No record is in both refinements, proven by the solver. */
+    fun disjoint(a: RefinementDecl, b: RefinementDecl): Boolean = comparison.exclusive(a, b)
 
-    private fun complementary(a: Expr, b: Expr): Boolean {
-        if (a == NotExpr(b) || b == NotExpr(a)) return true
-        if (a is Binary && b is Binary && a.left == b.left && a.right == b.right)
-            return (a.op to b.op) in complementOps || (b.op to a.op) in complementOps
-        return false
-    }
+    /** Every record of their shape is in exactly one of the two, proven by the solver. */
+    fun splitTheirShape(a: RefinementDecl, b: RefinementDecl): Boolean = comparison.splitTheirShape(a, b)
 
     // ── monotonicity: can the predicate's truth value ever come back? ────────
 

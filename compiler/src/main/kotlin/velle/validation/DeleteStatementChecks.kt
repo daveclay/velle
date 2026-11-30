@@ -84,10 +84,11 @@ private fun Validator.checkCoincidentDeleters() {
     for ((index, first) in sites.withIndex()) {
         for (second in sites.drop(index + 1)) {
             if (first.rule === second.rule || first.shape != second.shape) continue
-            if (provablyDisjoint(first.rule, second.rule) || !canCoFire(first.rule, second.rule)) continue
+            if (!canCoFire(first.rule, second.rule)) continue
+            val whyTogether = firingTogetherInWords(firingTogether(first.rule, second.rule)) ?: continue
             diagnostics.add(Diagnostic("V23", "rules '${first.rule.name}' and '${second.rule.name}' can both fire from one " +
-                "commit and each deletes a '${first.shape}', and the compiler cannot see that they never delete " +
-                "the same record; condition one so the two cannot fire together (Reference §12)"))
+                "commit and each deletes a '${first.shape}', and $whyTogether, so the two could delete one record; " +
+                "condition one so the two cannot fire together (Reference §12)"))
         }
     }
 }
@@ -97,9 +98,10 @@ private fun Validator.checkWritersBesideDeleters() {
     for (site in model.deleteSites) {
         for (write in writes) {
             if (write.owner != site.shape || write.rule === site.rule) continue
-            if (provablyDisjoint(write.rule, site.rule) || !canCoFire(write.rule, site.rule)) continue
+            if (!canCoFire(write.rule, site.rule)) continue
+            val whyTogether = firingTogetherInWords(firingTogether(write.rule, site.rule)) ?: continue
             diagnostics.add(Diagnostic("V23", "rule '${write.rule.name}' assigns '${write.owner}.${write.member.name}' and " +
-                "rule '${site.rule.name}' deletes a '${site.shape}', and both can fire from one commit, " +
+                "rule '${site.rule.name}' deletes a '${site.shape}', both can fire from one commit, and $whyTogether, " +
                 "so one record could be changed and removed at once; condition one so the two cannot " +
                 "fire together (Reference §12)"))
         }

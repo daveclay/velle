@@ -19,7 +19,7 @@ internal fun Validator.checkDriftExposedPartitions() {
         if (rule.leaving) continue
         val actBase = exposedKeptActBase(rule) ?: continue
         val stateAtom = refinementStateAtom(rule) ?: continue
-        if (guardAtoms(rule).any { guardAtom -> disarmed(rule, guardAtom) }) continue
+        if (isGuarded(rule)) continue
         val atom = Printer.expr(stateAtom)
         diagnostics.add(Diagnostic("A4", "rule '${rule.name}' partitions act '$actBase' on mutable state " +
             "($atom) with no handled-anchor — acts persist, so every later flip of that state " +

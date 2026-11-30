@@ -12,21 +12,27 @@ internal class RuleFiring(private val system: VelleSystem) {
     private val workingSet get() = system.workingSet
 
     fun fire(rule: RuleDecl, subject: Long) {
+        // a failure with no rule named is this firing's own, from its body or from a record it
+        // creates; one raised by a rule its commit fired arrives already named
+        try {
+            val mutations = mutationsOf(rule, subject)
+            if (mutations.isNotEmpty()) system.commitProcessor.apply(mutations)
+        } catch (failure: FiringFailed) {
+            if (failure.rule != null) throw failure
+            throw FiringFailed(failure.message!!, rule.name)
+        }
+    }
+
+    /** The mutations [rule]'s body makes for [subject], every statement reading the state before any of them is applied. */
+    fun mutationsOf(rule: RuleDecl, subject: Long): List<Mutation> {
         // a rule declared `by` reads the transaction's root actor (Reference §22):
         // present when the root act carried one, absent on the paths V31 made
         // the clause say `?` for
         val actor = rule.by?.let { by -> by.name to system.session.transaction?.actor }
         val context = Evaluator.Ctx(conditionScopeName(rule), subject, actor = actor)
         val mutations = mutableListOf<Mutation>()
-        // a failure with no rule named is this firing's own, from its body or from a record it
-        // creates; one raised by a rule its commit fired arrives already named
-        try {
-            execute(rule.body, context, subject, mutations)
-            if (mutations.isNotEmpty()) system.commitProcessor.apply(mutations)
-        } catch (failure: FiringFailed) {
-            if (failure.rule != null) throw failure
-            throw FiringFailed(failure.message!!, rule.name)
-        }
+        execute(rule.body, context, subject, mutations)
+        return mutations
     }
 
     /** A firing of [rule] for [subject] failed with [cause]: the record for the report. */

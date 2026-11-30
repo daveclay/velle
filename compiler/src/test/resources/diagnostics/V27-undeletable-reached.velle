@@ -1,0 +1,7 @@
+-- A rule deletes a record of a shape that is undeletable in a state, over a condition that can reach that state.
+act Listing { price: integer }
+shape PricedListing = Listing where price > 100 {
+    undeletable
+}
+transient act Discard { listing: one Listing }
+rule ApplyDiscard when (Discard where listing.price > 50) { delete listing }

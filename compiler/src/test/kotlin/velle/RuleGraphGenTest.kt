@@ -39,7 +39,7 @@ class RuleGraphGenTest {
     @Test
     fun `transient complement partitions render as a total decision diamond`() {
         assertTrue("commitChangeDueDate --> qChangeDueDate{\"invoice is IssuedInvoice ?\"}" in graph)
-        assertTrue("qChangeDueDate -->|\"yes — exactly one branch, the guards are complements\"| RecordDueChangeRefusal" in graph)
+        assertTrue("qChangeDueDate -->|\"yes — exactly one branch, the guards exclude each other and cover every ChangeDueDate\"| RecordDueChangeRefusal" in graph)
         assertTrue("qChangeDueDate -->|\"no\"| ApplyDueChange" in graph)
     }
 

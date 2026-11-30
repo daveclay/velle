@@ -66,6 +66,21 @@ that pins it. Add the `checks.md` entry and the test in the same change as
 the check. The header of `Validator.kt` lists the gaps still open; keep it
 current.
 
+## The solver
+
+The validator reaches the SMT solver only through JavaSMT, and JavaSMT only
+through `velle.solver.Solver.start`, which loads Z3 from the native files
+the compiler carries, sets the step limit, and turns a solver that cannot
+run on the machine into a message of its own (`SolverCannotStart`). No
+other code creates a JavaSMT context, loads a native library, or calls Z3's
+own Java classes (`com.microsoft.z3`). A check asks through
+`velle.translation.ConditionProver`, which gives each question a fresh
+context from `Solver.forOneQuestion`, so an answer never depends on the
+questions asked before it; the native files are loaded once per process. A question that reaches the step
+limit is answered "could not tell", never refused as wrong and never
+accepted. The limit is in solver steps, never seconds, so a spec gets the
+same answer on every machine.
+
 ## Jars
 
 `working-docs/examples/survey/check.sh` runs `compiler/build/libs/compiler.jar`.

@@ -215,7 +215,7 @@ class ForEachAssignmentTest {
                 member.loans.flagged = false
             }
         """.trimIndent()
-        assertEquals(listOf("[V1] rules 'Extend' and 'Reset' both assign Loan.flagged and their triggers are not provably disjoint"),
+        assertEquals(listOf("[V1] rules 'Extend' and 'Reset' both assign Loan.flagged, and both can fire for one record, for example a Renew. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Loan.flagged in one rule (Reference §12)"),
             messagesOf(spec))
     }
 
@@ -244,9 +244,11 @@ class ForEachAssignmentTest {
 
     @Test
     fun `a prohibition over a field a block writes is a guarantee, as over any assigned field`() {
-        assertEquals(listOf("[V10] a 'never' reads 'Loan.renewals', which rule 'Extend' assigns, so it is a guarantee that the " +
-            "rules keep it true, and the compiler cannot yet prove one over every assignment; read a field no rule assigns, " +
-            "or derive 'renewals' from the records the rule writes (Reference §21)"),
+        assertEquals(listOf("[V10] the 'never' (Loan where renewals > 1) reads 'Loan.renewals', which rule 'Extend' assigns, so it is a " +
+            "guarantee the rules must keep, and rule 'Extend' may break it, and the compiler cannot prove it does not, because it " +
+            "does not work out the value of one of `loan.flagged`, `loan.renewals`, `whether loan.renewals reaches it`; condition " +
+            "rule 'Extend' so the compiler can see the prohibition still holds after it, read a field no rule assigns, or derive " +
+            "'renewals' from the records the rule writes (Reference §21)"),
             messagesOf(RENEW_LATE_LOANS + "\n\nnever (Loan where renewals > 1)"))
     }
 

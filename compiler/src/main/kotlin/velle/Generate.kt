@@ -1,6 +1,8 @@
 package velle
 
+import velle.solver.SolverUnavailable
 import java.io.File
+import kotlin.system.exitProcess
 
 /**
  * Regenerates one system's MockHarness surface and executable specs, writing
@@ -11,7 +13,13 @@ fun main(args: Array<String>) {
     require(args.size in 2..3 && (args.size == 2 || args[2] == "--diagrams")) {
         "usage: velle.GenerateKt <spec.velle> <SystemName> [--diagrams] (run from an output module dir)"
     }
-    generateSystem(args[0], args[1], diagrams = args.size == 3)
+    try {
+        generateSystem(args[0], args[1], diagrams = args.size == 3)
+    } catch (unavailable: SolverUnavailable) {
+        // this machine cannot run the compiler, whatever the spec says: the exit code the launcher uses for that
+        System.err.println(unavailable.message)
+        exitProcess(CommandOutcome.MACHINE_CANNOT_RUN)
+    }
 }
 
 private fun generateSystem(specPath: String, systemName: String, diagrams: Boolean) {

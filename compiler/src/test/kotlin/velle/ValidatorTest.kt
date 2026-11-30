@@ -46,13 +46,16 @@ class ValidatorTest {
         assertEquals(
             "rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' " +
                 "(Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at " +
-                "every tick with no caller to tell; condition 'CancelUnpaid' so it cannot create a 'Cancellation' " +
+                "every tick with no caller to tell, and the rule breaks it: firing for an Order with placedOn 1969-12-24, " +
+                "and a Shipment with order itself at 1970-01-01T00:00:00Z, it leaves a record the prohibition forbids; " +
+                "condition 'CancelUnpaid' so it cannot create a 'Cancellation' " +
                 "the prohibition forbids, put the books right within the firing, or retract the prohibition (Reference §21)",
             d.single().message)
     }
 
     @Test
-    fun `V29 - a guard the prover cannot see through does not discharge it`() {
+    fun `V29 - a condition that the order has no shipment keeps the prohibition`() {
+        // a Shipment of the order would be one of its shipments, so the condition rules it out
         val src = shippingWithNightlyCancel + """
 
             rule CancelUnpaid
@@ -61,7 +64,7 @@ class ValidatorTest {
                 Cancellation from { order: this, requestedOn: today }
             }
         """.trimIndent()
-        assertTrue(codes(src).contains("V29"), "fail closed: got ${diags(src)}")
+        assertFalse(codes(src).contains("V29"), "got ${diags(src)}")
     }
 
     // ── V30: a constraint that reads the clock ───────────────────────────────
@@ -163,7 +166,7 @@ class ValidatorTest {
                 Shipment from { order: order, shippedOn: today }
             }
             rule CancelUnpaid
-                when (UnpaidOrder where placedOn < today - 7 days and not exists (cancellations) and not exists (shipments))
+                when (UnpaidOrder where placedOn < today - 7 days and not exists (cancellations))
                 on Nightly {
                 Cancellation from { order: this, requestedOn: today }
             }
@@ -613,7 +616,7 @@ class ValidatorTest {
         // the task stays in OpenTask, so Remind would fire for it again at every tick
         val v2 = diags(remindSpec("false")).filter { diagnostic -> diagnostic.code == "V2" }
         assertEquals(1, v2.size, "got: ${diags(remindSpec("false"))}")
-        assertTrue(v2.single().message.contains("set 'done' to true"), "got: ${v2.single().message}")
+        assertTrue(v2.single().message.contains("for example a Task with done false still meets its condition"), "got: ${v2.single().message}")
     }
 
     @Test

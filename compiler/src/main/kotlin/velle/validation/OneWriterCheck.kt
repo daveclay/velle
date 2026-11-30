@@ -22,9 +22,11 @@ private fun Validator.checkWriterPair(field: Pair<String, String>, first: Write,
         diagnostics.add(Diagnostic("V1", "rule '${first.rule.name}' assigns $owner.$fieldName twice in one body"))
         return
     }
-    if (!provablyDisjoint(first.rule, second.rule) && !aliasDischarged(first, second))
-        diagnostics.add(Diagnostic("V1", "rules '${first.rule.name}' and '${second.rule.name}' both assign " +
-            "$owner.$fieldName and their triggers are not provably disjoint"))
+    if (aliasDischarged(first, second)) return
+    val whyTogether = firingTogetherInWords(firingTogether(first.rule, second.rule)) ?: return
+    diagnostics.add(Diagnostic("V1", "rules '${first.rule.name}' and '${second.rule.name}' both assign " +
+        "$owner.$fieldName, and $whyTogether. Give the two rules conditions that exclude each other, " +
+        "such as 'P' for one and 'not P' for the other, or assign $owner.$fieldName in one rule (Reference §12)"))
 }
 
 /**

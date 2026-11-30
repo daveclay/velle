@@ -1,5 +1,6 @@
 package velle
 
+import velle.solver.SolverUnavailable
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.PrintStream
@@ -37,6 +38,12 @@ data class CommandOutcome(val text: String, val exitCode: Int) {
         /** The command was not given a subcommand it knows, or not the right number of files. */
         const val USAGE = 2
 
+        /**
+         * This machine cannot run the compiler: here, the solver it proves a spec with cannot start. The launcher
+         * `skills/velle-design/scripts/velle` exits with the same code when it finds no Java or no jar.
+         */
+        const val MACHINE_CANNOT_RUN = 3
+
         fun done(text: String) = CommandOutcome(text, DONE)
         fun refused(text: String) = CommandOutcome(text, REFUSED)
     }
@@ -61,7 +68,19 @@ object Cli {
         "",
     ).joinToString("\n")
 
-    fun run(arguments: List<String>): CommandOutcome {
+    fun run(arguments: List<String>): CommandOutcome = unlessTheMachineCannotRun { outcomeOf(arguments) }
+
+    /**
+     * [work]'s outcome, or, when the solver cannot start on this machine, its message with the exit code for a machine
+     * that cannot run the compiler. That is never reported as a problem in the author's spec.
+     */
+    fun unlessTheMachineCannotRun(work: () -> CommandOutcome): CommandOutcome = try {
+        work()
+    } catch (unavailable: SolverUnavailable) {
+        CommandOutcome(unavailable.message + "\n", CommandOutcome.MACHINE_CANNOT_RUN)
+    }
+
+    private fun outcomeOf(arguments: List<String>): CommandOutcome {
         val subcommand = arguments.firstOrNull() ?: return usageOutcome()
         val operands = arguments.drop(1)
         return when (subcommand) {
@@ -77,7 +96,7 @@ object Cli {
     fun validate(path: String): CommandOutcome = validated(path, Draft.read(path))
 
     /** [validate] for a spec given as text, called [name] in the answer. */
-    fun validateText(name: String, source: String): CommandOutcome = validated(name, Draft.of(name, source))
+    fun validateText(name: String, source: String): CommandOutcome = unlessTheMachineCannotRun { validated(name, Draft.of(name, source)) }
 
     private fun validated(name: String, draft: Draft): CommandOutcome = when (draft) {
         is Draft.Valid -> CommandOutcome.done("`$name` validates.\n" + advisories(draft.version))
@@ -102,7 +121,7 @@ object Cli {
 
     /** [compare] for two specs given as text, called [beforeName] and [afterName] in the answer. */
     fun compareText(beforeName: String, beforeSource: String, afterName: String, afterSource: String): CommandOutcome =
-        compared(Draft.of(beforeName, beforeSource), Draft.of(afterName, afterSource))
+        unlessTheMachineCannotRun { compared(Draft.of(beforeName, beforeSource), Draft.of(afterName, afterSource)) }
 
     private fun compared(before: Draft, after: Draft): CommandOutcome {
         if (before is Draft.Valid && after is Draft.Valid) {
@@ -115,7 +134,8 @@ object Cli {
     fun describe(path: String, name: String?): CommandOutcome = described(path, Draft.read(path), name)
 
     /** [describe] for a spec given as text, called [fileName] in the answer. */
-    fun describeText(fileName: String, source: String, name: String?): CommandOutcome = described(fileName, Draft.of(fileName, source), name)
+    fun describeText(fileName: String, source: String, name: String?): CommandOutcome =
+        unlessTheMachineCannotRun { described(fileName, Draft.of(fileName, source), name) }
 
     private fun described(path: String, draft: Draft, name: String?): CommandOutcome {
         val version = when (draft) {

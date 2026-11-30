@@ -214,6 +214,6 @@ class EnumTypeTest {
 
     @Test fun `a word no answer names is reported by name`() {
         val diags = diagnostics(review.replace("outcome in [\"declined\", \"error\"]", "outcome == \"declined\""))
-        assertOne(diags, "[V18]", "a 'Review' whose 'outcome' is \"error\" can arrive and no rule or 'never' answers it, and it is transient, so it would be ignored with no record that it arrived; the answers name \"approved\" and \"declined\" of the three words of 'Outcome'. Answer \"error\" in a rule, or refuse it with 'never (Review where outcome == \"error\")' (Reference §4)")
+        assertOne(diags, "[V18]", "a Review with outcome \"error\" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)")
     }
 }

@@ -93,7 +93,7 @@ shape IssuedInvoice = Invoice where exists Issuance for this {
 - When the record leaves the refinement, the fields unlock.
 - Under [composition](Reference-09-Composing-refinements), each refinement's freeze applies wherever that refinement holds.
 
-**The compiler checks every freeze against every writer.** Every write in Velle is an [assignment](Reference-12-Assignment) in a rule, so the compiler knows every rule that writes each field. It rejects the spec when a rule that writes a frozen field could fire while the record is a member, naming the rule and the freeze ([checks.md, V5](checks#v5--freeze-disjointness)). If it cannot prove they never coincide, it rejects.
+**The compiler checks every freeze against every writer.** Every write in Velle is an [assignment](Reference-12-Assignment) in a rule, so the compiler knows every rule that writes each field. It rejects the spec when a rule that writes a frozen field could fire while the record is a member, naming the rule and the freeze ([checks.md, V5](checks#v5--freeze-disjointness)). If it cannot prove they never coincide, it rejects. The message names a record the rule could write while it is a member, or the expression the compiler does not work out, such as an `exists`.
 
 The fix is to make the edit a request sorted before it is applied. Declare it as a `transient act` ([§4](Reference-04-State-and-commits)) and split it into the edits that may apply and the edits that are refused. From `examples/billing/billing.velle`:
 

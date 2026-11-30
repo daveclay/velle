@@ -7,8 +7,8 @@ import kotlin.test.assertIs
 
 /**
  * V10 (Reference §21) over a `never` that reads a field a rule assigns. Over a transient act
- * the `never` is a refusal, and the message calls it one; over a kept shape it says the
- * compiler cannot yet prove the guarantee. The advice the refusal's message gives is tried
+ * the `never` is a refusal, and the message calls it one; over a kept shape it calls it a
+ * guarantee and says whether the rule keeps it. The advice the refusal's message gives is tried
  * here at run time.
  */
 class RefusalReadsAssignedFieldTest {
@@ -35,13 +35,14 @@ class RefusalReadsAssignedFieldTest {
 
     @Test
     fun `a never over a kept shape that reads an assigned field is still called a guarantee`() {
-        val source = catalogued("V10-never-reads-assigned-field.velle")
+        val source = catalogued("V10-guarantee-broken.velle")
         assertEquals(
             listOf(
-                "a 'never' reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee " +
-                    "that the rules keep it true, and the compiler cannot yet prove one over every assignment; " +
-                    "read a field no rule assigns, or derive 'suspended' from the records the rule writes " +
-                    "(Reference §21)",
+                "the 'never' (Account where suspended) reads 'Account.suspended', which rule 'ApplySuspend' assigns, " +
+                    "so it is a guarantee the rules must keep, and rule 'ApplySuspend' breaks it: firing for a Suspend " +
+                    "with account the Account below, and an Account with suspended false, it leaves a record the " +
+                    "prohibition forbids; change what rule 'ApplySuspend' writes so the prohibition still holds after " +
+                    "it, or condition the rule so it does not fire then (Reference §21)",
             ),
             v10Messages(source),
         )

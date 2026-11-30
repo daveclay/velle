@@ -118,7 +118,7 @@ act AssayReading {
 - A key says at most one, never at least one. An act that names a record by its key also needs `never (Submission where not exists (Entry where key == this.entryKey))`.
 - A filter naming every field of a key is one record: `(Kind where name == this.kindName)` ([expressions.md](expressions.md), §6).
 
-**Refused.** If a rule assigns a key field, the key is refused like any prohibition over a field a rule assigns (§5):
+**Refused.** If a rule assigns a key field, the key is a guarantee the rule must be proven to keep, like any prohibition over a field a rule assigns (§5). A key counts records, which the compiler does not follow across an assignment, so it is refused:
 
 ```velle refused
 act Kind { name: text unique }
@@ -129,7 +129,7 @@ rule ApplyRename when Rename {
 }
 ```
 
-> [V10] a 'never' reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee that the rules keep it true, and the compiler cannot yet prove one over every assignment; read a field no rule assigns, or derive 'name' from the records the rule writes
+> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' may break it, and the compiler cannot prove it does not, because it does not work out the value of `count(Kind where name == this.name)`, since it does not reason about how many records there are; condition rule 'ApplyRename' so the compiler can see the prohibition still holds after it, read a field no rule assigns, or derive 'name' from the records the rule writes
 
 ## 5. What a constraint may not do
 
@@ -144,7 +144,7 @@ never (Invoice where due < today)
 
 > [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient request, where the clock is read once at the moment of the act; record the decision as a field the prohibition reads instead of the clock; or retract it
 
-**Be broken by a rule nobody asked for.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. If it creates what a constraint consults, it is refused. Deleting what a `never` reads is checked the same way.
+**Be broken by a rule nobody asked for.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. If it creates what a constraint consults, the compiler must prove the firing keeps the constraint, and refuses it otherwise, with a firing that breaks it when it finds one. It may use every other prohibition of the spec as holding before the firing. Deleting what a `never` reads is checked the same way.
 
 ```velle refused
 act Order { total: decimal, paid: boolean }
@@ -161,9 +161,9 @@ rule CancelUnpaid when UnpaidOrder on Nightly {
 }
 ```
 
-> [V29] rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' (Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at every tick with no caller to tell; condition 'CancelUnpaid' so it cannot create a 'Cancellation' the prohibition forbids, put the books right within the firing, or retract the prohibition
+> [V29] rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' (Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at every tick with no caller to tell, and the rule breaks it: firing for an Order with paid false, and a Shipment with order itself, it leaves a record the prohibition forbids; condition 'CancelUnpaid' so it cannot create a 'Cancellation' the prohibition forbids, put the books right within the firing, or retract the prohibition
 
-**Read a field a rule assigns.** That makes it a guarantee, which the compiler cannot yet prove over assignments. Derive the value from the records the rule creates, or prohibit on fields set at creation.
+**Read a field a rule assigns.** That makes it a guarantee: the compiler must prove each rule that assigns the field keeps it, and refuses the rule otherwise. A rule fired inside an act's commit may rely only on the prohibitions no rule can move, such as `never (Deposit where amount <= 0)` over a field set at creation. When it cannot be proven, derive the value from the records the rule creates, or prohibit on fields set at creation.
 
 ```velle refused
 act Account { balance: decimal, suspended: boolean }
@@ -176,7 +176,7 @@ rule ApplySuspend when Suspend {
 never (Account where balance >= 0 and suspended)
 ```
 
-> [V10] a 'never' reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee that the rules keep it true, and the compiler cannot yet prove one over every assignment; read a field no rule assigns, or derive 'suspended' from the records the rule writes
+> [V10] the 'never' (Account where (balance >= 0) and suspended) reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee the rules must keep, and rule 'ApplySuspend' breaks it: firing for a Suspend with account the Account below, and an Account with balance 0 and suspended false, it leaves a record the prohibition forbids; change what rule 'ApplySuspend' writes so the prohibition still holds after it, or condition the rule so it does not fire then
 
 ## 6. A refusal kept as a record
 
@@ -222,11 +222,13 @@ Three answers to a request, which are not interchangeable:
 
 ## 7. Answering every transient request
 
-A transient act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the request, or a `never` over it. The compiler sees every request answered when:
+A transient act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the request, or a `never` over it. The compiler proves every request answered when no request can arrive that none of the answers' conditions holds for, however the conditions are written. For example:
 
 - a rule or a `never` names the bare act;
-- two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do;
-- the act carries a field of fixed words, and the answers, each testing it with `==` or `in`, name every word between them.
+- two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do, or `amount > 100` and `amount <= 100`;
+- the act carries a field of fixed words, and the answers name every word between them.
+
+The compiler does not work out a `sum`, a `count`, or whether a record `exists`, so answers that differ only through one of those are not proven. The same expression read in two answers is still seen as one value, so `exists X for this` and `not exists X for this` answer every request.
 
 ```velle
 Verdict is one of "approved", "declined", "error"
@@ -247,7 +249,7 @@ rule RecordDecline when (ProcessorVerdict where outcome in ["declined", "error"]
 }
 ```
 
-Anything else is refused. To refuse for several reasons, write one rule on the opposite condition whose reason field is an `if`. A word no answer names is refused by name:
+Anything else is refused. To refuse for several reasons, write one rule on the opposite condition whose reason field is an `if`. When a request can arrive that no answer holds for, the compiler names one, with its field values:
 
 ```velle refused
 Outcome is one of "approved", "declined", "error"
@@ -266,7 +268,7 @@ rule RecordDecline when (Review where outcome == "declined") {
 }
 ```
 
-> [V18] a 'Review' whose 'outcome' is "error" can arrive and no rule or 'never' answers it, and it is transient, so it would be ignored with no record that it arrived; the answers name "approved" and "declined" of the three words of 'Outcome'. Answer "error" in a rule, or refuse it with 'never (Review where outcome == "error")'
+> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 ## 8. Who may commit an act
 

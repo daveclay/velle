@@ -9,8 +9,8 @@ import velle.*
 // condition makes W's records load-bearing: deleting one re-arms the guard
 // and the rule re-fires (the double-apply hazard); (b) singularity proofs —
 // a `(R for ...)` reference relies on the member the guard maintains;
-// deleting it mid-episode strands the reference. Discharge is the shared
-// disjointness prover only (DeleteScope.kt); not `tolerates`-signable
+// deleting it mid-episode strands the reference. Discharge is the solver's
+// proof that the delete cannot reach the state (DeleteScope.kt); not `tolerates`-signable
 // (ruled): intentional re-triggering is reversal-as-data, cleanup is
 // provable disjointness or OQ27 retention.
 
@@ -41,9 +41,9 @@ private fun Validator.checkDeletesOfGuardWitness(rule: RuleDecl, witness: String
     val base = model.baseOf(witness) ?: return
     for (site in model.deleteSites) {
         if (site.shape != base) continue
-        if (deleteExcludes(site, witness)) continue
+        val whyReached = deleteReachingInWords(deleteReaching(site, witness), witness) ?: continue
         diagnostics.add(Diagnostic("V25", "${deleteSiteLabel(site)}, and rule '${rule.name}' fires only while " +
-            "none exists ('not exists $witness ...'), so the delete would make '${rule.name}' fire " +
+            "none exists ('not exists $witness ...'), and $whyReached, so the delete would make '${rule.name}' fire " +
             "again for the same record; keep the evidence of '${rule.name}' as a field on the record " +
             "instead, condition '${site.rule.name}' so it never deletes one the guard reads, or " +
             "record the reversal as data if the rule is meant to fire again (Reference §18)"))
@@ -55,9 +55,9 @@ private fun Validator.checkDeletesOfSingularRead(spot: String, singularRead: Sin
     val base = model.baseOf(singularRead.shape) ?: return
     for (site in model.deleteSites) {
         if (site.shape != base) continue
-        if (singularRead.shape != base && deleteExcludes(site, singularRead.shape)) continue
+        val whyReached = deleteReachingInWords(deleteReaching(site, singularRead.shape), singularRead.shape) ?: continue
         diagnostics.add(Diagnostic("V25", "${deleteSiteLabel(site)}, and $spot reads '(${singularRead.shape} for ...)' as " +
-            "the one record, so the delete could remove it while the read still needs it; condition " +
+            "the one record, and $whyReached, so the delete could remove it while the read still needs it; condition " +
             "'${site.rule.name}' so it deletes only records that are not in '${singularRead.shape}', or keep " +
             "the record (Reference §12)"))
     }

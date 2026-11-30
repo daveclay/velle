@@ -1,13 +1,24 @@
 package velle
 
+import velle.translation.ConditionProver
 import velle.validation.*
 
 /**
  * The v0 validator: the coarse, fail-closed slices of checks.md.
  *
- * Where checks.md calls for a prover (predicate disjointness, never-induction,
- * confluence), v0 proves the syntactic cases and fails closed on the rest —
- * calibration against realistic specs is OQ16's deferred work. Not yet
+ * Every check that compares two conditions (V1, V5, V15, V18, V23, V24, V25,
+ * V27, V28, A6) asks [conditions], which asks the SMT solver one question at a
+ * time (checks.md V9). Only "proven" lets a check pass. The guard proof
+ * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
+ * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
+ * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
+ * Still open: the one-record proofs of V12 read the spelling and fail closed
+ * on the rest, since a firing inside a commit runs without its condition read
+ * again (`SiblingFiringsTest`; OQ258 for two rules); the body translation does
+ * not follow a sum the body takes records from, a count or `exists` a
+ * filter-field write changes, or anything a `for each` does, and the other
+ * expressions the translation does not work out are listed in checks.md V9.
+ * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 at-most-one proofs beyond the
  * refinement slice (base-shape to-one-inverse proofs stay runtime-enforced),
  * and of the A-series A1 and A3; A2 and A4 to A10 are advisory, via
@@ -19,7 +30,7 @@ import velle.validation.*
  * `velle/validation/`, as extension functions on this class, and [run] calls
  * them in order.
  */
-class Validator(internal val model: Model) {
+class Validator(internal val model: Model, internal val conditions: ConditionProver = ConditionProver(model)) {
     internal val diagnostics = model.diagnostics
 
     companion object {
@@ -66,7 +77,7 @@ class Validator(internal val model: Model) {
         checkDeleteStatements()   // V23 (OQ37: statement legality, one deleter, write-and-delete)
         checkReferentialCompleteness() // V24 (OQ37: cascade / absorb / copy)
         checkExistenceDependency()     // V25 (OQ37: guard witnesses, singularity proofs)
-        checkNeverDeleters()           // V26 (OQ37: deleters join `never` induction)
+        checkNeverDeleters()           // V26 (deleters join `never` induction)
         checkUncalledCreations()       // V29 (a firing with no caller joins `never` induction)
         checkClockReadingConstraints() // V30 (a constraint that reads the clock: the clock is a writer with no caller)
         checkUndeletable()             // V27 (OQ37: the state-scoped deletion gate)
@@ -79,6 +90,7 @@ class Validator(internal val model: Model) {
         checkContention()             // A5 (advisory, OQ40)
         checkDeadOptionality()        // A2 (advisory: `? initially required` nothing can absent)
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
+        reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 
     /**

@@ -52,6 +52,15 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     private val allDecls: List<Decl> = shared.rewritten
 
+    /**
+     * The same spec with every `transient act` read as a kept one, so a record of one outlives the commit that made it.
+     * The replay of a solver's example (`velle.translation.Replay`) makes its records this way and reads them after:
+     * whether a record is kept changes no condition's value.
+     */
+    val withEveryActKept: Model by lazy {
+        Model(rawDecls.map { declaration -> if (declaration is ShapeDecl && declaration.transient) declaration.copy(transient = false) else declaration }, baseRegistry)
+    }
+
     val diagnostics = mutableListOf<Diagnostic>()
 
     /** The spec's `uses` lines (Reference §5, extension types). */

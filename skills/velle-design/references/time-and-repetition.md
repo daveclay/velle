@@ -86,7 +86,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 ```
 
 - `UnemailedReceipt` is the guard. Creating the `ReceiptEmail` takes the receipt out of it. The effect and its evidence are one body, so they land together or not at all.
-- `not applied` is a guard on a flag of the record itself, and `this.applied = true` makes it false. The compiler recognizes two forms of guard: `not exists ...` and `not` a boolean flag. A condition such as `appliedOn is none` with the body setting `appliedOn` is not recognized today, and the rule is refused as unguarded.
+- `not applied` is a guard on a flag of the record itself, and `this.applied = true` makes it false. A guard is any condition the body provably makes false: the compiler asks its solver whether the condition can still hold for the record after the body runs. `appliedOn is none` with the body setting `this.appliedOn = now` is a guard as well, and so is a body that deletes the record.
 - The guard decides what "once" means, and that is a business decision:
 
 | Once per | Guard |
@@ -115,7 +115,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 }
 ```
 
-> [V2] rule 'ApplyDeposit' never leaves its trigger state, so it would fire again for the same record; its body must set 'applied' to true to make its own condition false
+> [V2] rule 'ApplyDeposit' never leaves its trigger state, so it would fire again for the same record: for example a Deposit with applied false still meets its condition after the body runs; make the body change what its condition reads so the condition becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests
 
 ## 3. `after commit`: work outside the request's transaction
 

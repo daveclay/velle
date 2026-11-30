@@ -1,14 +1,20 @@
 package velle.validation
 
 import velle.*
+import velle.translation.Condition
+import velle.translation.ProverVerdict
 import velle.spec.partsJoinedByAnd
 
-// ── rule disjointness: can two rules never hold for one subject at once? ─
+// ── can two rules fire for one record at one commit? ─────────────────────
 //
-// Two rules are provably disjoint when no commit kind affects both of their
-// conditions (distinct bases), or when one condition asserts a conjunct the
-// other negates. The conjunct lists here are also what the guard, freeze,
-// and co-firing analyses compare.
+// Two rules over distinct bases never fire for one record; they meet only
+// when one commit can affect both conditions. Two rules over one base are
+// asked of the solver, through the translation of their conditions: can one
+// record meet what both need at one commit? A rule entering its condition
+// needs the record in it after the commit, and a rule leaving its condition
+// needs the record in it before the commit and out of it after (Reference
+// §11, §13). The conjunct lists below are what the guard, freeze, and
+// co-firing analyses read.
 
 internal fun Validator.firesOnCommit(rule: RuleDecl) =
     rule.preposition == null || "commit" in rule.triggers
@@ -21,21 +27,83 @@ internal fun Validator.onCommitRules(): List<RuleDecl> =
 private fun Validator.canShareCommit(first: RuleDecl, second: RuleDecl): Boolean =
     possibleCommits.any { commit -> affects(commit, first) && affects(commit, second) }
 
-internal fun Validator.provablyDisjoint(first: RuleDecl, second: RuleDecl): Boolean {
-    val firstBases = model.basesOfExpr(first.condition)
-    val secondBases = model.basesOfExpr(second.condition)
-    if (firstBases.isEmpty() || secondBases.isEmpty()) return false
-    // distinct bases are disjoint by construction; a union overlaps each operand (Reference §9)
-    if (firstBases != secondBases) return !(canShareCommit(first, second))
-    val firstConjuncts = conditionConjuncts(first.condition)
-    val secondConjuncts = conditionConjuncts(second.condition)
-    // syntactic complement: one side asserts P, the other `not P`
-    return firstConjuncts.any { firstConjunct ->
-        secondConjuncts.any { secondConjunct ->
-            secondConjunct == NotExpr(firstConjunct) || firstConjunct == NotExpr(secondConjunct)
-        }
+/** Whether [first] and [second] never fire for one record at one commit, proven. */
+internal fun Validator.neverFireTogether(first: RuleDecl, second: RuleDecl): Boolean =
+    firingTogether(first, second).checkAddsNothing
+
+/** The answer to whether two rules can fire for one record at one commit. */
+internal sealed interface FiringTogether {
+    /** Whether a check that needs the two apart adds nothing: proven apart, or a fault in Velle reported on its own. */
+    val checkAddsNothing: Boolean
+
+    /** Proven: they never fire for one record at one commit. */
+    data object Never : FiringTogether {
+        override val checkAddsNothing get() = true
+    }
+
+    /** Their conditions are over different shapes, [firstBases] and [secondBases], that one commit can affect together. */
+    data class OverDifferentShapes(val firstBases: Set<String>, val secondBases: Set<String>) : FiringTogether {
+        override val checkAddsNothing get() = false
+    }
+
+    /** The solver was asked about one record of [ProverVerdict.base], and did not prove them apart. */
+    data class Asked(val verdict: ProverVerdict) : FiringTogether {
+        override val checkAddsNothing get() = verdict.checkAddsNothing
     }
 }
+
+/**
+ * Whether [first] and [second] can fire for one record at one commit. Over distinct bases they never fire for one
+ * record, and are apart unless one commit can affect both conditions; a union overlaps each of its operands
+ * (Reference §9). Over one base or one union, the solver is asked about a record of each base, and the first base not
+ * proven is the answer.
+ */
+internal fun Validator.firingTogether(first: RuleDecl, second: RuleDecl): FiringTogether {
+    val firstBases = model.basesOfExpr(first.condition)
+    val secondBases = model.basesOfExpr(second.condition)
+    if (firstBases != secondBases || firstBases.isEmpty()) {
+        val apart = firstBases.isNotEmpty() && secondBases.isNotEmpty() && !canShareCommit(first, second)
+        return if (apart) FiringTogether.Never else FiringTogether.OverDifferentShapes(firstBases, secondBases)
+    }
+    val firingConditions = conditionsFiringBoth(first, second)
+    return firstBases.sorted()
+        .map { base -> ProverVerdict(base, conditions.canAllHold(base, firingConditions)) }
+        .firstOrNull { verdict -> !verdict.proven }
+        ?.let { verdict -> FiringTogether.Asked(verdict) } ?: FiringTogether.Never
+}
+
+/**
+ * What one record must meet for both rules to fire for it at one commit. Two rules that enter their conditions need
+ * it in both after the commit, and two that leave need it in both before. A rule that enters one condition and a rule
+ * that leaves another need it in the first and out of the second after the commit.
+ */
+private fun conditionsFiringBoth(first: RuleDecl, second: RuleDecl): List<Condition> = when {
+    first.leaving == second.leaving -> listOf(Condition.Membership(first.condition), Condition.Membership(second.condition))
+    first.leaving -> listOf(Condition.Membership(second.condition), Condition.Membership(RefNot(first.condition)))
+    else -> listOf(Condition.Membership(first.condition), Condition.Membership(RefNot(second.condition)))
+}
+
+/**
+ * Why [together] is not proven apart, as the clause after "and": "both fire for one record: an Order with amount 101
+ * meets both conditions", or "the compiler cannot prove they never fire for the same record, because ...". Null when
+ * the check adds nothing.
+ */
+internal fun firingTogetherInWords(together: FiringTogether): String? = when (together) {
+    FiringTogether.Never -> null
+    is FiringTogether.OverDifferentShapes ->
+        "they are over different shapes, ${shapesInWords(together.firstBases)} and ${shapesInWords(together.secondBases)}, " +
+            "that one commit can change together, so the compiler cannot prove they never act on the same record"
+    is FiringTogether.Asked -> verdictInWords(together.verdict)
+}
+
+private fun verdictInWords(verdict: ProverVerdict): String? {
+    if (verdict.checkAddsNothing) return null
+    verdict.exampleInWords?.let { example -> return "both can fire for one record, for example $example" }
+    return "the compiler cannot prove they never fire for the same record, because ${verdict.notProvenInWords}"
+}
+
+private fun shapesInWords(bases: Set<String>): String =
+    if (bases.isEmpty()) "no shape" else bases.sorted().joinToString(" or ") { base -> "'$base'" }
 
 /** The conjuncts a condition requires: a refinement's inherited ones, then its own `where`'s. */
 internal fun Validator.conditionConjuncts(condition: RefExpr): List<Expr> = when (condition) {
@@ -47,3 +115,12 @@ internal fun Validator.conditionConjuncts(condition: RefExpr): List<Expr> = when
     else -> emptyList()
 }
 
+
+/**
+ * V9: each fault in Velle a question found, as a diagnostic of its own. The solver's example ran through no unknown
+ * and the evaluator disagreed with it, so Velle cannot trust its own answer and the spec does not compile; the check
+ * that asked added nothing, since the spec is not at fault.
+ */
+internal fun Validator.reportFaultsInVelle() {
+    conditions.faults.forEach { message -> diagnostics.add(Diagnostic("V9", message)) }
+}

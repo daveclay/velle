@@ -1,0 +1,198 @@
+package velle.proofrun
+
+import org.junit.jupiter.api.Tag
+import velle.Validator
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * A check on the validator itself (checks.md, opening): every spec the validator accepts is run through the
+ * runtime for every sequence of up to [DEPTH] steps, each step an act or a schedule's tick, and for every
+ * sequence of up to [DEPTH_IN_GROWN_WORLD] steps from a small world grown first, and the test fails
+ * when a run breaks something the validator claims to have proven ([BrokenClaim]). A refusal is an ordinary
+ * outcome. The specs are every system under `examples/`, every file under `working-docs/examples/survey/`
+ * that validates, and the ones written here. Slow by nature, the test is tagged `slow` and runs only with the
+ * slow tests (`tools/work test`, which passes `-PslowTests`).
+ *
+ * A claim a run is known to break is listed in [knownFindings] with the tag of the question that holds it, so
+ * the test still fails on anything new, and on a listed finding that no run shows any more.
+ */
+@Tag("slow")
+class ProofsHoldAtRunTimeTest {
+
+    /**
+     * Two rules open a flag for one account under their own `not exists OpenDelinquencyFlag for this`, and one
+     * commit takes the account into both conditions, so the account gets two open flags. The validator accepts
+     * the read `(OpenDelinquencyFlag for account)` as one record. The spec of the test "V12 - two rules that
+     * each open a flag for this account under their own test are accepted, and the read finds two flags" in
+     * `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`.
+     */
+    private val twoOpeningRules = """
+        act Account { balance: decimal }
+        act BalanceReport { account: one Account, reported: decimal }
+        shape DelinquencyFlag { account: one Account, note: text }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape Owing = Account where balance < 10
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        rule RecordBalance when BalanceReport { account.balance = reported }
+        rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "opened" }
+        }
+        rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "owing" }
+        }
+        shape Letter { body: text? }
+        act Reminder { account: one Account }
+        rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+    """.trimIndent()
+
+    /**
+     * A rule guarded by `not done` whose body sets `done` to false: the task stays in `OpenTask`, so the rule fires
+     * for it again at every tick. V2 refuses it, since the body sets the flag its guard tests to something other
+     * than true. It is run here with the claim V2 made before it refused this spec, that `Remind` makes its own
+     * condition false ([claimThatRemindDisarmsItself]), so the check of a rule that fires twice has a break to find.
+     */
+    private val flagSetBackToFalse = """
+        act Task { title: text, done: boolean initially false }
+        shape OpenTask = Task where not done
+        shape Reminder { task: one Task }
+        rule Remind when OpenTask after commit, Daily {
+            done = false
+            Reminder from { task: this }
+        }
+    """.trimIndent()
+
+    /** The validator's claims about [flagSetBackToFalse], with `Remind` read as making its own condition false. */
+    private fun claimThatRemindDisarmsItself(): ProvenClaims =
+        provenClaims(flagSetBackToFalse).copy(rulesThatDisarmThemselves = setOf("Remind"))
+
+    /** Each claim a run is known to break, to the tag of the question that holds it. */
+    private val knownFindings: Map<Finding, String> = mapOf(
+        Finding("two-opening-rules", BrokenClaim.SINGULAR_READ_FINDS_TWO, "OpenDelinquencyFlag.account") to "OQ258",
+    )
+
+    @Test
+    fun `no run of an accepted spec breaks what the validator proved`() {
+        val corpus = listOf("two-opening-rules" to twoOpeningRules) +
+            exampleSystems() + surveyFiles()
+        val reports = corpus.filter { (_, source) -> validates(source) }
+            .map { (name, source) -> explored(name, source) }
+        val shown = reports.flatMap { report -> report.findings.entries }.associate { (finding, steps) -> finding to steps }
+        shown.forEach { (finding, steps) -> println("$finding (${knownFindings[finding] ?: "new"})\n    after ${steps.joinToString(", then ")}") }
+
+        val newFindings = shown.filterKeys { finding -> finding !in knownFindings }
+        val noLongerShown = knownFindings.filterKeys { finding -> finding !in shown }
+        assertTrue(newFindings.isEmpty() && noLongerShown.isEmpty(), failureMessage(newFindings, noLongerShown))
+    }
+
+    /** [DEPTH], or another depth to try by hand, given as `VELLE_PROOF_RUN_DEPTH`. */
+    private val depth: Int = System.getenv("VELLE_PROOF_RUN_DEPTH")?.toInt() ?: DEPTH
+
+    /** A spec that parses and draws no error from the validator. */
+    private fun validates(source: String): Boolean =
+        runCatching { Validator.validate(source).isEmpty() }.getOrDefault(false)
+
+    /** The report of [name], printed as soon as it is done, with how long it took. */
+    private fun explored(name: String, source: String, claims: ProvenClaims = provenClaims(source)): ExplorationReport {
+        val started = System.nanoTime()
+        val report = try {
+            SequenceExplorer(name, source, depth, DEPTH_IN_GROWN_WORLD, claims).explore()
+        } catch (failure: Exception) {
+            throw AssertionError("$name could not be run: ${failure.message}", failure)
+        }
+        println("${report.summary()} in ${(System.nanoTime() - started) / 1_000_000} ms")
+        if (System.getenv("VELLE_PROOF_RUN_REFUSALS") != null) println(report.refusalSummary())
+        return report
+    }
+
+    // ── each check finds what it looks for ───────────────────────────────────
+
+    /** A rule on a schedule creates a `Notice` that a constraint over `Notice` reads, which V29 refuses. */
+    private val noticeWithNobodyAsking = """
+        act Account { balance: decimal }
+        shape Notice { account: one Account }
+        never (Notice where account.balance < 0)
+        rule Notify when (Account where not exists Notice for this) on Daily {
+            Notice from { account: this }
+        }
+    """.trimIndent()
+
+    /**
+     * A constraint that reads the clock, which V30 refuses: an invoice ages into it with no act to refuse. The
+     * rule on `Daily` gives the run a tick, which moves the clock a day.
+     */
+    private val invoiceAgingIntoAConstraint = """
+        act Invoice { due: Date }
+        never (Invoice where due < today)
+        act Note { body: text }
+        shape Filed { note: one Note }
+        rule File when (Note where not exists Filed for this) on Daily {
+            Filed from { note: this }
+        }
+    """.trimIndent()
+
+    /**
+     * Each check finds the break it looks for when the validator's claim is false: on the two specs above,
+     * which the validator refuses and which are run here all the same, on [flagSetBackToFalse] with the claim V2
+     * once made about it, and on the accepted spec of the known finding. A check that found nothing would pass the test above while checking nothing.
+     */
+    @Test
+    fun `each check finds the break it looks for`() {
+        val expected = mapOf(
+            "notice-with-nobody-asking" to (noticeWithNobodyAsking to BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED),
+            "invoice-aging-into-a-constraint" to (invoiceAgingIntoAConstraint to BrokenClaim.RECORD_A_PROHIBITION_FORBIDS),
+            "flag-set-back-to-false" to (flagSetBackToFalse to BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD),
+            "two-opening-rules" to (twoOpeningRules to BrokenClaim.SINGULAR_READ_FINDS_TWO),
+        )
+        val claimsGiven = mapOf("flag-set-back-to-false" to claimThatRemindDisarmsItself())
+        for ((name, specAndClaim) in expected) {
+            val (source, claim) = specAndClaim
+            val claims = claimsGiven[name] ?: provenClaims(source)
+            val claimsBroken = explored(name, source, claims).findings.keys.map { finding -> finding.claim }
+            assertTrue(claim in claimsBroken, "$name: expected '${claim.sentence}', found $claimsBroken")
+        }
+    }
+
+    private fun failureMessage(newFindings: Map<Finding, List<Step>>, noLongerShown: Map<Finding, String>): String =
+        newFindings.entries.joinToString("\n") { (finding, steps) -> "$finding\n    after ${steps.joinToString(", then ")}" } +
+            noLongerShown.entries.joinToString("\n", prefix = "\n") { (finding, tag) -> "no run shows $finding any more; remove its line ($tag)" }
+
+    // ── the specs ────────────────────────────────────────────────────────────
+
+    /** Every `.velle` file in each folder under `examples/`, whatever its name. */
+    private fun exampleSystems(): List<Pair<String, String>> {
+        val examples = repositoryRoot().resolve("examples")
+        return Files.list(examples).use { directories -> directories.toList() }.sorted()
+            .filter { directory -> Files.isDirectory(directory) }
+            .flatMap { directory -> velleFilesIn(directory) }
+            .map { spec -> "examples/${spec.fileName}" to Files.readString(spec) }
+    }
+
+    private fun velleFilesIn(directory: Path): List<Path> =
+        Files.list(directory).use { files -> files.toList() }.sorted()
+            .filter { file -> file.fileName.toString().endsWith(".velle") }
+
+    /** Every file under `working-docs/examples/survey/`; the ones that do not validate are left out by the caller. */
+    private fun surveyFiles(): List<Pair<String, String>> {
+        val survey = repositoryRoot().resolve("working-docs/examples/survey")
+        return Files.list(survey).use { files -> files.toList() }.sorted()
+            .filter { file -> file.fileName.toString().endsWith(".velle") }
+            .map { file -> "survey/${file.fileName}" to Files.readString(file) }
+    }
+
+    private fun repositoryRoot(): Path {
+        var directory: Path? = Path.of("").toAbsolutePath()
+        while (directory != null && !Files.isDirectory(directory.resolve("examples"))) directory = directory.parent
+        return directory ?: error("examples/ not found above the working directory")
+    }
+
+    private companion object {
+        /** Every sequence of up to this many steps is tried. */
+        const val DEPTH = 4
+        /** And every sequence of up to this many steps from a world grown by committing each act in turn. */
+        const val DEPTH_IN_GROWN_WORLD = 2
+    }
+}
