@@ -1,0 +1,13 @@
+-- A rule on a schedule whose condition its body never makes false, and whose second firing fails: `DropCard` deletes the member's card every night, and the second night there is no card to delete.
+shape Card {
+    number: text
+}
+
+shape Member {
+    name: text
+    card: one Card?
+}
+
+rule DropCard when Member on Nightly {
+    delete this.card
+}

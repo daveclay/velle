@@ -1,12 +1,15 @@
--- `after commit` with no guard and no backup schedule.
+-- `after commit` with no guard and no backup schedule: `Confirm` fires when an order stops being open, which no body can take back.
 act Order {
     total: decimal
+    open: boolean initially true
 }
+
+shape OpenOrder = Order where open
 
 shape Confirmation {
     order: one Order
 }
 
-rule Confirm when Order after commit {
+rule Confirm when leaving OpenOrder after commit {
     Confirmation from { order: this }
 }

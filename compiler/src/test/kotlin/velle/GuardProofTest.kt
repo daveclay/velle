@@ -194,9 +194,9 @@ class GuardProofTest {
     @Test
     fun `setting the flag back to false is refused with the record that stays`() {
         assertEquals(
-            listOf("[V2] rule 'Remind' never leaves its trigger state, so it would fire again for the same record: for example a Task with " +
-                "done false still meets its condition after the body runs; make the body change what its condition reads so the condition " +
-                "becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests (Reference §18)",
+            listOf("[V2] rule 'Remind' would fire again for the same record and change it again: for example a Task with done false " +
+                "still meets its condition after the body runs, and firing again creates another Reminder; give the rule a condition its " +
+                "body makes false, such as a 'not exists' of the Reminder it creates, so it fires once per record (Reference §18)",
                 "[V16] rule 'Remind' fires from what it creates itself, round and round, and never makes its own condition false; guard it so it fires once per record (Reference §18)"),
             diagnostics(remind("false")),
         )
@@ -299,5 +299,154 @@ class GuardProofTest {
         val v2 = refusals("V2", source)
         assertEquals(1, v2.size, "got: ${diagnostics(source)}")
         assertTrue("for example an Order still meets its condition after the body runs" in v2.single(), v2.single())
+    }
+
+    // ── which rules V2 asks: every rule that can fire again, whatever its condition's spelling ──
+
+    /** A rule on a schedule whose condition has no part written with `not`, and whose body makes a record each time. */
+    private val snapshotEveryMonth = """
+        act Drug {
+            schedule: integer
+        }
+
+        shape Controlled = Drug where schedule >= 2
+
+        shape Snapshot {
+            drug: one Drug
+            takenOn: Date
+        }
+
+        rule TakeSnapshot when Controlled on Monthly {
+            Snapshot from { drug: this, takenOn: today }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a rule with no not part that makes a record each time it fires is refused with the record it makes again`() {
+        val v2 = refusals("V2", snapshotEveryMonth)
+        assertEquals(1, v2.size, "got: ${diagnostics(snapshotEveryMonth)}")
+        assertTrue("would fire again for the same record and change it again: for example a Drug with schedule " in v2.single(), v2.single())
+        assertTrue("firing again creates another Snapshot" in v2.single(), v2.single())
+    }
+
+    /** The guard `examples/pharmacy/pharmacy.velle` gives `SnapshotControlled`: once per day it was taken, a condition the body makes false. */
+    @Test
+    fun `a snapshot taken once per day is a guard`() = assertValidates(snapshotEveryMonth.replace(
+        "rule TakeSnapshot when Controlled on Monthly {",
+        "rule TakeSnapshot when (Controlled where not exists (Snapshot where drug == this and takenOn == today)) on Monthly {",
+    ))
+
+    // ── a second firing that changes nothing ─────────────────────────────────
+
+    @Test
+    fun `a field set to a constant every night repeats harmlessly`() = assertValidates("""
+        shape Member {
+            name: text
+            reviewed: boolean initially false
+        }
+
+        rule Review when Member on Nightly {
+            this.reviewed = true
+        }
+    """.trimIndent())
+
+    /** `ScoreEngagement` in `examples/membership/membership.velle`: a second firing writes the count the field already holds. */
+    @Test
+    fun `a score recomputed from a count every night repeats harmlessly`() = assertValidates("""
+        shape Member {
+            name: text
+            engagementScore: double initially 0
+        }
+
+        act Visit {
+            member: one Member
+            minutes: integer
+        }
+
+        rule ScoreEngagement when Member on Nightly {
+            this.engagementScore = count(visits)
+        }
+    """.trimIndent())
+
+    private fun countVisit(declaration: String) = """
+        shape Member {
+            name: text
+            visitCount: long initially 0$declaration
+        }
+
+        act Visit {
+            member: one Member
+            minutes: integer
+        }
+
+        rule CountVisit when Visit on commit, Hourly {
+            member.visitCount = member.visitCount + 1
+        }
+    """.trimIndent()
+
+    /** `CountVisit` in `examples/membership/membership.velle`: each firing adds one again, and the field says the business accepts it. */
+    @Test
+    fun `a repeat into a field declared tolerates duplication passes`() = assertValidates(countVisit(" tolerates duplication"))
+
+    @Test
+    fun `a repeat that adds to a field again is refused with the field it changes`() {
+        val source = countVisit("")
+        val v2 = refusals("V2", source)
+        assertEquals(1, v2.size, "got: ${diagnostics(source)}")
+        assertTrue("firing again changes 'Member.visitCount' from " in v2.single(), v2.single())
+        assertTrue("declare 'visitCount' with 'tolerates duplication' (Reference §19)" in v2.single(), v2.single())
+    }
+
+    @Test
+    fun `a repeat the translation cannot follow is refused as not proven`() {
+        val source = """
+            act Order {
+                total: decimal
+                reviewed: boolean initially false
+            }
+
+            act Line {
+                order: one Order
+                checked: boolean initially false
+            }
+
+            rule CheckLines when Order on Hourly {
+                for each line in lines {
+                    line.checked = true
+                }
+            }
+        """.trimIndent()
+        val v2 = refusals("V2", source)
+        assertEquals(1, v2.size, "got: ${diagnostics(source)}")
+        assertTrue("may fire again for the same record and change it again" in v2.single(), v2.single())
+        assertTrue("cannot prove that firing it again changes nothing, because" in v2.single() && "for each" in v2.single(), v2.single())
+    }
+
+    /** `SuspendDelinquents` and `RestoreService` in `examples/membership/membership.velle`: mirror images, and each leaves its condition. */
+    @Test
+    fun `the two nightly suspension rules are both proven to leave their condition`() {
+        val source = """
+            shape Member {
+                name: text
+                balance: decimal initially 0
+                suspended: boolean initially false
+            }
+
+            shape Delinquent = Member where balance < 0
+
+            rule SuspendDelinquents when (Delinquent where not suspended) on Nightly {
+                this.suspended = true
+            }
+
+            rule RestoreService when (Member where suspended and balance >= 0) on Nightly {
+                this.suspended = false
+            }
+        """.trimIndent()
+        assertValidates(source)
+        val model = Model(Parser.parse(source))
+        val prover = velle.translation.ConditionProver(model)
+        for (name in listOf("SuspendDelinquents", "RestoreService")) {
+            assertEquals(velle.translation.ConditionAnswer.Proven, prover.leavesItsCondition(model.rules.getValue(name)), name)
+        }
     }
 }

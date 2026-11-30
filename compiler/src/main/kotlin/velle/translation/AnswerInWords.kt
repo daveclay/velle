@@ -18,6 +18,9 @@ class ProverVerdict(val base: String, val answer: ConditionAnswer) {
     /** The record that shows the conditions holding together, as "an Order with amount 101"; null when none was shown. */
     val exampleInWords: String? get() = (answer as? ConditionAnswer.ShownWrong)?.example?.describedInWords(base)
 
+    /** What the second firing of a rule changed, when the answer shows one; null otherwise. */
+    val repeatChange: RepeatChange? get() = (answer as? ConditionAnswer.ShownWrong)?.repeat
+
     /** Why the compiler could not prove it, as a clause that follows "because"; null when it was proven or shown. */
     val notProvenInWords: String? get() = ((answer as? ConditionAnswer.NotProven)?.reason)?.let { reason -> AnswerInWords.notProven(reason) }
 

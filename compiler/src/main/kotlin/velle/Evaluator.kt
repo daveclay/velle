@@ -1084,7 +1084,7 @@ class Evaluator(private val system: VelleSystem) {
         else -> compareValues(l, r)
     }
 
-    private fun valueEquals(l: Value, r: Value): Boolean = when {
+    internal fun valueEquals(l: Value, r: Value): Boolean = when {
         l is Value.VNum && r is Value.VNum -> l.v.compareTo(r.v) == 0
         // two plain `many` values are equal as sets; two ordered ones element by element
         l is Value.VVals && r is Value.VVals && !l.ordered && !r.ordered ->

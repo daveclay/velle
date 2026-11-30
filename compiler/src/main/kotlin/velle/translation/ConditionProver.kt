@@ -30,6 +30,7 @@ class ConditionProver(
 
     private val answers = linkedMapOf<ConditionQuestion, ConditionAnswer>()
     private val bodyAnswers = linkedMapOf<String, ConditionAnswer>()
+    private val repeatAnswers = linkedMapOf<String, ConditionAnswer>()
     private val prohibitionAnswers = linkedMapOf<ProhibitionQuestion, ConditionAnswer>()
 
     /** Every question asked so far, in the order first asked. */
@@ -40,7 +41,7 @@ class ConditionProver(
      * evaluator disagrees with. Each is a diagnostic of its own, so the spec does not compile, and the check that asked
      * adds nothing of its own, since the fault is Velle's and not the author's.
      */
-    val faults: Set<String> get() = (answers.values + bodyAnswers.values + prohibitionAnswers.values).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
+    val faults: Set<String> get() = (answers.values + bodyAnswers.values + repeatAnswers.values + prohibitionAnswers.values).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =
@@ -60,6 +61,17 @@ class ConditionProver(
      */
     fun leavesItsCondition(rule: velle.RuleDecl): ConditionAnswer =
         bodyAnswers.getOrPut(rule.name) { askingOfBody(rule) }
+
+    /**
+     * Does firing [rule] a second time for the same record, at the same moment, change nothing but fields declared
+     * `tolerates duplication`? Asked as "can the second firing fail, create or delete a record, or change another
+     * field?" ([RuleBodyQuestions.changesWhenFiredAgain]): proven means firing twice in a row is firing once, and a
+     * confirmed example is a record the second firing changes. Asked of a solver of its own the first time and kept.
+     */
+    fun repeatsHarmlessly(rule: velle.RuleDecl): ConditionAnswer =
+        repeatAnswers.getOrPut(rule.name) {
+            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).changesWhenFiredAgain(rule).answer }
+        }
 
     /**
      * Does firing [rule] at [moment] keep [never]? Asked as "the prohibitions [assumed] held before the body; can a

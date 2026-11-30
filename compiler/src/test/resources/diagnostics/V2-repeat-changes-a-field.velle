@@ -1,0 +1,9 @@
+-- A rule on a schedule whose condition its body never makes false, and whose second firing changes a field again: `Accrue` adds a day's interest to every account every night, and `interest` does not say the business accepts the repeat.
+shape Account {
+    owner: text
+    interest: decimal initially 0
+}
+
+rule Accrue when Account on Nightly {
+    this.interest = this.interest + 1
+}
