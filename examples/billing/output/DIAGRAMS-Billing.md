@@ -224,7 +224,7 @@ stateDiagram-v2
     RefusedDueChange --> [*] : RecordDueChangeRefusal — inserts DueChangeRefusal
 ```
 
-The two guards are complements, so every ChangeDueDate takes exactly one branch — the structural proof that each request gets a decision.
+The two guards exclude each other and between them cover every ChangeDueDate, so every ChangeDueDate takes exactly one branch: each request gets a decision.
 
 ## Rule graph
 
@@ -259,7 +259,7 @@ flowchart LR
     envLineItem -->|"when PaidInvoice"| SendReceipt
     envLineItem -.->|"swept every Weekly — when ActionableOverdue …"| RemindOverdue
     commitChangeDueDate --> qChangeDueDate{"invoice is IssuedInvoice ?"}
-    qChangeDueDate -->|"yes — exactly one branch, the guards are complements"| RecordDueChangeRefusal
+    qChangeDueDate -->|"yes — exactly one branch, the guards exclude each other and cover every ChangeDueDate"| RecordDueChangeRefusal
     qChangeDueDate -->|"no"| ApplyDueChange
     commitUnarchiveRequest -.->|"swept every Weekly — when ActionableOverdue …"| RemindOverdue
     commitUnarchiveRequest -->|"when leaving ArchivedInvoice"| NoteUnarchival
