@@ -18,8 +18,7 @@ class NewRecordMovingOneWayTest {
 
     /** A shop whose shape `Watched` is [condition], with a rule that notes each member that becomes one
      *  and a rule that notes each member that stops being one. A condition that reads time is written
-     *  with ` on Nightly` after it, the schedule its rules look at it again on, and the rule that notes
-     *  an entry then fires once per member, so the schedule does not note the same member again. */
+     *  with ` on Nightly` after it, the schedule its rules look at it again on. */
     private fun shop(condition: String) = """
         act Member { name: text }
 
@@ -61,12 +60,12 @@ class NewRecordMovingOneWayTest {
 
         shape Watched = ${condition.removeSuffix(" on Nightly")}
 
-        shape Entry { note: text, member: one Member }
+        shape Entry { note: text }
 
         shape Exit { note: text }
 
-        rule NoteEntry when ${if (condition.endsWith(" on Nightly")) "(Watched where not exists Entry for this) on Nightly" else "Watched"} {
-            Entry from { note: "became one", member: this }
+        rule NoteEntry when Watched${if (condition.endsWith(" on Nightly")) " on Nightly" else ""} {
+            Entry from { note: "became one" }
         }
 
         rule NoteExit when leaving Watched${if (condition.endsWith(" on Nightly")) " on Nightly" else ""} {

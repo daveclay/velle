@@ -34,7 +34,7 @@ class MovedReferenceRuntimeTest {
 
             shape MemberWithLateLoan = Member where $lateLoanTest
 
-            rule NoticeLateMember when (MemberWithLateLoan where not exists LateNotice for this) on commit, Nightly {
+            rule NoticeLateMember when MemberWithLateLoan on commit, Nightly {
                 LateNotice from { member: this }
             }
         """.trimIndent()
@@ -108,7 +108,7 @@ class MovedReferenceRuntimeTest {
 
             shape MemberWithLateBorrowing = Member where exists (borrowings where dueOn < today)
 
-            rule NoticeLateMember when (MemberWithLateBorrowing where not exists LateNotice for this) on commit, Nightly {
+            rule NoticeLateMember when MemberWithLateBorrowing on commit, Nightly {
                 LateNotice from { member: this }
             }
 
