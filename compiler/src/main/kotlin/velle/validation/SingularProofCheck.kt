@@ -19,13 +19,15 @@ internal fun Validator.checkSingularProofs() {
 }
 
 /** What a prohibition written `never (Owner where count(Refinement where field == this) > 1)` says: a record
- *  of [owner] has at most one member of [refinement] whose [field] names it. */
+ *  of [owner] has at most one member of [refinement] whose [field] names it. A read is earned by the limit
+ *  whose [owner] is the shape its field is declared to hold, so a limit over a refinement of that shape,
+ *  which leaves some of its records out, earns nothing. */
 private data class OneMemberLimit(val owner: String, val refinement: String, val field: String)
 
 /** The limit [never] declares when it is spelled as a count of a refinement's members above one, else null. */
 private fun Validator.oneMemberLimitOf(never: NeverDecl): OneMemberLimit? {
     val target = never.target as? RefName ?: return null
-    if (target.name !in model.shapes || target.name in model.transients) return null
+    if (target.name in model.transients) return null
     val comparison = target.where as? Binary ?: return null
     val counted = (comparison.left as? AggCall)?.takeIf { call -> call.name == "count" && saysMoreThanOne(comparison) } ?: return null
     val refinement = (counted.collection.bindings.singleOrNull()?.source as? PathExpr)?.root ?: return null

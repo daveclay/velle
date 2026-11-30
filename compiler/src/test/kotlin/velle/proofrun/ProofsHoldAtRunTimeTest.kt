@@ -24,10 +24,10 @@ class ProofsHoldAtRunTimeTest {
 
     /**
      * Two rules open a flag for one account under their own `not exists OpenDelinquencyFlag for this`, and one
-     * commit takes the account into both conditions, so the account gets two open flags. The validator accepts
-     * the read `(OpenDelinquencyFlag for account)` as one record. The spec of the test "V12 - two rules that
-     * each open a flag for this account under their own test are accepted, and the read finds two flags" in
-     * `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`.
+     * commit takes the account into both conditions, so the account gets two open flags. V12 refuses
+     * the read `(OpenDelinquencyFlag for account)`, since no prohibition says an account has at most one open
+     * flag (`compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`). It is run here all the same,
+     * with the read taken as one record, so the check of a read that finds two has a break to find.
      */
     private val twoOpeningRules = """
         act Account { balance: decimal }
@@ -70,14 +70,11 @@ class ProofsHoldAtRunTimeTest {
         provenClaims(flagSetBackToFalse).copy(rulesThatDisarmThemselves = setOf("Remind"))
 
     /** Each claim a run is known to break, to the tag of the question that holds it. */
-    private val knownFindings: Map<Finding, String> = mapOf(
-        Finding("two-opening-rules", BrokenClaim.SINGULAR_READ_FINDS_TWO, "OpenDelinquencyFlag.account") to "OQ258",
-    )
+    private val knownFindings: Map<Finding, String> = emptyMap()
 
     @Test
     fun `no run of an accepted spec breaks what the validator proved`() {
-        val corpus = listOf("two-opening-rules" to twoOpeningRules) +
-            exampleSystems() + surveyFiles()
+        val corpus = exampleSystems() + surveyFiles()
         val reports = corpus.filter { (_, source) -> validates(source) }
             .map { (name, source) -> explored(name, source) }
         val shown = reports.flatMap { report -> report.findings.entries }.associate { (finding, steps) -> finding to steps }
@@ -135,9 +132,9 @@ class ProofsHoldAtRunTimeTest {
     """.trimIndent()
 
     /**
-     * Each check finds the break it looks for when the validator's claim is false: on the two specs above,
-     * which the validator refuses and which are run here all the same, on [flagSetBackToFalse] with the claim V2
-     * once made about it, and on the accepted spec of the known finding. A check that found nothing would pass the test above while checking nothing.
+     * Each check finds the break it looks for when the validator's claim is false: on the two specs above
+     * and on [twoOpeningRules], which the validator refuses and which are run here all the same, and on
+     * [flagSetBackToFalse] with the claim V2 once made about it. A check that found nothing would pass the test above while checking nothing.
      */
     @Test
     fun `each check finds the break it looks for`() {

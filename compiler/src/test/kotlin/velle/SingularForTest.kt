@@ -8,9 +8,9 @@ import kotlin.test.assertTrue
 
 /**
  * Runs Reference §20's episodes pattern end-to-end: the exit rule's singular
- * reference `(OpenDelinquencyFlag for this)` — a refinement name in the
- * proof-gated `for` query — resolves through base-instance scan plus
- * membership filter. The form is one record or absent (Reference §10): an entry
+ * reference `(OpenDelinquencyFlag for this)`, a refinement name in the
+ * `for` query that the spec's prohibition earns (checks.md V12), resolves
+ * through base-instance scan plus membership filter. The form is one record or absent (Reference §10): an entry
  * with no arrival reads `(Arrival for this).at` absent, and a `from` block that
  * stores the absent record in a required field refuses the act naming the rule
  * (Reference §14).
@@ -39,6 +39,8 @@ class SingularForTest {
 
         shape Delinquent = Account where balance < 0
         shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+        never (Account where count(OpenDelinquencyFlag where account == this) > 1)
 
         rule RecordBalance when BalanceReport {
             account.balance = reported

@@ -46,8 +46,8 @@ Every part has words.
 ## examples/membership/membership.velle
 
 - line 47, a field that `tolerates duplication`: `visitCount: long initially 0 tolerates duplication`
-- line 426, `exists` over several collections: `exists (tickets as tix, charges as ch where tix.subject == ch.reference)`
-- line 432, `exists` over a collection named with `as`: `exists (tickets as tix where count(escalations where raisedOn > tix.due) >= 1)`
+- line 431, `exists` over several collections: `exists (tickets as tix, charges as ch where tix.subject == ch.reference)`
+- line 437, `exists` over a collection named with `as`: `exists (tickets as tix where count(escalations where raisedOn > tix.due) >= 1)`
 
 ## examples/moderation/moderation.velle
 

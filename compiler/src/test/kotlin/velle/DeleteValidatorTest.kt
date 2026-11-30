@@ -328,68 +328,6 @@ class DeleteValidatorTest {
     // ── ripples through the existing proofs ──────────────────────────────────
 
     @Test
-    fun `V12 - a deleter of the anti-monotone witness breaks the at-most-one proof`() {
-        assertHas("V12", """
-            act Account { owner: text }
-            shape Flag { account: one Account, note: text }
-            shape OpenFlag = Flag where not exists Retirement for this
-            shape Retirement { flag: one Flag? initially required, note: text }
-            shape Flagged = Account where exists Flag for this
-            rule Report when Flagged {
-                Note from { body: (OpenFlag for this).note }
-            }
-            shape Note { body: text }
-            transient act Undo { retirement: one Retirement }
-            rule ApplyUndo when Undo { delete retirement }
-        """.trimIndent())
-    }
-
-    /** An open flag tested with a filter over retirements spelled [retirements]; [deleter] is appended. */
-    private fun flagsRetiredByFilter(deleter: String, retirements: String = "Retirement where flag == this"): String = """
-        act Account { owner: text }
-        shape Flag { account: one Account, note: text }
-        shape OpenFlag = Flag where not exists ($retirements)
-        shape Retirement { flag: one Flag? initially required, note: text }
-        shape Flagged = Account where exists Flag for this
-        rule Report when Flagged {
-            Note from { body: (OpenFlag for this).note }
-        }
-        shape Note { body: text }
-    """.trimIndent() + deleter
-
-    @Test
-    fun `V12 - a deleter of the record a filter tests for breaks the at-most-one proof`() {
-        val src = flagsRetiredByFilter("\ntransient act Undo { retirement: one Retirement }\nrule ApplyUndo when Undo { delete retirement }")
-        assertEquals(listOf("rule 'Report' reads '(OpenFlag for ...)' as one record, but the compiler cannot see that a " +
-            "record is never a member of 'OpenFlag' twice: a rule deletes 'Retirement', so a record that left 'OpenFlag' " +
-            "because a 'Retirement' existed could join it again when that 'Retirement' is deleted; select one with " +
-            "'latest(OpenFlag where ... by ...)' or 'first(...)' instead"),
-            Validator.validate(src).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message })
-    }
-
-    @Test
-    fun `V12 - with no deleter the record a filter tests for keeps the at-most-one proof`() {
-        assertLacks("V12", flagsRetiredByFilter(""))
-    }
-
-    @Test
-    fun `V12 - a deleter of the records a filter reaches through a relationship breaks the at-most-one proof`() {
-        val deleter = "\ntransient act Undo { retirement: one Retirement }\nrule ApplyUndo when Undo { delete retirement }"
-        val expected = Validator.validate(flagsRetiredByFilter(deleter)).filter { diagnostic -> diagnostic.code == "V12" }
-        assertEquals(1, expected.size, expected.toString())
-        for (retirements in listOf("this.retirements", "retirements")) {
-            assertEquals(expected, Validator.validate(flagsRetiredByFilter(deleter, retirements)), "spelled '$retirements'")
-        }
-    }
-
-    @Test
-    fun `V12 - a filter over a relationship with no deleter keeps the proof and names no unknown shape`() {
-        for (retirements in listOf("this.retirements", "retirements")) {
-            assertEquals(emptyList(), Validator.validate(flagsRetiredByFilter("", retirements)), "spelled '$retirements'")
-        }
-    }
-
-    @Test
     fun `V2 - deleting the subject is the structural disarm`() {
         assertLacks("V2", """
             act Draft { title: text }

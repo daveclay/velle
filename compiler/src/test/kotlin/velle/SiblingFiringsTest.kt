@@ -1,5 +1,8 @@
 package velle
 
+import velle.validation.canCoFire
+import velle.validation.neverFireTogether
+import velle.validation.ruleEffects
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -8,11 +11,11 @@ import kotlin.test.assertTrue
 /**
  * The firings one commit sets off are chosen from that commit's change before any of them runs, and each runs
  * without its condition being read again (`CommitProcessor.apply`, evaluation.md step 5). So a firing's body can
- * run when an earlier firing of the same commit has made its condition false. A proof about one rule's body that
- * takes its condition as holding is therefore a proof only for a firing with nobody asking, whose condition is read
- * again under its transaction's locks. The one-record proof of V12 rests on each creating rule's condition, most of
- * those rules fire inside a commit, and so it stays the reading of the spelling in `SingularProofCheck.kt` rather than
- * a question to the solver; the last test is what the solver answers of the two rules of QUESTIONS.md OQ258.
+ * run when an earlier firing of the same commit has made its condition false, and a question to the solver about
+ * one rule's body that takes its condition as holding is answered only for a firing with nobody asking, whose
+ * condition is read again under its transaction's locks. These tests pin what rules that each create a record
+ * under a "none exists yet" test do inside one commit, and what the solver and the co-firing check say of them
+ * (QUESTIONS.md OQ275, OQ276). Whether a read of one record is accepted does not depend on any of it (checks.md V12).
  */
 class SiblingFiringsTest {
 
@@ -48,12 +51,6 @@ class SiblingFiringsTest {
             // and each firing creates a flag
             assertEquals(2, system.instancesOf("Flag").size)
         }
-    }
-
-    @Test
-    fun `the one-record proof refuses the read, since the creation is not for the rule's own record`() {
-        val messages = Validator.validate(spec).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
-        assertTrue(messages.any { message -> "rule 'OpenAFlag' creates a 'Flag' without checking that no 'OpenFlag' exists for it" in message }, messages.toString())
     }
 
     @Test
@@ -183,9 +180,6 @@ class SiblingFiringsTest {
             rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
                 DelinquencyFlag from { account: this, note: "cleared" }
             }
-            shape Letter { body: text? }
-            act Reminder { account: one Account }
-            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec).map { diagnostic -> diagnostic.message })
         val flagsByOrder = listOf(false, true).map { reversed ->
@@ -198,5 +192,103 @@ class SiblingFiringsTest {
         }
         // the flag is opened inside the account's transaction; Forgive runs after it, and its commit finds a flag open
         assertEquals(listOf(1, 1), flagsByOrder)
+    }
+
+    // ── what the solver and the co-firing check say of rules that each create a flag (OQ276) ──
+
+    private val flagShapes = """
+        shape DelinquencyFlag { account: one Account, note: text }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "opened" }
+        }
+    """.trimIndent()
+
+    /** A second creating rule over the accounts in [owing], and a balance report that sets a balance. */
+    private fun pairSpec(owing: String) = """
+        act Account { balance: decimal }
+        act BalanceReport { account: one Account, reported: decimal }
+        shape Owing = Account where $owing
+        rule RecordBalance when BalanceReport { account.balance = reported }
+        rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "owing" }
+        }
+    """.trimIndent() + "\n" + flagShapes
+
+    /** A second creating rule over [secondShape], an account with [secondCondition], beside `Forgive`, which sets a negative balance to 0. */
+    private fun forgivenSpec(secondShape: String, secondCondition: String) = """
+        act Account { balance: decimal }
+        shape $secondShape = Account where $secondCondition
+        rule Forgive when Delinquent { balance = 0 }
+        rule Open${secondShape}Episode when ($secondShape where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "second" }
+        }
+    """.trimIndent() + "\n" + flagShapes
+
+    private fun flagsByFiringOrder(spec: String): List<Int> = listOf(false, true).map { reversed ->
+        val system = VelleSystem(Model(Parser.parse(spec)))
+        if (reversed) system.firingOrder = { pending -> pending.reversed() }
+        system.scope {
+            assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to java.math.BigDecimal(-5))))
+            system.instancesOf("DelinquencyFlag").size
+        }
+    }
+
+    @Test
+    fun `the solver does not prove two creating rules apart when an account can be in both conditions, proves them apart when none can, and RecordBalance is chosen with neither`() {
+        fun provenApart(spec: String): Boolean {
+            val model = Model(Parser.parse(spec))
+            return Validator(model).neverFireTogether(model.rules.getValue("OpenDelinquencyEpisode"), model.rules.getValue("OpenOwingEpisode"))
+        }
+        assertEquals(false, provenApart(pairSpec("balance < 10")), "an Account with balance -5 is in both conditions")
+        val exclusiveSpec = pairSpec("balance >= 0 and balance < 10")
+        assertEquals(true, provenApart(exclusiveSpec), "no Account is below 0 and at or above 0")
+        val exclusiveModel = Model(Parser.parse(exclusiveSpec))
+        for (creatingRule in listOf("OpenDelinquencyEpisode", "OpenOwingEpisode")) {
+            val besideRecordBalance = Validator(exclusiveModel).canCoFire(exclusiveModel.rules.getValue("RecordBalance"), exclusiveModel.rules.getValue(creatingRule))
+            assertEquals(false, besideRecordBalance, "RecordBalance fires at the report's commit, before $creatingRule is chosen")
+        }
+    }
+
+    @Test
+    fun `two creating rules the solver proves apart make two flags in one order when Forgive, chosen with the first, takes the account into the second's condition`() {
+        val clearedSpec = forgivenSpec("Cleared", "balance >= 0")
+        val model = Model(Parser.parse(clearedSpec))
+        val provenApart = Validator(model).neverFireTogether(model.rules.getValue("OpenDelinquencyEpisode"), model.rules.getValue("OpenClearedEpisode"))
+        assertEquals(true, provenApart, "the solver proves the two creating rules never fire for one record at one commit")
+        val forgiveBesideOpening = Validator(model).canCoFire(model.rules.getValue("Forgive"), model.rules.getValue("OpenDelinquencyEpisode"))
+        assertEquals(true, forgiveBesideOpening, "Forgive and OpenDelinquencyEpisode can both be chosen at one commit")
+        // in declaration order Forgive runs first, OpenClearedEpisode opens a flag, and OpenDelinquencyEpisode
+        // then runs without reading its test again and opens a second
+        assertEquals(listOf(2, 1), flagsByFiringOrder(clearedSpec))
+    }
+
+    @Test
+    fun `beside Forgive, two creating rules whose second condition Forgive's write cannot reach make one flag in either order`() {
+        // Forgive writes the balance both conditions read, but it writes 0, which never reaches 100
+        assertEquals(listOf(1, 1), flagsByFiringOrder(forgivenSpec("Flush", "balance >= 100")))
+    }
+
+    @Test
+    fun `in membership, no rule that can be chosen with OpenDelinquencyEpisode writes a field its condition reads, and CloseDelinquencyEpisode creates the resolution its test consults`() {
+        val model = Model(Parser.parse(java.io.File("../examples/membership/membership.velle").readText()))
+        val validator = Validator(model)
+        val opening = model.rules.getValue("OpenDelinquencyEpisode")
+        val condition = opening.condition as RefName
+        val conditionReads = ReadSummary().also { reads ->
+            reads.absorb(model.predicateSummary(condition.name))
+            condition.where?.let { where -> model.collectExpr(where, condition.name, reads) }
+        }
+        val fieldsRead = conditionReads.fields + conditionReads.collFields
+        val chosenWithIt = model.rules.values.filter { rule ->
+            rule !== opening && rule.preposition != "after" && validator.canCoFire(rule, opening)
+        }
+
+        assertEquals(emptyList(), chosenWithIt.filter { rule -> validator.ruleEffects(rule).assignedFields.any { field -> field in fieldsRead } }.map { rule -> rule.name })
+        assertEquals(listOf("CloseDelinquencyEpisode"), chosenWithIt.filter { rule -> "DelinquencyResolution" in validator.ruleEffects(rule).createdShapes }.map { rule -> rule.name })
+        // it fires for a member leaving Delinquent, and the solver proves it never fires for the member OpenDelinquencyEpisode fires for
+        assertEquals(true, validator.neverFireTogether(model.rules.getValue("CloseDelinquencyEpisode"), opening))
     }
 }
