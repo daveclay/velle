@@ -121,7 +121,7 @@ Every call goes through `Validator.conditions`, the validator's `ConditionProver
 Two decisions still read the spelling and never ask the solver:
 
 - **Which rules V2 holds to the question.** A rule is held when it can fire again for the same record, behind `after commit` or on a schedule, does not fire on `leaving`, and its condition has a part written with `not` (`marksItselfGuarded`, `heldToItsGuardByV2`, `checkBoundaryAndDisarm` in `GuardChecks.kt`). Whether the body then takes the record out of its condition is the solver's answer.
-- **[V12](checks#v12--singular-reference-proofs)**, the proof that at most one record of a refinement can be found for a record by `(Refinement for x)`, reads the spelling of the refinement and of the rules that create and change its records, and refuses what it cannot read (`validation/SingularProofCheck.kt`). `SiblingFiringsTest` and the `SingularProof...Test` files pin it.
+- **[V12](checks#v12--singular-reference-proofs)**, which accepts `(Refinement for x)` as one record, asks the solver nothing. It looks for the prohibition that limits a record to one member of the refinement, by its spelling, since the translation does not work out a count (`validation/SingularProofCheck.kt`). `SingularProofCreationGuardTest` pins it.
 
 ## Related pages
 

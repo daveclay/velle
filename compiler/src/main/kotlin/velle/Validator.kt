@@ -12,16 +12,18 @@ import velle.validation.*
  * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
  * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
  * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
- * Still open: the one-record proofs of V12 read the spelling and fail closed
- * on the rest, since a firing inside a commit runs without its condition read
- * again (`SiblingFiringsTest`; OQ258 for two rules); the body translation does
+ * V12 asks the solver nothing: it accepts a read of one record of a refinement
+ * by the prohibition that limits the record to one, found by its spelling,
+ * since the translation does not work out a count. Whether the rules keep
+ * that prohibition is not checked at compile time: a firing inside a commit
+ * runs without its condition read again (`SiblingFiringsTest`; OQ276).
+ * Still open: the body translation does
  * not follow a sum the body takes records from, a count or `exists` a
  * filter-field write changes, or anything a `for each` does, and the other
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
- * implemented (tracked in checks.md): V12 at-most-one proofs beyond the
- * refinement slice (base-shape to-one-inverse proofs stay runtime-enforced),
- * and of the A-series A1 and A3; A2 and A4 to A10 are advisory, via
+ * implemented (tracked in checks.md): V12 for a read of a base shape, which is
+ * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A10 are advisory, via
  * Validator.advisories.
  *
  * This class holds what the checks share: the model, the diagnostics they add

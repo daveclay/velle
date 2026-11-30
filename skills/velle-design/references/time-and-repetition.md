@@ -333,6 +333,8 @@ shape DelinquencyResolution { flag: one DelinquencyFlag, resolvedOn: Date }
 
 shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
 
+never (Member where count(OpenDelinquencyFlag where member == this) > 1)
+
 rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
     DelinquencyFlag from { member: this, flaggedOn: today }
 }
@@ -344,7 +346,7 @@ rule CloseDelinquencyEpisode when leaving Delinquent {
 
 - Each stretch of delinquency is one flag, opened on entry and resolved on exit.
 - `count(DelinquencyFlag where member == this) >= 3` is then "third delinquency".
-- `(OpenDelinquencyFlag for this)` is one record because the opening rule never creates a second open flag for a member. If something else could, the compiler refuses the read and asks for `latest(... by ...)`.
+- `(OpenDelinquencyFlag for this)` is one record because the `never` says a member has at most one open flag. Without that line the compiler refuses the read and asks for the `never` or for `latest(... by ...)`.
 - A rule fires again each time a record re-enters its condition; no extra machinery is needed for "once per occurrence".
 
 ## 8. "All or none"

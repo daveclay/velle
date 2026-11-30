@@ -270,7 +270,7 @@ class UnionStressTest {
     // ── the checks that skip a cross-base refinement (gaps) ──────────────────
 
     @Test
-    fun `V12 proves at-most-one for each operand of a refinement over a union`() {
+    fun `V12 accepts a read of one record of a refinement over a union by the prohibition that counts it`() {
         val overBase = """
             act Member { name: text unique }
             act Post { author: one Member, body: text }
@@ -278,7 +278,6 @@ class UnionStressTest {
             shape Popular = Post where count(comments) > 3
             shape Spotlight = Member { featured: one Post? = (Popular for this) }
         """.trimIndent()
-        assertTrue("V12" in codes(overBase), diags(overBase).toString())
         val overUnion = """
             act Member { name: text unique }
             shape Contribution { author: one Member }
@@ -289,8 +288,12 @@ class UnionStressTest {
             shape Popular = Content where count(comments) > 3
             shape Spotlight = Member { featured: one Content? = (Popular for this) }
         """.trimIndent()
-        val v12 = diags(overUnion).filter { it.code == "V12" }
-        assertTrue(v12.any { "'Post' is an act" in it.message } && v12.any { "'Photo' is an act" in it.message }, diags(overUnion).toString())
+        val onePopularPerMember = "\nnever (Member where count(Popular where author == this) > 1)"
+        for (spec in listOf(overBase, overUnion)) {
+            val refused = diags(spec).filter { it.code == "V12" }
+            assertTrue(refused.size == 1 && "nothing in the spec says that one 'Member' has at most one 'Popular'" in refused.single().message, diags(spec).toString())
+            assertEquals(emptyList(), diags(spec + onePopularPerMember).filter { it.code == "V12" })
+        }
     }
 
     @Test

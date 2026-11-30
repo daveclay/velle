@@ -956,9 +956,9 @@ class ValidatorTest {
         )
     }
 
-    // ── V12 (refinement slice): (Refinement for expr) singularity proofs ─────
+    // ── V12: a read of one record of a refinement needs a prohibition that says there is at most one ─────
 
-    /** Reference §20's episodes pattern — the flagship whole-spec singularity proof. */
+    /** Reference §20's episodes pattern, without the prohibition that earns the closing rule's read. */
     private val episodes = """
         act Account {
             balance: decimal
@@ -997,168 +997,14 @@ class ValidatorTest {
     """.trimIndent()
 
     @Test
-    fun `V12 - guarded evidence-pair episodes spec is licensed`() {
-        assertEquals(emptyList(), diags(episodes))
+    fun `V12 - the episodes spec with no prohibition is refused the read of the open flag as one record`() {
+        assertEquals(listOf("V12"), codes(episodes), "got: ${diags(episodes)}")
     }
 
     @Test
-    fun `V12 - declaring the base an act defeats the proof`() {
-        val src = episodes.replace("shape DelinquencyFlag {", "act DelinquencyFlag {")
-        assertTrue(codes(src).contains("V12"), "got: ${diags(src)}")
-    }
-
-    @Test
-    fun `V12 - an unguarded producer defeats the proof`() {
-        val src = episodes + """
-
-            act ManualFlag {
-                account: one Account
-            }
-
-            rule FlagManually when ManualFlag {
-                DelinquencyFlag from { account: account }
-            }
-        """.trimIndent()
-        assertTrue(codes(src).contains("V12"), "got: ${diags(src)}")
-    }
-
-    @Test
-    fun `V12 - a false-writer of the flag defeats anti-monotonicity`() {
-        val src = """
-            act Account {
-                balance: decimal
-            }
-
-            act BalanceReport {
-                account: one Account
-                reported: decimal
-            }
-
-            shape DelinquencyFlag {
-                account: one Account
-                resolved: boolean initially false
-            }
-
-            act FlagDispute {
-                flag: one DelinquencyFlag
-            }
-
-            shape Delinquent = Account where balance < 0
-            shape OpenDelinquencyFlag = DelinquencyFlag where not resolved
-
-            rule RecordBalance when BalanceReport {
-                account.balance = reported
-            }
-
-            rule OpenDelinquencyEpisode
-                when (Delinquent where not exists OpenDelinquencyFlag for this) {
-                DelinquencyFlag from { account: this }
-            }
-
-            rule CloseFlag when (OpenDelinquencyFlag where account is not Delinquent) {
-                this.resolved = true
-            }
-
-            rule ReopenFlag when FlagDispute {
-                flag.resolved = false
-            }
-
-            shape Reportable = Account where (OpenDelinquencyFlag for this).resolved == false
-        """.trimIndent()
-        assertTrue(codes(src).contains("V12"), "got: ${diags(src)}")
-    }
-
-    /** The episodes spec with the opening rule's guard written as [guard]. */
-    private fun episodesGuardedBy(guard: String): String =
-        episodes.replace("(Delinquent where not exists OpenDelinquencyFlag for this)", "(Delinquent where $guard)")
-
-    private val unguardedOpening = "rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' without checking " +
-        "that no 'OpenDelinquencyFlag' exists for it"
-
-    @Test
-    fun `V12 - a guard written as a filter comparing the correlating field with this is licensed`() {
-        assertEquals(emptyList(), diags(episodesGuardedBy("not exists (OpenDelinquencyFlag where account == this)")))
-        assertEquals(emptyList(), diags(episodesGuardedBy("not exists (OpenDelinquencyFlag where this == account)")))
-    }
-
-    @Test
-    fun `V12 - a filter guard that does not compare the correlating field with this leaves the creation unguarded`() {
-        val guardsThatCheckNothing = listOf(
-            "not exists (DelinquencyFlag where account == this)",          // the base, not the refinement read
-            "not exists (OpenDelinquencyFlag where account != this)",      // not an equality
-            "not exists (OpenDelinquencyFlag where flaggedOn is some)",    // not a comparison
-            "not exists (OpenDelinquencyFlag where account == account)",   // no 'this' on either side
-        )
-        for (guard in guardsThatCheckNothing) {
-            val messages = diags(episodesGuardedBy(guard)).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
-            assertTrue(messages.any { message -> unguardedOpening in message }, "guard '$guard' got: $messages")
-        }
-    }
-
-    @Test
-    fun `V12 - a rule condition joining the guard with and is licensed`() {
-        val guardedByName = episodes.replace("(Delinquent where not exists OpenDelinquencyFlag for this)", "(Delinquent and NoOpenFlag)") +
-            "\n\nshape NoOpenFlag = Account where not exists OpenDelinquencyFlag for this"
-        assertEquals(emptyList(), diags(guardedByName))
-    }
-
-    @Test
-    fun `V12 - a rule condition joining a shape with no guard leaves the creation unguarded`() {
-        val joinedWithBase = episodes.replace("(Delinquent where not exists OpenDelinquencyFlag for this)", "(Delinquent and Account)")
-        val messages = diags(joinedWithBase).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
-        assertTrue(messages.any { message -> unguardedOpening in message }, "got: ${diags(joinedWithBase)}")
-    }
-
-    /** The episodes spec with an open flag defined as two refinements joined by `and`. */
-    private val episodesWithDisputes = episodes.replace(
-        "shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this",
-        "shape OpenDelinquencyFlag = Unresolved and Undisputed",
-    ) + """
-
-
-        shape Dispute {
-            flag: one DelinquencyFlag
-        }
-
-        act DisputeRequest {
-            flag: one DelinquencyFlag
-        }
-
-        rule RecordDispute when DisputeRequest {
-            Dispute from { flag: flag }
-        }
-
-        shape Unresolved = DelinquencyFlag where not exists DelinquencyResolution for this
-        shape Undisputed = DelinquencyFlag where not exists Dispute for this
-    """.trimIndent()
-
-    @Test
-    fun `V12 - a refinement defined with and is proven from the conditions of both sides`() {
-        assertEquals(emptyList(), diags(episodesWithDisputes))
-    }
-
-    @Test
-    fun `V12 - a deleter of the record one side of an and tests for breaks the proof`() {
-        val src = episodesWithDisputes + """
-
-
-            transient act Withdraw {
-                dispute: one Dispute
-            }
-
-            rule ApplyWithdraw when Withdraw {
-                delete dispute
-            }
-        """.trimIndent()
-        val messages = diags(src).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
-        assertTrue(messages.any { message -> "a rule deletes 'Dispute'" in message }, "got: ${diags(src)}")
-    }
-
-    @Test
-    fun `V12 - a refinement defined with or is not proven`() {
-        val src = episodesWithDisputes.replace("= Unresolved and Undisputed", "= Unresolved or Undisputed")
-        val messages = diags(src).filter { diagnostic -> diagnostic.code == "V12" }.map { diagnostic -> diagnostic.message }
-        assertTrue(messages.any { message -> "'OpenDelinquencyFlag' is defined with 'or' or 'not'" in message }, "got: ${diags(src)}")
+    fun `V12 - the episodes spec that says an account has at most one open flag validates`() {
+        val limited = episodes + "\n\nnever (Account where count(OpenDelinquencyFlag where account == this) > 1)"
+        assertEquals(emptyList(), diags(limited))
     }
 
     // ── A4 (advisory): drift-exposed act partitions ──────────────────────────
@@ -1231,45 +1077,6 @@ class ValidatorTest {
             )
         assertEquals(emptyList(), Validator.advisories(src).filter { it.code == "A4" })
         assertEquals(emptyList(), diags(src))
-    }
-
-    @Test
-    fun `V12 - a one-way latch flag is as provable as the evidence pair`() {
-        val src = """
-            act Account {
-                balance: decimal
-            }
-
-            act BalanceReport {
-                account: one Account
-                reported: decimal
-            }
-
-            shape DelinquencyFlag {
-                account: one Account
-                resolved: boolean initially false
-            }
-
-            shape Delinquent = Account where balance < 0
-            shape OpenDelinquencyFlag = DelinquencyFlag where not resolved
-
-            rule RecordBalance when BalanceReport {
-                account.balance = reported
-            }
-
-            rule OpenDelinquencyEpisode
-                when (Delinquent where not exists OpenDelinquencyFlag for this) {
-                DelinquencyFlag from { account: this }
-            }
-
-            rule CloseFlag when (OpenDelinquencyFlag where account is not Delinquent) {
-                this.resolved = true
-            }
-
-            shape Reportable = Account where (OpenDelinquencyFlag for this).resolved == false
-        """.trimIndent()
-        val v12s = diags(src).filter { it.code == "V12" }
-        assertEquals(emptyList(), v12s, "got: ${diags(src)}")
     }
 
     // ── V14: well-foundedness (stratify, then certify) ───────────────────────

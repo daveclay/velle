@@ -1,4 +1,4 @@
--- `(OpenDelinquencyFlag for this)` read as one record, where a rule gives a flag to another account.
+-- `(OpenDelinquencyFlag for account)` read as one record, where nothing in the spec says an account has at most one open flag.
 act Account {
     balance: decimal
 }
@@ -10,15 +10,16 @@ act BalanceReport {
 
 shape DelinquencyFlag {
     account: one Account
-    flaggedOn: Date initially today
+    note: text
 }
 
 shape DelinquencyResolution {
-    flag: one DelinquencyFlag
+    flag: one DelinquencyFlag?
     resolvedOn: Date initially today
 }
 
 shape Delinquent = Account where balance < 0
+shape Owing = Account where balance < 10
 shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
 
 rule RecordBalance when BalanceReport {
@@ -27,18 +28,22 @@ rule RecordBalance when BalanceReport {
 
 rule OpenDelinquencyEpisode
     when (Delinquent where not exists OpenDelinquencyFlag for this) {
-    DelinquencyFlag from { account: this }
+    DelinquencyFlag from { account: this, note: "opened" }
 }
 
-rule CloseDelinquencyEpisode when leaving Delinquent {
-    DelinquencyResolution from { flag: (OpenDelinquencyFlag for this) }
+rule OpenOwingEpisode
+    when (Owing where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "owing" }
 }
 
-transient act Correction {
-    flag: one DelinquencyFlag
+shape Letter {
+    body: text?
+}
+
+act Reminder {
     account: one Account
 }
 
-rule ApplyCorrection when Correction {
-    flag.account = account
+rule Remind when Reminder {
+    Letter from { body: (OpenDelinquencyFlag for account)?.note }
 }
