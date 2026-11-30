@@ -133,7 +133,7 @@ A frontend framework grown from the console: given the model description and not
 ## Runtime and clock
 
 - **[OQ58](questions/OQ58-runtime-follow-ons.md)** — candidate narrowing, the production clock, timestamp ties · the runtime's leftovers plus peptides S4; four work items, among them the sixteen compiler tests failing at HEAD
-- **OQ270** — Needs no decision. Dave decided 2026-11-29: a rule's write of the value a field already holds does move the record's `timestamp on update`, as the runtime does today (`applyMutations` in `compiler/src/main/kotlin/velle/CommitProcessor.kt`). So `ScoreEngagement` in `examples/membership/membership.velle` moves `Member.lastChangedOn` every night. Say this in the Reference and `wiki/Normative/evaluation.md` where `timestamp on update` is described, and pin it with a test in the in-memory runtime and in the SQL stores' conformance. Opened 2026-11-29 from the OQ257 D4 build.
+- **OQ270** — (being built since 2026-11-29) Needs no decision. Dave decided 2026-11-29: a rule's write of the value a field already holds does move the record's `timestamp on update`, as the runtime does today (`applyMutations` in `compiler/src/main/kotlin/velle/CommitProcessor.kt`). So `ScoreEngagement` in `examples/membership/membership.velle` moves `Member.lastChangedOn` every night. Say this in the Reference and `wiki/Normative/evaluation.md` where `timestamp on update` is described, and pin it with a test in the in-memory runtime and in the SQL stores' conformance. Opened 2026-11-29 from the OQ257 D4 build.
 
 ## Deletion, erasure, retention
 
