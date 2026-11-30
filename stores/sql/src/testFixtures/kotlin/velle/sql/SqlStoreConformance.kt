@@ -761,7 +761,7 @@ abstract class SqlStoreConformance {
             shape Lapse { permit: one Permit  noticedOn: Date }
             rule NoticeLapse when leaving Valid on Nightly { Lapse from { permit: this, noticedOn: today } }
             shape Renewal { permit: one Permit }
-            rule OfferRenewal when (Valid where not exists Renewal for this) on Weekly { Renewal from { permit: this } }
+            rule OfferRenewal when Valid on Weekly { Renewal from { permit: this } }
         """.trimIndent()
         val firstProcess = attach(spec = permitSpec)
         assertNull(firstProcess.sys.latestTick("Nightly"), "a schedule that has never run has no latest tick")
