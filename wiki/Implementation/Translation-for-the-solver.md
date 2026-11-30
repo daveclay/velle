@@ -4,7 +4,7 @@ The compiler writes each Velle condition and each rule body as a formula over nu
 
 This page describes the code in `compiler/src/main/kotlin/velle/translation/` as it is. It is for someone working on the compiler. What the checks mean for an author, and which checks pass or fail on which answer, is in [`checks.md` V9](checks#v9--refinement-overlap-and-exhaustiveness) and the checks that cite it; this page does not restate it. How the solver is started and asked is the companion page, [Calling the solver](Calling-the-solver).
 
-Every formula on this page is in [SMT-LIB](GLOSSARY#smt-lib), the text format SMT solvers read and print. The formulas in the worked examples were printed by JavaSMT's `FormulaManager.dumpFormula` from the formulas the translation built for the named example specs, at the time of writing; they are not written by hand. Section 6 shows how to print them again.
+Every formula on this page is in [SMT-LIB](GLOSSARY#smt-lib), the text format SMT solvers read and print. The formulas in the worked examples were printed by JavaSMT's `FormulaManager.dumpFormula` from the formulas the translation built for the named example specs, and they are not written by hand. `WorkedExamplesTest` asserts them (section 6, "The test that pins these examples").
 
 ## 1. The pieces
 
@@ -91,7 +91,7 @@ A number or text constant beside a value of another type is read as that type fi
 
 **Functions.** `abs`, `max` and `min` of two or more values, the whole-unit functions `weeks`, `days`, `hours`, `minutes`, `seconds` and their `Started` forms, and the reading function of a type declared by its words translate directly (`call`). `length`, `lowercase`, `uppercase`, `trim`, a part of the calendar or the clock such as `year`, a text read as another type such as `number(...)`, and every extension function are unknowns. An absent argument makes the result absent without calling the body, as at run time.
 
-**Collections.** `count(...)` is an unknown with the fact that it is not negative (`aggregate`). `sum`, `latest`, `first`, `exists`, a collection read as a value, and a walk are unknowns. `(Shape for x)` is an unknown record, with the one fact `evalSingularFor` makes true of it: when it is present, its reference field of `x`'s type holds `x` (`singularFor`).
+**Collections.** `count(...)` is an unknown with the fact that it is not negative (`aggregate`). `sum`, `latest`, `first`, `exists`, a collection read as a value, and a walk are unknowns. A key lookup, `(Entry where key == this.entryKey)` over a shape whose key it names, is read by the parser as `first` over the filter (`Keys.kt`, `AggCall.keyLookup`), and is the same unknown as a `first`. `(Shape for x)` is an unknown record, with the one fact `evalSingularFor` makes true of it: when it is present, its reference field of `x`'s type holds `x` (`singularFor`).
 
 **A case in which `eval` throws** becomes an unknown too (`failing`, reason `FAILS_AT_RUN_TIME`): a `.` over an absent value, a `-` on something that is not a number, a sum of two values `arith` refuses. The solver may then choose any value there, so no proof rests on a case the runtime would fail on.
 
@@ -111,7 +111,7 @@ Every unknown written is kept in `unknownsMet` with its `UnknownReason`, the com
 | M4 | `EXISTS` | `exists` |
 | M5 | `COUNT` | `count` |
 | M6 | `SUM` | `sum` |
-| M7 | `SELECTED_RECORD` | `latest`, `first`, or `(Shape for x)` |
+| M7 | `SELECTED_RECORD` | `latest`, `first`, a key lookup, or `(Shape for x)` |
 | M8 | `COLLECTION` | a collection read as a value |
 | M9 | `WALK` | a walk |
 | M10 | `CASE_OR_TRIM` | `lowercase`, `uppercase`, or `trim` |
@@ -197,7 +197,7 @@ shape VipPurchase = Purchase where member.tier == "gold"   -- membership becomes
     (= (Member.tier (Purchase.member this)) "advocate")))
 ```
 
-Both fields are required, so neither has a presence function, and `Purchase` is the record's own shape, so the shape tests are plainly `true` and drop out. The solver answers that the formulas can hold, with `this = 2`, `Purchase.amount(2) = 100`, `Purchase.member(2) = 3`, `Member.tier(3) = "gold"`. `ExampleValues.example` builds the records, `Replay.of` makes them and reads both refinements with `eval`, the evaluator agrees, and the answer is `ShownWrong`. A message reads it as "a Purchase with amount 100 and member the Member below, and a Member with tier "gold"" (`Example.describedInWords`). No unknown was met.
+Both fields are required, so neither has a presence function, and `Purchase` is the record's own shape, so the shape tests are plainly `true` and drop out. The solver answers that the formulas can hold, and gives values that show it: when this page was written, `this = 2`, `Purchase.amount(2) = 100`, `Purchase.member(2) = 3`, `Member.tier(3) = "gold"`. `ExampleValues.example` builds the records, `Replay.of` makes them and reads both refinements with `eval`, the evaluator agrees, and the answer is `ShownWrong`. A message reads that example as "a Purchase with amount 100 and member the Member below, and a Member with tier "gold"" (`Example.describedInWords`). No unknown was met.
 
 An optional field adds a presence function. The condition of `rule PromoteReferrer when (QualifiedPurchase where member.referrer is some)` in the same file becomes:
 
@@ -255,7 +255,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {   -- after commit
 (assert true)
 ```
 
-The `ite` is the write: where the written record is `this`, `applied` is `true`; elsewhere it is what it was. The solver answers that these never hold together, in 26 steps, and the answer is `Proven`: the rule is guarded. `GuardProofTest`, `a flag the body sets to true is a guard`, pins the same case.
+The `ite` is the write: where the written record is `this`, `applied` is `true`; elsewhere it is what it was. The solver answers that these never hold together, and the answer is `Proven`: the rule is guarded. `GuardProofTest`, `a flag the body sets to true is a guard`, pins the same case.
 
 ### A body that creates a record: `examples/billing/billing.velle`, `rule EmailReceipt`
 
@@ -293,26 +293,11 @@ rule EmailReceipt when UnemailedReceipt after commit, Hourly {   -- after commit
 (assert (not (= created!0 this)))
 ```
 
-`unknown!0` is `exists ReceiptEmail for this` in the state before. The body only adds records to the collection it reads, so in the state after it is its value before, or one of the created records is among its records. The created `ReceiptEmail`'s `receipt` is `this`, which is the `(= this this)`. The solver answers that the formulas never hold together, in 27 steps: `Proven`, although the translation never worked out `exists` itself. `GuardProofTest`, `a record the body creates for this is a guard`, pins the same case.
+`unknown!0` is `exists ReceiptEmail for this` in the state before. The body only adds records to the collection it reads, so in the state after it is its value before, or one of the created records is among its records. The created `ReceiptEmail`'s `receipt` is `this`, which is the `(= this this)`. The solver answers that the formulas never hold together: `Proven`, although the translation never worked out `exists` itself. `GuardProofTest`, `a record the body creates for this is a guard`, pins the same case.
 
-### Printing the formulas again
+### The test that pins these examples
 
-The formulas above were printed by a test of this shape, run from `compiler/` and not kept in the repository:
-
-```kotlin
-val model = Model(Parser.parse(File("../examples/loyalty/loyalty.velle").readText()))
-val startedSolver = (Solver.start() as SolverStart.Started).solver
-startedSolver.use { solver ->
-    val translation = ExpressionTranslation(model, solver.formulas)
-    val purchase = translation.subject("Purchase")
-    val qualified = translation.membership(purchase, RefName("QualifiedPurchase"))
-    val vip = translation.membership(purchase, RefName("VipPurchase"))
-    val bothAndFacts = solver.formulas.booleanFormulaManager.and(listOf(qualified, vip) + translation.facts)
-    println(solver.formulas.dumpFormula(bothAndFacts))
-}
-```
-
-For a body, `BodyTranslation(model, solver.formulas).of(rule, base, scope)` gives `before`, `after`, `subjectDeleted`, `succeeded`, and `facts`, each printed the same way.
+`compiler/src/test/kotlin/velle/translation/WorkedExamplesTest.kt` builds each formula above from the example spec named, prints it with `dumpFormula`, and asserts the `assert` lines as this section shows them and the names they declare. It also asserts each answer: `ShownWrong` for `QualifiedPurchase` with `VipPurchase`, with an amount of at least 100 and a member whose tier is `"gold"`, and `Proven` for `ApplyDeposit` and `EmailReceipt`. The values in the solver's example and the step counts are not asserted. When the translation changes what it writes for one of these questions, the test fails, and this section is to be updated with it.
 
 ## 7. The questions built on the translation
 
