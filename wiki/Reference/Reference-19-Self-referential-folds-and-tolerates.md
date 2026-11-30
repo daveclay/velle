@@ -60,8 +60,6 @@ shape Article {
 
 `tolerates duplication` and `tolerates reordering` go on the field. `tolerates loss` goes on a rule whose external effect may be dropped ([§11](Reference-11-rule-when-on#transactions-and-after-commit)). `tolerates contention` goes on a rule, a `never`, or a `requires` whose read makes every commit on one shape take turns, and is defined below. In `examples/membership/membership.velle`, `visitCount: long initially 0 tolerates duplication` is fed by a rule firing `on commit, Hourly`. Read the declaration as a business claim: `balance: Money tolerates duplication` is visibly wrong, and that is the point.
 
-`tolerates duplication` on a field says more than that a fold may count twice. It says the business accepts any rule changing the field again when the rule fires again for the same record. A rule that can fire again, `after commit` or on a schedule, must fire once per record or change nothing when it fires again ([§18](Reference-18-Run-once-guards)); a change to a field declared `tolerates duplication` does not count. `CountVisit` in `examples/membership/membership.velle` adds one to `visitCount` at every firing, every hour, and passes because of the clause.
-
 ## Three rules, three verdicts
 
 Same trigger, different outcomes:
@@ -155,7 +153,6 @@ The clause goes at the end of a `never`, at the end of a `requires` ([§21](Refe
 
 ## What the compiler checks
 
-- **Accepts** a rule that changes a field declared `tolerates duplication` again each time it fires again, where a rule that changes any other field again is rejected ([checks.md, V2](checks#v2--disarm-proof); [§18](Reference-18-Run-once-guards)).
 - **Rejects** a self-referential assignment exposed to duplication (the rule can fire twice for one commit) or reordering (a scheduled rule) when the formula is not on the safe list for that hazard, unless a guard, a periodic recompute, or the matching `tolerates` covers it ([checks.md, V8](checks#v8--fold-obligations-and-tolerance-coverage)).
 - **Warns** when a rule, `never`, or `requires` reads every record of a shape with nothing tying the read to the commit, so every commit on that shape takes turns, unless the declaration carries `tolerates contention`. The message names the read and the three answers ([checks.md, A5](checks#a5--contention-width)).
 - **Warns** when `tolerates contention` is written on a declaration none of whose reads makes commits take turns ([checks.md, A5](checks#a5--contention-width)).

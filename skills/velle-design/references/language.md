@@ -699,8 +699,7 @@ rule SendReceipt when Invoice after commit {
 }
 ```
 
-> [V4] rule 'SendReceipt' fires 'after commit' with no backup schedule, so a lost firing would never be retried; add a schedule beside it, 'after commit, Hourly'
-> [V2] rule 'SendReceipt' would fire again for the same record and change it again: for example an Invoice at 1970-01-01T00:00:00Z still meets its condition after the body runs, and firing again creates another Receipt; give the rule a condition its body makes false, such as a 'not exists' of the Receipt it creates, so it fires once per record
+> [V4] rule 'SendReceipt' fires 'after commit', in a transaction of its own, so a firing can be lost between the commit and the rule, and nothing would find it; trigger the rule on a guard, a condition its body makes false by creating a record or setting a field, and add a backup schedule beside 'after commit'
 
 ## 12. Leaving a state, and deletion
 
