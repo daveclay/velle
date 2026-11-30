@@ -378,7 +378,7 @@ QUESTIONS_BEFORE_VIEW=$(questions)
 CALLED_FROM="$(worktree_of oq2)" IDEA_RUNNING=true succeeds "view of a held OQ from inside its worktree" view OQ2
 check "view prints the copy on the branch" output_says "$OQ2_ON_BRANCH"
 check "view says it is the copy on the branch" output_says "the copy on branch oq2"
-check "view says main's copy is older" output_says "main's copy is older"
+check "view says main's copy is older" output_says "The copy on main is older"
 check "view opens the branch's copy at the first decision not decided there" opened_in_idea "$REPOSITORY --line 7 $OQ2_ON_BRANCH"
 check "view commits nothing" test "$(in_repository rev-parse main)" = "$HEAD_BEFORE_VIEW"
 check "view leaves QUESTIONS.md as it was" test "$(questions)" = "$QUESTIONS_BEFORE_VIEW"

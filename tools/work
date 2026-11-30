@@ -938,21 +938,33 @@ cmd_share() {
 
 # ------------------------------------------------------------------ waiting
 
-# Opens the OQ's file in IntelliJ IDEA when IDEA is running, so that the
-# decision is in front of Dave. The main checkout is named first, so the file
-# opens in the window of the Velle project and not in another project's.
-# It never starts IDEA and never fails a command.
+# Opens a file in IntelliJ IDEA when IDEA is running, at a line when one is
+# given. The main checkout is named first, so the file opens in the window of
+# the Velle project and not in another project's. It never starts IDEA: when
+# IDEA is not running it opens nothing and returns false, and the caller says
+# so or not. `waiting` and `view` both open through it.
 IDEA_COMMAND=${WORK_IDEA:-idea}
 IDEA_RUNNING_COMMAND=${WORK_IDEA_RUNNING:-"pgrep -if 'intellij idea'"}
 
+open_in_idea() {
+  local file=$1 line=${2:-}
+  eval "$IDEA_RUNNING_COMMAND" >/dev/null 2>&1 || return 1
+  command -v "$IDEA_COMMAND" >/dev/null 2>&1 || return 1
+  if [ -n "$line" ]; then
+    "$IDEA_COMMAND" "$MAIN_DIR" --line "$line" "$file" >/dev/null 2>&1 &
+  else
+    "$IDEA_COMMAND" "$MAIN_DIR" "$file" >/dev/null 2>&1 &
+  fi
+}
+
+# Opens the OQ's file so that the decision is in front of Dave. It never fails
+# a command.
 open_file_for_dave() {
   local oq_file
   oq_file=$(oq_file_in "$MAIN_DIR")
   [ -n "$oq_file" ] || oq_file=$(oq_file_in "$(worktree_of_branch "$OQ_BRANCH")")
   [ -n "$oq_file" ] || return 0
-  eval "$IDEA_RUNNING_COMMAND" >/dev/null 2>&1 || return 0
-  command -v "$IDEA_COMMAND" >/dev/null 2>&1 || return 0
-  "$IDEA_COMMAND" "$MAIN_DIR" "$oq_file" >/dev/null 2>&1 &
+  open_in_idea "$oq_file" || true
 }
 
 cmd_waiting() {
@@ -973,6 +985,100 @@ cmd_waiting() {
     echo "work: $OQ_TAG is marked as waiting, and its file is not on main." >&2
   fi
   open_file_for_dave
+}
+
+# --------------------------------------------------------------------- view
+
+# The OQ's file as it stands now: the copy in its worktree while the OQ is
+# held, since a branch with code is not shared to main before it is finished,
+# and the copy on main otherwise.
+current_oq_file() {
+  if [ -n "$(question_flag)" ]; then
+    local worktree
+    worktree=$(worktree_of_branch "$OQ_BRANCH")
+    if [ -n "$worktree" ] && [ -n "$(oq_file_in "$worktree")" ]; then
+      oq_file_in "$worktree"
+      return 0
+    fi
+  fi
+  oq_file_in "$MAIN_DIR"
+}
+
+# The decisions of an OQ file, one per line: its line number, its label, and
+# "decided" or "open".
+decisions_in() {
+  awk '
+    /^### D[0-9]+\./ {
+      label = $2; sub(/\.$/, "", label)
+      state = index($0, "· Decided") ? "decided" : "open"
+      print NR " " label " " state
+    }
+  ' "$1"
+}
+
+cmd_view() {
+  read_oq_argument "${1:-}"
+  local wanted_decision=${2:-}
+  case "$wanted_decision" in
+    "") ;;
+    [dD][0-9]*)
+      wanted_decision="D${wanted_decision#?}"
+      case "${wanted_decision#D}" in *[!0-9]*) fail "expected a decision such as D2, got '${2}'" ;; esac
+      ;;
+    *) fail "expected a decision such as D2 after $OQ_BRANCH, got '$wanted_decision'. usage: work view oq<n> [D<k>]" ;;
+  esac
+
+  local oq_file
+  oq_file=$(current_oq_file)
+  if [ -z "$oq_file" ]; then
+    local line
+    line=$(question_line)
+    [ -n "$line" ] || fail "$OQ_TAG has no file under working-docs/questions/ and no open line in $QUESTIONS_PATH"
+    echo "$OQ_TAG has no file. Its line in $QUESTIONS_PATH on main is all there is:"
+    echo "$line"
+    return 0
+  fi
+
+  local decisions line_number where
+  decisions=$(decisions_in "$oq_file")
+  if [ -n "$wanted_decision" ]; then
+    line_number=$(echo "$decisions" | awk -v label="$wanted_decision" '$2 == label { print $1; exit }')
+    if [ -z "$line_number" ]; then
+      local labels
+      labels=$(echo "$decisions" | awk '{ print $2 }' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
+      fail "$OQ_TAG's file has no decision $wanted_decision. Its decisions are: ${labels:-none}."
+    fi
+    where="at the heading of $wanted_decision"
+  else
+    line_number=$(echo "$decisions" | awk '$3 == "open" { print $1; exit }')
+    if [ -n "$line_number" ]; then
+      where="at the heading of $(echo "$decisions" | awk -v at="$line_number" '$1 == at { print $2 }'), the first decision not decided"
+    elif [ -n "$decisions" ]; then
+      line_number=1
+      where="at the top, since every decision is decided"
+    else
+      line_number=1
+      where="at the top, since the file has no decisions"
+    fi
+  fi
+
+  local main_copy
+  main_copy=$(oq_file_in "$MAIN_DIR")
+  if [ "$oq_file" = "$main_copy" ]; then
+    echo "$OQ_TAG's file, the copy on main:"
+  elif [ -z "$main_copy" ]; then
+    echo "$OQ_TAG's file, the copy on branch $OQ_BRANCH, which main does not have yet:"
+  elif cmp -s "$oq_file" "$main_copy"; then
+    echo "$OQ_TAG's file, the copy on branch $OQ_BRANCH. Main has the same text."
+  else
+    echo "$OQ_TAG's file, the copy on branch $OQ_BRANCH. The copy on main is older and differs from it."
+  fi
+  echo "$oq_file"
+  if open_in_idea "$oq_file" "$line_number"; then
+    echo "Opened in IDEA at line $line_number, $where."
+  else
+    echo "IDEA is not running, so the file is not opened. Open it at line $line_number, $where."
+  fi
 }
 
 # ------------------------------------------------------------------- status
@@ -1101,6 +1207,10 @@ Taking and giving back an OQ
   work waiting oq<n> "<what for>"          say the OQ waits on Dave, share its file, and open it in IDEA; --answered clears it
   work share oq<n>                         merge the held OQ's file into main as it stands and link its line to it
 
+Reading an OQ, from any directory, changing nothing
+  work view oq<n> [D<k>]                   open the OQ's current file in IDEA: its worktree's copy while held, else main's;
+                                           at D<k>, or at the first decision not decided; prints the path and line
+
 QUESTIONS.md and the survey README, written only here, on main
   work open --decision|--no-decision "<section words>" "<line>"
                                            add a line with the next free tag, saying at its front whether
@@ -1128,6 +1238,7 @@ case "$command" in
   release) cmd_release "$@" ;;
   waiting) cmd_waiting "$@" ;;
   share) cmd_share "$@" ;;
+  view) cmd_view "$@" ;;
   open) cmd_open "$@" ;;
   reword) cmd_reword "$@" ;;
   reorganise) cmd_reorganise "$@" ;;
