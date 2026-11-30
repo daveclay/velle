@@ -1,0 +1,26 @@
+-- A nightly rule creates a `Return`, which `never (StockLot where onHand < 0)` reads through a sum: the compiler cannot prove the return keeps the balance, since nothing says a fill's quantity is zero or more.
+
+act StockLot {
+    received: integer
+    onHand: integer = received - sum(fills, quantity) + sum(returns, quantity)
+}
+
+act Fill {
+    lot: one StockLot
+    quantity: integer
+    collected: boolean initially false
+}
+
+act Return {
+    lot: one StockLot
+    fill: one Fill
+    quantity: integer
+}
+
+shape Uncollected = Fill where not collected and not exists Return for this
+
+never (StockLot where onHand < 0)
+
+rule ReturnUncollected when Uncollected on Nightly {
+    Return from { lot: lot, fill: this, quantity: quantity }
+}

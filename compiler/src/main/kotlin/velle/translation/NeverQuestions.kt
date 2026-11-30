@@ -1,0 +1,199 @@
+package velle.translation
+
+import org.sosy_lab.java_smt.api.BooleanFormula
+import velle.Model
+import velle.NeverDecl
+import velle.RefName
+import velle.RuleDecl
+import velle.solver.RunningSolver
+import velle.solver.Satisfiability
+
+/**
+ * When a rule's firing runs, which decides what holds of the records before its body.
+ *
+ * Every prohibition is checked when a transaction closes, and a transaction that breaks one is rolled back
+ * (`Prohibitions.checkAtClose`, `Envelope.run`), so every stored state between two transactions keeps every
+ * prohibition. Inside a transaction a commit-triggered firing runs after other commits of the same transaction, which
+ * no prohibition has been checked against yet, and after the other firings its commit pinned, which may have moved its
+ * record out of its condition (`CommitProcessor.apply` fires them without reading the condition again).
+ */
+enum class FiringMoment {
+    /**
+     * A firing with nobody asking, on a schedule's tick or behind `after commit`: the first commit of a transaction
+     * of its own, from a stored state, with the rule's condition read again under the transaction's locks
+     * (`TickRunner.fireFor`, `Envelope.drainAfterQueue`). Every prohibition holds before it, and so does the rule's
+     * condition for a rule that fires on entering it.
+     */
+    NO_CALLER,
+
+    /**
+     * Any firing, inside a commit's transaction too. Only the prohibitions no rule can move hold before it, since the
+     * runtime checks them at the act's own commit and nothing after can change them (`Validator.doorNevers`); the
+     * rule's condition is not taken to hold.
+     */
+    ANY,
+}
+
+/**
+ * The question V10, V26, and V29 ask of a rule's body (checks.md), through the translation of a body: a prohibition
+ * held before the body, the body committed; can a record the prohibition forbids exist afterwards? Proven means the
+ * firing keeps the prohibition. It is asked once for a record that existed before, which did not meet the prohibition
+ * then, and once for each record the body creates of a shape the prohibition is over.
+ *
+ * [assumed] are the prohibitions taken to hold of every record before the body, the asked one among them: the
+ * compiler states each of them for every record the question names, so the solver may use one prohibition to prove
+ * another. Which may be assumed depends on the [FiringMoment].
+ */
+class NeverQuestions(private val model: Model, private val solver: RunningSolver) {
+    private val booleans = solver.formulas.booleanFormulaManager
+    private val integers = solver.formulas.integerFormulaManager
+
+    fun keepsTheProhibition(rule: RuleDecl, never: NeverDecl, moment: FiringMoment, assumed: List<NeverDecl>): AnsweredQuestion {
+        if (model.summaryOfRefExpr(never.target).readsTime) return notAsked("the prohibition reads the clock, which moves between two firings")
+        val bases = model.basesOfExpr(rule.condition).sorted()
+        if (bases.isEmpty()) return notAsked("its condition names no shape the compiler knows")
+        var steps = 0L
+        for (base in bases) {
+            val asked = askedFor(Asked(rule, never, moment, assumed, base))
+            steps += asked.steps
+            if (asked.answer != ConditionAnswer.Proven) return AnsweredQuestion(asked.answer, steps)
+        }
+        return AnsweredQuestion(ConditionAnswer.Proven, steps)
+    }
+
+    private fun notAsked(why: String) = AnsweredQuestion(ConditionAnswer.NotProven(NotProvenReason.NotAsked(why)), 0)
+
+    /** One question: [rule] firing for a record of [base], about [never]. */
+    private data class Asked(val rule: RuleDecl, val never: NeverDecl, val moment: FiringMoment, val assumed: List<NeverDecl>, val base: String) {
+        /** Whether the rule's condition held for its record before the body. */
+        val conditionHeld: Boolean get() = moment == FiringMoment.NO_CALLER && !rule.leaving
+    }
+
+    /** Each way a forbidden record can be there after the body, asked one at a time; proven when none can. */
+    private fun askedFor(asked: Asked): AnsweredQuestion {
+        val forbiddenBases = model.basesOfExpr(asked.never.target).sorted()
+        var steps = 0L
+        for (forbiddenBase in forbiddenBases) {
+            val existing = askedOfAnExistingRecord(asked, forbiddenBase)
+            steps += existing.steps
+            if (existing.answer != ConditionAnswer.Proven) return AnsweredQuestion(existing.answer, steps)
+            val created = askedOfTheCreatedRecords(asked, forbiddenBase)
+            steps += created.steps
+            if (created.answer != ConditionAnswer.Proven) return AnsweredQuestion(created.answer, steps)
+        }
+        return AnsweredQuestion(ConditionAnswer.Proven, steps)
+    }
+
+    /** A record of [forbiddenBase] that was there before, did not meet the prohibition, is not deleted, and meets it after. */
+    private fun askedOfAnExistingRecord(asked: Asked, forbiddenBase: String): AnsweredQuestion {
+        val body = bodyOf(asked)
+        val forbidden = RecordTerm(booleans.makeTrue(), integers.makeVariable("forbidden"), forbiddenBase)
+        body.before.records += forbidden
+        val notDeleted = body.effects.filterIsInstance<Effect.Deleted>()
+            .filter { deleted -> model.basesOf(deleted.shape).contains(forbiddenBase) || deleted.shape == forbiddenBase }
+            .map { deleted -> booleans.not(integers.equal(deleted.target.id, forbidden.id)) }
+        val breaks = listOf(
+            booleans.not(body.before.membership(forbidden, asked.never.target)),
+            body.after.membership(forbidden, asked.never.target),
+        ) + notDeleted
+        return answered(asked, body, breaks, forbidden)
+    }
+
+    /** A record the body creates, of [forbiddenBase], that meets the prohibition after the body. */
+    private fun askedOfTheCreatedRecords(asked: Asked, forbiddenBase: String): AnsweredQuestion {
+        val probe = bodyOf(asked)
+        if (probe.effects.any { effect -> effect is Effect.CreatedSomewhere && mayBeOf(effect.shape, forbiddenBase) }) {
+            return AnsweredQuestion(ConditionAnswer.NotProven(NotProvenReason.ThroughUnknowns(probe.unfollowed)), 0)
+        }
+        val createdCount = probe.effects.count { effect -> effect is Effect.Created && mayBeOf(effect.record.shape, forbiddenBase) }
+        var steps = 0L
+        for (index in 0 until createdCount) {
+            val body = bodyOf(asked)
+            val created = body.effects.filterIsInstance<Effect.Created>().filter { effect -> mayBeOf(effect.record.shape, forbiddenBase) }[index]
+            val asCreated = RecordTerm(created.record.term.present, created.record.term.id, created.record.shape)
+            val answer = answered(asked, body, listOf(body.after.membership(asCreated, asked.never.target)), null)
+            steps += answer.steps
+            if (answer.answer != ConditionAnswer.Proven) return AnsweredQuestion(answer.answer, steps)
+        }
+        return AnsweredQuestion(ConditionAnswer.Proven, steps)
+    }
+
+    private fun mayBeOf(shape: String, forbiddenBase: String): Boolean =
+        shape == forbiddenBase || forbiddenBase in model.basesOf(shape)
+
+    private fun bodyOf(asked: Asked): TranslatedBody =
+        BodyTranslation(model, solver.formulas).of(asked.rule, asked.base, conditionScopeOf(asked.rule, asked.base))
+
+    /** The scope `RuleFiring.conditionScopeName` reads the body in. */
+    private fun conditionScopeOf(rule: RuleDecl, base: String): String {
+        val condition = rule.condition
+        return if (condition is RefName && (condition.name in model.shapes || condition.name in model.refinements)) condition.name else base
+    }
+
+    private fun answered(asked: Asked, body: TranslatedBody, breaks: List<BooleanFormula>, forbidden: RecordTerm?): AnsweredQuestion {
+        val firing = body.succeeded + listOfNotNull(
+            if (asked.conditionHeld) body.before.membership(body.subject, asked.rule.condition) else null,
+        )
+        // stated last, once every record the question names is known
+        val heldBefore = AssumedProhibitions(model, body.before, asked.assumed).statedForEveryRecord()
+        val facts = body.facts
+        // the example's values are asked for after every formula is written, the facts included, since each reads fields
+        val wanted = ExampleValues.wanted(body.before, body.subject) + listOfNotNull(forbidden?.let { record -> "forbidden" to record.id })
+        val result = solver.ask(firing + breaks + heldBefore + facts, wanted)
+        val answer = when (val satisfiability = result.satisfiability) {
+            Satisfiability.NeverHolds -> ConditionAnswer.Proven
+            Satisfiability.CouldNotTell -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell)
+            is Satisfiability.CanHold -> answerFromExample(asked, body, satisfiability.exampleValues)
+        }
+        return AnsweredQuestion(answer, result.steps)
+    }
+
+    private fun answerFromExample(asked: Asked, body: TranslatedBody, values: Map<String, Any>): ConditionAnswer {
+        val unknowns = body.unknownsMet
+        val example = when (val built = ExampleValues.example(model, asked.base, body.before, values)) {
+            is BuiltExample.Built -> built.example
+            is BuiltExample.NotBuilt -> return ConditionAnswer.NotProven(
+                if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(built.why))
+        }
+        val replay = Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
+        return when (replay) {
+            ProhibitionReplayed.Confirmed -> ConditionAnswer.ShownWrong(example)
+            is ProhibitionReplayed.NotAStateTheRuntimeReaches ->
+                ConditionAnswer.NotProven(if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(replay.why))
+            is ProhibitionReplayed.Disagreed ->
+                if (unknowns.isNotEmpty()) ConditionAnswer.NotProven(NotProvenReason.ThroughUnknowns(unknowns))
+                else ConditionAnswer.NotProven(NotProvenReason.FaultInVelle(FaultInVelleMessage.ofProhibition(asked.base, asked.rule, asked.never, example)))
+        }
+    }
+}
+
+/**
+ * The prohibitions taken to hold before a body, stated for every record the translation [before] names of a shape
+ * each is over: for a record `r` that is there, `r` does not meet the prohibition. Stating one makes the translation
+ * read more records, which are stated in turn, up to [MOST_ROUNDS] rounds; a record left unstated is one the solver
+ * knows less of, which can only make a proof fail, never make a wrong one.
+ */
+internal class AssumedProhibitions(private val model: Model, private val before: ExpressionTranslation, private val assumed: List<NeverDecl>) {
+    private val booleans = before.booleans
+
+    fun statedForEveryRecord(): List<BooleanFormula> {
+        val stated = mutableListOf<BooleanFormula>()
+        var done = 0
+        repeat(MOST_ROUNDS) {
+            val records = before.records.drop(done).distinctBy { record -> record.id to record.shape }
+            done = before.records.size
+            for (record in records) stated += statedFor(record)
+        }
+        return stated
+    }
+
+    private fun statedFor(record: RecordTerm): List<BooleanFormula> {
+        val shape = before.shapeOf(record) ?: return emptyList()
+        return assumed.filter { never -> shape in model.basesOfExpr(never.target) }
+            .map { never -> booleans.implication(record.present, booleans.not(before.membership(record, never.target))) }
+    }
+
+    private companion object {
+        const val MOST_ROUNDS = 3
+    }
+}

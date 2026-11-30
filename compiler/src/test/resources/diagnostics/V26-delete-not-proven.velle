@@ -1,4 +1,4 @@
--- A delete of a `LineItem` that `never (Order where count(lineItems) == 0)` reads.
+-- A `LineItem` deleted while `never (Order where count(lineItems) == 0)` reads it, through a count the compiler does not work out after a delete.
 act Order { code: text }
 shape LineItem { order: one Order? initially required, sku: text }
 never (Order where count(lineItems) == 0)

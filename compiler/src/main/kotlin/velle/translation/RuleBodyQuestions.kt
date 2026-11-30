@@ -40,8 +40,10 @@ class RuleBodyQuestions(private val model: Model, private val solver: RunningSol
             body.after.membership(body.subject, rule.condition),
             booleans.not(body.subjectDeleted),
         ) + body.succeeded
+        val facts = body.facts
+        // the example's values are asked for after every formula is written, the facts included, since each reads fields
         val wanted = ExampleValues.wanted(body.before, body.subject)
-        val asked = solver.ask(stillHolds + body.facts, wanted)
+        val asked = solver.ask(stillHolds + facts, wanted)
         val answer = when (val satisfiability = asked.satisfiability) {
             Satisfiability.NeverHolds -> ConditionAnswer.Proven
             Satisfiability.CouldNotTell -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell)

@@ -792,7 +792,7 @@ rule ApplySuspend when Suspend {
 never (Account where balance >= 0 and suspended)
 ```
 
-> [V10] a 'never' reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee that the rules keep it true, and the compiler cannot yet prove one over every assignment; read a field no rule assigns, or derive 'suspended' from the records the rule writes
+> [V10] the 'never' (Account where (balance >= 0) and suspended) reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee the rules must keep, and rule 'ApplySuspend' breaks it: firing for a Suspend with account the Account below, and an Account with balance 0 and suspended false, it leaves a record the prohibition forbids; change what rule 'ApplySuspend' writes so the prohibition still holds after it, or condition the rule so it does not fire then
 
 `to be` outside a `requires`:
 

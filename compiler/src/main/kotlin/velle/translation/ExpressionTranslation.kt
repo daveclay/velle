@@ -98,6 +98,9 @@ interface StateAfter {
 /** A constant of an extension type, a `uuid`, or `bytes` the translation wrote: [value] is the type's own value, [code] stands for it. */
 data class OpaqueConstant(val typeName: String, val value: Any, val code: IntegerFormula)
 
+/** A marked form [expression] read at [place], of [type], which became the unknown of [reason]. */
+data class MarkedRead(val reason: UnknownReason, val expression: Expr, val place: Place, val type: VType?)
+
 /** One field the translation read, so an example can say what the solver chose for it. */
 data class FieldRead(val owner: String, val field: String, val record: RecordTerm, val type: VType, val term: Term)
 
@@ -134,6 +137,9 @@ class ExpressionTranslation(
 
     /** Every field read, in the order read. */
     val fieldReads = mutableListOf<FieldRead>()
+
+    /** Every marked form read, with where it was read, in a translation of the state as it is; none in a state after a body. */
+    val markedReads = mutableListOf<MarkedRead>()
 
     /** Every record named, the subject first. */
     val records = mutableListOf<RecordTerm>()
@@ -205,6 +211,9 @@ class ExpressionTranslation(
         if (concrete !in model.basesOf(name)) return arithmetic.no
         return guarded("is $name", Place(name, record)) { membership(record, refinement.expr) }
     }
+
+    /** Whether the number [count] is one or more. */
+    fun atLeastOne(count: NumberTerm): BooleanFormula = rationals.greaterOrEquals(count.value, arithmetic.number(java.math.BigDecimal.ONE))
 
     /** The record's own shape, when its static type names one; null for a union of shapes. */
     private fun concreteShape(record: RecordTerm): String? = when {
@@ -1010,6 +1019,7 @@ class ExpressionTranslation(
     private fun unknown(reason: UnknownReason, expression: Expr, place: Place, type: VType? = typeOf(expression, place)): Term {
         val printed = Printer.expr(expression)
         stateAfter?.markedForm(reason, expression, printed, place, type)?.let { after -> return after }
+        if (stateAfter == null) markedReads += MarkedRead(reason, expression, place, type)
         return unknown(reason, printed, place, type)
     }
 

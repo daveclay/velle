@@ -1,4 +1,4 @@
--- A `never` over a field a rule assigns: a guarantee the compiler cannot yet prove.
+-- A `never` over a field a rule assigns, broken by the rule: `ApplySuspend` sets the flag the prohibition forbids.
 act Account {
     balance: decimal initially 0
     suspended: boolean initially false

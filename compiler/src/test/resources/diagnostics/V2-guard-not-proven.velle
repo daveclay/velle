@@ -1,6 +1,11 @@
--- A guarded rule whose body may make its guard false, through a sum the compiler does not work out after the body: `Settle` records a payment of the balance, and its condition reads the sum of the invoice's payments.
+-- A guarded rule whose body may make its guard false, through what a `for each` does, which the compiler does not follow: `Settle` records a payment for each of the invoice's charges, and its condition reads the sum of the invoice's payments.
 act Invoice {
     total: decimal
+}
+
+act Charge {
+    invoice: one Invoice
+    amount: decimal
 }
 
 act Payment {
@@ -11,5 +16,7 @@ act Payment {
 shape UnpaidInvoice = Invoice where not (sum(payments, amount) >= total)
 
 rule Settle when UnpaidInvoice on Daily {
-    Payment from { invoice: this, amount: total - sum(payments, amount) }
+    for each charge in charges {
+        Payment from { invoice: this, amount: charge.amount }
+    }
 }

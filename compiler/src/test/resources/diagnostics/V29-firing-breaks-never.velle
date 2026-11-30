@@ -1,4 +1,4 @@
--- A nightly rule creates a `Cancellation`, which `never (Shipment where order is CancelledOrder)` reads.
+-- A nightly rule creates a `Cancellation`, which `never (Shipment where order is CancelledOrder)` reads: the cancelled order may already have a shipment, so the firing breaks the prohibition.
 act Order { reference: text  placedOn: Date }
 act Payment { order: one Order  paidOn: Date }
 shape UnpaidOrder = Order where not exists (payments)

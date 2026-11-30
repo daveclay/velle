@@ -16,6 +16,21 @@ sealed interface Replayed {
     data class Disagreed(val condition: Condition, val said: String) : Replayed
 }
 
+/** What a question about a prohibition and a rule's body asked, for its replay. */
+data class NeverReplay(val rule: RuleDecl, val never: velle.NeverDecl, val conditionHeld: Boolean, val assumed: List<velle.NeverDecl>)
+
+/** What the evaluator said of an example for a prohibition and a rule's body. */
+sealed interface ProhibitionReplayed {
+    /** The firing leaves a record the prohibition forbids. */
+    data object Confirmed : ProhibitionReplayed
+
+    /** The example starts from records some prohibition already forbids, [why], which no transaction leaves. */
+    data class NotAStateTheRuntimeReaches(val why: String) : ProhibitionReplayed
+
+    /** The evaluator disagrees with the question's own part of the example, as [said]. */
+    data class Disagreed(val said: String) : ProhibitionReplayed
+}
+
 /**
  * The replay of a solver's example through the real evaluator (D3 of `working-docs/questions/OQ257-proofs-by-a-solver.md`,
  * the second check on the translation): the example's records are made in a system of their own, with its clock at
@@ -47,6 +62,57 @@ object Replay {
             disagreement(system, condition, subjectHandle) ?: afterTheBody(system, rule, condition, subjectHandle)
         }
     }
+
+    /**
+     * The replay of an example for a prohibition and a rule's body: the example's records are made; the rule's
+     * condition holds for the subject when [NeverReplay.conditionHeld] says the question took it to; no record meets
+     * any of the assumed prohibitions; the body's mutations are applied with no other rule fired; and some record
+     * that is still there meets the asked prohibition. Confirmed means the firing leaves the books in a state the
+     * prohibition forbids, from one every prohibition allowed.
+     */
+    fun ofProhibition(model: Model, example: Example, asked: NeverReplay): ProhibitionReplayed {
+        val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
+        return system.scope {
+            val subjectHandle = madeRecords(system, example).getValue(example.subject)
+            val condition = Condition.Membership(asked.rule.condition)
+            val conditionFails = if (asked.conditionHeld) disagreement(system, condition, subjectHandle) else null
+            when {
+                conditionFails != null -> ProhibitionReplayed.Disagreed(conditionFails.said)
+                else -> brokenBefore(system, asked.assumed)?.let { broken -> ProhibitionReplayed.NotAStateTheRuntimeReaches(broken) }
+                    ?: prohibitionAfterTheBody(system, asked, subjectHandle)
+            }
+        }
+    }
+
+    /** Which assumed prohibition a record of the example already meets, in words; null when none does. */
+    private fun brokenBefore(system: VelleSystem, assumed: List<velle.NeverDecl>): String? {
+        val broken = try {
+            assumed.firstOrNull { never -> forbiddenRecords(system, never).isNotEmpty() } ?: return null
+        } catch (failure: Exception) {
+            return "the runtime failed on the records it found before the rule fires: ${failure.message}"
+        }
+        return "the records it found already meet the prohibition (${velle.Printer.prohibitionBody(broken)}) before the rule fires"
+    }
+
+    private fun prohibitionAfterTheBody(system: VelleSystem, asked: NeverReplay, subjectHandle: Long): ProhibitionReplayed {
+        try {
+            system.commitProcessor.applyWithNothingFired(system.ruleFiring.mutationsOf(asked.rule, subjectHandle))
+        } catch (failure: Exception) {
+            return ProhibitionReplayed.Disagreed("the body failed: ${failure.message}")
+        }
+        val forbidden = try {
+            forbiddenRecords(system, asked.never)
+        } catch (failure: Exception) {
+            return ProhibitionReplayed.Disagreed("the runtime failed: ${failure.message}")
+        }
+        return if (forbidden.isNotEmpty()) ProhibitionReplayed.Confirmed
+        else ProhibitionReplayed.Disagreed("the runtime finds no record the prohibition forbids after the body")
+    }
+
+    /** The records still there that meet [never], as the runtime reads them at a transaction's close. */
+    private fun forbiddenRecords(system: VelleSystem, never: velle.NeverDecl): List<Long> =
+        system.model.basesOfExpr(never.target).flatMap { base -> system.workingSet.liveIds(base) }
+            .filter { handle -> system.evaluator.memberOfRefExpr(handle, never.target) }
 
     private fun afterTheBody(system: VelleSystem, rule: RuleDecl, condition: Condition, subjectHandle: Long): Replayed {
         try {

@@ -1,0 +1,28 @@
+-- A delete that leaves the books in the forbidden state: `ApplyRefund` deletes a payment, and the prohibition says a shipped order always has one.
+act Order {
+    shipped: boolean
+}
+
+shape Payment {
+    order: one Order
+    amount: decimal
+}
+
+never (Order where shipped and not exists Payment for this)
+
+transient act Pay {
+    order: one Order
+    amount: decimal
+}
+
+rule RecordPay when Pay {
+    Payment from { order: order, amount: amount }
+}
+
+transient act Refund {
+    payment: one Payment
+}
+
+rule ApplyRefund when Refund {
+    delete payment
+}

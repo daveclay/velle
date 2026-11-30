@@ -56,6 +56,7 @@ class CreatedRecord(val term: RecordTerm, val shape: String, val fields: Map<Str
  * handing the solver those formulas with [facts], [succeeded], and the negation of [subjectDeleted].
  */
 class TranslatedBody(
+    private val model: Model,
     val rule: RuleDecl,
     val scope: String,
     val subject: RecordTerm,
@@ -71,7 +72,10 @@ class TranslatedBody(
     val subjectPlace: Place get() = Place(scope, subject)
 
     /** What always holds of the formulas of both states, and that each created record is a record not read before the body. Read after every formula is written. */
-    val facts: List<BooleanFormula> get() = before.facts + after.facts + distinctFromEveryRecordRead()
+    val facts: List<BooleanFormula> get() {
+        val knownMembers = KnownMembers(model, before).facts()
+        return before.facts + knownMembers + after.facts + distinctFromEveryRecordRead()
+    }
 
     /** Every unknown met in either state, and every change of the body the translation does not follow. */
     val unknownsMet: Set<UnknownMet> get() = before.unknownsMet + after.unknownsMet + unfollowed
@@ -109,7 +113,7 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
         state.after = after
         val subjectDeleted = subjectDeleted(walk.effects, subject, after, Place(scope, subject))
         val created = walk.created.map { record -> record.term }
-        return TranslatedBody(rule, scope, subject, before, after, walk.effects, walk.succeeded, subjectDeleted) {
+        return TranslatedBody(model, rule, scope, subject, before, after, walk.effects, walk.succeeded, subjectDeleted) {
             distinctness(created, before.records + after.records)
         }
     }
@@ -303,12 +307,26 @@ class StateAfterTheBody(
         is Effect.WrittenSomewhere ->
             if (effect.field != declared.name) term
             else after.choice(touchedHere(effect.reason, effect.printed, place), fresh(effect.reason, effect.printed, place, declared.type), term, PathExpr(declared.name), place)
-        is Effect.Deleted ->
-            if (effect.shape != owner) term
-            else after.choice(integers.equal(effect.target.id, record.id), fresh(UnknownReason.DELETED_RECORD, "${declared.owner}.${declared.name}", place, declared.type), term, PathExpr(declared.name), place)
+        is Effect.Deleted -> {
+            val pointedAway = absentWhereItPointedAt(term, declared, effect, place)
+            if (effect.shape != owner) pointedAway
+            else after.choice(integers.equal(effect.target.id, record.id), fresh(UnknownReason.DELETED_RECORD, "${declared.owner}.${declared.name}", place, declared.type), pointedAway, PathExpr(declared.name), place)
+        }
         Effect.DeletedSomewhere ->
             after.choice(touchedHere(UnknownReason.LOOP, "a delete inside a `for each`", place), fresh(UnknownReason.LOOP, "${declared.owner}.${declared.name}", place, declared.type), term, PathExpr(declared.name), place)
         is Effect.Created, is Effect.CreatedSomewhere -> term
+    }
+
+    /**
+     * A reference to the record [deleted] deletes reads as absent afterwards (`WorkingSet.normalizeRead`): a stored
+     * reference whose type may hold a record of the deleted shape is absent when it held that record.
+     */
+    private fun absentWhereItPointedAt(term: Term, declared: velle.MemberInfo, deleted: Effect.Deleted, place: Place): Term {
+        if (term !is RecordTerm) return term
+        val pointedShape = declared.type.instanceShape() ?: return term
+        if (!model.typeAccepts(pointedShape, deleted.shape)) return term
+        val heldTheDeleted = booleans.and(term.present, integers.equal(term.id, deleted.target.id))
+        return after.choice(heldTheDeleted, AbsentTerm(booleans.makeFalse()), term, PathExpr(declared.name), place)
     }
 
     /** Whether the record at [place] is one an effect the translation does not follow reaches: a fresh unknown of its own. */
@@ -323,22 +341,69 @@ class StateAfterTheBody(
         if (!readOnACreatedRecord && touches.leavesUnchanged(expression, place.scope)) return before.unknownOf(reason, expression, place, type)
         val collection = CollectionRead.of(model, after, expression, place) ?: return null
         val aboutACreatedRecord = collection.about?.id?.let { id -> id in createdByNumber } == true
-        if (!aboutACreatedRecord && !touches.onlyAddsTo(collection)) return null
-        val meets = created.filter { record -> collection.mayHold(record.shape) }.map { record -> collection.holds(record.term) }
+        if (!aboutACreatedRecord && !touches.onlyAddsTo(collection)) {
+            if (readOnACreatedRecord || !touches.onlyTakesFrom(collection)) return null
+            return shrunk(collection.form, before.unknownOf(reason, expression, place, type), expression, printed, place)
+        }
+        val meets = created.filter { record -> collection.mayHold(record.shape) }.map { record -> record.term }
         // a record the body creates had no record pointing at it before, and only the body's own creations can point at it now
         val beforeValue = if (aboutACreatedRecord) noneBefore(collection.form) else before.unknownOf(reason, expression, place, type)
-        return combined(collection.form, beforeValue, meets)
+        return combined(collection, beforeValue, meets, place)
+    }
+
+    /**
+     * A collection the body only takes records out of: each record of it after was one of it before, and it changes
+     * only when a deleted record was one of its records before, or is the record it is read on. `exists` after holds
+     * only when it held before, `is empty` holds when it held before, and a `count` after is between zero and the
+     * count before; each is the value before when nothing it holds was deleted. Beyond that it is a fresh unknown.
+     */
+    private fun shrunk(form: CollectionForm, beforeValue: Term, expression: velle.Expr, printed: String, place: Place): Term? {
+        val mayChange = deletionReaches(expression, place) ?: return null
+        val afterValue = after.freshValue(UnknownReason.CHANGED_BY_THE_BODY, "$printed, after a delete", place, if (form == CollectionForm.HOW_MANY) VType.Num("integer") else VType.Bool)
+        return when (form) {
+            CollectionForm.ANY -> (beforeValue as? BooleanTerm)?.let { value ->
+                BooleanTerm(value.present, booleans.and(value.value, booleans.or(booleans.not(mayChange), (afterValue as BooleanTerm).value)))
+            }
+            CollectionForm.NONE -> (beforeValue as? BooleanTerm)?.let { value ->
+                BooleanTerm(value.present, booleans.or(value.value, booleans.and(mayChange, (afterValue as BooleanTerm).value)))
+            }
+            CollectionForm.HOW_MANY -> (beforeValue as? NumberTerm)?.let { value ->
+                val count = (afterValue as NumberTerm).value
+                after.facts += rationals.greaterOrEquals(count, rationals.makeNumber(0L))
+                after.facts += rationals.lessOrEquals(count, value.value)
+                after.facts += booleans.implication(booleans.not(mayChange), rationals.equal(count, value.value))
+                NumberTerm(value.present, count)
+            }
+            CollectionForm.SUM -> null
+        }
+    }
+
+    /**
+     * Whether a delete of the body may take a record out of the collection [expression] reads at [place]: a deleted
+     * record was one of its records before, or is the record the collection is read on. Null when the collection
+     * cannot be read in the state before.
+     */
+    private fun deletionReaches(expression: velle.Expr, place: Place): BooleanFormula? {
+        if (effects.any { effect -> effect == Effect.DeletedSomewhere }) return booleans.makeTrue()
+        val beforeCollection = CollectionRead.of(model, before, expression, place) ?: return null
+        val reaches = effects.filterIsInstance<Effect.Deleted>().map { deleted ->
+            val wasOne = if (beforeCollection.mayHold(deleted.shape)) beforeCollection.holds(deleted.target) else booleans.makeFalse()
+            val isTheRecordReadOn = beforeCollection.about?.let { about -> booleans.and(about.present, integers.equal(about.id, deleted.target.id)) } ?: booleans.makeFalse()
+            booleans.or(wasOne, isTheRecordReadOn)
+        }
+        return if (reaches.isEmpty()) booleans.makeFalse() else booleans.or(reaches)
     }
 
     private fun noneBefore(form: CollectionForm): Term = when (form) {
         CollectionForm.ANY -> BooleanTerm(booleans.makeTrue(), booleans.makeFalse())
         CollectionForm.NONE -> BooleanTerm(booleans.makeTrue(), booleans.makeTrue())
-        CollectionForm.HOW_MANY -> NumberTerm(booleans.makeTrue(), rationals.makeNumber(0L))
+        CollectionForm.HOW_MANY, CollectionForm.SUM -> NumberTerm(booleans.makeTrue(), rationals.makeNumber(0L))
     }
 
-    private fun combined(form: CollectionForm, beforeValue: Term, meets: List<BooleanFormula>): Term? {
+    private fun combined(collection: CollectionRead, beforeValue: Term, createdRecords: List<RecordTerm>, place: Place): Term? {
+        val meets = createdRecords.map { record -> collection.holds(record) }
         val anyMeets = if (meets.isEmpty()) booleans.makeFalse() else booleans.or(meets)
-        return when (form) {
+        return when (collection.form) {
             CollectionForm.ANY -> (beforeValue as? BooleanTerm)?.let { value -> BooleanTerm(value.present, booleans.or(value.value, anyMeets)) }
             CollectionForm.NONE -> (beforeValue as? BooleanTerm)?.let { value -> BooleanTerm(value.present, booleans.and(value.value, booleans.not(anyMeets))) }
             CollectionForm.HOW_MANY -> (beforeValue as? NumberTerm)?.let { value ->
@@ -347,6 +412,24 @@ class StateAfterTheBody(
                 val added = meets.fold(value.value) { total, holds -> rationals.add(total, booleans.ifThenElse(holds, one, zero)) }
                 NumberTerm(value.present, added)
             }
+            CollectionForm.SUM -> (beforeValue as? NumberTerm)?.let { value -> grownSum(collection, value, createdRecords, place) }
         }
+    }
+
+    /**
+     * A sum the body only adds records to: the sum before, and the amount of each created record that is one of the
+     * collection's records. The runtime fails on a record whose amount is absent (`evalAgg`), so such an amount is a
+     * fresh unknown, which no proof can rest on.
+     */
+    private fun grownSum(collection: CollectionRead, beforeValue: NumberTerm, createdRecords: List<RecordTerm>, place: Place): Term? {
+        val zero = rationals.makeNumber(0L)
+        var total = beforeValue.value
+        for (record in createdRecords) {
+            val amount = collection.amountOf(record) ?: return null
+            val failing = (after.freshValue(UnknownReason.FAILS_AT_RUN_TIME, "a sum over a record with no amount", place, VType.Num("decimal")) as NumberTerm).value
+            val added = booleans.ifThenElse(amount.present, amount.value, failing)
+            total = rationals.add(total, booleans.ifThenElse(collection.holds(record), added, zero))
+        }
+        return NumberTerm(beforeValue.present, total)
     }
 }

@@ -5,6 +5,9 @@ import velle.NotExpr
 import velle.RefNot
 import velle.solver.Solver
 
+/** One question about a prohibition and a rule's body: the rule, the prohibition's place in the spec, and when the rule fires. */
+private data class ProhibitionQuestion(val rule: String, val never: Int, val moment: FiringMoment)
+
 /** One question about conditions over one record of the base shape [base]: can every one of [conditions] hold for it? */
 data class ConditionQuestion(val base: String, val conditions: List<Condition>)
 
@@ -27,6 +30,7 @@ class ConditionProver(
 
     private val answers = linkedMapOf<ConditionQuestion, ConditionAnswer>()
     private val bodyAnswers = linkedMapOf<String, ConditionAnswer>()
+    private val prohibitionAnswers = linkedMapOf<ProhibitionQuestion, ConditionAnswer>()
 
     /** Every question asked so far, in the order first asked. */
     val asked: List<ConditionQuestion> get() = answers.keys.toList()
@@ -36,7 +40,7 @@ class ConditionProver(
      * evaluator disagrees with. Each is a diagnostic of its own, so the spec does not compile, and the check that asked
      * adds nothing of its own, since the fault is Velle's and not the author's.
      */
-    val faults: Set<String> get() = (answers.values + bodyAnswers.values).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
+    val faults: Set<String> get() = (answers.values + bodyAnswers.values + prohibitionAnswers.values).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =
@@ -56,6 +60,16 @@ class ConditionProver(
      */
     fun leavesItsCondition(rule: velle.RuleDecl): ConditionAnswer =
         bodyAnswers.getOrPut(rule.name) { askingOfBody(rule) }
+
+    /**
+     * Does firing [rule] at [moment] keep [never]? Asked as "the prohibitions [assumed] held before the body; can a
+     * record [never] forbids be there after it?" ([NeverQuestions]): proven means the firing keeps it, and a confirmed
+     * example is a firing that breaks it. Asked of a solver of its own the first time and kept.
+     */
+    fun keepsTheProhibition(rule: velle.RuleDecl, never: velle.NeverDecl, moment: FiringMoment, assumed: List<velle.NeverDecl>): ConditionAnswer =
+        prohibitionAnswers.getOrPut(ProhibitionQuestion(rule.name, model.nevers.indexOf(never), moment)) {
+            Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, never, moment, assumed).answer }
+        }
 
     /** The answer to [question], asked of a solver of its own the first time and kept. */
     fun answer(question: ConditionQuestion): ConditionAnswer =
