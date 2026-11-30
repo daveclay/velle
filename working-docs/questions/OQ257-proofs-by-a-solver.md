@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D5 awaits him; D1, D2, D3, and D4 are decided, and D4 is built (§6, "D4: the second question V2 asks"). The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D5 awaits him; D1, D2, D3, and D4 are decided, and D4 is built on the branch, examples not yet run (§6, "D4: the second question V2 asks"). The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -925,6 +925,12 @@ The comparison is `tools/compare-answers 5842ccac`, the last commit before this 
 - **Valid before, not proven now: 0.**
 - **Message changed: 1.** `working-docs/examples/survey/17-shared-field-union-predicate-refused.velle`, refused by F1 before and now, draws V2 for `RemindOverdue` as well, with the same example.
 
+#### D4: timings
+
+Measured on 2026-11-29, one machine. `./gradlew :compiler:cleanTest :compiler:test`, with the test classes compiled beforehand: 52 seconds at `5842ccac`, 50 seconds after this build, which runs 1494 tests. `velle validate` of `examples/pharmacy/pharmacy.velle`, three runs each: 2.00, 1.97, and 1.98 seconds before, 2.01, 1.95, and 1.93 after. Of `examples/peptides/peptides.velle`: 1.49, 1.48, and 1.48 before, 1.52, 1.50, and 1.42 after. Each time includes starting the JVM; the jars are the two `tools/compare-answers 5842ccac` built, and both validated the spec with the guarded `SnapshotControlled`.
+
+One more test spec outside the compiler changed: the weekly `OfferRenewal` of `stores/sql/src/testFixtures/kotlin/velle/sql/SqlStoreConformance.kt`, which made a `Renewal` every week, gains `not exists Renewal for this`.
+
 #### D4: what this build opened
 
 - OQ270, needing Dave's decision: whether a rule's write of the value a field already holds moves the record's `timestamp on update`. Today it does, so `ScoreEngagement` moves `Member.lastChangedOn` every night.
@@ -960,7 +966,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
 - [x] Stage 5: move V10, V26, and V29 to the solver, with their report.
 - [x] Stage 5: move V12 to the solver, with its report. Not moved: a question about one creating rule is sound only at a firing with nobody asking (§6, "Stage 5: V12 stays on the spelling").
-- [ ] D4: build option C. V2 asks every rule that fires `after commit` or on a schedule and not on `leaving`, and a rule not proven to leave its condition passes when the solver proves that firing it again changes nothing but fields declared `tolerates duplication`.
+- [x] D4: build option C. V2 asks every rule that fires `after commit` or on a schedule and not on `leaving`, and a rule not proven to leave its condition passes when the solver proves that firing it again changes nothing but fields declared `tolerates duplication`.
 - [ ] Before Velle is published to authors other than Dave, decide whether the replay of the solver's examples through `eval` runs for them, is a mode they choose, or is left out (D3). Left out, the validator an author runs does not need the evaluator, which bears on OQ264.
 
 ## 8. Where the facts about the tools came from
