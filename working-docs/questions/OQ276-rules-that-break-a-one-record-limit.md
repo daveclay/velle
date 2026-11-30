@@ -1,6 +1,6 @@
 # OQ276 — Does the compiler say at compile time that the rules can break a declared limit of one record?
 
-**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D2 is decided; D1, D3, and D4 await him. Not designed beyond what is here.
+**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D2 and D4 are decided; D1 and D3 await him. Not designed beyond what is here.
 
 **In plain terms:** An author can declare "an account has at most one open delinquency flag". Today nothing checks that declaration against the rules until the system runs, so two rules that each open a flag are accepted, and every request that sets both off is refused. The compiler could follow the rules and say so before the system runs.
 
@@ -186,7 +186,7 @@ Where the walk meets a chain, a write through a reference, a created or deleted 
 
 - Under "stay silent": none beyond D1. Under "advise": an advisory with its own number in `checks.md` and a diagnostics spec per reason. Under "refuse": an error message per reason of step (c).
 
-### D4. Does part 2 let a creating rule that fires with nobody asking keep the limit?
+### D4. Does part 2 let a creating rule that fires with nobody asking keep the limit? · Decided 2026-11-30
 
 When the only creating rule runs `after commit` or on a schedule, should V29 accept the limit on the strength of part 2's reading of the rule, where today it refuses it?
 
@@ -224,6 +224,8 @@ never (Account where count(OpenDelinquencyFlag where account == this) > 1)
 #### Proposed changes
 
 - `compiler/src/main/kotlin/velle/validation/`: V29 accepts a limit beside a creating rule that fires with nobody asking when part 2 holds for that rule. `checks.md` V29 says so.
+
+**Decided:** yes, 2026-11-30. Dave: "D4: yes". He gave no reasoning.
 
 ## 4. Gaps
 
