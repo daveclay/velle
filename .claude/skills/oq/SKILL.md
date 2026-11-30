@@ -288,6 +288,11 @@ IDEA is running, and never starts IDEA (Dave, 2026-11-28). Then run
 `tools/work waiting oq<n> --answered` once he has answered (Dave,
 2026-11-28).
 
+To point Dave at an OQ's file at any other time, run
+`tools/work view oq<n> [D<k>]`. It opens the current copy in IDEA, the one
+in the OQ's worktree while it is held, at the named decision or at the first
+one not decided, and prints the path and line, which go in the chat message.
+
 Each decision section:
 
 - Opens with the decision as one plain sentence Dave would say, yes-or-no

@@ -331,6 +331,72 @@ succeeds "resume takes a released OQ again" resume oq2
 check "resume writes the flag again" questions_say "(being built since 2026-11-28) Decide what a read returns"
 refuses "resume of an OQ with no branch is refused" "no branch" resume oq1
 
+echo "view"
+new_repository
+printf '#!/bin/sh\necho "$*" >> "%s/opened-in-idea"\n' "$SANDBOX" > "$SANDBOX/idea"
+chmod +x "$SANDBOX/idea"
+opened_in_idea() {
+  sleep 1
+  grep -qx -- "$1" "$SANDBOX/opened-in-idea"
+}
+cat > "$REPOSITORY/working-docs/questions/OQ2-second.md" <<'OQ_FILE'
+# OQ2 — Decide what a read returns
+
+### D1. A read returns its records · Decided 2026-11-20
+
+### D2. A read says its order
+
+### D3. A read says its count
+
+## 4. Work items
+OQ_FILE
+commit_in "$REPOSITORY" "OQ2: its decisions"
+OQ2_ON_MAIN="$REPOSITORY/working-docs/questions/OQ2-second.md"
+IDEA_RUNNING=true succeeds "view of an OQ nobody holds" view oq2
+check "view prints the copy on main" output_says "$OQ2_ON_MAIN"
+check "view says it is the copy on main" output_says "the copy on main"
+check "view opens main's copy at the first decision not decided" opened_in_idea "$REPOSITORY --line 5 $OQ2_ON_MAIN"
+rm -f "$SANDBOX/opened-in-idea"
+IDEA_RUNNING=true succeeds "view of a named decision" view oq2 D3
+check "view opens at the heading of the named decision" opened_in_idea "$REPOSITORY --line 7 $OQ2_ON_MAIN"
+rm -f "$SANDBOX/opened-in-idea"
+IDEA_RUNNING=true refuses "view of a decision the file does not have" "D1, D2, D3" view oq2 D9
+check "the refusal names the missing decision" output_says "D9"
+check "a refused view opens nothing" test ! -e "$SANDBOX/opened-in-idea"
+succeeds "view when IDEA is not running" view oq2 D2
+check "view says IDEA is not running" output_says "IDEA is not running"
+check "view prints the line when IDEA is not running" output_says "line 5"
+check "view does not start IDEA" test ! -e "$SANDBOX/opened-in-idea"
+succeeds "start before a view of a held OQ" start oq2 "worker"
+OQ2_ON_BRANCH="$(worktree_of oq2)/working-docs/questions/OQ2-second.md"
+sed -i.bak 's/^### D2. A read says its order$/### D2. A read says its order · Decided 2026-11-29/' "$OQ2_ON_BRANCH"
+rm "$OQ2_ON_BRANCH.bak"
+echo "code" > "$(worktree_of oq2)/compiler/Reads.kt"
+commit_in "$(worktree_of oq2)" "OQ2: D2 decided, and code"
+HEAD_BEFORE_VIEW=$(in_repository rev-parse main)
+QUESTIONS_BEFORE_VIEW=$(questions)
+CALLED_FROM="$(worktree_of oq2)" IDEA_RUNNING=true succeeds "view of a held OQ from inside its worktree" view OQ2
+check "view prints the copy on the branch" output_says "$OQ2_ON_BRANCH"
+check "view says it is the copy on the branch" output_says "the copy on branch oq2"
+check "view says main's copy is older" output_says "The copy on main is older"
+check "view opens the branch's copy at the first decision not decided there" opened_in_idea "$REPOSITORY --line 7 $OQ2_ON_BRANCH"
+check "view commits nothing" test "$(in_repository rev-parse main)" = "$HEAD_BEFORE_VIEW"
+check "view leaves QUESTIONS.md as it was" test "$(questions)" = "$QUESTIONS_BEFORE_VIEW"
+check "view leaves the branch clean" test -z "$(git -C "$(worktree_of oq2)" status --porcelain)"
+sed -i.bak 's/^### D3. A read says its count$/### D3. A read says its count · Decided 2026-11-29/' "$OQ2_ON_BRANCH"
+rm -f "$OQ2_ON_BRANCH.bak" "$SANDBOX/opened-in-idea"
+IDEA_RUNNING=true succeeds "view when every decision is decided" view oq2
+check "view opens at the top when every decision is decided" opened_in_idea "$REPOSITORY --line 1 $OQ2_ON_BRANCH"
+check "view says every decision is decided" output_says "every decision is decided"
+rm -f "$SANDBOX/opened-in-idea"
+succeeds "start of a one-line OQ" start oq1 "worker"
+IDEA_RUNNING=true succeeds "view of an OQ with no file" view oq1
+check "view says the OQ has no file" output_says "OQ1 has no file"
+check "view prints the OQ's line" output_says "Make an act say who asked"
+check "view of an OQ with no file opens nothing" test ! -e "$SANDBOX/opened-in-idea"
+refuses "view of an OQ with neither a line nor a file is refused" "OQ9" view oq9
+refuses "view of something that is not a decision is refused" "D<k>" view oq2 second
+
 echo "survey"
 new_repository
 succeeds "survey takes the next number" survey "new-topic-refused" "a new spelling | refused | OQ1"
