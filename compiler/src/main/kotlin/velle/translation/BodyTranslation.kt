@@ -2,6 +2,7 @@ package velle.translation
 
 import org.sosy_lab.java_smt.api.BooleanFormula
 import org.sosy_lab.java_smt.api.FormulaManager
+import org.sosy_lab.java_smt.api.NumeralFormula.RationalFormula
 import velle.Assignment
 import velle.BodyItem
 import velle.Creation
@@ -426,10 +427,15 @@ class StateAfterTheBody(
         var total = beforeValue.value
         for (record in createdRecords) {
             val amount = collection.amountOf(record) ?: return null
-            val failing = (after.freshValue(UnknownReason.FAILS_AT_RUN_TIME, "a sum over a record with no amount", place, VType.Num("decimal")) as NumberTerm).value
-            val added = booleans.ifThenElse(amount.present, amount.value, failing)
+            val added = if (booleans.isTrue(amount.present)) amount.value else amountOrFailure(amount, place)
             total = rationals.add(total, booleans.ifThenElse(collection.holds(record), added, zero))
         }
         return NumberTerm(beforeValue.present, total)
+    }
+
+    /** The amount of a created record, or, where it may be absent, a fresh unknown for the failure the runtime gives. */
+    private fun amountOrFailure(amount: NumberTerm, place: Place): RationalFormula {
+        val failing = (after.freshValue(UnknownReason.FAILS_AT_RUN_TIME, "a sum over a record with no amount", place, VType.Num("decimal")) as NumberTerm).value
+        return booleans.ifThenElse(amount.present, amount.value, failing)
     }
 }

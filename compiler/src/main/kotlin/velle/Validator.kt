@@ -10,10 +10,12 @@ import velle.validation.*
  * V27, V28, A6) asks [conditions], which asks the SMT solver one question at a
  * time (checks.md V9). Only "proven" lets a check pass. The guard proof
  * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
- * rule's body (`translation/BodyTranslation.kt`). Still open: the `never`
- * proofs of V10, V26, and V29 and the one-record proofs of V12 read the
- * spelling and fail closed on the rest (OQ257, Stage 5); the body translation
- * does not follow a sum the body changes, a count or `exists` a delete or a
+ * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
+ * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
+ * Still open: the one-record proofs of V12 read the spelling and fail closed
+ * on the rest, since a firing inside a commit runs without its condition read
+ * again (`SiblingFiringsTest`; OQ258 for two rules); the body translation does
+ * not follow a sum the body takes records from, a count or `exists` a
  * filter-field write changes, or anything a `for each` does, and the other
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
@@ -75,7 +77,7 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkDeleteStatements()   // V23 (OQ37: statement legality, one deleter, write-and-delete)
         checkReferentialCompleteness() // V24 (OQ37: cascade / absorb / copy)
         checkExistenceDependency()     // V25 (OQ37: guard witnesses, singularity proofs)
-        checkNeverDeleters()           // V26 (OQ37: deleters join `never` induction)
+        checkNeverDeleters()           // V26 (deleters join `never` induction)
         checkUncalledCreations()       // V29 (a firing with no caller joins `never` induction)
         checkClockReadingConstraints() // V30 (a constraint that reads the clock: the clock is a writer with no caller)
         checkUndeletable()             // V27 (OQ37: the state-scoped deletion gate)
