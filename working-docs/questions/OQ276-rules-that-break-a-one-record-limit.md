@@ -1,6 +1,6 @@
 # OQ276 — Does the compiler say at compile time that the rules can break a declared limit of one record?
 
-**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D1 to D4 await him. Not designed beyond what is here.
+**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D2 is decided; D1, D3, and D4 await him. Not designed beyond what is here.
 
 **In plain terms:** An author can declare "an account has at most one open delinquency flag". Today nothing checks that declaration against the rules until the system runs, so two rules that each open a flag are accepted, and every request that sets both off is refused. The compiler could follow the rules and say so before the system runs.
 
@@ -136,7 +136,7 @@ Should the compiler run the check of §2 on every such limit, or does the limit 
 - `wiki/Normative/checks.md`: the new check's entry. `wiki/Reference/Reference-21-never.md`: what the compiler checks of a limit of one record.
 - `compiler/src/test/resources/diagnostics/`: one spec per message, and `wiki/Normative/diagnostics.md` regenerated.
 
-### D2. Is a spec whose rules break the limit refused, or does it draw an advisory?
+### D2. Is a spec whose rules break the limit refused, or does it draw an advisory? · Decided 2026-11-30
 
 When the solver has an example in which the rules leave two records, as in the pair and cleared specs, is that an error or an advisory?
 
@@ -160,6 +160,8 @@ On the pair spec the author would read (the account is the solver's example):
 #### Proposed changes
 
 - The new check's messages for steps (a) and (b), each naming the rules, the solver's example, the limit, and the fixes; one diagnostics spec each, `<check>-two-rules-break-the-limit.velle` and `<check>-a-rule-between-two-creations.velle`.
+
+**Decided:** an error, 2026-11-30. Dave: "D2: error". He gave no reasoning. The answer takes the check of D1 as existing; D1 itself is not answered.
 
 ### D3. What does the compiler say where the check cannot follow?
 
