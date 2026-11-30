@@ -851,22 +851,6 @@ class ExpressionTranslation(
     fun choice(condition: BooleanFormula, whenTrue: Term, whenFalse: Term, expression: Expr, place: Place): Term =
         if (booleans.isFalse(condition)) whenFalse else choose(condition, whenTrue, whenFalse, expression, place)
 
-    /** The stored field [declared] of [record] as this translation reads it: in the state after a rule's body when it reads that state. */
-    fun storedFieldRead(record: RecordTerm, declared: MemberInfo): Term = storedField(record, declared)
-
-    /**
-     * The value of the marked form [expression] at [place] in the state this translation reads: the unknown of the
-     * state as it is, or, in the state after a rule's body, what that state knows of it, and otherwise a fresh unknown.
-     */
-    fun markedFormRead(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term {
-        if (stateAfter == null) return unknownOf(reason, expression, place, type)
-        val printed = Printer.expr(expression)
-        return stateAfter.markedForm(reason, expression, printed, place, type) ?: unknown(reason, printed, place, type)
-    }
-
-    /** Whether [left] and [right] are the same value, as `valueEquals` decides it: both absent, or both present and equal. Null when the solver cannot compare them. */
-    fun sameValueOrAbsent(left: Term, right: Term): BooleanFormula? = equal(left, right)
-
     /** A fresh value of [type] for [record], an unknown met for [reason] and printed [printed], the same for the same [printed] and record. */
     fun freshValue(reason: UnknownReason, printed: String, place: Place, type: VType?): Term = unknown(reason, printed, place, type)
 

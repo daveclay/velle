@@ -16,30 +16,6 @@ sealed interface Replayed {
     data class Disagreed(val condition: Condition, val said: String) : Replayed
 }
 
-/** What the second firing of a rule changed, as the runtime saw it. */
-sealed interface RepeatChange {
-    /** The stored field [field] of a record of [shape] went from [before] to [after]. */
-    data class FieldChanged(val shape: String, val field: String, val before: Value?, val after: Value?) : RepeatChange
-
-    /** A record of [shape] was created. */
-    data class RecordCreated(val shape: String) : RepeatChange
-
-    /** A record of [shape] was deleted. */
-    data class RecordDeleted(val shape: String) : RepeatChange
-
-    /** The second firing failed, as [why] says, and committed nothing. */
-    data class Failed(val why: String) : RepeatChange
-}
-
-/** What the evaluator said of an example for a rule fired twice. */
-sealed interface RepeatReplayed {
-    /** The second firing changed something, [change]. */
-    data class Confirmed(val change: RepeatChange) : RepeatReplayed
-
-    /** The example is not one the question describes, or the second firing changed nothing, as [said]. */
-    data class Disagreed(val said: String) : RepeatReplayed
-}
-
 /** What a question about a prohibition and a rule's body asked, for its replay. */
 data class NeverReplay(val rule: RuleDecl, val never: velle.NeverDecl, val conditionHeld: Boolean, val assumed: List<velle.NeverDecl>)
 
@@ -86,62 +62,6 @@ object Replay {
             disagreement(system, condition, subjectHandle) ?: afterTheBody(system, rule, condition, subjectHandle)
         }
     }
-
-    /**
-     * The replay of an example for a rule fired twice: the example's records are made, the rule's condition must hold
-     * for the subject, the body's mutations are applied with no other rule fired, the subject must still be there and
-     * still meet the condition, and the body's mutations, read again in the state the first left, are applied a second
-     * time at the same moment. Confirmed means the second firing failed, created or deleted a record, or left a stored
-     * field, other than one declared `tolerates duplication`, different from what the first left.
-     */
-    fun ofRepeat(model: Model, example: Example, rule: RuleDecl): RepeatReplayed {
-        val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
-        val condition = Condition.Membership(rule.condition)
-        return system.scope {
-            val subjectHandle = madeRecords(system, example).getValue(example.subject)
-            val firstFiring = disagreement(system, condition, subjectHandle) ?: afterTheBody(system, rule, condition, subjectHandle)
-            if (firstFiring is Replayed.Disagreed) RepeatReplayed.Disagreed(firstFiring.said)
-            else secondFiring(system, rule, subjectHandle)
-        }
-    }
-
-    private fun secondFiring(system: VelleSystem, rule: RuleDecl, subjectHandle: Long): RepeatReplayed {
-        val afterFirst = storedState(system)
-        try {
-            system.commitProcessor.applyWithNothingFired(system.ruleFiring.mutationsOf(rule, subjectHandle))
-        } catch (failure: Exception) {
-            return RepeatReplayed.Confirmed(RepeatChange.Failed(failure.message ?: failure.toString()))
-        }
-        val change = firstChange(system, afterFirst, storedState(system))
-            ?: return RepeatReplayed.Disagreed("the second firing changes nothing")
-        return RepeatReplayed.Confirmed(change)
-    }
-
-    /** Every record that is still there, by its handle: its shape and its stored fields. */
-    private fun storedState(system: VelleSystem): Map<Long, Pair<String, Map<String, Value>>> =
-        system.workingSet.instances.filterKeys { handle -> handle !in system.workingSet.pendingDeleted }
-            .mapValues { (_, instance) -> instance.shape to instance.fields.toMap() }
-
-    /** The first difference between [before] and [after], leaving out each field declared `tolerates duplication`; null when there is none. */
-    private fun firstChange(system: VelleSystem, before: Map<Long, Pair<String, Map<String, Value>>>, after: Map<Long, Pair<String, Map<String, Value>>>): RepeatChange? {
-        after.keys.firstOrNull { handle -> handle !in before }?.let { handle -> return RepeatChange.RecordCreated(after.getValue(handle).first) }
-        before.keys.firstOrNull { handle -> handle !in after }?.let { handle -> return RepeatChange.RecordDeleted(before.getValue(handle).first) }
-        for ((handle, record) in before) {
-            val (shape, fieldsBefore) = record
-            val fieldsAfter = after.getValue(handle).second
-            val tolerated = toleratedFields(system.model, shape)
-            val changed = (fieldsBefore.keys + fieldsAfter.keys).filter { field -> field !in tolerated }
-                .firstOrNull { field -> !sameStored(system, fieldsBefore[field], fieldsAfter[field]) } ?: continue
-            return RepeatChange.FieldChanged(shape, changed, fieldsBefore[changed], fieldsAfter[changed])
-        }
-        return null
-    }
-
-    private fun sameStored(system: VelleSystem, before: Value?, after: Value?): Boolean =
-        system.evaluator.valueEquals(before ?: Value.VNone, after ?: Value.VNone)
-
-    private fun toleratedFields(model: Model, shape: String): Set<String> =
-        model.shapes[shape]?.members?.filterIsInstance<velle.StoredProp>()?.filter { field -> field.tolerates == "duplication" }?.map { field -> field.name }?.toSet().orEmpty()
 
     /**
      * The replay of an example for a prohibition and a rule's body: the example's records are made; the rule's

@@ -2,37 +2,45 @@ package velle.validation
 
 import velle.*
 import velle.translation.ProverVerdict
-import velle.translation.RepeatChange
 
 // ── guards: a body that takes its record out of its condition (V2), boundary/apparatus (V4), captures (V7) ─
 
 /**
  * Whether firing [rule] takes its record out of the rule's own condition, asked of the solver through the
  * translation of the body (checks.md V2): the condition held before the body; can it hold after? Only "proven"
- * makes the rule guarded, which means it fires once per record. V2, V4, V8, V16, and A4 read this answer; V2 alone
- * also reads [repeatsHarmlessly].
+ * makes the rule guarded. V2, V4, V8, V16, and A4 read this one answer.
  */
 internal fun Validator.leavesItsCondition(rule: RuleDecl): ProverVerdict =
     ProverVerdict(model.baseOfExpr(rule.condition) ?: rule.name, conditions.leavesItsCondition(rule))
 
 /**
- * Whether [rule] is guarded: firing it provably takes its record out of its condition, so it fires once per record.
- * A fault in Velle counts as guarded, since the fault is its own diagnostic and the check that asked adds nothing
- * beside it. A rule that only repeats harmlessly ([repeatsHarmlessly]) is not guarded.
+ * Whether [rule] is guarded: firing it provably takes its record out of its condition. A fault in Velle counts as
+ * guarded, since the fault is its own diagnostic and the check that asked adds nothing beside it.
  */
 internal fun Validator.isGuarded(rule: RuleDecl): Boolean = leavesItsCondition(rule).checkAddsNothing
 
 /**
- * Whether firing [rule] a second time for the same record, at the same moment, changes nothing but fields declared
- * `tolerates duplication` (checks.md V2): asked of the solver through two firings of the body. Only V2 reads it.
+ * Whether [rule]'s condition has a part that says something has not happened yet: a conjunct written with `not`.
+ * The author's mark that the rule is meant to fire once per record, which V2 then holds the body to.
  */
-internal fun Validator.repeatsHarmlessly(rule: RuleDecl): ProverVerdict =
-    ProverVerdict(model.baseOfExpr(rule.condition) ?: rule.name, conditions.repeatsHarmlessly(rule))
+internal fun Validator.marksItselfGuarded(rule: RuleDecl): Boolean =
+    conditionConjuncts(rule.condition).any { conjunct -> conjunct is NotExpr } || hasNegatedPart(rule.condition)
+
+private fun hasNegatedPart(condition: RefExpr): Boolean = when (condition) {
+    is RefNot -> true
+    is RefAnd -> hasNegatedPart(condition.left) || hasNegatedPart(condition.right)
+    is RefName, is RefOr -> false
+}
+
+/** Why [verdict] does not make the rule guarded, as a clause: the example that stays in the condition, or what the compiler could not see through. */
+private fun whyNotGuarded(verdict: ProverVerdict): String =
+    verdict.exampleInWords?.let { example -> "for example $example still meets its condition after the body runs" }
+        ?: "the compiler cannot prove its body takes the record out of its condition, because ${verdict.notProvenInWords}"
 
 /**
  * V4: a rule behind the `after commit` boundary needs a guard, so a lost firing is found, and a backup schedule, so it
- * is retried. A rule is guarded when its body provably takes its record out of its condition. A rule that fires on
- * entering is V2's to refuse when it is neither guarded nor repeats harmlessly, so V4 asks only for its schedule.
+ * is retried. A rule is guarded when its body provably takes its record out of its condition. A rule whose condition
+ * has a `not` part and is not proven is V2's to refuse, with the reason, so V4 does not say it again.
  */
 private fun Validator.afterCommitProblem(rule: RuleDecl, verdict: ProverVerdict, noSchedule: Boolean): String? {
     val noGuard = !verdict.proven && !heldToItsGuardByV2(rule)
@@ -43,14 +51,14 @@ private fun Validator.afterCommitProblem(rule: RuleDecl, verdict: ProverVerdict,
             "and add a backup schedule beside 'after commit' (Reference §18)"
         noGuard -> "rule '${rule.name}' fires 'after commit' and on a schedule without a guard, so a lost firing " +
             "would never be found and the schedule would fire it again for every record; $guardFix (Reference §18)"
-        noSchedule -> "rule '${rule.name}' fires 'after commit' with no backup schedule, so a lost " +
+        noSchedule -> "rule '${rule.name}' fires 'after commit' with a guard but no backup schedule, so a lost " +
             "firing would never be retried; add a schedule beside it, 'after commit, Hourly' (Reference §18)"
         else -> null
     }
 }
 
-/** Whether V2 holds [rule] to firing once per record or repeating harmlessly: it can fire again, and it fires on entering. */
-private fun Validator.heldToItsGuardByV2(rule: RuleDecl): Boolean = !rule.leaving
+/** Whether V2 holds [rule] to taking its record out of its condition: its condition has a `not` part and it fires on entering. */
+private fun Validator.heldToItsGuardByV2(rule: RuleDecl): Boolean = marksItselfGuarded(rule) && !rule.leaving
 
 internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
     val schedules = rule.triggers.filter { trigger -> trigger != "commit" }
@@ -59,7 +67,7 @@ internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
         val verdict = leavesItsCondition(rule)
         if (!verdict.isFault) {
             if (rule.preposition == "after") afterCommitProblem(rule, verdict, schedules.isEmpty())?.let { problem -> diagnostics.add(Diagnostic("V4", problem)) }
-            if (heldToItsGuardByV2(rule)) checkFiresOnceOrRepeatsHarmlessly(rule, verdict)
+            if (heldToItsGuardByV2(rule)) checkDisarm(rule, verdict)
         }
     }
     // V7: a capture-reading rule is transaction-bound
@@ -67,54 +75,24 @@ internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
 }
 
 /**
- * V2: a rule that can fire again for the same record, after a boundary or on a schedule, must either take its record
- * out of its condition when it fires ([leaves], any condition the body provably makes false, deleting the record
- * included) or change nothing when it fires again ([repeatsHarmlessly]), apart from fields declared
- * `tolerates duplication`. Nothing about the spelling of the condition decides which rules are held.
+ * V2: a rule that can fire again for the same record, after a boundary or on a schedule, and whose condition says
+ * something has not happened yet, must take its record out of its condition when it fires. The solver is asked
+ * whether the condition can still hold for the record after the body; any condition the body provably makes false is
+ * a guard, and deleting the record is one.
  */
-private fun Validator.checkFiresOnceOrRepeatsHarmlessly(rule: RuleDecl, leaves: ProverVerdict) {
-    if (leaves.checkAddsNothing) return
-    val repeat = repeatsHarmlessly(rule)
-    if (repeat.checkAddsNothing) return
-    diagnostics.add(Diagnostic("V2", repeatMessage(rule, leaves, repeat)))
-}
-
-private const val GUARD_FIX = "give the rule a condition its body makes false, so it fires once per record (Reference §18)"
-
-/** [GUARD_FIX] with the guard that fits a body that creates [shape]. */
-private fun guardFixFor(shape: String) =
-    "give the rule a condition its body makes false, such as a 'not exists' of the $shape it creates, so it fires once per record (Reference §18)"
-
-/** The V2 message: the record the rule fires for again and what the second firing changes, or why neither could be proven. */
-private fun repeatMessage(rule: RuleDecl, leaves: ProverVerdict, repeat: ProverVerdict): String {
-    val opening = "rule '${rule.name}' would fire again for the same record and change it again"
-    val stays = repeat.exampleInWords?.let { example -> "for example $example still meets its condition after the body runs" }
-    return when (val change = repeat.repeatChange) {
-        is RepeatChange.FieldChanged ->
-            "$opening: $stays, and firing again changes '${change.shape}.${change.field}' from ${valueOrNone(change.before)} " +
-                "to ${valueOrNone(change.after)}; $GUARD_FIX, or, if the business accepts the repeat, declare " +
-                "'${change.field}' with 'tolerates duplication' (Reference §19)"
-        is RepeatChange.RecordCreated ->
-            "$opening: $stays, and firing again creates another ${change.shape}; ${guardFixFor(change.shape)}"
-        is RepeatChange.RecordDeleted ->
-            "$opening: $stays, and firing again deletes another ${change.shape}; $GUARD_FIX"
-        is RepeatChange.Failed ->
-            "$opening: $stays, and firing again fails, so the rule would be refused each time it fires for the record again; $GUARD_FIX"
-        null ->
-            "rule '${rule.name}' may fire again for the same record and change it again: ${whyNotProven(leaves, repeat)}; $GUARD_FIX, " +
-                "or, if the business accepts the repeat, declare each field the body changes with 'tolerates duplication' (Reference §19)"
+private fun Validator.checkDisarm(rule: RuleDecl, verdict: ProverVerdict) {
+    if (verdict.checkAddsNothing) return
+    val message = if (verdict.exampleInWords != null) {
+        "rule '${rule.name}' never leaves its trigger state, so it would fire again for the same record: ${whyNotGuarded(verdict)}; " +
+            "make the body change what its condition reads so the condition becomes false, for example by creating the record " +
+            "a 'not exists' waits for or by setting the field the condition tests (Reference §18)"
+    } else {
+        "rule '${rule.name}' may never leave its trigger state, so it may fire again for the same record: ${whyNotGuarded(verdict)}; " +
+            "write the guard as a condition the compiler can follow, such as a 'not exists' of a record the body creates " +
+            "or a field the body sets (Reference §18)"
     }
+    diagnostics.add(Diagnostic("V2", message))
 }
-
-/** Why neither question was proven, as a clause: the record that stays in its condition when there is one, and why the repeat was not proven. */
-private fun whyNotProven(leaves: ProverVerdict, repeat: ProverVerdict): String {
-    val repeatReason = repeat.notProvenInWords
-    val example = leaves.exampleInWords
-        ?: return "the compiler cannot prove its body takes the record out of its condition, nor that firing it again changes nothing, because $repeatReason"
-    return "for example $example still meets its condition after the body runs, and the compiler cannot prove that firing it again changes nothing, because $repeatReason"
-}
-
-private fun valueOrNone(value: Value?): String = if (value == null || value == Value.VNone) "none" else velle.translation.printedValue(value)
 
 private fun Validator.checkCaptureAcrossBoundary(rule: RuleDecl, reEvaluates: Boolean) {
     val scope = subjectScope(rule) ?: return

@@ -29,11 +29,8 @@ sealed interface ConditionAnswer {
     /** The solver answered "never": no record meets them all. */
     data object Proven : ConditionAnswer
 
-    /**
-     * A record meets them all, and the evaluator confirms it: every value in [example] is a real field value. For the
-     * question whether a rule changes something when fired again, [repeat] is what the runtime saw the second firing change.
-     */
-    data class ShownWrong(val example: Example, val repeat: RepeatChange? = null) : ConditionAnswer
+    /** A record meets them all, and the evaluator confirms it: every value in [example] is a real field value. */
+    data class ShownWrong(val example: Example) : ConditionAnswer
 
     /** Neither could be shown, for [reason]. */
     data class NotProven(val reason: NotProvenReason) : ConditionAnswer
@@ -130,13 +127,6 @@ object FaultInVelleMessage {
         "Velle could not check this spec, because of a fault in Velle itself, not in the spec. " +
             "Velle's prover found ${example.describedInWords(base)}, and reported that it still meets the condition of rule '${rule.name}' after the rule's body runs; " +
             "Velle's own runtime says it does not. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
-            "Please report this to the people who maintain Velle, with the spec."
-
-    /** The fault for a rule fired twice: the prover found a record the second firing changes, and the runtime says it does not, [said]. */
-    fun ofRepeat(base: String, rule: velle.RuleDecl, example: Example, said: String): String =
-        "Velle could not check this spec, because of a fault in Velle itself, not in the spec. " +
-            "Velle's prover found ${example.describedInWords(base)}, and reported that rule '${rule.name}' firing for it a second time changes something; " +
-            "Velle's own runtime says $said. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
             "Please report this to the people who maintain Velle, with the spec."
 
     /** The fault for a prohibition: the prover found a firing that leaves a record the prohibition forbids, and the runtime says it does not. */

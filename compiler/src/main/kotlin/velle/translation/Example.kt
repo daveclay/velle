@@ -65,20 +65,17 @@ data class Example(
 
     private fun articleFor(shape: String) = if (shape.first().lowercaseChar() in "aeiou") "an" else "a"
 
-    private fun valueText(value: Value): String = printedValue(value)
-}
-
-/** A value as an example prints it: "101", "\"a\"", "true". */
-internal fun printedValue(value: Value): String = when (value) {
-    is Value.VNum -> value.v.toPlainString()
-    is Value.VText -> "\"${value.v}\""
-    is Value.VBool -> value.v.toString()
-    is Value.VDate -> value.v.toString()
-    is Value.VDateTime -> value.v.toString()
-    is Value.VDuration -> "${value.amount} ${value.unit}"
-    is Value.VTime -> value.v.toString()
-    is Value.VExt -> "\"${value.v}\""
-    else -> value.toString()
+    private fun valueText(value: Value): String = when (value) {
+        is Value.VNum -> value.v.toPlainString()
+        is Value.VText -> "\"${value.v}\""
+        is Value.VBool -> value.v.toString()
+        is Value.VDate -> value.v.toString()
+        is Value.VDateTime -> value.v.toString()
+        is Value.VDuration -> "${value.amount} ${value.unit}"
+        is Value.VTime -> value.v.toString()
+        is Value.VExt -> "\"${value.v}\""
+        else -> value.toString()
+    }
 }
 
 /** An example built from the solver's values, or why none could be. */
