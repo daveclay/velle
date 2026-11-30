@@ -1,6 +1,6 @@
 # OQ276 — Does the compiler say at compile time that the rules can break a declared limit of one record?
 
-**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D2 and D4 are decided; D1 and D3 await him. Not designed beyond what is here.
+**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D1, D2, and D4 are decided; D3 awaits him. Not designed beyond what is here.
 
 **In plain terms:** An author can declare "an account has at most one open delinquency flag". Today nothing checks that declaration against the rules until the system runs, so two rules that each open a flag are accepted, and every request that sets both off is refused. The compiler could follow the rules and say so before the system runs.
 
@@ -109,7 +109,7 @@ Rules that fire with nobody asking are not walked. Each runs as a transaction of
 
 ## 3. What to decide
 
-### D1. Does the compiler check at compile time that the rules keep a limit of one record?
+### D1. Does the compiler check at compile time that the rules keep a limit of one record? · Decided 2026-11-30
 
 Should the compiler run the check of §2 on every such limit, or does the limit stay a constraint the runtime alone checks?
 
@@ -136,6 +136,8 @@ Should the compiler run the check of §2 on every such limit, or does the limit 
 - `wiki/Normative/checks.md`: the new check's entry. `wiki/Reference/Reference-21-never.md`: what the compiler checks of a limit of one record.
 - `compiler/src/test/resources/diagnostics/`: one spec per message, and `wiki/Normative/diagnostics.md` regenerated.
 
+**Decided:** yes, 2026-11-30. Dave: "D1: yes". He gave no reasoning.
+
 ### D2. Is a spec whose rules break the limit refused, or does it draw an advisory? · Decided 2026-11-30
 
 When the solver has an example in which the rules leave two records, as in the pair and cleared specs, is that an error or an advisory?
@@ -161,7 +163,7 @@ On the pair spec the author would read (the account is the solver's example):
 
 - The new check's messages for steps (a) and (b), each naming the rules, the solver's example, the limit, and the fixes; one diagnostics spec each, `<check>-two-rules-break-the-limit.velle` and `<check>-a-rule-between-two-creations.velle`.
 
-**Decided:** an error, 2026-11-30. Dave: "D2: error". He gave no reasoning. The answer takes the check of D1 as existing; D1 itself is not answered.
+**Decided:** an error, 2026-11-30. Dave: "D2: error". He gave no reasoning.
 
 ### D3. What does the compiler say where the check cannot follow?
 
