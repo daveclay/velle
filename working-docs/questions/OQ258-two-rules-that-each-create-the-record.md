@@ -1,6 +1,6 @@
 # OQ258 — What V12 needs before it accepts a read that expects one record
 
-**Status:** opened 2026-11-29 from building OQ255; file written 2026-11-30. Needs Dave's decision: D1, D2, and D3 await him (D2 matters only if D1 is D, D3 only if D1 is B). §3 holds the context of OQ275, a question of its own.
+**Status:** opened 2026-11-29 from building OQ255; file written 2026-11-30. Needs Dave's decision: D1 and D2 await him (D2 matters only if D1 is D). §3 holds the context of OQ275, a question of its own.
 
 **In plain terms:** A spec can read "the account's open delinquency flag" as one record. Today the compiler accepts that read even when the rules can open two flags for one account, and the read then fails while the system runs. Two flags may be what the author wants. What is wrong is a read that assumes one when nothing in the spec says there is at most one.
 
@@ -10,7 +10,7 @@
 
 ## Roster
 
-- **D1, D2, D3**: the decisions, §2. **Options A, B, C, D**: the answers to D1. **Options 1, 2, 3**: the answers to D3.
+- **D1, D2**: the decisions, §2. **Options A, B, C, D**: the answers to D1. **Steps (a), (b), (c)**: the steps of option B's walk.
 - **The specs**, each the spec of a test in `SingularProofCreationGuardTest.kt` unless named otherwise:
   - **pair spec**: `OpenDelinquencyEpisode` (`balance < 0`) and `OpenOwingEpisode` (`balance < 10`) each create a flag.
   - **exclusive spec**: the same, with `Owing` at `balance >= 0 and balance < 10`.
@@ -19,9 +19,9 @@
   - **recharge spec**: one creating rule, `OpenDelinquencyEpisode`, beside `Forgive` and `Recharge`, which sets a zeroed balance to -1 once.
   - **warnings spec**: `Forgive`, `Warn`, and `NoteClearing`, no flags; in `SiblingFiringsTest.kt`.
 - **The prohibition**: `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`, "an account has at most one open flag".
-- **V1, V2, V10, V12, V15, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 proves that a read written `(Refinement for x)` finds at most one record. V15 refuses sibling firings whose order changes the outcome. V29 asks a rule that fires with nobody asking to keep every constraint.
+- **V1, V2, V10, V12, V15, V16, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 proves that a read written `(Refinement for x)` finds at most one record. V15 refuses sibling firings whose order changes the outcome. V16 proves rules stop firing. V29 asks a rule that fires with nobody asking to keep every constraint.
 - **Step 5, step 6**: the steps of `process(C)` in `evaluation.md` "Processing one commit". Step 5 chooses every firing a commit sets off; step 6 runs them.
-- **OQ275**: the open question of §3.
+- **OQ53, OQ81, OQ257, OQ275**: open or settled questions in `working-docs/QUESTIONS.md`; OQ275's context is §3.
 
 Terms from `wiki/Normative/GLOSSARY.md`: a **commit** is one change entering the state; a **transaction** is an act's commit with every commit its rules produce, kept or undone whole; **sibling firings** are two firings set off by one commit; a **constraint** is a `never` over a stored shape, holding at the end of every transaction; a **guarantee** is a `never` the compiler proves the rules keep; the **SMT solver** is the program the compiler asks whether conditions can all hold at once.
 
@@ -106,26 +106,66 @@ Both still validate with a prohibition added (test "membership and survey file 4
 
 ## 2. What to decide
 
-Every refusal below is of the read in rule `Remind`, by V12. No option refuses a rule for creating a flag.
-
-| Spec | Today | A | B | C | D, no prohibition | D, with the prohibition (and at run time) |
-|---|---|---|---|---|---|---|
-| pair | read accepted; two flags; read fails at run time | refused | refused | accepted; one flag, its note set by firing order | refused | accepted; the report from 20 to -5 is refused naming the prohibition |
-| exclusive | read accepted; one flag | refused | accepted | accepted; one flag | refused | accepted; one flag |
-| cleared | read accepted; two flags or one by order | refused | accepted unless D3 | accepted; one flag, its note set by order | refused | accepted; the account at -5 refused in one order, one flag in the other |
-
 ### D1. What must a spec say before V12 accepts a read that expects one record?
 
-- **A.** Only one rule may create the shape; otherwise the read is refused.
-- **B.** Two creating rules are allowed when the solver proves they never fire for one record at one commit; what runs between them is D3.
-- **C.** Nothing is refused; the runtime reads a rule's test again before its body, so the second rule does not create.
-- **D.** Dave, 2026-11-30: "In the example spec, the OpenDelinquencyEpisode and OpenOwingEpisode seem less important to V12 than the fact that there's no prohibition written to prevent multiple OpenDelinquencyFlag records for an account. Given the spec, either the author intends more than one and need to fix the Reminder to pick one, or they intend only one and forgot to add a prohibition." V12 accepts the read when a prohibition says there is at most one; otherwise the author picks one in the read. V12 does not reason about which creating rules overlap or what runs between them.
+Which of these should V12 do?
 
-Which should V12 do?
+Every refusal in the table is of the read in rule `Remind`, by V12. No option refuses a rule for creating a flag.
 
-**Recommendation: D, with the prohibition required always (D2: no).** It refuses the read in all three specs until the author says which case they mean, it is the only option that also closes the recharge spec's hole, and it replaces V12's readings of how rules are spelled with one reading of the prohibition.
+| Spec | Today | A | B, the walk | C | D, no prohibition | D, with the prohibition (at run time) |
+|---|---|---|---|---|---|---|
+| pair | read accepted; two flags, the read fails | refused | refused | one flag, its note set by firing order | refused | accepted; the report from 20 to -5 is refused naming the prohibition |
+| exclusive | read accepted; one flag | refused | accepted | one flag | refused | accepted; one flag |
+| cleared | read accepted; two flags or one by order | refused | refused | one flag, its note set by order | refused | accepted; the account at -5 is refused in one order, kept with one flag in the other |
+| recharge | read accepted; two flags or one by order | accepted; two flags or one by order | refused | one flag | refused under D2 "no"; accepted, as today, under "yes" | accepted; the account at -5 is refused in one order, kept with one flag in the other |
 
-#### Option D in detail
+- **A. One creating rule.** V12 accepts the read only when one rule creates the shape.
+- **B. The walk.** In Dave's words, "V12 walks the rules' conditions to decide whether more than one record can result." The solver compares the creating rules' conditions, then follows every rule that can run between a creating rule being chosen and running, and V12 refuses the read wherever it cannot follow. Detail below.
+- **C. Read the test again.** Nothing is refused; the runtime reads a rule's test again just before its body, so a second rule does not create.
+- **D. A declared limit.** Dave, 2026-11-30: "In the example spec, the OpenDelinquencyEpisode and OpenOwingEpisode seem less important to V12 than the fact that there's no prohibition written to prevent multiple OpenDelinquencyFlag records for an account. Given the spec, either the author intends more than one and need to fix the Reminder to pick one, or they intend only one and forgot to add a prohibition." V12 accepts the read when a prohibition says there is at most one, and otherwise asks the author to pick one in the read. It does not reason about the rules. Detail below.
+
+**Recommendation: D now, with D2 "no", and the walk later as a compile-time proof of the declared prohibition** (section "B and D together"). D holds whatever route the rules take, recharge included, and gives the author one rule to follow. The walk is the larger check, and it refuses wherever it meets a chain of firings or a write through a reference. Its value is greatest as a proof that a declared limit holds, so that the run-time refusal never happens.
+
+#### Option B in detail: the walk
+
+The walk has three steps. Each step either proves that no account can get two flags in one transaction or refuses the read.
+
+**(a) The creating rules, compared.** For each pair of rules that create `DelinquencyFlag` and both run inside the act's transaction (`onCommitRules` in `RuleDisjointness.kt`), V12 asks the solver the question V1 asks, `firingTogether`: can one record be in both conditions at one commit? The pair spec's test asserts that the solver does not prove the pair spec's rules apart (an account at -5 is in both), and does prove the exclusive spec's apart. So the pair spec's read is refused and the exclusive spec's passes this step.
+
+**(b) The rules that can run in between.** A firing is chosen at one commit and runs later, on the test it was chosen with (step 6). Between the two, other rules can run. The walk takes, for each creating rule:
+
+- every rule inside the transaction that can be chosen at the same commit (`canCoFire` in `CoFiring.kt`);
+- every rule that those rules' commits set off in turn (the graph `rulesFiredByCommitsOf` in `QuiescenceCheck.kt`, which V16 walks to prove rules stop).
+
+For each such rule that writes a field a creating rule's condition reads, or creates or deletes a record that condition consults, the solver is asked about that rule's body: with a record in a creating rule's condition before the body, can it be newly in a creating rule's condition (the same rule's or another's) after? This is the shape of the question V2 asks through the body translation (`staysInItsCondition` in `RuleBodyQuestions.kt`).
+
+- Cleared spec: `Forgive` can be chosen with `OpenDelinquencyEpisode` (the cleared spec's test asserts `canCoFire`) and writes `balance`. The solver finds an account at -5 that `Forgive` takes into `OpenClearedEpisode`'s condition. Refused.
+- Flush spec: `Forgive` writes 0, which never reaches `OpenFlushEpisode`'s `balance >= 100`. Accepted. The flush spec's test shows it makes one flag in either order.
+- Exclusive spec: `RecordBalance` writes `balance`, but it runs at the report's commit, before either creating rule is chosen. The pair spec's test asserts `canCoFire` is false for it beside each creating rule. Accepted.
+- Recharge spec: `Forgive`'s own body only takes the account out of the condition. But its commit sets off `Recharge`, which writes `balance` again, a chain. Refused at step (c).
+- `examples/membership/membership.velle`: no rule that can be chosen with `OpenDelinquencyEpisode` writes a field its condition reads. `CloseDelinquencyEpisode` creates the resolution its `not exists` test consults, but the solver proves the two never fire for one member, since one fires on leaving `Delinquent` and the other on entering it (test "in membership, no rule that can be chosen with OpenDelinquencyEpisode writes a field its condition reads, and CloseDelinquencyEpisode creates the resolution its test consults"). The rules those set off in turn were not measured.
+
+**(c) Where the walk stops and refuses.** It refuses the read rather than follow:
+
+- a chain of firings, where the record leaves and comes back through several rules' commits, as in the recharge spec;
+- a write through a reference to another record. The body translation states a body over the rule's own record (`body.subject`), so `account.balance = reported` from a report is outside it;
+- a count over the records, which the translation does not work out (the V29 message in the test "one creating rule behind after commit keeps the read without a never, and the never written beside it is refused by V29").
+
+Rules written `after commit` or fired by a schedule are not walked and need not be. Each runs as a transaction of its own and reads its condition again under that transaction's locks before its body (`drainAfterQueue` in `Envelope.kt`, `fireFor` in `TickRunner.kt`). So it never runs on a stale test, and anything it writes is seen by the next firing's fresh test.
+
+On the cleared spec the author reads (the account in the example is the solver's):
+
+> rule 'Remind' reads '(OpenDelinquencyFlag for ...)' as one record, but nothing keeps an account to one 'OpenDelinquencyFlag': rule 'Forgive', which can fire at the same commit as 'OpenDelinquencyEpisode', takes an Account with balance -5 into the condition of 'OpenClearedEpisode', so both can create one before 'OpenDelinquencyEpisode' runs on its earlier test; select one with 'latest(...)' or 'first(...)' instead, or, if an account is to have one, move 'Forgive' to 'after commit' or create the 'DelinquencyFlag' in one rule
+
+Moving `Forgive` behind the commit fixes the rules (test "the cleared spec with Forgive moved after the commit is accepted and makes one flag in either order" in `SiblingFiringsTest.kt`).
+
+- Pro: the author writes nothing new. Safe specs, the exclusive and flush specs, keep their reads.
+- Pro: every ruling is a question to the solver about what the rules do, in the direction of OQ257 D1.
+- Con: the largest of the four checks: V12 must reason about which firings run between which, and a new solver question is needed.
+- Con: it refuses whatever it cannot follow, a chain or a write through a reference, whether or not two records can result there.
+- Con: it keeps V12's one-rule readings of spelling (the `not exists` test, one creation per firing, the record never rejoining), which the walk relies on.
+
+#### Option D in detail: a declared limit
 
 When neither a prohibition nor a picking read is there, the author reads:
 
@@ -151,21 +191,27 @@ rule Remind when Reminder {
 
 The second property is needed: with `by openedOn` alone the reminder is refused at run time, "latest(... by openedOn) does not discriminate: 2 instances share the ordering datum" (test "the read written with latest is accepted beside the two rules, needs a second property since both flags share one commit's timestamp, and then finds one flag"; Reference §10 says two records of one transaction carry the same commit timestamp).
 
-Which prohibitions V12 can count: one that keeps two open flags out of the store. A constraint does: the transaction that would leave two is refused and nothing of it is kept (the pair spec's test). A guarantee does, once V10 proves it. A refusal, a `never` over a transient request, says nothing about the flags an account holds. A finding records the case and leaves both flags in the store, so it cannot count.
+Which prohibitions V12 can count: one that keeps two open flags out of the store. A constraint does: the transaction that would leave two is refused and nothing of it is kept (the pair spec's prohibition test). A guarantee does, once V10 proves it. A refusal, a `never` over a transient request, says nothing about the flags an account holds. A finding records the case and leaves both flags in the store, so it cannot count.
 
-How V12 recognises the prohibition: by its spelling, `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`, the field after `where` being the one the read finds its record by; `> 1` and `>= 2` and the `requires count(...) <= 1` spelling (`grammar.md`, which turns it into the same `never`) read alike. Asking the solver instead does not work today: the translation does not work out a count over a refinement, as the V29 message in the after-commit test says. So D adds one reading of spelling to V12, and only one.
+How V12 recognises the prohibition: by its spelling, `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`, the field after `where` being the one the read finds its record by; `> 1`, `>= 2`, and the `requires count(...) <= 1` spelling (`grammar.md`, which turns it into the same `never`) read alike. Asking the solver instead does not work today: the translation does not work out a count over a refinement, as the V29 message says. So D adds one reading of spelling to V12, and only one.
 
 - Pro: one rule an author can say: a read of one record needs a prohibition that says so, or a pick. It matches the two cases a product owner would name.
-- Pro: refuses the read in the pair, exclusive, and cleared specs alike until the author says which case they mean; under D2's "no", also the recharge spec.
-- Pro: V12 stops reasoning about rule pairs, siblings, and order; the constraint is checked over the settled state, whatever route the rules took.
+- Pro: holds whatever route the rules take, since the constraint is checked over the settled state; under D2 "no", the recharge spec too.
 - Con: the exclusive spec's read, safe today, needs a one-line prohibition.
-- Con: the prohibition is checked at run time, not proven. Where the rules do create two, as in the pair spec, every such balance report is refused at its commit naming the prohibition, and nothing at compile time tells the author that the rules break the limit they declared. In the cleared spec the refusal depends on firing order (OQ275).
+- Con: the prohibition is checked at run time, not proven. Where the rules do create two, as in the pair spec, every such balance report is refused at the end of its transaction naming the prohibition, and nothing at compile time tells the author the rules break the limit they declared. In the cleared and recharge specs the refusal depends on firing order (OQ275).
 - Con: beside a creating rule that runs `after commit` or on a schedule, V29 refuses the prohibition, because the solver cannot relate the count to the rule's own `not exists` test. Such a read must pick until that is solved. No example has one.
 
-#### Options A, B, C in brief
+#### B and D together
 
-- **A.** Message on the pair spec: "rule 'Remind' reads '(OpenDelinquencyFlag for ...)' as one record, but more than one rule creates a 'DelinquencyFlag' ('OpenDelinquencyEpisode' and 'OpenOwingEpisode'), and the compiler proves at most one only when one rule creates it; select one with 'latest(...)' or 'first(...)' instead, or, if an account is to have one, create the 'DelinquencyFlag' in one rule". Pro: simple; refuses the cleared spec's read with no D3. Con: refuses the exclusive spec's read, which is safe ("The compiler errors when a statement's meaning is undefined"); counts rules, a reading of spelling; leaves the recharge spec's hole.
-- **B.** For each pair of creating rules that both run inside the transaction (`onCommitRules` in `RuleDisjointness.kt`), V12 asks `firingTogether`, the question V1 asks: can one record be in both conditions at one commit? Rules `after commit` or on a schedule are left out, since they read their condition again. The pair spec's test asserts the solver does not prove the pair apart and does prove the exclusive spec's apart. Message on the pair spec: "rule 'Remind' reads '(OpenDelinquencyFlag for ...)' as one record, but nothing keeps an account to one 'OpenDelinquencyFlag': rules 'OpenDelinquencyEpisode' and 'OpenOwingEpisode' can each create one for the same record at one commit, for example an Account with balance -1 (the solver's example), each before the other's exists; select one with 'latest(...)' or 'first(...)' instead, or, if an account is to have one, give the two rules conditions that exclude each other or create the 'DelinquencyFlag' in one rule". Pro: accepts the exclusive spec; a question to the solver. Con: needs D3 for the cleared spec; leaves the recharge spec's hole; keeps every one-rule reading of spelling.
+They are not rivals. D says what the author must declare; the walk could later prove that the declared prohibition holds, so that the compiler reports the rules that break it instead of the runtime refusing a request. In the pair spec the compiler would then name `OpenDelinquencyEpisode` and `OpenOwingEpisode` as breaking the prohibition, where today the balance report is refused.
+
+What that takes: the prohibition would be proven rule by rule, as V10 proves a guarantee and V29 a firing with nobody asking. Each creating rule's question is whether, with at most one open flag before its body, there is at most one after; the solver must work out `count(OpenDelinquencyFlag where account == this)` and relate it to the rule's `not exists` test, which it does not do today (the V29 message above). The walk's steps (a) to (c) cover the firings that run on a stale test. OQ53 already lists specs refused because the solver does not work out `count` (survey files 03 and 09); that is where the count belongs. OQ81 asks the neighbouring question for a prohibition over a walk of a relationship, whether it may be enforced at run time rather than proven; it does not ask about counts.
+
+What is asked now is D1 only: B alone, D alone, or D now with the walk left as that later proof. The last is D; the later proof would be a work item under OQ53, not decided here.
+
+#### Options A and C in brief
+
+- **A.** Message on the pair spec: "rule 'Remind' reads '(OpenDelinquencyFlag for ...)' as one record, but more than one rule creates a 'DelinquencyFlag' ('OpenDelinquencyEpisode' and 'OpenOwingEpisode'), and the compiler proves at most one only when one rule creates it; select one with 'latest(...)' or 'first(...)' instead, or, if an account is to have one, create the 'DelinquencyFlag' in one rule". Pro: simple; refuses the cleared spec's read. Con: refuses the exclusive spec's read, which is safe ("The compiler errors when a statement's meaning is undefined"); counts rules, a reading of spelling; accepts the recharge spec's read, which can find two.
 - **C.** Step 6 reads each firing's condition again before its body (except over a transient act, `evaluation.md` "Transient acts"). Pro: the read always finds one flag. Con: the second rule's flag is silently not created, and which flag survives depends on firing order, against `evaluation.md` "Ordering within step 6 is never observable in a valid spec"; V15's exemption of condition reads (`checks.md` V15) no longer holds; changes what every rule sees inside a commit. A gain: the `never` proofs could take a rule's condition as holding at every firing (`FiringMoment.ANY` in `NeverQuestions.kt`).
 
 #### What becomes of OQ257 D1's readings of spelling in V12
@@ -183,9 +229,14 @@ Option D:
 - Under D2 "no": `examples/membership/membership.velle` gains `never (Member where count(OpenDelinquencyFlag where member == this) > 1)`, `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` gains `never (Member where count(OpenFlag where member == this) > 1)`, and the examples' output is regenerated.
 - `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`: reads without a prohibition or a pick are refused; with the prohibition, accepted.
 
-Option A: `SingularProofCheck.kt` refuses the read when more than one rule creates the base shape; `checks.md` V12 and `singular_references.md` say one rule creates it; diagnostics spec `V12-two-rules-create-the-record.velle`; the pair, cleared, and flush spec tests become refusals.
+Option B:
+- `compiler/src/main/kotlin/velle/validation/SingularProofCheck.kt`: step (a) asks `firingTogether` of each pair of creating rules in `onCommitRules()`; step (b) collects the rules that can run between (`canCoFire`, and `rulesFiredByCommitsOf` made reachable from `QuiescenceCheck.kt`) and asks the solver about each that changes what a creating condition reads; step (c) refuses a chain or a write through a reference; messages as drafted above.
+- `compiler/src/main/kotlin/velle/translation/RuleBodyQuestions.kt`: the question whether a body can take its record newly into another rule's condition.
+- `wiki/Normative/checks.md` V12 and `wiki/Normative/singular_references.md`: the walk, with the pair and cleared specs and their fixes.
+- `compiler/src/test/resources/diagnostics/V12-two-rules-fire-together.velle` and `V12-a-rule-between-two-creations.velle`, and `wiki/Normative/diagnostics.md` regenerated.
+- `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`: the pair, cleared, and recharge spec reads refused; the exclusive and flush spec reads accepted.
 
-Option B: `SingularProofCheck.kt` asks `firingTogether` of each pair of creating rules in `onCommitRules()` and refuses unless `Never`; `checks.md` V12 and `singular_references.md` gain the sentence; diagnostics spec `V12-two-rules-fire-together.velle`; the pair spec's test becomes a refusal.
+Option A: `SingularProofCheck.kt` refuses the read when more than one rule creates the base shape; `checks.md` V12 and `singular_references.md` say one rule creates it; diagnostics spec `V12-two-rules-create-the-record.velle`; the pair, cleared, and flush spec tests become refusals.
 
 Option C: `evaluation.md` step 6, its ordering paragraph, and "Transient acts"; `CommitProcessor.kt` `apply` skips a firing whose record left its condition; `checks.md` V15 and `OneWriterCheck.kt`, `TransitionInterferenceCheck.kt` stop exempting condition reads; `NeverQuestions.kt` `FiringMoment.ANY` takes the condition as holding; the tests that pin two flags become one.
 
@@ -245,26 +296,6 @@ never (Member where count(OpenDelinquencyFlag where member == this) > 1)
 
 Under "no": the membership and survey 43 lines above, the one-rule legs removed from `SingularProofCheck.kt`, and the tests of those legs in `SingularProofCreationGuardTest.kt`, `SingularProofMatchedFieldTest.kt`, `SingularProofMovedReferenceTest.kt`, and `SingularProofTakenShapeTest.kt` rewritten as "refused without a prohibition, accepted with one". Under "yes": nothing beyond D1's list.
 
-### D3. Under B, how does V12 account for a sibling that writes between two creating rules?
-
-This matters only if D1 is B. Dave, 2026-11-30, on the cleared spec: "I would like the validator to flag this", and "The invalid part is `(OpenDelinquencyFlag for account)?.note` where it expects a single one for `account`, but nothing has enforced that." Under B the cleared spec's two rules are proven apart, so B alone accepts its read.
-
-| Spec | Option 1 | Option 2 | Option 3 (D1's A) |
-|---|---|---|---|
-| exclusive | read accepted | read accepted | refused |
-| cleared | refused | refused | refused |
-| flush (safe; test "beside Forgive, two creating rules whose second condition Forgive's write cannot reach make one flag in either order") | refused | read accepted | refused |
-
-- **Option 1.** A pair proven apart counts only when no rule that can run after one is chosen and before it runs (chosen at the same commit, `canCoFire` in `CoFiring.kt`, or set off in turn, the graph in `QuiescenceCheck.kt`) changes what the other's condition reads. The cleared spec's test asserts `canCoFire` for `Forgive` and `OpenDelinquencyEpisode`; the pair spec's test asserts it is false for `RecordBalance` beside each creating rule, so the exclusive spec's read is accepted. Message on the cleared spec: "rule 'Remind' reads '(OpenDelinquencyFlag for ...)' as one record, but nothing keeps an account to one 'OpenDelinquencyFlag': rules 'OpenDelinquencyEpisode' and 'OpenClearedEpisode' each create one, and rule 'Forgive', which can fire at the same commit as 'OpenDelinquencyEpisode', sets 'Account.balance', which the condition of 'OpenClearedEpisode' reads; select one with 'latest(...)' or 'first(...)' instead, or, if an account is to have one, move 'Forgive' to 'after commit' or create the 'DelinquencyFlag' in one rule". Con: refuses the flush spec, a write of `balance` counting whatever value it writes.
-- **Option 2.** Option 1, with the solver asked whether the writer's body can take a record from one creating rule's condition into the other's (the shape of V2's question, `staysInItsCondition` in `RuleBodyQuestions.kt`, which states a body over the rule's own record). Accepts the flush spec; a write through a reference or a chain falls back to option 1.
-- **Option 3.** D1's A.
-
-**Recommendation: option 1**, if D1 is B. Moving `Forgive` behind the commit fixes the rules (test "the cleared spec with Forgive moved after the commit is accepted and makes one flag in either order" in `SiblingFiringsTest.kt`).
-
-#### Proposed changes
-
-Option 1: `SingularProofCheck.kt` looks for such a rule for each pair proven apart; `checks.md` V12 and `singular_references.md` gain the sentence; diagnostics spec `V12-a-rule-between-two-creations.velle`; the cleared and flush spec tests become refusals. Option 2: those, and the question in `RuleBodyQuestions.kt`. Option 3: D1's A.
-
 ## 3. OQ275: an order-dependent result with no single-record read
 
 OQ275's question, not decided here: whether the compiler refuses a spec where the order of two sibling firings decides the result, when no read assumes one record. Dave said two flags may be intended; he has not said whether a count that depends on order is acceptable.
@@ -284,8 +315,8 @@ An account created at -5 ends with 11 warnings in declaration order and 1 in the
 
 ## 4. The build, once decided
 
-Depends on D1, and D2 or D3 according to D1. Once Dave answers, this section gathers the chosen options' "Proposed changes" in build order: code, wiki pages, examples and their regenerated output, the diagnostics spec and `diagnostics.md`, tests.
+Depends on D1, and on D2 if D1 is D. Once Dave answers, this section gathers the chosen options' "Proposed changes" in build order: code, wiki pages, examples and their regenerated output, the diagnostics spec and `diagnostics.md`, tests.
 
 ## 5. Work items
 
-- [ ] Build D1, and D2 or D3, once decided, from §4.
+- [ ] Build D1, and D2 if D1 is D, once decided, from §4.

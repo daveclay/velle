@@ -1,6 +1,7 @@
 package velle
 
 import velle.validation.canCoFire
+import velle.validation.ruleEffects
 import velle.validation.neverFireTogether
 import java.math.BigDecimal
 import kotlin.test.Test
@@ -498,6 +499,16 @@ class SingularProofCreationGuardTest {
             }
         }
         assertEquals(listOf(2, 1), flagsByOrder)
+
+        // with the prohibition, the account is refused in declaration order and kept with one flag in the other
+        val limited = spec + "\n" + atMostOneOpenFlag
+        assertEquals(emptyList(), everyMessage(limited))
+        val keptByOrder = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(limited)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope { system.commit("Account", mapOf("balance" to BigDecimal(-5))) is CommitResult.Accepted }
+        }
+        assertEquals(listOf(false, true), keptByOrder)
     }
 
     @Test
@@ -509,5 +520,28 @@ class SingularProofCreationGuardTest {
 
         assertEquals(emptyList(), everyMessage(membership))
         assertEquals(emptyList(), everyMessage(survey43))
+    }
+
+    @Test
+    fun `in membership, no rule that can be chosen with OpenDelinquencyEpisode writes a field its condition reads, and CloseDelinquencyEpisode creates the resolution its test consults`() {
+        val model = Model(Parser.parse(java.io.File("../examples/membership/membership.velle").readText()))
+        val validator = Validator(model)
+        val opening = model.rules.getValue("OpenDelinquencyEpisode")
+        val condition = opening.condition as RefName
+        val conditionReads = ReadSummary().also { reads ->
+            reads.absorb(model.predicateSummary(condition.name))
+            condition.where?.let { where -> model.collectExpr(where, condition.name, reads) }
+        }
+        val fieldsRead = conditionReads.fields + conditionReads.collFields
+        val chosenWithIt = model.rules.values.filter { rule ->
+            rule !== opening && rule.preposition != "after" && validator.canCoFire(rule, opening)
+        }
+
+        // the walk of OQ258 D1 option B looks at these rules: none writes the balance or a flag's member, and one
+        // creates a DelinquencyResolution, which the 'not exists' test reads
+        assertEquals(emptyList(), chosenWithIt.filter { rule -> validator.ruleEffects(rule).assignedFields.any { field -> field in fieldsRead } }.map { rule -> rule.name })
+        assertEquals(listOf("CloseDelinquencyEpisode"), chosenWithIt.filter { rule -> "DelinquencyResolution" in validator.ruleEffects(rule).createdShapes }.map { rule -> rule.name })
+        // it fires for a member leaving Delinquent, and the solver proves it never fires for the member OpenDelinquencyEpisode fires for
+        assertEquals(true, validator.neverFireTogether(model.rules.getValue("CloseDelinquencyEpisode"), opening))
     }
 }
