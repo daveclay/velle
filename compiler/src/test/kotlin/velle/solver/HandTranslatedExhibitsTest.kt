@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Two exhibits of `working-docs/questions/OQ53-validator-precision.md` translated by hand into SMT-LIB text and asked
+ * Two exhibits of OQ53 translated by hand into SMT-LIB text and asked
  * of the solver through the solver package, before the translation of a rule's body was written, to find how far that
  * translation can go for a time window and for a sum. Each formula is the question a check asks, written over
  * functions the solver chooses freely: a record is a whole number, a field is a function from it, and a date is a
@@ -55,7 +55,7 @@ class HandTranslatedExhibitsTest {
     }
 
     /**
-     * V29, the return to stock of `working-docs/examples/survey/68-never-over-sum-refused.velle`. The prohibition is
+     * V29, the return to stock of `NeverProofTest`, "the return to stock as written ...". The prohibition is
      * `never (StockLot where onHand < 0)` with `onHand = received - sum(fills, quantity) + sum(returns, quantity)`, and
      * `rule ReturnUncollected` creates a `Return` with `lot: lot, quantity: quantity` for an uncollected Fill `f`. The
      * sums are unknowns, one per lot before and one after. The one fact about the body: the created Return `x` is new,

@@ -43,8 +43,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * The comparison of the translation with `eval` (D3 of `working-docs/questions/OQ257-proofs-by-a-solver.md`, the first
- * check on the translation). Expressions are built at random from the forms the table does not mark
+ * The comparison of the translation with `eval`, the first check on the translation (`wiki/Normative/checks.md` V9).
+ * Expressions are built at random from the forms [velle.translation.UnknownReason] does not mark
  * ([RandomExpressions]), and field values are chosen at random, absent ones among them. Each expression is run through
  * the real `eval`, and the solver is asked whether the expression's formula, with those field values fixed, can be
  * anything other than what `eval` said. Any "can" is a disagreement, and names the one case that is wrong.

@@ -8,8 +8,8 @@ import velle.EnumType
 
 /**
  * A Velle value as the solver sees it: whether it is present, and what it is when it is. One class per kind of
- * value `eval` produces (`compiler/src/main/kotlin/velle/Value.kt`), with the representation the table of
- * expression forms gives each type (`working-docs/questions/OQ257-proofs-by-a-solver.md`, Stage 3).
+ * value `eval` produces (`compiler/src/main/kotlin/velle/Value.kt`), with the representation [ExpressionTranslation]
+ * gives each type.
  */
 sealed interface Term {
     val present: BooleanFormula

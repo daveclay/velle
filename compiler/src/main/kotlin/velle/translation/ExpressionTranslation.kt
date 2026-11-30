@@ -108,8 +108,8 @@ data class FieldRead(val owner: String, val field: String, val record: RecordTer
  * The translation of Velle's expressions into formulas for the solver: one case for each expression form of
  * `compiler/src/main/kotlin/velle/Ast.kt`, each translating its own piece and handing its parts to the other cases,
  * as `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` does. It makes no judgement about what an expression
- * is. What each form becomes is the table of expression forms in `working-docs/questions/OQ257-proofs-by-a-solver.md`,
- * Stage 3. One translation serves one question, so the same expression read on the same record becomes the same
+ * is. What each form becomes is its case below; `wiki/Normative/checks.md` V9 says in words which forms are followed
+ * and which become an unknown ([UnknownReason]). One translation serves one question, so the same expression read on the same record becomes the same
  * unknown in every condition of that question.
  */
 class ExpressionTranslation(

@@ -111,7 +111,7 @@ internal fun verdictOnReplay(replayed: Replayed, unknowns: Set<UnknownMet>, base
 }
 
 /**
- * The message of a fault in Velle (D3 of `working-docs/questions/OQ257-proofs-by-a-solver.md`): the prover's example
+ * The message of a fault in Velle (`wiki/Normative/checks.md` V9): the prover's example
  * runs through no unknown and the evaluator disagrees with it. It names the condition and asks for a report, and never
  * says the author's spec is wrong. Nothing prints it yet, since nothing in the validator asks a question.
  */

@@ -147,9 +147,40 @@ class NeverProofTest {
         return Files.readString(directory!!.resolve("working-docs/examples/survey/$name"))
     }
 
+    /**
+     * A balance that is a sum, a prohibition that it never goes below zero, and a nightly rule that returns an
+     * uncollected fill to stock, cut down from pharmacy's return to stock (OQ53, P4).
+     */
+    private val returnToStock = """
+        act StockLot {
+            received: integer
+            onHand: integer = received - sum(fills, quantity) + sum(returns, quantity)
+        }
+
+        act Fill {
+            lot: one StockLot
+            quantity: integer
+            collected: boolean initially false
+        }
+
+        act Return {
+            lot: one StockLot
+            fill: one Fill
+            quantity: integer
+        }
+
+        shape Uncollected = Fill where not collected and not exists Return for this
+
+        never (StockLot where onHand < 0)
+
+        rule ReturnUncollected when Uncollected on Nightly {
+            Return from { lot: lot, fill: this, quantity: quantity }
+        }
+    """.trimIndent()
+
     @Test
     fun `the return to stock as written is not proven, since a fill of a negative quantity lowers the balance`() {
-        val source = surveyFile("68-never-over-sum-refused.velle")
+        val source = returnToStock
         val refused = refusals("V29", source)
         assertEquals(1, refused.size, diagnostics(source).toString())
         assertTrue("rule 'ReturnUncollected' creates a 'Return' on Nightly" in refused.single(), refused.single())
@@ -158,7 +189,7 @@ class NeverProofTest {
 
     @Test
     fun `the return to stock with every quantity zero or more is proven`() {
-        val source = surveyFile("68-never-over-sum-refused.velle") + "\n\nnever (Fill where quantity < 0)\n"
+        val source = returnToStock + "\n\nnever (Fill where quantity < 0)\n"
         assertEquals(emptyList(), refusals("V29", source), diagnostics(source).toString())
     }
 

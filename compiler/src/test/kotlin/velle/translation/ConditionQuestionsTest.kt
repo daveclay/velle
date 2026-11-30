@@ -25,7 +25,7 @@ class ConditionQuestionsTest {
 
     private fun refinements(vararg names: String): List<Condition> = names.map { name -> Condition.Membership(RefName(name)) }
 
-    /** `working-docs/examples/survey/67-exclusive-comparisons-refused.velle`, with the second condition in three spellings. */
+    /** Two rules over `amount > 100` and `amount <= 100`, with the second condition in three spellings. */
     private fun orders(smallCondition: String) = """
         act Order { amount: integer, tier: text? }
         shape LargeOrder = Order where amount > 100

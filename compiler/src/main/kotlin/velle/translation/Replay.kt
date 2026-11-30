@@ -32,8 +32,8 @@ sealed interface ProhibitionReplayed {
 }
 
 /**
- * The replay of a solver's example through the real evaluator (D3 of `working-docs/questions/OQ257-proofs-by-a-solver.md`,
- * the second check on the translation): the example's records are made in a system of their own, with its clock at
+ * The replay of a solver's example through the real evaluator, the second check on the translation
+ * (`wiki/Normative/checks.md` V9): the example's records are made in a system of their own, with its clock at
  * the example's moment, and each condition is read of the subject by `eval`. An example is shown to an author only when
  * the evaluator agrees.
  */

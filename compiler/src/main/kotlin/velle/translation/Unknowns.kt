@@ -1,10 +1,9 @@
 package velle.translation
 
 /**
- * Why the translation wrote a fresh unknown in place of a formula: one of the forms the table of expression
- * forms marks as one the solver cannot decide (M1 to M18 in `working-docs/questions/OQ257-proofs-by-a-solver.md`,
- * Stage 3), a case in which `eval` throws, or a change a rule's body makes that the translation of a body does not
- * follow (the table of a rule body, Stage 5).
+ * Why the translation wrote a fresh unknown in place of a formula: one of the expression forms the solver cannot
+ * decide, M1 to M18 below (`wiki/Normative/checks.md` V9 lists them in words), a case in which `eval` throws, or a
+ * change a rule's body makes that the translation of a body does not follow ([BodyTranslation]).
  */
 enum class UnknownReason(val label: String, val words: String) {
     DIVISION("M1", "a division or a remainder"),

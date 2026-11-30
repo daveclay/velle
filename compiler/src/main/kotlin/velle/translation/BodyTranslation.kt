@@ -96,8 +96,8 @@ class TranslatedBody(
  * The translation of a rule's body: one case for each body form of `compiler/src/main/kotlin/velle/Ast.kt`
  * (`BodyItem`), as `RuleFiring.execute` runs them, with no judgement about what a rule is. Every value, target, and
  * `from` block is translated in the state before the body, since the runtime reads them all before it applies any.
- * What each form does to the state after is the table of a rule body in
- * `working-docs/questions/OQ257-proofs-by-a-solver.md`, Stage 5, and [StateAfterTheBody] reads that state.
+ * What each form does to the state after is the case for it below, and [StateAfterTheBody] reads that state
+ * (`wiki/Normative/checks.md` V2 and V10 say what the proofs built on it ask).
  */
 class BodyTranslation(private val model: Model, private val formulas: FormulaManager) {
     private val integers = formulas.integerFormulaManager
@@ -237,8 +237,8 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
 }
 
 /**
- * The state after a rule's body, read in terms of the state before it ([before]) and the body's [effects]: the table
- * of a rule body in `working-docs/questions/OQ257-proofs-by-a-solver.md`, Stage 5. A stored field is its value
+ * The state after a rule's body, read in terms of the state before it ([before]) and the body's [effects]. A stored
+ * field is its value
  * before, then each write that may reach it in order; a marked form is its value before when the body touches
  * nothing it reads, or, for an `exists`, a `count`, or the emptiness of an inverse collection that the body only adds
  * records to, its value before together with the created records that meet it; anything else is a fresh unknown.

@@ -31,9 +31,9 @@ class ComparingConditionsTest {
         return refusals
     }
 
-    // ── V1: the spellings of working-docs/examples/survey/67-exclusive-comparisons-refused.velle ──
+    // ── V1: two rules over `amount > 100` and `amount <= 100`, and the other spellings of the second ──
 
-    /** The survey file, with the second rule's condition written [smallCondition]. */
+    /** Two rules that assign `Order.tier`, the second one's condition written [smallCondition]. */
     private fun orders(smallCondition: String) = """
         act Order {
             amount: integer
@@ -295,6 +295,30 @@ class ComparingConditionsTest {
             assertRefusedBy("V18", requests("amount < 50")),
         )
     }
+
+    /** A gateway that answers each request by the first case that holds, each case defined as not the ones before it (OQ54 §1). */
+    private val answerChain = """
+        Method is one of "GET", "POST", "DELETE"
+        act Route { path: text, method: Method }
+        act Caller { token: text unique, perMinute: integer }
+        transient act Request { method: Method, path: text, token: text }
+        shape Answer { path: text, token: text, status: integer, answeredAt: timestamp on create }
+        shape Unauthorized = Request where not exists (Caller where token == this.token)
+        shape Known        = Request where exists (Caller where token == this.token)
+        shape Throttled    = Known where count(Answer where token == this.token and answeredAt > now - 1 minutes) >= first(Caller where token == this.token by token).perMinute
+        shape Admitted     = Known where not (this is Throttled)
+        shape NotFound     = Admitted where not exists (Route where path == this.path)
+        shape WrongMethod  = Admitted where exists (Route where path == this.path) and not exists (Route where path == this.path and method == this.method)
+        shape Served       = Admitted where exists (Route where path == this.path and method == this.method)
+        rule Refuse401 when Unauthorized { Answer from { path: path, token: token, status: 401 } }
+        rule Refuse429 when Throttled    { Answer from { path: path, token: token, status: 429 } }
+        rule Refuse404 when NotFound     { Answer from { path: path, token: token, status: 404 } }
+        rule Refuse405 when WrongMethod  { Answer from { path: path, token: token, status: 405 } }
+        rule Serve     when Served       { Answer from { path: path, token: token, status: 200 } }
+    """.trimIndent()
+
+    @Test
+    fun `V18 - five answers that each take the requests the ones before them leave cover every request`() = assertValidates(answerChain)
 
     // ── the diagrams ask the same question ───────────────────────────────────
 

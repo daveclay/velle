@@ -16,10 +16,11 @@ import kotlin.test.fail
 
 /**
  * The translation run over every spec under `examples/`, whether or not it validates, and every file under
- * `working-docs/examples/survey/` that validates, as a report for `working-docs/questions/OQ257-proofs-by-a-solver.md`, Stage 3. It measures and
- * changes no answer.
+ * `working-docs/examples/survey/` that validates, as a report of what the solver answers over real specs. It measures
+ * and changes no answer.
  *
- * - How many rule conditions, refinement conditions, and prohibitions run through a form the table marks, and which.
+ * - How many rule conditions, refinement conditions, and prohibitions run through a marked form
+ *   ([velle.translation.UnknownReason]), and which.
  * - Every pair of rules over one base shape asked "can both conditions hold for one record?": how many the solver proves
  *   exclusive, shows can hold together, and leaves not proven, and through which marks.
  * - The most solver steps any question took, against [Solver.STEP_LIMIT].
