@@ -1,10 +1,10 @@
 # OQ276 — Does the compiler say at compile time that the rules can break a declared limit of one record?
 
-**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D1, D2, and D4 are decided; D3 awaits him. What the check can follow was measured on 2026-11-30 (§2, step (b)).
+**Status:** opened 2026-11-30 from OQ258, which is settled and built. Needs Dave's decision: D1, D2, and D4 are decided; D3 awaits him. What the check can follow was measured on 2026-11-30 (§2, step (b)).
 
 **In plain terms:** An author can declare "an account has at most one open delinquency flag". Today nothing checks that declaration against the rules until the system runs, so two rules that each open a flag are accepted, and every request that sets both off is refused. The compiler could follow the rules and say so before the system runs.
 
-**See:** OQ258, which makes V12 require this declaration before a read of one record, and from which the walk below was moved. `wiki/Normative/checks.md` V12 (what it proves today), V29 (the same question, asked of a rule that fires with nobody asking), V10 (how a `never` is proven rule by rule). `wiki/Reference/Reference-21-never.md` "Three kinds of prohibition, by the shape it names". `wiki/Normative/evaluation.md` "Processing one commit", steps 5 and 6. `compiler/src/main/kotlin/velle/validation/SingularProofCheck.kt`, today's readings of spelling. `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt` and `compiler/src/test/kotlin/velle/SiblingFiringsTest.kt`: most tests named below are checked in on the branch `oq258` and reach `main` when OQ258 is finished. OQ53 (the solver's work on `count`). OQ275 (results that depend on firing order with no limit declared).
+**See:** `wiki/Normative/checks.md` V12 and `wiki/Normative/singular_references.md` "Refinements: a prohibition says there is at most one" (V12 requires this declaration before a read of one record), V29 (the same question, asked of a rule that fires with nobody asking), V10 (how a `never` is proven rule by rule). `wiki/Reference/Reference-21-never.md` "Three kinds of prohibition, by the shape it names". `wiki/Normative/evaluation.md` "Processing one commit", steps 5 and 6. `compiler/src/main/kotlin/velle/validation/SingularProofCheck.kt`, how V12 finds the limit. `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`, `compiler/src/test/kotlin/velle/SiblingFiringsTest.kt`, and `compiler/src/test/kotlin/velle/RulesBetweenCreationsProbeTest.kt`, the tests named below. OQ53 (the solver's work on `count`). OQ275 (results that depend on firing order with no limit declared). OQ278 (which other spellings of the limit V12 accepts).
 
 ---
 
@@ -14,15 +14,15 @@
 - **Parts 1, 2, 3**: the parts of the check, §2. **Steps (a), (b), (c)**: the steps of part 3, called **the walk**.
 - **G1 to G10**: the gaps, §4.
 - **The limit**: `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`, "an account has at most one open flag".
-- **The specs**, each the spec of a test in `SingularProofCreationGuardTest.kt` on the branch `oq258`, each taken here with the limit written into it:
+- **The specs**, each the spec of a test in `SingularProofCreationGuardTest.kt` or `SiblingFiringsTest.kt`, each taken here with the limit written into it:
   - **pair spec**: `OpenDelinquencyEpisode` (`balance < 0`) and `OpenOwingEpisode` (`balance < 10`) each create a flag.
   - **exclusive spec**: the same, with `Owing` at `balance >= 0 and balance < 10`.
   - **cleared spec**: `OpenDelinquencyEpisode` and `OpenClearedEpisode` (`balance >= 0`), beside `Forgive`, which sets a negative balance to 0.
   - **flush spec**: the cleared spec with `OpenFlushEpisode` (`balance >= 100`) in place of `OpenClearedEpisode`.
   - **recharge spec**: one creating rule, `OpenDelinquencyEpisode`, beside `Forgive` and `Recharge`, which sets a zeroed balance to -1 once.
-- **V1, V2, V10, V12, V16, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 proves that a read written `(Refinement for x)` finds at most one record. V16 proves rules stop firing. V29 asks a rule that fires with nobody asking to keep every constraint.
+- **V1, V2, V10, V12, V16, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 accepts a read written `(Refinement for x)` only when the spec declares the limit. V16 proves rules stop firing. V29 asks a rule that fires with nobody asking to keep every constraint.
 - **Step 5, step 6**: the steps of `process(C)` in `evaluation.md` "Processing one commit". Step 5 chooses every firing a commit sets off; step 6 runs them.
-- **OQ53, OQ257, OQ258, OQ275**: questions in `working-docs/QUESTIONS.md`. OQ257, settled, made the validator ask the solver through one translation.
+- **OQ53, OQ257, OQ258, OQ275, OQ278**: questions in `working-docs/QUESTIONS.md`. OQ257, settled, made the validator ask the solver through one translation. OQ258, settled, made V12 require the limit.
 
 Terms from `wiki/Normative/GLOSSARY.md`: a **commit** is one change entering the state; a **transaction** is an act's commit with every commit its rules produce, kept or undone whole; a **constraint** is a `never` over a stored shape, holding at the end of every transaction; a **guarantee** is a `never` the compiler proves the rules keep; the **SMT solver** is the program the compiler asks whether conditions can all hold at once.
 
@@ -30,7 +30,7 @@ Terms from `wiki/Normative/GLOSSARY.md`: a **commit** is one change entering the
 
 The limit is a constraint. The compiler does not try to prove it: it reads no field a rule assigns, and V10 asks the solver only about a `never` that does (`checkNeverReadsNoAssignedField` in `NeverObligationCheck.kt`). The runtime checks it at the end of each transaction.
 
-The pair spec with the limit, the spec of the test "with a never limiting an account to one open flag, the pair spec is accepted, checked at the end of the transaction, and the balance report is refused naming it":
+The pair spec with the limit, the spec of the test "with a never limiting an account to one open flag, the pair spec is accepted, checked at the end of the transaction, and the balance report is refused naming it" in `SingularProofCreationGuardTest.kt`:
 
 ```velle
 act Account { balance: decimal }                              -- a record committed from outside
@@ -60,18 +60,18 @@ The compiler accepts this spec. A balance report taking an account from 20 to -5
 
 Two more specs break the limit by other routes, and both are accepted:
 
-- **Cleared spec** (test "with the same never, the cleared spec is accepted, and an account at -5 is refused in one firing order and kept with one flag in the other"). The two creating rules never fire for one account at one commit. `Forgive` runs between them and takes the account from one rule's condition into the other's.
-- **Recharge spec** (test "V12 - one creating rule is accepted, and a sibling that takes the account out and back into its condition makes two flags in one order and one in the other", which runs it without the limit). One creating rule. `Forgive` then `Recharge` take the account out of its condition and back in, so it is chosen twice in one transaction.
+- **Cleared spec** (test "with the same never, the cleared spec is accepted, and an account at -5 is refused in one firing order and kept with one flag in the other" in `SingularProofCreationGuardTest.kt`). The two creating rules never fire for one account at one commit. `Forgive` runs between them and takes the account from one rule's condition into the other's.
+- **Recharge spec** (test "with the same never, the recharge spec is accepted, and an account at -5 is refused in one firing order and kept with one flag in the other" in `SingularProofCreationGuardTest.kt`). One creating rule. `Forgive` then `Recharge` take the account out of its condition and back in, so it is chosen twice in one transaction.
 
-A creating rule that fires with nobody asking, written `after commit` or on a schedule, is treated differently today. V29 asks the solver whether it keeps the limit, the solver cannot say, and the limit is refused at compile time (test "one creating rule behind after commit keeps the read without a never, and the never written beside it is refused by V29"). D4 is about that case.
+A creating rule that fires with nobody asking, written `after commit` or on a schedule, is treated differently today. V29 asks the solver whether it keeps the limit, the solver cannot say, and the limit is refused at compile time (test "V12 - one creating rule behind after commit is refused the read, and the never written beside it is refused by V29" in `SingularProofCreationGuardTest.kt`). So such a spec cannot have a read of one record today. D4 is about that case.
 
 ## 2. The check
 
-The check applies to a `never` of the spelling OQ258's V12 looks for: a count of a refinement's records by one field, over the record that field refers to, compared with `> 1`. It has three parts.
+The check applies to a `never` of the spelling V12 looks for (`singular_references.md` "Refinements: a prohibition says there is at most one"): a count of a refinement's records by one field, over the record that field refers to, compared with `> 1`. Whether V12 comes to accept other spellings is OQ278, and the check covers whatever V12 accepts. It has three parts.
 
 **Part 1. Find the creating rules.** Every rule that creates the refinement's base shape, here `DelinquencyFlag`.
 
-**Part 2. Each creating rule keeps the limit when its test holds.** This is what V12 reads from the rules today (`singular_references.md` "Refinements: the whole-spec singularity proof"), moved out of V12:
+**Part 2. Each creating rule keeps the limit when its test holds.** This is what V12 read from the rules until OQ258 was built. The code and its tests were removed from `main` then (commits `422dd189` and `6e8c1bb8`), so part 2 is rebuilt from them and is not pinned by any test on `main` today (gap G5):
 
 - the rule tests `not exists OpenDelinquencyFlag for this`, gives the new flag `account: this`, and creates one flag per firing;
 - a closed flag can never become open again: no rule deletes a resolution, sets `resolution.flag`, or sets `flag.account`.
@@ -80,7 +80,7 @@ These stay readings of how the rule is spelled. The solver cannot relate a count
 
 **Part 3. The walk: the test is not out of date when the body runs.** Part 2 assumes the rule's test still holds when its body runs. Inside a commit it may not. The walk has three steps.
 
-**(a) The creating rules, compared.** For each pair of creating rules that both run inside the act's transaction, the solver is asked what V1 asks: can one record be in both conditions at one commit? For the pair spec it can (an account at -5). For the exclusive spec it cannot. Both answers are asserted in the test "V12 - two rules that each open a flag for this account under their own test are accepted, and the read finds two flags".
+**(a) The creating rules, compared.** For each pair of creating rules that both run inside the act's transaction, the solver is asked what V1 asks: can one record be in both conditions at one commit? For the pair spec it can (an account at -5). For the exclusive spec it cannot. Both answers are asserted in the test "the solver does not prove two creating rules apart when an account can be in both conditions, proves them apart when none can, and RecordBalance is chosen with neither" in `SiblingFiringsTest.kt`.
 
 **(b) The rules that can run in between.** A firing is chosen at one commit and runs later. What runs between the two is the firings chosen with it that run first, and everything those set off, since each firing's own commits are processed before the next one runs (`apply` in `CommitProcessor.kt`). The walk takes, for each creating rule:
 
@@ -102,7 +102,7 @@ Each such rule is asked one question of the solver: the rule fired, an account w
 
 An earlier draft of this file listed a chain, a write through a reference, and a created or deleted record here. That was asserted and not measured, and the tests above show all three are followed.
 
-Rules that fire with nobody asking are not walked. Each runs as a transaction of its own and reads its condition again before its body (`drainAfterQueue` in `Envelope.kt`, `fireFor` in `TickRunner.kt`).
+Rules that fire with nobody asking are not walked. Each runs as a transaction of its own and reads its condition again before its body (`drainAfterQueue` in `Envelope.kt`, `fireFor` in `TickRunner.kt`). The test "the cleared spec with Forgive moved after the commit is accepted and makes one flag in either order" in `SiblingFiringsTest.kt` shows it for a rule that writes; for a rule that creates the flag it is not pinned (gap G7).
 
 | Spec, with the limit | Today | What the check finds | Where |
 |---|---|---|---|
@@ -114,7 +114,7 @@ Rules that fire with nobody asking are not walked. Each runs as a transaction of
 
 **What "can take the account in" does and does not show.** It shows that the rule is not proven harmless. It does not yet show a break of the limit, for two reasons (gap G3). Every example the solver gives passes through the value of `exists OpenDelinquencyFlag for this`, which the translation does not work out, so no example is confirmed by running it. And the account a rule takes in need not be the account a waiting firing was chosen for. D2's error needs a confirmed example, so the build adds one: the solver's example run through the runtime in both firing orders.
 
-**What moving the walk here from V12 gains.** In OQ258's option B the walk decided whether a read was accepted, so wherever it could not follow it had to refuse the read, safe or not. Here the runtime enforces the limit whatever the check finds, so no read is lost where the check has no answer. What the compiler says there is D3.
+**What keeping the walk out of V12 gains.** A walk that decided whether a read is accepted would have to refuse the read wherever it could not follow, safe or not. Here V12 accepts the read by the declared limit alone and the runtime enforces the limit whatever the check finds, so no read is lost where the check has no answer. What the compiler says there is D3.
 
 ## 3. What to decide
 
@@ -127,7 +127,7 @@ Should the compiler run the check of §2 on every such limit, or does the limit 
 **If we do it**
 - Pro: the author of the pair spec is told at compile time which two rules break the limit, with an example account.
 - Pro: where the check finds nothing and could follow every rule, the limit is known to hold, and no request is ever refused for it.
-- Pro: OQ258 makes the limit a line most specs with such a read carry, so more specs meet this.
+- Pro: V12 requires the limit before every read of one record of a refinement (`checks.md` V12), so every spec with such a read meets this.
 - Con: a large check. It reasons about which firings run between which, and needs a new question to the solver (G10).
 - Con: part 2 keeps reading how the creating rule is spelled, against the direction of OQ257's D1, until OQ53's work on `count` (G5).
 
@@ -139,7 +139,7 @@ Should the compiler run the check of §2 on every such limit, or does the limit 
 #### Proposed changes
 
 - `compiler/src/main/kotlin/velle/validation/`: a new check with its own number in `checks.md`, running parts 1 to 3 for each limit.
-- `compiler/src/main/kotlin/velle/validation/SingularProofCheck.kt`: the readings of part 2 move to the new check when OQ258 removes them from V12.
+- `compiler/src/main/kotlin/velle/validation/`: the readings of part 2, which OQ258's build removed from `SingularProofCheck.kt`, are rebuilt in the new check with their tests.
 - `compiler/src/main/kotlin/velle/validation/QuiescenceCheck.kt`: `rulesFiredByCommitsOf` made reachable from the new check.
 - `compiler/src/main/kotlin/velle/translation/RuleBodyQuestions.kt`: the question whether a body can take its record newly into another rule's condition.
 - `wiki/Normative/checks.md`: the new check's entry. `wiki/Reference/Reference-21-never.md`: what the compiler checks of a limit of one record.
@@ -192,7 +192,7 @@ That happens in three cases only: the rule writes inside a `for each` or through
 
 **Refuse**
 - Pro: every accepted limit is known to hold. It becomes a guarantee, in line with "a design in which a wrong state cannot be represented beats one in which it is checked".
-- Con: a safe spec with a `for each` in a rule that runs in between is refused, and its author loses the limit and with it the read of one record (OQ258).
+- Con: a safe spec with a `for each` in a rule that runs in between is refused, and its author loses the limit and with it the read of one record (`checks.md` V12).
 - Con: a fault in the compiler's own example, the third case, would refuse a correct spec.
 
 #### Proposed changes
@@ -203,7 +203,7 @@ That happens in three cases only: the rule writes inside a `for each` or through
 
 When the only creating rule runs `after commit` or on a schedule, should V29 accept the limit on the strength of part 2's reading of the rule, where today it refuses it?
 
-The spec of the test "one creating rule behind after commit keeps the read without a never, and the never written beside it is refused by V29", with the limit:
+The spec of the test "V12 - one creating rule behind after commit is refused the read, and the never written beside it is refused by V29" in `SingularProofCreationGuardTest.kt`, with the limit:
 
 ```velle
 act Account { balance: decimal }                              -- a record committed from outside
@@ -224,15 +224,15 @@ never (Account where count(OpenDelinquencyFlag where account == this) > 1)
                                                               -- relate the count to the rule's 'not exists' test
 ```
 
-**Recommendation: yes.** The rule cannot break the limit, since its test is fresh when its body runs, and part 2 is the argument V12 accepts for it today.
+**Recommendation: yes.** The rule cannot break the limit, since its test is fresh when its body runs, and part 2 is the argument V12 accepted for it until OQ258 was built.
 
 **If we do it**
-- Pro: once OQ258 is built, this spec can have its read of one record. Without this, its author cannot write the limit, and so must pick with `latest` or `first`.
+- Pro: this spec can have its read of one record. Without this, its author cannot write the limit, since V29 refuses it, and so must pick with `latest` or `first`, as the test above shows today.
 - Con: V29 gains a reading of spelling beside its question to the solver, until OQ53's work on `count`.
 
 **If we don't**
 - Pro: V29 stays a question to the solver only.
-- Con: a safe spec loses the read of one record when OQ258 is built. No spec under `examples/` has this shape today.
+- Con: a safe spec stays without the read of one record, as it is since OQ258 was built. No spec under `examples/` has this shape today (`SingularReadsInExamplesTest.kt`).
 
 #### Proposed changes
 
@@ -256,20 +256,21 @@ Each gap says what is open and whether a checked-in test shows it. "Not pinned" 
 
 ### What stays as it is
 
-- **G5. Part 2 reads how the creating rule is spelled.** Until the solver relates a count to an `exists` test (OQ53).
-- **G6. Only a limit of one.** A limit of two or more, or a count compared any other way, is not checked. It stays a run-time constraint.
+- **G5. Part 2 reads how the creating rule is spelled.** Until the solver relates a count to an `exists` test (OQ53). Not pinned on `main`: the readings and their tests were removed when OQ258 was built, and the build of this check brings them back.
+- **G6. Only a limit of one, in the spelling V12 finds.** A limit of two or more, or a count compared any other way, is not checked. It stays a run-time constraint. OQ278 asks which other spellings V12 accepts.
 
 ### What is not yet built or measured
 
-- **G7. A mix of rules inside and behind the commit.** That a rule behind the commit never runs on an earlier test is pinned for one creating rule (the test of D4). Two creating rules, one inside the commit and one behind it, are not pinned.
-- **G8. The examples under the whole check.** For `examples/membership/membership.velle` only the rules that can be chosen with `OpenDelinquencyEpisode` were measured, not the rules those set off in turn. `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` was not measured at all, and no example was measured for rules that write through a reference or inside a `for each` beside a creating rule. Either example may draw a message under D2 or D3. If one does, that is a finding to bring to Dave before the example is changed.
+- **G7. A mix of rules inside and behind the commit.** That a rule behind the commit never runs on an earlier test is pinned for a rule that writes ("the cleared spec with Forgive moved after the commit is accepted and makes one flag in either order" in `SiblingFiringsTest.kt`). It is not pinned for a creating rule behind the commit: the test of D4 validates its spec and does not run it. Two creating rules, one inside the commit and one behind it, are not pinned either.
+- **G8. The examples under the whole check.** For `examples/membership/membership.velle` only the rules that can be chosen with `OpenDelinquencyEpisode` were measured (test "in membership, no rule that can be chosen with OpenDelinquencyEpisode writes a field its condition reads, and CloseDelinquencyEpisode creates the resolution its test consults" in `SiblingFiringsTest.kt`), not the rules those set off in turn. `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` was not measured at all, and no example was measured for rules that write through a reference or inside a `for each` beside a creating rule. Either example may draw a message under D2 or D3. If one does, that is a finding to bring to Dave before the example is changed.
 - **G9. Messages.** Only the pair spec's message is drafted, in D2. The cleared and recharge specs' and any for D3 are not written.
 - **G10. The question lives in a test.** The question of step (b) is asked by the probe test's own helper. `RuleBodyQuestions.kt` does not hold it yet.
 
 ### What belongs to another question
 
 - **OQ275.** A result that depends on the order of sibling firings when no limit is declared. This check runs only where a limit is written.
-- **OQ258.** Whether a read of one record needs the limit. This check does not license a read.
+- **V12, settled by OQ258.** A read of one record needs the limit (`checks.md` V12). This check does not license a read.
+- **OQ278.** Which other spellings of the limit V12 accepts.
 
 ## 5. The build, once decided
 
@@ -279,7 +280,8 @@ Depends on D1 to D4. Once Dave answers, this section gathers the chosen "Propose
 
 - [x] Ask the solver the question of step (b) of each kind of body, in a probe test (`RulesBetweenCreationsProbeTest.kt`).
 - [ ] Pin G3 and G4 with a spec and a test each: a rule that takes a different account in, and a resolution for another account's flag.
-- [ ] Pin G7 with a spec and a test showing what the runtime does today with the limit written.
+- [ ] Pin G7 with a spec and a test each showing what the runtime does today: a creating rule behind the commit, and one inside the commit beside one behind it.
+- [ ] Rebuild part 2's readings of the creating rule and their tests from commits `422dd189` and `6e8c1bb8` (G5).
 - [ ] Move the question of step (b) into `RuleBodyQuestions.kt` (G10) and confirm its examples by running them in both firing orders (G3).
 - [ ] Build parts 1 to 3 as D1 to D3 decide, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
 - [ ] Validate every example and survey spec under the check and report any message to Dave (G8).
