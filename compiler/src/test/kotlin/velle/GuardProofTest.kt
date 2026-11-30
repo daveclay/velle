@@ -449,4 +449,52 @@ class GuardProofTest {
             assertEquals(velle.translation.ConditionAnswer.Proven, prover.leavesItsCondition(model.rules.getValue(name)), name)
         }
     }
+
+    private fun remindersOverTwoShapes(dated: String, refinements: String, rules: String) = """
+        shape Site {
+            name: text unique
+        }
+
+        shape SiteVisit {
+            site: one Site
+            due: Date
+        }
+
+        shape PlotInspection {
+            site: one Site
+            plot: text
+            due: Date
+        }
+
+        shape Dated = $dated
+
+        $refinements
+
+        shape Reminder {
+            about: one Dated
+            sentOn: Date
+        }
+
+        $rules
+    """.trimIndent()
+
+    /** A reminder once per record, `not exists Reminder for this`, over one refinement per shape of a union. */
+    @Test
+    fun `a reminder once per record over a refinement of each shape is a guard`() = assertValidates(remindersOverTwoShapes(
+        "SiteVisit or PlotInspection",
+        "shape OverdueVisit = SiteVisit where due < today\nshape OverdueInspection = PlotInspection where due < today",
+        "rule RemindOverdueVisit when (OverdueVisit where not exists Reminder for this) on Daily {\n    Reminder from { about: this, sentOn: today }\n}\n" +
+            "rule RemindOverdueInspection when (OverdueInspection where not exists Reminder for this) on Daily {\n    Reminder from { about: this, sentOn: today }\n}",
+    ))
+
+    /** The same guard over a refinement of the union that reads `due`, which F1 refuses, leaves F1 the only refusal. */
+    @Test
+    fun `a reminder once per record over a refinement F1 refuses draws F1 alone`() {
+        val source = remindersOverTwoShapes(
+            "SiteVisit or PlotInspection",
+            "shape Overdue = Dated where due < today",
+            "rule RemindOverdue when (Overdue where not exists Reminder for this) on Daily {\n    Reminder from { about: this, sentOn: today }\n}",
+        )
+        assertEquals(listOf("F1"), diagnostics(source).map { diagnostic -> diagnostic.substringAfter("[").substringBefore("]") }.distinct(), diagnostics(source).toString())
+    }
 }

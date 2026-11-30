@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, D3, and D4 are decided, and D4 is being built (§7). The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D5 awaits him; D1, D2, D3, and D4 are decided, and D4 is built (§6, "D4: the second question V2 asks"). The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -34,7 +34,7 @@ These are his directions. D1, D2, and D3 in §5 are my proposal for meeting them
 
 The checks are named by their numbers in `checks.md`: V1 (two rules that assign one field never fire together), V2 (a guarded rule's body makes its own trigger false), V4 (a rule that fires after commit and on a schedule has a guard), V5 (no rule writes a frozen field), V9 (whether two refinements overlap, and whether a set of them covers a shape), V10 (what each `never` owes), V12 (a read of one record finds at most one), V14 (well-foundedness), V15 (rules fired by one commit do not depend on their order), V16 (rules that fire each other come to rest), V18 (every transient act gets an answer), V23 (a `delete` is legal), V24 (a delete strands no reference), V25 (a delete re-arms no guard), V26 (a delete keeps every `never`), V27 (the deletion gate), V29 (a firing with no caller keeps every `never`), E2 (a type's declared facts hold on its samples).
 
-The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (which rules V2 holds to the guard proof, decided as option C). B1 is a build question in §6: whether each stage of the build is merged on its own.
+The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (which rules V2 holds to the guard proof, decided as option C), D5 (how the three survey files whose daily reminder V2 now refuses are handled). B1 is a build question in §6: whether each stage of the build is merged on its own.
 
 ## 3. What runs today
 
@@ -372,6 +372,64 @@ The options:
 - Under C: `compiler/src/test/kotlin/velle/GuardScopeTest.kt` is replaced by a test of the four rules' answers under the new scope.
 
 **Decided:** Dave, 2026-11-29: option C.
+
+### D5. How the three survey files whose daily reminder V2 now refuses are handled
+
+Do the three survey files under `working-docs/examples/survey/` whose rule `RemindOverdue` creates a `Reminder` every day each gain the guard "once per record", `not exists Reminder for this`, so that they draw what they drew before D4?
+
+I recommend yes, for all three. Each file is about how several shapes share the field `due` (Reference §9, "Sharing a field across shapes"), and the reminder rule is there only to read the refinement. A guard keeps that point and says what "once" means as Reference §18 asks. `compiler/src/test/kotlin/velle/SharedShapeTest.kt`, which runs the same spelling as `17-shared-field-is-direct.velle`, was given this guard by this build (§6, "D4: specs whose answer changed"). The alternative is a guard on a time window, `not exists (Reminder where about == this and sentOn > today - 3 days)`, which says "at most every three days"; it is a different business rule and none of the files is about it.
+
+The rule of `working-docs/examples/survey/17-shared-field-is-direct.velle`, as it stands:
+
+```
+shape Dated {                                     -- a shape taken with `is`; it has no records of its own
+    due: Date                                     -- the one declaration of `due` the two acts take
+}
+
+act SiteVisit is Dated {                          -- a stored act that takes `due` from Dated
+    site: one Site
+}
+
+act PlotInspection is Dated {                     -- the same, for a plot inspection
+    site: one Site
+    plot: text
+}
+
+shape Overdue = Dated where due < today           -- translated per base: due < today
+
+shape Reminder {                                  -- a stored shape, made only by the rule below
+    about: one Dated                              -- the visit or inspection it reminds of
+    sentOn: Date                                  -- the day it was sent
+}
+
+rule RemindOverdue when Overdue on Daily {        -- V2 now asks it: it fires on a schedule
+    Reminder from { about: this, sentOn: today }  -- the second question: firing again creates another
+}                                                 --   Reminder, so V2 refuses it with that example
+```
+
+With the recommended guard, the one changed line:
+
+```
+rule RemindOverdue when (Overdue where not exists Reminder for this) on Daily {
+                                                  -- the Reminder the body creates for this makes the
+                                                  --   condition false, so V2's first question is proven
+    Reminder from { about: this, sentOn: today }  -- unchanged
+}
+```
+
+The three files and what each becomes:
+
+- `17-shared-field-is-direct.velle`: valid before D4, refused now by V2 for `RemindOverdue`. With the guard it validates again, as the same spelling does in `SharedShapeTest`, "a taken shape is a static union of its takers, and its field is one declaration on each". Recommended: the guard.
+- `17-shared-field-per-shape-workaround.velle`: valid before, refused now by V2 for `RemindOverdueVisit` and `RemindOverdueInspection`, each over its own refinement (`OverdueVisit`, `OverdueInspection`). With the guard on each, `(OverdueVisit where not exists Reminder for this)` and `(OverdueInspection where not exists Reminder for this)`, it validates again (`GuardProofTest`, "a reminder once per record over a refinement of each shape is a guard"). Recommended: the guard.
+- `17-shared-field-union-predicate-refused.velle`: refused before and now by F1, for `due` read over the union `SiteVisit or PlotInspection`, and now refused by V2 as well. With the guard it draws F1 alone, as its README line says (`GuardProofTest`, "a reminder once per record over a refinement F1 refuses draws F1 alone"). Recommended: the guard.
+
+**Guard all three**
+- Pro: each file shows what its README line says again, and the rule reads as Reference §18 says a scheduled rule is written.
+- Con: three files change in a line that is not what they are about.
+
+**Leave them as they are**
+- Pro: no survey file is touched.
+- Con: two files said to pass no longer pass, and their README lines are untrue until they are respelled.
 
 ## 6. The build, once decided
 
@@ -829,6 +887,45 @@ The diagnostics specs under `compiler/src/test/resources/diagnostics/`: `V10-nev
 - **OQ53, V10 over any rule-written field (S7, P5).** Answered: a guarantee over a field a rule assigns is proven rule by rule (`NeverProofTest`, the V10 tests). Survey files 03 and 09 stay refused, through `exists`, `first`, and `count` the solver does not follow.
 - **OQ81 (a prohibition over a walk beside a rule that sets the relationship).** Not answered: the walk is not followed, so V10 refuses the rule as not proven (`NeverProofTest`, "a prohibition over a walk beside a rule that sets the relationship is not proven, since the walk is not followed"). Whether such a prohibition is enforced at the transaction end instead stays OQ81's decision.
 - **OQ177 (a run-once guard that is a field going absent).** Answered by the guard proof earlier in Stage 5: `GuardProofTest`, "a field absent until the body sets it is a guard".
+
+#### D4: the second question V2 asks, built 2026-11-29
+
+V2 holds every rule that fires `after commit` or on a schedule and not on `leaving`, whatever its condition's spelling; `marksItselfGuarded` in `compiler/src/main/kotlin/velle/validation/GuardChecks.kt` is deleted. A rule passes when the first question, the guard proof, is proven, as before. When it is not, V2 asks the second question, `RuleBodyQuestions.changesWhenFiredAgain` in `compiler/src/main/kotlin/velle/translation/RuleBodyQuestions.kt`, reached through `ConditionProver.repeatsHarmlessly`.
+
+**The claim it proves.** For a record `this` of the rule's base shape and any state S: the condition holds for `this` in S, the body succeeds in S and does not delete `this`, giving the state S1; the condition still holds for `this` in S1; then the body, fired again in S1 at the same moment, succeeds, creates no record, deletes no record, and leaves every stored field it writes, and every `on update` timestamp of each record it writes, as S1 has it, apart from fields declared `tolerates duplication` on the written shape. The question asks the negation, "can the second firing fail, create or delete a record, or change such a field?", and "never" is the proof. In words: firing the rule twice in a row, with nothing between, is firing it once, apart from the tolerated fields.
+
+**How it is built.** `BodyTranslation.again(first)` translates the body a second time, one case per body form as `of` does, with every value, target, and `from` block read in the state the first firing left (`first.after`) and the state after it read in terms of that one. Two helpers let `StateAfterTheBody` read a state that is itself the state after a body: `ExpressionTranslation.storedFieldRead` and `markedFormRead`, which for the state as it is are exactly the reads used before. A change the translation does not follow in the second firing, anything a `for each` does or a write through a collection, makes the answer "not proven" without asking the solver. An example the solver gives is replayed by `Replay.ofRepeat`, which makes the records, fires the body through the runtime, checks the record still meets its condition, fires it again, and compares every stored field of every record that is still there, leaving out the tolerated fields; the change it finds is what the message names.
+
+**Why it is sound.**
+
+- The claim is over every state that meets the condition, not only the states the system reaches, so it applies again to S1: a third firing changes nothing either, and so on, by induction.
+- The body has no conditional statement (`BodyItem` in `compiler/src/main/kotlin/velle/Ast.kt`), and every value it writes is computed from what it reads. A later firing in a state that agrees with S1 on everything the body reads, the clock included, writes what the second firing writes. A later firing after a commit or a clock change that changes what the body reads writes a value for the new state: that is the rule working on a new input, as `ScoreEngagement` recomputes the score after a new visit, and not a repeat.
+- The second firing is at the same moment as the first. The claim says nothing about a body whose written value reads the clock at a later tick: `this.lastRun = today` passes and writes a later date each day. That is the field holding what the body says for that day, the same as a recompute. A clock that moves between the two firings would have to read every form whose value depends on the clock afresh in the second state, which the translation of a marked form, keyed by its text, does not; the same moment keeps every form the two firings read the same.
+- A failed second firing counts as a change, since a rule refused at every tick reaches a human each time.
+- The `on update` timestamps of the records the body writes are compared too. At the same moment they are equal whenever the first firing wrote the same records. At a later tick the runtime advances them at every write, even a write of the value already there, so `Member.lastChangedOn` in `examples/membership/membership.velle` moves every night through `ScoreEngagement`. That is not a business change V2 refuses, and whether a write of the same value should move the timestamp is opened as its own question (§6, "D4: what this build opened").
+
+**What a harmless repeat is not.** It is not a rule that fires once. `isGuarded` reads only the first question, so V4, V8, V16, A4, and the claims the slow run checks (`compiler/src/test/kotlin/velle/proofrun/ProvenClaims.kt`) treat a rule that passes V2 by the second question as unguarded. `compiler/src/test/kotlin/velle/GuardScopeTest.kt` pins it: `ScoreEver`, which writes the 1 its own condition reads, passes V2 and is still refused by V16, and `ScoreEngagement` and `CountVisit` are not among the rules `ProvenClaims` says disarm themselves. V8 stays consistent without a change: a fold that a second firing changes passes V2 only through `tolerates duplication`, which V8 also accepts.
+
+**The messages.** Each names what the second firing changes and the two ways out, in `compiler/src/test/resources/diagnostics/`: `V2-repeat-changes-a-field.velle` ("firing again changes 'Account.interest' from 1 to 2; ... or, if the business accepts the repeat, declare 'interest' with 'tolerates duplication'"), `V2-guard-never-made-false.velle` and `V2-guard-over-taken-shape-never-made-false.velle` ("firing again creates another Application"; the guard alone, since a record created again is not a field), `V2-repeat-fails.velle` ("firing again fails"), and `V2-guard-not-proven.velle` (not proven, naming what the compiler could not see through). The message for a second firing that deletes another record has no spec: a `delete` reaches only a static path (V23), and a path to a record that is still there after the first delete is not one I could write. V4's message for an `after commit` rule with no backup schedule no longer says "with a guard", since a rule that passes V2 by the second question has none; its two other messages are reached only by a `leaving` rule now, and their specs, `V4-after-commit-bare.velle` and `V4-after-commit-schedule-no-guard.velle`, are spelled with one. `wiki/Normative/diagnostics.md` is regenerated.
+
+**The checks on it.** `compiler/src/test/kotlin/velle/translation/RepeatTranslationMatchesRuntimeTest.kt` builds 150 small bodies and conditions at random (seed 20261201, printed), with a field declared `tolerates duplication`, asks each the second question, and for each the solver proves fires the body twice through the runtime on 40 random sets of records: the state after the second firing must equal the state after the first, apart from the tolerated field. Its last run answered 101 proven, 27 shown wrong, 22 not proven. Walking the second firing in the state before the first, `Walk(first.before, ...)` in `BodyTranslation.again`, makes it fail at case 10, a body with `done = not done` proven harmless that the runtime flips again. `compiler/src/test/kotlin/velle/GuardProofTest.kt` pins the constant set every night, the score recomputed from a count, the tolerated field, a field added to again with its message, a creation with its example, a `for each` refused as not proven, the pharmacy guard, and the mirror pair `SuspendDelinquents` and `RestoreService`, each proven by the first question.
+
+**What changed in the examples.** `SnapshotControlled` in `examples/pharmacy/pharmacy.velle` is written `when (Controlled where not exists (ControlledInventorySnapshot where drug == this and takenOn == today)) on Monthly`, which the snapshot it creates makes false for the rest of the day. `examples/pharmacy/output/src/test/kotlin/velle/PharmacyFlowTest.kt` expected four snapshots from two ticks on one day; it now expects two after the second tick that day, and four after a tick thirty days later. `CountVisit`, `ScoreEngagement`, and `RestoreService` in `examples/membership/membership.velle` pass unchanged (`GuardScopeTest`).
+
+**Compiler tests changed.** Four test specs whose rule creates a record at every tick, and which are about something else, gain a `not exists ... for this` guard: two in `MovedReferenceRuntimeTest`, one in `SharedShapeTest`, and the nightly case of `NewRecordMovingOneWayTest`. `ForEachAssignmentTest`, "a block's running total draws the same check as a plain one", now compares the V8 messages alone, since V2 refuses both of its folds as well. `GuardProofTest`, "setting the flag back to false is refused with the record that stays", expects the new message.
+
+#### D4: specs whose answer changed
+
+The comparison is `tools/compare-answers 5842ccac`, the last commit before this build, run on 2026-11-29 after the commit "SnapshotControlled takes one snapshot a day". No file under `examples/` changed its answer. Three survey files did, each a daily `RemindOverdue` that creates a `Reminder` at every tick; D5 asks Dave how each is handled.
+
+- **Refused before, valid now: 0.**
+- **Valid before, refused now, with example values: 2.**
+  - `working-docs/examples/survey/17-shared-field-is-direct.velle`, rule `RemindOverdue`: "for example a PlotInspection with due 1969-12-31 at 1970-01-01T00:00:00Z still meets its condition after the body runs, and firing again creates another Reminder". The way out that fits is a condition the body makes false; `tolerates duplication` does not apply to a created record.
+  - `working-docs/examples/survey/17-shared-field-per-shape-workaround.velle`, rules `RemindOverdueVisit` and `RemindOverdueInspection`, the same example for a SiteVisit and a PlotInspection. The same way out.
+- **Valid before, not proven now: 0.**
+- **Message changed: 1.** `working-docs/examples/survey/17-shared-field-union-predicate-refused.velle`, refused by F1 before and now, draws V2 for `RemindOverdue` as well, with the same example.
+
+#### D4: what this build opened
 
 #### Stage 5: timings
 
