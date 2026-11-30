@@ -9,6 +9,16 @@ A rule that fires `on commit` runs inside the triggering commit's transaction ([
 - The rule has `after commit`. Its firing is a separate transaction, started after the triggering one finishes. It could be lost in the gap, so the unfinished work must be findable later.
 - The rule runs on a [schedule](Reference-17-Schedule-triggers). It sees only current data, so "already handled" must be stored where it can read it.
 
+A rule in either case that does no harm when it fires again needs no guard. "Every night, recompute each member's engagement score," from `examples/membership/membership.velle`:
+
+```
+rule ScoreEngagement when Member on Nightly {
+    this.engagementScore = count(visits)
+}
+```
+
+The second night with no new visit writes the score the field already holds, so firing again changes nothing. A rule like this is not run once; it is run as often as its schedule says, and each run writes what is true that night. A rule whose repeat changes a field the business accepts changing again, such as a count that may run high, needs no guard either when the field says so with `tolerates duplication` ([§19](Reference-19-Self-referential-folds-and-tolerates)). Every other rule that can fire again needs a guard.
+
 ## How to write one
 
 "A receipt is emailed as soon as the payment lands, and must not be lost if the system dies right after." From `examples/billing/billing.velle`:
@@ -82,7 +92,10 @@ Once per deposit, once per customer ever, at most once every three days: each is
 
 ## What the compiler checks
 
-- **It proves** that the body takes the record out of the rule's condition. For a rule that fires `after commit` or on a schedule and whose condition has a part written with `not`, the compiler asks its solver: the condition held for the record before the body ran; can it still hold afterwards? Every statement of the body reads the record as it was before the body, so `this.marked = ready` after `this.ready = true` stores the old `ready`. Making any one part of the condition false is enough; the other parts are ordinary conditions ([checks.md, V2](checks#v2--disarm-proof)).
-- **It rejects** a rule whose body leaves its record in its condition. A version of `ApplyDeposit` that forgets `this.applied = true`, or writes `this.applied = false`, fails with "this rule never leaves its trigger state", with a deposit that stays ("for example a Deposit with applied false still meets its condition after the body runs"), because it would apply the deposit again every hour. A body the compiler cannot follow, such as a creation inside a `for each` or a condition over a sum the body adds to, fails with "may never leave", naming what it could not see through; write the guard over a record the body creates or a field it sets.
-- **It rejects** `after commit` on a rule with no guard or no backup schedule, because a lost firing could never be found ([checks.md, V4](checks#v4--boundaryapparatus-both-ways)).
+Each check below applies to every rule that fires `after commit` or on a schedule, whatever its condition looks like. A rule that fires on `leaving` is not asked.
+
+- **It proves** that the body takes the record out of the rule's condition. The compiler asks its solver: the condition held for the record before the body ran; can it still hold afterwards? Every statement of the body reads the record as it was before the body, so `this.marked = ready` after `this.ready = true` stores the old `ready`. Making any one part of the condition false is enough; the other parts are ordinary conditions ([checks.md, V2](checks#v2--disarm-proof)).
+- **Otherwise, it proves** that firing the rule again changes nothing. The compiler fires the body twice in a row, at the same moment, with nothing between: the second firing must create no record, delete none, not fail, and leave every stored field as the first firing left it, apart from a field declared `tolerates duplication`. `ScoreEngagement` above passes this way. Such a rule still counts as unguarded for the checks that need a rule to fire once, such as a fold ([§19](Reference-19-Self-referential-folds-and-tolerates)).
+- **It rejects** a rule that neither proof covers, with the record it would fire for again and what the second firing changes. A version of `ApplyDeposit` that forgets `this.applied = true` fails with "would fire again for the same record and change it again", naming the deposit ("for example a Deposit with applied false still meets its condition after the body runs") and the balance it adds to again, because it would apply the deposit again every hour. "Each month, write down the balance of every controlled drug" with no guard fails the same way, since each firing creates another snapshot; `examples/pharmacy/pharmacy.velle` writes `SnapshotControlled` over `Controlled where not exists (ControlledInventorySnapshot where drug == this and takenOn == today)`, which the snapshot it creates makes false for the rest of the day. The message names the two ways out: a guard the body makes false, or `tolerates duplication` on the field when the business accepts the repeat. A body the compiler cannot follow, such as a creation inside a `for each`, fails with "may fire again", naming what it could not see through; write the guard over a record the body creates or a field it sets.
+- **It rejects** `after commit` on a rule with no backup schedule, because a lost firing could never be retried, and on a `leaving` rule with no guard, because a lost firing could never be found ([checks.md, V4](checks#v4--boundaryapparatus-both-ways)).
 - **It checks** that a flag used as evidence has one writing rule, like any stored field ([checks.md, V1](checks#v1--one-writer-disjointness); [§12](Reference-12-Assignment)). A body like `member.balance = member.balance + amount` gets the checks in [§19](Reference-19-Self-referential-folds-and-tolerates).

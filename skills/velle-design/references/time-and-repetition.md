@@ -51,10 +51,11 @@ rule P when Ping on Daily {
 ```
 
 > [V17] rule 'P' — transient act 'Ping' is gone before any 'after commit' firing or tick runs; handle it at its commit, and hang asynchronous work off a durable intent the handling rule creates
+> [V2] rule 'P' would fire again for the same record and change it again: for example a Ping with note "" still meets its condition after the body runs, and firing again creates another Pong; give the rule a condition its body makes false, such as a 'not exists' of the Pong it creates, so it fires once per record
 
 ## 2. Run-once guards
 
-A rule `on commit` runs inside the triggering transaction. It fires exactly once and needs no protection. A rule behind `after commit` must have a **guard**: a condition in `when` that its own body makes false. A rule on a schedule sees the same record at every tick, so it needs one too unless running twice is harmless, as setting a flag to a constant is. The record or field that makes the guard false is the evidence the work was done.
+A rule `on commit` runs inside the triggering transaction. It fires exactly once and needs no protection. A rule behind `after commit` or on a schedule sees the same record again, so it must have a **guard**, a condition in `when` that its own body makes false, unless firing it again changes nothing. A nightly `this.engagementScore = count(visits)` changes nothing the second time with no new visit, and passes. A field declared `tolerates duplication` may change again: the business accepts the repeat. The record or field that makes the guard false is the evidence the work was done.
 
 ```velle
 act Invoice { total: decimal }
@@ -115,7 +116,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 }
 ```
 
-> [V2] rule 'ApplyDeposit' never leaves its trigger state, so it would fire again for the same record: for example a Deposit with applied false still meets its condition after the body runs; make the body change what its condition reads so the condition becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests
+> [V2] rule 'ApplyDeposit' would fire again for the same record and change it again: for example a Deposit with applied false still meets its condition after the body runs, and firing again creates another DepositNote; give the rule a condition its body makes false, such as a 'not exists' of the DepositNote it creates, so it fires once per record
 
 ## 3. `after commit`: work outside the request's transaction
 
@@ -147,7 +148,7 @@ rule ResolveCharge when UnresolvedCharge after commit, Hourly {
 - A rule whose effect the business does not mind losing, such as an analytics ping, declares `tolerates loss` in its header: `rule PingAnalytics when Visit tolerates loss { ... }`.
 - A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a kept act stored, `this.actor` ([prohibitions.md](prohibitions.md), §8).
 
-**Refused.** `after commit` with no guard:
+**Refused.** `after commit` with no guard and no backup schedule:
 
 ```velle refused
 act Order { total: decimal }
@@ -158,7 +159,8 @@ rule Confirm when Order after commit {
 }
 ```
 
-> [V4] rule 'Confirm' fires 'after commit', in a transaction of its own, so a firing can be lost between the commit and the rule, and nothing would find it; trigger the rule on a guard, a condition its body makes false by creating a record or setting a field, and add a backup schedule beside 'after commit'
+> [V4] rule 'Confirm' fires 'after commit' with no backup schedule, so a lost firing would never be retried; add a schedule beside it, 'after commit, Hourly'
+> [V2] rule 'Confirm' would fire again for the same record and change it again: for example an Order...
 
 A guard but no backup:
 
@@ -179,7 +181,7 @@ rule Apply when UnappliedDeposit after commit {
 }
 ```
 
-> [V4] rule 'Apply' fires 'after commit' with a guard but no backup schedule, so a lost firing would never be retried; add a schedule beside it, 'after commit, Hourly'
+> [V4] rule 'Apply' fires 'after commit' with no backup schedule, so a lost firing would never be retried; add a schedule beside it, 'after commit, Hourly'
 
 ## 4. Running totals and `tolerates`
 
@@ -235,6 +237,7 @@ rule ApplyDeposit when Deposit on commit, Hourly {
 }
 ```
 
+> [V2] rule 'ApplyDeposit' would fire again for the same record and change it again: for example a Deposit with account the Account below and amount 2, and an Account with balance 0 still meets its condition after the body runs, and firing again changes 'Account.balance' from 2 to 4; give the rule a condition its body makes false, so it fires once per record, or, if the business accepts the repeat, declare 'balance' with 'tolerates duplication'
 > [V8] 'Account.balance' is computed from its own value by rule 'ApplyDeposit', which can fire more than once for one record, so the same record could be folded in twice; guard the rule so it fires once per record, derive 'balance' from the records instead, add a scheduled rule that recomputes it, or declare 'balance' with 'tolerates duplication'
 
 ## 5. A running value in the order the business means
