@@ -97,6 +97,9 @@ shape DelinquencyResolution {
 
 shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
 
+-- a member has at most one open flag
+never (Member where count(OpenDelinquencyFlag where member == this) > 1)
+
 -- a delinquent member with no open flag starts a new episode
 rule OpenDelinquencyEpisode
     when (Delinquent where not exists OpenDelinquencyFlag for this) {
@@ -116,14 +119,15 @@ Line by line:
 
 - `DelinquencyFlag` is one episode. `DelinquencyResolution` marks its end and points back at it.
 - `OpenDelinquencyFlag` is a flag with no resolution yet: an episode still in progress.
+- The `never` says a member has at most one open flag. It is checked at the end of every transaction ([§21](Reference-21-never)).
 - `OpenDelinquencyEpisode` creates a flag for a delinquent member who has no open one. The `not exists OpenDelinquencyFlag for this` condition is what stops it creating a second flag for the same episode.
 - `CloseDelinquencyEpisode` fires when the member leaves `Delinquent` ([§13](Reference-13-Exit-triggers)) and resolves the open flag.
 
 With the episode stored, the questions become ordinary expressions. `count(DelinquencyFlag where member == this) >= 3` is "third delinquency." Any other rule can check `not exists ServiceSuspension for this` against a flag to act once per episode.
 
-The closing rule writes `(OpenDelinquencyFlag for this)` as a single value, not a collection. The compiler allows that only when it can prove there is at most one open flag per member. Here the proof comes from the opening rule's own condition, which never creates a second open flag. See [§10](Reference-10-Predicate-expressions) for the `for` form and `singular_references.md` for when the compiler accepts it.
+The closing rule writes `(OpenDelinquencyFlag for this)` as a single value, not a collection. The compiler allows that only when the spec says there is at most one open flag per member, which the `never` above does. See [§10](Reference-10-Predicate-expressions) for the `for` form and `singular_references.md` for when the compiler accepts it.
 
-This pattern is three shapes and two rules every time. There is no shorter spelling.
+This pattern is three shapes, one prohibition, and two rules every time. There is no shorter spelling.
 
 ## All-or-nothing batches
 
