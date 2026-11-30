@@ -7,7 +7,7 @@ import velle.validation.*
  * The v0 validator: the coarse, fail-closed slices of checks.md.
  *
  * Every check that compares two conditions (V1, V5, V15, V18, V23, V24, V25,
- * V27, V28, A6) asks [conditions], which asks the SMT solver one question at a
+ * V27, V28, A2, A6; A2 through `deleteExcludes` and `deleteReaching`) asks [conditions], which asks the SMT solver one question at a
  * time (checks.md V9). Only "proven" lets a check pass. The guard proof
  * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
  * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
