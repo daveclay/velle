@@ -86,4 +86,117 @@ class SiblingFiringsTest {
             }
         }
     }
+
+    // ── a sibling's write starts a firing while a chosen firing still runs on its old condition (OQ275) ──
+
+    /** No flag and no read of one record: two rules count warnings, over conditions that never hold together. */
+    private val warnings = """
+        act Account { balance: decimal, warnings: integer initially 0 }
+        shape Delinquent = Account where balance < 0
+        shape Cleared = Account where balance >= 0
+        rule Forgive when Delinquent { balance = 0 }
+        rule Warn when (Delinquent where warnings == 0) { warnings = warnings + 1 }
+        rule NoteClearing when (Cleared where warnings == 0) { warnings = warnings + 10 }
+    """.trimIndent()
+
+    private fun v15Messages(spec: String): List<String> =
+        Validator.validate(spec).filter { diagnostic -> diagnostic.code == "V15" }.map { diagnostic -> diagnostic.message }
+
+    @Test
+    fun `with no read of one record, a sibling's write that starts another rule before a chosen firing runs gives a different result in each order, and V15 accepts it`() {
+        assertEquals(emptyList(), Validator.validate(warnings).map { diagnostic -> diagnostic.message })
+        val warningsByOrder = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(warnings)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to java.math.BigDecimal(-5)))).id
+                (system.instance(account)!!.fields.getValue("warnings") as Value.VNum).v.toInt()
+            }
+        }
+        // declaration order: Forgive's commit starts NoteClearing (+10), then Warn runs on its old condition (+1);
+        // reversed: Warn's write keeps the account out of NoteClearing's condition
+        assertEquals(listOf(11, 1), warningsByOrder)
+    }
+
+    @Test
+    fun `V15 refuses the same two specs once the watching rule's condition is a named refinement`() {
+        val namedWarnings = warnings
+            .replace("shape Cleared = Account where balance >= 0", "shape Cleared = Account where balance >= 0\nshape QuietCleared = Account where balance >= 0 and warnings == 0")
+            .replace("rule NoteClearing when (Cleared where warnings == 0)", "rule NoteClearing when QuietCleared")
+        assertEquals(
+            listOf("'Forgive' (Account.balance) and sibling 'Warn' (Account.warnings) each affect membership in 'QuietCleared', and rule " +
+                "'NoteClearing' watches it: whether the transaction passes through 'QuietCleared' between the two effects depends on " +
+                "their unstated order; state the intent — condition one rule on the other's outcome, move both effects into one rule, " +
+                "or move one rule to `after commit` so it runs as its own transaction and sees the other's outcome already settled (OQ16)"),
+            v15Messages(namedWarnings),
+        )
+        val namedFlags = """
+            act Account { balance: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            shape ClearedUnflagged = Account where balance >= 0 and not exists OpenDelinquencyFlag for this
+            rule Forgive when Delinquent { balance = 0 }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenClearedEpisode when ClearedUnflagged {
+                DelinquencyFlag from { account: this, note: "cleared" }
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf("'Forgive' (Account.balance) and sibling 'OpenDelinquencyEpisode' (creates 'DelinquencyFlag') each affect membership " +
+                "in 'ClearedUnflagged', and rule 'OpenClearedEpisode' watches it: whether the transaction passes through " +
+                "'ClearedUnflagged' between the two effects depends on their unstated order; state the intent — condition one rule " +
+                "on the other's outcome, move both effects into one rule, or move one rule to `after commit` so it runs as its own " +
+                "transaction and sees the other's outcome already settled (OQ16)"),
+            v15Messages(namedFlags),
+        )
+    }
+
+    @Test
+    fun `V15 refuses loyalty's ThankVip beside PromoteBuyer once ThankVip's condition is a named refinement, though ThankVip's own note is what takes the purchase out`() {
+        val loyalty = java.io.File("../examples/loyalty/loyalty.velle").readText()
+        assertEquals(emptyList(), v15Messages(loyalty))
+        val named = loyalty
+            .replace("shape VipPurchase = Purchase where member.tier == \"gold\"",
+                "shape VipPurchase = Purchase where member.tier == \"gold\"\nshape UnthankedVipPurchase = VipPurchase where not exists ThankYouNote for this")
+            .replace("rule ThankVip when (VipPurchase where not exists ThankYouNote for this)", "rule ThankVip when UnthankedVipPurchase")
+        val messages = v15Messages(named)
+        assertTrue(messages.any { message -> message.startsWith("'PromoteBuyer' (Member.tier) and sibling 'ThankVip' (creates 'ThankYouNote')") }, messages.toString())
+    }
+
+    @Test
+    fun `the cleared spec with Forgive moved after the commit is accepted and makes one flag in either order`() {
+        val spec = """
+            act Account { balance: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Cleared = Account where balance >= 0
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule Forgive when Delinquent after commit, Hourly { balance = 0 }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "cleared" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent()
+        assertEquals(emptyList(), Validator.validate(spec).map { diagnostic -> diagnostic.message })
+        val flagsByOrder = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to java.math.BigDecimal(-5))))
+                system.instancesOf("DelinquencyFlag").size
+            }
+        }
+        // the flag is opened inside the account's transaction; Forgive runs after it, and its commit finds a flag open
+        assertEquals(listOf(1, 1), flagsByOrder)
+    }
 }

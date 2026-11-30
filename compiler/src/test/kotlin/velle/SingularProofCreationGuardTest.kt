@@ -1,5 +1,6 @@
 package velle
 
+import velle.validation.canCoFire
 import velle.validation.neverFireTogether
 import java.math.BigDecimal
 import kotlin.test.Test
@@ -217,6 +218,11 @@ class SingularProofCreationGuardTest {
         assertEquals(false, creatingRulesProvenApart(spec), "an Account with balance -5 is in both conditions")
         val exclusiveSpec = spec.replace("shape Owing = Account where balance < 10", "shape Owing = Account where balance >= 0 and balance < 10")
         assertEquals(true, creatingRulesProvenApart(exclusiveSpec), "no Account is below 0 and at or above 0")
+        val exclusiveModel = Model(Parser.parse(exclusiveSpec))
+        for (creatingRule in listOf("OpenDelinquencyEpisode", "OpenOwingEpisode")) {
+            val besideRecordBalance = Validator(exclusiveModel).canCoFire(exclusiveModel.rules.getValue("RecordBalance"), exclusiveModel.rules.getValue(creatingRule))
+            assertEquals(false, besideRecordBalance, "RecordBalance fires at the report's commit, before $creatingRule is chosen")
+        }
         val system = VelleSystem(Model(Parser.parse(spec)))
         system.scope {
             val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(20)))).id
@@ -257,6 +263,8 @@ class SingularProofCreationGuardTest {
         val model = Model(Parser.parse(spec))
         val provenApart = Validator(model).neverFireTogether(model.rules.getValue("OpenDelinquencyEpisode"), model.rules.getValue("OpenClearedEpisode"))
         assertEquals(true, provenApart, "the solver proves the two creating rules never fire for one record at one commit")
+        val forgiveBesideOpening = Validator(model).canCoFire(model.rules.getValue("Forgive"), model.rules.getValue("OpenDelinquencyEpisode"))
+        assertEquals(true, forgiveBesideOpening, "Forgive and OpenDelinquencyEpisode can both be chosen at one commit")
         val flagsByOrder = listOf(false, true).map { reversed ->
             val system = VelleSystem(Model(Parser.parse(spec)))
             if (reversed) system.firingOrder = { pending -> pending.reversed() }
@@ -266,5 +274,77 @@ class SingularProofCreationGuardTest {
             }
         }
         assertEquals(listOf(2, 1), flagsByOrder)
+    }
+
+    @Test
+    fun `the read written with latest is accepted beside the two rules, needs a second property since both flags share one commit's timestamp, and then finds one flag`() {
+        fun spec(order: String) = """
+            act Account { balance: decimal }
+            act BalanceReport { account: one Account, reported: decimal }
+            shape DelinquencyFlag { account: one Account, note: text, openedOn: timestamp on create }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Owing = Account where balance < 10
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule RecordBalance when BalanceReport { account.balance = reported }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "owing" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: latest(OpenDelinquencyFlag for account by $order)?.note } }
+        """.trimIndent()
+
+        // the read no longer claims one flag, so V12 has nothing to prove (OQ258)
+        val reminderByOrder = listOf("openedOn", "openedOn, note").map { order ->
+            assertEquals(emptyList(), everyMessage(spec(order)), order)
+            val system = VelleSystem(Model(Parser.parse(spec(order))))
+            system.scope {
+                val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(20)))).id
+                assertIs<CommitResult.Accepted>(system.commit("BalanceReport", mapOf("account" to account, "reported" to BigDecimal(-5))))
+                system.commit("Reminder", mapOf("account" to account))
+            }
+        }
+        val refused = assertIs<CommitResult.Refused>(reminderByOrder[0])
+        assertEquals("rule 'Remind' did not fire: latest(... by openedOn) does not discriminate: 2 instances share the ordering datum — " +
+            "declare a further criterion (Reference §10)", refused.reason)
+        assertIs<CommitResult.Accepted>(reminderByOrder[1])
+    }
+
+    @Test
+    fun `beside Forgive, two creating rules whose second condition Forgive's write cannot reach make one flag in either order`() {
+        val spec = """
+            act Account { balance: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Flush = Account where balance >= 100
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule Forgive when Delinquent { balance = 0 }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenFlushEpisode when (Flush where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "flush" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent()
+
+        // Forgive writes the balance both conditions read, but it writes 0, which never reaches 100 (OQ258 D2)
+        assertEquals(emptyList(), everyMessage(spec))
+        val flagsByOrder = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(-5))))
+                system.instancesOf("DelinquencyFlag").size
+            }
+        }
+        assertEquals(listOf(1, 1), flagsByOrder)
     }
 }
