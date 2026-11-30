@@ -38,7 +38,11 @@ class DurationTerm(override val present: BooleanFormula, val seconds: RationalFo
 /** A `time`: seconds since midnight, a part of a second kept, at least 0 and below 86,400. */
 class TimeTerm(override val present: BooleanFormula, val seconds: RationalFormula) : Term
 
-/** A `uuid`, `bytes`, or extension type value: a whole number standing for it, compared only for equality within [typeName]. */
+/**
+ * A `uuid`, `bytes`, or extension type value: a whole number standing for it, within [typeName]. Two codes are compared
+ * for equality, and, for an extension type that declares an order (`velle.ext.Ordered`), by `<`, `<=`, `>`, `>=` too,
+ * since each code keeps its value's place in that order.
+ */
 class OpaqueTerm(override val present: BooleanFormula, val code: IntegerFormula, val typeName: String) : Term
 
 /** A reference to a record of [shape] (a shape, a refinement, or a union of shapes), named by a whole number. */

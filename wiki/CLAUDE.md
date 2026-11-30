@@ -88,6 +88,15 @@ names the page alone, `[§5](Reference-05-Scalars)`, never a folder or `.md`.
   `Extension-types.md`, `Extension-functions.md`, `Authorization.md`,
   `Concurrency.md`, `Comparing-specs.md`, `Best-practices.md`, and
   `Binding-API.md`, a pointer kept so old links to it still land.
+- `Implementation/`: notes on how Velle is built, as opposed to what the
+  language means (Reference, Normative) or how to use it (Guides):
+  `Translation-for-the-solver.md` and `Calling-the-solver.md`. The reader is
+  someone working on the compiler, so these pages name source files,
+  functions, and tests, and may use a professional term (SMT, sort,
+  satisfiable) once it is glossed at first use and in `GLOSSARY.md`. They
+  describe the code as it is, and state no language rule the Reference or
+  the Normative pages do not already state; for what a check means, they
+  link to `checks.md`.
 - `Notes/`: working notes such as `Velle-UI.md`, and images.
 - `Personal-Notes/`: Dave's own writing. These rules do not apply there.
 - The root: `Home.md`, `_Sidebar.md`, and this file. GitHub reads the

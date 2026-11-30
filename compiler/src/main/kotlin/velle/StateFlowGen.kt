@@ -436,8 +436,9 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
 // Shared with RuleGraphGen, which asks the same questions of rule conditions.
 
 /**
- * What the diagrams ask about refinements of one shape, asked of the solver through the validator's
- * [ConditionProver], so a diagram and the validator never disagree about whether two states can hold together.
+ * What the diagrams ask about refinements of one shape, asked of the solver through a [ConditionProver] of their own,
+ * which asks the same questions the validator's does, so a diagram and the validator never disagree about whether two
+ * states can hold together. It keeps its own answers; none are shared with the validator's.
  * Only a proof counts: where the solver does not prove it, the diagram draws the weaker picture.
  */
 internal class RefinementComparison(private val model: Model) {

@@ -55,6 +55,11 @@
 - [[Comparing specs|Comparing-specs]]
 - [[Best practices|Best-practices]]
 
+**Implementation notes**
+
+- [[How Velle is translated for the solver|Translation-for-the-solver]]
+- [[Calling the solver|Calling-the-solver]]
+
 **Notes**
 
 - [[Velle UI|Velle-UI]]
