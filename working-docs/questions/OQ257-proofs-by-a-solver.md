@@ -927,6 +927,8 @@ The comparison is `tools/compare-answers 5842ccac`, the last commit before this 
 
 #### D4: what this build opened
 
+- OQ270, needing Dave's decision: whether a rule's write of the value a field already holds moves the record's `timestamp on update`. Today it does, so `ScoreEngagement` moves `Member.lastChangedOn` every night.
+
 #### Stage 5: timings
 
 Measured on 2026-11-29, one machine. `./gradlew :compiler:cleanTest :compiler:test`, with the test classes compiled beforehand: 51.3 seconds at `a22ee5aa`, 46.0 seconds after this build, which runs 1480 tests. `velle validate` of `examples/pharmacy/pharmacy.velle`, three runs each: 1.98, 1.89, and 2.25 seconds before, 2.02, 1.96, and 1.95 after. Of `examples/peptides/peptides.velle`: 1.51, 1.49, and 1.43 before, 1.38, 1.50, and 1.47 after. Each time includes starting the JVM; the jars are the two `tools/compare-answers a22ee5aa` built.
