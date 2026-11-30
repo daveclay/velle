@@ -144,7 +144,7 @@ How V12 finds it: by its spelling. The `never` is over the shape of the record a
 - `examples/membership/membership.velle` gains `never (Member where count(OpenDelinquencyFlag where member == this) > 1)`; `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` gains `never (Member where count(OpenFlag where member == this) > 1)`; the examples' output regenerated.
 - `compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`, `SingularProofMatchedFieldTest.kt`, `SingularProofMovedReferenceTest.kt`, `SingularProofTakenShapeTest.kt`, and `SiblingFiringsTest.kt`: reads without the prohibition or a pick are refused, with the prohibition accepted; the tests of the removed checks rewritten or deleted.
 
-**Decided:** yes, 2026-11-30. Dave: "The singular read is a convenience to the author, and they only get that convenience if they explicitly allow for it using a prohibition." Earlier the same day he leaned to having V12 follow the rules instead ("I'm pretty sure I want option B"), then moved that check to a question of its own, OQ276, where it validates that the rules keep the prohibition.
+**Decided:** yes, 2026-11-30. Dave: "The singular read is a convenience to the author, and they only get that convenience if they explicitly allow for it using a prohibition." Earlier the same day he leaned to having V12 follow the rules instead ("I'm pretty sure I want option B"), then moved that check to a question of its own, OQ276, where it validates that the rules keep the prohibition. Asked on 2026-11-30 to confirm two readings of his answer, that a single creating rule needs the prohibition too and that V12 finds the prohibition by its spelling, he said "proceed for now".
 
 ## 4. Costs and gaps of this answer
 
