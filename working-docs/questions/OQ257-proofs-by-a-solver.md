@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D4 awaits him; D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs no decision: D1, D2, D3, and D4 are decided, and D4 is being built (§7). The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -34,7 +34,7 @@ These are his directions. D1, D2, and D3 in §5 are my proposal for meeting them
 
 The checks are named by their numbers in `checks.md`: V1 (two rules that assign one field never fire together), V2 (a guarded rule's body makes its own trigger false), V4 (a rule that fires after commit and on a schedule has a guard), V5 (no rule writes a frozen field), V9 (whether two refinements overlap, and whether a set of them covers a shape), V10 (what each `never` owes), V12 (a read of one record finds at most one), V14 (well-foundedness), V15 (rules fired by one commit do not depend on their order), V16 (rules that fire each other come to rest), V18 (every transient act gets an answer), V23 (a `delete` is legal), V24 (a delete strands no reference), V25 (a delete re-arms no guard), V26 (a delete keeps every `never`), V27 (the deletion gate), V29 (a firing with no caller keeps every `never`), E2 (a type's declared facts hold on its samples).
 
-The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (which rules V2 holds to the guard proof). B1 is a build question in §6: whether each stage of the build is merged on its own.
+The decisions are D1 (the validator is one translation and a solver, and the recognizers go), D2 (which solver, and whether a native library is acceptable), D3 (three checks on the translation itself), D4 (which rules V2 holds to the guard proof, decided as option C). B1 is a build question in §6: whether each stage of the build is merged on its own.
 
 ## 3. What runs today
 
@@ -253,7 +253,7 @@ A mistake in a translation case errs one of two ways. If it makes a condition lo
 
 **Decided:** yes (Dave, 2026-11-29). On the replay, the same day: he is the only one writing Velle and wants to find these bugs, so it runs on every compile now. He is not sure the whole runtime belongs in the validator "just so some poor engineer gets blocked by velle's own logic", and when Velle is published he may leave the replay out for end users or make it a mode of the validator that is chosen.
 
-### D4. Which rules V2 holds to the guard proof stops depending on how the condition is spelled
+### D4. Which rules V2 holds to the guard proof stops depending on how the condition is spelled · Decided 2026-11-29
 
 Which rules must prove that firing takes their record out of their condition: only those whose condition has a part written with `not`, as today, or every rule that can fire again for the same record, with some way for a rule that repeats on purpose to pass?
 
@@ -370,6 +370,8 @@ The options:
 - Under C: `examples/pharmacy/pharmacy.velle` `SnapshotControlled` gains a guard on the day it was taken.
 - Under C: `wiki/Normative/checks.md` V2 and `wiki/Reference/Reference-18-Run-once-guards.md` "What the compiler checks" say which rules are held and that a harmless repeat passes.
 - Under C: `compiler/src/test/kotlin/velle/GuardScopeTest.kt` is replaced by a test of the four rules' answers under the new scope.
+
+**Decided:** Dave, 2026-11-29: option C.
 
 ## 6. The build, once decided
 
@@ -859,6 +861,7 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
 - [x] Stage 5: move V10, V26, and V29 to the solver, with their report.
 - [x] Stage 5: move V12 to the solver, with its report. Not moved: a question about one creating rule is sound only at a firing with nobody asking (§6, "Stage 5: V12 stays on the spelling").
+- [ ] D4: build option C. V2 asks every rule that fires `after commit` or on a schedule and not on `leaving`, and a rule not proven to leave its condition passes when the solver proves that firing it again changes nothing but fields declared `tolerates duplication`.
 - [ ] Before Velle is published to authors other than Dave, decide whether the replay of the solver's examples through `eval` runs for them, is a mode they choose, or is left out (D3). Left out, the validator an author runs does not need the evaluator, which bears on OQ264.
 
 ## 8. Where the facts about the tools came from
