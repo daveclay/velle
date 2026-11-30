@@ -74,6 +74,13 @@ Walkthroughs that gather what the Reference and the normative documents settle, 
 - [[Comparing specs|Comparing-specs]] — reading two versions of a spec and saying what changed in the spec's own names: what was edited, what that changes elsewhere, what it does to a record like the ones the system keeps, and where in the spec each sentence comes from
 - [[Best practices|Best-practices]] — spellings that keep a spec readable: naming the parts of a long condition in a rule or a prohibition as refinements, and when a condition can stay inline
 
+## Implementation notes
+
+How the compiler is built, as opposed to what the language means or how to use it. Read by someone working on the compiler.
+
+- [[How Velle is translated for the solver|Translation-for-the-solver]]: how a condition and a rule body become formulas for the SMT solver, what each type becomes, what the translation cannot follow, and worked examples in SMT-LIB
+- [[Calling the solver|Calling-the-solver]]: how Z3 is carried, started, and limited, a fresh solver for every question, the three answers and how each reaches a diagnostic, and which checks ask the solver
+
 ## Working notes
 
 - [[Velle UI|Velle-UI]] — notes toward a declarative UI layer
