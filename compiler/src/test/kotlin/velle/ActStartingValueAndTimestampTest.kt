@@ -160,6 +160,47 @@ class ActStartingValueAndTimestampTest {
         }
     }
 
+    private val leveledMembers = """
+        act Member {
+            name: text
+            level: integer
+            lastChangedOn: timestamp on update
+        }
+        transient act SetLevel {
+            member: one Member
+            level: integer
+        }
+        rule ApplyLevel when SetLevel { member.level = level }
+    """.trimIndent()
+
+    @Test
+    fun `a rule that writes the value a field already holds still moves the record's timestamp on update`() {
+        val system = systemOf(leveledMembers)
+        system.scope {
+            val member = accepted(system.commit("Member", mapOf("name" to "Ada", "level" to 2)))
+            assertEquals(clockStart, system.get(member, "lastChangedOn"))
+
+            system.advanceDays(1)
+            accepted(system.commit("SetLevel", mapOf("member" to member, "level" to 2)))
+            assertEquals(BigDecimal(2), system.get(member, "level"))
+            assertEquals(clockStart.plusSeconds(86_400), system.get(member, "lastChangedOn"))
+        }
+    }
+
+    @Test
+    fun `a record no assignment reaches keeps its timestamp on update`() {
+        val system = systemOf(leveledMembers)
+        system.scope {
+            val written = accepted(system.commit("Member", mapOf("name" to "Ada", "level" to 2)))
+            val untouched = accepted(system.commit("Member", mapOf("name" to "Bea", "level" to 2)))
+
+            system.advanceDays(1)
+            accepted(system.commit("SetLevel", mapOf("member" to written, "level" to 2)))
+            assertEquals(clockStart.plusSeconds(86_400), system.get(written, "lastChangedOn"))
+            assertEquals(clockStart, system.get(untouched, "lastChangedOn"))
+        }
+    }
+
     // ── a transient act: the rule it fires reads the filled values ─────────────
 
     @Test

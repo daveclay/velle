@@ -231,6 +231,8 @@ shape Review {
 - `createdAt: timestamp on create` is set once, at the commit that creates the review.
 - `updatedAt: timestamp on update` moves forward at every commit that writes a stored field of the review. The creating commit counts, so the field is never absent.
 
+An assignment moves `updatedAt` even when it writes the value the field already holds. A rule that sets `stars` to 4 on a review whose `stars` is already 4 still moves that review's `updatedAt` to the moment of the commit. A review that no assignment reaches keeps its `updatedAt`. To leave the timestamp alone when nothing would change, give the rule a condition that skips the records already holding the value.
+
 The names are yours; `correctedOn: timestamp on create` is fine. A committer cannot supply the value: an act committed with a value for a timestamp field is refused, and the refusal names the field. `this.updatedAt = now` in a rule is a compile error. On an act, `on create` is the moment of the commit that submits it, and `on update` moves forward when a rule writes a field of the act.
 
 Choose `initially now` when the moment is a business fact someone may later correct, and `timestamp on create` when it is a fact about the commit. A timestamp can be named in a selector's `by` clause like any field ([§10](Reference-10-Predicate-expressions)), but only by name.
