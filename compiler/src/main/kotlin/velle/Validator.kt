@@ -10,13 +10,17 @@ import velle.validation.*
  * V27, V28, A6) asks [conditions], which asks the SMT solver one question at a
  * time (checks.md V9). Only "proven" lets a check pass. The guard proof
  * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
- * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
+ * rule's body (`translation/BodyTranslation.kt`); V2 holds every rule that can
+ * fire again to it, and alone also accepts a rule whose second firing in a row
+ * changes nothing but fields declared `tolerates duplication`, asked of two
+ * translations of the body (`BodyTranslation.again`). So do the `never`
  * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
  * Still open: the one-record proofs of V12 read the spelling and fail closed
  * on the rest, since a firing inside a commit runs without its condition read
  * again (`SiblingFiringsTest`; OQ258 for two rules); the body translation does
  * not follow a sum the body takes records from, a count or `exists` a
- * filter-field write changes, or anything a `for each` does, and the other
+ * filter-field write changes, or anything a `for each` does, so a body with a
+ * `for each` never passes V2 by a harmless second firing, and the other
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 at-most-one proofs beyond the
