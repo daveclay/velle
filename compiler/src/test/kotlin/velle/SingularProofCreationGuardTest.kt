@@ -1,5 +1,6 @@
 package velle
 
+import velle.validation.neverFireTogether
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +51,12 @@ class SingularProofCreationGuardTest {
     /** A rule over the struggling members that opens a flag on the member's home account under [guard]. */
     private fun openedPerReviewer(guard: String) =
         "rule OpenDelinquencyEpisode when (Struggling where $guard) {\n    DelinquencyFlag from { reviewer: this, account: home, note: \"opened\" }\n}"
+
+    /** Whether the solver proves that `OpenDelinquencyEpisode` and `OpenOwingEpisode` never fire for one record at one commit. */
+    private fun creatingRulesProvenApart(spec: String): Boolean {
+        val model = Model(Parser.parse(spec))
+        return Validator(model).neverFireTogether(model.rules.getValue("OpenDelinquencyEpisode"), model.rules.getValue("OpenOwingEpisode"))
+    }
 
     private fun everyMessage(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.message }
 
@@ -207,6 +214,9 @@ class SingularProofCreationGuardTest {
         // one report takes the account into both refinements, each rule reads its test before the other
         // has created its flag, and the account has two open flags (OQ258)
         assertEquals(emptyList(), everyMessage(spec))
+        assertEquals(false, creatingRulesProvenApart(spec), "an Account with balance -5 is in both conditions")
+        val exclusiveSpec = spec.replace("shape Owing = Account where balance < 10", "shape Owing = Account where balance >= 0 and balance < 10")
+        assertEquals(true, creatingRulesProvenApart(exclusiveSpec), "no Account is below 0 and at or above 0")
         val system = VelleSystem(Model(Parser.parse(spec)))
         system.scope {
             val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(20)))).id
@@ -216,5 +226,45 @@ class SingularProofCreationGuardTest {
             val failure = assertFailsWith<VelleRuntimeError> { system.commit("Reminder", mapOf("account" to account)) }
             assertEquals("(OpenDelinquencyFlag for ...) is not singular (2 matches) — at-most-one proof gap", failure.message)
         }
+    }
+
+    @Test
+    fun `V12 - two rules whose conditions never hold together are accepted, and a sibling that runs between them makes two flags in one order and one in the other`() {
+        val spec = """
+            act Account { balance: decimal }
+            shape DelinquencyFlag { account: one Account, note: text }
+            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+            shape Delinquent = Account where balance < 0
+            shape Cleared = Account where balance >= 0
+            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+            rule Forgive when Delinquent { balance = 0 }
+            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "opened" }
+            }
+            rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
+                DelinquencyFlag from { account: this, note: "cleared" }
+            }
+            shape Letter { body: text? }
+            act Reminder { account: one Account }
+            rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
+        """.trimIndent()
+
+        // the account is created at -5: Forgive and OpenDelinquencyEpisode are both chosen at that commit. In
+        // declaration order Forgive runs first, its commit takes the account into Cleared with no flag, and
+        // OpenClearedEpisode opens one; OpenDelinquencyEpisode then runs without reading its test again and opens a
+        // second. Reversed, OpenDelinquencyEpisode's flag keeps the account out of OpenClearedEpisode's condition (OQ258)
+        assertEquals(emptyList(), everyMessage(spec))
+        val model = Model(Parser.parse(spec))
+        val provenApart = Validator(model).neverFireTogether(model.rules.getValue("OpenDelinquencyEpisode"), model.rules.getValue("OpenClearedEpisode"))
+        assertEquals(true, provenApart, "the solver proves the two creating rules never fire for one record at one commit")
+        val flagsByOrder = listOf(false, true).map { reversed ->
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(-5))))
+                system.instancesOf("DelinquencyFlag").size
+            }
+        }
+        assertEquals(listOf(2, 1), flagsByOrder)
     }
 }
