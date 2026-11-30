@@ -1,6 +1,6 @@
 # OQ276 — Does the compiler say at compile time that the rules can break a declared limit of one record?
 
-**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D1, D2, and D4 are decided; D3 awaits him. Not designed beyond what is here.
+**Status:** opened 2026-11-30 from OQ258, whose earlier option B this is. Needs Dave's decision: D1, D2, and D4 are decided; D3 awaits him. What the check can follow was measured on 2026-11-30 (§2, step (b)).
 
 **In plain terms:** An author can declare "an account has at most one open delinquency flag". Today nothing checks that declaration against the rules until the system runs, so two rules that each open a flag are accepted, and every request that sets both off is refused. The compiler could follow the rules and say so before the system runs.
 
@@ -22,7 +22,7 @@
   - **recharge spec**: one creating rule, `OpenDelinquencyEpisode`, beside `Forgive` and `Recharge`, which sets a zeroed balance to -1 once.
 - **V1, V2, V10, V12, V16, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 proves that a read written `(Refinement for x)` finds at most one record. V16 proves rules stop firing. V29 asks a rule that fires with nobody asking to keep every constraint.
 - **Step 5, step 6**: the steps of `process(C)` in `evaluation.md` "Processing one commit". Step 5 chooses every firing a commit sets off; step 6 runs them.
-- **OQ53, OQ258, OQ275**: questions in `working-docs/QUESTIONS.md`.
+- **OQ53, OQ257, OQ258, OQ275**: questions in `working-docs/QUESTIONS.md`. OQ257, settled, made the validator ask the solver through one translation.
 
 Terms from `wiki/Normative/GLOSSARY.md`: a **commit** is one change entering the state; a **transaction** is an act's commit with every commit its rules produce, kept or undone whole; a **constraint** is a `never` over a stored shape, holding at the end of every transaction; a **guarantee** is a `never` the compiler proves the rules keep; the **SMT solver** is the program the compiler asks whether conditions can all hold at once.
 
@@ -87,13 +87,20 @@ These stay readings of how the rule is spelled. The solver cannot relate a count
 - every rule inside the transaction that can be chosen at the same commit (`canCoFire` in `CoFiring.kt`);
 - every rule that those rules' commits set off in turn (`rulesFiredByCommitsOf` in `QuiescenceCheck.kt`, which V16 walks).
 
-For each such rule that writes a field a creating rule's condition reads, or creates or deletes a record that condition consults, the solver is asked about that rule's body: with a record in a creating rule's condition before the body, can it be newly in a creating rule's condition, the same rule's or another's, after? This is the shape of the question V2 asks (`staysInItsCondition` in `RuleBodyQuestions.kt`).
+Each such rule is asked one question of the solver: the rule fired, an account was outside a creating rule's condition before the body, and the body committed; can the account be in that condition afterwards? The question is asked through the translation of a body that V2 and V10 use. It exists today only in a test, `compiler/src/test/kotlin/velle/RulesBetweenCreationsProbeTest.kt`, whose tests show what the solver answers:
 
-**(c) Where the walk cannot follow.** It does not follow:
+- **A write to the rule's own record is followed.** `Forgive` in the cleared spec can take an account into `OpenClearedEpisode`'s condition, and in the flush spec is proven not to take one into `OpenFlushEpisode`'s (tests "asked of the cleared spec, Forgive's write to its own account takes it into OpenClearedEpisode's condition" and "asked of the flush spec, Forgive's write of 0 is proven not to take an account into OpenFlushEpisode's condition").
+- **A write through a reference is followed.** `account.balance = reported` from a report can take the account in, and `account.balance = 5` is proven not to (test "a write through a reference is followed - a reported balance can take the account into the condition, and a balance of 5 is proven not to").
+- **A record created or deleted is followed.** A resolution created for a flag, or a flag deleted, can take the flag's account in, and a record the test does not consult is proven not to (tests "a resolution created for a flag can take the flag's account into the condition", "a deleted flag can take the flag's account into the condition", "a record created that the test does not consult is proven not to take the account into the condition").
+- **A chain is found rule by rule.** In the recharge spec `Forgive` is proven not to bring an account back and `Recharge` can, and a commit of `Forgive` sets off `Recharge`, so the walk reaches it (test "asked rule by rule, the recharge spec's chain is found at Recharge, which a commit of Forgive sets off"). No bodies need to be combined.
 
-- a chain of firings, where the record leaves and comes back through several rules' commits, as `Forgive` then `Recharge`;
-- a write through a reference to another record, such as `account.balance = reported`, in a rule that can run in between;
-- a record created or deleted that the test consults, where the solver cannot answer the question of step (b).
+**(c) Where the walk cannot follow.** Three things, and no others that a test shows:
+
+- a write inside a `for each`, or through a collection, in a rule that can run in between. A balance of 5 written there is not proven to keep the account out, though the same write outside a `for each` is (test "a write inside a for each is not followed - a balance of 5 written there is not proven to keep the account out");
+- a count of the records, which is why part 2 reads the rule's spelling;
+- a question the solver does not answer within its step limit (`compiler/CLAUDE.md`, "The solver"). Not pinned.
+
+An earlier draft of this file listed a chain, a write through a reference, and a created or deleted record here. That was asserted and not measured, and the tests above show all three are followed.
 
 Rules that fire with nobody asking are not walked. Each runs as a transaction of its own and reads its condition again before its body (`drainAfterQueue` in `Envelope.kt`, `fireFor` in `TickRunner.kt`).
 
@@ -103,9 +110,11 @@ Rules that fire with nobody asking are not walked. Each runs as a transaction of
 | exclusive | accepted; one flag | nothing | steps (a), (b) |
 | cleared | accepted; refused or kept by firing order | `Forgive` lets the two rules break the limit | step (b) |
 | flush | accepted; one flag in either order | nothing | step (b) |
-| recharge | accepted; refused or kept by firing order | cannot follow | step (c) |
+| recharge | accepted; refused or kept by firing order | `Recharge` brings the account back into the condition | step (b) |
 
-**What moving the walk here from V12 gains.** In OQ258's option B the walk decided whether a read was accepted, so wherever it could not follow it had to refuse the read, safe or not. Here the runtime enforces the limit whatever the check finds. So where the walk cannot follow, no read is lost and no accepted read can find two records. What the compiler says there is D3.
+**What "can take the account in" does and does not show.** It shows that the rule is not proven harmless. It does not yet show a break of the limit, for two reasons (gap G3). Every example the solver gives passes through the value of `exists OpenDelinquencyFlag for this`, which the translation does not work out, so no example is confirmed by running it. And the account a rule takes in need not be the account a waiting firing was chosen for. D2's error needs a confirmed example, so the build adds one: the solver's example run through the runtime in both firing orders.
+
+**What moving the walk here from V12 gains.** In OQ258's option B the walk decided whether a read was accepted, so wherever it could not follow it had to refuse the read, safe or not. Here the runtime enforces the limit whatever the check finds, so no read is lost where the check has no answer. What the compiler says there is D3.
 
 ## 3. What to decide
 
@@ -119,7 +128,7 @@ Should the compiler run the check of §2 on every such limit, or does the limit 
 - Pro: the author of the pair spec is told at compile time which two rules break the limit, with an example account.
 - Pro: where the check finds nothing and could follow every rule, the limit is known to hold, and no request is ever refused for it.
 - Pro: OQ258 makes the limit a line most specs with such a read carry, so more specs meet this.
-- Con: a large check. It reasons about which firings run between which, and needs a new question to the solver (G6).
+- Con: a large check. It reasons about which firings run between which, and needs a new question to the solver (G10).
 - Con: part 2 keeps reading how the creating rule is spelled, against the direction of OQ257's D1, until OQ53's work on `count` (G5).
 
 **If we don't**
@@ -165,28 +174,30 @@ On the pair spec the author would read (the account is the solver's example):
 
 **Decided:** an error, 2026-11-30. Dave: "D2: error". He gave no reasoning.
 
-### D3. What does the compiler say where the check cannot follow?
+### D3. What does the compiler say where the check has no answer?
 
-Where the walk meets a chain, a write through a reference, a created or deleted record it cannot reason about, or the solver's step limit, does the compiler stay silent, advise, or refuse the limit?
+Where a rule that can run in between is not proven harmless and the compiler has no confirmed example of a break, does the compiler stay silent, advise, or refuse the limit?
 
-**Recommendation: stay silent.** The compiler then says only what it has an example for, and the runtime enforces the limit as it does today.
+That happens in three cases only: the rule writes inside a `for each` or through a collection, the solver reaches its step limit, or the solver's example is not confirmed when run (§2, step (c) and the paragraph after the table). A chain, a write through a reference, and a created or deleted record are followed and are not among them.
+
+**Recommendation: stay silent.** The compiler then calls an error only what it has run and seen break (D2), and the runtime enforces the limit as it does today. How often the three cases arise in `examples/` is not measured (G8), so the cost of the other two answers is not known yet.
 
 **Stay silent**
 - Pro: no safe spec is refused, and no message is printed that the author can do nothing about.
-- Con: the author cannot tell a limit the compiler has shown to hold from one it could not follow. The recharge spec, which does break the limit, draws nothing.
+- Con: the author cannot tell a limit the compiler has shown to hold from one it had no answer for.
 
 **Advise**
-- Pro: the author knows the limit is checked at run time only, and by which rule the check stopped.
-- Con: no spelling silences it short of moving a rule behind the commit, which is a change to the rules.
-- Con: a write through a reference is common in specs (G2), so the advisory could be frequent. Not measured.
+- Pro: the author knows the limit is checked at run time only, and which rule the check had no answer for.
+- Con: no spelling silences it short of moving a rule behind the commit or taking the write out of the `for each`, which changes the rules.
 
 **Refuse**
-- Pro: every accepted limit is known to hold. It becomes a guarantee.
-- Con: safe specs with a chain or a write through a reference are refused, and their authors lose the limit and with it the read of one record. This is the cost option B had in OQ258.
+- Pro: every accepted limit is known to hold. It becomes a guarantee, in line with "a design in which a wrong state cannot be represented beats one in which it is checked".
+- Con: a safe spec with a `for each` in a rule that runs in between is refused, and its author loses the limit and with it the read of one record (OQ258).
+- Con: a fault in the compiler's own example, the third case, would refuse a correct spec.
 
 #### Proposed changes
 
-- Under "stay silent": none beyond D1. Under "advise": an advisory with its own number in `checks.md` and a diagnostics spec per reason. Under "refuse": an error message per reason of step (c).
+- Under "stay silent": none beyond D1. Under "advise": an advisory with its own number in `checks.md` and a diagnostics spec for each of the three cases. Under "refuse": an error message for each of the three cases.
 
 ### D4. Does part 2 let a creating rule that fires with nobody asking keep the limit? · Decided 2026-11-30
 
@@ -231,26 +242,29 @@ never (Account where count(OpenDelinquencyFlag where account == this) > 1)
 
 ## 4. Gaps
 
-Each gap says what is open and whether a checked-in test shows it. "Not pinned" means no test shows it yet; §6 holds the work item.
+Each gap says what is open and whether a checked-in test shows it. "Not pinned" means no test shows it yet; §6 holds the work item. The probe tests are in `compiler/src/test/kotlin/velle/RulesBetweenCreationsProbeTest.kt`.
 
-### Where the walk cannot follow (D3 says what the compiler does there)
+### Where the walk has no answer (D3 says what the compiler does there)
 
-- **G1. A chain of firings.** The recharge spec breaks the limit through a chain, and the walk does not follow it. A chain that can never make two records is not told apart from one that can. Not pinned: no test holds a safe chain.
-- **G2. A write through a reference.** A rule that can run in between and writes `account.balance` from another record is not examined, because the solver's translation of a body covers the rule's own record only. Rules that write a balance from a payment or an order are common. Not pinned, and not measured against `examples/`.
-- **G3. A record created or deleted that the test consults.** In `examples/membership/membership.velle` the solver proves `CloseDelinquencyEpisode` never fires for the member `OpenDelinquencyEpisode` fires for (test "in membership, no rule that can be chosen with OpenDelinquencyEpisode writes a field its condition reads, and CloseDelinquencyEpisode creates the resolution its test consults"). Where that proof fails, whether the solver can answer step (b) about a created or deleted record is not known.
-- **G4. The step limit.** A question the solver cannot answer within its step limit is "could not tell" (`compiler/CLAUDE.md`, "The solver"). Not pinned.
+- **G1. A write inside a `for each` or through a collection.** Not followed (test "a write inside a for each is not followed - a balance of 5 written there is not proven to keep the account out").
+- **G2. The step limit.** A question the solver cannot answer within its step limit is "could not tell". Not pinned.
+
+### What the solver's answer does not yet show
+
+- **G3. "Can take the account in" is not yet a break.** Every example passes through the value of `exists OpenDelinquencyFlag for this`, which the translation does not work out; the probe tests assert that. No code runs such an example through the runtime to confirm it. And the question does not tie the account taken in to the account a waiting firing was chosen for, so a rule that takes a different account in would be reported though it is harmless. Not pinned: no test holds such a rule.
+- **G4. How exact the answer is for a created or deleted record.** A resolution for a flag is shown to take that flag's account in. Whether a resolution for another account's flag is proven harmless is not measured.
 
 ### What stays as it is
 
 - **G5. Part 2 reads how the creating rule is spelled.** Until the solver relates a count to an `exists` test (OQ53).
-- **G10. Only a limit of one.** A limit of two or more, or a count compared any other way, is not checked. It stays a run-time constraint.
+- **G6. Only a limit of one.** A limit of two or more, or a count compared any other way, is not checked. It stays a run-time constraint.
 
-### What is predicted and not yet shown
+### What is not yet built or measured
 
-- **G6. The solver question of step (b) does not exist.** That the check finds `Forgive` in the cleared spec and nothing in the flush spec is what the walk should answer. The tests pin what the runtime does with those specs and that `Forgive` can be chosen with `OpenDelinquencyEpisode`. No test asks the solver the new question.
 - **G7. A mix of rules inside and behind the commit.** That a rule behind the commit never runs on an earlier test is pinned for one creating rule (the test of D4). Two creating rules, one inside the commit and one behind it, are not pinned.
-- **G8. The examples under the whole check.** For `examples/membership/membership.velle` only the rules that can be chosen with `OpenDelinquencyEpisode` were measured, not the rules those set off in turn. `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` was not measured at all. Either may draw a message under D2 or D3. If one does, that is a finding to bring to Dave before the example is changed.
-- **G9. Messages.** Only the pair spec's message is drafted, in D2. The cleared spec's and any for step (c) are not written.
+- **G8. The examples under the whole check.** For `examples/membership/membership.velle` only the rules that can be chosen with `OpenDelinquencyEpisode` were measured, not the rules those set off in turn. `working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle` was not measured at all, and no example was measured for rules that write through a reference or inside a `for each` beside a creating rule. Either example may draw a message under D2 or D3. If one does, that is a finding to bring to Dave before the example is changed.
+- **G9. Messages.** Only the pair spec's message is drafted, in D2. The cleared and recharge specs' and any for D3 are not written.
+- **G10. The question lives in a test.** The question of step (b) is asked by the probe test's own helper. `RuleBodyQuestions.kt` does not hold it yet.
 
 ### What belongs to another question
 
@@ -263,8 +277,10 @@ Depends on D1 to D4. Once Dave answers, this section gathers the chosen "Propose
 
 ## 6. Work items
 
-- [ ] Pin G1, G2, G3, and G7 with a spec and a test each, showing what the runtime does today with the limit written.
-- [ ] Write the solver question of step (b) and ask it of the cleared and flush specs (G6).
-- [ ] Build parts 1 to 3 as D1 to D3 decide, with a diagnostics spec per message (G9), and pin what the step limit does (G4).
+- [x] Ask the solver the question of step (b) of each kind of body, in a probe test (`RulesBetweenCreationsProbeTest.kt`).
+- [ ] Pin G3 and G4 with a spec and a test each: a rule that takes a different account in, and a resolution for another account's flag.
+- [ ] Pin G7 with a spec and a test showing what the runtime does today with the limit written.
+- [ ] Move the question of step (b) into `RuleBodyQuestions.kt` (G10) and confirm its examples by running them in both firing orders (G3).
+- [ ] Build parts 1 to 3 as D1 to D3 decide, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
 - [ ] Validate every example and survey spec under the check and report any message to Dave (G8).
-- [ ] Build D4 in V29, if decided yes.
+- [ ] Build D4 in V29.
