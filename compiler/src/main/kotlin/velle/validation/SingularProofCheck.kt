@@ -3,192 +3,57 @@ package velle.validation
 import velle.*
 import velle.spec.partsJoinedByAnd
 
-// ── V12 (refinement slice): at-most-one proofs for (Refinement for expr) ─
+// ── V12: a read of one record of a refinement needs a prohibition that says there is at most one ─
 //
-// A singular reference to a refinement R is licensed by the whole-spec
-// singularity proof (Reference §10; §20 "Episodes as data"): at most one
-// member of R can reference a given subject. The proof is inductive over
-// commits, with two legs — every producer of R's base carries the entry
-// guard, counted by the field the read finds its record by, for the record
-// the new member is created for, and R's predicate is anti-monotone (membership, once lost, can't
-// return, so members only ever appear at guarded creation). v0 proves the
-// coarse fail-closed slice of each leg; base-shape singular references
-// stay runtime-enforced (V12 beyond this slice is TODO, checks.md).
+// `(Refinement for x)` says the record after `for` has at most one member of the refinement. The author earns
+// that read by declaring the limit, `never (Owner where count(Refinement where field == this) > 1)`, a
+// constraint the runtime holds at the end of every transaction, so the read never finds two. Without it the
+// author picks one with `latest` or `first` (checks.md V12; singular_references.md). The check reads no rule.
+// A read of a base shape is checked while the system runs.
 
 internal fun Validator.checkSingularProofs() {
+    val limits = model.nevers.mapNotNull { never -> oneMemberLimitOf(never) }.toSet()
     forEachSpecExpr { site, expr ->
-        if (expr is SingularFor && expr.shape in model.refinements)
-            checkSingularRead(SingularRead(site, expr.shape, fieldsSingularReadsFindBy[expr].orEmpty()))
+        if (expr is SingularFor && expr.shape in model.refinements) checkSingularRead(site, expr, limits)
     }
 }
 
-/**
- * A `(refinement for ...)` read as one record at [site], with the two phrases every V12 message about it shares.
- * [fieldsFoundBy] holds the field of the refinement that takes the record after `for`, the field the read finds
- * its record by. It is empty when the expression checks named no one field (V13 refuses the read).
- */
-private data class SingularRead(val site: String, val refinement: String, val fieldsFoundBy: Set<String>) {
-    val demand get() = "$site reads '($refinement for ...)' as one record"
-    val selectFix get() = "select one with 'latest($refinement where ... by ...)' or 'first(...)' instead"
+/** What a prohibition written `never (Owner where count(Refinement where field == this) > 1)` says: a record
+ *  of [owner] has at most one member of [refinement] whose [field] names it. */
+private data class OneMemberLimit(val owner: String, val refinement: String, val field: String)
 
-    /** Whether a rule that sets [member] could change which record this read finds a member for.
-     *  With no one field known, a rule setting any reference could. */
-    fun findsItsRecordBy(member: MemberInfo): Boolean =
-        if (fieldsFoundBy.isEmpty()) member.type.instanceShape() != null else member.name in fieldsFoundBy
+/** The limit [never] declares when it is spelled as a count of a refinement's members above one, else null. */
+private fun Validator.oneMemberLimitOf(never: NeverDecl): OneMemberLimit? {
+    val target = never.target as? RefName ?: return null
+    if (target.name !in model.shapes || target.name in model.transients) return null
+    val comparison = target.where as? Binary ?: return null
+    val counted = (comparison.left as? AggCall)?.takeIf { call -> call.name == "count" && saysMoreThanOne(comparison) } ?: return null
+    val refinement = (counted.collection.bindings.singleOrNull()?.source as? PathExpr)?.root ?: return null
+    val field = fieldComparedWithSubject(counted.collection, refinement) ?: return null
+    return OneMemberLimit(target.name, refinement, field)
 }
 
-private fun Validator.checkSingularRead(read: SingularRead) {
-    // over a union the proof runs for each operand's records (Reference §9)
-    for (base in model.basesOf(read.refinement)) checkSingularOverBase(read, base)
-}
+/** `... > 1` or `... >= 2`. `Owner requires count(...) <= 1` reaches here as the first (grammar.md). */
+private fun saysMoreThanOne(comparison: Binary): Boolean =
+    (comparison.op == ">" && comparison.right == IntLit(1)) || (comparison.op == ">=" && comparison.right == IntLit(2))
 
-private fun Validator.checkSingularOverBase(read: SingularRead, base: String) {
-    val refinement = read.refinement
-    if (base in model.exposed)
-        diagnostics.add(Diagnostic("V12", "${read.demand}, but '$base' is an act, so a caller can commit a second " +
-            "'$refinement' while one exists; ${read.selectFix}"))
-    antiMonotoneFailure(refinement, base)?.let { why ->
-        diagnostics.add(Diagnostic("V12", "${read.demand}, but the compiler cannot see that a record is never a member " +
-            "of '$refinement' twice: $why; ${read.selectFix}"))
-    }
-    movedMemberWrite(read, base)?.let { write ->
-        diagnostics.add(Diagnostic("V12", "${read.demand}, but rule '${write.rule.name}' sets '${write.owner}.${write.member.name}', " +
-            "so an '$refinement' could be given to a record that already has one; ${read.selectFix}"))
-    }
-    for (rule in model.rules.values) checkCreationsGuarded(read, rule, base)
-}
-
-/** The first write that sets, on a record that may be one of [base], the field [read] finds its record by.
- *  The creation guard counts the members each record has when one is created, and a member whose reference
- *  is set afterwards is counted for no one. A write to a shape [base] takes with `is`, or to a union it is
- *  an operand of, may set the field of one of its records (Reference §9). */
-private fun Validator.movedMemberWrite(read: SingularRead, base: String): Write? =
-    writes.firstOrNull { write -> model.typeAccepts(write.owner, base) && read.findsItsRecordBy(write.member) }
-
-private fun Validator.checkCreationsGuarded(read: SingularRead, rule: RuleDecl, base: String) {
-    val creations = rule.creationsWithLoops().filter { (creation, _) -> creation.shape == base }
-    val reasonsWithLoops = creations.map { (creation, loops) -> uncountedCreationReason(read, rule, creation, base) to loops }
-    val loopsOfCountedCreations = reasonsWithLoops.filter { (reason, _) -> reason == null }.map { (_, loops) -> loops }
-    val reasons = reasonsWithLoops.mapNotNull { (reason, _) -> reason } +
-        listOfNotNull(severalPerFiringReason(read, rule, loopsOfCountedCreations, base))
-    for (reason in reasons) diagnostics.add(Diagnostic("V12", "$reason, or ${read.selectFix}"))
-}
-
-/**
- * Why [rule] could give a record a second member of the refinement with this [creation], or null when its
- * condition tests that the record the new member is created for has none. The test must count the members
- * by the field [read] finds its record by: a test by another field says nothing about that record.
- */
-private fun Validator.uncountedCreationReason(read: SingularRead, rule: RuleDecl, creation: Creation, base: String): String? {
-    val refinement = read.refinement
-    val fieldsCounted = fieldsCountedForSubject(rule, creation, refinement, base)
-    if (fieldsCounted.isEmpty())
-        return "${read.demand}, but rule '${rule.name}' creates a '$base' without checking that no '$refinement' exists " +
-            "for it, so two could exist at once; condition the rule on 'not exists $refinement for ...'"
-    val fieldNotCounted = read.fieldsFoundBy.firstOrNull { field -> field !in fieldsCounted } ?: return null
-    return "${read.demand} and finds it by '$fieldNotCounted', but rule '${rule.name}' creates a '$base' after checking only " +
-        "that no '$refinement' exists with the same '${fieldsCounted.first()}', so two could exist with the same " +
-        "'$fieldNotCounted'; create it with '$fieldNotCounted: this' in a rule conditioned on " +
-        "'not exists ($refinement where $fieldNotCounted == this)'"
-}
-
-/**
- * Why the creations of [rule] that are each for the rule's subject, under a test that counted its members,
- * could still give the subject two: the test is made once for a firing, so it covers one creation, written
- * outside any `for each` block. [loopsOfCountedCreations] holds, for each such creation, the blocks around it.
- * Null when the rule creates at most one.
- */
-private fun severalPerFiringReason(
-    read: SingularRead, rule: RuleDecl, loopsOfCountedCreations: List<List<LoopBinding>>, base: String,
-): String? {
-    val createdInBlock = loopsOfCountedCreations.any { loops -> loops.isNotEmpty() }
-    if (loopsOfCountedCreations.size < 2 && !createdInBlock) return null
-    return "${read.demand}, but rule '${rule.name}' can create more than one '$base' each time it fires, and it checks " +
-        "that no '${read.refinement}' exists once, before any of them is created, so two could exist at once; " +
-        "create one '$base' in the rule, outside any 'for each' block"
-}
-
-/**
- * Anti-monotone: once an instance leaves R it can never re-enter, so guarded
- * creation bounds membership forever. v0's provable conjunct forms: `not
- * exists ...` (monotone while no rule deletes the witness — OQ37 — and no rule sets a field
- * the test reads, and the test does not read the date or the time), and `not <flag>`
- * where every writer assigns literal true (a one-way latch, checked against
- * the same write set V1 walks). Returns null when proven, else the reason.
- */
-private fun Validator.antiMonotoneFailure(refinement: String, base: String): String? {
-    val conjuncts = refPredicateConjuncts(RefName(refinement))
-        ?: return "'$refinement' is defined with 'or' or 'not' around its conditions, and the compiler reads only " +
-            "a plain 'and' of 'not exists ...' and 'not <flag>' tests"
-    return conjuncts.firstNotNullOfOrNull { conjunct -> reentryReason(conjunct, refinement, base) }
-}
-
-/** Why a record that left [refinement] could join it again through [conjunct], or null when it cannot. */
-private fun Validator.reentryReason(conjunct: Expr, refinement: String, base: String): String? {
-    val tested = (conjunct as? NotExpr)?.inner
-    return when {
-        tested is ExistsExpr -> deletedWitnessReason(tested, refinement, base) ?: changedWitnessReason(tested, refinement, base)
-        tested is PathExpr && tested.segs.isEmpty() -> unlatchedFlagReason(tested.root, refinement, base)
-        else -> "a condition of '$refinement' is not a 'not exists ...' or 'not <flag>' test, so a record " +
-            "that leaves '$refinement' could join it again"
+/** Refuses [read] at [site] for each field it finds its record by that no limit in [limits] covers.
+ *  A read that names no one field is refused by V13 and draws nothing here. */
+private fun Validator.checkSingularRead(site: String, read: SingularFor, limits: Set<OneMemberLimit>) {
+    for (field in fieldsSingularReadsFindBy[read].orEmpty()) {
+        val owner = model.membersOf(read.shape)[field]?.type?.instanceShape() ?: continue
+        val limit = OneMemberLimit(owner, read.shape, field)
+        if (limit !in limits) diagnostics.add(Diagnostic("V12", nothingSaysAtMostOne(site, read, limit)))
     }
 }
 
-/** `not exists W`: the reason it fails when a rule deletes a record W can be, else null. W may be a shape
- *  others take with `is`, or a union, and then any of their records is one. [base] is the shape whose
- *  records the refinement holds, where a path in the test starts. */
-private fun Validator.deletedWitnessReason(exists: ExistsExpr, refinement: String, base: String): String? {
-    // 'not exists W' was anti-monotone because facts persisted; a
-    // deleter of W makes re-entry by deletion possible (OQ37)
-    val witnessBases = witnessShape(exists, base)?.let { shape -> model.basesOrSelf(shape) } ?: return null
-    val witnessBase = witnessBases.firstOrNull { witnessBase -> witnessBase in model.deletedShapes } ?: return null
-    return "a rule deletes '$witnessBase', so a record that left '$refinement' because a '$witnessBase' existed " +
-        "could join it again when that '$witnessBase' is deleted"
-}
-
-/** `not exists W`: the reason it fails when a rule sets a field the test reads, or the test reads
- *  the date or the time, else null. `W for this` and a relationship such as `retirements` read the
- *  reference that says which record a W is for, so a rule setting it is found here. */
-private fun Validator.changedWitnessReason(exists: ExistsExpr, refinement: String, base: String): String? {
-    val reads = ReadSummary().also { summary -> model.collectExpr(exists, base, summary) }
-    if (reads.readsTime)
-        return "the 'not exists' test of '$refinement' reads the date or the time, so a record that left " +
-            "'$refinement' could join it again as time passes"
-    val fieldsRead = reads.fields + reads.collFields
-    val changingWrite = writes.firstOrNull { write -> fieldsWritten(write).any { field -> field in fieldsRead } } ?: return null
-    return "rule '${changingWrite.rule.name}' sets '${changingWrite.owner}.${changingWrite.member.name}', which the " +
-        "'not exists' test of '$refinement' reads, so a record that left '$refinement' could join it again"
-}
-
-/** The field [write] sets, under each base shape the written record can be: a write made on a shape others
- *  take with `is`, or on a union, sets the field on a record of any of them (Reference §9). A read is
- *  recorded the same way (`Model.recordsHolding`), so the two are compared base shape by base shape. */
-private fun Validator.fieldsWritten(write: Write): List<Pair<String, String>> =
-    model.basesOrSelf(write.owner).map { writtenBase -> writtenBase to write.member.name }
-
-/** The shape of the records `exists W for ...` or `exists (<source> where ...)` tests for: a shape
- *  named bare, the records a path from [base] reaches (`this.retirements`, `retirements`), or a
- *  `(W for ...)`. Those are the only sources the parser accepts in an `exists` (`parseBinding`).
- *  Null when a path does not resolve, which is refused with F1 elsewhere. */
-private fun Validator.witnessShape(exists: ExistsExpr, base: String): String? {
-    if (exists.shape != null) return exists.shape
-    return when (val source = exists.collection?.bindings?.firstOrNull()?.source) {
-        is PathExpr ->
-            if (source.segs.isEmpty() && model.namesShapeOrRefinement(source.root)) source.root
-            else model.pathElementShape(source, base)
-        is ShapeForSource -> source.shape
-        else -> null
-    }
-}
-
-/** `not flag`: the reason it fails when a rule sets [flag] to anything but true on a record that may be
- *  one of [base], else null. */
-private fun Validator.unlatchedFlagReason(flag: String, refinement: String, base: String): String? {
-    val falseWriter = writes.firstOrNull { write ->
-        model.typeAccepts(write.owner, base) && write.member.name == flag && write.value != BoolLit(true)
-    } ?: return null
-    return "rule '${falseWriter.rule.name}' sets '$flag' to something other than true, " +
-        "so a record that left '$refinement' could join it again"
+private fun nothingSaysAtMostOne(site: String, read: SingularFor, limit: OneMemberLimit): String {
+    val refinement = limit.refinement
+    val recordAfterFor = Printer.expr(read.forExpr)
+    return "$site reads '($refinement for ...)' as one record, but nothing in the spec says that one '${limit.owner}' has at most " +
+        "one '$refinement'. If it has at most one, say so: 'never (${limit.owner} where count($refinement where " +
+        "${limit.field} == this) > 1)'. If it can have several, pick one in the read: 'latest($refinement for " +
+        "$recordAfterFor by ...)', naming properties that tell apart two records created in one transaction"
 }
 
 /** Flattened conjuncts of a refinement expression's predicates; null on or/not composition (fail closed). */
@@ -212,37 +77,8 @@ private fun Validator.namedConjuncts(named: RefName): List<Expr>? {
     return definitionConjuncts + named.where?.let(::partsJoinedByAnd).orEmpty()
 }
 
-/** `this`: the rule's subject. */
+/** `this`: the record a prohibition or a rule is written over. */
 private val thisPath = PathExpr("this")
-
-/**
- * The fields by which [rule]'s condition counts the members of [refinement] its subject has, each of them a
- * field this [creation] gives the subject: the test and the creation then name one record through one field.
- * Accepted test spellings: `not exists R for this` (the field is the one that takes the subject) and
- * `not exists (R where field == this)`. Empty when the condition holds no such test.
- */
-private fun Validator.fieldsCountedForSubject(rule: RuleDecl, creation: Creation, refinement: String, base: String): Set<String> {
-    val scope = subjectScope(rule) ?: return emptySet()
-    val fieldsSetToSubject = fieldsSetToSubject(creation, base, scope)
-    val conjuncts = refPredicateConjuncts(rule.condition) ?: return emptySet()
-    return conjuncts.mapNotNull { conjunct -> fieldCountedForSubject(conjunct, refinement, base, scope) }
-        .filter { field -> field in fieldsSetToSubject }
-        .toSet()
-}
-
-/** The fields [creation] sets to the subject: written `field = this`, or the one field of [base] a `for this` fills by type. */
-private fun Validator.fieldsSetToSubject(creation: Creation, base: String, scope: String): Set<String> = buildSet {
-    creation.fields.forEach { field -> if (field.value == thisPath) add(field.name) }
-    if (creation.forExpr == thisPath) typeMatchedFields(base, thisPath, scope).singleOrNull()?.let { fieldName -> add(fieldName) }
-}
-
-/** The field [conjunct] counts the subject's members of [refinement] by, when it is `not exists R for this`
- *  or `not exists (R where field == this)`; null for any other condition. */
-private fun Validator.fieldCountedForSubject(conjunct: Expr, refinement: String, base: String, scope: String): String? {
-    val exists = (conjunct as? NotExpr)?.inner as? ExistsExpr ?: return null
-    if (exists.shape == refinement && exists.forExpr == thisPath) return typeMatchedFields(base, thisPath, scope).singleOrNull()
-    return exists.collection?.let { collection -> fieldComparedWithSubject(collection, refinement) }
-}
 
 /** The field of `(R where field == this)` or `(R where this == field)`; null for any other collection. */
 private fun fieldComparedWithSubject(collection: CollectionExpr, refinement: String): String? {
