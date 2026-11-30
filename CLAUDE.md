@@ -51,6 +51,9 @@ Dave runs several sessions on this repository at the same time. The script
 - An OQ's line in `QUESTIONS.md` on `main` links to the OQ's file whenever
   it has one. `tools/work share oq<n>` puts a file written on a branch on
   `main` and writes the link while the OQ stays held.
+- `tools/work view oq<n> [D<k>]` opens the current copy of an OQ's file in
+  IDEA, the one in its worktree while it is held, at the named decision or
+  the first one not decided. A session points Dave at an OQ's file with it.
 - `tools/work status` says which OQs are held and by whom, which wait on
   Dave, whether the slow example tests are running, and the last commit of
   `main` that passed them, which the branch `verified` points at.
