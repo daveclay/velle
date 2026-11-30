@@ -1,5 +1,5 @@
 -- A member whose balance is below zero is delinquent, and gets a flag while delinquent. Rule
--- FlagMember fires in the commit of every Charge. `velle validate` passes, and prints three A5
+-- FlagMember fires in the commit of every Charge. `velle validate` passes, and prints five A5
 -- advisories under "What the compiler advises". The first is:
 --
 --   - [A5] every commit touching Member joins a single queue. Reads Member.balance with no path back to any key (rule FlagMember), so any two such commits conflict. State the policy:
@@ -7,9 +7,11 @@
 --     - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or
 --     - declare `tolerates contention` on the rule FlagMember (OQ40)
 --
--- The other two, for Flag ("Consults OpenFlag through a path the derivation cannot key") and
+-- Two more, for Flag ("Consults OpenFlag through a path the derivation cannot key") and
 -- Resolution ("Consults Resolution through a path the derivation cannot key"), end the same
--- way, "declare `tolerates contention` on the rule FlagMember (OQ40)". OQ40 is a settled
+-- way, "declare `tolerates contention` on the rule FlagMember (OQ40)". The last two, for Flag
+-- and Resolution again, come from the `never` that lets `ResolveFlag` read the member's open
+-- flag as one record, and end "declare `tolerates contention` on the never #1 (OQ40)". OQ40 is a settled
 -- question in `working-docs/QUESTIONS.md` and means nothing to the author reading the advisory.
 -- `compiler/CLAUDE.md` "Diagnostics" says a diagnostic is read by a Velle author and carries no
 -- internal vocabulary; "the derivation cannot key" is internal vocabulary too. The parser does
@@ -39,6 +41,8 @@ shape OpenFlag = Flag where not exists Resolution for this
 rule FlagMember when (Delinquent where not exists OpenFlag for this) {
     Flag from { member: this }
 }
+
+never (Member where count(OpenFlag where member == this) > 1)
 
 rule ResolveFlag when leaving Delinquent {
     Resolution from { flag: (OpenFlag for this) }
