@@ -1,6 +1,6 @@
 # OQ257 — Does the validator become one translation of the language handed to an SMT solver, with no proof that depends on how a spec is spelled?
 
-**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D4 awaits him; D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, V29, and V12 are next. D4 does not block them.
+**Status:** opened 2026-11-29 from a conversation with Dave, and rewritten the same day after he stated the goal in §1. Needs Dave's decision: D4 awaits him; D1, D2, and D3 are decided. The build plan is in §6, with B1 answered. Stages 1 to 4 are built on the branch `oq257`, and in Stage 5 the translation of a rule body and the guard proof of V2, V4, V8, V16, and A4 are built (§6, "Stage 5, the guard proof: specs whose answer changed"). V10, V26, and V29 ask the solver too (§6, "Stage 5: the never proofs"), and V12 stays on the spelling (§6, "Stage 5: V12 stays on the spelling"); no spec's answer changed from valid to refused.
 
 **In plain terms:** the compiler proves things about a spec, such as "these two rules never fire for the same order". Today each proof is code we wrote that looks for particular spellings, so two ways of writing the same logic can get two different answers, and every spelling we did not think of costs a round of work. This proposes a validator that turns every part of a spec into logic once, by the rules of the language, and hands the reasoning to a program built for it and used far more widely than Velle will be.
 
@@ -768,6 +768,70 @@ No spec went from valid to refused, so the guard proof asks no ruling of Dave ab
 - **Valid before, not proven now: 0.** Two survey files were not proven by the first build and are proven since: `65-ask-answer-silence-taken-three-times.velle` and `65-for-over-union-of-takers-workaround.velle`, whose rules `GiveUpWaiting` and `TellOwner` have conditions over a shape several shapes take with `is`, and whose rule `Look` reads a created record's `timestamp on create`. The question is now asked once per base shape, and a created record's timestamps are the commit's `now`.
 - **Message changed: 2 diagnostics specs.** `compiler/src/test/resources/diagnostics/V2-guard-never-made-false.velle` and `V2-guard-over-taken-shape-never-made-false.velle` draw V2 with an example in place of the action the deleted recognizer named ("its body must set 'applied' to true"). `V2-guard-not-proven.velle` is new. `wiki/Normative/diagnostics.md` is regenerated.
 
+#### Stage 5: the never proofs, built 2026-11-29
+
+V10, V26, and V29 ask the solver whether a rule's firing keeps a prohibition, through the translation of the rule's body. Each check still names the same firings it named before: V10 each rule that assigns a field a guarantee reads, V26 each rule that deletes a record of another shape a prohibition reads, V29 each rule that fires with nobody asking and creates a record a prohibition reads. Where each refused every such firing outright, it now refuses only the firings the solver does not prove. So no spec can go from valid to refused through these three checks. A refusal over a transient act that reads a field a rule assigns is refused as before.
+
+**The question.** For a prohibition `never P` and a rule: no record met P before the body; the body succeeded; can a record meet P after it? It is asked once for a record that existed before (named `forbidden` in the question) and was not deleted by the body, and once for each record the body creates of a shape P is over. "Never" is proven. A rule whose condition is over several base shapes is asked once per base. The question is `NeverQuestions.keepsTheProhibition` in `compiler/src/main/kotlin/velle/translation/NeverQuestions.kt`, reached through `ConditionProver.keepsTheProhibition`, which asks each question of a fresh solver; the checks read it through `Validator.keepsTheProhibition` in `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`.
+
+**What may be taken as holding before the body, and why.** A prohibition may be used as a fact only where the runtime guarantees it holds at that firing. `FiringMoment` in `NeverQuestions.kt` names the two moments:
+
+- A firing with nobody asking (a schedule's tick, or `after commit`). It is the first commit of a transaction of its own, from a stored state, with the rule's condition read again under the transaction's locks (`TickRunner.fireFor`, `Envelope.drainAfterQueue`). Every transaction that breaks a prohibition is rolled back (`Prohibitions.checkAtClose`, called from `Envelope.run`), so a stored state keeps every prohibition. The question takes every prohibition that is not a refusal and reads no clock as holding, and the rule's own condition, unless the rule fires on `leaving`.
+- A firing inside a commit. It runs after other commits of its transaction, which no prohibition has been checked against yet, and after the other firings its commit chose, which run without their conditions read again (`CommitProcessor.apply`; `compiler/src/test/kotlin/velle/SiblingFiringsTest.kt`, the first test). The question takes as holding only the prohibitions no rule can move, which the runtime checks at the act's own commit (`Validator.doorNevers`), and the asked prohibition itself as the step of the induction. It does not take the rule's condition.
+- A prohibition that reads the clock is not asked: the clock moves between two firings, and V30 refuses such a constraint anyway.
+
+The prohibitions taken to hold are stated for every record the question names, over up to three rounds (`AssumedProhibitions`), so the solver may use one prohibition to prove another: `never (Deposit where amount <= 0)` lets it prove that adding a deposit's amount keeps `never (Account where balance < 0)` (`compiler/src/test/kotlin/velle/NeverProofTest.kt`, "a rule that only adds a positive amount keeps a balance that never goes below zero").
+
+**How firings combine.** Each firing is asked alone. A firing with nobody asking starts from a state that keeps every prohibition, so a proof for each such firing is a proof for any order of them. Firings inside one commit are proven only through what the door guarantees and the prohibition itself; the transaction's end check stays the run-time backstop for those, as before.
+
+**What the translation of a body gains** (`compiler/src/main/kotlin/velle/translation/BodyTranslation.kt` and `BodyReads.kt`):
+
+- A sum the body only adds records to is the sum before plus, for each created record that meets its filter, that record's amount. This is exact: `CommitProcessor` adds each created record to the collection, and `evalAgg` adds its amount.
+- A collection the body only deletes from shrinks: `exists` after holds only where it held before, `count` after is between zero and the count before, and each is unchanged when no deleted record was one of its records. The value after is otherwise a fresh unknown.
+- A reference to a deleted record reads as absent afterwards, as `normalizeRead` makes it. The guard proof had this wrong, and the replay reported it as a fault in Velle; `NeverProofTest`, "a reference to a deleted record reads as absent afterwards", pins it.
+- A record known to be one of a collection's records makes `exists` of it true and its `count` at least one.
+
+What it still does not follow: a record leaving the filter of a sum, a walk, a count or `exists` over a refinement whose filter the body changes, anything a `for each` creates, and a sum the body takes records from.
+
+**What was deleted, and what is kept.** The three checks had no hand-written proof to delete: each refused every firing in its scope. Each check's scope, the reading of which firings can change what a prohibition reads, is kept, since it is the check's claim and is not a proof. No proof the solver cannot make is kept beside it.
+
+**The checks on it.** `compiler/src/test/kotlin/velle/translation/NeverTranslationMatchesRuntimeTest.kt` builds 400 small specs at random (seed 20261130, printed): a prohibition, a second one taken to hold, a condition, a body, and whether the rule fires on a schedule or on commit. For each the solver proves, it commits the body through the runtime on 40 random sets of records that every prohibition taken to hold allows, and fails when one is left in the forbidden state. Every example the solver gives is replayed the same way before it is printed (`Replay.ofProhibition`). Breaking the translation on purpose: a sum that ignores the created record's amount fails at case 4, and a delete that leaves `exists` and `count` unchanged fails at case 160.
+
+#### Stage 5: V12 stays on the spelling
+
+V12 is not moved to the solver, because a solver question about one creating rule is sound only at a firing with nobody asking. The one-record proof rests on each creating rule's condition, `not exists Refinement for this`, holding when the rule fires. A firing inside a commit runs without its condition read again: one commit that makes two `Payment`s fires `OpenAFlag` twice, and the account gets two flags though the first firing made the second's condition false (`SiblingFiringsTest`, "two firings of one rule chosen from one commit both run, though the first makes the second's condition false"). Asking the solver at a firing inside a commit, which may not take the condition, would refuse every commit-triggered creating rule V12 accepts today. Asking it with the condition taken would be no sounder than the spelling it replaced. `creationGuarded` and `changedWitnessReason` in `SingularProofCheck.kt` stay as they are, and OQ258's two rules are accepted as before (`SingularProofCreationGuardTest`).
+
+What the solver would answer for OQ258: the at-most-one prohibition `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`, asked of `OpenDelinquencyEpisode` and of `OpenOwingEpisode` at either moment, is not proven, since the count of open flags and the rule's `exists` test are unknowns the solver cannot relate (`SiblingFiringsTest`, the third test).
+
+#### Stage 5, the never proofs and the one-record proof: specs whose answer changed
+
+No spec changed from valid to refused or to not proven, so this build asks no ruling of Dave about a spec. The comparison is `tools/compare-answers a22ee5aa`, the commit before this work, run on 2026-11-29 after the commit "V12 stays the reading of the spelling".
+
+- **Refused before, valid now: 0.**
+- **Valid before, refused now, with example values: 0.**
+- **Valid before, not proven now: 0.**
+- **Message changed: 5 survey files.** Each is refused as before, and its message now says the rule may break the prohibition and names the reads the solver could not follow: `working-docs/examples/survey/03-assigned-field-refused.velle` (V10, `exists` and `first` over `Entry`), `09-lookup-in-never-writer-refused.velle` (V10, three prohibitions, each through a `count` or `exists` over `Field`), `66-teardown-never-exists-deleted-refused.velle` and `66-teardown-never-through-reference-refused.velle` (V26), and `68-never-over-sum-refused.velle` (V29, below).
+
+The comparison against `main` lists the same five and three more, `17-shared-field-transient-union-refused.velle`, `20-part-kind-rules-refused.velle`, and `64-answer-chain-refused.velle`, whose V18 messages changed in commits before `a22ee5aa`; the comparison against `a22ee5aa` does not list them.
+
+The diagnostics specs under `compiler/src/test/resources/diagnostics/`: `V10-never-reads-assigned-field.velle` is now `V10-guarantee-broken.velle`, `V26-delete-record-never-reads.velle` is now `V26-delete-not-proven.velle`, `V29-scheduled-rule-creates-forbidden-record.velle` is now `V29-firing-breaks-never.velle`, and `V10-guarantee-not-proven.velle`, `V26-delete-breaks-never.velle`, and `V29-firing-not-proven.velle` are new. `V2-guard-not-proven.velle` is now a `for each` body, since the guard proof now follows the sum it read. `wiki/Normative/diagnostics.md` is regenerated.
+
+**Survey file 68.** As written it is not proven: nothing bounds `Fill.quantity`, so the solver finds a firing that lowers the balance. The sums before the body are values it chooses freely, so its example is not confirmed as records the runtime replays, and the message says "may break it" rather than "breaks it" (`NeverProofTest`, "the return to stock as written is not proven, since a fill of a negative quantity lowers the balance"). With `never (Fill where quantity < 0)` added it is proven (`NeverProofTest`, "the return to stock with every quantity zero or more is proven").
+
+**Two tests changed their answer.** In `compiler/src/test/kotlin/velle/ValidatorTest.kt`, the V29 test "a guard the prover cannot see through does not discharge it" now validates, since a condition that the order has no shipment rules out a shipment of the cancelled order; it is renamed "a condition that the order has no shipment keeps the prohibition". The test "a refusal over a transient act binds no tick" loses the same condition part, so it still draws V29 from the constraint.
+
+#### What this build answers in other OQs
+
+- **OQ53, P4 (a creation whose only effect on a sum is in the safe direction).** Answered where the creation joins the sum: survey file 68 with the fill quantity bounded is proven (above). Not answered for pharmacy's spelling, where the return takes its fill out of the filter of the sum, `sum(fills where ConsumingFill, quantity)`: `NeverProofTest`, "a return to stock that takes a fill out of the consuming set is not proven, since a fill leaving a sum's filter is not followed".
+- **OQ53, the two teardown deletes.** Not answered: both survey files stay refused by V26, not proven (`NeverProofTest`, "the two teardown deletes stay not proven").
+- **OQ53, V10 over any rule-written field (S7, P5).** Answered: a guarantee over a field a rule assigns is proven rule by rule (`NeverProofTest`, the V10 tests). Survey files 03 and 09 stay refused, through `exists`, `first`, and `count` the solver does not follow.
+- **OQ81 (a prohibition over a walk beside a rule that sets the relationship).** Not answered: the walk is not followed, so V10 refuses the rule as not proven (`NeverProofTest`, "a prohibition over a walk beside a rule that sets the relationship is not proven, since the walk is not followed"). Whether such a prohibition is enforced at the transaction end instead stays OQ81's decision.
+- **OQ177 (a run-once guard that is a field going absent).** Answered by the guard proof earlier in Stage 5: `GuardProofTest`, "a field absent until the body sets it is a guard".
+
+#### Stage 5: timings
+
+Measured on 2026-11-29, one machine. `./gradlew :compiler:cleanTest :compiler:test`, with the test classes compiled beforehand: 51.3 seconds at `a22ee5aa`, 46.0 seconds after this build, which runs 1480 tests. `velle validate` of `examples/pharmacy/pharmacy.velle`, three runs each: 1.98, 1.89, and 2.25 seconds before, 2.02, 1.96, and 1.95 after. Of `examples/peptides/peptides.velle`: 1.51, 1.49, and 1.43 before, 1.38, 1.50, and 1.47 after. Each time includes starting the JVM; the jars are the two `tools/compare-answers a22ee5aa` built.
+
 **B1. Is each stage merged on its own?** `tools/work finish` merges an OQ's branch once and gives the OQ back. Five stages on one branch would keep everything off `main` until the last check has moved, which could be weeks, and the hand-written code would change underneath it in the meantime (OQ255 is being built now). I recommended each stage as an OQ of its own, built and merged alone. The alternative was one long branch.
 
 **Answered:** merge after all the stages are done (Dave, 2026-11-29). One branch, one merge. The reports of files whose answer changed still reach Dave stage by stage, on the branch, before the merge.
@@ -793,8 +857,8 @@ Dave rules on each file of the second and third kinds: the spec is rewritten, or
 - [x] Stage 5: translate OQ53's V25 exhibit (the 90-day delete against the 3-day guard) and its V29 exhibit (the return to stock) by hand and record whether the solver answers each.
 - [x] Stage 5: write the translation of a rule body.
 - [x] Stage 5: move V2, V4, and V16's guard proof to the solver, with its report.
-- [ ] Stage 5: move V10, V26, and V29 to the solver, with their report.
-- [ ] Stage 5: move V12 to the solver, with its report.
+- [x] Stage 5: move V10, V26, and V29 to the solver, with their report.
+- [x] Stage 5: move V12 to the solver, with its report. Not moved: a question about one creating rule is sound only at a firing with nobody asking (§6, "Stage 5: V12 stays on the spelling").
 - [ ] Before Velle is published to authors other than Dave, decide whether the replay of the solver's examples through `eval` runs for them, is a mode they choose, or is left out (D3). Left out, the validator an author runs does not need the evaluator, which bears on OQ264.
 
 ## 8. Where the facts about the tools came from

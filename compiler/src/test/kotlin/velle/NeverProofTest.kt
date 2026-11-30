@@ -269,4 +269,77 @@ class NeverProofTest {
         val answer = velle.translation.ConditionProver(model).leavesItsCondition(model.rules.getValue("DropShelf"))
         assertEquals(velle.translation.ConditionAnswer.Proven, answer)
     }
+
+    // ── what the never proofs answer of the exhibits other open questions hold ─
+
+    @Test
+    fun `a return to stock that takes a fill out of the consuming set is not proven, since a fill leaving a sum's filter is not followed`() {
+        // the shape of pharmacy's balance in OQ53's exhibit P4: the return makes its fill leave ConsumingFill
+        val refused = refusals("V29", """
+            act StockLot {
+                received: integer
+                onHand: integer = received - sum(fills where ConsumingFill, quantity)
+            }
+
+            act Fill {
+                lot: one StockLot
+                quantity: integer
+                collected: boolean initially false
+            }
+
+            never (Fill where quantity < 0)
+
+            shape ReturnToStock {
+                fill: one Fill
+                returnedOn: Date
+            }
+
+            shape ConsumingFill = Fill where not exists ReturnToStock for this
+
+            shape Uncollected = Fill where not collected and not exists ReturnToStock for this
+
+            never (StockLot where onHand < 0)
+
+            rule ReturnUncollected when Uncollected on Nightly {
+                ReturnToStock from { fill: this, returnedOn: today }
+            }
+        """.trimIndent())
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("the rule may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
+    }
+
+    @Test
+    fun `a prohibition over a walk beside a rule that sets the relationship is not proven, since the walk is not followed`() {
+        val refused = refusals("V10", """
+            act Kind {
+                name: text
+                parent: one Kind?
+                ancestors: many Kind = walk parent
+            }
+
+            transient act Reparent {
+                kind: one Kind
+                newParent: one Kind
+            }
+
+            rule ApplyReparent when Reparent {
+                this.kind.parent = this.newParent
+            }
+
+            never (Kind where this in ancestors)
+        """.trimIndent())
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
+    }
+
+    @Test
+    fun `the two teardown deletes stay not proven`() {
+        // a server removed can only take a database out of the forbidden state, and an environment removed only where
+        // nothing holds it; the solver follows neither the filtered exists nor what 'is not held' says of the servers
+        for (name in listOf("66-teardown-never-exists-deleted-refused.velle", "66-teardown-never-through-reference-refused.velle")) {
+            val refused = refusals("V26", surveyFile(name))
+            assertEquals(1, refused.size, "$name: $refused")
+            assertTrue("may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
+        }
+    }
 }
