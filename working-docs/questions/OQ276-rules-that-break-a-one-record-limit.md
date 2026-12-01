@@ -292,7 +292,7 @@ D1 to D4 are decided. In build order, from their "Proposed changes":
 
 - [x] Ask the solver the question of step (b) of each kind of body, in a probe test (`RulesBetweenCreationsProbeTest.kt`).
 - [ ] Pin G3 and G4 with a spec and a test each: a rule that takes a different account in, and a resolution for another account's flag.
-- [ ] Pin G7 with a spec and a test each showing what the runtime does today: a creating rule behind the commit, and one inside the commit beside one behind it.
+- [x] Pin G7 with a spec and a test each showing what the runtime does today: a creating rule behind the commit, and one inside the commit beside one behind it.
 - [ ] Rebuild part 2's readings of the creating rule and their tests from commits `422dd189` and `6e8c1bb8` (G5).
 - [ ] Move the question of step (b) into `RuleBodyQuestions.kt` (G10) and confirm its examples by running them in both firing orders (G3).
 - [ ] Build parts 1 to 3 of the check, an error for a confirmed break and nothing where the check has no answer, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
