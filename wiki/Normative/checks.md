@@ -240,12 +240,10 @@ The check says nothing, and the constraint stands as the runtime holds it, when 
 
 The compiler judges this over the act's whole transaction ([`evaluation.md` "Processing one commit"](evaluation#processing-one-commit)), not one rule at a time. For each rule that fires only on a commit, and each prohibition the rule's body can change, it follows every way the rule comes to fire: an act's commit, then each rule that commit sets off in turn, up to four rules in a row. Each rule fires for a record the transaction created or for one stored before it. The compiler asks of each such row whether a record the transaction named is always in the forbidden state once the last body has committed. The prohibitions over stored records are taken to hold before the act, and those checked at the act's own commit are taken to hold of the act's record.
 
-The compiler reports what it finds as a note. A note is printed by `velle validate` under "What the compiler could not settle" and never stops a spec compiling.
+- When every row that can happen always leaves a forbidden record, and nothing the compiler did not follow could change that, the spec is in error: the message names the rule and the prohibition and says that they cannot both take effect.
+- When the compiler cannot settle it, it says so in a note. A note is printed by `velle validate` under "What the compiler could not settle" and never stops a spec compiling. The note says why: a value it does not work out, such as a `count` over stored records; a row longer than four rules; an act committed with records of its own; a rule that also fires from a scheduled rule's commit; or another rule that can change what the prohibition reads before the transaction closes.
 
-- When every row that can happen always leaves a forbidden record, and nothing the compiler did not follow could change that, the note says that the rule and the prohibition cannot both take effect.
-- When the compiler cannot settle it, the note says why: a value it does not work out, such as a `count` over stored records; a row longer than four rules; an act committed with records of its own; a rule that also fires from a scheduled rule's commit; or another rule that can change what the prohibition reads before the transaction closes.
-
-A row follows one order of firings. Rules chosen at one commit whose order matters are refused by [V15](#v15--confluence-coarse). A prohibition that reads the clock is not read. `TransactionConsistencyTest` pins the check and the notes that the specs under `examples/` draw.
+A row follows one order of firings. Rules chosen at one commit whose order matters are refused by [V15](#v15--confluence-coarse). Two rules that between them create a second record under a limit of one are the case [V38](#v38--the-rules-keep-a-limit-of-one-record) refuses. A prohibition that reads the clock is not read. `compiler/src/test/kotlin/velle/TransactionConsistencyTest.kt` pins the error, the notes that the specs under `examples/` draw, and that a prohibition which turns only some requests away draws nothing.
 
 ## Extension checks
 

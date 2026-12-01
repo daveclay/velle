@@ -1,10 +1,5 @@
--- OQ281: three declarations that each read well alone and conflict as a flow.
--- Every order is approved at its own commit, an approved order is shipped,
--- and no order is shipped unpaid. A Payment names its Order, so none can
--- exist at the Order's own commit: every Order is refused.
--- The compiler accepts the spec. The runtime refuses every Order
--- (compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt).
-
+-- A rule and a prohibition that cannot both take effect: every order is approved and then shipped at its own
+-- commit, and no order is shipped unpaid, but no Payment can name an Order before the Order is committed.
 act Order { total: decimal }
 
 act Payment {
