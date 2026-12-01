@@ -50,4 +50,23 @@ class WholeCommitProbeTest {
             assertEquals(true, system.get(invoice, "settled"))
         }
     }
+
+    @Test
+    fun `two prohibitions that between them forbid every amount of a deposit validate, and a deposit of any amount is refused`() {
+        val spec = surveyFile("71-contradicting-refusals-accepted.velle")
+        assertEquals(emptyList(), messages(spec))
+        assertEquals(emptyList(), Validator.advisories(spec).map { advisory -> advisory.toString() })
+        val system = VelleSystem(Model(Parser.parse(spec)))
+        system.scope {
+            assertIs<CommitResult.Refused>(system.commit("Deposit", mapOf("amount" to BigDecimal("3"))))
+            assertIs<CommitResult.Refused>(system.commit("Deposit", mapOf("amount" to BigDecimal("8"))))
+        }
+    }
+
+    @Test
+    fun `a refinement no record can be in, with a rule over it, validates with no error and no advisory`() {
+        val spec = surveyFile("72-empty-refinement-accepted.velle")
+        assertEquals(emptyList(), messages(spec))
+        assertEquals(emptyList(), Validator.advisories(spec).map { advisory -> advisory.toString() })
+    }
 }

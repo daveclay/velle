@@ -1,8 +1,8 @@
 # OQ281 — Does the compiler check a whole commit, an act and every rule it sets off, against the spec's prohibitions?
 
-**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1, D2, and D3 decided 2026-12-01. Needs Dave's decision: D4 awaits him, and the build is not planned until it is answered. Nothing is built.
+**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D4 decided 2026-12-01. Needs Dave's decision: D5 awaits him. It does not hold up the build of D1 to D4, which is not yet planned. Nothing is built.
 
-**In plain terms:** A product owner writes rules one at a time, and each can read well alone. The mistakes that matter are in how several rules behave together when one request sets them all off. Today the compiler checks one rule at a time, so it misses a set of rules that together refuse every request, and it refuses a set of rules that together are fine.
+**In plain terms:** A product owner writes rules one at a time, and each can read well alone. The mistakes that matter are in how several rules behave together when one request sets them all off. Today the compiler checks one rule at a time, so it misses statements that contradict each other across several rules, and it calls a set of rules that together are consistent a contradiction.
 
 **See:** `wiki/Normative/checks.md` V10, V29, and V38, the three checks this changes. `wiki/Normative/evaluation.md`, "Processing one commit", for what the runtime does with one request. Reference §21 for what a prohibition means. `working-docs/QUESTIONS.md` for OQ53 (correct specs the checks refuse), OQ275 (the order two rules fire in), OQ279 and OQ280 (V38, the one check that follows a whole commit today).
 
@@ -14,9 +14,11 @@ In this file, "the act's transaction" means one accepted act and every rule firi
 
 Labels used in this file:
 
-- D1, D2, D3, D4: the four decisions in section 2.
+- D1, D2, D3, D4, D5: the five decisions in section 2.
 - Survey 69: `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`.
 - Survey 70: `working-docs/examples/survey/70-whole-commit-repair-refused.velle`.
+- Survey 71: `working-docs/examples/survey/71-contradicting-refusals-accepted.velle`.
+- Survey 72: `working-docs/examples/survey/72-empty-refinement-accepted.velle`.
 
 ### What the compiler checks across rules
 
@@ -27,7 +29,7 @@ Labels used in this file:
 
 ### What that misses, and what it refuses wrongly
 
-Both cases are pinned by `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`.
+Every case here is pinned by `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`. Surveys 71 and 72, two further contradictions the compiler accepts, are shown under D5.
 
 **Survey 69 validates, and the runtime refuses every `Order`.** Three declarations each read well alone. Together they instruct and forbid the same thing. Test: "an order approved and shipped by two rules at its own commit, beside a constraint that no order is shipped unpaid, validates and every Order is refused".
 
@@ -145,7 +147,7 @@ Recommendation: yes. The spec in survey 69 can never accept an `Order`, and noth
 - `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`: becomes a refused spec and is renamed.
 - `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`: the first test turns from "validates" to the new error.
 
-**Decided:** yes (Dave, 2026-12-01). Which broken transactions are an error is D4, found after this answer.
+**Decided:** yes (Dave, 2026-12-01). The same day Dave corrected the reason given above: "The purpose of the validator is not preventing refusal, it's preventing inconsistent logic from being written." A request the spec refuses is the spec working. Read every mention above of a refused caller as how a contradiction shows at run time, not as what is wrong. D4 states the test.
 
 ### D2. The check is an error only when the runtime confirms a break, and says nothing when it cannot tell · Decided 2026-12-01
 
@@ -196,19 +198,19 @@ Recommendation: yes, as a second step after D1. Reference §21 says a prohibitio
 
 **Decided:** yes (Dave, 2026-12-01).
 
-### D4. Which broken transaction is an error: one a rule's firing always leads to
+### D4. The error is two statements that cannot both take effect · Decided 2026-12-01
 
-D1 asked whether the compiler refuses a spec in which an accepted act sets off rules that leave the transaction in a forbidden state. Written that broadly it is wrong, and I missed it when I wrote D1. The Reference tells authors to write exactly that on purpose:
+D1 as first written would refuse a spec whenever an accepted act sets off rules that leave the transaction in a forbidden state. The Reference tells authors to write that on purpose:
 
-- Reference §21, "What the compiler checks": a prohibition that reads what the rules move is checked at the end of the transaction, after the request's own handling. Its example is `never (Borrow where count(tool.loans where not exists (returns)) > 1)`, which counts the loan the request's own rule created and refuses a second borrowing. Pinned by "a refusal derived from the returns sees the loan its own request creates" in `compiler/src/test/kotlin/velle/RefusalReadsAssignedFieldTest.kt`.
+- Reference §21, "What the compiler checks": a prohibition that reads what the rules change is checked at the end of the transaction, after the request's own handling. Pinned by "a refusal derived from the returns sees the loan its own request creates" in `compiler/src/test/kotlin/velle/RefusalReadsAssignedFieldTest.kt`.
 - `wiki/Normative/patterns.md`, "Three answers to one request": a constraint on the record the request produces is one of the three ways to answer a request.
 - The spec in `compiler/src/test/kotlin/velle/StoredBeforeConstraintRuntimeTest.kt` validates: rule `RecordDeposit` creates a `Deposit` from the request, and `never (Deposit where amount > 5000)` refuses the request when the amount is too large.
 
-In each of those the caller can send a different request and be accepted. In survey 69 no caller can: rule `Ship` leads to a refusal every time it fires. So the question is where the line sits.
+Those specs are consistent. The rule and the limit can both be true of the same books, as they are for a deposit of 100. Turning away a deposit of 6000 is the logic the author wrote.
 
-Is the error a rule that, every time it fires inside an act's transaction, leaves the transaction refused?
+Is a spec in error when a rule and a prohibition cannot both take effect, meaning there is no state of the books in which the rule has fired inside an act's transaction and every prohibition holds when the transaction closes?
 
-Recommendation: yes. It is the sentence V29 already uses for a scheduled rule, that the spec instructs and forbids the same record. A request refused for its own data stays what it is today, the caller's answer.
+Recommendation: yes. What the compiler asks the solver is "can this rule fire and every prohibition still hold when the transaction closes?" The answer "never" is a contradiction between the rule and a prohibition.
 
 ```velle
 -- working-docs/examples/survey/69-whole-commit-chain-accepted.velle, cut to the rule in question
@@ -219,40 +221,89 @@ shape Approval { order: one Order }
 shape Shipment { order: one Order }
 shape ApprovedOrder = Order where exists Approval for this
 
-rule Approve when Order { Approval from { order: this } }       -- fires for every Order
-rule Ship when ApprovedOrder { Shipment from { order: this } }  -- fires for every approved Order
+rule Approve when Order { Approval from { order: this } }       -- says: every Order is approved
+rule Ship when ApprovedOrder { Shipment from { order: this } }  -- says: every approved Order is shipped
 
--- Under this decision the compiler asks, for rule Ship: can Ship fire inside an Order's
--- transaction and the transaction close with this prohibition kept? Never. That is the error.
+-- says: no order is shipped unpaid. There is no state in which Ship has fired inside an
+-- Order's transaction and this holds, so Ship and this statement contradict each other.
 never (Order where exists Shipment for this and not exists Payment for this)
 
--- The same spec with the condition below is accepted, though every large order is still refused,
--- because the prohibition reads the request's own data and some firing of Ship ends accepted:
+-- With the statement below in its place the spec is consistent. Ship can fire for an order
+-- of 50 and the statement holds. An order of 2000 is turned away, as the author wrote.
 --   never (Order where exists Shipment for this and total > 1000)
 ```
 
-**If the error is a rule whose firing always ends refused**
+**If we do it**
 - Pro: every spec the Reference and the patterns page tell an author to write keeps compiling.
-- Pro: the message has one rule to name, and one sentence: this rule can never fire in this act's transaction without the request being refused.
-- Con: it is a proof that no firing ends accepted, so it needs the chain of bodies, the larger build in section 1. Running the runtime on one record cannot show it.
-- Con: a flow that refuses most requests, though not all, draws nothing. V38 keeps its own stricter test for two rules that create two records.
+- Pro: the message names two statements, a rule and a prohibition, and says they cannot both hold.
+- Con: it is a proof that no firing ends with the prohibitions kept, so it needs the chain of bodies, the larger build in section 1. Running the runtime on one record cannot show it.
+- Con: it leans against the principle that the compiler errors only when a statement's meaning is undefined. A rule that can never take effect has a defined meaning. The case for an error is that the spec as a whole says two things that cannot both be true, and V29 already errors on the same contradiction for a scheduled rule.
 
-**If the error is an act no request of which can ever be accepted**
-- Pro: the narrowest reading, and the least likely to refuse a correct spec.
-- Con: a spec in which every order above 100 is approved, shipped, and so refused draws nothing, though rule `Ship` there can never succeed.
-
-**If the error is any broken transaction the compiler can show, as D1 was first written**
+**If we don't, and any broken transaction the compiler can show is an error**
 - Pro: the smaller build, by running the runtime on a record the solver gives.
 - Con: it refuses the Reference's own patterns named above, and goes against the principle that for each `never` the author chooses whether a violation is refused at the door or recorded, and the language never decides that.
 
 #### Proposed changes
 
-- `wiki/Normative/checks.md`, the new entry of D1: the error is a rule no firing of which, inside an act's transaction, ends accepted. Where the compiler cannot tell, the note of D2.
+- `wiki/Normative/checks.md`, the new entry of D1: the error is a rule and a prohibition that cannot both take effect. Where the compiler cannot tell, the note of D2.
 - `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`: a test that the three specs named above still validate with the check in place.
+
+**Decided:** yes (Dave, 2026-12-01). He confirmed the understanding in these words of mine: a spec is inconsistent when two of its statements cannot both take effect, and a refused request is the system working. That it is an error and not an advisory is my reading of his word "preventing".
+
+### D5. The same test for an act against the prohibitions, and for a refinement no record can be in
+
+Two more contradictions fall under the understanding of D4. The compiler accepts both today and says nothing.
+
+```velle
+-- working-docs/examples/survey/71-contradicting-refusals-accepted.velle
+
+act Deposit { amount: decimal }         -- a kept act
+
+never (Deposit where amount > 5)        -- says: no deposit above 5
+never (Deposit where amount <= 5)       -- says: no deposit of 5 or less. No Deposit meets both.
+                                        -- The compiler accepts the spec, and every Deposit is refused.
+```
+
+```velle
+-- working-docs/examples/survey/72-empty-refinement-accepted.velle
+
+act Deposit {
+    amount: decimal
+    flagged: boolean initially false
+}
+
+shape Odd = Deposit where amount > 5 and amount < 3   -- a refinement no record can be in
+
+rule Flag when Odd {                    -- a rule that can never fire
+    flagged = true                      -- the compiler accepts the spec with no error and no advisory
+}
+```
+
+Tests: "two prohibitions that between them forbid every amount of a deposit validate, and a deposit of any amount is refused" and "a refinement no record can be in, with a rule over it, validates with no error and no advisory", both in `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`.
+
+Does the compiler refuse, as an error, an act that no request can ever satisfy and a refinement that no record can ever be in?
+
+Recommendation: yes to both, as errors. Each is one thing to ask the solver that it can already answer, since neither involves a rule's body: "can a record meet none of the act's prohibitions?" and "can a record meet this condition?" (`canAllHold` in `compiler/src/main/kotlin/velle/translation/ConditionProver.kt`).
+
+**If we do it**
+- Pro: the three kinds of contradiction are reported the same way: a rule against a prohibition (D4), an act against its prohibitions, and a condition against itself.
+- Pro: small. It needs none of the chain of bodies.
+- Con: the same lean against the principle as D4. An empty refinement has a defined meaning, and by that principle it would be an advisory, silenced by an explicit spelling. There is no spelling today that says "I mean this refinement to be empty".
+- Con: where a condition reads something the solver does not work out (`checks.md` V9), the compiler cannot tell. By D2 that is a note, so the number of notes grows.
+
+**If we don't**
+- Pro: nothing that compiles today is refused.
+- Con: surveys 71 and 72 stay accepted, and an author finds the first only when every request is turned away and the second never.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/`: two checks, each one call to `canAllHold`.
+- `wiki/Normative/checks.md`: an entry for each, and V3, which today finds a rule that can never fire only by what the rules read and write, pointing at the second.
+- Surveys 71 and 72: each becomes a refused spec and is renamed.
 
 ## 3. The build
 
-Not planned until D1 to D3 are decided.
+Not yet planned. D1 to D4 are decided, and the plan is written next and shown to Dave before any code changes.
 
 ## 4. Work items
 
