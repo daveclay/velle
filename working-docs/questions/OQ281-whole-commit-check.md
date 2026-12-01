@@ -1,6 +1,6 @@
 # OQ281 — Does the compiler check a whole commit, an act and every rule it sets off, against the spec's prohibitions?
 
-**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D4 decided 2026-12-01. Needs Dave's decision: D5 awaits him. It does not hold up the build of D1 to D4, which is not yet planned. Nothing is built.
+**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D4 decided 2026-12-01. Needs Dave's decision: D5 awaits him. It does not hold up the build of D1 to D4, which is planned in section 3 and awaits Dave's reading. Nothing is built.
 
 **In plain terms:** A product owner writes rules one at a time, and each can read well alone. The mistakes that matter are in how several rules behave together when one request sets them all off. Today the compiler checks one rule at a time, so it misses statements that contradict each other across several rules, and it calls a set of rules that together are consistent a contradiction.
 
@@ -303,8 +303,45 @@ Recommendation: yes to both, as errors. Each is one thing to ask the solver that
 
 ## 3. The build
 
-Not yet planned. D1 to D4 are decided, and the plan is written next and shown to Dave before any code changes.
+For D1 to D4. D5 is added when it is answered. Shown to Dave before any code changes. The build is in three stages, each merged on its own, so that what the first one reports can change the next.
+
+### Stage 1. A transaction as a chain, and the contradiction of D4 reported as a note only
+
+1. `compiler/src/main/kotlin/velle/translation/BodyTranslation.kt`: a body is translated from a state it is given, where today it always starts from a state of its own. The state after one body is then the state before the next. `StateAfterTheBody` already works out an `exists` and a `count` over records a body creates, which survey 69 needs.
+2. `compiler/src/main/kotlin/velle/translation/`: a new class that translates one act's transaction. The first link is the act's own commit, a record no stored record points at yet. Each further link is one rule's body, for a rule the link before takes a record into the condition of (`canTakeARecordInto` asks this today for one step). It follows a chain up to a fixed number of links.
+3. The same class asks the solver, for each rule that fires inside an act's transaction and each prohibition: every prohibition held before the act, the chain ran as far as this rule's firing and on to its end, can the prohibition hold when the transaction closes? "Never" is the contradiction of D4.
+4. `compiler/src/main/kotlin/velle/validation/`: a new check that asks it for each act, rule, and prohibition, after a test by what the rules read and write that leaves out every rule that cannot change what the prohibition reads (`affects` in `PossibleCommits.kt`).
+5. In this stage the check reports a contradiction as a note, not an error. The work item below runs it over every spec under `examples/` and the survey folder and brings the list to Dave.
+6. `compiler/src/main/kotlin/velle/Model.kt` (`Diagnostic`) and `compiler/src/main/kotlin/velle/Cli.kt`: a third kind of finding beside an error and an advisory, a note, which `velle validate` prints and which does not stop the compile (D2). The check emits one when the solver cannot tell: the chain is longer than the limit, the solver reaches its step limit, or the answer rests on a value the translation does not work out (`checks.md` V9).
+
+What the stage rests on, and where it can be wrong:
+
+- **The order of sibling firings.** Two rules chosen at one commit run in either order. The chain follows one order and rests on V15, which is meant to refuse a spec where the order matters. OQ275 is a known case V15 accepts. A chain with two such rules in it draws a note, not an error, until OQ275 is decided.
+- **The starting state.** The solver may start from any state that keeps every prohibition. For this check a state the system never reaches can only hide a contradiction, never invent one, since the error is that no state at all works. So OQ280 does not bear on the error. It bears on any example a note shows.
+- **Whether a body can be translated from a given state is not yet known.** It reads as possible from `BodyTranslation.of`, which makes its own starting state in one line. If it is not, the stage stops and reports.
+
+### Stage 2. The contradiction becomes an error
+
+7. After Dave has read the list from stage 1: the check's contradiction is an error, with a number in `wiki/Normative/checks.md` and a message that names the rule and the prohibition and says they cannot both hold.
+8. `compiler/src/test/resources/diagnostics/`: a refused spec for the message, and `wiki/Normative/diagnostics.md` regenerated.
+9. `wiki/Normative/checks.md`: the new entry, with V38 described as the case of two creating rules. `wiki/Reference/Reference-21-never.md`, "What the compiler checks": the check in a product owner's words, with survey 69's spec.
+10. Survey 69 becomes a refused spec and is renamed. `WholeCommitProbeTest` turns its first test to the error and gains a test that the three specs D4 names still validate.
+
+### Stage 3. A guarantee judged where the transaction closes (D3)
+
+11. `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` (V10): when the proof of one firing fails for a rule that fires inside an act's transaction, the compiler asks the chain of stage 1: the guarantee held before the act, can it be broken when the transaction closes? "Never" for every act whose transaction reaches the rule accepts the rule. Anything else is refused as today, with today's message, so a guarantee stays proven.
+12. `wiki/Normative/checks.md` V10 and `wiki/Reference/Reference-21-never.md`: the proof described over the transaction.
+13. Survey 70 becomes an accepted spec and moves to a test. The test in `NeverProofTest` named in section 1 turns from refused to accepted.
+
+### After each stage
+
+Regenerate the examples and run the full suite (`tools/work test`), as the `implement` skill says. The settled row and the deletion of this file come with the last stage.
 
 ## 4. Work items
 
-- [ ] Run the check, once it exists, over every spec under `examples/` and `working-docs/examples/survey/` and report each new error to Dave before any blocks a compile (D1).
+- [ ] Stage 1, steps 1 to 3: translate a body from a given state, and one act's transaction as a chain, with the solver asked whether a rule can fire and a prohibition hold when the transaction closes.
+- [ ] Stage 1, steps 4 and 5: the check, reporting a contradiction as a note.
+- [ ] Stage 1, step 6: the note as a third kind of finding, printed by `velle validate`.
+- [ ] Run the check over every spec under `examples/` and `working-docs/examples/survey/` and report each contradiction and each note to Dave before any blocks a compile (D1).
+- [ ] Stage 2, steps 7 to 10: the contradiction as an error, its message, the wiki, survey 69.
+- [ ] Stage 3, steps 11 to 13: V10 over the transaction, the wiki, survey 70.
