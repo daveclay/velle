@@ -28,8 +28,9 @@ import velle.translation.UnknownMet
 // whose order matters are V15's to refuse.
 //
 // The rule and the prohibition contradict each other when every row that can happen always leaves a
-// forbidden record and nothing the compiler did not follow could change that. Otherwise, when some row
-// always leaves one, or the solver could not tell, the compiler says so in a note and the spec compiles.
+// forbidden record and nothing the compiler did not follow could change that, which is an error. Otherwise,
+// when some row always leaves one, or the solver could not tell, the compiler says so in a note and the
+// spec compiles.
 
 private const val MOST_RULES_IN_A_ROW = 4
 
@@ -88,18 +89,21 @@ private fun Validator.checkRuleAgainstProhibition(rule: RuleDecl, never: NeverDe
     val answered = rowsAnswered(rule, never, rulesInside, firedBy)
     val pair = "rule '${rule.name}' and the '${never.keyword}' (${Printer.prohibitionBody(never)})"
     val couldNotTell = "the compiler could not tell whether $pair can both take effect, because"
-    val message = when {
-        answered.canKeepIt -> answered.unknownsOnTheWayToKeepingIt.takeIf { unknowns -> unknowns.isNotEmpty() }
-            ?.let { unknowns -> "$couldNotTell ${AnswerInWords.notProven(NotProvenReason.ThroughUnknowns(unknowns))}" }
-        !answered.alwaysLeavesOne && !answered.solverCouldNotTell -> null
-        else -> whatWasNotFollowed(rule, never, rulesInside, firedBy, answered)?.let { notFollowed -> "$couldNotTell $notFollowed" }
-            ?: ("$pair cannot both take effect: whenever ${actsInWords(answered.actsThatAlwaysLeaveOne)} is committed and '${rule.name}' fires, a record " +
-                "is left in the state the prohibition forbids, so '${rule.name}' never fires without its request being turned away; change the " +
-                "condition of '${rule.name}' so that it does not fire then, or change the prohibition")
+    if (answered.canKeepIt) {
+        val unknowns = answered.unknownsOnTheWayToKeepingIt
+        if (unknowns.isNotEmpty()) diagnostics.add(Diagnostic.note("V41", "$couldNotTell ${AnswerInWords.notProven(NotProvenReason.ThroughUnknowns(unknowns))}"))
+        return
     }
-    // a note while the check is measured against real specs; the contradiction becomes an error after that
-    message?.let { text -> diagnostics.add(Diagnostic.note("V41", text)) }
+    if (!answered.alwaysLeavesOne && !answered.solverCouldNotTell) return
+    val notFollowed = whatWasNotFollowed(rule, never, rulesInside, firedBy, answered)
+    if (notFollowed != null) return run { diagnostics.add(Diagnostic.note("V41", "$couldNotTell $notFollowed")) }
+    diagnostics.add(Diagnostic("V41", contradiction(pair, rule, answered.actsThatAlwaysLeaveOne)))
 }
+
+private fun contradiction(pair: String, rule: RuleDecl, acts: List<String>): String =
+    "$pair cannot both take effect: whenever ${actsInWords(acts)} is committed and '${rule.name}' fires, a record is left in the state the " +
+        "prohibition forbids, so '${rule.name}' never fires without its request being turned away; change the condition of '${rule.name}' " +
+        "so that it does not fire then, or change the prohibition"
 
 private fun actsInWords(acts: List<String>): String = acts.joinToString(" or ") { act -> "${if (act.first().lowercaseChar() in "aeiou") "an" else "a"} $act" }
 

@@ -215,7 +215,7 @@ class UnionStressTest {
             act Photo is Viewed { author: one Member, caption: text }
             shape Content = Post or Photo
             act Repost { original: one Post }
-            rule Copy when Repost { Post from { author: original.author, body: original.body, views: -1 } }
+            rule Copy when Repost { Post from { author: original.author, body: original.body, views: original.views - 10 } }
         """.trimIndent()
         for (prohibition in listOf("never (Content where views < 0)", "never (Viewed where views < 0)")) {
             val sys = system(reposting + "\n" + prohibition)
@@ -223,7 +223,7 @@ class UnionStressTest {
                 val member = sys.mustCommit("Member", mapOf("name" to "ada"))
                 val post = sys.mustCommit("Post", mapOf("author" to member, "body" to "hi", "views" to 3))
                 val repost = sys.commit("Repost", mapOf("original" to post))
-                val refused = assertIs<CommitResult.Refused>(repost, "$prohibition let a rule-created Post with views -1 land: $repost")
+                val refused = assertIs<CommitResult.Refused>(repost, "$prohibition let a rule-created Post with views -7 land: $repost")
                 assertTrue("views < 0" in refused.reason, refused.reason)
                 assertEquals(1, sys.idsOf("Post").size, prohibition)
             }

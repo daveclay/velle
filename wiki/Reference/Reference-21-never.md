@@ -141,6 +141,40 @@ never (Invoice where paid >= total and not settled)
 
 `ApplyPayment` alone breaks the guarantee, and the compiler accepts it because of `Settle`. It proves three things. Every invoice `ApplyPayment` leaves paid and not settled enters `PaidUnsettled` at that commit, so `Settle` fires for it inside the same transaction. `Settle` always leaves its invoice settled. No other rule that can fire inside a transaction leaves an invoice paid and not settled without being put right the same way. When one of the three fails, the rule is refused with the message above. Narrow `PaidUnsettled` to `paid > total and not settled` and an invoice paid exactly is never settled, so `ApplyPayment` is refused (`compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt`).
 
+**A rule and a prohibition that cannot both take effect are an error.** The compiler follows an act's whole transaction, the act's commit and every rule it sets off, and refuses a spec in which a rule can never fire without the transaction closing in a forbidden state:
+
+```velle
+act Order { total: decimal }          -- a request for an order
+
+act Payment {
+    order: one Order                  -- names its Order, so no Payment exists when the Order is committed
+    amount: decimal
+}
+
+shape Approval { order: one Order }   -- made by rule Approve
+shape Shipment { order: one Order }   -- made by rule Ship
+
+-- an order that has an approval
+shape ApprovedOrder = Order where exists Approval for this
+
+-- fires at every Order's commit
+rule Approve when Order {
+    Approval from { order: this }
+}
+
+-- fires at the commit of Approve, inside the Order's transaction
+rule Ship when ApprovedOrder {
+    Shipment from { order: this }
+}
+
+-- refused: Ship always leaves its order shipped with no payment, so every Order would be turned away
+never (Order where exists Shipment for this and not exists Payment for this)
+```
+
+> rule 'Ship' and the 'never' (Order where (exists Shipment for this) and (not (exists Payment for this))) cannot both take effect: whenever an Order is committed and 'Ship' fires, a record is left in the state the prohibition forbids, so 'Ship' never fires without its request being turned away; change the condition of 'Ship' so that it does not fire then, or change the prohibition
+
+A prohibition that turns some requests away is not a contradiction. With `never (Order where exists Shipment for this and total > 1000)` in its place the spec compiles: `Ship` fires for an order of 50, and an order of 2000 is turned away, as its author wrote. Where the compiler cannot settle whether a rule and a prohibition can both take effect, `velle validate` says so in a note and the spec compiles ([checks.md, V41](checks#v41--a-rule-and-a-prohibition-that-cannot-both-take-effect)).
+
 **A refusal or a constraint is compiled into the generated code.** No compile-time proof can stop tomorrow's request, so the generated system evaluates the prohibition against incoming data and rejects a violating act. The check runs at one of two moments:
 
 - *At the door*, meaning at the act's own commit before any rule runs, when the predicate reads nothing any rule writes, creates, or deletes. The rules cannot change the verdict, so it is evaluated once over the state as it would stand with the act landed, and not again at the end. The key `unique (assay, hoursElapsed)` on `AssayReading` in `examples/peptides/peptides.velle` counts the arriving reading among its assay's readings at the door, so no rule ever runs against a duplicate and the caller gets the refusal the author wrote.
