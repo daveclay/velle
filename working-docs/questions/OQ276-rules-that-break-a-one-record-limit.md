@@ -274,9 +274,19 @@ Each gap says what is open and whether a checked-in test shows it. "Not pinned" 
 - **V12, settled by OQ258.** A read of one record needs the limit (`checks.md` V12). This check does not license a read.
 - **OQ278.** Which other spellings of the limit V12 accepts.
 
-## 5. The build, once decided
+## 5. The build
 
-Depends on D1 to D4. Once Dave answers, this section gathers the chosen "Proposed changes" in build order: tests that pin the gaps, the solver question, the check, the examples validated under it, the wiki pages, the diagnostics specs.
+D1 to D4 are decided. In build order, from their "Proposed changes":
+
+1. **Tests that pin today's behaviour first** (work items 2 and 3): a rule that takes a different account in (G3), a resolution for another account's flag (G4), a creating rule behind the commit, and one inside the commit beside one behind it (G7).
+2. **Part 2, the readings of the creating rule** (D1): rebuilt in the new check from commits `422dd189` and `6e8c1bb8`, with their tests (G5).
+3. **The solver question of step (b)** (D1): moved from the probe test into `compiler/src/main/kotlin/velle/translation/RuleBodyQuestions.kt` (G10), tied to the account a waiting firing was chosen for, and each example it gives confirmed by running it in both firing orders (G3).
+4. **The new check** (D1, D2, D3) under `compiler/src/main/kotlin/velle/validation/`, with `rulesFiredByCommitsOf` in `QuiescenceCheck.kt` made reachable from it: parts 1 to 3 for each limit. A break confirmed when run is an error (D2). A `for each`, the step limit, or an example not confirmed draws nothing (D3), and a test pins the step limit's case (G2).
+5. **V29** (D4): accepts a limit beside a creating rule that fires with nobody asking when part 2 holds for that rule.
+6. **Every example and survey spec validated under the check** (G8); any message is reported to Dave before an example is changed.
+7. **The wiki**: the new check's entry in `wiki/Normative/checks.md`, V29's entry there, and what the compiler checks of a limit of one record in `wiki/Reference/Reference-21-never.md`.
+8. **Diagnostics**: one refused spec per message under `compiler/src/test/resources/diagnostics/` (G9), and `wiki/Normative/diagnostics.md` regenerated.
+9. **The settled row**, and this file deleted in the settling commit.
 
 ## 6. Work items
 
@@ -285,6 +295,6 @@ Depends on D1 to D4. Once Dave answers, this section gathers the chosen "Propose
 - [ ] Pin G7 with a spec and a test each showing what the runtime does today: a creating rule behind the commit, and one inside the commit beside one behind it.
 - [ ] Rebuild part 2's readings of the creating rule and their tests from commits `422dd189` and `6e8c1bb8` (G5).
 - [ ] Move the question of step (b) into `RuleBodyQuestions.kt` (G10) and confirm its examples by running them in both firing orders (G3).
-- [ ] Build parts 1 to 3 as D1 to D3 decide, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
+- [ ] Build parts 1 to 3 of the check, an error for a confirmed break and nothing where the check has no answer, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
 - [ ] Validate every example and survey spec under the check and report any message to Dave (G8).
 - [ ] Build D4 in V29.
