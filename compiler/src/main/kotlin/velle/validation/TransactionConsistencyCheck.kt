@@ -7,6 +7,7 @@ import velle.RuleDecl
 import velle.Trigger
 import velle.Validator
 import velle.translation.AnswerInWords
+import velle.translation.ExampleSought
 import velle.translation.NotProvenReason
 import velle.translation.TransactionAnswer
 import velle.translation.TransactionAsked
@@ -31,6 +32,12 @@ import velle.translation.UnknownMet
 // forbidden record and nothing the compiler did not follow could change that, which is an error. Otherwise,
 // when some row always leaves one, or the solver could not tell, the compiler says so in a note and the
 // spec compiles.
+//
+// A row that keeps the prohibition only through a value the translation did not work out, such as a `count`
+// over stored records, is run: the runtime is given an example of the row and commits the act as a dry run
+// (`translation/Replay.kt`, `ofTransaction`). A run in which the rule fired and the prohibition was kept
+// shows that both take effect, whatever the translation left out, and nothing is reported. With no such run
+// the compiler says in a note that it could not tell.
 
 private const val MOST_RULES_IN_A_ROW = 4
 
@@ -110,11 +117,28 @@ private fun actsInWords(acts: List<String>): String = acts.joinToString(" or ") 
 private fun Validator.rowsAnswered(rule: RuleDecl, never: NeverDecl, rulesInside: List<RuleDecl>, firedBy: Map<RuleDecl, List<RuleDecl>>): RowsAnswered {
     val heldBefore = model.nevers.filter { held -> !isRefusal(held) && !model.summaryOfRefExpr(held.target).readsTime }
     val fromEachAct = model.exposed.map { act -> rowsFrom(act, rule, rulesInside, firedBy) }
-    val answered = fromEachAct.flatMap { fromAct ->
+    val askedOfEachRow = fromEachAct.flatMap { fromAct ->
         val checkedAtItsCommit = doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { door -> fromAct.act in model.basesOfExpr(door.target) }
-        fromAct.rows.map { row -> RowAnswered(fromAct.act, conditions.firingsAgainstTheProhibition(TransactionAsked(fromAct.act, row, never, heldBefore, checkedAtItsCommit))) }
+        fromAct.rows.map { row -> TransactionAsked(fromAct.act, row, never, heldBefore, checkedAtItsCommit) }
     }
-    return RowsAnswered(answered, cutShort = fromEachAct.any { fromAct -> fromAct.cutShort })
+    val answered = askedOfEachRow.map { asked -> RowAnswered(asked.act, conditions.firingsAgainstTheProhibition(asked)) }
+    return RowsAnswered(withASecondExampleSought(askedOfEachRow, answered), cutShort = fromEachAct.any { fromAct -> fromAct.cutShort })
+}
+
+/**
+ * When every row that keeps the prohibition rests on values the compiler did not work out, each such row is asked
+ * once more for an example the runtime is likelier to agree with, until one row keeps it in a run. That search
+ * takes more work, so it is made only when the first answers settled nothing.
+ */
+private fun Validator.withASecondExampleSought(askedOfEachRow: List<TransactionAsked>, answered: List<RowAnswered>): List<RowAnswered> {
+    if (answered.any { row -> row.answer.keepsItWithNothingUnknown }) return answered
+    for ((place, row) in answered.withIndex()) {
+        if (row.answer.verdict != TransactionVerdict.CAN_KEEP_THE_PROHIBITION) continue
+        val askedAgain = askedOfEachRow[place].copy(exampleSought = ExampleSought.TIED_TO_THE_RECORDS_IT_NAMES)
+        val answer = conditions.firingsAgainstTheProhibition(askedAgain)
+        if (answer.keepsItWithNothingUnknown) return answered.take(place) + RowAnswered(row.act, answer) + answered.drop(place + 1)
+    }
+    return answered
 }
 
 /** Every row of rules from [act]'s commit that ends at [target], each rule set off by the commit of the one before it. */

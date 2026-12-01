@@ -97,6 +97,104 @@ class TransactionConsistencyTest {
         assertTrue(found.single().endsWith("because rule 'Waive' can change what the prohibition reads before the transaction closes, and the compiler does not yet follow that"), found.single())
     }
 
+    private val cancelledOnce = """
+        act Booking { slot: text }
+
+        transient act Cancel { booking: one Booking }
+
+        shape Cancellation { booking: one Booking unique }
+
+        rule ApplyCancel when Cancel {
+            Cancellation from { booking: booking }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a rule that creates a record with a unique key is settled by a run in which it fires and the key is kept`() {
+        assertEquals(emptyList(), Validator.validate(cancelledOnce))
+        assertEquals(emptyList(), notes(cancelledOnce))
+    }
+
+    @Test
+    fun `a rule that needs a stored record its selection finds is settled by a run that starts with one`() {
+        val spec = """
+            act Entry {
+                key: text unique
+                initialLabel: text
+            }
+
+            act Submission { entryKey: text }
+
+            shape Arrival {
+                submission: one Submission
+                entry: one Entry
+            }
+
+            shape Unpaired = Submission where not exists Arrival for this
+
+            never (Unpaired)
+
+            rule RecordArrival when Unpaired {
+                Arrival from { submission: this, entry: first(Entry where key == this.entryKey by key) }
+            }
+        """.trimIndent()
+
+        assertEquals(emptyList(), Validator.validate(spec))
+        assertEquals(emptyList(), notes(spec))
+    }
+
+    @Test
+    fun `a rule set off by an act committed by an actor is settled by a run in which that actor commits it`() {
+        val spec = """
+            visible to anyone
+
+            act Hire { name: text }
+
+            shape Clerk { name: text }
+
+            rule Employ when Hire {
+                Clerk from { name: name }
+            }
+
+            act Booking { slot: text }
+
+            transient act Cancel by Clerk { booking: one Booking }
+
+            shape Cancellation {
+                booking: one Booking unique
+                cancelledBy: one Clerk
+            }
+
+            rule ApplyCancel when Cancel {
+                Cancellation from { booking: booking, cancelledBy: actor }
+            }
+        """.trimIndent()
+
+        assertEquals(emptyList(), Validator.validate(spec))
+        assertEquals(emptyList(), notes(spec))
+    }
+
+    @Test
+    fun `a rule the runtime never lets fire without breaking a prohibition the compiler cannot follow stays a note`() {
+        val spec = """
+            transient act List { title: text }
+
+            shape Listing { title: text }
+
+            rule Publish when List {
+                Listing from { title: title }
+            }
+
+            never (Listing where title like "%")
+        """.trimIndent()
+
+        val found = notes(spec)
+
+        assertEquals(emptyList(), Validator.validate(spec))
+        assertEquals(1, found.size, found.toString())
+        assertTrue(found.single().startsWith("[V41] the compiler could not tell whether rule 'Publish' and the 'never' (Listing where title like \"%\") can both take effect"), found.single())
+    }
+
     /** Every note the specs under `examples/` and the survey folder draw, counted per file, so that a change in what the check finds is seen. */
     @Test
     fun `the notes the example and survey specs draw`() {
@@ -109,15 +207,9 @@ class TransactionConsistencyTest {
 
         assertEquals(
             listOf(
-                "bookings.velle: 2 not settled",
-                "moderation.velle: 1 not settled",
                 "peptides.velle: 5 not settled",
                 "pharmacy.velle: 3 not settled",
                 "03-assigned-field-workaround.velle: 1 not settled",
-                "09-lookup-in-rule-never-unpaired-guarded.velle: 1 not settled",
-                "09-lookup-in-rule-never-unpaired.velle: 1 not settled",
-                "11-optional-key.velle: 1 not settled",
-                "43-advisory-names-oq-tag-accepted.velle: 2 not settled",
                 "65-ask-answer-silence-taken-three-times.velle: 1 not settled",
             ),
             notesByFile,
