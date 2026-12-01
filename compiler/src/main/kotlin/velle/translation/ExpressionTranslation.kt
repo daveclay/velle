@@ -101,6 +101,9 @@ data class OpaqueConstant(val typeName: String, val value: Any, val code: Intege
 /** A marked form [expression] read at [place], of [type], which became the unknown of [reason]. */
 data class MarkedRead(val reason: UnknownReason, val expression: Expr, val place: Place, val type: VType?)
 
+/** A marked form read in some state, with the value the translation gave it there. */
+data class MarkedValue(val read: MarkedRead, val value: Term)
+
 /** One field the translation read, so an example can say what the solver chose for it. */
 data class FieldRead(val owner: String, val field: String, val record: RecordTerm, val type: VType, val term: Term)
 
@@ -140,6 +143,9 @@ class ExpressionTranslation(
 
     /** Every marked form read, with where it was read, in a translation of the state as it is; none in a state after a body. */
     val markedReads = mutableListOf<MarkedRead>()
+
+    /** Every marked form read in the state this translation reads, the state after a body included, with what it became. */
+    val markedValues = mutableListOf<MarkedValue>()
 
     /** Every record named, the subject first. */
     val records = mutableListOf<RecordTerm>()
@@ -1024,10 +1030,17 @@ class ExpressionTranslation(
 
     /** The fresh unknown [expression] becomes at [place], of [type]: the same expression on the same record is the same unknown. */
     private fun unknown(reason: UnknownReason, expression: Expr, place: Place, type: VType? = typeOf(expression, place)): Term {
-        val printed = Printer.expr(expression)
-        stateAfter?.markedForm(reason, expression, printed, place, type)?.let { after -> return after }
-        if (stateAfter == null) markedReads += MarkedRead(reason, expression, place, type)
-        return unknown(reason, printed, place, type)
+        val read = MarkedRead(reason, expression, place, type)
+        val value = valueOfMarked(read)
+        markedValues += MarkedValue(read, value)
+        return value
+    }
+
+    private fun valueOfMarked(read: MarkedRead): Term {
+        val printed = Printer.expr(read.expression)
+        stateAfter?.markedForm(read.reason, read.expression, printed, read.place, read.type)?.let { after -> return after }
+        if (stateAfter == null) markedReads += read
+        return unknown(read.reason, printed, read.place, read.type)
     }
 
     /**

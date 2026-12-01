@@ -12,6 +12,7 @@ import org.sosy_lab.java_smt.api.FormulaManager
 import org.sosy_lab.java_smt.api.Model
 import org.sosy_lab.java_smt.api.StringFormula
 import org.sosy_lab.java_smt.api.SolverContext
+import org.sosy_lab.java_smt.api.SolverException
 import org.sosy_lab.java_smt.api.SolverContext.ProverOptions
 import java.nio.file.Path
 import java.util.function.Consumer
@@ -141,6 +142,9 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
             } catch (spentStepLimit: InterruptedException) {
                 // JavaSMT turns Z3's reason "canceled", which a spent rlimit gives, into this exception.
                 Satisfiability.CouldNotTell
+            } catch (unknownStatus: SolverException) {
+                if (!saysTheStepLimitWasSpent(unknownStatus)) throw unknownStatus
+                Satisfiability.CouldNotTell
             }
         }
 
@@ -156,9 +160,20 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
                 else prover.model.use { model -> Satisfiability.CanHold(wanted.mapValues { (_, formula) -> valueIn(model, formula) }) }
             } catch (spentStepLimit: InterruptedException) {
                 Satisfiability.CouldNotTell
+            } catch (unknownStatus: SolverException) {
+                if (!saysTheStepLimitWasSpent(unknownStatus)) throw unknownStatus
+                Satisfiability.CouldNotTell
             }
             Answered(satisfiability, stepsSinceLastQuestion(prover.statistics))
         }
+
+    /**
+     * Whether [unknownStatus] is Z3 answering "unknown" because the step limit was spent. Z3 gives a spent `rlimit`
+     * one of two reasons: "canceled", which JavaSMT turns into an `InterruptedException`, and "max. resource limit
+     * exceeded", which it leaves in this exception's message.
+     */
+    private fun saysTheStepLimitWasSpent(unknownStatus: SolverException): Boolean =
+        unknownStatus.message.orEmpty().contains("resource limit exceeded")
 
     /**
      * The value [model] gives [formula]. Z3 may give a text as a joining of single characters, which JavaSMT does not

@@ -190,6 +190,13 @@ internal object ExampleValues {
         else -> null
     }
 
+    /** The number the solver gave a record; null when it gave none that is whole. */
+    fun recordNumber(chosen: Any?): BigInteger? = wholeNumber(chosen)
+
+    /** Some value a field of [type] can hold, where any will do; null for a type the compiler has no value of. */
+    fun anyValueOf(model: Model, type: VType): Value? =
+        scalarValue(ValueSource(model, emptyMap()), (type as? VType.Optional)?.inner ?: type, Unassigned)
+
     private fun instantOf(seconds: BigDecimal): Instant? {
         val nanos = seconds.movePointRight(9)
         if (nanos.stripTrailingZeros().scale() > 0) return null
