@@ -42,6 +42,54 @@ private fun Validator.assumedProhibitions(never: NeverDecl, moment: FiringMoment
     return (listOf(never) + held).distinct()
 }
 
+// ── kept where the transaction closes ────────────────────────────────────
+//
+// A prohibition is checked when a transaction closes, so a rule may leave a
+// record in the forbidden state in the middle of one, when the transaction
+// always takes it out again. The compiler accepts that on three proofs, each
+// asked from any state a transaction can be in, where the guarantee itself is
+// not taken to hold (`translation/PutRightQuestions.kt`):
+//
+//  1. every record the rule leaves forbidden enters, at that commit, the
+//     condition of a rule that fires on entry inside the transaction, so that
+//     rule fires for it before the transaction closes (evaluation.md,
+//     "Processing one commit");
+//  2. that rule, fired for a record, always takes it out of the forbidden state;
+//  3. every other rule that can fire inside a transaction and change what the
+//     prohibition reads leaves no record forbidden that was not so before, or
+//     is itself put right by 1 and 2.
+//
+// Then each record in the forbidden state has a firing waiting that takes it
+// out, at every commit of the transaction, and none is left when it closes.
+
+/** Whether [rule], which the proof of one firing did not show to keep [never], keeps it where the transaction closes. */
+internal fun Validator.keptWhereTheTransactionCloses(rule: RuleDecl, never: NeverDecl): Boolean {
+    if (model.summaryOfRefExpr(never.target).readsTime) return false
+    if (!isPutRight(rule, never)) return false
+    val othersInsideATransaction = model.rules.values.filter { other -> other !== rule && firingMomentOf(other) == FiringMoment.ANY && changesWhatItReads(other, never) }
+    return othersInsideATransaction.all { other -> conditions.everyRecordLeftForbiddenEnters(other, never, null, heldInsideATransaction(never)) || isPutRight(other, never) }
+}
+
+/** Whether some rule fires inside the transaction for every record [rule] leaves in the state [never] forbids, and takes it out. */
+private fun Validator.isPutRight(rule: RuleDecl, never: NeverDecl): Boolean {
+    val held = heldInsideATransaction(never)
+    return model.rules.values.any { puttingRight ->
+        puttingRight !== rule && firesForEveryEntrantInsideTheTransaction(puttingRight) &&
+            possibleCommits.any { commit -> commit.byRule === rule && affects(commit, puttingRight) } &&
+            conditions.everyRecordLeftForbiddenEnters(rule, never, puttingRight, held) &&
+            conditions.takesItsRecordOut(puttingRight, never, held) &&
+            conditions.everyRecordLeftForbiddenEnters(puttingRight, never, null, held)
+    }
+}
+
+/** A rule that fires once for each record entering its condition, at the commit that takes it in and inside that commit's transaction. */
+private fun firesForEveryEntrantInsideTheTransaction(rule: RuleDecl): Boolean =
+    rule.trigger == Trigger.ENTRY && firingMomentOf(rule) == FiringMoment.ANY && !rule.toleratesLoss
+
+/** The prohibitions that hold at every commit of a transaction: those no rule can move, without [never] itself. */
+private fun Validator.heldInsideATransaction(never: NeverDecl): List<NeverDecl> =
+    doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { held -> held !== never && !isRefusal(held) && !model.summaryOfRefExpr(held.target).readsTime }
+
 /**
  * What a message says of a firing the solver did not prove keeps [never]: the example that breaks it, or why the
  * compiler could not tell, as a clause that follows the rule's name.

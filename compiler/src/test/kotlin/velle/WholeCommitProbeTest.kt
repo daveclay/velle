@@ -35,19 +35,4 @@ class WholeCommitProbeTest {
             assertEquals(listOf("Approval", "Shipment"), producedShapes)
         }
     }
-
-    @Test
-    fun `a payment that leaves an invoice paid and unsettled until a second rule settles it in the same transaction is refused by V10, and the runtime accepts it`() {
-        val spec = surveyFile("70-whole-commit-repair-refused.velle")
-        val refusedByTheValidator = messages(spec)
-        assertEquals(1, refusedByTheValidator.size, refusedByTheValidator.toString())
-        assertTrue(refusedByTheValidator.single().startsWith("[V10]"), refusedByTheValidator.single())
-        assertTrue("rule 'ApplyPayment' breaks it" in refusedByTheValidator.single(), refusedByTheValidator.single())
-        val system = VelleSystem(Model(Parser.parse(spec)))
-        system.scope {
-            val invoice = assertIs<CommitResult.Accepted>(system.commit("Invoice", mapOf("total" to BigDecimal("10")))).id
-            assertIs<CommitResult.Accepted>(system.commit("Payment", mapOf("invoice" to invoice, "amount" to BigDecimal("10"))))
-            assertEquals(true, system.get(invoice, "settled"))
-        }
-    }
 }

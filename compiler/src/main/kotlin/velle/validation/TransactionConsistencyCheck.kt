@@ -79,7 +79,7 @@ private fun Validator.rulesFiringOnlyInsideATransaction(): List<RuleDecl> =
 private fun Validator.asACondition(never: NeverDecl, trigger: Trigger): RuleDecl =
     RuleDecl("the prohibition ${model.nevers.indexOf(never)} ${trigger.name}", trigger, never.target, null, emptyList(), false, emptyList())
 
-private fun Validator.changesWhatItReads(rule: RuleDecl, never: NeverDecl): Boolean {
+internal fun Validator.changesWhatItReads(rule: RuleDecl, never: NeverDecl): Boolean {
     val entering = asACondition(never, Trigger.ENTRY)
     return possibleCommits.any { commit -> commit.byRule === rule && affects(commit, entering) }
 }

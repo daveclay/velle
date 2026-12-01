@@ -35,6 +35,7 @@ class ConditionProver(
     private val prohibitionAnswers = linkedMapOf<ProhibitionQuestion, ConditionAnswer>()
     private val takingInAnswers = linkedMapOf<Pair<String, String>, TakingIn>()
     private val transactionAnswers = linkedMapOf<TransactionAsked, TransactionAnswer>()
+    private val putRightAnswers = linkedMapOf<Triple<String, Int, String>, Boolean>()
 
     /** Every question asked so far, in the order first asked. */
     val asked: List<ConditionQuestion> get() = answers.keys.toList()
@@ -81,6 +82,22 @@ class ConditionProver(
      */
     fun canTakeARecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
         takingInAnswers.getOrPut(rule.name to entered.name) { askingOfTakingIn(rule, entered) }
+
+    /**
+     * Whether every record [rule] leaves in the state [never] forbids enters the condition of [entered] at that
+     * commit, or with [entered] null, whether it leaves none ([PutRightQuestions]). Asked from any state a
+     * transaction can be in, where only [heldBefore] hold. Kept after the first asking.
+     */
+    fun everyRecordLeftForbiddenEnters(rule: velle.RuleDecl, never: velle.NeverDecl, entered: velle.RuleDecl?, heldBefore: List<velle.NeverDecl>): Boolean =
+        putRightAnswers.getOrPut(Triple(rule.name, model.nevers.indexOf(never), entered?.name ?: "")) {
+            Solver.forOneQuestion().use { solver -> PutRightQuestions(model, solver, heldBefore).everyRecordLeftForbiddenEnters(rule, never, entered) }
+        }
+
+    /** Whether [rule], fired for a record from any state a transaction can be in, always takes it out of the state [never] forbids. Kept after the first asking. */
+    fun takesItsRecordOut(rule: velle.RuleDecl, never: velle.NeverDecl, heldBefore: List<velle.NeverDecl>): Boolean =
+        putRightAnswers.getOrPut(Triple(rule.name, model.nevers.indexOf(never), " takes its record out")) {
+            Solver.forOneQuestion().use { solver -> PutRightQuestions(model, solver, heldBefore).takesItsRecordOut(rule, never) }
+        }
 
     /**
      * Do the firings [asked] names, in one act's transaction, always leave a record the prohibition forbids

@@ -16,7 +16,7 @@ Labels used in this file:
 
 - D1, D2, D3, D4, D5: the five decisions in section 2.
 - Survey 69: `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`.
-- Survey 70: `working-docs/examples/survey/70-whole-commit-repair-refused.velle`.
+- Survey 70: the spec that was `working-docs/examples/survey/70-whole-commit-repair-refused.velle`. Stage 3 made the compiler accept it, and its spelling now stands in `compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt`.
 - Survey 71: now `compiler/src/test/resources/diagnostics/V40-every-record-of-an-act-forbidden.velle`.
 - Survey 72: now `compiler/src/test/resources/diagnostics/V39-refinement-no-record-can-be-in.velle`.
 
@@ -65,7 +65,7 @@ never (Order where exists Shipment for this and not exists Payment for this)
 **Survey 70 is refused by V10, and the runtime accepts the `Payment` and ends with the invoice settled.** One rule leaves the books in a state the guarantee forbids, and a second rule puts them right before the transaction closes, which is when a prohibition is checked (Reference §21). Test: "a payment that leaves an invoice paid and unsettled until a second rule settles it in the same transaction is refused by V10, and the runtime accepts it".
 
 ```velle
--- working-docs/examples/survey/70-whole-commit-repair-refused.velle
+-- survey 70, as it stood before stage 3 (now in compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt)
 
 act Invoice {
     total: decimal
@@ -355,4 +355,5 @@ Regenerate the examples and run the full suite (`tools/work test`), as the `impl
 - [x] Run the check over every spec under `examples/` and `working-docs/examples/survey/` and report each contradiction and each note to Dave before any blocks a compile (D1).
   Built as V41 (`wiki/Normative/checks.md`; `compiler/src/main/kotlin/velle/validation/TransactionConsistencyCheck.kt`; `compiler/src/main/kotlin/velle/translation/TransactionQuestions.kt`). The test "the notes the example and survey specs draw" in `compiler/src/test/kotlin/velle/TransactionConsistencyTest.kt` holds the whole list: one contradiction, in `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`, and 18 notes that the compiler could not tell, in 10 files. No spec under `examples/` draws a contradiction.
 - [ ] Stage 2, steps 7 to 10: the contradiction as an error, its message, the wiki, survey 69.
-- [ ] Stage 3, steps 11 to 13: V10 over the transaction, the wiki, survey 70.
+- [x] Stage 3, steps 11 to 13: V10 over the transaction, the wiki, survey 70.
+  Built in `compiler/src/main/kotlin/velle/validation/NeverProofs.kt` ("kept where the transaction closes") and `compiler/src/main/kotlin/velle/translation/PutRightQuestions.kt`. It is not the chain of stage 1, which follows one row of rules and cannot show that every way a transaction runs ends well. It is three proofs about single bodies that together cover every way: the records a rule leaves forbidden enter a second rule's condition at that commit, that rule takes its record out, and no other rule inside a transaction adds a forbidden record without being put right the same way. `compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt` holds the accepted spec and three variants that stay refused. `NeverProofTest` held no case of this spec, so none changed.
