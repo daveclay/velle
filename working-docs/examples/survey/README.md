@@ -150,3 +150,4 @@ what to expect:
 | `69-whole-commit-chain-accepted` | an order approved by one rule and shipped by a second at the order's own commit, beside a constraint that no order is shipped unpaid | validates, and the runtime refuses every Order (WholeCommitProbeTest) | OQ281 |
 | `70-whole-commit-repair-refused` | a payment that leaves an invoice paid and not settled, which a second rule settles in the same transaction, beside a guarantee that a paid invoice is settled | V10 refuses rule ApplyPayment, and the runtime accepts the Payment and ends with the invoice settled (WholeCommitProbeTest) | OQ281 |
 | `71-contradicting-refusals-accepted` | two prohibitions over one act that between them forbid every amount | validates, and no Deposit can ever be accepted (WholeCommitProbeTest) | OQ281 |
+| `72-empty-refinement-accepted` | a refinement whose condition no record can meet, with a rule over it | validates, with no error and no advisory (WholeCommitProbeTest) | OQ281 |
