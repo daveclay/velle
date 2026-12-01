@@ -195,16 +195,33 @@ class TransactionConsistencyTest {
         assertTrue(found.single().startsWith("[V41] the compiler could not tell whether rule 'Publish' and the 'never' (Listing where title like \"%\") can both take effect"), found.single())
     }
 
+    /**
+     * The notes the spec in [file] draws, and none when the parser refuses it, as some survey specs are written to be.
+     * Anything else thrown is a fault in the validator, and is added to [thrownByFile] with the file's name, never
+     * counted as no notes.
+     */
+    private fun notesOrNoneWhenTheParserRefuses(file: File, thrownByFile: MutableList<String>): List<Diagnostic> =
+        try {
+            Validator.notes(file.readText())
+        } catch (refusedByTheParser: VelleSyntaxError) {
+            emptyList()
+        } catch (thrown: Throwable) {
+            thrownByFile += "${file.name}: $thrown"
+            emptyList()
+        }
+
     /** Every note the specs under `examples/` and the survey folder draw, counted per file, so that a change in what the check finds is seen. */
     @Test
     fun `the notes the example and survey specs draw`() {
         val specs = File("../examples").walk().filter { file -> file.extension == "velle" && "output" !in file.path }.toList() +
             File("../working-docs/examples/survey").listFiles { file -> file.extension == "velle" }!!.toList()
+        val thrownByFile = mutableListOf<String>()
         val notesByFile = specs.sortedBy { file -> file.path }.mapNotNull { file ->
-            val found = runCatching { Validator.notes(file.readText()) }.getOrDefault(emptyList())
+            val found = notesOrNoneWhenTheParserRefuses(file, thrownByFile)
             if (found.isEmpty()) null else "${file.name}: ${found.size} not settled"
         }
 
+        assertEquals(emptyList(), thrownByFile, "the validator threw on a spec the parser accepts")
         assertEquals(
             listOf(
                 "peptides.velle: 5 not settled",
