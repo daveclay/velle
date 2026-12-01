@@ -13,7 +13,7 @@ internal fun Validator.checkQuiescence() {
 }
 
 /** The [commitRules] a commit that [rule] produces can make fire. */
-private fun Validator.rulesFiredByCommitsOf(rule: RuleDecl, commitRules: List<RuleDecl>): List<RuleDecl> {
+internal fun Validator.rulesFiredByCommitsOf(rule: RuleDecl, commitRules: List<RuleDecl>): List<RuleDecl> {
     val produced = possibleCommits.filter { commit -> commit.byRule === rule }
     return commitRules.filter { fired -> produced.any { commit -> affects(commit, fired) } }
 }

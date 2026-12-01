@@ -1,0 +1,37 @@
+-- A rule whose commit sets off another that takes the account out of and back into the condition of the one rule that opens
+-- a flag, so that rule fires twice, where a prohibition limits an account to one open flag.
+act Account {
+    balance: decimal
+    recharged: boolean initially false
+}
+
+shape Zeroed = Account where balance == 0
+
+rule Forgive when Delinquent {
+    balance = 0
+}
+
+rule Recharge when (Zeroed where not recharged) {
+    balance = -1
+    recharged = true
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
+
+shape Delinquent = Account where balance < 0
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+rule OpenDelinquencyEpisode
+    when (Delinquent where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "opened" }
+}
+
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)

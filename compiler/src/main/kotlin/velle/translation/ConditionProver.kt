@@ -24,6 +24,8 @@ class ConditionProver(
     private val model: Model,
     /** How a question about a rule's body is answered the first time. */
     private val askingOfBody: (velle.RuleDecl) -> ConditionAnswer = { rule -> bodyAskedOfAFreshSolver(model, rule) },
+    /** How the question whether a rule's body takes a record into another rule's condition is answered the first time. */
+    private val askingOfTakingIn: (velle.RuleDecl, velle.RuleDecl) -> TakingIn = { rule, entered -> takingInAskedOfAFreshSolver(model, rule, entered) },
     /** How a question is answered the first time; a test may stand in for the solver to force an answer. */
     private val asking: (ConditionQuestion) -> ConditionAnswer = { question -> askedOfAFreshSolver(model, question) },
 ) {
@@ -31,6 +33,7 @@ class ConditionProver(
     private val answers = linkedMapOf<ConditionQuestion, ConditionAnswer>()
     private val bodyAnswers = linkedMapOf<String, ConditionAnswer>()
     private val prohibitionAnswers = linkedMapOf<ProhibitionQuestion, ConditionAnswer>()
+    private val takingInAnswers = linkedMapOf<Pair<String, String>, TakingIn>()
 
     /** Every question asked so far, in the order first asked. */
     val asked: List<ConditionQuestion> get() = answers.keys.toList()
@@ -71,6 +74,13 @@ class ConditionProver(
             Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, never, moment, assumed).answer }
         }
 
+    /**
+     * Can firing [rule] take a record into the condition of [entered] that was outside it before the body
+     * ([RuleBodyQuestions.canTakeARecordInto])? Asked of a solver of its own the first time and kept.
+     */
+    fun canTakeARecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
+        takingInAnswers.getOrPut(rule.name to entered.name) { askingOfTakingIn(rule, entered) }
+
     /** The answer to [question], asked of a solver of its own the first time and kept. */
     fun answer(question: ConditionQuestion): ConditionAnswer =
         answers.getOrPut(question) { asking(question) }
@@ -84,6 +94,9 @@ class ConditionProver(
 
         private fun bodyAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl): ConditionAnswer =
             Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).staysInItsCondition(rule).answer }
+
+        private fun takingInAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
+            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).canTakeARecordInto(rule, entered.condition) }
 
         /** The condition that holds exactly when [condition] does not. */
         fun negated(condition: Condition): Condition = when (condition) {

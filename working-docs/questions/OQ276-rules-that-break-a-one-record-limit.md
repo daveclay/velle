@@ -291,10 +291,20 @@ D1 to D4 are decided. In build order, from their "Proposed changes":
 ## 6. Work items
 
 - [x] Ask the solver the question of step (b) of each kind of body, in a probe test (`RulesBetweenCreationsProbeTest.kt`).
-- [ ] Pin G3 and G4 with a spec and a test each: a rule that takes a different account in, and a resolution for another account's flag.
+- [x] Pin G3 and G4 with a spec and a test each: a rule that takes a different account in, and a resolution for another account's flag.
 - [x] Pin G7 with a spec and a test each showing what the runtime does today: a creating rule behind the commit, and one inside the commit beside one behind it.
-- [ ] Rebuild part 2's readings of the creating rule and their tests from commits `422dd189` and `6e8c1bb8` (G5).
-- [ ] Move the question of step (b) into `RuleBodyQuestions.kt` (G10) and confirm its examples by running them in both firing orders (G3).
-- [ ] Build parts 1 to 3 of the check, an error for a confirmed break and nothing where the check has no answer, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
-- [ ] Validate every example and survey spec under the check and report any message to Dave (G8).
-- [ ] Build D4 in V29.
+- [x] Rebuild part 2's readings of the creating rule and their tests from commits `422dd189` and `6e8c1bb8` (G5).
+- [x] Move the question of step (b) into `RuleBodyQuestions.kt` (G10) and confirm its examples by running them in both firing orders (G3).
+- [x] Build parts 1 to 3 of the check, an error for a confirmed break and nothing where the check has no answer, with a diagnostics spec per message (G9), and pin what the step limit does (G2).
+- [x] Validate every example and survey spec under the check and report any message to Dave (G8).
+- [x] Build D4 in V29.
+
+## 7. What the build did, where it differs from §2
+
+The check is V38 in `wiki/Normative/checks.md`; its tests are `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt`, which took over the probe test's cases.
+
+- **The run decides, not the solver's question.** D2 asks for a break confirmed by running. The solver's question of step (b), `canTakeARecordInto` in `RuleBodyQuestions.kt`, is asked of any record a body can reach, and only filters: when it proves no rule that can run in between takes a record in, nothing more is done. Otherwise the record the solver gives for "both rules fire for it at one commit" is made in a system of its own and the rules fire in both orders (`Replay.ofEntering`). So G3's two doubts are settled by the run: a rule that takes another account in draws nothing (test "a rule that takes another account into the condition is not proven harmless by the solver and draws nothing, since the run keeps the limit").
+- **How the record enters.** The run makes the record with no field set and gives it the solver's fields in one commit. That stands for whatever commit brings an account to that state; the compiler does not look for the request that does.
+- **Part 2 is read by V29 only** (D4), in `validation/OneRecordLimitCreation.kt`. Inside a commit the run needs no reading of the rule, and a creating rule with no test is not an error by that alone, since refusing a second record is what the constraint is for. Only the readings of the creating rule came back (its test, `account: this`, one creation per firing); the readings that a closed flag never opens again did not, since the rule that would reopen one is asked of V29 or refused at run time on its own.
+- **Where the check says nothing, beyond D3's three cases:** the rule that runs first fires for another record than the creating rule's, such as a rule over a payment, or fires on leaving its condition; and the record the solver gives does not happen to set off a chain that another record would. Each is a case for OQ279.
+- **A `for each` is an error when the run breaks the limit.** D3's "stay silent" holds where the run keeps it (test "a rule that writes inside a for each is not followed by the solver and draws nothing, since the run keeps the limit").

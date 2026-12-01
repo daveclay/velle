@@ -12,7 +12,7 @@ import velle.spec.partsJoinedByAnd
 // A read of a base shape is checked while the system runs.
 
 internal fun Validator.checkSingularProofs() {
-    val limits = model.nevers.mapNotNull { never -> oneMemberLimitOf(never) }.toSet()
+    val limits = oneMemberLimitsByNever().values.toSet()
     forEachSpecExpr { site, expr ->
         if (expr is SingularFor && expr.shape in model.refinements) checkSingularRead(site, expr, limits)
     }
@@ -22,7 +22,11 @@ internal fun Validator.checkSingularProofs() {
  *  of [owner] has at most one member of [refinement] whose [field] names it. A read is earned by the limit
  *  whose [owner] is the shape its field is declared to hold, so a limit over a refinement of that shape,
  *  which leaves some of its records out, earns nothing. */
-private data class OneMemberLimit(val owner: String, val refinement: String, val field: String)
+internal data class OneMemberLimit(val owner: String, val refinement: String, val field: String)
+
+/** Each prohibition of the spec that declares such a limit, with the limit it declares. */
+internal fun Validator.oneMemberLimitsByNever(): Map<NeverDecl, OneMemberLimit> =
+    model.nevers.mapNotNull { never -> oneMemberLimitOf(never)?.let { limit -> never to limit } }.toMap()
 
 /** The limit [never] declares when it is spelled as a count of a refinement's members above one, else null. */
 private fun Validator.oneMemberLimitOf(never: NeverDecl): OneMemberLimit? {
@@ -80,10 +84,10 @@ private fun Validator.namedConjuncts(named: RefName): List<Expr>? {
 }
 
 /** `this`: the record a prohibition or a rule is written over. */
-private val thisPath = PathExpr("this")
+internal val thisPath = PathExpr("this")
 
 /** The field of `(R where field == this)` or `(R where this == field)`; null for any other collection. */
-private fun fieldComparedWithSubject(collection: CollectionExpr, refinement: String): String? {
+internal fun fieldComparedWithSubject(collection: CollectionExpr, refinement: String): String? {
     if (collection.bindings.singleOrNull()?.source != PathExpr(refinement)) return null
     val equality = collection.where as? Binary ?: return null
     if (equality.op != "==") return null

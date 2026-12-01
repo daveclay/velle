@@ -1,0 +1,36 @@
+-- A rule that runs before a rule that opens a flag and takes the account into the condition of a second rule that opens one,
+-- where a prohibition limits an account to one open flag.
+act Account {
+    balance: decimal
+}
+
+shape Cleared = Account where balance >= 0
+
+rule Forgive when Delinquent {
+    balance = 0
+}
+
+rule OpenClearedEpisode
+    when (Cleared where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "cleared" }
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
+
+shape Delinquent = Account where balance < 0
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+rule OpenDelinquencyEpisode
+    when (Delinquent where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "opened" }
+}
+
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)
