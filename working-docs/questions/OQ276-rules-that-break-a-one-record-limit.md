@@ -1,6 +1,6 @@
 # OQ276 — Does the compiler say at compile time that the rules can break a declared limit of one record?
 
-**Status:** opened 2026-11-30 from OQ258, which is settled and built. Needs Dave's decision: D1, D2, and D4 are decided; D3 awaits him. What the check can follow was measured on 2026-11-30 (§2, step (b)).
+**Status:** opened 2026-11-30 from OQ258, which is settled and built. Needs no decision: D1 to D4 are decided. Build pending. What the check can follow was measured on 2026-11-30 (§2, step (b)).
 
 **In plain terms:** An author can declare "an account has at most one open delinquency flag". Today nothing checks that declaration against the rules until the system runs, so two rules that each open a flag are accepted, and every request that sets both off is refused. The compiler could follow the rules and say so before the system runs.
 
@@ -22,7 +22,7 @@
   - **recharge spec**: one creating rule, `OpenDelinquencyEpisode`, beside `Forgive` and `Recharge`, which sets a zeroed balance to -1 once.
 - **V1, V2, V10, V12, V16, V29**: checks in `wiki/Normative/checks.md`. V1 refuses two rules that assign one field and can fire for one record at one commit. V2 proves a rule's body takes its record out of its condition. V10 proves a guarantee rule by rule. V12 accepts a read written `(Refinement for x)` only when the spec declares the limit. V16 proves rules stop firing. V29 asks a rule that fires with nobody asking to keep every constraint.
 - **Step 5, step 6**: the steps of `process(C)` in `evaluation.md` "Processing one commit". Step 5 chooses every firing a commit sets off; step 6 runs them.
-- **OQ53, OQ257, OQ258, OQ275, OQ278**: questions in `working-docs/QUESTIONS.md`. OQ257, settled, made the validator ask the solver through one translation. OQ258, settled, made V12 require the limit.
+- **OQ53, OQ257, OQ258, OQ275, OQ278, OQ279**: questions in `working-docs/QUESTIONS.md`. OQ279 investigates whether the cases of D3 can be closed. OQ257, settled, made the validator ask the solver through one translation. OQ258, settled, made V12 require the limit.
 
 Terms from `wiki/Normative/GLOSSARY.md`: a **commit** is one change entering the state; a **transaction** is an act's commit with every commit its rules produce, kept or undone whole; a **constraint** is a `never` over a stored shape, holding at the end of every transaction; a **guarantee** is a `never` the compiler proves the rules keep; the **SMT solver** is the program the compiler asks whether conditions can all hold at once.
 
@@ -174,7 +174,7 @@ On the pair spec the author would read (the account is the solver's example):
 
 **Decided:** an error, 2026-11-30. Dave: "D2: error". He gave no reasoning.
 
-### D3. What does the compiler say where the check has no answer?
+### D3. What does the compiler say where the check has no answer? · Decided 2026-11-30
 
 Where a rule that can run in between is not proven harmless and the compiler has no confirmed example of a break, does the compiler stay silent, advise, or refuse the limit?
 
@@ -198,6 +198,8 @@ That happens in three cases only: the rule writes inside a `for each` or through
 #### Proposed changes
 
 - Under "stay silent": none beyond D1. Under "advise": an advisory with its own number in `checks.md` and a diagnostics spec for each of the three cases. Under "refuse": an error message for each of the three cases.
+
+**Decided:** stay silent, 2026-11-30. Dave: "D3 stay silent. But I'd like to file an OQ to investigate whether that gap can be closed somehow." That investigation is OQ279 in `working-docs/QUESTIONS.md`.
 
 ### D4. Does part 2 let a creating rule that fires with nobody asking keep the limit? · Decided 2026-11-30
 
