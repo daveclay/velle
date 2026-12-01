@@ -17,6 +17,7 @@ import java.util.IdentityHashMap
 internal enum class BrokenClaim(val sentence: String) {
     RECORD_A_PROHIBITION_FORBIDS("a record a constraint or guarantee forbids stands after a transaction"),
     FIRING_WITH_NOBODY_ASKING_REFUSED("a firing with nobody asking was refused by a constraint or guarantee"),
+    ACT_REFUSED_BY_A_GUARANTEE_THE_RULES_KEEP("an act was refused by a guarantee the rules were proven to keep where the transaction closes"),
     RULE_FIRED_TWICE_FOR_ONE_RECORD("a rule the validator reads as making its own condition false fired twice for one record that never left the condition"),
     SINGULAR_READ_FINDS_TWO("a read the validator proved to find at most one record finds two"),
 }
@@ -141,7 +142,7 @@ internal class SequenceExplorer(
         system.setTime(clock)
         val taken = path.steps + step
         val stillInCondition = system.scope {
-            val outcome = runStep(step) ?: return@scope null
+            val outcome = runStep(step, taken) ?: return@scope null
             checkClaims(taken, outcome)
             recordFirings(path.stillInCondition, outcome.firedRecords, taken).filter { fired -> inCondition(fired) }.toSet()
         } ?: return null
@@ -160,10 +161,10 @@ internal class SequenceExplorer(
         is Step.Tick -> step.period
     }
 
-    private fun runStep(step: Step): StepOutcome? {
+    private fun runStep(step: Step, taken: List<Step>): StepOutcome? {
         val rejections = try {
             when (step) {
-                is Step.Act -> commitAct(step) ?: return null
+                is Step.Act -> commitAct(step, taken) ?: return null
                 is Step.Tick -> tickRejections(step)
             }
         } catch (failure: Exception) {
@@ -173,8 +174,12 @@ internal class SequenceExplorer(
         return StepOutcome(rejections, recorder.committedRecords())
     }
 
-    /** The act's after-commit rejections when it is accepted; null when it is refused or names a record that does not exist. */
-    private fun commitAct(step: Step.Act): List<Rejection>? {
+    /**
+     * The act's after-commit rejections when it is accepted; null when it is refused or names a record that does
+     * not exist. [taken] is the sequence the act ends, kept with the finding when a guarantee that refuses no act
+     * refuses this one.
+     */
+    private fun commitAct(step: Step.Act, taken: List<Step>): List<Rejection>? {
         val fields = step.fields.mapValues { (_, choice) -> resolve(choice) ?: return notApplicable() }
             .filterValues { value -> value != NOT_GIVEN }
         val parts = step.parts.mapValues { (_, arriving) ->
@@ -189,6 +194,8 @@ internal class SequenceExplorer(
             is CommitResult.Refused -> {
                 report.refused++
                 report.refusals.merge("${step.act}: ${result.reason.take(MESSAGE_LENGTH)}", 1, Int::plus)
+                result.rejection?.takeIf { rejection -> rejection.never - 1 in claims.guaranteesThatRefuseNoAct }
+                    ?.let { rejection -> found(BrokenClaim.ACT_REFUSED_BY_A_GUARANTEE_THE_RULES_KEEP, rejection.declaration, taken) }
                 null
             }
         }
