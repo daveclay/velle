@@ -349,9 +349,10 @@ Regenerate the examples and run the full suite (`tools/work test`), as the `impl
 ## 4. Work items
 
 - [x] D5: the two checks, their messages, the wiki, surveys 71 and 72. Built as V39 and V40 (`checks.md`; `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`). No spec under `examples/` or the survey folder draws either. The checks found two faults in how a solver's example is made into records, both fixed and pinned by `compiler/src/test/kotlin/velle/translation/ExampleOfOpaqueValuesTest.kt`: a `uuid` equal to a constant of the spec, and a value of a type declared by its words.
-- [ ] Stage 1, steps 1 to 3: translate a body from a given state, and one act's transaction as a chain, with the solver asked whether a rule can fire and a prohibition hold when the transaction closes.
-- [ ] Stage 1, steps 4 and 5: the check, reporting a contradiction as a note.
-- [ ] Stage 1, step 6: the note as a third kind of finding, printed by `velle validate`.
-- [ ] Run the check over every spec under `examples/` and `working-docs/examples/survey/` and report each contradiction and each note to Dave before any blocks a compile (D1).
+- [x] Stage 1, steps 1 to 3: translate a body from a given state, and one act's transaction as a chain, with the solver asked whether a rule can fire and a prohibition hold when the transaction closes.
+- [x] Stage 1, steps 4 and 5: the check, reporting a contradiction as a note.
+- [x] Stage 1, step 6: the note as a third kind of finding, printed by `velle validate`.
+- [x] Run the check over every spec under `examples/` and `working-docs/examples/survey/` and report each contradiction and each note to Dave before any blocks a compile (D1).
+  Built as V41 (`wiki/Normative/checks.md`; `compiler/src/main/kotlin/velle/validation/TransactionConsistencyCheck.kt`; `compiler/src/main/kotlin/velle/translation/TransactionQuestions.kt`). The test "the notes the example and survey specs draw" in `compiler/src/test/kotlin/velle/TransactionConsistencyTest.kt` holds the whole list: one contradiction, in `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`, and 18 notes that the compiler could not tell, in 10 files. No spec under `examples/` draws a contradiction.
 - [ ] Stage 2, steps 7 to 10: the contradiction as an error, its message, the wiki, survey 69.
 - [ ] Stage 3, steps 11 to 13: V10 over the transaction, the wiki, survey 70.

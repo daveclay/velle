@@ -1441,6 +1441,16 @@ class ReadSummary(val includesHeldReads: Boolean = true) {
         existsShapes + collShapes + fields.map { it.first } + collFields.map { it.first }
 }
 
-data class Diagnostic(val code: String, val message: String, val advisory: Boolean = false) {
+/**
+ * One finding about a spec. An error stops the spec compiling. An advisory ([advisory]) is something the spec says
+ * that its author may not have meant. A note ([note]) is something the compiler could not settle, said so that the
+ * gap is seen; it is never an error, so it is an advisory to everything that only asks whether a spec compiles.
+ */
+data class Diagnostic(val code: String, val message: String, val advisory: Boolean = false, val note: Boolean = false) {
     override fun toString() = "[$code] $message"
+
+    companion object {
+        /** A note: what the compiler could not settle. It does not stop the spec compiling. */
+        fun note(code: String, message: String) = Diagnostic(code, message, advisory = true, note = true)
+    }
 }

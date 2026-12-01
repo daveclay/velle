@@ -159,7 +159,7 @@ class RulesKeepOneRecordLimitTest {
         val model = Model(Parser.parse(spec))
         val proverAtItsLimit = ConditionProver(model, askingOfTakingIn = { _, _ -> TakingIn.COULD_NOT_TELL })
         Validator(model, proverAtItsLimit).run()
-        return model.diagnostics.distinct().map { diagnostic -> diagnostic.code }
+        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.note }.map { diagnostic -> diagnostic.code }
     }
 
     @Test

@@ -58,7 +58,11 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
 
         /** The advisory findings (checks.md A-series): guidance, never blocking. */
         fun advisories(source: String): List<Diagnostic> =
-            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory }
+            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.note }
+
+        /** The notes: what the compiler could not settle about a spec that compiles. Never blocking. */
+        fun notes(source: String): List<Diagnostic> =
+            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.note }
     }
 
     fun run() {
@@ -102,6 +106,7 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkDeadOptionality()        // A2 (advisory: `? initially required` nothing can absent)
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
         checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
+        checkRulesAgainstProhibitions() // V41 (a rule and a prohibition that cannot both take effect, over an act's whole transaction)
         reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 
