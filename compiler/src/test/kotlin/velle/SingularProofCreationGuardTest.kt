@@ -132,30 +132,51 @@ class SingularProofCreationGuardTest {
         assertEquals(listOf(true to 2, true to 1), accountBelowZeroByFiringOrder(rechargeSpec))
     }
 
-    @Test
-    fun `V12 - one creating rule behind after commit is refused the read, and the never written beside it is refused by V29`() {
-        val spec = """
-            act Account { balance: decimal }
-            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) after commit, Hourly {
-                DelinquencyFlag from { account: this, note: "opened" }
-            }
-        """.trimIndent() + "\n" + flagsAndTheReminder
+    private val behindTheCommit = """
+        act Account { balance: decimal }
+        rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) after commit, Hourly {
+            DelinquencyFlag from { account: this, note: "opened" }
+        }
+    """.trimIndent() + "\n" + flagsAndTheReminder
 
-        assertEquals(reminderRefused, everyMessage(spec))
-        val messages = Validator.validate(spec + "\n" + atMostOneOpenFlag).map { diagnostic -> diagnostic.toString() }
-        assertEquals(1, messages.size, messages.toString())
-        // the solver cannot relate the count of open flags to the rule's own 'not exists' test
-        assertTrue(messages.single().startsWith("[V29] rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on Hourly with nobody asking"), messages.toString())
-        assertTrue("does not work out the value of one of `count(OpenDelinquencyFlag where account == this)`, `exists OpenDelinquencyFlag for this`" in messages.single(), messages.toString())
+    @Test
+    fun `V12 and V29 - one creating rule behind after commit is refused the read without the never, and keeps the never written beside it by how it is spelled`() {
+        assertEquals(reminderRefused, everyMessage(behindTheCommit))
+        // the rule reads its test again before its body, tests that this account has no open flag, and creates one for it
+        assertEquals(emptyList(), everyMessage(behindTheCommit + "\n" + atMostOneOpenFlag))
     }
 
-    // ── with the prohibition the read is accepted, and the runtime keeps every account to one open flag ──
+    /** V29 refuses the never of [spec] beside `OpenDelinquencyEpisode`: the solver shows the rule breaks it, or cannot show it keeps a count. */
+    private fun assertRefusedByV29(spec: String) {
+        val messages = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }.filter { message -> message.startsWith("[V29]") }
+        assertTrue(messages.isNotEmpty(), "V29 says nothing")
+        val opening = "[V29] rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on Hourly with nobody asking"
+        assertTrue(messages.all { message -> message.startsWith(opening) }, messages.toString())
+    }
 
     @Test
-    fun `with a never limiting an account to one open flag, the pair spec is accepted, checked at the end of the transaction, and the balance report is refused naming it`() {
+    fun `V29 - a creating rule behind after commit that does not test for an open flag, creates two, or creates one in a for each block is refused the never`() {
+        val limited = behindTheCommit + "\n" + atMostOneOpenFlag
+        val creation = "DelinquencyFlag from { account: this, note: \"opened\" }"
+        assertRefusedByV29(limited.replace("(Delinquent where not exists OpenDelinquencyFlag for this)", "Delinquent"))
+        assertRefusedByV29(limited.replace(creation, "$creation\n$creation"))
+        assertRefusedByV29(limited.replace(creation, "for each other in (Account where balance > 100) { $creation }"))
+    }
+
+    // ── with the prohibition the read is accepted, the rules that break it are refused (V38), and the runtime keeps every account to one open flag ──
+
+    /** The one message of [spec], which is V38's and opens with [opening]. */
+    private fun assertRulesBreakTheLimit(spec: String, opening: String) {
+        val messages = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }
+        assertEquals(1, messages.size, messages.toString())
+        assertTrue(messages.single().startsWith("[V38] $opening"), messages.toString())
+    }
+
+    @Test
+    fun `with a never limiting an account to one open flag, the pair spec's two rules are refused, and run all the same the balance report is refused naming the never`() {
         val spec = pairSpec() + "\n" + atMostOneOpenFlag
 
-        assertEquals(emptyList(), everyMessage(spec))
+        assertRulesBreakTheLimit(spec, "rules 'OpenDelinquencyEpisode' and 'OpenOwingEpisode' can each create a 'DelinquencyFlag' for one Account at one commit")
         val (report, flags) = reportBelowZero(spec)
         val refused = assertIs<CommitResult.Refused>(report)
         assertEquals("BalanceReport refused: Account#1 would be an Account where count(OpenDelinquencyFlag where account == this) > 1.",
@@ -174,18 +195,18 @@ class SingularProofCreationGuardTest {
     }
 
     @Test
-    fun `with the same never, the cleared spec is accepted, and an account at -5 is refused in one firing order and kept with one flag in the other`() {
+    fun `with the same never, the cleared spec's Forgive is refused, and run all the same an account at -5 is refused in one firing order and kept with one flag in the other`() {
         val spec = clearedSpec + "\n" + atMostOneOpenFlag
 
-        assertEquals(emptyList(), everyMessage(spec))
+        assertRulesBreakTheLimit(spec, "rule 'Forgive' can fire at the same commit as rule 'OpenDelinquencyEpisode' and run before it, and it takes the Account into the condition of rule 'OpenClearedEpisode'")
         assertEquals(listOf(false to 0, true to 1), accountBelowZeroByFiringOrder(spec))
     }
 
     @Test
-    fun `with the same never, the recharge spec is accepted, and an account at -5 is refused in one firing order and kept with one flag in the other`() {
+    fun `with the same never, the recharge spec's Forgive is refused, and run all the same an account at -5 is refused in one firing order and kept with one flag in the other`() {
         val spec = rechargeSpec + "\n" + atMostOneOpenFlag
 
-        assertEquals(emptyList(), everyMessage(spec))
+        assertRulesBreakTheLimit(spec, "rule 'Forgive' can fire at the same commit as rule 'OpenDelinquencyEpisode' and run before it, and rule 'Recharge', which its commit sets off, takes the Account back")
         assertEquals(listOf(false to 0, true to 1), accountBelowZeroByFiringOrder(spec))
     }
 

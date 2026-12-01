@@ -14,9 +14,14 @@ import velle.validation.*
  * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
  * V12 asks the solver nothing: it accepts a read of one record of a refinement
  * by the prohibition that limits the record to one, found by its spelling,
- * since the translation does not work out a count. Whether the rules keep
- * that prohibition is not checked at compile time: a firing inside a commit
- * runs without its condition read again (`SiblingFiringsTest`; OQ276).
+ * since the translation does not work out a count. V38 checks that the rules
+ * keep that prohibition inside a commit, where a firing runs without its
+ * condition read again: it is an error only when a run of the solver's record
+ * through the runtime breaks the limit, and it says nothing where the solver
+ * gives no record, where the rule that runs first fires for another record or
+ * on leaving its condition, and where the run keeps the limit
+ * (`validation/OneRecordLimitCheck.kt`). V29 accepts such a limit beside a
+ * creating rule that fires with nobody asking by how the rule is written.
  * Still open: the body translation does
  * not follow a sum the body takes records from, a count or `exists` a
  * filter-field write changes, or anything a `for each` does, and the other
@@ -74,6 +79,7 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkTransitionInterference() // V15 (third leg)
         checkQuiescence()         // V16
         checkSingularProofs()     // V12 (refinement slice)
+        checkRulesKeepOneRecordLimits() // V38 (the rules keep a limit of one record)
         checkTransients()         // V17 isolation, V18 totality
         checkClosures()           // V22 legality + V1's closure self-pair extension
         checkDeleteStatements()   // V23 (OQ37: statement legality, one deleter, write-and-delete)

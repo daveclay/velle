@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * one rule's body that takes its condition as holding is answered only for a firing with nobody asking, whose
  * condition is read again under its transaction's locks. These tests pin what rules that each create a record
  * under a "none exists yet" test do inside one commit, and what the solver and the co-firing check say of them
- * (QUESTIONS.md OQ275, OQ276). Whether a read of one record is accepted does not depend on any of it (checks.md V12).
+ * (QUESTIONS.md OQ275; checks.md V38). Whether a read of one record is accepted does not depend on any of it (checks.md V12).
  */
 class SiblingFiringsTest {
 
@@ -194,7 +194,7 @@ class SiblingFiringsTest {
         assertEquals(listOf(1, 1), flagsByOrder)
     }
 
-    // ── what the solver and the co-firing check say of rules that each create a flag (OQ276) ──
+    // ── what the solver and the co-firing check say of rules that each create a flag (checks.md V38) ──
 
     private val flagShapes = """
         shape DelinquencyFlag { account: one Account, note: text }
@@ -269,6 +269,35 @@ class SiblingFiringsTest {
     fun `beside Forgive, two creating rules whose second condition Forgive's write cannot reach make one flag in either order`() {
         // Forgive writes the balance both conditions read, but it writes 0, which never reaches 100
         assertEquals(listOf(1, 1), flagsByFiringOrder(forgivenSpec("Flush", "balance >= 100")))
+    }
+
+    // ── a creating rule behind the commit reads its test again before its body ──
+
+    /** Two creating rules over one account at -5, each written with the words of [delinquentMoment] and [owingMoment] after its condition. */
+    private fun twoCreatingRulesAt(delinquentMoment: String, owingMoment: String) = """
+        act Account { balance: decimal }
+        shape DelinquencyFlag { account: one Account, note: text }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape Owing = Account where balance < 10
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) $delinquentMoment {
+            DelinquencyFlag from { account: this, note: "opened" }
+        }
+        rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) $owingMoment {
+            DelinquencyFlag from { account: this, note: "owing" }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `two creating rules both behind the commit make one flag in either order, since the second reads its test again`() {
+        assertEquals(listOf(1, 1), flagsByFiringOrder(twoCreatingRulesAt("after commit, Hourly", "after commit, Hourly")))
+    }
+
+    @Test
+    fun `a creating rule inside the commit beside one behind it makes one flag in either order`() {
+        assertEquals(listOf(1, 1), flagsByFiringOrder(twoCreatingRulesAt("", "after commit, Hourly")))
+        assertEquals(listOf(1, 1), flagsByFiringOrder(twoCreatingRulesAt("after commit, Hourly", "")))
     }
 
     @Test

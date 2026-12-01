@@ -31,6 +31,12 @@ sealed interface ProhibitionReplayed {
     data class Disagreed(val said: String) : ProhibitionReplayed
 }
 
+/** In which orders of sibling firings the rules left a record a prohibition forbids, when an example's record entered their conditions. */
+data class EnteringReplayed(val brokenInDeclarationOrder: Boolean, val brokenInReverseOrder: Boolean) {
+    val brokenInSomeOrder: Boolean get() = brokenInDeclarationOrder || brokenInReverseOrder
+    val brokenInEveryOrder: Boolean get() = brokenInDeclarationOrder && brokenInReverseOrder
+}
+
 /**
  * The replay of a solver's example through the real evaluator, the second check on the translation
  * (`wiki/Normative/checks.md` V9): the example's records are made in a system of their own, with its clock at
@@ -84,6 +90,47 @@ object Replay {
         }
     }
 
+    /**
+     * The replay of an example's record entering the conditions of the rules, with every rule fired as a commit
+     * fires them: the example's other records are made, the subject is made with no field set, and one commit then
+     * gives the subject every field the example names, so the subject enters each condition the example puts it in
+     * and every rule that fires at a commit runs, with what it sets off. The transaction is then undone. Run once
+     * with sibling firings in declaration order and once reversed. Broken means some record met [never] when the
+     * rules had run, which the runtime refuses at the transaction's close.
+     */
+    fun ofEntering(model: Model, example: Example, never: velle.NeverDecl): EnteringReplayed =
+        EnteringReplayed(
+            brokenInDeclarationOrder = brokenWhenEntered(model, example, never, reversed = false),
+            brokenInReverseOrder = brokenWhenEntered(model, example, never, reversed = true),
+        )
+
+    private fun brokenWhenEntered(model: Model, example: Example, never: velle.NeverDecl, reversed: Boolean): Boolean {
+        val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
+        if (reversed) system.firingOrder = { pending -> pending.reversed() }
+        return system.scope {
+            val handles = madeRecords(system, example, withFieldsOf = { record -> record != example.subject })
+            val entering = enteringCommit(example, handles)
+            var broken = false
+            if (entering.isNotEmpty()) system.envelope.dryRun { _ ->
+                system.commitProcessor.apply(entering)
+                broken = forbiddenRecords(system, never).isNotEmpty()
+            }
+            broken
+        }
+    }
+
+    /** The one commit that gives the example's subject every field the example names for it. */
+    private fun enteringCommit(example: Example, handles: Map<ExampleRecord, Long>): List<velle.Mutation> {
+        val subjectHandle = handles.getValue(example.subject)
+        return example.fields[example.subject].orEmpty().mapNotNull { (field, value) ->
+            when (value) {
+                ExampleValue.Absent -> null
+                is ExampleValue.Of -> velle.Mutation.Assign(subjectHandle, field, value.value)
+                is ExampleValue.ReferenceTo -> velle.Mutation.Assign(subjectHandle, field, Value.VRef(handles.getValue(value.record)))
+            }
+        }
+    }
+
     /** Which assumed prohibition a record of the example already meets, in words; null when none does. */
     private fun brokenBefore(system: VelleSystem, assumed: List<velle.NeverDecl>): String? {
         val broken = try {
@@ -126,13 +173,15 @@ object Replay {
 
     /**
      * Each record of the example, made as a seed is, then given every field the example names. The fields are written
-     * after every record exists, so two records may name each other. Called inside the system's `scope`.
+     * after every record exists, so two records may name each other. A record [withFieldsOf] leaves out is made
+     * and given no field. Called inside the system's `scope`.
      */
-    internal fun madeRecords(system: VelleSystem, example: Example): Map<ExampleRecord, Long> {
+    internal fun madeRecords(system: VelleSystem, example: Example, withFieldsOf: (ExampleRecord) -> Boolean = { true }): Map<ExampleRecord, Long> {
         val referenced = example.fields.values.flatMap { fields -> fields.values.filterIsInstance<ExampleValue.ReferenceTo>().map { reference -> reference.record } }
         val records = (listOf(example.subject) + example.fields.keys + referenced).distinct()
         val handles = records.associateWith { record -> system.envelope.seed(record.shape, emptyMap()) }
         for ((record, fields) in example.fields) {
+            if (!withFieldsOf(record)) continue
             val instance = system.instance(handles.getValue(record)) ?: continue
             for ((field, value) in fields) {
                 when (value) {

@@ -75,6 +75,8 @@ private fun Validator.checkUncalledCreationsOf(rule: RuleDecl, never: NeverDecl,
     val schedules = schedulesOf(rule)
     val firesWithNoCaller = schedules.isNotEmpty() || rule.preposition == "after"
     if (!firesWithNoCaller) return
+    // a limit of one record the rule keeps by how it is written, which the solver cannot show (OneRecordLimitCreation.kt)
+    if (creatingRuleKeepsOneMemberLimit(rule, never)) return
     for (creation in rule.body.statements().filterIsInstance<Creation>()) {
         val createdBase = model.baseOf(creation.shape) ?: creation.shape
         if (createdBase !in consultedBases && !readsOpaquely) continue

@@ -58,7 +58,7 @@ The prohibition is read in three parts.
 
 The prohibition is a constraint. It is checked at the end of every transaction, and a transaction that would leave an account with two open flags is refused whole. So the read never finds two, whatever the rules of the spec do.
 
-The compiler looks for the prohibition and reads no rule. A spec whose rules can open a second flag for one account is accepted. The request that would open the second flag is refused when the system runs, with a reason that names the prohibition.
+To accept the read, the compiler looks for the prohibition and reads no rule. Separately, it rejects rules that it finds opening two flags for one account inside one transaction ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record)). A spec in which a request can try to open a second flag for an account that already has one is accepted. The request that would open the second flag is refused when the system runs, with a reason that names the prohibition.
 
 A read by another field needs its own prohibition. With `reviewer: one Member` also on the flag, `(OpenDelinquencyFlag for member)` needs `never (Member where count(OpenDelinquencyFlag where reviewer == this) > 1)`.
 
