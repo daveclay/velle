@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * one rule's body that takes its condition as holding is answered only for a firing with nobody asking, whose
  * condition is read again under its transaction's locks. These tests pin what rules that each create a record
  * under a "none exists yet" test do inside one commit, and what the solver and the co-firing check say of them
- * (QUESTIONS.md OQ275, OQ276). Whether a read of one record is accepted does not depend on any of it (checks.md V12).
+ * (QUESTIONS.md OQ275; checks.md V38). Whether a read of one record is accepted does not depend on any of it (checks.md V12).
  */
 class SiblingFiringsTest {
 
@@ -194,7 +194,7 @@ class SiblingFiringsTest {
         assertEquals(listOf(1, 1), flagsByOrder)
     }
 
-    // ── what the solver and the co-firing check say of rules that each create a flag (OQ276) ──
+    // ── what the solver and the co-firing check say of rules that each create a flag (checks.md V38) ──
 
     private val flagShapes = """
         shape DelinquencyFlag { account: one Account, note: text }
