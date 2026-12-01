@@ -1,6 +1,6 @@
 # OQ281 — Does the compiler check a whole commit, an act and every rule it sets off, against the spec's prohibitions?
 
-**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
+**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1, D2, and D3 decided 2026-12-01. Needs Dave's decision: D4 awaits him, and the build is not planned until it is answered. Nothing is built.
 
 **In plain terms:** A product owner writes rules one at a time, and each can read well alone. The mistakes that matter are in how several rules behave together when one request sets them all off. Today the compiler checks one rule at a time, so it misses a set of rules that together refuse every request, and it refuses a set of rules that together are fine.
 
@@ -14,7 +14,7 @@ In this file, "the act's transaction" means one accepted act and every rule firi
 
 Labels used in this file:
 
-- D1, D2, D3: the three decisions in section 2.
+- D1, D2, D3, D4: the four decisions in section 2.
 - Survey 69: `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`.
 - Survey 70: `working-docs/examples/survey/70-whole-commit-repair-refused.velle`.
 
@@ -119,7 +119,7 @@ A third case of the same kind is already pinned. In `compiler/src/test/kotlin/ve
 
 ## 2. What to decide
 
-### D1. The compiler checks the act's transaction as a whole against every constraint and guarantee
+### D1. The compiler checks the act's transaction as a whole against every constraint and guarantee · Decided 2026-12-01
 
 Does the compiler refuse a spec in which an accepted act sets off rules that leave the transaction in a state a constraint or a guarantee forbids, as survey 69 does?
 
@@ -145,7 +145,9 @@ Recommendation: yes. The spec in survey 69 can never accept an `Order`, and noth
 - `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`: becomes a refused spec and is renamed.
 - `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`: the first test turns from "validates" to the new error.
 
-### D2. The check is an error only when the runtime confirms a break, and says nothing when it cannot tell
+**Decided:** yes (Dave, 2026-12-01). Which broken transactions are an error is D4, found after this answer.
+
+### D2. The check is an error only when the runtime confirms a break, and says nothing when it cannot tell · Decided 2026-12-01
 
 When the check cannot show a break and cannot prove there is none, does the compiler stay silent and leave the constraint to the runtime, as you decided for V38 on 2026-11-30 (OQ276, D2 and D3)?
 
@@ -165,7 +167,9 @@ Recommendation: yes for a constraint. A constraint is already checked when every
 
 - `wiki/Normative/checks.md`, the new entry: the check errors on a confirmed break and says nothing otherwise, in the words V38 uses.
 
-### D3. A guarantee is judged where the transaction closes, not after each rule
+**Decided:** not silent. For now the compiler emits a note when it cannot tell, and the note does not stop the compile (Dave, 2026-12-01). His reason: "I want to know when that happens while I'm working on velle itself, so we can potentially close gaps instead of not knowing when they are hit." My reading, not his words: the note names the act, the prohibition, and what the compiler could not follow, it prints on every compile, and whether authors other than Dave see it is decided before Velle is published, as OQ271 is for the replay.
+
+### D3. A guarantee is judged where the transaction closes, not after each rule · Decided 2026-12-01
 
 Does the compiler accept survey 70, in which rule `ApplyPayment` leaves an invoice paid and not settled and rule `Settle` settles it before the transaction closes?
 
@@ -189,6 +193,62 @@ Recommendation: yes, as a second step after D1. Reference §21 says a prohibitio
 - `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` (V10): a rule shown to break a guarantee is refused only when no rule that fires after it in the same transaction is proven to put it right.
 - `wiki/Normative/checks.md` V10 and `wiki/Reference/Reference-21-never.md`: the proof described over the transaction.
 - `working-docs/examples/survey/70-whole-commit-repair-refused.velle`: becomes an accepted spec and moves to a test.
+
+**Decided:** yes (Dave, 2026-12-01).
+
+### D4. Which broken transaction is an error: one a rule's firing always leads to
+
+D1 asked whether the compiler refuses a spec in which an accepted act sets off rules that leave the transaction in a forbidden state. Written that broadly it is wrong, and I missed it when I wrote D1. The Reference tells authors to write exactly that on purpose:
+
+- Reference §21, "What the compiler checks": a prohibition that reads what the rules move is checked at the end of the transaction, after the request's own handling. Its example is `never (Borrow where count(tool.loans where not exists (returns)) > 1)`, which counts the loan the request's own rule created and refuses a second borrowing. Pinned by "a refusal derived from the returns sees the loan its own request creates" in `compiler/src/test/kotlin/velle/RefusalReadsAssignedFieldTest.kt`.
+- `wiki/Normative/patterns.md`, "Three answers to one request": a constraint on the record the request produces is one of the three ways to answer a request.
+- The spec in `compiler/src/test/kotlin/velle/StoredBeforeConstraintRuntimeTest.kt` validates: rule `RecordDeposit` creates a `Deposit` from the request, and `never (Deposit where amount > 5000)` refuses the request when the amount is too large.
+
+In each of those the caller can send a different request and be accepted. In survey 69 no caller can: rule `Ship` leads to a refusal every time it fires. So the question is where the line sits.
+
+Is the error a rule that, every time it fires inside an act's transaction, leaves the transaction refused?
+
+Recommendation: yes. It is the sentence V29 already uses for a scheduled rule, that the spec instructs and forbids the same record. A request refused for its own data stays what it is today, the caller's answer.
+
+```velle
+-- working-docs/examples/survey/69-whole-commit-chain-accepted.velle, cut to the rule in question
+
+act Order { total: decimal }            -- a kept act
+act Payment { order: one Order, amount: decimal }   -- names its Order, so none exists at the Order's own commit
+shape Approval { order: one Order }
+shape Shipment { order: one Order }
+shape ApprovedOrder = Order where exists Approval for this
+
+rule Approve when Order { Approval from { order: this } }       -- fires for every Order
+rule Ship when ApprovedOrder { Shipment from { order: this } }  -- fires for every approved Order
+
+-- Under this decision the compiler asks, for rule Ship: can Ship fire inside an Order's
+-- transaction and the transaction close with this prohibition kept? Never. That is the error.
+never (Order where exists Shipment for this and not exists Payment for this)
+
+-- The same spec with the condition below is accepted, though every large order is still refused,
+-- because the prohibition reads the request's own data and some firing of Ship ends accepted:
+--   never (Order where exists Shipment for this and total > 1000)
+```
+
+**If the error is a rule whose firing always ends refused**
+- Pro: every spec the Reference and the patterns page tell an author to write keeps compiling.
+- Pro: the message has one rule to name, and one sentence: this rule can never fire in this act's transaction without the request being refused.
+- Con: it is a proof that no firing ends accepted, so it needs the chain of bodies, the larger build in section 1. Running the runtime on one record cannot show it.
+- Con: a flow that refuses most requests, though not all, draws nothing. V38 keeps its own stricter test for two rules that create two records.
+
+**If the error is an act no request of which can ever be accepted**
+- Pro: the narrowest reading, and the least likely to refuse a correct spec.
+- Con: a spec in which every order above 100 is approved, shipped, and so refused draws nothing, though rule `Ship` there can never succeed.
+
+**If the error is any broken transaction the compiler can show, as D1 was first written**
+- Pro: the smaller build, by running the runtime on a record the solver gives.
+- Con: it refuses the Reference's own patterns named above, and goes against the principle that for each `never` the author chooses whether a violation is refused at the door or recorded, and the language never decides that.
+
+#### Proposed changes
+
+- `wiki/Normative/checks.md`, the new entry of D1: the error is a rule no firing of which, inside an act's transaction, ends accepted. Where the compiler cannot tell, the note of D2.
+- `compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt`: a test that the three specs named above still validate with the check in place.
 
 ## 3. The build
 
