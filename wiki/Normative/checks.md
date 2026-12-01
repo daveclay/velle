@@ -12,6 +12,7 @@ The validator is itself checked by running what it accepts. A test runs every sy
 
 - a record that a constraint or guarantee forbids ([§21](Reference-21-never)) is left after a transaction;
 - a firing with nobody asking is refused by one;
+- an act is refused by a guarantee that the rules keep only where the transaction closes ([V10](#v10--never-obligations-and-spend-tracking)), in a spec written so that no act can break it;
 - a rule whose body makes its own condition false ([V2](#v2--disarm-proof)) fires twice for a record that never left the condition;
 - a read accepted as one record ([V12](#v12--singular-reference-proofs)) finds two.
 

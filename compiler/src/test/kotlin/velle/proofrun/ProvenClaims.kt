@@ -28,6 +28,15 @@ internal data class ProvenClaims(
      * (V37). No firing with nobody asking may be refused by any prohibition at all, which the run checks apart.
      */
     val prohibitionsOverStoredRecords: List<Int>,
+    /**
+     * The ordinals into `model.nevers` of the guarantees that refuse no act: every record an act or a rule leaves
+     * in the forbidden state is taken out by a rule before the transaction closes (V10, "kept where the
+     * transaction closes"). The runtime checks a guarantee where a transaction closes, so a rule that breaks one
+     * shows as an act refused, never as a forbidden record left standing, and a refusal by one of these shows
+     * the proof wrong. The validator does not say which guarantees these are, since with most an act can itself
+     * arrive in the forbidden state and is rightly refused; a test gives them for a spec written to have one.
+     */
+    val guaranteesThatRefuseNoAct: List<Int> = emptyList(),
 )
 
 internal fun provenClaims(source: String): ProvenClaims {
