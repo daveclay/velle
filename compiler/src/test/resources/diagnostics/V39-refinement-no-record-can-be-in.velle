@@ -1,0 +1,11 @@
+-- A refinement whose condition no record can meet, with a rule over it.
+act Deposit {
+    amount: decimal
+    flagged: boolean initially false
+}
+
+shape Odd = Deposit where amount > 5 and amount < 3
+
+rule Flag when Odd {
+    flagged = true
+}

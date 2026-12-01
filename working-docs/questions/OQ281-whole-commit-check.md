@@ -1,6 +1,6 @@
 # OQ281 — Does the compiler check a whole commit, an act and every rule it sets off, against the spec's prohibitions?
 
-**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D5 decided 2026-12-01. Needs no decision. Being built: the two checks of D5 first, then the three stages of section 3.
+**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D5 decided 2026-12-01. Needs no decision. The two checks of D5 are built, as V39 and V40. The three stages of section 3 are not started.
 
 **In plain terms:** A product owner writes rules one at a time, and each can read well alone. The mistakes that matter are in how several rules behave together when one request sets them all off. Today the compiler checks one rule at a time, so it misses statements that contradict each other across several rules, and it calls a set of rules that together are consistent a contradiction.
 
@@ -17,8 +17,8 @@ Labels used in this file:
 - D1, D2, D3, D4, D5: the five decisions in section 2.
 - Survey 69: `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`.
 - Survey 70: `working-docs/examples/survey/70-whole-commit-repair-refused.velle`.
-- Survey 71: `working-docs/examples/survey/71-contradicting-refusals-accepted.velle`.
-- Survey 72: `working-docs/examples/survey/72-empty-refinement-accepted.velle`.
+- Survey 71: now `compiler/src/test/resources/diagnostics/V40-every-record-of-an-act-forbidden.velle`.
+- Survey 72: now `compiler/src/test/resources/diagnostics/V39-refinement-no-record-can-be-in.velle`.
 
 ### What the compiler checks across rules
 
@@ -348,7 +348,7 @@ Regenerate the examples and run the full suite (`tools/work test`), as the `impl
 
 ## 4. Work items
 
-- [ ] D5: the two checks, their messages, the wiki, surveys 71 and 72.
+- [x] D5: the two checks, their messages, the wiki, surveys 71 and 72. Built as V39 and V40 (`checks.md`; `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`). No spec under `examples/` or the survey folder draws either. The checks found two faults in how a solver's example is made into records, both fixed and pinned by `compiler/src/test/kotlin/velle/translation/ExampleOfOpaqueValuesTest.kt`: a `uuid` equal to a constant of the spec, and a value of a type declared by its words.
 - [ ] Stage 1, steps 1 to 3: translate a body from a given state, and one act's transaction as a chain, with the solver asked whether a rule can fire and a prohibition hold when the transaction closes.
 - [ ] Stage 1, steps 4 and 5: the check, reporting a contradiction as a note.
 - [ ] Stage 1, step 6: the note as a third kind of finding, printed by `velle validate`.

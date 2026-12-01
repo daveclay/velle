@@ -125,6 +125,12 @@ A refusal may not yet read a field a rule assigns. `never (Borrow where exists (
 
 It also rejects a rule that fires at the same commit as a rule that opens a flag and, by running first, makes a second flag appear before the first rule opens its own. The fix it names is to move that rule behind `after commit`. A rule that opens a flag on a schedule or behind `after commit` tests its condition again just before it runs, so it is accepted when it tests `not exists OpenDelinquencyFlag for this` and creates one flag for `this`. The compiler tries the rules on a record it has found, so it reports only a limit it has seen broken; a spec it accepts is still held to the limit while the system runs ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record); `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt`).
 
+**Prohibitions that between them forbid every request are rejected.** `never (Deposit where amount > 5)` beside `never (Deposit where amount <= 5)` leaves no amount a `Deposit` may have, so no deposit could ever be accepted. The two sentences cannot both be meant, and the compiler rejects the spec and names both:
+
+> no 'Deposit' can ever be accepted: every Deposit meets (Deposit where amount > 5) or (Deposit where amount <= 5), each of which the spec forbids; change one of them so that some Deposit meets neither
+
+A prohibition that turns away some requests and accepts others is what you wrote, and the compiler says nothing about it. `never (Deposit where amount > 5000)` beside `never (Deposit where amount <= 0)` accepts a deposit of 100. The compiler reads only the prohibitions it checks at the door for this ([checks.md, V40](checks#v40--an-act-every-record-of-which-is-forbidden); `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`).
+
 **A constraint may not read the clock.** Time advancing is a tick with nobody asking, so a constraint over a stored shape whose predicate reads `today` or `now`, directly or through a refinement it names, is an error ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)). The books could age into the forbidden state with no act to refuse. Three ways out:
 
 - State it on a transient request, where the clock is read once at the moment of the act. `never (PlantTrial where trial is not PermittedTrial)` in `examples/peptides/peptides.velle` names the planting request, not the planting record.

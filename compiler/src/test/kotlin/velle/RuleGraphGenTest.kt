@@ -231,10 +231,11 @@ class RuleGraphGenTest {
     }
 
     @Test
-    fun `a transient act has no edge to a rule over its part whose condition is proven not to hold`() {
-        val ruleGraph = ruleGraphOf(partsOfATransientAct("surcharge > 0"))
+    fun `a rule over a part whose condition is proven not to hold is refused before any graph is drawn`() {
+        val refused = Validator.validate(partsOfATransientAct("surcharge > 0")).map { diagnostic -> diagnostic.toString() }
 
-        assertFalse("NoteLine\n" in ruleGraph.substringAfter("NoteLine[\"NoteLine\"]"), ruleGraph)
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue(refused.single().startsWith("[V39] no record can ever be a 'NotedLine'"), refused.single())
     }
 
     /** OQ260: a committer may give `priority` another value than its starting value, and an Order
