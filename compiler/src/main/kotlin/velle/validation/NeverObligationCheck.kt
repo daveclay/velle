@@ -8,6 +8,11 @@ import velle.*
 // guarantee: each rule assigning such a field must keep it, which the solver is
 // asked of the rule's body (NeverProofs.kt). A refusal, over a transient act,
 // that reads such a field is refused outright: it is answered at the request.
+//
+// A guarantee is judged where the transaction closes (NeverProofs.kt, "kept
+// where the transaction closes"): a rule whose firing leaves a record in the
+// forbidden state keeps it when another rule, fired by that commit inside the
+// same transaction, always takes the record out again.
 
 internal fun Validator.checkNevers() {
     // a write and a read each name the base shape whose records hold the field (Reference §9)
@@ -29,8 +34,9 @@ private fun Validator.checkNeverReadsNoAssignedField(never: NeverDecl, written: 
             diagnostics.add(Diagnostic("V10", refusalReadsAssignedField(bases, shape, field, writers.first().name)))
             return@forEach
         }
-        val unkept = writers.firstNotNullOfOrNull { writer -> keepsTheProhibition(writer, never).takeUnless { verdict -> verdict.keeps }?.let { verdict -> writer to verdict } }
-            ?: return@forEach
+        val unkept = writers.firstNotNullOfOrNull { writer ->
+            keepsTheProhibition(writer, never).takeUnless { verdict -> verdict.keeps || keptWhereTheTransactionCloses(writer, never) }?.let { verdict -> writer to verdict }
+        } ?: return@forEach
         diagnostics.add(Diagnostic("V10", guaranteeNotKept(never, shape, field, unkept.first, unkept.second)))
     }
 }

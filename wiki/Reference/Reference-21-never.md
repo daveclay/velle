@@ -108,6 +108,39 @@ A rejection is data, not just a message. A refusal carries the act, the records 
 
 When the compiler can neither prove the rule keeps the prohibition nor show a firing that breaks it, the message says which values it could not work out. It works out a sum that the rule only adds records to, and a collection that the rule only deletes from. The rule may rest on another prohibition only where every firing of the rule sees it hold: a scheduled rule may rest on any prohibition over stored records, and a rule that fires on an act's commit only on one no rule can move ([checks.md, V10](checks#v10--never-obligations-and-spend-tracking)).
 
+**A guarantee is judged where the transaction closes.** A rule may leave a record in the forbidden state in the middle of a transaction when another rule always puts it right before the transaction closes:
+
+```velle
+act Invoice {
+    total: decimal                    -- what the invoice asks for
+    paid: decimal initially 0         -- what has been paid so far
+    settled: boolean initially false  -- set once the invoice is paid in full
+}
+
+act Payment {
+    invoice: one Invoice              -- the invoice the payment is for
+    amount: decimal                   -- what it pays
+}
+
+-- an invoice paid in full that nobody has settled yet
+shape PaidUnsettled = Invoice where paid >= total and not settled
+
+-- fires for each Payment; its last payment leaves the invoice paid and not settled
+rule ApplyPayment when Payment {
+    invoice.paid = invoice.paid + amount
+}
+
+-- fires at that same commit, inside the same transaction, for the invoice that became PaidUnsettled
+rule Settle when PaidUnsettled {
+    settled = true
+}
+
+-- a guarantee: the compiler proves that no transaction closes with such an invoice
+never (Invoice where paid >= total and not settled)
+```
+
+`ApplyPayment` alone breaks the guarantee, and the compiler accepts it because of `Settle`. It proves three things. Every invoice `ApplyPayment` leaves paid and not settled enters `PaidUnsettled` at that commit, so `Settle` fires for it inside the same transaction. `Settle` always leaves its invoice settled. No other rule that can fire inside a transaction leaves an invoice paid and not settled without being put right the same way. When one of the three fails, the rule is refused with the message above. Narrow `PaidUnsettled` to `paid > total and not settled` and an invoice paid exactly is never settled, so `ApplyPayment` is refused (`compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt`).
+
 **A refusal or a constraint is compiled into the generated code.** No compile-time proof can stop tomorrow's request, so the generated system evaluates the prohibition against incoming data and rejects a violating act. The check runs at one of two moments:
 
 - *At the door*, meaning at the act's own commit before any rule runs, when the predicate reads nothing any rule writes, creates, or deletes. The rules cannot change the verdict, so it is evaluated once over the state as it would stand with the act landed, and not again at the end. The key `unique (assay, hoursElapsed)` on `AssayReading` in `examples/peptides/peptides.velle` counts the arriving reading among its assay's readings at the door, so no rule ever runs against a duplicate and the caller gets the refusal the author wrote.
