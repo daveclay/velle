@@ -34,6 +34,7 @@ class ConditionProver(
     private val bodyAnswers = linkedMapOf<String, ConditionAnswer>()
     private val prohibitionAnswers = linkedMapOf<ProhibitionQuestion, ConditionAnswer>()
     private val takingInAnswers = linkedMapOf<Pair<String, String>, TakingIn>()
+    private val transactionAnswers = linkedMapOf<TransactionAsked, TransactionAnswer>()
 
     /** Every question asked so far, in the order first asked. */
     val asked: List<ConditionQuestion> get() = answers.keys.toList()
@@ -80,6 +81,15 @@ class ConditionProver(
      */
     fun canTakeARecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
         takingInAnswers.getOrPut(rule.name to entered.name) { askingOfTakingIn(rule, entered) }
+
+    /**
+     * Do the firings [asked] names, in one act's transaction, always leave a record the prohibition forbids
+     * ([TransactionQuestions])? Asked of a solver of its own the first time and kept.
+     */
+    fun firingsAgainstTheProhibition(asked: TransactionAsked): TransactionAnswer =
+        transactionAnswers.getOrPut(asked) {
+            Solver.forOneQuestion().use { solver -> TransactionQuestions(model, solver).firingsAgainstTheProhibition(asked) }
+        }
 
     /** The answer to [question], asked of a solver of its own the first time and kept. */
     fun answer(question: ConditionQuestion): ConditionAnswer =

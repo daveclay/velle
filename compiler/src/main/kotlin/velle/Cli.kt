@@ -99,8 +99,22 @@ object Cli {
     fun validateText(name: String, source: String): CommandOutcome = unlessTheMachineCannotRun { validated(name, Draft.of(name, source)) }
 
     private fun validated(name: String, draft: Draft): CommandOutcome = when (draft) {
-        is Draft.Valid -> CommandOutcome.done("`$name` validates.\n" + advisories(draft.version))
+        is Draft.Valid -> CommandOutcome.done("`$name` validates.\n" + advisories(draft.version) + notes(draft.version))
         is Draft.Refused -> CommandOutcome.refused(draft.report)
+    }
+
+    /** What the compiler could not settle about a draft that validates. */
+    private fun notes(version: SpecVersion): String {
+        val notes = Validator.notes(version.source)
+        if (notes.isEmpty()) return ""
+        return buildString {
+            appendLine()
+            appendLine("## What the compiler could not settle")
+            appendLine()
+            appendLine("Each is something the compiler did not prove either way. None stops it validating.")
+            appendLine()
+            notes.forEach { note -> appendLine(listItem(note.toString())) }
+        }
     }
 
     /** What the compiler advises about a draft that validates: what the author may not have meant. */

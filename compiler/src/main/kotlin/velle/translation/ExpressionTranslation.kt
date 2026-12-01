@@ -384,6 +384,13 @@ class ExpressionTranslation(
     private fun storedField(record: RecordTerm, declared: MemberInfo): Term =
         stateAfter?.storedField(record, declared) ?: storedFieldAsItIs(record, declared)
 
+    /**
+     * A stored field as the state this translation reads has it: the state after a body when it reads one, else the
+     * state as it is. The state after a later body reads the state before it through this, so that several bodies in
+     * a row each read what the one before left.
+     */
+    fun storedFieldInThisState(record: RecordTerm, declared: MemberInfo): Term = storedField(record, declared)
+
     /** A stored field as the state has it: the field's function applied to the record's number. Required fields are present. */
     fun storedFieldAsItIs(record: RecordTerm, declared: MemberInfo): Term {
         val owner = concreteShape(record) ?: declared.owner
@@ -1022,6 +1029,13 @@ class ExpressionTranslation(
         if (stateAfter == null) markedReads += MarkedRead(reason, expression, place, type)
         return unknown(reason, printed, place, type)
     }
+
+    /**
+     * What the marked form [expression] is at [place] in the state this translation reads: what the state after a
+     * body makes of it when it reads one, else its unknown ([unknownOf]).
+     */
+    fun markedFormInThisState(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term =
+        stateAfter?.markedForm(reason, expression, Printer.expr(expression), place, type) ?: unknownOf(reason, expression, place, type)
 
     /** The unknown [expression] is at [place] in this translation, the same one every time it is asked for. */
     fun unknownOf(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term = unknown(reason, Printer.expr(expression), place, type)

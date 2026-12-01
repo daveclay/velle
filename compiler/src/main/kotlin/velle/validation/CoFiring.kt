@@ -25,7 +25,7 @@ internal fun Validator.canCoFire(first: RuleDecl, second: RuleDecl): Boolean =
 internal fun Validator.canInterfere(first: RuleDecl, second: RuleDecl): Boolean =
     canCoFire(first, second) && !enterLeaveExclusive(first, second) && !neverFireTogether(first, second)
 
-private fun Validator.canGainSubject(commit: PossibleCommit, rule: RuleDecl): Boolean {
+internal fun Validator.canGainSubject(commit: PossibleCommit, rule: RuleDecl): Boolean {
     val bases = model.basesOfExpr(rule.condition)
     if (bases.isEmpty()) return false
     if (bases.any { it in model.transients })

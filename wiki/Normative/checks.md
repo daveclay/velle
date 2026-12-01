@@ -17,7 +17,7 @@ The validator is itself checked by running what it accepts. A test runs every sy
 
 The test is `compiler/src/test/kotlin/velle/proofrun/ProofsHoldAtRunTimeTest.kt`. It tries short sequences only, so it can show that a proof is wrong but never that one is right.
 
-Severity: **F** foundations (name/type layer), **V** required semantic checks (errors), **E** extension checks (the registered types and the stores that hold them, [§5](Reference-05-Scalars#extension-types)), **A** advisories (guidance the author may ignore, [§20](Reference-20-State-change-patterns)).
+Severity: **F** foundations (name/type layer), **V** required semantic checks (errors), **E** extension checks (the registered types and the stores that hold them, [§5](Reference-05-Scalars#extension-types)), **A** advisories (guidance the author may ignore, [§20](Reference-20-State-change-patterns)). A check may also report a note: something the compiler could not settle, which never stops a spec compiling ([V41](#v41--a-rule-and-a-prohibition-that-cannot-both-take-effect)).
 
 ## Foundations
 
@@ -233,6 +233,19 @@ The check says nothing, and the constraint stands as the runtime holds it, when 
 ### V40 — An act every record of which is forbidden
 
 ([§21, "What the compiler checks"](Reference-21-never#what-the-compiler-checks).) An act that no request can ever satisfy is an error: the prohibitions over it contradict each other. `never (Deposit where amount > 5)` beside `never (Deposit where amount <= 5)` forbids every `Deposit`. The compiler takes the prohibitions over the act that are checked at the act's own commit, before any rule runs ([`evaluation.md` "An exposed call"](evaluation#an-exposed-call)), which all read one state, and asks [V9](#v9--refinement-overlap-and-exhaustiveness) whether every record of the act meets at least one of them. Only the answer "every one" is an error. A prohibition that turns some requests away is what its author wrote and draws nothing, and so does a set [V9](#v9--refinement-overlap-and-exhaustiveness) cannot settle. A prohibition checked at the end of the transaction is not read, since the rules change what it reads. The check is not run on a spec another check refuses. The message names the act and each prohibition. `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`.
+
+### V41 — A rule and a prohibition that cannot both take effect
+
+([§21, "What the compiler checks"](Reference-21-never#what-the-compiler-checks).) A rule says what happens when a condition holds, and a prohibition says what is never so. The two contradict each other when the rule cannot fire inside an act's transaction without the transaction closing in the state the prohibition forbids: the rule then never takes effect, because every request that fires it is turned away. A prohibition that turns some requests away is what its author wrote. The rule fires for the others, and both statements take effect.
+
+The compiler judges this over the act's whole transaction ([`evaluation.md` "Processing one commit"](evaluation#processing-one-commit)), not one rule at a time. For each rule that fires only on a commit, and each prohibition the rule's body can change, it follows every way the rule comes to fire: an act's commit, then each rule that commit sets off in turn, up to four rules in a row. Each rule fires for a record the transaction created or for one stored before it. The compiler asks of each such row whether a record the transaction named is always in the forbidden state once the last body has committed. The prohibitions over stored records are taken to hold before the act, and those checked at the act's own commit are taken to hold of the act's record.
+
+The compiler reports what it finds as a note. A note is printed by `velle validate` under "What the compiler could not settle" and never stops a spec compiling.
+
+- When every row that can happen always leaves a forbidden record, and nothing the compiler did not follow could change that, the note says that the rule and the prohibition cannot both take effect.
+- When the compiler cannot settle it, the note says why: a value it does not work out, such as a `count` over stored records; a row longer than four rules; an act committed with records of its own; a rule that also fires from a scheduled rule's commit; or another rule that can change what the prohibition reads before the transaction closes.
+
+A row follows one order of firings. Rules chosen at one commit whose order matters are refused by [V15](#v15--confluence-coarse). A prohibition that reads the clock is not read. `TransactionConsistencyTest` pins the check and the notes that the specs under `examples/` draw.
 
 ## Extension checks
 

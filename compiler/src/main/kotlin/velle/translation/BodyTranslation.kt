@@ -51,6 +51,18 @@ sealed interface Effect {
 class CreatedRecord(val term: RecordTerm, val shape: String, val fields: Map<String, Term?>, val printed: String)
 
 /**
+ * One step of a transaction translated: the state [before] reads, the [effects] of an act's commit or of one rule's
+ * body, and the state [after] reads. [succeeded] is what must hold for the step to commit.
+ */
+class TranslatedStep(
+    val before: ExpressionTranslation,
+    val after: ExpressionTranslation,
+    val effects: List<Effect>,
+    val created: List<CreatedRecord>,
+    val succeeded: List<BooleanFormula>,
+)
+
+/**
  * A rule's body translated: the state before it and the state after it, read by [before] and [after], about the
  * record [subject] the rule fires for, read in [scope]. Ask a question of it by translating conditions with
  * `before.membership(subject, ...)` and `after.membership(subject, ...)` (or `predicate` at [subjectPlace]), and
@@ -107,16 +119,43 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
     fun of(rule: RuleDecl, base: String, scope: String): TranslatedBody {
         val before = ExpressionTranslation(model, formulas)
         val subject = before.subject(base)
-        val walk = Walk(before, Place(scope, subject))
-        walk.items(rule.body, insideLoop = false)
-        val state = StateAfterTheBody(model, formulas, before, walk.effects, walk.created)
-        val after = ExpressionTranslation(model, formulas, stateAfter = state, clockOf = before, namePrefix = "after!")
-        state.after = after
-        val subjectDeleted = subjectDeleted(walk.effects, subject, after, Place(scope, subject))
-        val created = walk.created.map { record -> record.term }
-        return TranslatedBody(model, rule, scope, subject, before, after, walk.effects, walk.succeeded, subjectDeleted) {
-            distinctness(created, before.records + after.records)
+        val step = stepFrom(before, Place(scope, subject), rule.body, namePrefix = "")
+        val subjectDeleted = subjectDeleted(step.effects, subject, step.after, Place(scope, subject))
+        val created = step.created.map { record -> record.term }
+        return TranslatedBody(model, rule, scope, subject, before, step.after, step.effects, step.succeeded, subjectDeleted) {
+            distinctness(created, before.records + step.after.records)
         }
+    }
+
+    /**
+     * The body [items] run for the record at [subjectPlace] from the state [before] reads, which may itself be the
+     * state after an earlier body: several bodies in a row are the steps of one transaction. [namePrefix] keeps the
+     * names this step declares apart from every other step's.
+     */
+    fun stepFrom(before: ExpressionTranslation, subjectPlace: Place, items: List<BodyItem>, namePrefix: String): TranslatedStep {
+        val walk = Walk(before, subjectPlace, namePrefix)
+        walk.items(items, insideLoop = false)
+        return stepOf(before, walk.effects, walk.created, walk.succeeded, namePrefix)
+    }
+
+    /**
+     * An act's own commit as a step from the state [before] reads: one new record of [act], with every stored field
+     * a value the request gives, which the solver may choose within the field's type.
+     */
+    fun actCommitFrom(before: ExpressionTranslation, act: String, namePrefix: String): TranslatedStep {
+        val term = RecordTerm(booleans.makeTrue(), integers.makeVariable("${namePrefix}act"), act)
+        val givenByTheRequest = model.membersOf(act).values
+            .filter { member -> member.stored && !member.timestamp }
+            .associate { member -> member.name to before.storedFieldAsItIs(term, member) }
+        val record = CreatedRecord(term, act, givenByTheRequest, act)
+        return stepOf(before, listOf(Effect.Created(record)), listOf(record), emptyList(), namePrefix)
+    }
+
+    private fun stepOf(before: ExpressionTranslation, effects: List<Effect>, created: List<CreatedRecord>, succeeded: List<BooleanFormula>, namePrefix: String): TranslatedStep {
+        val state = StateAfterTheBody(model, formulas, before, effects, created)
+        val after = ExpressionTranslation(model, formulas, stateAfter = state, clockOf = before, namePrefix = "${namePrefix}after!")
+        state.after = after
+        return TranslatedStep(before, after, effects, created, succeeded)
     }
 
     private fun subjectDeleted(effects: List<Effect>, subject: RecordTerm, after: ExpressionTranslation, place: Place): BooleanFormula {
@@ -141,7 +180,7 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
     }
 
     /** The walk over one body, gathering its effects in the order the commit applies them. */
-    private inner class Walk(private val before: ExpressionTranslation, private val subjectPlace: Place) {
+    private inner class Walk(private val before: ExpressionTranslation, private val subjectPlace: Place, private val namePrefix: String) {
         val effects = mutableListOf<Effect>()
         val created = mutableListOf<CreatedRecord>()
         val succeeded = mutableListOf<BooleanFormula>()
@@ -183,7 +222,7 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
         /** `Shape from { ... }` or `Shape for x`: one new record, each given field the value translated before the body. */
         private fun creation(creation: Creation) {
             val declaration = model.shapes[creation.shape] ?: return run { effects += Effect.CreatedSomewhere(creation.shape) }
-            val term = RecordTerm(booleans.makeTrue(), integers.makeVariable("created!${created.size}"), creation.shape)
+            val term = RecordTerm(booleans.makeTrue(), integers.makeVariable("${namePrefix}created!${created.size}"), creation.shape)
             val fields = linkedMapOf<String, Term?>()
             creation.forExpr?.let { forExpr -> forField(creation, forExpr)?.let { (name, reference) -> fields[name] = reference } }
             for (given in creation.fields) {
@@ -264,7 +303,7 @@ class StateAfterTheBody(
         val owner = after.shapeOf(record) ?: declared.owner
         val place = Place(owner, record)
         val createdRecord = createdByNumber[record.id]
-        var term = if (createdRecord != null) createdField(createdRecord, declared, place) else before.storedFieldAsItIs(record, declared)
+        var term = if (createdRecord != null) createdField(createdRecord, declared, place) else before.storedFieldInThisState(record, declared)
         for (effect in effects) term = afterEffect(effect, term, record, owner, declared, place)
         val advancesOnWrite = declared.timestamp && model.updateTimestampsOf(owner).any { timestamp -> timestamp.name == declared.name }
         if (advancesOnWrite && createdRecord == null && touches.writesAnyFieldOf(owner)) term = advancedTimestamp(term, record, owner, declared, place)
@@ -339,16 +378,16 @@ class StateAfterTheBody(
     override fun markedForm(reason: UnknownReason, expression: velle.Expr, printed: String, place: Place, type: VType?): Term? {
         // a record the body creates has no value before, so what is read on it is never the value before the body
         val readOnACreatedRecord = place.record.id in createdByNumber || place.thisRecord.id in createdByNumber
-        if (!readOnACreatedRecord && touches.leavesUnchanged(expression, place.scope)) return before.unknownOf(reason, expression, place, type)
+        if (!readOnACreatedRecord && touches.leavesUnchanged(expression, place.scope)) return before.markedFormInThisState(reason, expression, place, type)
         val collection = CollectionRead.of(model, after, expression, place) ?: return null
         val aboutACreatedRecord = collection.about?.id?.let { id -> id in createdByNumber } == true
         if (!aboutACreatedRecord && !touches.onlyAddsTo(collection)) {
             if (readOnACreatedRecord || !touches.onlyTakesFrom(collection)) return null
-            return shrunk(collection.form, before.unknownOf(reason, expression, place, type), expression, printed, place)
+            return shrunk(collection.form, before.markedFormInThisState(reason, expression, place, type), expression, printed, place)
         }
         val meets = created.filter { record -> collection.mayHold(record.shape) }.map { record -> record.term }
         // a record the body creates had no record pointing at it before, and only the body's own creations can point at it now
-        val beforeValue = if (aboutACreatedRecord) noneBefore(collection.form) else before.unknownOf(reason, expression, place, type)
+        val beforeValue = if (aboutACreatedRecord) noneBefore(collection.form) else before.markedFormInThisState(reason, expression, place, type)
         return combined(collection, beforeValue, meets, place)
     }
 

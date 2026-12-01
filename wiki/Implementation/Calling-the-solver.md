@@ -117,9 +117,10 @@ Every call goes through `Validator.conditions`, the validator's `ConditionProver
 | `leavesItsCondition` | `leavesItsCondition`, `isGuarded` (`validation/GuardChecks.kt`) | [V2](checks#v2--disarm-proof), [V4](checks#v4--boundaryapparatus-both-ways) (`GuardChecks.kt`), [V8](checks#v8--fold-obligations-and-tolerance-coverage) (`FoldCheck.kt`), [V16](checks#v16--quiescence-coarse) (`QuiescenceCheck.kt`), A4 (`DriftPartitionAdvisory.kt`) |
 | `keepsTheProhibition` | `keepsTheProhibition` (`validation/NeverProofs.kt`) | [V10](checks#v10--never-obligations-and-spend-tracking) (`NeverObligationCheck.kt`), [V26](checks#v26--deleters-join-never-induction) and [V29](checks#v29--a-firing-with-no-caller-joins-never-induction) (`NeverInductionChecks.kt`) |
 | `canTakeARecordInto` | `firstThatTakesIn` (`validation/OneRecordLimitCheck.kt`), beside `firingTogether` for the record both rules fire for | [V38](checks#v38--the-rules-keep-a-limit-of-one-record) |
+| `firingsAgainstTheProhibition` | `rowsAnswered` (`validation/TransactionConsistencyCheck.kt`), which asks `translation/TransactionQuestions.kt` about an act's commit and several rule bodies in a row, each reading the state the one before left | [V41](checks#v41--a-rule-and-a-prohibition-that-cannot-both-take-effect) |
 | `faults` | `reportFaultsInVelle` | [V9](checks#v9--refinement-overlap-and-exhaustiveness) |
 
-`ComparingConditionsTest` pins the condition questions check by check, for V1, V5, V15, V18, V23, V24, V25, V27, V28, and A6. `GuardProofTest` pins the body question and `NeverProofTest` the prohibition question. `ContradictingStatementsTest` pins V39 and V40.
+`ComparingConditionsTest` pins the condition questions check by check, for V1, V5, V15, V18, V23, V24, V25, V27, V28, and A6. `GuardProofTest` pins the body question and `NeverProofTest` the prohibition question. `ContradictingStatementsTest` pins V39 and V40. `TransactionQuestionsTest` pins the transaction question and `TransactionConsistencyTest` pins V41.
 
 Two decisions still read the spelling and never ask the solver:
 
