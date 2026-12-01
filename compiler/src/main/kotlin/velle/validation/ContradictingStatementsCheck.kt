@@ -10,8 +10,10 @@ import velle.RefNot
 import velle.RefOr
 import velle.RuleDecl
 import velle.Validator
+import velle.translation.AnswerInWords
 import velle.translation.Condition
 import velle.translation.ConditionAnswer
+import velle.translation.NotProvenReason
 
 // ── V39 and V40: statements that cannot both take effect ─────────────────
 //
@@ -19,26 +21,65 @@ import velle.translation.ConditionAnswer
 // refinement, or a rule's own condition, that no record can meet, so that everything written over it is dead.
 // V40 is an act against the prohibitions over it: every record of the act meets one of them, so no request is
 // ever accepted. A prohibition that turns some requests away is the logic its author wrote, and draws nothing.
-// The solver is asked through V9, and only its answer that no record exists is an error. A spec that already
+// The solver is asked through V9, and only its answer that no record exists is an error. Where it neither
+// proves that nor shows a record, the compiler says so in a note and the spec compiles. A spec that already
 // has an error is not asked.
 
 internal fun Validator.checkContradictingStatements() {
     // a spec another check refuses is not asked: its conditions may have no reading for the solver to give
     if (diagnostics.any { diagnostic -> !diagnostic.advisory }) return
-    val emptyRefinements = model.refinements.keys.filter { name -> noRecordMeets(RefName(name)) }
-    emptyRefinements.forEach { name -> diagnostics.add(Diagnostic("V39", emptyRefinementMessage(name))) }
+    val refinementsReported = model.refinements.keys.filter { name -> reportRefinementNoRecordMeets(name) }
     model.rules.values
-        .filter { rule -> refinementsNamedIn(rule.condition).none { name -> name in emptyRefinements } }
-        .filter { rule -> noRecordMeets(rule.condition) }
-        .forEach { rule -> diagnostics.add(Diagnostic("V39", ruleNeverFiresMessage(rule))) }
+        .filter { rule -> refinementsNamedIn(rule.condition).none { name -> name in refinementsReported } }
+        .forEach { rule -> reportRuleThatNeverFires(rule) }
     model.exposed.forEach { act -> checkSomeRequestIsAccepted(act) }
 }
 
-/** Whether the solver proves no record of any base shape of [condition] can meet it. */
-private fun Validator.noRecordMeets(condition: RefExpr): Boolean {
-    val bases = model.basesOfExpr(condition)
-    if (bases.isEmpty()) return false
-    return bases.all { base -> conditions.canAllHold(base, listOf(Condition.Membership(condition))) == ConditionAnswer.Proven }
+/** What the solver said of whether any record can meet a condition. */
+private sealed interface WhetherARecordMeets {
+    /** The solver proved that no record of any base shape meets it. */
+    data object NoRecordDoes : WhetherARecordMeets
+
+    /** A record was shown to meet it, or there is nothing for the check to say. */
+    data object NothingToReport : WhetherARecordMeets
+
+    /** No record was shown to meet it and the solver did not prove that none does, for [reason]. */
+    data class CouldNotTell(val reason: NotProvenReason) : WhetherARecordMeets
+}
+
+private fun Validator.whetherARecordMeets(condition: RefExpr): WhetherARecordMeets {
+    val answers = model.basesOfExpr(condition).map { base -> conditions.canAllHold(base, listOf(Condition.Membership(condition))) }
+    if (answers.isEmpty() || answers.any { answer -> answer is ConditionAnswer.ShownWrong }) return WhetherARecordMeets.NothingToReport
+    if (answers.all { answer -> answer == ConditionAnswer.Proven }) return WhetherARecordMeets.NoRecordDoes
+    return reasonToSay(answers)?.let { reason -> WhetherARecordMeets.CouldNotTell(reason) } ?: WhetherARecordMeets.NothingToReport
+}
+
+/**
+ * Why the first of [answers] that is no proof could not be settled; null when each is a fault in Velle, which is
+ * reported on its own and stops the spec compiling.
+ */
+private fun reasonToSay(answers: List<ConditionAnswer>): NotProvenReason? =
+    answers.filterIsInstance<ConditionAnswer.NotProven>().map { answer -> answer.reason }.firstOrNull { reason -> reason !is NotProvenReason.FaultInVelle }
+
+private fun couldNotTellNote(code: String, whether: String, reason: NotProvenReason): Diagnostic =
+    Diagnostic.note(code, "the compiler could not tell whether $whether, because ${AnswerInWords.notProven(reason)}")
+
+/** Reports the refinement [name] when no record can be in it or the compiler cannot tell; true when it said either. */
+private fun Validator.reportRefinementNoRecordMeets(name: String): Boolean {
+    when (val found = whetherARecordMeets(RefName(name))) {
+        WhetherARecordMeets.NothingToReport -> return false
+        WhetherARecordMeets.NoRecordDoes -> diagnostics.add(Diagnostic("V39", emptyRefinementMessage(name)))
+        is WhetherARecordMeets.CouldNotTell -> diagnostics.add(couldNotTellNote("V39", "any record can be a '$name'", found.reason))
+    }
+    return true
+}
+
+private fun Validator.reportRuleThatNeverFires(rule: RuleDecl) {
+    when (val found = whetherARecordMeets(rule.condition)) {
+        WhetherARecordMeets.NothingToReport -> return
+        WhetherARecordMeets.NoRecordDoes -> diagnostics.add(Diagnostic("V39", ruleNeverFiresMessage(rule)))
+        is WhetherARecordMeets.CouldNotTell -> diagnostics.add(couldNotTellNote("V39", "rule '${rule.name}' can ever fire", found.reason))
+    }
 }
 
 /** The names [condition] is written over, the refinements among them. */
@@ -72,8 +113,10 @@ private fun Validator.checkSomeRequestIsAccepted(act: String) {
     val checkedAtTheDoor = doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { never -> act in model.basesOfExpr(never.target) }
     if (checkedAtTheDoor.isEmpty()) return
     val forbidden = checkedAtTheDoor.map { never -> Condition.Membership(never.target) }
-    if (conditions.coverEvery(act, forbidden) != ConditionAnswer.Proven) return
-    diagnostics.add(Diagnostic("V40", noRequestAcceptedMessage(act, checkedAtTheDoor)))
+    val everyRecordForbidden = conditions.coverEvery(act, forbidden)
+    if (everyRecordForbidden == ConditionAnswer.Proven) return run { diagnostics.add(Diagnostic("V40", noRequestAcceptedMessage(act, checkedAtTheDoor))) }
+    val reason = reasonToSay(listOf(everyRecordForbidden)) ?: return
+    diagnostics.add(couldNotTellNote("V40", "any '$act' can ever be accepted", reason))
 }
 
 private fun noRequestAcceptedMessage(act: String, prohibitions: List<NeverDecl>): String {

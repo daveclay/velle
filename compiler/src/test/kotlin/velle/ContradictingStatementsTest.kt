@@ -12,6 +12,10 @@ class ContradictingStatementsTest {
 
     private fun messages(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }
 
+    private fun notes(spec: String): List<String> = Validator.notes(spec).map { note -> note.toString() }
+
+    private val countNotWorkedOut = "because it does not work out the value of `count(Deposit)`, since it does not reason about how many records there are"
+
     private val deposit = """
         act Deposit {
             amount: decimal
@@ -77,5 +81,45 @@ class ContradictingStatementsTest {
     @Test
     fun `an act with no prohibition over it is accepted`() {
         assertEquals(emptyList(), messages("act Deposit { amount: decimal }"))
+    }
+
+    @Test
+    fun `a refinement the compiler cannot settle draws a note, once, though a rule fires over it`() {
+        val spec = """
+            $deposit
+            shape Crowded = Deposit where count(Deposit) > 5
+            rule Flag when Crowded { flagged = true }
+        """.trimIndent()
+        assertEquals(emptyList(), messages(spec))
+        assertEquals(listOf("[V39] the compiler could not tell whether any record can be a 'Crowded', $countNotWorkedOut"), notes(spec))
+    }
+
+    @Test
+    fun `a rule whose own condition the compiler cannot settle draws a note`() {
+        val spec = """
+            $deposit
+            rule Flag when (Deposit where count(Deposit) > 5) { flagged = true }
+        """.trimIndent()
+        assertEquals(listOf("[V39] the compiler could not tell whether rule 'Flag' can ever fire, $countNotWorkedOut"), notes(spec))
+    }
+
+    @Test
+    fun `prohibitions the compiler cannot settle between them draw a note`() {
+        val spec = """
+            act Deposit { amount: decimal }
+            never (Deposit where count(Deposit) <= 5)
+        """.trimIndent()
+        assertEquals(listOf("[V40] the compiler could not tell whether any 'Deposit' can ever be accepted, $countNotWorkedOut"), notes(spec))
+    }
+
+    @Test
+    fun `a condition some record is shown to meet draws no note`() {
+        val spec = """
+            $deposit
+            shape Large = Deposit where amount > 5 and amount < 30
+            rule Flag when Large { flagged = true }
+            never (Deposit where amount > 5000)
+        """.trimIndent()
+        assertEquals(emptyList(), notes(spec))
     }
 }
