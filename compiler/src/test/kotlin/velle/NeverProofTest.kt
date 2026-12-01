@@ -268,11 +268,25 @@ class NeverProofTest {
     """.trimIndent())
 
     @Test
-    fun `a delete that empties an order the prohibition requires to hold items is not proven`() {
+    fun `a delete that empties an order the prohibition requires to hold items is shown with the order it empties`() {
+        // the order is a record the example only points at, and the replay reads it from the store to find it emptied
         val refused = refusals("V26", """
             act Order { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems) == 0)
+            transient act Remove { item: one LineItem }
+            rule ApplyRemove when Remove { delete item }
+        """.trimIndent())
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("breaks it: firing for a Remove with item the LineItem below, and a LineItem with order an Order" in refused.single(), refused.single())
+    }
+
+    @Test
+    fun `a delete read through a count the compiler does not work out afterwards is not proven`() {
+        val refused = refusals("V26", """
+            act Order { code: text }
+            shape LineItem { order: one Order? initially required, sku: text }
+            never (Order where count(lineItems) == 1)
             transient act Remove { item: one LineItem }
             rule ApplyRemove when Remove { delete item }
         """.trimIndent())
