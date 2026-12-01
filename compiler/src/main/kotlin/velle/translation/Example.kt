@@ -74,6 +74,7 @@ data class Example(
         is Value.VDuration -> "${value.amount} ${value.unit}"
         is Value.VTime -> value.v.toString()
         is Value.VExt -> "\"${value.v}\""
+        is Value.VUuid -> value.v.toString()
         else -> value.toString()
     }
 }
@@ -96,6 +97,7 @@ internal object ExampleValues {
         }
         if (translation.clockRead) wanted["now"] = translation.now.seconds
         if (translation.todayRead) wanted["today"] = translation.today.days
+        for ((index, constant) in translation.constantsMet.withIndex()) wanted["constant!$index"] = constant.code
         return wanted
     }
 
@@ -115,11 +117,12 @@ internal object ExampleValues {
     fun example(model: Model, base: String, translation: ExpressionTranslation, values: Map<String, Any>): BuiltExample {
         val subject = ExampleRecord(base, wholeNumber(values["this"]) ?: BigInteger.ZERO)
         val fields = linkedMapOf<ExampleRecord, MutableMap<String, ExampleValue>>(subject to linkedMapOf())
+        val uuidConstants = uuidConstantsByNumber(translation, values)
         for ((index, read) in translation.fieldReads.withIndex()) {
             val record = ExampleRecord(read.owner, wholeNumber(values["read!$index!id"]) ?: BigInteger.valueOf(-1L - index))
             val present = values["read!$index!present"] == true
             val value = if (!present) ExampleValue.Absent
-            else exampleValue(model, read.type, values["read!$index!value"])
+            else exampleValue(ValueSource(model, uuidConstants), read.type, values["read!$index!value"])
                 ?: return BuiltExample.NotBuilt("the value the prover chose for ${read.owner}.${read.field} is not one the field can hold")
             fields.getOrPut(record) { linkedMapOf() }[read.field] = value
         }
@@ -141,10 +144,32 @@ internal object ExampleValues {
         return now to ZoneOffset.ofTotalSeconds(offset.toInt())
     }
 
-    private fun exampleValue(model: Model, type: VType, chosen: Any?): ExampleValue? {
+    /** What a field's value is read from: the spec's types, and each `uuid` constant of the spec by the number the solver gave it. */
+    private class ValueSource(val model: Model, val uuidConstantsByNumber: Map<BigInteger, UUID>)
+
+    /**
+     * Each `uuid` constant the conditions name, by the number the solver gave it. The translation stands a constant
+     * for a number of the solver's choosing, so a field the solver made equal to a constant holds that number.
+     */
+    private fun uuidConstantsByNumber(translation: ExpressionTranslation, values: Map<String, Any>): Map<BigInteger, UUID> = buildMap {
+        for ((index, constant) in translation.constantsMet.withIndex()) {
+            val uuid = constant.value as? UUID ?: continue
+            wholeNumber(values["constant!$index"])?.let { number -> put(number, uuid) }
+        }
+    }
+
+    private fun exampleValue(source: ValueSource, type: VType, chosen: Any?): ExampleValue? {
         val bare = (type as? VType.Optional)?.inner ?: type
-        if (bare is VType.Inst) return referenceTo(model, bare.shape, chosen)
-        return scalarValue(model, bare, chosen)?.let { value -> ExampleValue.Of(value) }
+        if (bare is VType.Inst) return referenceTo(source.model, bare.shape, chosen)
+        return scalarValue(source, bare, chosen)?.let { value -> ExampleValue.Of(value) }
+    }
+
+    /** The constant the solver's [number] stands for, or a `uuid` of its own that is none of the spec's constants. */
+    private fun uuidOf(number: BigInteger, constantsByNumber: Map<BigInteger, UUID>): UUID {
+        constantsByNumber[number]?.let { constant -> return constant }
+        return generateSequence(0L) { highBits -> highBits + 1 }
+            .map { highBits -> UUID(highBits, number.toLong()) }
+            .first { candidate -> candidate !in constantsByNumber.values }
     }
 
     private fun referenceTo(model: Model, shape: String, chosen: Any?): ExampleValue? {
@@ -152,7 +177,7 @@ internal object ExampleValues {
         return ExampleValue.ReferenceTo(ExampleRecord(concrete, wholeNumber(chosen) ?: BigInteger.ZERO))
     }
 
-    private fun scalarValue(model: Model, type: VType, chosen: Any?): Value? = when (type) {
+    private fun scalarValue(source: ValueSource, type: VType, chosen: Any?): Value? = when (type) {
         is VType.Num -> exactDecimal(chosen)?.let { number -> Value.VNum(number) }
         VType.Text -> Value.VText(textOf(chosen))
         VType.Bool -> Value.VBool(chosen == true)
@@ -160,8 +185,8 @@ internal object ExampleValues {
         VType.DateTimeT -> exactDecimal(chosen)?.let { seconds -> instantOf(seconds) }?.let { moment -> Value.VDateTime(moment) }
         VType.DurationT -> wholeNumber(chosen)?.let { seconds -> Value.VDuration.ofSeconds(seconds.toLong()) }
         VType.TimeT -> exactDecimal(chosen)?.let { seconds -> timeOf(seconds) }?.let { time -> Value.VTime(time) }
-        VType.UuidT -> wholeNumber(chosen)?.let { code -> Value.VUuid(UUID(0L, code.toLong())) }
-        is VType.Ext -> (model.registry[type.qualifiedName] as? EnumType)?.let { words -> Value.VExt(words, textOf(chosen).ifEmpty { words.words.first() }) }
+        VType.UuidT -> wholeNumber(chosen)?.let { number -> Value.VUuid(uuidOf(number, source.uuidConstantsByNumber)) }
+        is VType.Ext -> (source.model.registry[type.qualifiedName] as? EnumType)?.let { words -> Value.VExt(words, textOf(chosen).ifEmpty { words.words.first() }) }
         else -> null
     }
 

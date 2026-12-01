@@ -1,0 +1,9 @@
+-- A rule whose own condition no record can meet.
+act Deposit {
+    amount: decimal
+    flagged: boolean initially false
+}
+
+rule Flag when (Deposit where amount > 5 and amount < 3) {
+    flagged = true
+}

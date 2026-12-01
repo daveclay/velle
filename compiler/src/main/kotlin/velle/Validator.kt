@@ -20,7 +20,10 @@ import velle.validation.*
  * through the runtime breaks the limit, and it says nothing where the solver
  * gives no record, where the rule that runs first fires for another record or
  * on leaving its condition, and where the run keeps the limit
- * (`validation/OneRecordLimitCheck.kt`). V29 accepts such a limit beside a
+ * (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
+ * meet a condition, and whether any record of an act meets none of the
+ * prohibitions checked at its own commit, and are errors only on the solver's
+ * proof that none can (`validation/ContradictingStatementsCheck.kt`). V29 accepts such a limit beside a
  * creating rule that fires with nobody asking by how the rule is written.
  * Still open: the body translation does
  * not follow a sum the body takes records from, a count or `exists` a
@@ -98,6 +101,7 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkContention()             // A5 (advisory, OQ40)
         checkDeadOptionality()        // A2 (advisory: `? initially required` nothing can absent)
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
+        checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
         reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 

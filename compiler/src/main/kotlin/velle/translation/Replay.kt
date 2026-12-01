@@ -186,12 +186,22 @@ object Replay {
             for ((field, value) in fields) {
                 when (value) {
                     ExampleValue.Absent -> instance.fields.remove(field)
-                    is ExampleValue.Of -> instance.fields[field] = value.value
+                    is ExampleValue.Of -> instance.fields[field] = heldByTheTypesOf(system, value.value)
                     is ExampleValue.ReferenceTo -> instance.fields[field] = Value.VRef(handles.getValue(value.record))
                 }
             }
         }
         return handles
+    }
+
+    /**
+     * [value] as [system] holds it. The replay runs on a copy of the model, in which a type the spec declares by its
+     * words is an object of its own, and the runtime tells two values apart by the type object each carries.
+     */
+    private fun heldByTheTypesOf(system: VelleSystem, value: Value): Value {
+        val declaredValue = value as? Value.VExt ?: return value
+        val typeOfTheSystem = system.model.registry[declaredValue.type.qualifiedName] ?: return value
+        return Value.VExt(typeOfTheSystem, declaredValue.v)
     }
 
     private fun disagreement(system: VelleSystem, condition: Condition, subjectHandle: Long): Replayed.Disagreed? {

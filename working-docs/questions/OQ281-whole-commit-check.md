@@ -1,6 +1,6 @@
 # OQ281 — Does the compiler check a whole commit, an act and every rule it sets off, against the spec's prohibitions?
 
-**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D4 decided 2026-12-01. Needs Dave's decision: D5 awaits him. It does not hold up the build of D1 to D4, which is planned in section 3 and awaits Dave's reading. Nothing is built.
+**Status:** opened 2026-12-01 from a conversation with Dave about the validator and the solver. Investigated the same day. D1 to D5 decided 2026-12-01. Needs no decision. The two checks of D5 are built, as V39 and V40. The three stages of section 3 are not started.
 
 **In plain terms:** A product owner writes rules one at a time, and each can read well alone. The mistakes that matter are in how several rules behave together when one request sets them all off. Today the compiler checks one rule at a time, so it misses statements that contradict each other across several rules, and it calls a set of rules that together are consistent a contradiction.
 
@@ -17,8 +17,8 @@ Labels used in this file:
 - D1, D2, D3, D4, D5: the five decisions in section 2.
 - Survey 69: `working-docs/examples/survey/69-whole-commit-chain-accepted.velle`.
 - Survey 70: `working-docs/examples/survey/70-whole-commit-repair-refused.velle`.
-- Survey 71: `working-docs/examples/survey/71-contradicting-refusals-accepted.velle`.
-- Survey 72: `working-docs/examples/survey/72-empty-refinement-accepted.velle`.
+- Survey 71: now `compiler/src/test/resources/diagnostics/V40-every-record-of-an-act-forbidden.velle`.
+- Survey 72: now `compiler/src/test/resources/diagnostics/V39-refinement-no-record-can-be-in.velle`.
 
 ### What the compiler checks across rules
 
@@ -250,7 +250,7 @@ never (Order where exists Shipment for this and not exists Payment for this)
 
 **Decided:** yes (Dave, 2026-12-01). He confirmed the understanding in these words of mine: a spec is inconsistent when two of its statements cannot both take effect, and a refused request is the system working. That it is an error and not an advisory is my reading of his word "preventing".
 
-### D5. The same test for an act against the prohibitions, and for a refinement no record can be in
+### D5. The same test for an act against the prohibitions, and for a refinement no record can be in · Decided 2026-12-01
 
 Two more contradictions fall under the understanding of D4. The compiler accepts both today and says nothing.
 
@@ -301,9 +301,18 @@ Recommendation: yes to both, as errors. Each is one thing to ask the solver that
 - `wiki/Normative/checks.md`: an entry for each, and V3, which today finds a rule that can never fire only by what the rules read and write, pointing at the second.
 - Surveys 71 and 72: each becomes a refused spec and is renamed.
 
+**Decided:** yes to both (Dave, 2026-12-01).
+
 ## 3. The build
 
-For D1 to D4. D5 is added when it is answered. Shown to Dave before any code changes. The build is in three stages, each merged on its own, so that what the first one reports can change the next.
+D5 is built first, since it needs nothing of the chain. Then D1 to D4 in three stages, each merged on its own, so that what the first one reports can change the next.
+
+### The two checks of D5
+
+- `compiler/src/main/kotlin/velle/validation/`: a check that asks, for each refinement and each rule's condition, whether any record can meet it, and for each act, whether any record can meet none of the prohibitions over it that are checked at the door (`doorNevers`), which all read one state. Only the solver's "never" is an error. A step limit reached or a value the solver does not work out draws nothing until the note of stage 1 exists, and a note from then on.
+- `wiki/Normative/checks.md`: an entry for each, and V3 pointing at the first for a rule's condition. `wiki/Reference/Reference-08-Refinements.md` and `wiki/Reference/Reference-21-never.md`: one paragraph each.
+- `compiler/src/test/resources/diagnostics/`: surveys 71 and 72 move here as refused specs, and `wiki/Normative/diagnostics.md` is regenerated.
+- A spec under `examples/` or a test that the new errors refuse is reported to Dave with the error, and changed only where the error is right.
 
 ### Stage 1. A transaction as a chain, and the contradiction of D4 reported as a note only
 
@@ -339,6 +348,7 @@ Regenerate the examples and run the full suite (`tools/work test`), as the `impl
 
 ## 4. Work items
 
+- [x] D5: the two checks, their messages, the wiki, surveys 71 and 72. Built as V39 and V40 (`checks.md`; `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`). No spec under `examples/` or the survey folder draws either. The checks found two faults in how a solver's example is made into records, both fixed and pinned by `compiler/src/test/kotlin/velle/translation/ExampleOfOpaqueValuesTest.kt`: a `uuid` equal to a constant of the spec, and a value of a type declared by its words.
 - [ ] Stage 1, steps 1 to 3: translate a body from a given state, and one act's transaction as a chain, with the solver asked whether a rule can fire and a prohibition hold when the transaction closes.
 - [ ] Stage 1, steps 4 and 5: the check, reporting a contradiction as a note.
 - [ ] Stage 1, step 6: the note as a third kind of finding, printed by `velle validate`.
