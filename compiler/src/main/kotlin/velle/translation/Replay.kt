@@ -98,9 +98,12 @@ object Replay {
      * The replay of an example's record entering the conditions of the rules, with every rule fired as a commit
      * fires them: the example's other records are made, the subject is made with no field set, and one commit then
      * gives the subject every field the example names, so the subject enters each condition the example puts it in
-     * and every rule that fires at a commit runs, with what it sets off. The transaction is then undone. Run once
-     * with sibling firings in declaration order and once reversed. Broken means some record met [never] when the
-     * rules had run, which the runtime refuses at the transaction's close.
+     * and every rule that fires at a commit runs, with what it sets off. The other records are given their fields
+     * inside that transaction, since opening one drops every record read before it and the store holds each record
+     * as it was seeded, with no field. The transaction is then undone. Run once
+     * with sibling firings in declaration order and once reversed. Broken means no record met [never] before the
+     * commit and some record met it when the rules had run, which the runtime refuses at the transaction's close.
+     * An example whose other records already meet [never] is not a state the runtime reaches, and shows nothing.
      */
     fun ofEntering(model: Model, example: Example, never: velle.NeverDecl): EnteringReplayed =
         EnteringReplayed(
@@ -130,7 +133,7 @@ object Replay {
         val storedBefore = SeededRecords(system, example)
         val request = storedBefore.suppliedFieldsOf(example.subject) ?: return false
         if (!storedBefore.seedEveryOtherRecord()) return false
-        if (system.model.nevers.any { never -> storedRecordsMeeting(system, never).isNotEmpty() }) return false
+        if (system.model.nevers.any { never -> forbiddenRecords(system, never).isNotEmpty() }) return false
         val act = example.subject.shape
         val actor = storedBefore.actorOf(example.subject)
         val prepared = system.actInput.prepare(act, request, emptyMap(), actor)
@@ -142,7 +145,7 @@ object Replay {
         var keptAtClose = false
         val committed = system.envelope.dryRun(actor, keys = { system.queueKeys.ofAct(act, prepared.mutations, prepared.rootIndex) }) {
             system.commitProcessor.apply(prepared.mutations, actCommit = true)
-            keptAtClose = storedRecordsMeeting(system, asked.never).isEmpty()
+            keptAtClose = forbiddenRecords(system, asked.never).isEmpty()
         }
         return committed.isSuccess && keptAtClose && asked.rule.name in rulesFired
     }
@@ -151,12 +154,14 @@ object Replay {
         val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
         if (reversed) system.firingOrder = { pending -> pending.reversed() }
         return system.scope {
-            val handles = madeRecords(system, example, withFieldsOf = { record -> record != example.subject })
+            val handles = seededWithNoField(system, example)
             val entering = enteringCommit(example, handles)
             var broken = false
             if (entering.isNotEmpty()) system.envelope.dryRun { _ ->
+                giveFields(system, example, handles, toRecord = { record -> record != example.subject })
+                val forbiddenBefore = forbiddenRecords(system, never).isNotEmpty()
                 system.commitProcessor.apply(entering)
-                broken = forbiddenRecords(system, never).isNotEmpty()
+                broken = !forbiddenBefore && forbiddenRecords(system, never).isNotEmpty()
             }
             broken
         }
@@ -199,13 +204,12 @@ object Replay {
         else ProhibitionReplayed.Disagreed("the runtime finds no record the prohibition forbids after the body")
     }
 
-    /** The records still there that meet [never], as the runtime reads them at a transaction's close. */
+    /**
+     * Every record that is there and meets [never], those the store holds read from it first: the records a
+     * transaction's close would refuse. A record read before keeps the fields it was read with, so a record the
+     * replay gave fields is tested with them, and a record nothing has read yet is tested as the store holds it.
+     */
     private fun forbiddenRecords(system: VelleSystem, never: velle.NeverDecl): List<Long> =
-        system.model.basesOfExpr(never.target).flatMap { base -> system.workingSet.liveIds(base) }
-            .filter { handle -> system.evaluator.memberOfRefExpr(handle, never.target) }
-
-    /** Every record that is there and meets [never], those the store holds read from it first: the records a transaction's close would refuse. */
-    private fun storedRecordsMeeting(system: VelleSystem, never: velle.NeverDecl): List<Long> =
         system.model.basesOfExpr(never.target).flatMap { base -> system.workingSet.idsOf(base) }
             .filter { handle -> system.evaluator.memberOfRefExpr(handle, never.target) }
 
@@ -221,15 +225,28 @@ object Replay {
 
     /**
      * Each record of the example, made as a seed is, then given every field the example names. The fields are written
-     * after every record exists, so two records may name each other. A record [withFieldsOf] leaves out is made
-     * and given no field. Called inside the system's `scope`.
+     * after every record exists, so two records may name each other. Called inside the system's `scope`.
      */
-    internal fun madeRecords(system: VelleSystem, example: Example, withFieldsOf: (ExampleRecord) -> Boolean = { true }): Map<ExampleRecord, Long> {
+    internal fun madeRecords(system: VelleSystem, example: Example): Map<ExampleRecord, Long> {
+        val handles = seededWithNoField(system, example)
+        giveFields(system, example, handles, toRecord = { true })
+        return handles
+    }
+
+    /** Each record of the example, those it only points at included, seeded with no field. */
+    private fun seededWithNoField(system: VelleSystem, example: Example): Map<ExampleRecord, Long> {
         val referenced = example.fields.values.flatMap { fields -> fields.values.filterIsInstance<ExampleValue.ReferenceTo>().map { reference -> reference.record } }
         val records = (listOf(example.subject) + example.fields.keys + referenced).distinct()
-        val handles = records.associateWith { record -> system.envelope.seed(record.shape, emptyMap()) }
+        return records.associateWith { record -> system.envelope.seed(record.shape, emptyMap()) }
+    }
+
+    /**
+     * Gives each record [toRecord] admits every field the example names for it, in the records the runtime has read
+     * and not in the store: the fields last until a transaction opens or a record is seeded.
+     */
+    private fun giveFields(system: VelleSystem, example: Example, handles: Map<ExampleRecord, Long>, toRecord: (ExampleRecord) -> Boolean) {
         for ((record, fields) in example.fields) {
-            if (!withFieldsOf(record)) continue
+            if (!toRecord(record)) continue
             val instance = system.instance(handles.getValue(record)) ?: continue
             for ((field, value) in fields) {
                 when (value) {
@@ -239,7 +256,6 @@ object Replay {
                 }
             }
         }
-        return handles
     }
 
     /**
