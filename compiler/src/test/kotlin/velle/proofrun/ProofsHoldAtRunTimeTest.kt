@@ -191,6 +191,21 @@ class ProofsHoldAtRunTimeTest {
         }
     }
 
+    /**
+     * `Settle` fires for an invoice, `Unsettle` takes the invoice back into the condition of `Settle` inside the
+     * same transaction, and `Settle` fires for it again ([GuaranteesKeptAtClose.UNSETTLE_ONCE_SETTLED]). The
+     * invoice left the condition between the two firings, so the second is a new episode and breaks no claim.
+     */
+    @Test
+    fun `a rule that fires twice in one transaction for a record that left its condition in between breaks no claim`() {
+        val source = GuaranteesKeptAtClose.invoices(more = GuaranteesKeptAtClose.UNSETTLE_ONCE_SETTLED)
+        assertTrue("Settle" in provenClaims(source).rulesThatDisarmThemselves, "Settle is no longer read as making its own condition false")
+
+        val shown = explored("unsettle once settled", source).findings
+
+        assertTrue(shown.isEmpty(), failureMessage(shown, emptyMap()))
+    }
+
     private fun failureMessage(newFindings: Map<Finding, List<Step>>, noLongerShown: Map<Finding, String>): String =
         newFindings.entries.joinToString("\n") { (finding, steps) -> "$finding\n    after ${steps.joinToString(", then ")}" } +
             noLongerShown.entries.joinToString("\n", prefix = "\n") { (finding, tag) -> "no run shows $finding any more; remove its line ($tag)" }
