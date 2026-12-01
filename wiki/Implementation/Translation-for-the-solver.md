@@ -17,7 +17,7 @@ Every formula on this page is in [SMT-LIB](GLOSSARY#smt-lib), the text format SM
 | `BodyTranslation.kt` | `BodyTranslation` and `StateAfterTheBody`: a rule's body as a state before and a state after. |
 | `BodyReads.kt` | `BodyTouches`, `CollectionRead`, and `KnownMembers`: what a body's changes do to an `exists`, a `count`, or a `sum`. |
 | `ConditionQuestion.kt` | `Condition`, `ConditionAnswer`, `NotProvenReason`, and `ConditionQuestions.canAllHold`. |
-| `RuleBodyQuestions.kt` | `RuleBodyQuestions.staysInItsCondition`: does a firing take its record out of its condition ([§18](Reference-18-Run-once-guards)). |
+| `RuleBodyQuestions.kt` | `RuleBodyQuestions.staysInItsCondition`: does a firing take its record out of its condition ([§18](Reference-18-Run-once-guards)). `RuleBodyQuestions.canTakeARecordInto`: can a firing take a record into another rule's condition ([`checks.md` V38](checks#v38--the-rules-keep-a-limit-of-one-record)). |
 | `NeverQuestions.kt` | `NeverQuestions.keepsTheProhibition` and `FiringMoment`: does a firing keep a `never` ([§21](Reference-21-never)). |
 | `ConditionProver.kt` | `ConditionProver`, the one object the checks ask; it keeps each answer. |
 | `Example.kt` | `ExampleValues`: the values asked of the solver with a question, and the `Example` built from its answer. |
@@ -315,6 +315,8 @@ Each question below is asked through `ConditionProver`, which gives it a solver 
 - once for each record the body creates of a shape the prohibition is over, which meets it after (`askedOfTheCreatedRecords`). A creation inside a `for each` makes this "not proven".
 
 `assumed` are the prohibitions taken to hold of every record before the body, the asked one always among them. `AssumedProhibitions.statedForEveryRecord` states each, for every record the question names, as `present(r) implies not membership(r, prohibition)`, for up to three rounds, since stating one names more records. Which others are assumed depends on the `FiringMoment` (`assumedProhibitions` and `firingMomentOf` in `validation/NeverProofs.kt`). At `NO_CALLER`, a firing on a schedule or behind `after commit`, it is every prohibition that is not a refusal and reads no clock, and the rule's own condition is also taken to hold before the body unless the rule fires on `leaving` (`Asked.conditionHeld`). At `ANY`, a firing inside a commit's transaction, it is only those of them no rule can move (`Validator.doorNevers`). A prohibition that reads the clock is not asked. `NeverProofTest` pins the cases, among them `a nightly rule may read a prohibition a commit-triggered rule must not, since every prohibition holds between transactions`.
+
+**Can the body take a record into another rule's condition?** `ConditionProver.canTakeARecordInto(rule, entered)` asks `RuleBodyQuestions.canTakeARecordInto`, for each base of the rule's condition and each base of the entered rule's condition. The formulas are the rule's condition for its record in the state before, unless the rule fires on leaving, then a record `taken` that was outside the entered condition before, is in it after, and was not deleted, with the body committed. `taken` is any record of the entered condition's base, so a write through a reference, a created record, and a deleted record are covered as the rule's own record is. The answer is one of three, `TakingIn`: proven it cannot, not proven, or could not tell. No example is built from it, since V38 runs a whole commit through the runtime and decides by that (`Replay.ofEntering`).
 
 ## Related pages
 

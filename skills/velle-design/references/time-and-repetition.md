@@ -347,6 +347,7 @@ rule CloseDelinquencyEpisode when leaving Delinquent {
 - Each stretch of delinquency is one flag, opened on entry and resolved on exit.
 - `count(DelinquencyFlag where member == this) >= 3` is then "third delinquency".
 - `(OpenDelinquencyFlag for this)` is one record because the `never` says a member has at most one open flag. Without that line the compiler refuses the read and asks for the `never` or for `latest(... by ...)`.
+- Keep to one rule that opens the flag. With that `never` written, the compiler refuses (V38) two rules that can each open a flag for one member at one commit, and a rule that fires at the same commit as the opening rule and, by running first, lets a second flag be opened. The message names the rules and says to make the conditions exclusive, open the flag in one rule, or move the earlier rule behind `after commit`. A rule that opens the flag on a schedule or `after commit` must itself test `not exists OpenDelinquencyFlag for this` and create one flag for `this`.
 - A rule fires again each time a record re-enters its condition; no extra machinery is needed for "once per occurrence".
 
 ## 8. "All or none"
