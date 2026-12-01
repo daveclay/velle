@@ -161,6 +161,7 @@ internal object GuaranteesKeptAtClose {
     val accepted: Map<String, String> = mapOf(
         "invoices settled at close" to invoices(),
         "invoices with two more writers and a body over every invoice" to invoices(more = DISCOUNT_AND_REOPEN + PAY_EVERY_INVOICE),
+        "invoices unsettled once settled" to invoices(more = UNSETTLE_ONCE_SETTLED),
         "blocked accounts" to blockedAccounts,
         "order paid up front" to orderPaidUpFront,
         "receipt for a paid invoice" to receiptForAPaidInvoice,
