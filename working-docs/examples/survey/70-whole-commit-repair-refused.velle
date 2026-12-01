@@ -1,0 +1,30 @@
+-- OQ281: a flow in which one rule leaves the books in a state a guarantee
+-- forbids and a second rule puts them right before the transaction ends.
+-- A payment that covers the invoice leaves it paid and not settled; rule
+-- Settle fires from that write, in the same transaction, and settles it.
+-- The compiler refuses rule ApplyPayment under V10. The runtime accepts the
+-- Payment and the invoice ends settled
+-- (compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt).
+
+act Invoice {
+    total: decimal
+    paid: decimal initially 0
+    settled: boolean initially false
+}
+
+act Payment {
+    invoice: one Invoice
+    amount: decimal
+}
+
+shape PaidUnsettled = Invoice where paid >= total and not settled
+
+rule ApplyPayment when Payment {
+    invoice.paid = invoice.paid + amount
+}
+
+rule Settle when PaidUnsettled {
+    settled = true
+}
+
+never (Invoice where paid >= total and not settled)

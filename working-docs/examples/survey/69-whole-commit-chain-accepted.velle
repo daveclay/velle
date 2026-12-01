@@ -1,0 +1,29 @@
+-- OQ281: three declarations that each read well alone and conflict as a flow.
+-- Every order is approved at its own commit, an approved order is shipped,
+-- and no order is shipped unpaid. A Payment names its Order, so none can
+-- exist at the Order's own commit: every Order is refused.
+-- The compiler accepts the spec. The runtime refuses every Order
+-- (compiler/src/test/kotlin/velle/WholeCommitProbeTest.kt).
+
+act Order { total: decimal }
+
+act Payment {
+    order: one Order
+    amount: decimal
+}
+
+shape Approval { order: one Order }
+
+shape Shipment { order: one Order }
+
+shape ApprovedOrder = Order where exists Approval for this
+
+rule Approve when Order {
+    Approval from { order: this }
+}
+
+rule Ship when ApprovedOrder {
+    Shipment from { order: this }
+}
+
+never (Order where exists Shipment for this and not exists Payment for this)
