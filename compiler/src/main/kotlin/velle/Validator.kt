@@ -43,6 +43,9 @@ import velle.validation.*
 class Validator(internal val model: Model, internal val conditions: ConditionProver = ConditionProver(model)) {
     internal val diagnostics = model.diagnostics
 
+    /** Why V39 and V40 could not tell, one reason for each note they added, in the order they added them. */
+    internal val reasonsV39AndV40CouldNotTell = mutableListOf<velle.translation.NotProvenReason>()
+
     companion object {
         private fun allDiagnostics(declarations: List<Decl>): List<Diagnostic> {
             val model = Model(declarations)

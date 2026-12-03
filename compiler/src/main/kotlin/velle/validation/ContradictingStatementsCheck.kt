@@ -61,15 +61,18 @@ private fun Validator.whetherARecordMeets(condition: RefExpr): WhetherARecordMee
 private fun reasonToSay(answers: List<ConditionAnswer>): NotProvenReason? =
     answers.filterIsInstance<ConditionAnswer.NotProven>().map { answer -> answer.reason }.firstOrNull { reason -> reason !is NotProvenReason.FaultInVelle }
 
-private fun couldNotTellNote(code: String, whether: String, reason: NotProvenReason): Diagnostic =
-    Diagnostic.note(code, "the compiler could not tell whether $whether, because ${AnswerInWords.notProven(reason)}")
+/** Adds the note that the compiler could not tell [whether], and keeps [reason] for a test to count by. */
+private fun Validator.addCouldNotTellNote(code: String, whether: String, reason: NotProvenReason) {
+    reasonsV39AndV40CouldNotTell.add(reason)
+    diagnostics.add(Diagnostic.note(code, "the compiler could not tell whether $whether, because ${AnswerInWords.notProven(reason)}"))
+}
 
 /** Reports the refinement [name] when no record can be in it or the compiler cannot tell; true when it said either. */
 private fun Validator.reportRefinementNoRecordMeets(name: String): Boolean {
     when (val found = whetherARecordMeets(RefName(name))) {
         WhetherARecordMeets.NothingToReport -> return false
         WhetherARecordMeets.NoRecordDoes -> diagnostics.add(Diagnostic("V39", emptyRefinementMessage(name)))
-        is WhetherARecordMeets.CouldNotTell -> diagnostics.add(couldNotTellNote("V39", "any record can be a '$name'", found.reason))
+        is WhetherARecordMeets.CouldNotTell -> addCouldNotTellNote("V39", "any record can be a '$name'", found.reason)
     }
     return true
 }
@@ -78,7 +81,7 @@ private fun Validator.reportRuleThatNeverFires(rule: RuleDecl) {
     when (val found = whetherARecordMeets(rule.condition)) {
         WhetherARecordMeets.NothingToReport -> return
         WhetherARecordMeets.NoRecordDoes -> diagnostics.add(Diagnostic("V39", ruleNeverFiresMessage(rule)))
-        is WhetherARecordMeets.CouldNotTell -> diagnostics.add(couldNotTellNote("V39", "rule '${rule.name}' can ever fire", found.reason))
+        is WhetherARecordMeets.CouldNotTell -> addCouldNotTellNote("V39", "rule '${rule.name}' can ever fire", found.reason)
     }
 }
 
@@ -116,7 +119,7 @@ private fun Validator.checkSomeRequestIsAccepted(act: String) {
     val everyRecordForbidden = conditions.coverEvery(act, forbidden)
     if (everyRecordForbidden == ConditionAnswer.Proven) return run { diagnostics.add(Diagnostic("V40", noRequestAcceptedMessage(act, checkedAtTheDoor))) }
     val reason = reasonToSay(listOf(everyRecordForbidden)) ?: return
-    diagnostics.add(couldNotTellNote("V40", "any '$act' can ever be accepted", reason))
+    addCouldNotTellNote("V40", "any '$act' can ever be accepted", reason)
 }
 
 private fun noRequestAcceptedMessage(act: String, prohibitions: List<NeverDecl>): String {
