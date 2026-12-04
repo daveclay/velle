@@ -1,6 +1,6 @@
 # OQ288 — What it takes for the solver to work out `exists`, `count`, and `sum`
 
-**Status:** opened 2026-12-04 from a conversation with Dave about the list in `checks.md` V9. Investigated the same day. Needs no decision: D1 and D2 are decided. Nothing is built; the work items in section 6 are the build.
+**Status:** opened 2026-12-04 from a conversation with Dave about the list in `checks.md` V9. Investigated the same day. Needs no decision: D1 and D2 are decided. Nothing is built; the work items in section 7 are the build.
 
 **In plain terms:** many business rules say "there is a payment", "no more than one open flag", or "the total of the fills". The compiler can compare such statements only a little, so it refuses some specs that are right, and for some specs that are wrong it can say only "cannot prove" where it could show the mistake. This file says what the compiler does with these reads today, what each refused spec lacks, and what it would take to close the gap.
 
@@ -209,10 +209,46 @@ What changes is the reason a message gives when the answer is "not proven". Toda
 
 No wording is proposed here. The first work item below writes each reason as a refused spec, and the generated page is where Dave reads the wording. A reason with more than one sensible wording comes to him as D3.
 
-## 6. Work items
+## 6. The measure of solver steps
+
+`compiler/src/test/kotlin/velle/solver/StepsOfEverySpecTest.kt` runs the validator over every spec under `examples/` and every file under `working-docs/examples/survey/` and prints, for each, how many queries its checks put to the solver, the steps of them all, the steps of the hardest, and how many reached the limit of 200,000 steps. A query at the limit is answered "could not tell".
+
+**Before the build**, at the commit that added the test. Over all 127 specs: 1002 queries and 1,775,428 steps. The one example with a query at the limit is the pharmacy. That query looks for an example to settle a note of V41 (OQ283) and refuses nothing.
+
+| Spec | Queries | Steps of them all | Steps of the hardest | At the limit |
+|---|---|---|---|---|
+| `batches.velle` | 6 | 1348 | 849 | 0 |
+| `billing.velle` | 22 | 5356 | 1380 | 0 |
+| `bookings.velle` | 17 | 4039 | 821 | 0 |
+| `enrollment.velle` | 13 | 1737 | 504 | 0 |
+| `gallery.velle` | 12 | 2278 | 551 | 0 |
+| `loyalty.velle` | 21 | 10124 | 2714 | 0 |
+| `membership.velle` | 72 | 50084 | 6839 | 0 |
+| `moderation.velle` | 52 | 20560 | 1810 | 0 |
+| `orders.velle` | 11 | 1414 | 456 | 0 |
+| `partition_drift.velle` | 23 | 1790 | 222 | 0 |
+| `payments.velle` | 68 | 34998 | 2126 | 0 |
+| `peptides.velle` | 138 | 241465 | 41292 | 0 |
+| `pharmacy.velle` | 181 | 615511 | 216635 | 1 |
+| `platelayout.velle` | 2 | 1511 | 1507 | 0 |
+| `shipping.velle` | 3 | 261 | 119 | 0 |
+| `vendors.velle` | 9 | 2165 | 524 | 0 |
+
+The survey files of section 2:
+
+| Spec | Queries | Steps of them all | Steps of the hardest | At the limit |
+|---|---|---|---|---|
+| `03-assigned-field-refused.velle` | 2 | 3098 | 3034 | 0 |
+| `03-assigned-field-workaround.velle` | 20 | 519984 | 243317 | 2 |
+| `09-lookup-in-never-writer-refused.velle` | 3 | 2636 | 1857 | 0 |
+| `66-teardown-never-exists-deleted-refused.velle` | 4 | 2903 | 2652 | 0 |
+| `66-teardown-never-through-reference-refused.velle` | 4 | 3798 | 3547 | 0 |
+| `74-count-and-empty-answers-refused.velle` | 3 | 1469 | 523 | 0 |
+
+## 7. Work items
 
 - [ ] Before any change to the translation, write one refused spec under `compiler/src/test/resources/diagnostics/` for each reason of section 5 that a message can give for `exists`, `count`, `sum`, and `is held`, with the message each is to print, and show Dave the difference in `wiki/Normative/diagnostics.md`.
 
 - [x] Write a test that runs C6, C7, and C8 through the runtime and holds what the runtime does with the commit that breaks each prohibition. `compiler/src/test/kotlin/velle/RulesThatBreakAReadOverManyRecordsTest.kt`: the runtime refuses all three commits when the transaction closes.
-- [ ] Measure, on every spec under `examples/` and the survey folder, how many solver steps each question takes today, so that the same measure after the build shows what W1 costs.
+- [x] Measure, on every spec under `examples/` and the survey folder, how many solver steps each query takes today, so that the same measure after the build shows what W1 costs. Section 6 holds the numbers.
 - [ ] Build the changes listed under D1, for `exists`, `count`, `sum`, and `is held`, after the two items above.

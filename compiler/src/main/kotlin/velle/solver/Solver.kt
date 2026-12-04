@@ -52,6 +52,25 @@ object Solver {
         }
     }
 
+    /** While [measuringSteps] runs on a thread, the steps of every question asked on that thread, in the order asked. */
+    private val stepsMeasured = ThreadLocal<MutableList<Long>?>()
+
+    /** Runs [body] and gives, with its result, the steps each question asked on this thread took. It changes no answer. */
+    internal fun <T> measuringSteps(body: () -> T): Pair<T, List<Long>> {
+        val stepsOfEachQuestion = mutableListOf<Long>()
+        stepsMeasured.set(stepsOfEachQuestion)
+        try {
+            return body() to stepsOfEachQuestion
+        } finally {
+            stepsMeasured.remove()
+        }
+    }
+
+    /** Called by a solver after each question, with the steps it took. */
+    internal fun questionTook(steps: Long) {
+        stepsMeasured.get()?.add(steps)
+    }
+
     /** Runs [body] with the validator's questions asked as on [platform], as a test of a machine the solver cannot run on does. */
     @Synchronized
     internal fun <T> askingAsOn(platform: Platform, body: () -> T): T {
@@ -164,7 +183,7 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
                 if (!saysTheStepLimitWasSpent(unknownStatus)) throw unknownStatus
                 Satisfiability.CouldNotTell
             }
-            Answered(satisfiability, stepsSinceLastQuestion(prover.statistics))
+            Answered(satisfiability, stepsSinceLastQuestion(prover.statistics)).also { answered -> Solver.questionTook(answered.steps) }
         }
 
     /**
