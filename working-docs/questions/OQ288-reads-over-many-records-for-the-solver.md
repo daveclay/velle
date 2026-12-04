@@ -88,7 +88,7 @@ Lacks: a delete can only take a record out of a collection, with a `where` or wi
 
 ### Specs the rule can truly break
 
-In these three the compiler says "cannot prove". Reading each spec, the rule can leave a forbidden record, so no proof exists. What is missing is the example that shows the author the mistake. I have read the specs and not run them: no test holds that the runtime refuses these commits.
+In these three the compiler says "cannot prove". The rule can leave a forbidden record, so no proof exists. What is missing is the example that shows the author the mistake. `RulesThatBreakAReadOverManyRecordsTest` runs each spec with the validator left out and holds that the runtime refuses the commit when its transaction closes.
 
 **C6.** `NeverProofTest`, "a delete read through a count the compiler does not work out afterwards is not proven": `never (Order where count(lineItems) == 1)` beside a rule that deletes a line item. An order with two items is left with one.
 
@@ -213,6 +213,6 @@ No wording is proposed here. The first work item below writes each reason as a r
 
 - [ ] Before any change to the translation, write one refused spec under `compiler/src/test/resources/diagnostics/` for each reason of section 5 that a message can give for `exists`, `count`, `sum`, and `is held`, with the message each is to print, and show Dave the difference in `wiki/Normative/diagnostics.md`.
 
-- [ ] Write a test that runs C6, C7, and C8 through the runtime and holds what the runtime does with the commit that breaks each prohibition.
+- [x] Write a test that runs C6, C7, and C8 through the runtime and holds what the runtime does with the commit that breaks each prohibition. `compiler/src/test/kotlin/velle/RulesThatBreakAReadOverManyRecordsTest.kt`: the runtime refuses all three commits when the transaction closes.
 - [ ] Measure, on every spec under `examples/` and the survey folder, how many solver steps each question takes today, so that the same measure after the build shows what W1 costs.
 - [ ] Build the changes listed under D1, for `exists`, `count`, `sum`, and `is held`, after the two items above.
