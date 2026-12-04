@@ -247,8 +247,8 @@ The survey files of section 2:
 
 ## 7. Work items
 
-- [ ] Before any change to the translation, write one refused spec under `compiler/src/test/resources/diagnostics/` for each reason of section 5 that a message can give for `exists`, `count`, `sum`, and `is held`, with the message each is to print, and show Dave the difference in `wiki/Normative/diagnostics.md`.
+- [x] Before any change to the translation, write one refused spec under `compiler/src/test/resources/diagnostics/` for each reason of section 5 that a message can give for `exists`, `count`, `sum`, and `is held`, with the message each is to print, and show Dave the difference in `wiki/Normative/diagnostics.md`.
 
 - [x] Write a test that runs C6, C7, and C8 through the runtime and holds what the runtime does with the commit that breaks each prohibition. `compiler/src/test/kotlin/velle/RulesThatBreakAReadOverManyRecordsTest.kt`: the runtime refuses all three commits when the transaction closes.
 - [x] Measure, on every spec under `examples/` and the survey folder, how many solver steps each query takes today, so that the same measure after the build shows what W1 costs. Section 6 holds the numbers.
-- [ ] Build the changes listed under D1, for `exists`, `count`, `sum`, and `is held`, after the two items above.
+- [x] Build the changes listed under D1, for `exists`, `count`, `sum`, and `is held`, after the two items above.
