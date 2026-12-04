@@ -279,6 +279,13 @@ act StockLot {
 
 never (StockLot where received <= 0)
 
+-- A lot never holds less than nothing. No rule may leave one below zero: a
+-- fill takes no more than the lot holds, a count sets the balance to what was
+-- counted, and a fill that goes back to the shelf only raises it.
+-- velle: a guarantee over a derivation that sums a filtered inverse; the
+-- compiler proves it of every rule that creates a record the balance reads
+never (StockLot where onHand < 0)
+
 shape ExpiredLot     = StockLot where expiresOn < today
 shape QuarantinedLot = StockLot where quarantines is not empty
 shape RecalledLot    = StockLot where recalls is not empty
@@ -664,10 +671,8 @@ shape MultiplePrescribers = Patient where
 -- same sentence means what it says. And a fill never takes more than the lot
 -- holds: the fill is what lowers the balance, so that is decided in the
 -- partition — evaluated once, at the request, over the shelf as it stands —
--- and answered on record. (A constraint on the lot, `never (StockLot where
--- onHand < 0)`, was refused by checks V29: the nightly return to stock
--- creates a record the balance reads, and v0 cannot see that a return only
--- raises it.)
+-- and answered on record. The lot's own prohibition, `never (StockLot where
+-- onHand < 0)`, is what the partition keeps.
 -- velle: refusals (`requires` and `never` over the transient act) beside a constraint on the
 -- record it produces, beside a rejection-as-data partition on one act whose
 -- two sides are a derived boolean and its negation (checks V18's complement
@@ -722,6 +727,10 @@ shape Fill {
     total: decimal = quantity * unitPrice
     amountDue: decimal = if exists (claims where PaidClaim) then sum(claims where PaidClaim, patientPays) else total
 }
+
+-- A fill is of something: what goes back to the shelf uncollected is what
+-- left it.
+never (Fill where quantity <= 0)
 
 shape FillRefusal is Refusal {
     requestKey: text
