@@ -1,6 +1,6 @@
 # OQ288 — What it takes for the solver to work out `exists`, `count`, and `sum`
 
-**Status:** opened 2026-12-04 from a conversation with Dave about the list in `checks.md` V9. Investigated the same day. Needs no decision: D1 and D2 are decided. Nothing is built; the work items in section 5 are the build.
+**Status:** opened 2026-12-04 from a conversation with Dave about the list in `checks.md` V9. Investigated the same day. Needs no decision: D1 and D2 are decided. Nothing is built; the work items in section 6 are the build.
 
 **In plain terms:** many business rules say "there is a payment", "no more than one open flag", or "the total of the fills". The compiler can compare such statements only a little, so it refuses some specs that are right, and for some specs that are wrong it can say only "cannot prove" where it could show the mistake. This file says what the compiler does with these reads today, what each refused spec lacks, and what it would take to close the gap.
 
@@ -197,7 +197,21 @@ I recommend yes.
 
 **Decided:** yes, they wait, on 2026-12-04. Dave: "OQ288 recommendations look right to me."
 
-## 5. Work items
+## 5. What a message says once these reads are worked out
+
+Every check asks the solver its own query and writes its own message from the answer, so the check, the rule, and the `never` are named as they are today (`wiki/Normative/checks.md` V9: an answer that is not a proof is an error "of the check that asked"). D1 changes the shared translation and nothing about which check asks.
+
+What changes is the reason a message gives when the answer is "not proven". Today that reason is written by `notProven` in `compiler/src/main/kotlin/velle/translation/AnswerInWords.kt`, and for these reads it is "it does not work out the value of `count(lineItems)`" (`wiki/Normative/diagnostics.md`, the rows for V1, V18, and V26). After D1 that sentence is false for `exists`, `count`, `sum`, and `is held`, because the compiler works out part of each.
+
+- **A spec the rule can truly break (C6, C7, C8)** moves from "may break it" to "breaks it", with the example's records in the spec's words, in the form V10 prints today for a field (`diagnostics.md`, the first V10 row). This needs the example's records for the collection to be made and run through the runtime's evaluation.
+- **A query that reaches the step limit** keeps today's reason, "the question takes more work than the compiler allows itself".
+- **An answer that rests on a record the query does not mention** has no wording today. It is the one case W1 cannot follow. The message has to name the read and the collection and say, in the author's words, that some other record of the collection could change the answer.
+
+No wording is proposed here. The first work item below writes each reason as a refused spec, and the generated page is where Dave reads the wording. A reason with more than one sensible wording comes to him as D3.
+
+## 6. Work items
+
+- [ ] Before any change to the translation, write one refused spec under `compiler/src/test/resources/diagnostics/` for each reason of section 5 that a message can give for `exists`, `count`, `sum`, and `is held`, with the message each is to print, and show Dave the difference in `wiki/Normative/diagnostics.md`.
 
 - [ ] Write a test that runs C6, C7, and C8 through the runtime and holds what the runtime does with the commit that breaks each prohibition.
 - [ ] Measure, on every spec under `examples/` and the survey folder, how many solver steps each question takes today, so that the same measure after the build shows what W1 costs.
