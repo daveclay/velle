@@ -1,6 +1,6 @@
 # OQ288 — What it takes for the solver to work out `exists`, `count`, and `sum`
 
-**Status:** opened 2026-12-04 from a conversation with Dave about the list in `checks.md` V9. Investigated the same day. Needs Dave's decision: D1 and D2 await him. Nothing is built.
+**Status:** opened 2026-12-04 from a conversation with Dave about the list in `checks.md` V9. Investigated the same day. Needs no decision: D1 and D2 are decided. Nothing is built; the work items in section 5 are the build.
 
 **In plain terms:** many business rules say "there is a payment", "no more than one open flag", or "the total of the fills". The compiler can compare such statements only a little, so it refuses some specs that are right, and for some specs that are wrong it can say only "cannot prove" where it could show the mistake. This file says what the compiler does with these reads today, what each refused spec lacks, and what it would take to close the gap.
 
@@ -113,7 +113,7 @@ In these three the compiler says "cannot prove". Reading each spec, the rule can
 
 ## 4. Decisions
 
-### D1. The solver is given these reads as facts about named records
+### D1. The solver is given these reads as facts about named records · Decided 2026-12-04
 
 Is W1 the way the solver is given `exists`, `count`, `sum`, and `is held`, with no statement about every record there is?
 
@@ -177,7 +177,9 @@ rule TerminateServers when (Server where environment is Expired) on Nightly {
 - `wiki/Implementation/Translation-for-the-solver.md`, sections 3 to 5.
 - Survey files 66 and 74 validate. `examples/pharmacy/pharmacy.velle` gains `never (StockLot where onHand < 0)`.
 
-### D2. `exists`, `count`, `sum`, and `is held` are built, and `first` and `latest` wait
+**Decided:** yes, W1, on 2026-12-04. Dave: "OQ288 recommendations look right to me."
+
+### D2. `exists`, `count`, `sum`, and `is held` are built, and `first` and `latest` wait · Decided 2026-12-04
 
 Are `first`, `latest`, and a lookup by a key left as they are for now?
 
@@ -193,8 +195,10 @@ I recommend yes.
 - Pro: one pass over every read on V9's list.
 - Con: a larger build for no refused spec.
 
+**Decided:** yes, they wait, on 2026-12-04. Dave: "OQ288 recommendations look right to me."
+
 ## 5. Work items
 
 - [ ] Write a test that runs C6, C7, and C8 through the runtime and holds what the runtime does with the commit that breaks each prohibition.
 - [ ] Measure, on every spec under `examples/` and the survey folder, how many solver steps each question takes today, so that the same measure after the build shows what W1 costs.
-- [ ] Build what D1 and D2 decide, once decided.
+- [ ] Build the changes listed under D1, for `exists`, `count`, `sum`, and `is held`, after the two items above.
