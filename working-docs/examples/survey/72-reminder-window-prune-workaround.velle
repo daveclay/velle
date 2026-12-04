@@ -1,0 +1,28 @@
+-- OQ53, what an author writes today in place of
+-- 72-reminder-window-prune-refused.velle. The 3-day test is a named refinement,
+-- and V25 asks the solver whether a reminder older than 90 days can be a
+-- RecentReminder. It cannot, so the delete is accepted.
+
+act Invoice {
+    code: text
+    due: Date
+}
+
+shape OverdueInvoice = Invoice where due < today
+
+shape Reminder {
+    invoice: one Invoice? initially required   -- goes absent if the invoice is deleted
+    sentOn: Date
+}
+
+shape RecentReminder = Reminder where sentOn > today - 3 days   -- the 3-day window, given a name
+
+rule RemindOverdue
+    when (OverdueInvoice where not exists RecentReminder for this)   -- fires only while no recent reminder exists
+    on Daily {
+    Reminder from { invoice: this, sentOn: today }   -- the reminder is the record that stops the rule firing again
+}
+
+rule PruneOldReminders when (Reminder where sentOn < today - 90 days) on Monthly {
+    delete this   -- accepted: sentOn < today - 90 days and sentOn > today - 3 days never hold together
+}

@@ -1,0 +1,28 @@
+-- OQ53, the delete that cannot make a rule fire again because of two time
+-- windows (the case OQ37 accepted as refused). A reminder is sent unless one
+-- was sent in the last 3 days. Reminders older than 90 days are deleted. A
+-- reminder that old is never one the 3-day test reads, and V25 refuses the
+-- delete all the same.
+
+act Invoice {
+    code: text
+    due: Date
+}
+
+shape OverdueInvoice = Invoice where due < today
+
+shape Reminder {
+    invoice: one Invoice? initially required   -- goes absent if the invoice is deleted
+    sentOn: Date
+}
+
+rule RemindOverdue
+    when (OverdueInvoice where
+          not exists (Reminder where invoice == this and sentOn > today - 3 days))   -- fires only while no reminder of the last 3 days exists
+    on Daily {
+    Reminder from { invoice: this, sentOn: today }   -- the reminder is the record that stops the rule firing again
+}
+
+rule PruneOldReminders when (Reminder where sentOn < today - 90 days) on Monthly {
+    delete this   -- [V25]: "it can delete any 'Reminder'", though one older than 90 days is outside the 3-day test
+}

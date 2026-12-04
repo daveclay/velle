@@ -1,0 +1,27 @@
+-- OQ53, the capture of a base shape's own derived property (peptides S6).
+-- `meanScore` is declared on `Trial` itself, so it has a value for every trial
+-- at every moment. V6 looks through it to the scores it reads and refuses the
+-- capture, because `closed` says nothing about `Score`.
+
+act Trial {
+    name: text
+    closed: boolean initially false
+    meanScore: decimal = if count(scores) == 0 then 0.0 else sum(scores, value) / count(scores)   -- derived on the base shape
+}
+
+act Score {
+    trial: one Trial
+    value: decimal
+}
+
+shape ClosedTrial = Trial where closed {
+    captured meanScoreAtClose: decimal = meanScore   -- [V6]: reads Score.trial and Score.value beyond the base shape
+}
+
+transient act CloseTrial {
+    trial: one Trial
+}
+
+rule ApplyClose when CloseTrial {
+    trial.closed = true   -- the commit at which the trial enters ClosedTrial and the capture is taken
+}
