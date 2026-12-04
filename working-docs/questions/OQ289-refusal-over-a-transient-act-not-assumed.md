@@ -74,9 +74,9 @@ What stays as it is:
 
 Files:
 
-- `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`, `assumedProhibitions`: add the refusals among `doorNevers` for `FiringMoment.ANY`, and rename `heldAtEveryStoredState` use so the names still say what the lists contain.
+- `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`, `assumedProhibitions`: add the refusals among `doorNevers` for `FiringMoment.ANY`, and name the two lists for what each contains.
 - `compiler/src/test/kotlin/velle/NeverProofTest.kt`: the spec of section 1 validates. The same spec without the refusal is shown to break the guarantee. A refusal checked where the transaction closes is not assumed.
-- `compiler/src/test/kotlin/velle/ProhibitionReplayTest.kt`: an example whose request meets an assumed refusal is not a state the runtime reaches.
+- `compiler/src/test/kotlin/velle/translation/ProhibitionReplayTest.kt`: an example whose request meets an assumed refusal is not a state the runtime reaches.
 - `wiki/Normative/checks.md` V10: say which prohibitions the proof takes as given for a rule fired by a request.
 - `examples/pharmacy/pharmacy.velle`: add `never (Drug where reorderPoint < 0)` and rewrite the comment above `SetReorderPoint`.
 - `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle`: removed, since the test holds the spec.
