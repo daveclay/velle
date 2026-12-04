@@ -46,8 +46,8 @@ class ValidatorTest {
         assertEquals(
             "rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' " +
                 "(Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at " +
-                "every tick with no caller to tell, and the rule breaks it: firing for an Order with placedOn 1969-12-24, " +
-                "and a Shipment with order itself at 1970-01-01T00:00:00Z, it leaves a record the prohibition forbids; " +
+                "every tick with no caller to tell, and the rule breaks it: firing for an Order with placedOn 1970-01-02, " +
+                "and a Shipment with order itself at 1970-01-09T06:00:00Z, it leaves a record the prohibition forbids; " +
                 "condition 'CancelUnpaid' so it cannot create a 'Cancellation' " +
                 "the prohibition forbids, put the books right within the firing, or retract the prohibition (Reference §21)",
             d.single().message)

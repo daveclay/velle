@@ -79,7 +79,7 @@ class PutRightQuestions(private val model: Model, private val solver: RunningSol
         val condition = rule.condition
         // the scope `RuleFiring.conditionScopeName` reads the body in
         val scope = if (condition is RefName && (condition.name in model.shapes || condition.name in model.refinements)) condition.name else base
-        return BodyTranslation(model, solver.formulas).of(rule, base, scope)
+        return BodyTranslation(model, solver.formulas, solver::neverHolds).of(rule, base, scope)
     }
 
     /** Whether the body commits with [conditions] holding in no state at all. Only that answer is a proof. */

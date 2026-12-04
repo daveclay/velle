@@ -1,6 +1,25 @@
--- A `LineItem` deleted while `never (Order where count(lineItems) == 1)` reads it, through a count the compiler does not work out after a delete.
-act Order { code: text }
-shape LineItem { order: one Order? initially required, sku: text }
-never (Order where count(lineItems) == 1)
-transient act Remove { item: one LineItem }
-rule ApplyRemove when Remove { delete item }
+-- A `Zone` deleted while `never (Warehouse where count(Shelf where zone?.active) > 5)` reads it. Deleting a zone leaves
+-- every shelf that pointed at it with no zone, so the count can only fall, through shelves the rule does not name.
+
+act Warehouse {
+    name: text
+}
+
+act Zone {
+    active: boolean
+}
+
+act Shelf {
+    zone: one Zone?
+    label: text
+}
+
+never (Warehouse where count(Shelf where zone?.active) > 5)
+
+transient act CloseZone {
+    zone: one Zone
+}
+
+rule ApplyClose when CloseZone {
+    delete zone
+}

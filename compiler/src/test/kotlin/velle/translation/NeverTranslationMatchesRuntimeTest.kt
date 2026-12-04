@@ -22,7 +22,7 @@ import kotlin.test.fail
 class NeverTranslationMatchesRuntimeTest {
 
     private val seed = 20261130L
-    private val cases = 400
+    private val cases = 900
     private val worldsPerCase = 40
 
     private val prohibitions = listOf(
@@ -30,9 +30,17 @@ class NeverTranslationMatchesRuntimeTest {
         "Task where count(notes) > 2", "Task where exists (Note where task == this and kind == \"b\")",
         "Note where kind == \"b\"", "Task where sum(notes, size) < 0", "Task where done and not exists Note for this",
         "Note where size < 0", "Note where size > count(task.notes)", "Task where owner is none and done",
+        // reads over many records that a delete, a moved note, or a changed field takes a record out of or puts one into
+        "Task where count(notes) == 1", "Task where count(Note where task == this and kind == \"b\") > 1",
+        "Task where notes is empty and done", "Task where sum(Note where task == this and kind == \"a\", size) > 3",
+        "Task where count(notes) > 0 and notes is empty", "Person where this is held and name == \"x\"",
+        "Task where done and exists (Note where task == this and size > 2)",
     )
 
-    private val conditions = listOf("not done", "count < 3", "label is none", "count(notes) < 2", "owner is some", "count >= 0")
+    private val conditions = listOf(
+        "not done", "count < 3", "label is none", "count(notes) < 2", "owner is some", "count >= 0",
+        "count(notes) > 0", "notes is empty", "pinned is some", "owner is not held",
+    )
 
     private val statements = listOf(
         "done = true", "done = false", "count = count + 1", "count = count - 1", "count = 0", "count = count(notes)",
@@ -43,6 +51,8 @@ class NeverTranslationMatchesRuntimeTest {
         "for each note in notes {\n        note.kind = \"a\"\n    }",
         "for each note in notes {\n        delete note\n    }",
         "delete owner", "delete pinned",
+        "pinned.kind = \"b\"", "pinned.kind = \"a\"", "pinned.size = 0", "pinned.size = 3", "pinned.task = this",
+        "owner.name = \"x\"", "Pass from { person: owner }",
     )
 
     private fun spec(never: String, assumed: String, condition: String, onSchedule: Boolean, body: List<String>) = """
@@ -59,6 +69,7 @@ class NeverTranslationMatchesRuntimeTest {
             kind: text
             size: integer
         }
+        shape Pass { person: one Person }
         never ($never)
         never ($assumed)
         shape Ready = Task where $condition
@@ -109,14 +120,15 @@ class NeverTranslationMatchesRuntimeTest {
         }
     }
 
-    /** Two tasks, a person they may name, and up to three notes on them, each field given a value at random. */
+    /** Two tasks, a person they may name, who may hold a pass, and up to three notes on them, each field given a value at random. */
     private fun randomWorld(random: Random): Example {
         val task = ExampleRecord("Task", BigInteger.ONE)
         val other = ExampleRecord("Task", BigInteger.valueOf(3L))
         val person = ExampleRecord("Person", BigInteger.TWO)
         val fields = linkedMapOf<ExampleRecord, Map<String, ExampleValue>>()
         for (record in listOf(task, other)) fields[record] = randomTask(random, person)
-        fields[person] = mapOf("name" to ExampleValue.Of(Value.VText("Ada")))
+        fields[person] = mapOf("name" to ExampleValue.Of(Value.VText(listOf("Ada", "x").random(random))))
+        if (random.nextBoolean()) fields[ExampleRecord("Pass", BigInteger.valueOf(20L))] = mapOf("person" to ExampleValue.ReferenceTo(person))
         val notes = List(random.nextInt(0, 4)) { index -> ExampleRecord("Note", BigInteger.valueOf(10L + index)) }
         for (note in notes) {
             fields[note] = mapOf(

@@ -1,19 +1,25 @@
--- A `never` over a field a rule assigns, where the rule's new value comes from a sum the compiler does not work out: `Recount` sets a lot's count from its movements, and the prohibition says the count is never below zero.
-act StockLot {
-    counted: integer initially 0
+-- A `never` over a count, beside a rule that assigns a field the count's filter reads on another record: closing a zone
+-- takes every shelf in it out of the count, so the count can only fall, through shelves the rule does not name.
+
+act Warehouse {
+    name: text
 }
 
-act Movement {
-    lot: one StockLot
-    quantity: integer
+act Zone {
+    active: boolean
 }
 
-transient act Recount {
-    lot: one StockLot
+act Shelf {
+    zone: one Zone
+    label: text
 }
 
-rule ApplyRecount when Recount {
-    lot.counted = sum(lot.movements, quantity)
+never (Warehouse where count(Shelf where zone.active) > 5)
+
+transient act CloseZone {
+    zone: one Zone
 }
 
-never (StockLot where counted < 0)
+rule ApplyClose when CloseZone {
+    zone.active = false
+}

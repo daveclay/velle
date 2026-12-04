@@ -1,26 +1,28 @@
--- A nightly rule creates a `Return`, which `never (StockLot where onHand < 0)` reads through a sum: the compiler cannot prove the return keeps the balance, since nothing says a fill's quantity is zero or more.
+-- A nightly rule creates a `Closure`, which `never (Warehouse where count(Shelf where zone is OpenZone) > 5)` reads:
+-- closing a zone takes every shelf in it out of the count, so the count can only fall, through shelves the rule does
+-- not name.
 
-act StockLot {
-    received: integer
-    onHand: integer = received - sum(fills, quantity) + sum(returns, quantity)
+act Warehouse {
+    name: text
 }
 
-act Fill {
-    lot: one StockLot
-    quantity: integer
-    collected: boolean initially false
+act Zone {
+    lastUsedOn: Date
 }
 
-act Return {
-    lot: one StockLot
-    fill: one Fill
-    quantity: integer
+act Shelf {
+    zone: one Zone
+    label: text
 }
 
-shape Uncollected = Fill where not collected and not exists Return for this
+shape Closure {
+    zone: one Zone
+}
 
-never (StockLot where onHand < 0)
+shape OpenZone = Zone where not exists Closure for this
 
-rule ReturnUncollected when Uncollected on Nightly {
-    Return from { lot: lot, fill: this, quantity: quantity }
+never (Warehouse where count(Shelf where zone is OpenZone) > 5)
+
+rule CloseIdle when (OpenZone where lastUsedOn < today - 90 days) on Nightly {
+    Closure from { zone: this }
 }

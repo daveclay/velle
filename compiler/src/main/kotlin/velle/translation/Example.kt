@@ -234,3 +234,60 @@ internal object ExampleValues {
 
     private val ESCAPE = Regex("""\\u\{([0-9a-fA-F]+)\}""")
 }
+
+/**
+ * An example of the records that are there: the subject, and each record a translation names of the state before
+ * that is there, with the fields read of it. A record read through a reference that is absent is no record, and is
+ * left out; a record named that nothing was read of is kept, with no field.
+ */
+internal object ExampleOfTheRecordsThere {
+
+    /** What the solver is asked for: every field read, and each record named with whether it is there. Read after every formula is written. */
+    fun wanted(translation: ExpressionTranslation, subject: RecordTerm): Map<String, Formula> {
+        val wanted = ExampleValues.wanted(translation, subject).toMutableMap()
+        for ((place, record) in translation.records.withIndex()) {
+            wanted["named!$place!id"] = record.id
+            wanted["named!$place!there"] = record.present
+        }
+        return wanted
+    }
+
+    /** The example the solver's [values] describe; null when a value is one no field can hold. */
+    fun example(model: Model, base: String, translation: ExpressionTranslation, values: Map<String, Any>): Example? {
+        val built = (ExampleValues.example(model, base, translation, values) as? BuiltExample.Built)?.example ?: return null
+        val there = translation.records.withIndex().mapNotNull { (place, record) -> namedRecordThere(translation, place, record, values) }.toSet()
+        val fieldsOfRecordsThere = built.fields.filterKeys { record -> record == built.subject || record in there }
+        val namedOnly = (there - fieldsOfRecordsThere.keys).associateWith { emptyMap<String, ExampleValue>() }
+        return built.copy(fields = fieldsOfRecordsThere + namedOnly)
+    }
+
+    /**
+     * Reads every required field of every record [translation] names, so that the example gives each a value the
+     * prohibitions allow, and a required reference a record that is named too. The records those references name
+     * are read in turn, [REQUIRED_FIELD_ROUNDS] deep; past that the replay gives a field any value.
+     */
+    fun readRequiredFieldsOfTheRecordsNamed(model: Model, translation: ExpressionTranslation) {
+        val alreadyRead = mutableSetOf<Pair<Formula, String>>()
+        repeat(REQUIRED_FIELD_ROUNDS) {
+            val notYetRead = translation.records.toList().filter { record -> alreadyRead.add(record.id to record.shape) }
+            for (record in notYetRead) readRequiredFieldsOf(model, translation, record)
+        }
+    }
+
+    private fun readRequiredFieldsOf(model: Model, translation: ExpressionTranslation, record: RecordTerm) {
+        val shape = translation.shapeOf(record)?.takeIf { named -> named in model.shapes } ?: return
+        model.membersOf(shape).values
+            .filter { member -> member.stored && !member.timestamp && !member.actor && isOneRequiredValue(member.type) }
+            .forEach { member -> translation.storedFieldAsItIs(record, member) }
+    }
+
+    private fun isOneRequiredValue(type: VType): Boolean = type !is VType.Optional && type !is VType.Coll && type !is VType.CollS
+
+    private const val REQUIRED_FIELD_ROUNDS = 1
+
+    private fun namedRecordThere(translation: ExpressionTranslation, place: Int, record: RecordTerm, values: Map<String, Any>): ExampleRecord? {
+        if (values["named!$place!there"] != true) return null
+        val shape = translation.shapeOf(record) ?: return null
+        return ExampleValues.recordNumber(values["named!$place!id"])?.let { number -> ExampleRecord(shape, number) }
+    }
+}
