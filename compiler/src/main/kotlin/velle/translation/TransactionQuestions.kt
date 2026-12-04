@@ -191,37 +191,11 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
         for (never in asked.checkedAtTheActsCommit) constraints += booleans.not(state.membership(actRecord, never.target))
     }
 
-    /**
-     * What the solver is asked for to build an example: the act's record, every field read of the state before the
-     * act, and each record named of that state with whether it is there. Read after [facts].
-     */
-    fun wantedForAnExample(): Map<String, Formula> {
-        val wanted = ExampleValues.wanted(storedState, asRecordOf(steps.first().created.single())).toMutableMap()
-        for ((place, record) in storedState.records.withIndex()) {
-            wanted["named!$place!id"] = record.id
-            wanted["named!$place!there"] = record.present
-        }
-        return wanted
-    }
+    /** What the solver is asked for to build an example ([ExampleOfTheRecordsThere]). Read after [facts]. */
+    fun wantedForAnExample(): Map<String, Formula> = ExampleOfTheRecordsThere.wanted(storedState, asRecordOf(steps.first().created.single()))
 
-    /**
-     * The example the solver's [values] describe: the act's request as its subject, and each record named of the
-     * state before the act that is there, with the fields read of it. A record read through a reference that is
-     * absent is no record, and is left out. Null when a value is one no field can hold.
-     */
-    fun exampleFrom(values: Map<String, Any>): Example? {
-        val built = (ExampleValues.example(model, asked.act, storedState, values) as? BuiltExample.Built)?.example ?: return null
-        val there = storedState.records.withIndex().mapNotNull { (place, record) -> namedRecordThere(place, record, values) }.toSet()
-        val fieldsOfRecordsThere = built.fields.filterKeys { record -> record == built.subject || record in there }
-        val namedOnly = (there - fieldsOfRecordsThere.keys).associateWith { emptyMap<String, ExampleValue>() }
-        return built.copy(fields = fieldsOfRecordsThere + namedOnly)
-    }
-
-    private fun namedRecordThere(place: Int, record: RecordTerm, values: Map<String, Any>): ExampleRecord? {
-        if (values["named!$place!there"] != true) return null
-        val shape = storedState.shapeOf(record) ?: return null
-        return ExampleValues.recordNumber(values["named!$place!id"])?.let { number -> ExampleRecord(shape, number) }
-    }
+    /** The example the solver's [values] describe: the act's request as its subject, and each record named of the state before the act that is there. */
+    fun exampleFrom(values: Map<String, Any>): Example? = ExampleOfTheRecordsThere.example(model, asked.act, storedState, values)
 
     /**
      * Every `count`, `exists`, emptiness test, and selected record read in any state of the transaction, said to be
@@ -236,36 +210,10 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
         }
         facts()
         states.forEach { state -> state.nameOneMoreRecordForEachCollection() }
-        readRequiredFieldsOfTheRecordsNamed()
+        ExampleOfTheRecordsThere.readRequiredFieldsOfTheRecordsNamed(model, storedState)
         // the prohibitions taken to hold before the act are stated of the records just named, which reads more forms
         facts()
         return states.flatMap { state -> state.stated() }
-    }
-
-    /**
-     * Reads every required field of every record named of the state before the act, so that the example gives each a
-     * value the prohibitions allow, and a required reference a record that is named too. The records those
-     * references name are read in turn, [REQUIRED_FIELD_ROUNDS] deep; past that the replay gives a field any value.
-     */
-    private fun readRequiredFieldsOfTheRecordsNamed() {
-        val alreadyRead = mutableSetOf<Pair<Formula, String>>()
-        repeat(REQUIRED_FIELD_ROUNDS) {
-            val notYetRead = storedState.records.toList().filter { record -> alreadyRead.add(record.id to record.shape) }
-            for (record in notYetRead) readRequiredFieldsOf(record)
-        }
-    }
-
-    private fun readRequiredFieldsOf(record: RecordTerm) {
-        val shape = storedState.shapeOf(record)?.takeIf { named -> named in model.shapes } ?: return
-        model.membersOf(shape).values
-            .filter { member -> member.stored && !member.timestamp && !member.actor && isOneRequiredValue(member.type) }
-            .forEach { member -> storedState.storedFieldAsItIs(record, member) }
-    }
-
-    private fun isOneRequiredValue(type: VType): Boolean = type !is VType.Optional && type !is VType.Coll && type !is VType.CollS
-
-    private companion object {
-        const val REQUIRED_FIELD_ROUNDS = 1
     }
 
     private val state: ExpressionTranslation get() = steps.last().after
@@ -394,9 +342,9 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
  * names that are there and that no step deleted, and the records the steps created. [stated] says of each
  * collection form read in the state, through [translation], that it is what those records make it.
  */
-private class RecordsOfOneState(
+internal class RecordsOfOneState(
     private val model: Model,
-    formulas: FormulaManager,
+    private val formulas: FormulaManager,
     private val translation: ExpressionTranslation,
     private val storedState: ExpressionTranslation,
     private val stepsDone: List<TranslatedStep>,
@@ -434,14 +382,11 @@ private class RecordsOfOneState(
     private fun collectionOf(marked: MarkedValue): CollectionRead? =
         CollectionRead.of(model, translation, asACount(marked.read.expression) ?: marked.read.expression, marked.read.place)
 
-    /** One record that may be among a collection's records, with whether it is: it is there, and it meets the collection. */
-    private class Candidate(val record: RecordTerm, val shape: String, val isOne: BooleanFormula)
-
     fun stated(): List<BooleanFormula> {
         // a `for each` creates or deletes records the example cannot name
         val followed = stepsDone.flatMap { step -> step.effects }.none { effect -> effect is Effect.CreatedSomewhere || effect == Effect.DeletedSomewhere }
         if (!followed) return emptyList()
-        return translation.markedValues.toList().flatMap { marked -> statedOf(marked) }
+        return translation.markedValues.toList().flatMap { marked -> statedOf(marked) } + statedOfTheCounts()
     }
 
     private fun statedOf(marked: MarkedValue): List<BooleanFormula> {
@@ -454,8 +399,26 @@ private class RecordsOfOneState(
             CollectionForm.ANY -> (marked.value as? BooleanTerm)?.let { value -> listOf(booleans.equivalence(value.value, anyOf(candidates))) }
             CollectionForm.NONE -> (marked.value as? BooleanTerm)?.let { value -> listOf(booleans.equivalence(value.value, booleans.not(anyOf(candidates)))) }
             CollectionForm.HOW_MANY -> (marked.value as? NumberTerm)?.let { value -> listOf(rationals.equal(value.value, howMany(candidates))) }
-            CollectionForm.SUM -> null
+            CollectionForm.SUM -> (marked.value as? NumberTerm)?.let { value -> sumOver(candidates, collection)?.let { sum -> listOf(rationals.equal(value.value, sum)) } }
         }.orEmpty()
+    }
+
+    /** The sum of the amounts of the [candidates] that are records of [collection]; null when an amount is not a number that is always there. */
+    private fun sumOver(candidates: List<NamedMember>, collection: CollectionRead): RationalFormula? {
+        val amounts = candidates.associate { candidate ->
+            val amount = collection.amountIn(translation, candidate.record)?.takeIf { read -> booleans.isTrue(read.present) } ?: return null
+            candidate.record.id to amount.value
+        }
+        return MembersNamed(formulas).total(candidates) { candidate -> amounts.getValue(candidate.record.id) }
+    }
+
+    /** Each collection the state counted holds as many records as the records named that are among them. */
+    private fun statedOfTheCounts(): List<BooleanFormula> = translation.countedCollections.toList().map { counted ->
+        val members = records.mapNotNull { record ->
+            val shape = translation.shapeOf(record)?.takeIf { shape -> counted.collection.mayHold(shape) } ?: return@mapNotNull null
+            NamedMember(record, shape, booleans.and(record.present, booleans.not(deleted(record, shape)), counted.collection.holdsIn(translation, record)))
+        }
+        rationals.equal(counted.count.value, howMany(members))
     }
 
     /** The `count` over the records a selection reads, `first(...)`, `latest(...)`, or `(Shape for x)`; null for any other form. */
@@ -465,9 +428,9 @@ private class RecordsOfOneState(
         else -> null
     }
 
-    private fun candidate(record: RecordTerm, collection: CollectionRead): Candidate? {
+    private fun candidate(record: RecordTerm, collection: CollectionRead): NamedMember? {
         val shape = translation.shapeOf(record)?.takeIf { shape -> collection.mayHold(shape) } ?: return null
-        return Candidate(record, shape, booleans.and(record.present, booleans.not(deleted(record, shape)), collection.holds(record)))
+        return NamedMember(record, shape, booleans.and(record.present, booleans.not(deleted(record, shape)), collection.holds(record)))
     }
 
     private fun deleted(record: RecordTerm, shape: String): BooleanFormula {
@@ -479,23 +442,13 @@ private class RecordsOfOneState(
 
     private fun baseOf(shape: String): String = model.baseOf(shape) ?: shape
 
-    private fun anyOf(candidates: List<Candidate>): BooleanFormula =
+    private fun anyOf(candidates: List<NamedMember>): BooleanFormula =
         if (candidates.isEmpty()) booleans.makeFalse() else booleans.or(candidates.map { candidate -> candidate.isOne })
 
-    /** How many of [candidates] are records of the collection, a record named twice counted once. */
-    private fun howMany(candidates: List<Candidate>): RationalFormula {
-        val one = rationals.makeNumber(1L)
-        val zero = rationals.makeNumber(0L)
-        return candidates.indices.fold(zero) { total, place ->
-            val countedAlready = candidates.take(place).filter { earlier -> earlier.shape == candidates[place].shape }
-                .map { earlier -> booleans.and(earlier.isOne, integers.equal(earlier.record.id, candidates[place].record.id)) }
-            val countedHere = booleans.and(candidates[place].isOne, booleans.not(if (countedAlready.isEmpty()) booleans.makeFalse() else booleans.or(countedAlready)))
-            rationals.add(total, booleans.ifThenElse(countedHere, one, zero))
-        }
-    }
+    private fun howMany(candidates: List<NamedMember>): RationalFormula = MembersNamed(formulas).howMany(candidates)
 
     /** A selected record is there exactly when some candidate is one of the collection's records, and is then one of them. */
-    private fun selectedIsOneOf(candidates: List<Candidate>, selected: Term): List<BooleanFormula> {
+    private fun selectedIsOneOf(candidates: List<NamedMember>, selected: Term): List<BooleanFormula> {
         if (selected !is RecordTerm) return emptyList()
         val selectedShape = translation.shapeOf(selected)
         val isACandidate = candidates.filter { candidate -> candidate.shape == selectedShape }

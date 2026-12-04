@@ -118,7 +118,7 @@ act AssayReading {
 - A key says at most one, never at least one. An act that names a record by its key also needs `never (Submission where not exists (Entry where key == this.entryKey))`.
 - A filter naming every field of a key is one record: `(Kind where name == this.kindName)` ([expressions.md](expressions.md), §6).
 
-**Refused.** If a rule assigns a key field, the key is a guarantee the rule must be proven to keep, like any prohibition over a field a rule assigns (§5). A key counts records, which the compiler does not follow across an assignment, so it is refused:
+**Refused.** If a rule assigns a key field, the key is a guarantee the rule must be proven to keep, like any prohibition over a field a rule assigns (§5). A rename to a name another record already has leaves two records with one key, so it is refused, with the records that show it:
 
 ```velle refused
 act Kind { name: text unique }
@@ -129,7 +129,7 @@ rule ApplyRename when Rename {
 }
 ```
 
-> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' may break it, and the compiler cannot prove it does not, because it does not work out the value of `count(Kind where name == this.name)`, since it does not reason about how many records there are; condition rule 'ApplyRename' so the compiler can see the prohibition still holds after it, read a field no rule assigns, or derive 'name' from the records the rule writes
+> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' breaks it: firing for a Rename with kind the Kind below and name "", and a Kind with name "A", and a Kind with name "", it leaves a record the prohibition forbids; change what rule 'ApplyRename' writes so the prohibition still holds after it, or condition the rule so it does not fire then
 
 ## 5. What a constraint may not do
 

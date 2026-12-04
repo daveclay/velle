@@ -483,7 +483,7 @@ rule ApplyDueChange when ChangeDueDate {
 }
 ```
 
-> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and the compiler cannot prove it never writes one that is a member, because it does not work out the value of `exists Issuance for this`, since it does not reason about which records exist. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
+> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and the compiler cannot prove it never writes one that is a member, because it does not work out the value of `exists Issuance for this`, since it looks only at the records it can name, and there may be others. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
 
 ## 9. Conditions
 

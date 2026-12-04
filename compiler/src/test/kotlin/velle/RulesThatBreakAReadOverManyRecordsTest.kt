@@ -1,20 +1,95 @@
 package velle
 
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Three specs the validator refuses with "cannot prove", each run through the runtime with the validator left out,
- * to hold what the runtime does with the commit that breaks the prohibition. Each prohibition reads a `count`, or a
- * record found by a lookup, over records the rule changes. In all three the rule can truly leave a record the
- * prohibition forbids, so no proof exists, and the runtime refuses the commit when its transaction closes.
+ * Three specs the validator refuses, each run through the runtime with the validator left out, to hold what the
+ * runtime does with the commit that breaks the prohibition. Each prohibition reads a `count`, or a record found by a
+ * lookup, over records the rule changes. In all three the rule can truly leave a record the prohibition forbids, so
+ * no proof exists, and the runtime refuses the commit when its transaction closes.
  */
 class RulesThatBreakAReadOverManyRecordsTest {
 
     private fun systemWithoutTheValidator(spec: String): VelleSystem = VelleSystem(Model(Parser.parse(spec)))
+
+    /** A lookup by kind and name inline in a `never`, while a rule assigns the name. */
+    private val renamedFields = """
+        -- Probe for the lookup pattern (wiki/Normative/patterns.md, "An act that names a record by its values"): the lookup inline in a never over standing readings,
+        -- while a rule assigns Field.name.
+        act Field {
+            kindName: text
+            name: text
+            options: many text
+        }
+
+        act Submission {
+            kindName: text
+        }
+
+        act Reading {
+            submission: one Submission
+            fieldName: text
+            value: text?
+        }
+
+        act RenameField {
+            field: one Field
+            newName: text
+        }
+
+        never (Field where count(Field where kindName == this.kindName and name == this.name) > 1)
+        never (Reading where not exists (Field where kindName == this.submission.kindName and name == this.fieldName))
+        never (Reading where value is some
+            and not exists (Field where kindName == this.submission.kindName and name == this.fieldName
+                            and exists (options as o where o == this.value)))
+
+        rule ApplyRename when RenameField {
+            field.name = newName
+        }
+    """.trimIndent()
+
+    /** A submission names an entry's parent by its label, while a rule changes a label. */
+    private val relabelledEntries = """
+        -- An entry is one surveyed thing. A submission may relabel an entry, and a
+        -- submission names an entry's parent by its label.
+        act Entry {
+            key: text
+            label: text
+        }
+
+        act Submission {
+            entryKey: text
+            newLabel: text?
+            parentLabel: text?
+
+            entry: one Entry? =
+                if exists (Entry where key == this.entryKey) then first(Entry where key == this.entryKey by key)
+                else none
+
+            parent: one Entry? =
+                if parentLabel is none then none
+                else if exists (Entry where label == this.parentLabel) then first(Entry where label == this.parentLabel by label)
+                else none
+        }
+
+        shape Outcome {
+            submission: one Submission
+        }
+
+        -- A refusal at the submission's door: the parent it names must exist.
+        -- It reads Entry.label through the lookup.
+        never (Submission where parentLabel is some and parent is none)
+
+        shape Relabel = Submission where entry is some and newLabel is some and not exists Outcome for this
+
+        rule ApplyRelabel when Relabel {
+            entry.label = newLabel
+            Outcome from { submission: this }
+        }
+    """.trimIndent()
 
     private fun accepted(result: CommitResult): Long {
         assertIs<CommitResult.Accepted>(result, "commit refused: $result")
@@ -23,7 +98,7 @@ class RulesThatBreakAReadOverManyRecordsTest {
 
     @Test
     fun `a delete that leaves an order with one line item is refused when the transaction closes`() {
-        // the spec of NeverProofTest, "a delete read through a count the compiler does not work out afterwards is not proven"
+        // the spec of NeverProofTest, "a delete that leaves an order with the one line item the prohibition forbids is shown with its records"
         val system = systemWithoutTheValidator("""
             act Order { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
@@ -46,7 +121,7 @@ class RulesThatBreakAReadOverManyRecordsTest {
 
     @Test
     fun `a rename to a name another field of the kind has is refused when the transaction closes`() {
-        val system = systemWithoutTheValidator(File("../working-docs/examples/survey/09-lookup-in-never-writer-refused.velle").readText())
+        val system = systemWithoutTheValidator(renamedFields)
         system.scope {
             accepted(system.commit("Field", mapOf("kindName" to "soil", "name" to "depth", "options" to emptyList<String>())))
             val moisture = accepted(system.commit("Field", mapOf("kindName" to "soil", "name" to "moisture", "options" to emptyList<String>())))
@@ -61,7 +136,7 @@ class RulesThatBreakAReadOverManyRecordsTest {
 
     @Test
     fun `a relabel that leaves an earlier submission with no parent is refused when the transaction closes`() {
-        val system = systemWithoutTheValidator(File("../working-docs/examples/survey/03-assigned-field-refused.velle").readText())
+        val system = systemWithoutTheValidator(relabelledEntries)
         system.scope {
             val root = accepted(system.commit("Entry", mapOf("key" to "root", "label" to "Plot")))
             accepted(system.commit("Entry", mapOf("key" to "leaf", "label" to "Row")))

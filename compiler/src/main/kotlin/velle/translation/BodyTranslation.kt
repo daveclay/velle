@@ -84,6 +84,9 @@ class TranslatedBody(
 ) {
     val subjectPlace: Place get() = Place(scope, subject)
 
+    /** The body as one step from the state before it. */
+    val step: TranslatedStep get() = TranslatedStep(before, after, effects, effects.filterIsInstance<Effect.Created>().map { effect -> effect.record }, succeeded)
+
     /** What always holds of the formulas of both states, and that each created record is a record not read before the body. Read after every formula is written. */
     val facts: List<BooleanFormula> get() {
         val knownMembers = KnownMembers(model, before).facts()
@@ -111,7 +114,15 @@ class TranslatedBody(
  * What each form does to the state after is the case for it below, and [StateAfterTheBody] reads that state
  * (`wiki/Normative/checks.md` V2 and V10 say what the proofs built on it ask).
  */
-class BodyTranslation(private val model: Model, private val formulas: FormulaManager) {
+class BodyTranslation(
+    private val model: Model,
+    private val formulas: FormulaManager,
+    /**
+     * Answers whether some formulas can never hold together, for the question a state after a body asks of its own
+     * ([StateAfterTheBody]); null when no such question is asked, and the state after then knows less.
+     */
+    private val neverHolds: ((List<BooleanFormula>) -> Boolean)? = null,
+) {
     private val integers = formulas.integerFormulaManager
     private val booleans = formulas.booleanFormulaManager
 
@@ -119,7 +130,7 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
     fun of(rule: RuleDecl, base: String, scope: String): TranslatedBody {
         val before = ExpressionTranslation(model, formulas)
         val subject = before.subject(base)
-        val step = stepFrom(before, Place(scope, subject), rule.body, namePrefix = "")
+        val step = stepFrom(before, Place(scope, subject), rule.body, namePrefix = "", asking = neverHolds)
         val subjectDeleted = subjectDeleted(step.effects, subject, step.after, Place(scope, subject))
         val created = step.created.map { record -> record.term }
         return TranslatedBody(model, rule, scope, subject, before, step.after, step.effects, step.succeeded, subjectDeleted) {
@@ -132,10 +143,16 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
      * state after an earlier body: several bodies in a row are the steps of one transaction. [namePrefix] keeps the
      * names this step declares apart from every other step's.
      */
-    fun stepFrom(before: ExpressionTranslation, subjectPlace: Place, items: List<BodyItem>, namePrefix: String): TranslatedStep {
+    fun stepFrom(
+        before: ExpressionTranslation,
+        subjectPlace: Place,
+        items: List<BodyItem>,
+        namePrefix: String,
+        asking: ((List<BooleanFormula>) -> Boolean)? = null,
+    ): TranslatedStep {
         val walk = Walk(before, subjectPlace, namePrefix)
         walk.items(items, insideLoop = false)
-        return stepOf(before, walk.effects, walk.created, walk.succeeded, namePrefix)
+        return stepOf(before, walk.effects, walk.created, walk.succeeded, namePrefix, asking)
     }
 
     /**
@@ -148,11 +165,20 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
             .filter { member -> member.stored && !member.timestamp }
             .associate { member -> member.name to before.storedFieldAsItIs(term, member) }
         val record = CreatedRecord(term, act, givenByTheRequest, act)
-        return stepOf(before, listOf(Effect.Created(record)), listOf(record), emptyList(), namePrefix)
+        return stepOf(before, listOf(Effect.Created(record)), listOf(record), emptyList(), namePrefix, asking = null)
     }
 
-    private fun stepOf(before: ExpressionTranslation, effects: List<Effect>, created: List<CreatedRecord>, succeeded: List<BooleanFormula>, namePrefix: String): TranslatedStep {
-        val state = StateAfterTheBody(model, formulas, before, effects, created)
+    private fun stepOf(
+        before: ExpressionTranslation,
+        effects: List<Effect>,
+        created: List<CreatedRecord>,
+        succeeded: List<BooleanFormula>,
+        namePrefix: String,
+        asking: ((List<BooleanFormula>) -> Boolean)?,
+    ): TranslatedStep {
+        // the question of the records not named is asked only from the state as it is: a later step's effects are written in terms of an earlier state
+        val otherRecords = asking?.takeIf { !before.readsAStateAfter }?.let { neverHolds -> OtherRecords(neverHolds, namePrefix) }
+        val state = StateAfterTheBody(model, formulas, before, effects, created, otherRecords)
         val after = ExpressionTranslation(model, formulas, stateAfter = state, clockOf = before, namePrefix = "${namePrefix}after!")
         state.after = after
         return TranslatedStep(before, after, effects, created, succeeded)
@@ -280,14 +306,18 @@ class BodyTranslation(private val model: Model, private val formulas: FormulaMan
  * field is its value
  * before, then each write that may reach it in order; a marked form is its value before when the body touches
  * nothing it reads, or, for an `exists`, a `count`, or the emptiness of an inverse collection that the body only adds
- * records to, its value before together with the created records that meet it; anything else is a fresh unknown.
+ * records to, its value before together with the created records that meet it. A `count` or a `sum` the body changes
+ * in any other way is followed record by record when the solver proves that no record but the ones named can change
+ * its place in the collection ([followed]); anything else is a fresh unknown.
  */
 class StateAfterTheBody(
     private val model: Model,
-    formulas: FormulaManager,
+    private val formulas: FormulaManager,
     private val before: ExpressionTranslation,
     private val effects: List<Effect>,
     private val created: List<CreatedRecord>,
+    /** How the question of the records not named is asked; null when it is not asked. */
+    private val otherRecords: OtherRecords? = null,
 ) : StateAfter {
     private val integers = formulas.integerFormulaManager
     private val booleans = formulas.booleanFormulaManager
@@ -376,19 +406,109 @@ class StateAfterTheBody(
     private fun fresh(reason: UnknownReason, printed: String, place: Place, type: VType): Term = after.freshValue(reason, printed, place, type)
 
     override fun markedForm(reason: UnknownReason, expression: velle.Expr, printed: String, place: Place, type: VType?): Term? {
-        // a record the body creates has no value before, so what is read on it is never the value before the body
-        val readOnACreatedRecord = place.record.id in createdByNumber || place.thisRecord.id in createdByNumber
-        if (!readOnACreatedRecord && touches.leavesUnchanged(expression, place.scope)) return before.markedFormInThisState(reason, expression, place, type)
+        if (leftAsItWas(expression, place)) return before.markedFormInThisState(reason, expression, place, type)
         val collection = CollectionRead.of(model, after, expression, place) ?: return null
+        return changed(Changed(collection, collection.form, expression, printed, place)) { before.markedFormInThisState(reason, expression, place, type) }
+    }
+
+    override fun count(collection: CollectionRead, expression: velle.Expr, printed: String, place: Place): NumberTerm? {
+        if (leftAsItWas(expression, place)) return before.countOf(collection, expression, printed, place)
+        return changed(Changed(collection, CollectionForm.HOW_MANY, expression, printed, place)) { before.countOf(collection, expression, printed, place) } as? NumberTerm
+    }
+
+    /** Whether [expression] at [place] reads what it read before the body: the body touches nothing it reads, and it is read on no record the body creates. */
+    private fun leftAsItWas(expression: velle.Expr, place: Place): Boolean =
+        !readOnACreatedRecord(place) && touches.leavesUnchanged(expression, place.scope)
+
+    /** A record the body creates has no value before, so what is read on it is never the value before the body. */
+    private fun readOnACreatedRecord(place: Place): Boolean = place.record.id in createdByNumber || place.thisRecord.id in createdByNumber
+
+    /** A collection the body changes, read as [form] by [expression] at [place]. */
+    private class Changed(val collection: CollectionRead, val form: CollectionForm, val expression: velle.Expr, val printed: String, val place: Place)
+
+    /**
+     * What a collection the body changes is afterwards, from [valueBefore], in the order of what is known most
+     * exactly: a collection the body only adds to is its value before and the created records that meet it; one whose
+     * other records the solver proves keep their place is followed record by record; one the body only takes from is
+     * at most what it was. Null for anything else.
+     */
+    private fun changed(read: Changed, valueBefore: () -> Term?): Term? {
+        val collection = read.collection
         val aboutACreatedRecord = collection.about?.id?.let { id -> id in createdByNumber } == true
-        if (!aboutACreatedRecord && !touches.onlyAddsTo(collection)) {
-            if (readOnACreatedRecord || !touches.onlyTakesFrom(collection)) return null
-            return shrunk(collection.form, before.markedFormInThisState(reason, expression, place, type), expression, printed, place)
+        if (aboutACreatedRecord || touches.onlyAddsTo(collection)) {
+            val meets = created.filter { record -> collection.mayHold(record.shape) }.map { record -> record.term }
+            // a record the body creates had no record pointing at it before, and only the body's own creations can point at it now
+            val start = if (aboutACreatedRecord) noneBefore(read.form) else valueBefore() ?: return null
+            return combined(collection, read.form, start, meets, read.place)
         }
-        val meets = created.filter { record -> collection.mayHold(record.shape) }.map { record -> record.term }
-        // a record the body creates had no record pointing at it before, and only the body's own creations can point at it now
-        val beforeValue = if (aboutACreatedRecord) noneBefore(collection.form) else before.markedFormInThisState(reason, expression, place, type)
-        return combined(collection, beforeValue, meets, place)
+        if (readOnACreatedRecord(read.place)) return null
+        followed(read, valueBefore)?.let { exact -> return exact }
+        if (!touches.onlyTakesFrom(collection)) return null
+        return shrunk(read.form, valueBefore() ?: return null, read.expression, read.printed, read.place)
+    }
+
+    /**
+     * A `count` or a `sum` followed record by record. The solver is first asked a question of its own: can a record
+     * that is none of the records named be one of the collection's records before the body and not after, or after
+     * and not before, or, for a sum, add another amount? When it proves none can, the value after is the value
+     * before, less each record named that left and plus each that joined, a record named twice counted once. Null
+     * when the question is not asked, is not proven, or the body changes records the translation cannot name.
+     */
+    private fun followed(read: Changed, valueBefore: () -> Term?): Term? {
+        val asking = otherRecords ?: return null
+        val collection = read.collection
+        if (read.form != CollectionForm.HOW_MANY && read.form != CollectionForm.SUM) return null
+        if (effects.any { effect -> effect == Effect.DeletedSomewhere || (effect is Effect.CreatedSomewhere && touches.related(collection.range, effect.shape)) }) return null
+        val named = recordsNamedThatMayBeIn(collection)
+        if (!asking.keepTheirPlace(OtherRecordsAsked(model, formulas, before, effects, created, collection, named, summed = read.form == CollectionForm.SUM))) return null
+        val start = valueBefore() as? NumberTerm ?: return null
+        val total = totalAfter(read, start, named) ?: return null
+        if (read.form == CollectionForm.HOW_MANY) after.facts += rationals.greaterOrEquals(total, rationals.makeNumber(0L))
+        return NumberTerm(start.present, total)
+    }
+
+    /** Every record either state names, the body creates, writes to, or deletes, that the declarations let be one of [collection]'s records. */
+    private fun recordsNamedThatMayBeIn(collection: CollectionRead): List<RecordTerm> {
+        val ofTheEffects = effects.mapNotNull { effect ->
+            when (effect) {
+                is Effect.Written -> effect.target
+                is Effect.Deleted -> effect.target
+                is Effect.Created -> RecordTerm(effect.record.term.present, effect.record.term.id, effect.record.shape)
+                else -> null
+            }
+        }
+        return (ofTheEffects + before.records + after.records)
+            .distinctBy { record -> record.id to after.shapeOf(record) }
+            .filter { record -> after.shapeOf(record)?.let { shape -> collection.mayHold(shape) } == true }
+    }
+
+    /** The value before, less what each record named that was one of the records added, plus what each that is one now adds. */
+    private fun totalAfter(read: Changed, start: NumberTerm, named: List<RecordTerm>): RationalFormula? {
+        val collection = read.collection
+        val wasOne = named.map { record -> NamedMember(record, after.shapeOf(record)!!, wasOneBefore(collection, record)) }
+        val isOne = named.map { record -> NamedMember(record, after.shapeOf(record)!!, isOneAfter(collection, record)) }
+        val membersNamed = MembersNamed(formulas)
+        if (read.form == CollectionForm.HOW_MANY) {
+            return rationals.add(rationals.subtract(start.value, membersNamed.howMany(wasOne)), membersNamed.howMany(isOne))
+        }
+        val amountsBefore = named.associate { record -> record.id to (collection.amountIn(before, record) ?: return null) }
+        val amountsAfter = named.associate { record -> record.id to (collection.amountIn(after, record) ?: return null) }
+        val left = membersNamed.total(wasOne) { member -> amountOrFailure(amountsBefore.getValue(member.record.id), read.place) }
+        val joined = membersNamed.total(isOne) { member -> amountOrFailure(amountsAfter.getValue(member.record.id), read.place) }
+        return rationals.add(rationals.subtract(start.value, left), joined)
+    }
+
+    private fun wasOneBefore(collection: CollectionRead, record: RecordTerm): BooleanFormula =
+        if (record.id in createdByNumber) booleans.makeFalse() else booleans.and(record.present, collection.holdsIn(before, record))
+
+    private fun isOneAfter(collection: CollectionRead, record: RecordTerm): BooleanFormula =
+        booleans.and(record.present, booleans.not(deletedByTheBody(record)), collection.holdsIn(after, record))
+
+    private fun deletedByTheBody(record: RecordTerm): BooleanFormula {
+        val shape = after.shapeOf(record)
+        val deletes = effects.filterIsInstance<Effect.Deleted>().filter { deleted -> deleted.shape == shape }
+            .map { deleted -> integers.equal(deleted.target.id, record.id) }
+        return if (deletes.isEmpty()) booleans.makeFalse() else booleans.or(deletes)
     }
 
     /**
@@ -440,10 +560,10 @@ class StateAfterTheBody(
         CollectionForm.HOW_MANY, CollectionForm.SUM -> NumberTerm(booleans.makeTrue(), rationals.makeNumber(0L))
     }
 
-    private fun combined(collection: CollectionRead, beforeValue: Term, createdRecords: List<RecordTerm>, place: Place): Term? {
+    private fun combined(collection: CollectionRead, form: CollectionForm, beforeValue: Term, createdRecords: List<RecordTerm>, place: Place): Term? {
         val meets = createdRecords.map { record -> collection.holds(record) }
         val anyMeets = if (meets.isEmpty()) booleans.makeFalse() else booleans.or(meets)
-        return when (collection.form) {
+        return when (form) {
             CollectionForm.ANY -> (beforeValue as? BooleanTerm)?.let { value -> BooleanTerm(value.present, booleans.or(value.value, anyMeets)) }
             CollectionForm.NONE -> (beforeValue as? BooleanTerm)?.let { value -> BooleanTerm(value.present, booleans.and(value.value, booleans.not(anyMeets))) }
             CollectionForm.HOW_MANY -> (beforeValue as? NumberTerm)?.let { value ->
@@ -466,15 +586,77 @@ class StateAfterTheBody(
         var total = beforeValue.value
         for (record in createdRecords) {
             val amount = collection.amountOf(record) ?: return null
-            val added = if (booleans.isTrue(amount.present)) amount.value else amountOrFailure(amount, place)
-            total = rationals.add(total, booleans.ifThenElse(collection.holds(record), added, zero))
+            total = rationals.add(total, booleans.ifThenElse(collection.holds(record), amountOrFailure(amount, place), zero))
         }
         return NumberTerm(beforeValue.present, total)
     }
 
-    /** The amount of a created record, or, where it may be absent, a fresh unknown for the failure the runtime gives. */
+    /** The amount of a record, or, where it may be absent, a fresh unknown for the failure the runtime gives. */
     private fun amountOrFailure(amount: NumberTerm, place: Place): RationalFormula {
+        if (booleans.isTrue(amount.present)) return amount.value
         val failing = (after.freshValue(UnknownReason.FAILS_AT_RUN_TIME, "a sum over a record with no amount", place, VType.Num("decimal")) as NumberTerm).value
         return booleans.ifThenElse(amount.present, amount.value, failing)
+    }
+}
+
+/**
+ * The question a state after a body asks of the records it does not name, for one collection: [before] and [effects]
+ * are the state before the body and what the body does, [named] the records named that may be among the collection's,
+ * and [summed] whether the amount each record adds is asked of too.
+ */
+class OtherRecordsAsked(
+    val model: Model,
+    val formulas: FormulaManager,
+    val before: ExpressionTranslation,
+    val effects: List<Effect>,
+    val created: List<CreatedRecord>,
+    val collection: CollectionRead,
+    val named: List<RecordTerm>,
+    val summed: Boolean,
+)
+
+/**
+ * Asks the solver whether a record that is none of the records named can change its place in a collection when a
+ * body runs. The record asked of is any record at all of a shape the collection can hold: it was there before the
+ * body, it is none of the records named that are there, and the body does not delete it. It is read in two states of
+ * its own, a state before in which the solver may choose every value and the state the body's effects leave of that
+ * one, so nothing the asking question read is assumed of it. Proven means every such record is one of the
+ * collection's records after the body exactly when it was before, and adds the same amount to a sum. That holds of
+ * every state the body can run from, so the question that asked may rest on it.
+ */
+class OtherRecords(private val neverHolds: (List<BooleanFormula>) -> Boolean, private val namePrefix: String) {
+    private var asked = 0
+
+    fun keepTheirPlace(question: OtherRecordsAsked): Boolean =
+        question.collection.shapesOfItsRecords().all { shape -> keepsItsPlace(question, shape) }
+
+    private fun keepsItsPlace(question: OtherRecordsAsked, shape: String): Boolean {
+        val name = "${namePrefix}other!${asked++}!"
+        val booleans = question.formulas.booleanFormulaManager
+        val integers = question.formulas.integerFormulaManager
+        val stateBefore = ExpressionTranslation(question.model, question.formulas, clockOf = question.before, namePrefix = name)
+        val effectsOnIt = StateAfterTheBody(question.model, question.formulas, stateBefore, question.effects, question.created)
+        val stateAfter = ExpressionTranslation(question.model, question.formulas, stateAfter = effectsOnIt, clockOf = question.before, namePrefix = "${name}after!")
+        effectsOnIt.after = stateAfter
+        val other = RecordTerm(booleans.makeTrue(), integers.makeVariable("${name}record"), shape)
+        val noneOfTheNamed = question.named.filter { record -> stateBefore.shapeOf(record) == shape }
+            .map { record -> booleans.implication(record.present, booleans.not(integers.equal(record.id, other.id))) }
+        val notDeleted = question.effects.filterIsInstance<Effect.Deleted>().filter { deleted -> deleted.shape == shape }
+            .map { deleted -> booleans.not(integers.equal(deleted.target.id, other.id)) }
+        val wasOne = question.collection.holdsIn(stateBefore, other)
+        val isOne = question.collection.holdsIn(stateAfter, other)
+        val changesItsPlace = booleans.not(booleans.equivalence(wasOne, isOne))
+        val changes = if (question.summed) booleans.or(changesItsPlace, booleans.and(wasOne, addsAnotherAmount(question, stateBefore, stateAfter, other) ?: return false)) else changesItsPlace
+        return neverHolds(noneOfTheNamed + notDeleted + changes + stateBefore.facts + stateAfter.facts)
+    }
+
+    /** Whether [other] adds another amount to the sum after the body than before; null when the amount is not a number the translation reads. */
+    private fun addsAnotherAmount(question: OtherRecordsAsked, stateBefore: ExpressionTranslation, stateAfter: ExpressionTranslation, other: RecordTerm): BooleanFormula? {
+        val booleans = question.formulas.booleanFormulaManager
+        val rationals = question.formulas.rationalFormulaManager
+        val amountBefore = question.collection.amountIn(stateBefore, other) ?: return null
+        val amountAfter = question.collection.amountIn(stateAfter, other) ?: return null
+        val same = booleans.and(booleans.equivalence(amountBefore.present, amountAfter.present), booleans.implication(amountBefore.present, rationals.equal(amountBefore.value, amountAfter.value)))
+        return booleans.not(same)
     }
 }

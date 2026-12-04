@@ -224,8 +224,8 @@ class TransactionConsistencyTest {
         assertEquals(emptyList(), thrownByFile, "the validator threw on a spec the parser accepts")
         assertEquals(
             listOf(
-                "peptides.velle: 5 not settled",
-                "pharmacy.velle: 3 not settled",
+                "peptides.velle: 1 not settled",
+                "pharmacy.velle: 2 not settled",
                 "03-assigned-field-workaround.velle: 1 not settled",
                 "65-ask-answer-silence-taken-three-times.velle: 1 not settled",
             ),

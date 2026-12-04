@@ -53,7 +53,7 @@ object AnswerInWords {
         return "it does not work out the value of one of $named$more"
     }
 
-    /** ", since it does not reason about which records exist", for the one unknown met; empty when it has no plain reason. */
+    /** ", since it does not reason about a text pattern", for the one unknown met; empty when it has no plain reason. */
     private fun whyNot(unknowns: Set<UnknownMet>): String {
         val reasons = unknowns.map { unknown -> unknown.reason }.toSet()
         return reasons.singleOrNull()?.let { reason -> ", ${reasonInWords(reason)}" } ?: ""
@@ -62,10 +62,10 @@ object AnswerInWords {
     private fun reasonInWords(reason: UnknownReason): String = when (reason) {
         UnknownReason.DIVISION -> "since it does not reason about a division or a remainder"
         UnknownReason.TEXT_PATTERN -> "since it does not reason about a text pattern"
-        UnknownReason.HELD -> "since it does not reason about which records point at a record"
-        UnknownReason.EXISTS -> "since it does not reason about which records exist"
-        UnknownReason.COUNT -> "since it does not reason about how many records there are"
-        UnknownReason.SUM -> "since it does not reason about a sum over records"
+        UnknownReason.HELD -> "since it looks only at the records it can name, and another record may point at the one asked about"
+        UnknownReason.EXISTS -> "since it looks only at the records it can name, and there may be others"
+        UnknownReason.COUNT -> "since it counts only the records it can name, and there may be others"
+        UnknownReason.SUM -> "since it adds up only the records it can name, and there may be others"
         UnknownReason.SELECTED_RECORD -> "since it does not reason about which record a read selects"
         UnknownReason.COLLECTION -> "since it does not reason about what a collection holds"
         UnknownReason.WALK -> "since it does not reason about the records a walk reaches"

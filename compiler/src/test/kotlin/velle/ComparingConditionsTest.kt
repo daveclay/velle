@@ -285,6 +285,30 @@ class ComparingConditionsTest {
     @Test
     fun `V18 - answers the solver proves cover every request validate`() = assertValidates(requests("amount <= 100"))
 
+    /** Two rules answer a request to ship, one when the order has items and one when it has none, each with its own spelling of that. */
+    private fun shipping(withItems: String, withNone: String) = """
+        act Order { code: text }
+        act Item { order: one Order, sku: text }
+        transient act Ship { order: one Order }
+        shape Shipment { order: one Order }
+        shape ShipRefusal { order: one Order, reason: text }
+        rule ApplyShip when (Ship where $withItems) { Shipment from { order: order } }
+        rule RefuseShip when (Ship where $withNone) { ShipRefusal from { order: order, reason: "the order has no items" } }
+    """.trimIndent()
+
+    @Test
+    fun `V18 - a count above zero and an emptiness test over one collection cover every request`() =
+        assertValidates(shipping("count(order.items) > 0", "order.items is empty"))
+
+    @Test
+    fun `V18 - an exists and a count of zero over one collection cover every request`() =
+        assertValidates(shipping("exists Item for order", "count(order.items) == 0"))
+
+    @Test
+    fun `V18 - a count above one and an emptiness test leave the order with one item unanswered`() {
+        assertRefusedBy("V18", shipping("count(order.items) > 1", "order.items is empty"))
+    }
+
     @Test
     fun `V18 - answers that leave a request unanswered are refused with the request`() {
         assertEquals(

@@ -1,7 +1,5 @@
 package velle
 
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -141,12 +139,6 @@ class NeverProofTest {
 
     // ── V29: a firing with nobody asking that creates a record the prohibition reads ─
 
-    private fun surveyFile(name: String): String {
-        var directory: Path? = Path.of("").toAbsolutePath()
-        while (directory != null && !Files.isDirectory(directory.resolve("working-docs"))) directory = directory.parent
-        return Files.readString(directory!!.resolve("working-docs/examples/survey/$name"))
-    }
-
     /**
      * A balance that is a sum, a prohibition that it never goes below zero, and a nightly rule that returns an
      * uncollected fill to stock, cut down from pharmacy's return to stock (OQ53, P4).
@@ -282,7 +274,7 @@ class NeverProofTest {
     }
 
     @Test
-    fun `a delete read through a count the compiler does not work out afterwards is not proven`() {
+    fun `a delete that leaves an order with the one line item the prohibition forbids is shown with its records`() {
         val refused = refusals("V26", """
             act Order { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
@@ -291,7 +283,47 @@ class NeverProofTest {
             rule ApplyRemove when Remove { delete item }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
+        // the order has two line items before the delete: the one removed, and one more the example names
+        assertTrue("rule 'ApplyRemove' breaks it: firing for a Remove with item the LineItem below, and a LineItem with order the Order below" in refused.single(), refused.single())
+        assertEquals(2, Regex("a LineItem with [^,]*order the Order below").findAll(refused.single()).count(), refused.single())
+    }
+
+    @Test
+    fun `a delete that can only lower a count the prohibition caps is proven`() {
+        assertEquals(emptyList(), refusals("V26", """
+            act Order { code: text }
+            shape LineItem { order: one Order? initially required, sku: text }
+            never (Order where count(lineItems where sku == "bolt") > 3)
+            transient act Remove { item: one LineItem }
+            rule ApplyRemove when Remove { delete item }
+        """.trimIndent()))
+    }
+
+    @Test
+    fun `a rename to a name another record may have is shown with the two records`() {
+        val refused = refusals("V10", """
+            act Field { kindName: text, name: text }
+            act RenameField { field: one Field, newName: text }
+            never (Field where count(Field where kindName == this.kindName and name == this.name) > 1)
+            rule ApplyRename when RenameField { field.name = newName }
+        """.trimIndent())
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("rule 'ApplyRename' breaks it: firing for a RenameField with field the Field below and newName" in refused.single(), refused.single())
+    }
+
+    @Test
+    fun `a count that falls through records the rule does not name is not proven, and no example is given`() {
+        // deleting a zone leaves every shelf that pointed at it with no zone, so the count can only fall; the shelves are not named
+        val refused = refusals("V26", """
+            act Warehouse { name: text }
+            act Zone { active: boolean }
+            act Shelf { zone: one Zone?, label: text }
+            never (Warehouse where count(Shelf where zone?.active) > 5)
+            transient act CloseZone { zone: one Zone }
+            rule ApplyClose when CloseZone { delete zone }
+        """.trimIndent())
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("may break it, and the compiler cannot prove it does not, because it does not work out the value of `count(Shelf where zone?.active)`, since it counts only the records it can name, and there may be others" in refused.single(), refused.single())
     }
 
     @Test
@@ -317,40 +349,48 @@ class NeverProofTest {
 
     // ── what the never proofs answer of the exhibits other open questions hold ─
 
+    /** The shape of pharmacy's balance: a return to stock makes its fill leave `ConsumingFill`, the filter of the sum. [fillBound] says what holds of a fill's quantity. */
+    private fun returnThatTakesAFillOutOfTheSum(fillBound: String) = """
+        act StockLot {
+            received: integer
+            onHand: integer = received - sum(fills where ConsumingFill, quantity)
+        }
+
+        act Fill {
+            lot: one StockLot
+            quantity: integer
+            collected: boolean initially false
+        }
+
+        $fillBound
+
+        shape ReturnToStock {
+            fill: one Fill
+            returnedOn: Date
+        }
+
+        shape ConsumingFill = Fill where not exists ReturnToStock for this
+
+        shape Uncollected = Fill where not collected and not exists ReturnToStock for this
+
+        never (StockLot where onHand < 0)
+
+        rule ReturnUncollected when Uncollected on Nightly {
+            ReturnToStock from { fill: this, returnedOn: today }
+        }
+    """.trimIndent()
+
     @Test
-    fun `a return to stock that takes a fill out of the consuming set is not proven, since a fill leaving a sum's filter is not followed`() {
-        // the shape of pharmacy's balance in OQ53's exhibit P4: the return makes its fill leave ConsumingFill
-        val refused = refusals("V29", """
-            act StockLot {
-                received: integer
-                onHand: integer = received - sum(fills where ConsumingFill, quantity)
-            }
+    fun `a return to stock that takes a fill out of the sum's filter is proven to keep the balance, since no other fill changes its place`() {
+        assertEquals(emptyList(), refusals("V29", returnThatTakesAFillOutOfTheSum("never (Fill where quantity < 0)")))
+    }
 
-            act Fill {
-                lot: one StockLot
-                quantity: integer
-                collected: boolean initially false
-            }
-
-            never (Fill where quantity < 0)
-
-            shape ReturnToStock {
-                fill: one Fill
-                returnedOn: Date
-            }
-
-            shape ConsumingFill = Fill where not exists ReturnToStock for this
-
-            shape Uncollected = Fill where not collected and not exists ReturnToStock for this
-
-            never (StockLot where onHand < 0)
-
-            rule ReturnUncollected when Uncollected on Nightly {
-                ReturnToStock from { fill: this, returnedOn: today }
-            }
-        """.trimIndent())
+    @Test
+    fun `the same return with nothing said of a fill's quantity breaks the balance, and is shown with a fill below zero`() {
+        val refused = refusals("V29", returnThatTakesAFillOutOfTheSum(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("the rule may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
+        assertTrue("the rule breaks it: firing for a Fill with" in refused.single(), refused.single())
+        assertTrue(Regex("quantity -\\d").containsMatchIn(refused.single()), refused.single())
     }
 
     @Test
@@ -377,14 +417,54 @@ class NeverProofTest {
         assertTrue("may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
     }
 
-    @Test
-    fun `the two teardown deletes stay not proven`() {
-        // a server removed can only take a database out of the forbidden state, and an environment removed only where
-        // nothing holds it; the solver follows neither the filtered exists nor what 'is not held' says of the servers
-        for (name in listOf("66-teardown-never-exists-deleted-refused.velle", "66-teardown-never-through-reference-refused.velle")) {
-            val refused = refusals("V26", surveyFile(name))
-            assertEquals(1, refused.size, "$name: $refused")
-            assertTrue("may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
+    /** Preview environments torn down after seven days, with [policy] the prohibition that reads across them. */
+    private fun teardown(policy: String) = """
+        act Environment {
+            name: text unique
+            holdsCustomerData: boolean initially false
+            createdOn: timestamp on create
         }
+
+        act Server {
+            environment: one Environment
+            isPublic: boolean initially false
+        }
+
+        act Database {
+            environment: one Environment
+            backedUp: boolean initially false
+        }
+
+        $policy
+
+        shape Expired = Environment where createdOn < now - 7 days
+
+        rule TerminateServers when (Server where environment is Expired) on Nightly {
+            delete this
+        }
+
+        rule DropDatabases when (Database where environment is Expired) on Nightly {
+            delete this
+        }
+
+        rule RemoveEnvironment when (Expired where this is not held) on Nightly {
+            delete this
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a server removed can only take a database out of the state an exists with a filter forbids`() {
+        assertEquals(emptyList(), diagnostics(teardown("never (Database where not backedUp and exists (Server where environment == this.environment and isPublic))")))
+    }
+
+    @Test
+    fun `an environment removed only where nothing holds it leaves every server's environment as it was`() {
+        assertEquals(emptyList(), diagnostics(teardown("never (Server where isPublic and environment.holdsCustomerData)")))
+    }
+
+    @Test
+    fun `an environment removed whether or not a server holds it is not proven to keep the servers' prohibition`() {
+        val removedWhileHeld = teardown("never (Server where isPublic and environment.holdsCustomerData)").replace("(Expired where this is not held)", "Expired")
+        assertTrue(diagnostics(removedWhileHeld).isNotEmpty(), "the delete is accepted with nothing said of the servers that point at the environment")
     }
 }

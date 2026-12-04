@@ -186,6 +186,9 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
             Answered(satisfiability, stepsSinceLastQuestion(prover.statistics)).also { answered -> Solver.questionTook(answered.steps) }
         }
 
+    /** Whether [conditions] never hold together. "Could not tell" is not that answer. */
+    fun neverHolds(conditions: List<BooleanFormula>): Boolean = ask(conditions, emptyMap()).satisfiability == Satisfiability.NeverHolds
+
     /**
      * Whether [unknownStatus] is Z3 answering "unknown" because the step limit was spent. Z3 gives a spent `rlimit`
      * one of two reasons: "canceled", which JavaSMT turns into an `InterruptedException`, and "max. resource limit

@@ -13,8 +13,8 @@ import velle.validation.*
  * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
  * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
  * V12 asks the solver nothing: it accepts a read of one record of a refinement
- * by the prohibition that limits the record to one, found by its spelling,
- * since the translation does not work out a count. V38 checks that the rules
+ * by the prohibition that limits the record to one, found by its spelling.
+ * V38 checks that the rules
  * keep that prohibition inside a commit, where a firing runs without its
  * condition read again: it is an error only when a run of the solver's record
  * through the runtime breaks the limit, and it says nothing where the solver

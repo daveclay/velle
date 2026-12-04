@@ -67,7 +67,7 @@ class RuleBodyQuestions(private val model: Model, private val solver: RunningSol
     }
 
     private fun takingInFor(rule: RuleDecl, ruleBase: String, condition: RefExpr, enteredBase: String): TakingIn {
-        val body = BodyTranslation(model, solver.formulas).of(rule, ruleBase, conditionScopeOf(rule, ruleBase))
+        val body = BodyTranslation(model, solver.formulas, solver::neverHolds).of(rule, ruleBase, conditionScopeOf(rule, ruleBase))
         val booleans = solver.formulas.booleanFormulaManager
         val integers = solver.formulas.integerFormulaManager
         val taken = RecordTerm(booleans.makeTrue(), integers.makeVariable("taken"), enteredBase)
@@ -90,7 +90,7 @@ class RuleBodyQuestions(private val model: Model, private val solver: RunningSol
 
     private fun askedFor(rule: RuleDecl, base: String): AnsweredQuestion {
         val scope = conditionScopeOf(rule, base)
-        val body = BodyTranslation(model, solver.formulas).of(rule, base, scope)
+        val body = BodyTranslation(model, solver.formulas, solver::neverHolds).of(rule, base, scope)
         val booleans = solver.formulas.booleanFormulaManager
         val stillHolds = listOf(
             body.before.membership(body.subject, rule.condition),

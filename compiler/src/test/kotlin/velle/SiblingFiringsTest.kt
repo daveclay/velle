@@ -54,7 +54,7 @@ class SiblingFiringsTest {
     }
 
     @Test
-    fun `asked of the solver, each of two rules that open a flag for one account is not proven to keep it to one flag`() {
+    fun `asked of the solver, each of two rules that open a flag for one account keeps it to one flag only when its condition is known to hold`() {
         val model = Model(Parser.parse("""
             act Account { balance: decimal }
             act BalanceReport { account: one Account, reported: decimal }
@@ -78,8 +78,14 @@ class SiblingFiringsTest {
                 val answer = velle.solver.Solver.forOneQuestion().use { solver ->
                     velle.translation.NeverQuestions(model, solver).keepsTheProhibition(model.rules.getValue(ruleName), atMostOne, moment, listOf(atMostOne)).answer
                 }
-                // the count of open flags and the rule's `exists` test are read as unknowns the solver cannot relate
-                assertIs<velle.translation.ConditionAnswer.NotProven>(answer, "$ruleName $moment")
+                // the count of open flags and the rule's `exists` test are read from one count. A firing with nobody asking
+                // reads its condition again, so there is no open flag before it and one after. A firing inside a commit's
+                // transaction runs after its sibling, which may already have opened one: the example is an account with
+                // one open flag, which the firing gives a second.
+                when (moment) {
+                    velle.translation.FiringMoment.NO_CALLER -> assertEquals(velle.translation.ConditionAnswer.Proven, answer, "$ruleName $moment")
+                    velle.translation.FiringMoment.ANY -> assertIs<velle.translation.ConditionAnswer.ShownWrong>(answer, "$ruleName $moment")
+                }
             }
         }
     }

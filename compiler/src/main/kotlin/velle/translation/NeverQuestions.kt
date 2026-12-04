@@ -122,7 +122,7 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         shape == forbiddenBase || forbiddenBase in model.basesOf(shape)
 
     private fun bodyOf(asked: Asked): TranslatedBody =
-        BodyTranslation(model, solver.formulas).of(asked.rule, asked.base, conditionScopeOf(asked.rule, asked.base))
+        BodyTranslation(model, solver.formulas, solver::neverHolds).of(asked.rule, asked.base, conditionScopeOf(asked.rule, asked.base))
 
     /** The scope `RuleFiring.conditionScopeName` reads the body in. */
     private fun conditionScopeOf(rule: RuleDecl, base: String): String {
@@ -143,9 +143,36 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         val answer = when (val satisfiability = result.satisfiability) {
             Satisfiability.NeverHolds -> ConditionAnswer.Proven
             Satisfiability.CouldNotTell -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell)
-            is Satisfiability.CanHold -> answerFromExample(asked, body, satisfiability.exampleValues)
+            is Satisfiability.CanHold -> answerFromExample(asked, body, satisfiability.exampleValues).let { asGiven ->
+                if (asGiven is ConditionAnswer.ShownWrong) asGiven else shownWrongByTheRecordsNamed(asked, body, firing + breaks) ?: asGiven
+            }
         }
         return AnsweredQuestion(answer, result.steps)
+    }
+
+    /**
+     * A second example, looked for when the first is not one the runtime confirms: one in which every `count`,
+     * `exists`, emptiness test, `sum`, and selected record is what the records the example names make it, with one
+     * more record named for each collection read. It is true of the example and not of every state, so it is used
+     * only to find a firing to show the author, never to answer what was asked. Null when the solver finds none or
+     * the runtime does not confirm it.
+     */
+    private fun shownWrongByTheRecordsNamed(asked: Asked, body: TranslatedBody, question: List<BooleanFormula>): ConditionAnswer.ShownWrong? {
+        val states = listOf(
+            RecordsOfOneState(model, solver.formulas, body.before, body.before, emptyList()),
+            RecordsOfOneState(model, solver.formulas, body.after, body.before, listOf(body.step)),
+        )
+        states.forEach { state -> state.nameOneMoreRecordForEachCollection() }
+        ExampleOfTheRecordsThere.readRequiredFieldsOfTheRecordsNamed(model, body.before)
+        // stated again, of the records just named too
+        val heldBefore = AssumedProhibitions(model, body.before, asked.assumed).statedForEveryRecord()
+        val facts = body.facts
+        val onlyTheRecordsNamed = states.flatMap { state -> state.stated() }
+        val wanted = ExampleOfTheRecordsThere.wanted(body.before, body.subject)
+        val values = (solver.ask(question + heldBefore + facts + onlyTheRecordsNamed, wanted).satisfiability as? Satisfiability.CanHold)?.exampleValues ?: return null
+        val example = ExampleOfTheRecordsThere.example(model, asked.base, body.before, values) ?: return null
+        val replay = Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
+        return if (replay == ProhibitionReplayed.Confirmed) ConditionAnswer.ShownWrong(example) else null
     }
 
     private fun answerFromExample(asked: Asked, body: TranslatedBody, values: Map<String, Any>): ConditionAnswer {
