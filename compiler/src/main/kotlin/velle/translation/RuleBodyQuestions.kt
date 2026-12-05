@@ -129,11 +129,12 @@ class RuleBodyQuestions(private val model: Model, private val solver: RunningSol
             is BuiltExample.NotBuilt -> return ConditionAnswer.NotProven(
                 if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(built.why))
         }
-        return when (val replayed = Replay.ofBody(model, example, body.rule)) {
-            Replayed.Confirmed -> ConditionAnswer.ShownWrong(example)
+        val (shown, replayed) = example.replayedWithReadableTexts<Replayed>(Replayed.Confirmed) { replayedExample -> Replay.ofBody(model, replayedExample, body.rule) }
+        return when (replayed) {
+            Replayed.Confirmed -> ConditionAnswer.ShownWrong(shown)
             is Replayed.Disagreed ->
                 if (unknowns.isNotEmpty()) ConditionAnswer.NotProven(NotProvenReason.ThroughUnknowns(unknowns))
-                else ConditionAnswer.NotProven(NotProvenReason.FaultInVelle(FaultInVelleMessage.ofBody(base, body.rule, example)))
+                else ConditionAnswer.NotProven(NotProvenReason.FaultInVelle(FaultInVelleMessage.ofBody(base, body.rule, shown)))
         }
     }
 }
