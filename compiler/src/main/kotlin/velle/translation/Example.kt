@@ -26,22 +26,26 @@ sealed interface ExampleValue {
     data object Absent : ExampleValue
 }
 
+/** A captured value by its name: [name], captured when a record entered [refinement]. */
+data class CapturedName(val refinement: String, val name: String)
+
 /**
  * The records the solver's example describes: the [subject] and the records it reaches, with every field the
- * conditions read, and the clock when they read it.
+ * conditions read, every captured value they read ([captured]), and the clock when they read it.
  */
 data class Example(
     val subject: ExampleRecord,
     val fields: Map<ExampleRecord, Map<String, ExampleValue>>,
     val now: Instant?,
     val zone: ZoneId,
+    val captured: Map<ExampleRecord, Map<CapturedName, Value>> = emptyMap(),
 ) {
     /**
      * "an Order with amount 101", then each other record the same way. Where the example holds several records of
      * one shape, each is told apart by its place among them: "a first LineItem", "a second LineItem".
      */
     fun describedInWords(base: String): String {
-        val others = fields.keys.filter { record -> record != subject && !fields[record].isNullOrEmpty() }
+        val others = fields.keys.filter { record -> record != subject && !(fields[record].isNullOrEmpty() && captured[record].isNullOrEmpty()) }
         val described = listOf(subject) + others
         val placeAmongItsShape = placesAmongRecordsOfOneShape(described)
         val inWords = described.map { record -> recordInWords(record, described, placeAmongItsShape) }
@@ -57,9 +61,9 @@ data class Example(
             .toMap()
 
     private fun recordInWords(record: ExampleRecord, described: List<ExampleRecord>, placeAmongItsShape: Map<ExampleRecord, Int>): String {
-        val values = fields[record].orEmpty().entries.joinToString(" and ") { (field, value) ->
-            valueInWords(field, value, record, described, placeAmongItsShape)
-        }
+        val fieldValues = fields[record].orEmpty().entries.map { (field, value) -> valueInWords(field, value, record, described, placeAmongItsShape) }
+        val capturedValues = captured[record].orEmpty().entries.map { (capturedName, value) -> "${capturedName.name} ${valueText(value)}" }
+        val values = (fieldValues + capturedValues).joinToString(" and ")
         val name = nameOf(record, placeAmongItsShape)
         return if (values.isEmpty()) "${articleFor(name)} $name" else "${articleFor(name)} $name with $values"
     }
@@ -114,6 +118,14 @@ data class Example(
         val lettersFree = READABLE_TEXTS.filter { letter -> letter !in textsInOrder }
         val readableByMadeUp = madeUp.zip(lettersFree.take(madeUp.size).toList()).toMap()
         return copy(fields = fields.mapValues { (_, values) -> values.mapValues { (_, value) -> withReadableText(value, readableByMadeUp) } })
+    }
+
+    /** This example without [record]; null when it is the subject, or a field of another record refers to it. */
+    fun without(record: ExampleRecord): Example? {
+        if (record == subject) return null
+        val reference = ExampleValue.ReferenceTo(record)
+        val referredTo = fields.any { (holder, values) -> holder != record && reference in values.values }
+        return if (referredTo) null else copy(fields = fields - record, captured = captured - record)
     }
 
     private fun textOf(value: ExampleValue): String? = ((value as? ExampleValue.Of)?.value as? Value.VText)?.v
@@ -177,6 +189,11 @@ internal object ExampleValues {
             wanted["read!$index!present"] = read.term.present
             valueFormula(read.term)?.let { value -> wanted["read!$index!value"] = value }
         }
+        for ((index, read) in translation.capturedReads.withIndex()) {
+            wanted["captured!$index!id"] = read.record.id
+            wanted["captured!$index!present"] = read.term.present
+            valueFormula(read.term)?.let { value -> wanted["captured!$index!value"] = value }
+        }
         if (translation.clockRead) wanted["now"] = translation.now.seconds
         if (translation.todayRead) wanted["today"] = translation.today.days
         for ((index, constant) in translation.constantsMet.withIndex()) wanted["constant!$index"] = constant.code
@@ -210,8 +227,27 @@ internal object ExampleValues {
                 ?: return BuiltExample.NotBuilt("the value the prover chose for ${read.owner}.${read.field} is not one the field can hold")
             fields.getOrPut(record) { linkedMapOf() }[read.field] = value
         }
+        val captured = capturedValues(ValueSource(model, uuidConstants), translation, values)
+        // a record with a captured value is a record of the example, though no field of it was read
+        captured.keys.forEach { record -> fields.getOrPut(record) { linkedMapOf() } }
         val clock = clockOf(translation, values) ?: return BuiltExample.NotBuilt("the prover's moment is not one the clock can show")
-        return BuiltExample.Built(Example(subject, fields, clock.first, clock.second))
+        return BuiltExample.Built(Example(subject, fields, clock.first, clock.second, captured))
+    }
+
+    /**
+     * Each captured value read, by its record: what the solver chose for it. One the solver made absent, or gave a
+     * value its type cannot hold, is left out, and the replay then finds no captured value there.
+     */
+    private fun capturedValues(source: ValueSource, translation: ExpressionTranslation, values: Map<String, Any>): Map<ExampleRecord, Map<CapturedName, Value>> {
+        val captured = linkedMapOf<ExampleRecord, MutableMap<CapturedName, Value>>()
+        for ((index, read) in translation.capturedReads.withIndex()) {
+            if (translation.isReadFromARecordHeld(read.record) || values["captured!$index!present"] != true) continue
+            val shape = translation.shapeOf(read.record) ?: continue
+            val number = wholeNumber(values["captured!$index!id"]) ?: continue
+            val value = scalarValue(source, (read.type as? VType.Optional)?.inner ?: read.type, values["captured!$index!value"]) ?: continue
+            captured.getOrPut(ExampleRecord(shape, number)) { linkedMapOf() }[CapturedName(read.refinement, read.name)] = value
+        }
+        return captured
     }
 
     /** The moment and the zone that make `today` the solver's date for its `now`; UTC when the conditions read no date. */
@@ -342,7 +378,7 @@ internal object ExampleOfTheRecordsThere {
         val there = translation.records.withIndex().mapNotNull { (place, record) -> namedRecordThere(translation, place, record, values) }.toSet()
         val fieldsOfRecordsThere = built.fields.filterKeys { record -> record == built.subject || record in there }
         val namedOnly = (there - fieldsOfRecordsThere.keys).associateWith { emptyMap<String, ExampleValue>() }
-        return built.copy(fields = fieldsOfRecordsThere + namedOnly)
+        return built.copy(fields = fieldsOfRecordsThere + namedOnly, captured = built.captured.filterKeys { record -> record in fieldsOfRecordsThere })
     }
 
     /**
@@ -358,7 +394,8 @@ internal object ExampleOfTheRecordsThere {
         }
     }
 
-    private fun readRequiredFieldsOf(model: Model, translation: ExpressionTranslation, record: RecordTerm) {
+    /** Reads every required field of [record], so that an example gives each a value. */
+    fun readRequiredFieldsOf(model: Model, translation: ExpressionTranslation, record: RecordTerm) {
         val shape = translation.shapeOf(record)?.takeIf { named -> named in model.shapes } ?: return
         model.membersOf(shape).values
             .filter { member -> member.stored && !member.timestamp && !member.actor && isOneRequiredValue(member.type) }

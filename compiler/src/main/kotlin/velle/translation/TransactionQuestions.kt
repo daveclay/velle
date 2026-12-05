@@ -348,10 +348,14 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
     }
 }
 
+/** A collection form read in a state, whose records are all of the one [shape] the store keeps, read on the record [readOn]. */
+internal class CollectionOfOneShape(val collection: CollectionRead, val shape: String, val readOn: RecordTerm)
+
 /**
  * One state of a transaction, after [stepsDone], with the records an example names for it: the records [storedState]
  * names that are there and that no step deleted, and the records the steps created. [stated] says of each
- * collection form read in the state, through [translation], that it is what those records make it.
+ * collection form read in the state, through [translation], that it is what those records make it. [recordsThere]
+ * gives the records of the state before the act, for an example that holds fewer than every record named.
  */
 internal class RecordsOfOneState(
     private val model: Model,
@@ -359,13 +363,14 @@ internal class RecordsOfOneState(
     private val translation: ExpressionTranslation,
     private val storedState: ExpressionTranslation,
     private val stepsDone: List<TranslatedStep>,
+    private val recordsThere: () -> List<RecordTerm> = { storedState.records },
 ) {
     private val booleans = formulas.booleanFormulaManager
     private val integers = formulas.integerFormulaManager
     private val rationals = formulas.rationalFormulaManager
 
     private val created = stepsDone.flatMap { step -> step.created }.map { record -> RecordTerm(record.term.present, record.term.id, record.shape) }
-    private val records: List<RecordTerm> get() = (storedState.records + created).distinctBy { record -> record.id to record.shape }
+    private val records: List<RecordTerm> get() = (recordsThere() + created).distinctBy { record -> record.id to record.shape }
 
     /**
      * For each collection form read in the state, one more record of the collection's shape named of the state before
@@ -382,6 +387,12 @@ internal class RecordsOfOneState(
             val oneMore = RecordTerm(booleans.makeTrue(), integers.makeVariable("$name!id"), shape)
             if (oneMore.id !in alreadyNamed) storedState.records += oneMore
         }
+    }
+
+    /** Each collection form read in the state whose records are of one shape the store keeps, in the order read. */
+    fun collectionsOfOneShape(): List<CollectionOfOneShape> = translation.markedValues.toList().mapNotNull { marked ->
+        val collection = collectionOf(marked) ?: return@mapNotNull null
+        shapeWithRecordsOfItsOwn(collection.range)?.let { shape -> CollectionOfOneShape(collection, shape, marked.read.place.record) }
     }
 
     /** The one shape whose records can be records of [range] and are kept by the store; null for a union of shapes or a transient act. */

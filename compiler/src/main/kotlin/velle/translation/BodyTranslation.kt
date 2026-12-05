@@ -93,6 +93,12 @@ class TranslatedBody(
         return before.facts + knownMembers + after.facts + distinctFromEveryRecordRead()
     }
 
+    /**
+     * [facts] without what the records named say of each collection ([KnownMembers]): for a question that itself says
+     * which records each collection holds. Read after every formula is written.
+     */
+    val factsOfTheFormulas: List<BooleanFormula> get() = before.facts + after.facts + distinctFromEveryRecordRead()
+
     /** Every unknown met in either state, and every change of the body the translation does not follow. */
     val unknownsMet: Set<UnknownMet> get() = before.unknownsMet + after.unknownsMet + unfollowed
 

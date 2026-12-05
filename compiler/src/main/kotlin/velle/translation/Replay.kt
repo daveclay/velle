@@ -256,6 +256,21 @@ object Replay {
                 }
             }
         }
+        giveCapturedValues(system, example, handles, toRecord)
+    }
+
+    /**
+     * Gives each record [toRecord] admits every captured value the example names for it, as the runtime holds the
+     * values a record captured when it entered a refinement: read with them, the record has been in the refinement
+     * since they were captured. They last as long as the fields do.
+     */
+    private fun giveCapturedValues(system: VelleSystem, example: Example, handles: Map<ExampleRecord, Long>, toRecord: (ExampleRecord) -> Boolean) {
+        for ((record, capturedValues) in example.captured) {
+            if (!toRecord(record)) continue
+            val handle = handles[record] ?: continue
+            val valuesByRefinement = capturedValues.entries.groupBy({ (capturedName, _) -> capturedName.refinement }, { (capturedName, value) -> capturedName.name to heldByTheTypesOf(system, value) })
+            for ((refinement, values) in valuesByRefinement) system.workingSet.captures[handle to refinement] = values.toMap()
+        }
     }
 
     /**
