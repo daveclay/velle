@@ -3,15 +3,24 @@ package velle
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A refusal, a `never` over a transient act, that reads a field a rule assigns is refused by V10. These tests
- * hold what the validator says of such a spec, and what the runtime does with it when the validator is left out:
- * where the rule belongs to another request, and where it is fired by the refusal's own request.
+ * A refusal, a `never` over a transient act, that reads a field a rule assigns (Reference §21). It is read when its
+ * request arrives, before any rule of the request runs, whichever request the rule belongs to. These tests hold what
+ * the validator says of such a spec and what the runtime does with it: where the rule belongs to another request,
+ * and where it is fired by the refusal's own request.
  */
 class RefusalReadsFieldAnotherRequestAssignsTest {
+
+    private fun messages(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> "[${diagnostic.code}] ${diagnostic.message}" }
+
+    private fun validated(spec: String): VelleSystem {
+        assertEquals(emptyList(), messages(spec))
+        return VelleSystem(Model(Parser.parse(spec)))
+    }
 
     private fun systemWithoutTheValidator(spec: String): VelleSystem = VelleSystem(Model(Parser.parse(spec)))
 
@@ -55,23 +64,8 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     """.trimIndent()
 
     @Test
-    fun `the validator refuses the spec for the refusal alone`() {
-        val messages = Validator.validate(correctedPrescription).map { diagnostic -> "[${diagnostic.code}] ${diagnostic.message}" }
-        assertEquals(
-            listOf(
-                "[V10] a 'never' over the request 'FillPrescription' reads 'Prescription.quantity', which rule " +
-                    "'ApplyCorrection' assigns, and the compiler cannot yet check a refusal that reads a field a rule " +
-                    "assigns. Read a field no rule assigns, or derive 'quantity' from the records the rule writes; a " +
-                    "refusal that reads records the request's own rules create is checked after those rules run, so " +
-                    "it sees them (Reference §21)",
-            ),
-            messages,
-        )
-    }
-
-    @Test
     fun `a fill above a quantity that a correction lowered is refused and nothing of it is stored`() {
-        val system = systemWithoutTheValidator(correctedPrescription)
+        val system = validated(correctedPrescription)
         system.scope {
             val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "quantity" to 30)))
             idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 30)))
@@ -93,7 +87,48 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     }
 
     /** A refusal that reads a field the rule fired by its own request assigns: the rule lowers what is left. */
-    private fun fillLowersWhatIsLeft(refusal: String) = """
+    private fun fillLowersWhatIsLeft(prohibition: String) = """
+        act Prescription {
+            drugName: text
+            remaining: integer
+        }
+
+        transient act FillPrescription {
+            prescription: one Prescription
+            quantity: integer
+        }
+
+        $prohibition
+
+        rule RecordFill when FillPrescription {
+            prescription.remaining = prescription.remaining - quantity
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a refusal that reads a field its own request's rule assigns is read before the rule runs`() {
+        val system = validated(fillLowersWhatIsLeft("never (FillPrescription where quantity > prescription.remaining)"))
+        system.scope {
+            val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
+
+            // 5 is no more than the 8 remaining when the request arrives; that it is more than the 3 its rule leaves is not read
+            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 5)))
+            assertEquals(3L, (system.get(prescription, "remaining") as Number).toLong())
+
+            val fillOfNine = assertIs<CommitResult.Refused>(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 9)))
+            assertTrue("quantity > prescription.remaining" in fillOfNine.reason, fillOfNine.reason)
+            assertEquals(3L, (system.get(prescription, "remaining") as Number).toLong())
+
+            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 3)))
+            assertEquals(0L, (system.get(prescription, "remaining") as Number).toLong())
+        }
+    }
+
+    /**
+     * The fill with a rule that cannot run on a request the refusal forbids: it divides by what would be left plus
+     * one, which is zero for a fill of one more than is left.
+     */
+    private fun fillWithARuleThatFailsOnAForbiddenRequest(refusal: String) = """
         act Prescription {
             drugName: text
             remaining: integer
@@ -106,44 +141,54 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
 
         $refusal
 
+        shape FillNote {
+            prescription: one Prescription
+            shareOfOne: decimal
+        }
+
         rule RecordFill when FillPrescription {
+            FillNote from { prescription: prescription, shareOfOne: 1 / (prescription.remaining + 1 - quantity) }
             prescription.remaining = prescription.remaining - quantity
         }
     """.trimIndent()
 
     @Test
-    fun `a refusal that reads a field its own request's rule assigns is read after the rule has run`() {
-        val system = systemWithoutTheValidator(fillLowersWhatIsLeft("never (FillPrescription where quantity > prescription.remaining)"))
-        system.scope {
-            val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
+    fun `no rule runs on a request its refusal turns away`() {
+        val refused = systemWithoutTheValidator(fillWithARuleThatFailsOnAForbiddenRequest("never (FillPrescription where quantity > prescription.remaining)"))
+        refused.scope {
+            val prescription = idOfAccepted(refused.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
+            idOfAccepted(refused.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 5)))
+            val fillOfNine = assertIs<CommitResult.Refused>(refused.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 9)))
+            assertTrue("quantity > prescription.remaining" in fillOfNine.reason, fillOfNine.reason)
+            assertEquals(1, refused.instancesOf("FillNote").size)
+        }
 
-            // 5 is no more than the 8 remaining when the request arrives, and more than the 3 its rule leaves
-            val fillOfFive = system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 5))
-            assertIs<CommitResult.Refused>(fillOfFive, "the refusal reads the 3 that RecordFill leaves, not the 8 the request met")
-            assertEquals(8L, (system.get(prescription, "remaining") as Number).toLong())
-
-            // 4 is no more than the 4 its rule leaves
-            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 4)))
-            assertEquals(4L, (system.get(prescription, "remaining") as Number).toLong())
+        // the same request with no refusal reaches the rule, which fails on it
+        val notRefused = systemWithoutTheValidator(fillWithARuleThatFailsOnAForbiddenRequest(""))
+        notRefused.scope {
+            val prescription = idOfAccepted(notRefused.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
+            assertFailsWith<ArithmeticException> { notRefused.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 9)) }
         }
     }
 
     @Test
-    fun `a refusal written over what its own request's rule leaves turns away the fill that would leave less than nothing`() {
-        val system = systemWithoutTheValidator(fillLowersWhatIsLeft("never (FillPrescription where prescription.remaining < 0)"))
-        system.scope {
-            val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
+    fun `a refusal written over what its own request's rule leaves never turns a fill away, and the sentence over the record does`() {
+        // the validator is left out: the refusal is read before RecordFill, so it reads what was left before this fill
+        val overTheRequest = systemWithoutTheValidator(fillLowersWhatIsLeft("never (FillPrescription where prescription.remaining < 0)"))
+        overTheRequest.scope {
+            val prescription = idOfAccepted(overTheRequest.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 3)))
+            idOfAccepted(overTheRequest.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 4)))
+            assertEquals(-1L, (overTheRequest.get(prescription, "remaining") as Number).toLong())
+        }
 
-            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 5)))
-            assertEquals(3L, (system.get(prescription, "remaining") as Number).toLong())
-
-            // 4 would leave -1
-            val fillOfFour = system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 4))
-            assertIs<CommitResult.Refused>(fillOfFour, "4 is more than the 3 remaining")
-            assertEquals(3L, (system.get(prescription, "remaining") as Number).toLong())
-
-            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 3)))
-            assertEquals(0L, (system.get(prescription, "remaining") as Number).toLong())
+        // over the stored record the sentence is read where the transaction closes, after RecordFill
+        val overTheRecord = systemWithoutTheValidator(fillLowersWhatIsLeft("never (Prescription where remaining < 0)"))
+        overTheRecord.scope {
+            val prescription = idOfAccepted(overTheRecord.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 3)))
+            val fillOfFour = assertIs<CommitResult.Refused>(overTheRecord.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 4)))
+            assertTrue("Prescription where remaining < 0" in fillOfFour.reason, fillOfFour.reason)
+            assertEquals(3L, (overTheRecord.get(prescription, "remaining") as Number).toLong())
+            idOfAccepted(overTheRecord.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 3)))
         }
     }
 
@@ -159,10 +204,8 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     }
 
     @Test
-    fun `the pharmacy correcting a prescription's quantity is refused for the refusal alone`() {
-        val messages = Validator.validate(pharmacyCorrectingTheQuantity()).map { diagnostic -> "[${diagnostic.code}] ${diagnostic.message}" }
-        assertEquals(1, messages.size, messages.joinToString("\n"))
-        assertTrue(messages.single().startsWith("[V10] a 'never' over the request 'FillPrescription' reads 'Prescription.quantity', which rule 'ApplyCorrection' assigns"), messages.single())
+    fun `the pharmacy correcting a prescription's quantity compiles`() {
+        assertEquals(emptyList(), messages(pharmacyCorrectingTheQuantity()))
     }
 
     /** The cut-down pharmacy, with the fills counted on the prescription and a guarantee over the count. */
@@ -205,28 +248,27 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     }
 
     @Test
-    fun `a refusal that reads a field another request's rule assigns is not among those checked at the request's own commit`() {
+    fun `a refusal that reads a field another request's rule assigns is among those checked at the request's own commit`() {
         val checkedAtTheCommit = prohibitionsCheckedAtTheRequestsOwnCommit(correctedPrescription)
-        assertTrue(checkedAtTheCommit.none { prohibition -> "FillPrescription" in prohibition }, checkedAtTheCommit.toString())
+        assertTrue(checkedAtTheCommit.any { prohibition -> "FillPrescription" in prohibition }, checkedAtTheCommit.toString())
         assertTrue(checkedAtTheCommit.any { prohibition -> "CorrectEntry" in prohibition }, checkedAtTheCommit.toString())
     }
 
     @Test
-    fun `a guarantee that rests on the refusal is not proven while the refusal is checked where the transaction closes`() {
-        val refusalInOneSentence = countingWhatWasDispensed("never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)")
-        val messages = Validator.validate(refusalInOneSentence).map { diagnostic -> diagnostic.message }
-        assertEquals(2, messages.size, messages.joinToString("\n"))
-        assertTrue(messages.any { message -> "the compiler cannot yet check a refusal" in message }, messages.joinToString("\n"))
-        assertTrue(messages.any { message -> "(Prescription where dispensed < 0)" in message && "rule 'RecordFill'" in message }, messages.joinToString("\n"))
+    fun `a refusal that reads a field its own request's rule assigns is among those checked at the request's own commit`() {
+        val checkedAtTheCommit = prohibitionsCheckedAtTheRequestsOwnCommit(fillLowersWhatIsLeft("never (FillPrescription where quantity > prescription.remaining)"))
+        assertEquals(listOf("never (FillPrescription where quantity > prescription.remaining)"), checkedAtTheCommit)
     }
 
     @Test
-    fun `the same guarantee is proven once the half that reads no assigned field is a refusal of its own`() {
-        val refusalInTwoSentences = countingWhatWasDispensed(
-            "never (FillPrescription where quantity <= 0)\n        never (FillPrescription where quantity > prescription.quantity)",
-        )
-        val messages = Validator.validate(refusalInTwoSentences).map { diagnostic -> diagnostic.message }
-        assertEquals(1, messages.size, messages.joinToString("\n"))
-        assertTrue("the compiler cannot yet check a refusal" in messages.single(), messages.single())
+    fun `a guarantee that rests on the refusal is proven with the refusal written as one sentence, though another request's rule assigns a field it reads`() {
+        assertEquals(emptyList(), messages(countingWhatWasDispensed("never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)")))
+    }
+
+    @Test
+    fun `without the refusal the same guarantee is shown to be broken`() {
+        val withoutTheRefusal = messages(countingWhatWasDispensed(""))
+        assertEquals(1, withoutTheRefusal.size, withoutTheRefusal.joinToString("\n"))
+        assertTrue("(Prescription where dispensed < 0)" in withoutTheRefusal.single() && "rule 'RecordFill' breaks it" in withoutTheRefusal.single(), withoutTheRefusal.single())
     }
 }
