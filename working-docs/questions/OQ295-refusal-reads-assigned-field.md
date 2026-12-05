@@ -1,6 +1,6 @@
 # OQ295 — What the compiler does with a refusal that reads a field a rule assigns
 
-**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: D1 and D2 are decided. D3 awaits him, rewritten on 2026-12-04 with three options, and D4 awaits him if D3 is option A. Nothing is built.
+**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: Needs no decision: D1 to D4 are decided, and the work items in section 5 are the build. Nothing is built.
 
 **In plain terms:** A spec can say "turn this request away when it asks for more than the record allows". Today the compiler refuses the whole spec as soon as any rule, of any request, changes the number the sentence compares against. So a pharmacy cannot both turn away a fill above the prescription's quantity and let staff correct a mistyped quantity.
 
@@ -193,9 +193,9 @@ rule ApplyCorrection when CorrectEntry {
 - `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`: the door test and the guarantee test turn round: the refusal is at the door, and the guarantee over `dispensed` is proven with the refusal written as one sentence.
 - A test that a refusal is not at the door when a rule reached only through a second rule of its request changes what it reads.
 
-**Decided:** yes, Dave, 2026-12-04.
+**Decided:** yes, Dave, 2026-12-04. Later the same day D3 was decided as option A, under which every refusal is checked at the door except one that reads `is held` (D4), so the per-request test of this section is not built: a refusal that only another request's rule can change is at the door because every such refusal is.
 
-### D3. When a refusal is read, if a rule of its own request changes what it reads
+### D3. When a refusal is read, if a rule of its own request changes what it reads · Decided 2026-12-04
 
 Is a refusal always read against the books as they stood when the request arrived, before any rule of the request runs?
 
@@ -291,7 +291,9 @@ For option A:
 
 For option B, the list of this section's first version: the V10 branch removed, the catalogued spec deleted, the wiki text on the error replaced by "read where the transaction closes", and OQ211 reworded to cover assigned fields.
 
-### D4. What a hand-over written with `is held` becomes, if D3 is option A
+**Decided:** option A, Dave, 2026-12-04: a refusal is always read when the request arrives. He read `never (FillPrescription where quantity > prescription.remaining)` as correct and saw no use for a warning on it.
+
+### D4. What a hand-over written with `is held` becomes, if D3 is option A · Decided 2026-12-04
 
 If a refusal is always read when the request arrives, how does an author say "turn the hand-over away if anything still points at the one who leaves"?
 
@@ -345,19 +347,32 @@ There is no other spelling today. The condition form, `rule ApplyHandOver when (
 
 #### Proposed changes
 
-Not listed until the work item on what the runtime does today is done and an option is recommended.
+For option A:
+
+- `compiler/src/main/kotlin/velle/validation/DoorSet.kt`: a refusal that reads `is held` is read where the transaction closes when a rule its request fires can change which records hold the one asked about. Every other refusal is checked at the door (D3).
+- `wiki/Normative/evaluation.md` ("The door's moment"), `wiki/Normative/checks.md` V10 and V24, and `wiki/Reference/Reference-21-never.md`: the one read that moves a refusal to where the transaction closes is `is held`, with the hand-over of `examples/moderation/moderation.velle` as the example.
+- `examples/moderation/moderation.velle` and the three survey files numbered 24 keep their refusals as written. The comment above `HandOverAndClose` says why this refusal is read after the rule.
+
+**Decided:** option A, Dave, 2026-12-04: a refusal that reads `is held` stays read where the transaction closes.
 
 ## 4. The build, once decided
 
-Not written until D1 to D4 are decided. It will gather the "Proposed changes" lists in build order. If D3 is option A, D2's per-request test is not built, and D2's section gains that as a second sentence of its `**Decided:**` paragraph.
+The build is the "Proposed changes" list of D3 for option A, the list of D4 for option A, and from D1's list the changes to `examples/pharmacy/pharmacy.velle` (act `CorrectEntry` corrects a quantity), the survey file, and the tests. D2's list is not built. In order:
+
+1. Tests first: each test that holds today's reading is rewritten to the reading decided, and fails.
+2. `DoorSet.kt`, then `NeverObligationCheck.kt` and `NeverProofs.kt`, then the runtime's check at the door and at the close, which follow `DoorSet.kt`.
+3. The two spellings that change meaning are rewritten over the stored shape wherever a test, a wiki page, a message, or the design skill's references advise them.
+4. The wiki pages and the design skill's references.
+5. The examples: the pharmacy's `CorrectEntry` and its fill number, and the moderation comment.
 
 ## 5. Work items
 
 - [ ] Bring `working-docs/questions/OQ53-validator-precision.md` up to date: its finding P5 (the roster row and the entry under "What has left this file") was built by OQ289 and `never (Drug where reorderPoint < 0)` is proven; its line citing `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle` names a file that no longer exists, and number 73 now belongs to this OQ's survey file.
-- [ ] Record Dave's answers to D3 and D4 in their sections and write §4.
-- [ ] Write a test that holds what the runtime does today with a transaction that closes with a required reference pointing at a deleted record, in a spec with no `is held` sentence, then write D4's recommendation and its "Proposed changes".
-- [ ] Check whether anything under `apis/` commits several requests in one transaction, which would change what "when the request arrives" means (D3, option A).
-- [ ] Close OQ211 in the settling commit, if D3 is option A. Reword it with `tools/work reword` to cover assigned fields, if D3 is option B.
-- [ ] Open an OQ, needing Dave's decision, on whether a guarantee can be proven from a refusal that is read where the transaction closes (D3, option B, third con), if D3 is option B.
-- [ ] Work out which rules a request can set off inside its transaction, never too few, if D3 is option B or C. `RuleGraphGen.mayFire` names no rule for a rule written over a request itself (`RefusalsReadWhereTheTransactionClosesTest`, "the rule graph's edges name no rule for a rule written over a request itself"), so D2 cannot rest on it as its section says.
+- [ ] Check whether anything under `apis/` commits several requests in one transaction, which would change what "when the request arrives" means, and report it before building if so.
+- [ ] Rewrite the tests to the reading decided (§4, step 1).
+- [ ] Build `DoorSet.kt`, `NeverObligationCheck.kt`, `NeverProofs.kt`, and the runtime's checks (§4, step 2), with the `is held` reading of D4. Deciding which rules a request fires can change who holds a record must name too many rules, never too few; `RuleGraphGen.mayFire` names no rule for a rule written over a request itself (`RefusalsReadWhereTheTransactionClosesTest`, "the rule graph's edges name no rule for a rule written over a request itself"), so it cannot be rested on alone.
+- [ ] Rewrite the two spellings that change meaning, wherever they are advised (§4, step 3).
+- [ ] Update the wiki pages and the design skill's references (§4, step 4).
+- [ ] Update `examples/pharmacy/pharmacy.velle` and `examples/moderation/moderation.velle` (§4, step 5).
+- [ ] Report to the managing session that OQ211 is settled by this build, for it to close with `tools/work`.
 - [ ] Delete `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` and its README line in the settling commit.
