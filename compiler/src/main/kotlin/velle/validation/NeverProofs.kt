@@ -24,9 +24,11 @@ internal fun firingMomentOf(rule: RuleDecl): FiringMoment =
 
 /**
  * Whether [rule] firing at [moment] keeps [never], with the solver's answer. The prohibitions taken to hold before
- * the body are [never] itself and the ones the runtime guarantees at that moment: at a firing with nobody asking,
- * every prohibition that is not a refusal and reads no clock, since the stored state between two transactions keeps
- * every prohibition; at any other firing, those of them no rule can move ([Validator.doorNevers]).
+ * the body are [never] itself and the ones the runtime guarantees at that moment, none of which reads the clock. At
+ * a firing with nobody asking they are the constraints and guarantees, since the stored state between two
+ * transactions keeps every one of them; a refusal is not among them, since no request is in hand. At any other
+ * firing they are the prohibitions no rule can move ([Validator.doorNevers]), the refusals among them included: the
+ * runtime checks each at the act's own commit, before any rule, so the request that set the rule off passed it.
  */
 internal fun Validator.keepsTheProhibition(rule: RuleDecl, never: NeverDecl, moment: FiringMoment = firingMomentOf(rule)): ProverVerdict {
     val base = model.baseOfExpr(rule.condition) ?: rule.name
@@ -34,10 +36,10 @@ internal fun Validator.keepsTheProhibition(rule: RuleDecl, never: NeverDecl, mom
 }
 
 private fun Validator.assumedProhibitions(never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
-    val heldAtEveryStoredState = model.nevers.filter { prohibition -> !isRefusal(prohibition) && !model.summaryOfRefExpr(prohibition.target).readsTime }
+    val readingNoClock = model.nevers.filter { prohibition -> !model.summaryOfRefExpr(prohibition.target).readsTime }
     val held = when (moment) {
-        FiringMoment.NO_CALLER -> heldAtEveryStoredState
-        FiringMoment.ANY -> heldAtEveryStoredState.filter { prohibition -> model.nevers.indexOf(prohibition) in doorNevers }
+        FiringMoment.NO_CALLER -> readingNoClock.filter { prohibition -> !isRefusal(prohibition) }
+        FiringMoment.ANY -> readingNoClock.filter { prohibition -> model.nevers.indexOf(prohibition) in doorNevers }
     }
     return (listOf(never) + held).distinct()
 }

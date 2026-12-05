@@ -56,6 +56,69 @@ class NeverProofTest {
         assertTrue("rule 'ApplyDeposit' breaks it: firing for a Deposit with" in refused.single(), refused.single())
     }
 
+    private val reorderPoints = """
+        act Drug {
+            name: text
+            reorderPoint: integer
+        }
+
+        transient act SetReorderPoint {
+            drug: one Drug
+            newPoint: integer
+        }
+
+        never (SetReorderPoint where newPoint < 0)
+
+        never (Drug where reorderPoint < 0)
+
+        rule ApplyReorderPoint when SetReorderPoint {
+            drug.reorderPoint = newPoint
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a request turned away below zero keeps the stored value its rule copies at zero or more`() = assertValidates(reorderPoints)
+
+    @Test
+    fun `without the refusal of the request the rule that copies its value is shown to break it`() {
+        val source = reorderPoints.replace("never (SetReorderPoint where newPoint < 0)", "")
+        val refused = refusals("V10", source)
+        assertEquals(1, refused.size, diagnostics(source).toString())
+        assertTrue("rule 'ApplyReorderPoint' breaks it: firing for a SetReorderPoint with" in refused.single(), refused.single())
+    }
+
+    @Test
+    fun `a refusal that reads records the rule creates is checked where the transaction closes, so it is not taken to hold before the rule`() {
+        val source = """
+            act Drug {
+                name: text
+                reorderPoint: integer
+            }
+
+            act ReorderPointChange {
+                drug: one Drug
+                setTo: integer
+            }
+
+            transient act SetReorderPoint {
+                drug: one Drug
+                newPoint: integer
+            }
+
+            never (SetReorderPoint where newPoint < 0 or exists (ReorderPointChange where setTo > 1000))
+
+            never (Drug where reorderPoint < 0)
+
+            rule ApplyReorderPoint when SetReorderPoint {
+                drug.reorderPoint = newPoint
+                ReorderPointChange from { drug: drug, setTo: newPoint }
+            }
+        """.trimIndent()
+        val refused = refusals("V10", source)
+        assertEquals(1, refused.size, diagnostics(source).toString())
+        assertTrue("rule 'ApplyReorderPoint' breaks it: firing for a SetReorderPoint with" in refused.single(), refused.single())
+    }
+
     @Test
     fun `a rule that takes the amount away is shown to break it`() {
         val source = deposits + """

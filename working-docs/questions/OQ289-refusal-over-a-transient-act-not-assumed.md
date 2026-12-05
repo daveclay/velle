@@ -83,8 +83,8 @@ Files:
 
 ## 4. Work items
 
-- [ ] Add the refusals checked at the act's own commit to the prohibitions `assumedProhibitions` returns for a rule that fires inside a commit's transaction.
-- [ ] Add the three tests to `NeverProofTest` and the one to `ProhibitionReplayTest` that section 3 names.
+- [x] Add the refusals checked at the act's own commit to the prohibitions `assumedProhibitions` returns for a rule that fires inside a commit's transaction.
+- [x] Add the three tests to `NeverProofTest` and the one to `ProhibitionReplayTest` that section 3 names.
 - [ ] Check whether V26 and V29, which ask through the same function, change what they accept on any spec under `examples/` or the survey folder, and report each one that does.
 - [ ] State in `checks.md` V10 which prohibitions the proof takes as given for a rule fired by a request.
 - [ ] Add `never (Drug where reorderPoint < 0)` to `examples/pharmacy/pharmacy.velle`, rewrite the comment above `SetReorderPoint`, and regenerate the example's output.
