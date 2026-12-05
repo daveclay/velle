@@ -1,6 +1,6 @@
 # OQ295 — What the compiler does with a refusal that reads a field a rule assigns
 
-**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: Needs no decision: D1 to D4 are decided, and the work items in section 5 are the build. Nothing is built.
+**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs no decision: D1 to D4 are decided, and the work items in section 6 are the build. Section 5 keeps the costs of D3 and D4 that Dave wants looked into further. Nothing is built.
 
 **In plain terms:** A spec can say "turn this request away when it asks for more than the record allows". Today the compiler refuses the whole spec as soon as any rule, of any request, changes the number the sentence compares against. So a pharmacy cannot both turn away a fill above the prescription's quantity and let staff correct a mistyped quantity.
 
@@ -332,7 +332,7 @@ The test `a hand-over read before its rule runs is turned away, since the refere
 
 There is no other spelling today. The condition form, `rule ApplyHandOver when (HandOverAndClose where departing is not held)`, is refused by V24 (`HeldRecordTest`, "a rule that deletes on a condition may not also point a required reference at that shape"). No sentence over a stored shape says "no required reference points at a deleted record".
 
-**No recommendation yet.** What the runtime does today with a transaction that closes with a required reference pointing at a deleted record, when the spec has no `is held` sentence, has not been checked against a test. That is a work item (§5), and the recommendation follows it.
+**No recommendation yet.** What the runtime does today with a transaction that closes with a required reference pointing at a deleted record, when the spec has no `is held` sentence, has not been checked against a test. That is a work item (§6), and the recommendation follows it.
 
 **Option A. A refusal that reads `is held` stays read where the transaction closes.**
 - Pro: all four specs keep working as written. V10 already treats a read through `is held` apart.
@@ -365,7 +365,21 @@ The build is the "Proposed changes" list of D3 for option A, the list of D4 for 
 4. The wiki pages and the design skill's references.
 5. The examples: the pharmacy's `CorrectEntry` and its fill number, and the moderation comment.
 
-## 5. Work items
+## 5. Costs of D3 and D4 to look into further
+
+Dave, 2026-12-04: the cons of the options chosen for D3 and D4 warrant further investigation and are kept here. Each has a label. The build does not settle them; the settling commit gives each one that is still open an OQ of its own (§6), so that none is lost when this file is deleted.
+
+| Label | The cost | From |
+|---|---|---|
+| K1 | A product owner can no longer say on the request "turn it away if, once handled, the books would be so". They say it of the books before, which repeats the rule's arithmetic, or over the stored record. | D3, option A |
+| K2 | Said over the stored record, a sentence that reads a field a rule assigns is a guarantee the compiler must prove, with nothing to fall back on at run time when it cannot. `never (Prescription where remaining < 0)` beside a refusal at the door is expected to be proven and has not been tried. | D3, option A |
+| K3 | Two spellings change what they mean with no message: `never (Borrow where count(tool.loans where not exists (returns)) > 1)`, which the V10 message and Reference §21 advise today, and `never (FillPrescription where prescription.remaining < 0)`. A spec written before the change gets no word from the compiler. | D3, option A |
+| K4 | The ruling of 2026-10-14 in `wiki/Normative/evaluation.md` is reversed for a refusal: a `never` is read at a moment that depends on the shape it names. V18's sentence that a `never` is the stronger statement stops being true of a refusal. | D3, option A |
+| K5 | "A refusal is always read when the request arrives" is not always true: one that reads `is held` is read where the transaction closes, and an author must know that this read moves the moment. | D4, option A |
+| K6 | A refusal that reads `is held` whose own rule creates a record pointing at the one it deletes compiles and turns away every request, with no message (`working-docs/examples/survey/24-delete-and-point-at-one-rule-accepted.velle`). | D4, option A |
+| K7 | What the runtime does with a transaction that closes with a required reference pointing at a deleted record, in a spec with no `is held` sentence, is not held by any test. D4's option B rested on it and was not chosen; the answer still says whether K5's exception is needed at all. | D4 |
+
+## 6. Work items
 
 - [ ] Bring `working-docs/questions/OQ53-validator-precision.md` up to date: its finding P5 (the roster row and the entry under "What has left this file") was built by OQ289 and `never (Drug where reorderPoint < 0)` is proven; its line citing `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle` names a file that no longer exists, and number 73 now belongs to this OQ's survey file.
 - [ ] Check whether anything under `apis/` commits several requests in one transaction, which would change what "when the request arrives" means, and report it before building if so.
@@ -375,4 +389,7 @@ The build is the "Proposed changes" list of D3 for option A, the list of D4 for 
 - [ ] Update the wiki pages and the design skill's references (§4, step 4).
 - [ ] Update `examples/pharmacy/pharmacy.velle` and `examples/moderation/moderation.velle` (§4, step 5).
 - [ ] Report to the managing session that OQ211 is settled by this build, for it to close with `tools/work`.
+- [ ] Try K2 once the build allows it: a test that `never (Prescription where remaining < 0)` beside the refusal `quantity > prescription.remaining` is proven, or the message it draws.
+- [ ] Write the test K7 asks for.
+- [ ] Before the settling commit, report to the managing session what the build found of K1 to K7, for it to open an OQ with `tools/work open` for each that is still open. The settling commit is not made until each has its tag.
 - [ ] Delete `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` and its README line in the settling commit.
