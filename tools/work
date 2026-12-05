@@ -7,6 +7,11 @@
 # tests one at a time, and records the last commit of main that passed them
 # on the branch `verified`.
 #
+# An OQ's file, working-docs/questions/OQ<n>-<slug>.md, is the one thing a
+# session writes in the main checkout and not on its branch, so that Dave
+# reads every OQ's file in the one checkout he works in. `share`, `waiting`
+# and `finish` commit it on main, one command at a time.
+#
 # Run `tools/work help` for the commands. State that is not in a commit lives
 # in the `work` directory inside the repository's shared .git directory, so
 # every worktree sees the same state.
@@ -41,6 +46,7 @@ QUESTIONS_FILE="$MAIN_DIR/$QUESTIONS_PATH"
 SURVEY_PATH="working-docs/examples/survey"
 SURVEY_README_PATH="$SURVEY_PATH/README.md"
 SURVEY_README_FILE="$MAIN_DIR/$SURVEY_README_PATH"
+OQ_FILES_PATH="working-docs/questions"
 WORKTREES_DIR="$MAIN_DIR/.claude/worktrees"
 SLOW_TESTS_DIR="$WORKTREES_DIR/slow-tests"
 TODAY=${WORK_TODAY:-$(date +%Y-%m-%d)}
@@ -114,8 +120,14 @@ require_shared_files_unchanged() {
 require_main_checkout_clean() {
   require_main_checkout_on_main
   local uncommitted
-  uncommitted=$(main_git status --porcelain --untracked-files=no)
-  [ -z "$uncommitted" ] || fail "the main checkout has uncommitted changes, and no session edits the main checkout: $uncommitted"
+  uncommitted=$(uncommitted_in_main_checkout)
+  [ -z "$uncommitted" ] || fail "the main checkout has uncommitted changes outside $OQ_FILES_PATH/, and a session edits nothing else there: $uncommitted"
+}
+
+# The uncommitted changes of the main checkout, leaving out the OQ files,
+# which their holders and Dave write there.
+uncommitted_in_main_checkout() {
+  main_git status --porcelain --untracked-files=no -- . ":(exclude)$OQ_FILES_PATH"
 }
 
 has_origin() {
@@ -165,7 +177,23 @@ worktree_of_branch() {
 
 oq_file_in() {
   local directory=$1
-  { ls "$directory"/working-docs/questions/"$OQ_TAG"-*.md 2>/dev/null || true; } | head -1
+  { ls "$directory/$OQ_FILES_PATH/$OQ_TAG"-*.md 2>/dev/null || true; } | head -1
+}
+
+# The OQ's file, which lives in the main checkout and nowhere else.
+oq_file_on_main() {
+  oq_file_in "$MAIN_DIR"
+}
+
+# Stages the OQ's file as it stands in the main checkout: written, changed,
+# renamed, or deleted. Another OQ's file is left alone.
+stage_oq_file_on_main() {
+  main_git add -A -- "$OQ_FILES_PATH/$OQ_TAG-*" 2>/dev/null || true
+}
+
+# The paths of the OQ's file that are staged and not yet committed.
+staged_oq_file_paths() {
+  main_git diff --cached --name-only -- "$OQ_FILES_PATH/$OQ_TAG-*"
 }
 
 # ---------------------------------------------------- edits of QUESTIONS.md
@@ -230,7 +258,7 @@ edit_question_line() {
 # A line whose OQ has a file on main is written in the linked form.
 link_question_line_to_its_file() {
   local oq_file
-  oq_file=$(oq_file_in "$MAIN_DIR")
+  oq_file=$(oq_file_on_main)
   [ -n "$oq_file" ] || return 0
   local rewritten
   rewritten=$(mktemp)
@@ -322,15 +350,31 @@ cmd_start() {
   release_lock
   echo "$OQ_TAG is yours, being $kind. Work only in:"
   echo "$worktree"
+  print_where_the_oq_file_is
+}
+
+# Says where the OQ's file is written. It is the one file a session writes in
+# the main checkout.
+print_where_the_oq_file_is() {
+  local oq_file
+  oq_file=$(oq_file_on_main)
+  if [ -n "$oq_file" ]; then
+    echo "Its file is written in the main checkout, never in the worktree:"
+    echo "$oq_file"
+  else
+    echo "It has no file. When it needs one, write it in the main checkout, never in the worktree:"
+    echo "$MAIN_DIR/$OQ_FILES_PATH/$OQ_TAG-<slug>.md"
+  fi
+  echo "'work share $OQ_BRANCH' commits the file on main and links the OQ's line to it."
 }
 
 # ------------------------------------------------------------------- resume
 
 print_work_items() {
-  local worktree=$1 oq_file
-  oq_file=$(oq_file_in "$worktree")
+  local oq_file
+  oq_file=$(oq_file_on_main)
   if [ -z "$oq_file" ]; then
-    echo "  $OQ_TAG has no file on its branch, so no work items. Its record is the commits:"
+    echo "  $OQ_TAG has no file, so no work items. Its record is the commits:"
     main_git log --format='    %h %s' "main..$OQ_BRANCH"
     return 0
   fi
@@ -362,7 +406,8 @@ cmd_resume() {
 
   echo "$OQ_TAG, being $(question_flag). Work only in:"
   echo "$worktree"
-  print_work_items "$worktree"
+  print_where_the_oq_file_is
+  print_work_items
   local uncommitted
   uncommitted=$(git -C "$worktree" status --porcelain)
   if [ -n "$uncommitted" ]; then
@@ -678,11 +723,6 @@ cmd_finish() {
     || fail "$OQ_BRANCH changes $QUESTIONS_PATH. Only this script writes that file. Take the change out of the branch and use 'work open', 'work reword', or the settled row of 'work finish'."
   ! echo "$changed_files" | grep -qx "$SURVEY_README_PATH" \
     || fail "$OQ_BRANCH changes $SURVEY_README_PATH. Only this script writes that file. Take the change out of the branch and use 'work survey'."
-  if [ -n "$settled_row" ]; then
-    [ -z "$(main_git ls-tree -r --name-only "$OQ_BRANCH" -- working-docs/questions/ | grep "/$OQ_TAG-" || true)" ] \
-      || fail "a settled OQ has no file. 'git rm' the file of $OQ_TAG on the branch first."
-  fi
-
   local docs_only=""
   if changes_need_no_tests "$changed_files"; then
     docs_only=1
@@ -715,9 +755,13 @@ cmd_finish() {
     fi
   fi
   if [ -n "$settled_row" ]; then
+    # A settled OQ has no file. Its reasoning is git history.
+    main_git rm -q -f --ignore-unmatch -- "$OQ_FILES_PATH/$OQ_TAG-*"
+    rm -f "$MAIN_DIR/$OQ_FILES_PATH/$OQ_TAG"-*.md
     edit_question_line remove
     add_settled_row "$settled_row"
   else
+    stage_oq_file_on_main
     edit_question_line unflag
     link_question_line_to_its_file
   fi
@@ -806,7 +850,7 @@ commit_regenerated_output() {
   fi
   merged=$(merges_since_verified "$tested_commit")
   git -C "$SLOW_TESTS_DIR" commit -q -m "Examples regenerated${merged:+ after $merged}"
-  if [ -n "$(main_git status --porcelain --untracked-files=no)" ] \
+  if [ -n "$(uncommitted_in_main_checkout)" ] \
     || ! main_git cherry-pick "$(git -C "$SLOW_TESTS_DIR" rev-parse HEAD)" >/dev/null 2>&1; then
     main_git cherry-pick --abort 2>/dev/null || true
     echo "note: the regenerated output could not be committed to main; the main checkout may have uncommitted changes" >&2
@@ -890,50 +934,52 @@ cmd_test() {
 
 # -------------------------------------------------------------------- share
 
-# Merges what a held OQ's branch has committed into main and links the OQ's
-# line to its file, so that the file can be read from QUESTIONS.md on main
-# while the OQ is still held. Only a branch that changes nothing but working
-# documents, skills, and CLAUDE.md files is merged before it is finished.
+# Commits the held OQ's file as it stands in the main checkout and links the
+# OQ's line to it. The lock makes sessions take turns: one share at a time
+# writes QUESTIONS.md and commits on main.
 share_file_on_main() {
-  branch_exists "$OQ_BRANCH" || fail "there is no branch $OQ_BRANCH"
-  local worktree branched_from changed_files
-  worktree=$(worktree_of_branch "$OQ_BRANCH")
-  [ -n "$worktree" ] || fail "the branch $OQ_BRANCH has no worktree"
-  [ -z "$(git -C "$worktree" status --porcelain -- working-docs/questions)" ] \
-    || fail "the file of $OQ_TAG has uncommitted changes in $worktree. Commit them first."
-  branched_from=$(main_git merge-base main "$OQ_BRANCH")
-  changed_files=$(main_git diff --name-only "$branched_from" "$OQ_BRANCH")
-  changes_need_no_tests "$changed_files" \
-    || fail "$OQ_BRANCH changes code, which reaches main only through 'work finish'. The file of $OQ_TAG is linked from $QUESTIONS_PATH when the branch is finished."
-  ! echo "$changed_files" | grep -qx -e "$QUESTIONS_PATH" -e "$SURVEY_README_PATH" \
-    || fail "$OQ_BRANCH changes $QUESTIONS_PATH or $SURVEY_README_PATH. Only this script writes those files."
-
   take_lock
   require_main_checkout_clean
   require_question_line
-  if [ -n "$changed_files" ]; then
-    if ! main_git merge -q --no-ff --no-commit "$OQ_BRANCH" 2>/dev/null; then
-      main_git merge --abort 2>/dev/null || true
-      fail "$OQ_BRANCH does not merge into main cleanly. In $worktree run 'git rebase main' and share again."
-    fi
-  fi
+  merge_working_documents_of_branch
+  stage_oq_file_on_main
   link_question_line_to_its_file
   main_git add -- "$QUESTIONS_PATH"
-  if [ -n "$(main_git status --porcelain --untracked-files=no)" ] || main_git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-    main_git commit -q -m "$OQ_TAG: its file as it stands, on main while the OQ is held"
+  local changed_paths
+  changed_paths=$( { staged_oq_file_paths; main_git diff --cached --name-only -- "$QUESTIONS_PATH"; } )
+  if [ -n "$changed_paths" ]; then
+    echo "$changed_paths" | tr '\n' '\0' | xargs -0 git -C "$MAIN_DIR" commit -q -m "$OQ_TAG: its file as it stands" --
     push_to_origin main
   fi
   release_lock
 }
 
+# The survey files an investigation writes on the OQ's branch are read
+# beside the OQ's file, so a branch that changes nothing but working
+# documents, skills, and CLAUDE.md files is merged into main with the share.
+# A branch with code reaches main only through `finish`, and is left alone.
+merge_working_documents_of_branch() {
+  branch_exists "$OQ_BRANCH" || return 0
+  local branched_from changed_files
+  branched_from=$(main_git merge-base main "$OQ_BRANCH")
+  changed_files=$(main_git diff --name-only "$branched_from" "$OQ_BRANCH")
+  [ -n "$changed_files" ] || return 0
+  changes_need_no_tests "$changed_files" || return 0
+  ! echo "$changed_files" | grep -qx -e "$QUESTIONS_PATH" -e "$SURVEY_README_PATH" \
+    || fail "$OQ_BRANCH changes $QUESTIONS_PATH or $SURVEY_README_PATH. Only this script writes those files."
+  if ! main_git merge -q --no-ff --no-commit "$OQ_BRANCH" 2>/dev/null; then
+    main_git merge --abort 2>/dev/null || true
+    fail "$OQ_BRANCH does not merge into main cleanly. In $(worktree_of_branch "$OQ_BRANCH") run 'git rebase main' and share again."
+  fi
+  main_git commit -q -m "$OQ_TAG: the working documents of its branch, on main while the OQ is held"
+}
+
 cmd_share() {
   read_oq_argument "${1:-}"
   [ -n "$(question_flag)" ] || fail "$OQ_TAG is not held"
+  [ -n "$(oq_file_on_main)" ] || fail "$OQ_TAG has no file. Write it in the main checkout, as $MAIN_DIR/$OQ_FILES_PATH/$OQ_TAG-<slug>.md, and share again."
   share_file_on_main
-  local oq_file
-  oq_file=$(oq_file_in "$MAIN_DIR")
-  [ -n "$oq_file" ] || fail "$OQ_TAG has no file under working-docs/questions/ on its branch"
-  echo "$OQ_TAG is linked from $QUESTIONS_PATH to working-docs/questions/$(basename "$oq_file") on main."
+  echo "$OQ_TAG is linked from $QUESTIONS_PATH to $OQ_FILES_PATH/$(basename "$(oq_file_on_main)"), committed on main."
 }
 
 # ------------------------------------------------------------------ waiting
@@ -961,8 +1007,7 @@ open_in_idea() {
 # a command.
 open_file_for_dave() {
   local oq_file
-  oq_file=$(oq_file_in "$MAIN_DIR")
-  [ -n "$oq_file" ] || oq_file=$(oq_file_in "$(worktree_of_branch "$OQ_BRANCH")")
+  oq_file=$(oq_file_on_main)
   [ -n "$oq_file" ] || return 0
   open_in_idea "$oq_file" || true
 }
@@ -977,32 +1022,16 @@ cmd_waiting() {
     return 0
   fi
   set_hold_value waiting "$what_for"
-  # Dave reads the decision in the OQ's file, so the file goes to main now.
-  # A branch with code is not merged early; its file is read in its worktree.
+  # Dave reads the decision in the OQ's file, so the file is committed now.
   local shared
   if ! shared=$( (share_file_on_main) 2>&1 ); then
     echo "$shared" >&2
-    echo "work: $OQ_TAG is marked as waiting, and its file is not on main." >&2
+    echo "work: $OQ_TAG is marked as waiting, and its file is not committed on main." >&2
   fi
   open_file_for_dave
 }
 
 # --------------------------------------------------------------------- view
-
-# The OQ's file as it stands now: the copy in its worktree while the OQ is
-# held, since a branch with code is not shared to main before it is finished,
-# and the copy on main otherwise.
-current_oq_file() {
-  if [ -n "$(question_flag)" ]; then
-    local worktree
-    worktree=$(worktree_of_branch "$OQ_BRANCH")
-    if [ -n "$worktree" ] && [ -n "$(oq_file_in "$worktree")" ]; then
-      oq_file_in "$worktree"
-      return 0
-    fi
-  fi
-  oq_file_in "$MAIN_DIR"
-}
 
 # The decisions of an OQ file, one per line: its line number, its label, and
 # "decided" or "open".
@@ -1029,7 +1058,7 @@ cmd_view() {
   esac
 
   local oq_file
-  oq_file=$(current_oq_file)
+  oq_file=$(oq_file_on_main)
   if [ -z "$oq_file" ]; then
     local line
     line=$(question_line)
@@ -1062,16 +1091,10 @@ cmd_view() {
     fi
   fi
 
-  local main_copy
-  main_copy=$(oq_file_in "$MAIN_DIR")
-  if [ "$oq_file" = "$main_copy" ]; then
-    echo "$OQ_TAG's file, the copy on main:"
-  elif [ -z "$main_copy" ]; then
-    echo "$OQ_TAG's file, the copy on branch $OQ_BRANCH, which main does not have yet:"
-  elif cmp -s "$oq_file" "$main_copy"; then
-    echo "$OQ_TAG's file, the copy on branch $OQ_BRANCH. Main has the same text."
+  if [ -n "$(main_git status --porcelain -- "$OQ_FILES_PATH/$OQ_TAG-*")" ]; then
+    echo "$OQ_TAG's file, in the main checkout, with changes not yet committed:"
   else
-    echo "$OQ_TAG's file, the copy on branch $OQ_BRANCH. The copy on main is older and differs from it."
+    echo "$OQ_TAG's file, in the main checkout:"
   fi
   echo "$oq_file"
   if open_in_idea "$oq_file" "$line_number"; then
@@ -1108,7 +1131,7 @@ print_held_oq() {
   fi
   [ -z "$(git -C "$worktree" status --porcelain)" ] || facts="$facts, uncommitted changes"
   local oq_file
-  oq_file=$(oq_file_in "$worktree")
+  oq_file=$(oq_file_on_main)
   if [ -n "$oq_file" ]; then
     local items_done items_open
     items_done=$(grep -c '^- \[x\]' "$oq_file" || true)
@@ -1205,11 +1228,13 @@ Taking and giving back an OQ
                                            test, merge into main, give the OQ back, ask for the slow tests
   work release oq<n>                       give back an OQ whose session died; the branch is kept
   work waiting oq<n> "<what for>"          say the OQ waits on Dave, share its file, and open it in IDEA; --answered clears it
-  work share oq<n>                         merge the held OQ's file into main as it stands and link its line to it
+  work share oq<n>                         commit the held OQ's file as it stands in the main checkout and link its line to it
+
+An OQ's file is written in the main checkout, never in a worktree. Every other file is written in the worktree.
 
 Reading an OQ, from any directory, changing nothing
-  work view oq<n> [D<k>]                   open the OQ's current file in IDEA: its worktree's copy while held, else main's;
-                                           at D<k>, or at the first decision not decided; prints the path and line
+  work view oq<n> [D<k>]                   open the OQ's file, in the main checkout, in IDEA at D<k>,
+                                           or at the first decision not decided; prints the path and line
 
 QUESTIONS.md and the survey README, written only here, on main
   work open --decision|--no-decision "<section words>" "<line>"

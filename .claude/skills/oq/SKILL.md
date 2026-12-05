@@ -42,26 +42,39 @@ once"; Dave, 2026-11-28).
   of those, such as moving a section, is made between
   `tools/work reorganise begin` and `tools/work reorganise done`. Read the
   file from the main checkout; a branch's copy is out of date.
+- An OQ's file is written in the main checkout,
+  `/Users/daveclay/code/velle/working-docs/questions/OQ<n>-<slug>.md`, on
+  `main`, and never on the OQ's branch (Dave, 2026-12-04: "I need the OQ
+  files in my current branch, not on the separate worktrees. Otherwise I
+  can't find them"). Dave works several OQs at once from that one checkout
+  and reads every file there. The worktree holds an older copy of the file;
+  never edit or read that copy. The OQ's file is the only file a session
+  writes in the main checkout. Survey files, probe tests, and code are
+  written in the worktree.
 - Whenever an OQ has a file, its line in `QUESTIONS.md` on `main` links to
-  it, and the file is on `main` to be read (Dave, 2026-11-28). A file is
-  written on a branch, so the session that writes one commits it and runs
-  `tools/work share oq<n>` at once, and again after each later commit that
-  Dave is to read. It merges the branch's working documents into `main`,
-  writes the line in its linked form, and leaves the OQ held.
-  `tools/work waiting` and `tools/work finish` do the same. A branch that
-  holds code is not merged before it is finished, and `share` refuses it;
-  the file of such an OQ was shared before the build began.
-- An OQ's file is edited only by the session that holds the OQ, on the OQ's
-  branch. `tools/work start oq<n> --discuss "<which session this is>"` takes
-  the OQ for a design conversation and prints the worktree to edit in.
-  `tools/work finish oq<n> -m "<where it stands now>"` merges the file's
-  changes and gives the OQ back; follow it with `tools/work reword` when the
-  status in the line has changed.
+  it (Dave, 2026-11-28). The session that writes a file runs
+  `tools/work share oq<n>` at once, and again after each later edit that
+  Dave is to read. It commits the file as it stands in the main checkout,
+  writes the line in its linked form, and leaves the OQ held. Sessions take
+  turns: one `share` at a time writes `QUESTIONS.md`, and a second waits
+  for the first. A session never runs `git add` or `git commit` in the main
+  checkout itself. `tools/work waiting` and `tools/work finish` commit the
+  file the same way. `share` also merges the branch into `main` when the
+  branch changes nothing but working documents, so the survey files of an
+  investigation are on `main` beside the file that cites them. A branch
+  that holds code is merged only by `finish`.
+- An OQ's file is edited only by the session that holds the OQ, and by
+  Dave. `tools/work start oq<n> --discuss "<which session this is>"` takes
+  the OQ for a design conversation and prints the worktree and the path of
+  the file in the main checkout. `tools/work finish oq<n> -m "<where it
+  stands now>"` commits the file and gives the OQ back; follow it with
+  `tools/work reword` when the status in the line has changed.
 - A session that holds one OQ and is given another works neither itself.
   It gives each to a worker of its own, started in the background in that
   OQ's worktree, and stays free to talk to Dave (Dave, 2026-11-28; the
   `implement` skill §6, "Managing sessions"). This holds for a design
-  conversation as for a build.
+  conversation as for a build. Each worker writes its OQ's file in the main
+  checkout, as above.
 
 ### QUESTIONS.md, the directory
 
@@ -224,12 +237,12 @@ another OQ keeps a one-line pointer in place.
 3. A one-line OQ has no file and is now open. When the context does not fit
    in one line, take the OQ with `tools/work start oq<n> --discuss "<which
    session this is>"` and write the file, with the header above, in the
-   worktree that command prints; "In plain terms" is mandatory in a file.
-   `- [ ]` items go in the file's work-items section, never under the line.
-   Commit the file and run `tools/work share oq<n>`, so that the line on
-   `main` links to it from the first commit.
-4. `tools/work finish oq<n> -m "<where it stands now>"` merges the file into
-   `main` and writes the line in its linked form.
+   main checkout, at the path that command prints; "In plain terms" is
+   mandatory in a file. `- [ ]` items go in the file's work-items section,
+   never under the line. Run `tools/work share oq<n>`, which commits the
+   file and links the line on `main` to it from the first commit.
+4. `tools/work finish oq<n> -m "<where it stands now>"` commits the file as
+   it stands and writes the line in its linked form.
 5. Opening at birth: any design question with discussion worth keeping, or
    referenced from more than one doc, gets its tag the moment it surfaces,
    wherever it surfaced (a wiki pass, a stress pass, a chat).
@@ -237,7 +250,10 @@ another OQ keeps a one-line pointer in place.
 ## 3. Investigating
 
 The investigation lives in the OQ file's first sections, "What runs today"
-and the cases, and nowhere else. No separate investigation file.
+and the cases, and nowhere else. No separate investigation file. The OQ
+file is written in the main checkout (§1, "Who writes what"), and
+`tools/work share oq<n>` commits it and links the OQ's line to it. The
+survey files and probe tests below are written in the OQ's worktree.
 
 - **Check against HEAD, not memory.** State what the compiler does today by
   compiling a spec that shows it. Rebuild `compiler/build/libs/compiler.jar`
@@ -279,19 +295,19 @@ It does not carry the decision list itself. When Dave answers, record the
 answer in that section's `**Decided:**` paragraph and add `· Decided <date>`
 to its header (shape in §1).
 
-A session that stops to wait for Dave's answer commits the file and runs
+A session that stops to wait for Dave's answer runs
 `tools/work waiting oq<n> "<the decision, by its label and a few words>"`,
 so that `tools/work status` lists the OQ under what waits on him and the
-file with the decision is on `main`, linked from the OQ's line. The same
+file with the decision is committed on `main`, linked from the OQ's line. The same
 command opens the file in the Velle project's window of IntelliJ IDEA when
 IDEA is running, and never starts IDEA (Dave, 2026-11-28). Then run
 `tools/work waiting oq<n> --answered` once he has answered (Dave,
 2026-11-28).
 
 To point Dave at an OQ's file at any other time, run
-`tools/work view oq<n> [D<k>]`. It opens the current copy in IDEA, the one
-in the OQ's worktree while it is held, at the named decision or at the first
-one not decided, and prints the path and line, which go in the chat message.
+`tools/work view oq<n> [D<k>]`. It opens the file in IDEA, at the named
+decision or at the first one not decided, and prints the path and line,
+which go in the chat message.
 
 Each decision section:
 
@@ -423,7 +439,10 @@ name (`checks.md` V23).
   decision from Dave, and does the report to Dave name each one that does?
 
 - Was every change to `QUESTIONS.md` and to the survey README made through
-  `tools/work`, and every change to an OQ's file made on that OQ's branch?
+  `tools/work`, and every change to an OQ's file made in the main checkout
+  by the session that holds the OQ, and committed with `tools/work share`?
+  Does `git status` in the main checkout show no change to the file of an
+  OQ this session holds?
 - Is there any `- [ ]` line in `QUESTIONS.md`? There must be none; every
   work item is in an OQ file.
 - Does every linked OQ line in `QUESTIONS.md` point at a file that exists,
