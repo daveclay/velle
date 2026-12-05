@@ -99,7 +99,7 @@ class TransientActTest {
     }
 
     @Test
-    fun `a never-refused request commits nothing and the caller is told`() {
+    fun `a never over the request reads the account as the request finds it, and a request it refuses commits nothing`() {
         val model = Model(Parser.parse(neverSpec))
         check(Validator.validate(neverSpec).isEmpty())
         val sys = VelleSystem(model)
@@ -108,15 +108,33 @@ class TransientActTest {
             assertIs<CommitResult.Accepted>(sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("5"))))
             assertEquals(1, sys.instancesOf("Withdrawal").size)
 
-            // a `never` constrains the SETTLED transaction (§21): the rule's C0
-            // partition let this request through, its withdrawal overdrew the
-            // account, and the whole transaction — act, withdrawal, everything —
-            // was refused. Stronger than the record-refusal spelling: the act
-            // that would create the forbidden configuration is refused too.
-            val refused = sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("50")))
+            // a refusal is read when the request arrives (§21): the account is not
+            // overdrawn then, so the request goes through, and its withdrawal
+            // overdraws the account
+            assertIs<CommitResult.Accepted>(sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("50"))))
+            assertEquals(2, sys.instancesOf("Withdrawal").size)
+
+            // the next request finds the account overdrawn
+            val refused = sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("1")))
             assertIs<CommitResult.Refused>(refused) // the message is the response
-            assertEquals(1, sys.instancesOf("Withdrawal").size) // nothing else moved
+            assertEquals(2, sys.instancesOf("Withdrawal").size) // nothing else moved
             assertEquals(0, sys.instancesOf("WithdrawRequest").size)
+        }
+    }
+
+    @Test
+    fun `a never over the account turns away the request whose withdrawal would overdraw it`() {
+        // a constraint binds the transaction as it settles (§21): the withdrawal is made,
+        // the account is overdrawn, and the whole transaction is refused
+        val constrained = neverSpec + "\n\nnever (Account where balance < 0)"
+        assertEquals(emptyList(), Validator.validate(constrained))
+        val sys = VelleSystem(Model(Parser.parse(constrained)))
+        sys.scope {
+            val acct = (sys.commit("Account", mapOf("openingBalance" to BigDecimal("10"))) as CommitResult.Accepted).id
+            assertIs<CommitResult.Accepted>(sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("5"))))
+            val refused = assertIs<CommitResult.Refused>(sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("50"))))
+            assertTrue("Account where balance < 0" in refused.reason, refused.reason)
+            assertEquals(1, sys.instancesOf("Withdrawal").size)
         }
     }
 

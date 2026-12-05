@@ -192,6 +192,50 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         }
     }
 
+    /** The fill with what is left lowered by a rule that runs after the request's commit, in a transaction of its own. */
+    private val fillCountedAfterItsCommit = """
+        act Prescription {
+            drugName: text
+            remaining: integer
+        }
+
+        transient act FillPrescription {
+            prescription: one Prescription
+            quantity: integer
+        }
+
+        never (FillPrescription where quantity > prescription.remaining)
+
+        shape Fill {
+            prescription: one Prescription
+            quantity: integer
+            counted: boolean initially false
+        }
+
+        shape UncountedFill = Fill where not counted
+
+        rule RecordFill when FillPrescription {
+            Fill from { prescription: prescription, quantity: quantity }
+        }
+
+        rule CountFill when UncountedFill after commit, Hourly {
+            prescription.remaining = prescription.remaining - quantity
+            counted = true
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a rule that runs after the request's commit and changes what the refusal reads is not held to the refusal`() {
+        val system = validated(fillCountedAfterItsCommit)
+        system.scope {
+            val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
+            val fillOfFive = assertIs<CommitResult.Accepted>(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 5)))
+            assertEquals(emptyList(), fillOfFive.afterCommitRejections)
+            assertEquals(emptyList(), fillOfFive.afterCommitFailures)
+            assertEquals(3L, (system.get(prescription, "remaining") as Number).toLong())
+        }
+    }
+
     /** The pharmacy, with the act CorrectEntry also correcting the prescription's quantity. */
     private fun pharmacyCorrectingTheQuantity(): String {
         val pharmacy = File("../examples/pharmacy/pharmacy.velle").readText()

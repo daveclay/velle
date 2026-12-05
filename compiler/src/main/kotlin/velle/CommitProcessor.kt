@@ -30,10 +30,10 @@ internal class CommitProcessor(private val system: VelleSystem) {
 
         if (actCommit) {
             // the door (Reference §21; evaluation.md "An exposed call", step 1): the
-            // act's closure is in, nothing is processed, and the prohibitions no
-            // rule can move are evaluated here — over this commit's footprint
-            // alone, with the act named — and not again at the end. A refusal
-            // reaches the caller before any rule reads the new state.
+            // act's closure is in, nothing is processed, and the refusals over the
+            // act and the constraints no rule can move are evaluated here — over
+            // this commit's footprint alone, with the act named — and not again
+            // at the end. A refusal reaches the caller before any rule runs.
             transaction.act = createdIds.first()
             system.prohibitions.checkAtDoor(transaction, footprint)
         }
