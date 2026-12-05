@@ -1,6 +1,6 @@
 # OQ295 — What the compiler does with a refusal that reads a field a rule assigns
 
-**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: D1 is decided, and D2 and D3 await him. Nothing is built.
+**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: D1 and D2 are decided, and D3 awaits him. Nothing is built.
 
 **In plain terms:** A spec can say "turn this request away when it asks for more than the record allows". Today the compiler refuses the whole spec as soon as any rule, of any request, changes the number the sentence compares against. So a pharmacy cannot both turn away a fill above the prescription's quantity and let staff correct a mistyped quantity.
 
@@ -123,7 +123,7 @@ rule ApplyCorrection when CorrectEntry {    -- fires only inside a CorrectEntry'
 
 **Decided:** yes, Dave, 2026-12-04.
 
-### D2. A refusal that only another request's rule can change is checked at the door
+### D2. A refusal that only another request's rule can change is checked at the door · Decided 2026-12-04
 
 When D1 is yes: is such a refusal checked at the door, by deciding per request which rules can change what it reads, instead of across the whole spec?
 
@@ -191,6 +191,8 @@ rule ApplyCorrection when CorrectEntry {
 - `wiki/Normative/evaluation.md`, "An exposed call" and "The door's moment", `wiki/Normative/checks.md` V10 and V40, `wiki/Normative/GLOSSARY.md` "door" and "refusal", and `wiki/Reference/Reference-21-never.md` "What the compiler checks": "nothing any rule writes, creates, or deletes" becomes, for a refusal, "nothing a rule the request sets off writes, creates, or deletes".
 - `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`: the door test and the guarantee test turn round: the refusal is at the door, and the guarantee over `dispensed` is proven with the refusal written as one sentence.
 - A test that a refusal is not at the door when a rule reached only through a second rule of its request changes what it reads.
+
+**Decided:** yes, Dave, 2026-12-04.
 
 ### D3. A spec also compiles when a refusal reads a field that its own request's rule assigns
 
