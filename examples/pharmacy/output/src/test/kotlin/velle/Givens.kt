@@ -228,6 +228,9 @@ class Givens(private val sys: PharmacySystem) : RequiredGivens {
 
     override fun activePrescription(): Prescription = s.counter().prescription
 
+    /** Entered and not yet filled, so a correction to it still applies. */
+    override fun somePrescription(): Prescription = s.prescription(s.patient(), s.drug())
+
     /** Discontinued by its prescriber. */
     override fun exitActivePrescription(prescription: Prescription) {
         s.accept(sys.commit(NewDiscontinuation(prescription, sys.read(sys.read(prescription).order).prescriber, "changed therapy")))
