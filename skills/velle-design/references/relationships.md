@@ -169,7 +169,7 @@ rule ApplyHandOver when HandOverAndClose {
 - `Payout.seller: one Seller` is required, so a payout **holds** its seller: the seller cannot be deleted while it points at them.
 - `Listing.seller: one Seller? initially required` must name a seller at creation and **lets go**: if the seller is deleted, the listing stays and `seller` reads absent. An optional link and a `many` set let go too.
 - `seller is held` asks whether any required link points at the seller. The `never` turns the request away while one does, and the refusal names the payout.
-- A `never` is checked when the commit ends, after the rules ran. `ApplyHandOver` moves the payout first, so the request goes through when nothing is left pointing at the departing seller.
+- A `never` over a request is checked when the request arrives, except one that asks `is held` beside a rule that moves a required link: that one is checked when the commit ends, after the rules ran. `ApplyHandOver` moves the payout first, so the request goes through when nothing is left pointing at the departing seller.
 
 The three answers a deleting rule may give:
 
