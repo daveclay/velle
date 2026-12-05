@@ -1,0 +1,36 @@
+-- "A seller who still has listings cannot close their account", beside a
+-- second request, MoveListing, that points a listing at another seller.
+-- The compiler accepts the spec. Without MoveListing and ApplyMove the `never`
+-- is read when a CloseAccount arrives, before ApplyClose runs. With them it is
+-- read where the transaction closes, after ApplyClose has run, because
+-- ApplyMove assigns `Listing.seller`, which `is held` reads. No CloseAccount
+-- can set ApplyMove off. Every request gets the same answer at either moment.
+-- The description of CloseAccount loses its "is refused when" sentence.
+
+act Seller {
+    name: text
+}
+
+act Listing {
+    title: text
+    seller: one Seller
+}
+
+transient act CloseAccount {
+    seller: one Seller
+}
+
+never (CloseAccount where seller is held)
+
+rule ApplyClose when CloseAccount {
+    delete seller
+}
+
+transient act MoveListing {
+    listing: one Listing
+    newSeller: one Seller
+}
+
+rule ApplyMove when MoveListing {
+    listing.seller = newSeller
+}
