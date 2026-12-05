@@ -85,7 +85,7 @@ Files:
 
 - [x] Add the refusals checked at the act's own commit to the prohibitions `assumedProhibitions` returns for a rule that fires inside a commit's transaction.
 - [x] Add the three tests to `NeverProofTest` and the one to `ProhibitionReplayTest` that section 3 names.
-- [ ] Check whether V26 and V29, which ask through the same function, change what they accept on any spec under `examples/` or the survey folder, and report each one that does.
+- [x] Check whether V26 and V29, which ask through the same function, change what they accept on any spec under `examples/` or the survey folder, and report each one that does. None does. Every spec under `examples/` and the survey folder was compiled on 2026-12-04 with and without the change, and the only spec whose messages differ is survey file 73, which loses its V10 message. V29 asks for a firing with nobody asking, which the change does not reach.
 - [ ] State in `checks.md` V10 which prohibitions the proof takes as given for a rule fired by a request.
 - [ ] Add `never (Drug where reorderPoint < 0)` to `examples/pharmacy/pharmacy.velle`, rewrite the comment above `SetReorderPoint`, and regenerate the example's output.
 - [ ] Try giving the act `CorrectEntry` of `examples/pharmacy/pharmacy.velle` back the fields the pharmacy pass took off it to keep `never (Prescription where quantity <= 0)` compiling (OQ53, finding P5), and report whether it now validates. Not checked.
