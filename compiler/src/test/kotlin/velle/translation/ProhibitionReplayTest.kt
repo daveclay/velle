@@ -109,6 +109,52 @@ class ProhibitionReplayTest {
         assertEquals(ProhibitionReplayed.Confirmed, Replay.ofProhibition(model, pointsAtForbiddenPerson, asked))
     }
 
+    private val requestModel = Model(
+        Parser.parse(
+            """
+            act Drug { reorderPoint: integer }
+
+            transient act SetReorderPoint {
+                drug: one Drug
+                newPoint: integer
+            }
+
+            never (SetReorderPoint where newPoint < 0)
+            never (Drug where reorderPoint < 0)
+
+            rule ApplyReorderPoint when SetReorderPoint {
+                drug.reorderPoint = newPoint
+            }
+            """.trimIndent(),
+        ),
+    )
+
+    private val requestsBelowZero = requestModel.nevers[0]
+    private val reorderPointsBelowZero = requestModel.nevers[1]
+
+    private val request = ExampleRecord("SetReorderPoint", BigInteger.ONE)
+    private val drug = ExampleRecord("Drug", BigInteger.TWO)
+
+    private fun requestReplayed(newPoint: Long, assumed: List<velle.NeverDecl>): ProhibitionReplayed {
+        val fields = mapOf(
+            request to mapOf("drug" to ExampleValue.ReferenceTo(drug), "newPoint" to number(newPoint)),
+            drug to mapOf("reorderPoint" to number(0)),
+        )
+        val example = Example(request, fields, now = null, zone = ZoneOffset.UTC)
+        val asked = NeverReplay(requestModel.rules.getValue("ApplyReorderPoint"), reorderPointsBelowZero, conditionHeld = false, assumed = assumed)
+        return Replay.ofProhibition(requestModel, example, asked)
+    }
+
+    @Test
+    fun `a request that meets a refusal taken to hold is not a state the runtime reaches`() {
+        assertIs<ProhibitionReplayed.NotAStateTheRuntimeReaches>(requestReplayed(newPoint = -1, assumed = listOf(reorderPointsBelowZero, requestsBelowZero)))
+    }
+
+    @Test
+    fun `the same request with no refusal taken to hold breaks the prohibition over the stored record`() {
+        assertEquals(ProhibitionReplayed.Confirmed, requestReplayed(newPoint = -1, assumed = listOf(reorderPointsBelowZero)))
+    }
+
     private val enteringModel = Model(
         Parser.parse(
             """
