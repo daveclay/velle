@@ -24,7 +24,11 @@ session alone:
 
 - It creates the branch `oq<n>` and its worktree under `.claude/worktrees/`,
   and prints the worktree's directory. Every edit and every commit of the
-  build happens there, never in the main checkout.
+  build happens there, never in the main checkout, with one exception: the
+  OQ's own file. It also prints the path of that file in the main checkout.
+  The file is read and written there, never in the worktree's older copy,
+  and `tools/work share oq<n>` commits it on `main` (Dave, 2026-12-04; the
+  `oq` skill §1, "Who writes what").
 - It writes the flag `(being built since <date>)` at the front of the OQ's
   line in `working-docs/QUESTIONS.md` on `main`, commits it as
   `OQ<n>: build started`, and pushes.
@@ -34,8 +38,9 @@ session alone:
   with `tools/work release oq<n>`, which removes the flag and keeps the
   branch. Tell Dave why.
 - A build whose session was cut off is taken up with
-  `tools/work resume oq<n>`, which prints the worktree, the work items
-  marked done, the next one, and any uncommitted changes. Those belong to
+  `tools/work resume oq<n>`, which prints the worktree, the path of the
+  OQ's file, the work items marked done, the next one, and any uncommitted
+  changes in the worktree. Those belong to
   the item that was under way: read them, then finish the item or discard
   them.
 
@@ -61,11 +66,13 @@ Every build is on its own branch (§0), so steps 2 and 5 are done as §6
 says: a branch does not regenerate the examples, and `tools/work finish` runs
 the tests. Read §6 before starting.
 
-After each work item of the OQ's file, change its `- [ ]` to `- [x]`, commit
-the item's changes together with the mark, and `git push -u origin oq<n>`
-(Dave, 2026-11-28). The commit message names the item. A session that is
-cut off then loses at most the item under way, and `tools/work status`
-shows Dave how many items are done.
+After each work item of the OQ's file, commit the item's changes in the
+worktree, `git push -u origin oq<n>`, change the item's `- [ ]` to `- [x]`
+in the OQ's file in the main checkout, and run `tools/work share oq<n>`,
+which commits the mark on `main` (Dave, 2026-11-28 and 2026-12-04). The
+commit message names the item. A session that is cut off then loses at most
+the item under way, and `tools/work status` shows Dave how many items are
+done.
 
 ## 2. Regenerating the examples
 
@@ -129,7 +136,8 @@ never against `LocalDate.now()`.
 
 ## 4. The settling commit
 
-One commit on the branch, then `tools/work finish`:
+One commit on the branch, then `tools/work finish`. Every step that names
+the OQ's file means the copy in the main checkout:
 
 1. Write the row for the settled table, `| OQ<n> — <title> | <where it
    retired> |`: the decisions in brief and where each retired (Reference §N,
@@ -154,10 +162,12 @@ One commit on the branch, then `tools/work finish`:
    (below). `tools/work finish` removes the README row of each survey file
    the branch moved or deleted. A survey file that stays has its row
    rewritten with `tools/work survey --replace`.
-5. `git rm` the OQ file. Never keep it for its reasoning; history is git.
+5. The OQ file is deleted by `tools/work finish --settled`, in the merge
+   commit. Do not delete it by hand, and never keep it for its reasoning;
+   history is git.
 6. Commit message: `OQ<n> settled: <what Velle can now say>`.
 
-A settled OQ whose build is not merged stays on disk until this commit.
+A settled OQ whose build is not merged stays on disk until that merge.
 See the `oq` skill §6.
 
 ### Moving the survey examples
@@ -237,6 +247,9 @@ daemon on the machine, and the other builds fail with it.
   `--no-decision`, which prints its tag. A
   new survey file takes its name from `tools/work survey`, which writes its
   README row. `tools/work finish` refuses a branch that changes either file.
+- The OQ's file is not written on the branch. It is written in the main
+  checkout and committed there by `tools/work share` (§0). The worktree's
+  copy of it is older; leave it as it is.
 - The settling commit (§4) is made on the branch.
 
 ### The OQs a build opens
@@ -276,8 +289,8 @@ background, so that the session stays free to talk to Dave.
   done on its branch, and give the worker `tools/work resume oq<n>`.
 - A design conversation is handed over the same way. Its OQ is taken with
   `--discuss`, and its worker investigates, writes the OQ's file with the
-  decisions for Dave, commits it, runs `tools/work waiting`, which puts the
-  file on `main` and links the OQ's line to it, and reports. The managing
+  decisions for Dave in the main checkout, runs `tools/work waiting`, which
+  commits the file on `main` and links the OQ's line to it, and reports. The managing
   session then points Dave at the file and the section, and the talk with
   Dave happens in the managing session.
 - When one OQ must be built before another, because the second depends on
@@ -292,11 +305,16 @@ For each OQ of its round the managing session runs
 worker in the worktree that command printed. The worker is not given a
 worktree of its own by any other means. Its brief holds:
 
-- the worktree's directory, and that every edit and commit happens there;
+- the worktree's directory, and that every edit and commit happens there,
+  except the OQ's file;
+- the path of the OQ's file in the main checkout, as `tools/work start`
+  printed it, that the worker reads and writes the file there and never the
+  worktree's copy, that it runs `tools/work share oq<n>` after each edit of
+  it, and that it runs no `git` command of its own in the main checkout;
 - the name of any other worker changing the same files, so that it keeps
   its change narrow;
-- that it marks each work item done and commits as it goes (§1), and
-  reports "built, examples not yet run".
+- that it commits each work item as it goes and marks it done in the OQ's
+  file (§1), and reports "built, examples not yet run".
 
 A worker that stopped is replaced by a new one given
 `tools/work resume oq<n>`. A worker that needs a decision from Dave runs
@@ -315,11 +333,11 @@ report. A session with no managing session finishes its own.
    `GIT_EDITOR=true git rebase --continue` after each.
 2. `tools/work finish oq<n> -m "<what Velle can now say>" --settled "| OQ<n>
    — <title> | <where it retired> |"`. It refuses a branch that is not
-   rebased on `main`'s code, that has uncommitted changes, that changes
-   `QUESTIONS.md` or the survey README, or whose settled OQ still has its
-   file. It runs the tests of every module that is not an example and
+   rebased on `main`'s code, that has uncommitted changes, or that changes
+   `QUESTIONS.md` or the survey README. It runs the tests of every module that is not an example and
    refuses a branch with a failure, naming the failing tests. Then it
-   merges the branch as one merge commit, `Merge OQ<n>: ...`, removes the
+   merges the branch as one merge commit, `Merge OQ<n>: ...`, deletes the
+   settled OQ's file, removes the
    OQ's line and flag, adds the settled row, pushes, deletes the branch and
    the worktree, and asks for the slow tests.
 3. When it refuses, fix what it names on the branch and finish again.

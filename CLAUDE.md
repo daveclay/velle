@@ -33,7 +33,16 @@ Dave runs several sessions on this repository at the same time. The script
   `tools/work start oq<n> "<which session this is>"`, which gives the OQ to
   this session alone on a branch `oq<n>` in a worktree (a second checkout of
   the repository in another directory) under `.claude/worktrees/`. Every
-  edit and every commit happens there. `tools/work finish oq<n>` merges it.
+  edit and every commit happens there, except the OQ's own file.
+  `tools/work finish oq<n>` merges it.
+- An OQ's file is the one file a session writes in the main checkout (Dave,
+  2026-12-04: "I need the OQ files in my current branch, not on the separate
+  worktrees. Otherwise I can't find them"). The session that holds the OQ
+  writes `working-docs/questions/OQ<n>-<slug>.md` under
+  `/Users/daveclay/code/velle`, never the copy in its worktree, and runs
+  `tools/work share oq<n>` after each edit Dave is to read. That command
+  commits the file on `main` and links the OQ's line in `QUESTIONS.md` to
+  it, one session at a time.
 - A design conversation holds its OQ the same way, with `--discuss`.
 - A worktree keeps the files of two OQs apart. It does not get them worked
   at the same time. A session that holds one OQ and is given another gives
@@ -49,11 +58,11 @@ Dave runs several sessions on this repository at the same time. The script
   built next without asking; one that needs his decision is reported to him
   (the `oq` skill §2, the `implement` skill §6, "The OQs a build opens").
 - An OQ's line in `QUESTIONS.md` on `main` links to the OQ's file whenever
-  it has one. `tools/work share oq<n>` puts a file written on a branch on
-  `main` and writes the link while the OQ stays held.
-- `tools/work view oq<n> [D<k>]` opens the current copy of an OQ's file in
-  IDEA, the one in its worktree while it is held, at the named decision or
-  the first one not decided. A session points Dave at an OQ's file with it.
+  it has one. `tools/work share oq<n>` writes the link while the OQ stays
+  held.
+- `tools/work view oq<n> [D<k>]` opens an OQ's file in IDEA, at the named
+  decision or the first one not decided. A session points Dave at an OQ's
+  file with it.
 - `tools/work status` says which OQs are held and by whom, which wait on
   Dave, whether the slow example tests are running, and the last commit of
   `main` that passed them, which the branch `verified` points at.
