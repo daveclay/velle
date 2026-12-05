@@ -1,0 +1,269 @@
+# OQ295 — What the compiler does with a refusal that reads a field a rule assigns
+
+**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
+
+**In plain terms:** A spec can say "turn this request away when it asks for more than the record allows". Today the compiler refuses the whole spec as soon as any rule, of any request, changes the number the sentence compares against. So a pharmacy cannot both turn away a fill above the prescription's quantity and let staff correct a mistyped quantity.
+
+**See:** Reference §21, "Three kinds of prohibition" and "What the compiler checks" (what a refusal is and the two moments it is checked) · `checks.md` V10 (the error this OQ is about) and V40 (reads only the prohibitions checked at the door) · `evaluation.md`, "An exposed call" and "The door's moment" (the door and the transaction end) · `GLOSSARY.md`, "refusal" and "door" · `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` (draws the error) · `compiler/src/main/kotlin/velle/validation/DoorSet.kt` (decides which prohibitions are checked at the door) · `examples/pharmacy/pharmacy.velle`, act `CorrectEntry` (the use the error blocks) · OQ185 in the settled table of `working-docs/QUESTIONS.md` (gave the error its wording) · OQ289 in the settled table (a refusal checked at the door bounds what its rule writes) · OQ211 in `working-docs/QUESTIONS.md` (whether to advise on a refusal that reads records its own request creates) · OQ53 (the file this OQ brings up to date)
+
+---
+
+## 1. The premise
+
+A refusal is a `never` over a transient act. A transient act is a request: it exists only inside its own transaction and is never stored (Reference §4; `checks.md` V17 refuses a rule that creates one). So a refusal is read only while its own request is being handled, and it binds only that request. The record the request leaves carries no trace of it (Reference §21).
+
+Two things follow, and they are the whole premise of this OQ.
+
+1. **No rule can break a refusal afterwards.** A guarantee is a `never` over stored records, so a rule that changes a field it reads can leave a stored record in the forbidden state, and the compiler must prove the rule does not. A refusal has no stored record. When a rule of another request later changes the field, there is nothing the refusal can be broken by. There is nothing to prove.
+2. **The only thing a rule can change about a refusal is the moment it is read.** The meaning of every prohibition is the state the transaction settles to (`evaluation.md`, "The door's moment"). The door, the moment after the request is inserted and before any rule runs, is where that check is done early when the verdict cannot change. A rule fired inside the request's own transaction that changes what the refusal reads makes the two moments differ. A rule of another request cannot.
+
+Today the compiler does not use either fact. `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` takes every field any rule in the spec assigns, and when a refusal reads one of them it adds the V10 error and stops. It does not ask which request the rule belongs to. The wording, "the compiler cannot yet check a refusal that reads a field a rule assigns", is from OQ185, which only renamed the message and left the question of accepting such a refusal open.
+
+## 2. What runs today
+
+Checked against HEAD (commit 70d5f33e) on 2026-12-04, with the jar built from committed source.
+
+**The compiler refuses the spec.** `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` is the pharmacy cut down: a `Prescription` with `quantity`, the transient act `FillPrescription` with the refusal `never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)`, and the transient act `CorrectEntry` whose rule `ApplyCorrection` assigns `prescription.quantity`. The compiler says, and says nothing else:
+
+> [V10] a 'never' over the request 'FillPrescription' reads 'Prescription.quantity', which rule 'ApplyCorrection' assigns, and the compiler cannot yet check a refusal that reads a field a rule assigns. Read a field no rule assigns, or derive 'quantity' from the records the rule writes; a refusal that reads records the request's own rules create is checked after those rules run, so it sees them (Reference §21)
+
+The test `the validator refuses the spec for the refusal alone` in `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt` pins it, over the same spec written into the test (`correctedPrescription`).
+
+**The same error is the only thing between the pharmacy and a corrected quantity.** With `quantity: integer` added to the act `CorrectEntry` of `examples/pharmacy/pharmacy.velle`, `never (CorrectEntry where quantity <= 0)` beside it, and `prescription.quantity = quantity` added to rule `ApplyCorrection`, the compiler gives this one message and no other (test `the pharmacy correcting a prescription's quantity is refused for the refusal alone`, same file). The guarantee `never (Prescription where quantity <= 0)` is proven, as OQ289 left it.
+
+**The runtime already does the right thing.** With the validator left out, the same spec runs (test `a fill above a quantity that a correction lowered is refused and nothing of it is stored`, same file):
+
+- A prescription allows 30. A fill of 30 is accepted.
+- A correction to 10 is accepted. The refusal over `FillPrescription` says nothing of it, because no `FillPrescription` exists in the correction's transaction.
+- A fill of 20 is refused, quoting `quantity > prescription.quantity`. A fill of 10 is accepted.
+- The stored fills are 30 and 10. The fill of 30 was right when it was accepted and stays. That is what "a refusal binds the caller, not the books" means.
+
+**Where the runtime reads the refusal.** `findDoorNevers` in `compiler/src/main/kotlin/velle/validation/DoorSet.kt` puts a prohibition at the door only when it reads nothing that any rule in the whole spec writes, creates, or deletes. It does not ask which request the rule belongs to either. So in the survey spec the refusal over `FillPrescription` is read where the transaction closes, after rule `RecordFill` has run (test `a refusal that reads a field another request's rule assigns is not among those checked at the request's own commit`, same file). The verdict is the same, since `RecordFill` does not touch `Prescription.quantity`. What differs is everything that reads the list of prohibitions checked at the door. D2 is about that.
+
+**A refusal that reads a field its own request's rule assigns is read after the rule.** With `remaining` on the prescription, rule `RecordFill` writing `prescription.remaining = prescription.remaining - quantity`, and the refusal `never (FillPrescription where quantity > prescription.remaining)`, a fill of 5 from 8 remaining is refused: the refusal reads the 3 the rule leaves (test `a refusal that reads a field its own request's rule assigns is read after the rule has run`, same file). Written over what the rule leaves, `never (FillPrescription where prescription.remaining < 0)`, the same spec accepts 5 from 8 and refuses 4 from 3 (test `a refusal written over what its own request's rule leaves turns away the fill that would leave less than nothing`, same file). D3 is about that.
+
+**What stays as it is.** A `never` over a stored shape that reads a field a rule assigns is a guarantee and is proven rule by rule. A refusal's reads through `is held` are already accepted and read where the transaction closes (`checks.md` V10, last sentence). A refusal that reads records its own request's rules create is already accepted and read where the transaction closes (`RefusalReadsAssignedFieldTest`, "a refusal derived from the returns sees the loan its own request creates"). None of the decisions below changes these.
+
+## 3. What to decide
+
+| Label | The decision |
+|---|---|
+| D1 | Whether the compiler accepts a refusal that reads a field only another request's rule assigns |
+| D2 | Whether such a refusal is checked at the door |
+| D3 | Whether the compiler also accepts a refusal that reads a field its own request's rule assigns |
+
+### D1. The compiler accepts a refusal that reads a field only another request's rule assigns
+
+Does the compiler accept a refusal that reads a field a rule assigns, when no rule its own request can set off assigns that field?
+
+**Recommendation: yes.** The refusal is read once, while its own request is handled, and binds only that request. No rule of another request can break it afterwards, because nothing of the request is stored. The compiler has nothing to prove and the runtime has nothing new to check.
+
+The spec, `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle`, with what the compiler would do with each line:
+
+```velle
+act Prescription {                    -- a stored act: committing one is the record
+    drugName: text
+    quantity: integer                 -- how much the prescriber allows per fill; rule ApplyCorrection assigns it
+}
+
+-- a guarantee, since a rule assigns quantity: proven from the refusal over CorrectEntry (OQ289)
+never (Prescription where quantity <= 0)
+
+transient act FillPrescription {      -- the request to fill; exists only inside its own transaction
+    prescription: one Prescription    -- the prescription the fill is against
+    quantity: integer                 -- how much this fill asks for
+}
+
+-- a refusal: read once, when a FillPrescription arrives, against the prescription as it stands then.
+-- today: the V10 error, because ApplyCorrection assigns Prescription.quantity.
+-- with D1: accepted. No FillPrescription is stored, so no later correction can make this false of anything.
+never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)
+
+shape Fill {                          -- the record a fill leaves
+    prescription: one Prescription
+    quantity: integer                 -- copied from the request; says nothing about the refusal that passed
+}
+
+rule RecordFill when FillPrescription {                               -- fires at every FillPrescription's commit
+    Fill from { prescription: prescription, quantity: quantity }      -- creates the record; touches no field the refusal reads
+}
+
+transient act CorrectEntry {          -- the request to correct a mistyped quantity; another request
+    prescription: one Prescription
+    quantity: integer
+}
+
+never (CorrectEntry where quantity <= 0)    -- a refusal that reads only the request: checked at the door
+
+rule ApplyCorrection when CorrectEntry {    -- fires only inside a CorrectEntry's transaction, never inside a fill's
+    prescription.quantity = quantity        -- the assignment that draws the V10 error today
+}
+```
+
+**If we do it**
+- Pro: the act `CorrectEntry` of `examples/pharmacy/pharmacy.velle` can correct a prescription's quantity, which its comment says it cannot today. Any system where one request compares itself against a field another request edits can be written: an order line against an editable stock limit, a booking against an editable capacity.
+- Pro: nothing new to prove and nothing new to check. The runtime's behaviour is already right (§2, the test with the correction).
+- Pro: it leans on two principles as they stand. "A `never` declares a prohibition: a refusal (binds the caller, over a transient act), a constraint (binds the books), or a guarantee (binds the spec's own rules, proven)": the error treats a refusal as if it bound the rules. "The compiler errors when a statement's meaning is undefined": the meaning here is defined, and it is the one the author intends, so neither an error nor an advisory is called for.
+- Con: a product owner may read the refusal as a promise about the books: "no fill is ever above its prescription's quantity". It is not. After a correction from 30 to 10, the stored fill of 30 stands. That is what a refusal means everywhere in Velle already, and an author who wants the promise about the books writes a constraint over `Fill` (`patterns.md`, "Three answers to one request"). Accepting this spelling makes the difference easier to walk into.
+- Con: the V10 error and its catalogued spec `compiler/src/test/resources/diagnostics/V10-refusal-reads-assigned-field.velle` lose this case. Whether the error survives at all depends on D3.
+
+**If we don't**
+- Pro: nothing changes, and no author meets the difference between a refusal and a promise about the books through this spelling.
+- Con: the gap stays. The author's ways round it are all worse. Drop the half of the refusal that reads the field, and fills above the prescription's quantity are accepted. Forbid the correction, as the pharmacy does today, and a typing error needs a new order. Record each correction as a record of its own and compute the quantity from the latest one, which bends the model to suit the compiler.
+- Con: the compiler keeps refusing a statement whose meaning is defined, against the principle on errors.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt`: a refusal that reads a field a rule assigns no longer draws the V10 error when no rule its own request can set off inside the transaction assigns that field.
+- `wiki/Normative/checks.md` V10: the sentence "A refusal that reads a field a rule assigns is an error" is replaced with what is accepted and why.
+- `wiki/Reference/Reference-21-never.md`, "What the compiler checks": the paragraph "A refusal may not yet read a field a rule assigns" is replaced by one saying a refusal reads the books as they stand when the request arrives, with the pharmacy's fill and correction as the example, and that the record it leaves is not held to it.
+- `examples/pharmacy/pharmacy.velle`: act `CorrectEntry` gains `quantity`, rule `ApplyCorrection` assigns `prescription.quantity`, and the comment above the act loses its sentence about V10. The example's generated output is regenerated.
+- `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` is deleted in the settling commit, and its README line removed with `tools/work`.
+- `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`: the two tests that pin the error become tests that the spec validates.
+
+### D2. A refusal that only another request's rule can change is checked at the door
+
+When D1 is yes: is such a refusal checked at the door, by deciding per request which rules can change what it reads, instead of across the whole spec?
+
+**Recommendation: yes.** The verdict is the same at either moment, which is exactly the door's condition in `evaluation.md` ("the door is where the end check can be done early with the same verdict"). Today's test, "no rule anywhere in the spec changes what it reads", is wider than that condition needs for a refusal, because a refusal is read only inside its own request's transaction. The narrower test: a refusal is at the door when no rule that its own request can set off inside the transaction writes, creates, or deletes what it reads. Rules on a schedule and rules behind `after commit` run in transactions of their own and do not count. A constraint keeps today's test, since any request can reach a stored record.
+
+Without this, D1 alone moves the refusal to the transaction end the moment another request's rule assigns the field, and four things read the list of prohibitions checked at the door:
+
+1. **Proofs of guarantees (OQ289).** A rule fired by a request may rest only on the refusals checked at the door. The same spec with fills counted, and what the compiler does:
+
+```velle
+act Prescription {
+    drugName: text
+    quantity: integer                 -- rule ApplyCorrection assigns it
+    dispensed: integer initially 0    -- rule RecordFill adds each fill to it
+}
+
+never (Prescription where quantity <= 0)     -- a guarantee: proven from the refusal over CorrectEntry
+never (Prescription where dispensed < 0)     -- a guarantee: needs "every fill's quantity is above zero"
+
+transient act FillPrescription {
+    prescription: one Prescription
+    quantity: integer
+}
+
+-- one sentence, two halves. The second half reads Prescription.quantity, so the whole refusal
+-- leaves the door once ApplyCorrection exists, and RecordFill may no longer rest on the first half.
+never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)
+
+rule RecordFill when FillPrescription {
+    prescription.dispensed = prescription.dispensed + quantity    -- not proven to keep dispensed >= 0
+}
+
+transient act CorrectEntry {
+    prescription: one Prescription
+    quantity: integer
+}
+
+never (CorrectEntry where quantity <= 0)     -- reads only the request: at the door
+
+rule ApplyCorrection when CorrectEntry {
+    prescription.quantity = quantity         -- takes the fill's refusal off the door, spec-wide
+}
+```
+
+   Today this spec draws two messages: the V10 error of this OQ, and "rule 'RecordFill'" not keeping `(Prescription where dispensed < 0)` (test `a guarantee that rests on the refusal is not proven while the refusal is checked where the transaction closes` in `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`). With D1 alone the second message would remain. The author's way out is to split the sentence in two, `never (FillPrescription where quantity <= 0)` and `never (FillPrescription where quantity > prescription.quantity)`, after which only the V10 error is left (test `the same guarantee is proven once the half that reads no assigned field is a refusal of its own`, same file). With D2 the one sentence is at the door and the guarantee is proven as written.
+2. **V40.** The check that the prohibitions over an act do not between them forbid every request reads only those at the door (`checks.md` V40). A refusal moved to the end is no longer read by it.
+3. **What an act's description says.** `compiler/src/main/kotlin/velle/ActDescription.kt` writes "is refused when" sentences from the prohibitions at the door only. That text is what a tool an AI assistant calls is shown. A refusal moved to the end drops out of it.
+4. **What the rules see.** A rule fired by the request runs before a refusal that is read at the end. Rule `RecordFill` would create a `Fill` above the prescription's quantity before the fill is turned away. Nothing of it is stored, but an error raised inside a rule on such a state reaches the caller in place of the refusal the author wrote (`evaluation.md`, "The door's moment", the worked example of the plate).
+
+**If we do it**
+- Pro: adding a rule to one request never changes when another request's refusal is read, what the compiler proves from it, or what the act's description says. Without it, adding rule `ApplyCorrection` silently changes all four items above for `FillPrescription`.
+- Pro: the compiler proves more. Every guarantee that rests on such a refusal stays proven (item 1).
+- Pro: it leans on "a design in which a wrong state cannot be represented beats one in which it is checked": the rules of the request never run on a request the refusal forbids.
+- Con: the compiler must work out which rules a request can set off inside its transaction, and the answer must err toward naming too many rules, never too few. A rule left out wrongly would put a refusal at the door that the request's own handling changes, and the refusal would be read too early. `RuleGraphGen.mayFire` in `compiler/src/main/kotlin/velle/RuleGraphGen.kt` works this out for the rule graph; the build must show it errs the safe way before the door rests on it.
+- Con: the door stops being one list for the whole spec. `velle compare` reports a prohibition that moved to or from the door (`compiler/src/main/kotlin/velle/Consequences.kt`), and it would follow the per-request answer.
+
+**If we don't**
+- Pro: D1 is then a deletion of one branch in `NeverObligationCheck.kt` and nothing else.
+- Pro: the door keeps its one simple test.
+- Con: the four items above. The first is a spec that stops compiling when a rule is added to an unrelated request, with a message about a guarantee that names neither that rule nor the refusal that moved. The author's way out is to split a sentence in two for a reason the business does not have.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/DoorSet.kt`: a refusal is at the door when no rule its own request can set off inside the transaction writes, creates, or deletes what it reads. A constraint keeps today's test.
+- `wiki/Normative/evaluation.md`, "An exposed call" and "The door's moment", `wiki/Normative/checks.md` V10 and V40, `wiki/Normative/GLOSSARY.md` "door" and "refusal", and `wiki/Reference/Reference-21-never.md` "What the compiler checks": "nothing any rule writes, creates, or deletes" becomes, for a refusal, "nothing a rule the request sets off writes, creates, or deletes".
+- `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`: the door test and the guarantee test turn round: the refusal is at the door, and the guarantee over `dispensed` is proven with the refusal written as one sentence.
+- A test that a refusal is not at the door when a rule reached only through a second rule of its request changes what it reads.
+
+### D3. The compiler also accepts a refusal that reads a field its own request's rule assigns
+
+Does the compiler accept a refusal that reads a field a rule fired by the refusal's own request assigns, and read it where the transaction closes?
+
+**Recommendation: yes, and move the question of an advisory to OQ211.** This is the one case where the moment matters, and so the one case where accepting could be wrong. It is not undefined: `evaluation.md` says a prohibition that reads what the request's handling moves "is answered after the handling", and the runtime does exactly that today (§2). It is the same rule as a refusal that reads records its own request creates, which is accepted today. What it can be is unintended, and that is OQ211's question for created records already.
+
+Which refusals are which, in one spec. The spec is the one in `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt` (`fillLowersWhatIsLeft`), shown with both refusals the tests try:
+
+```velle
+act Prescription {
+    drugName: text
+    remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
+}
+
+transient act FillPrescription {      -- the request to fill
+    prescription: one Prescription
+    quantity: integer
+}
+
+-- reads Prescription.remaining, which RecordFill, fired by this same request, assigns.
+-- today: the V10 error. With D3: read where the transaction closes, after RecordFill.
+-- what goes wrong: a fill of 5 from 8 is refused, because the refusal reads the 3 left, and 5 > 3.
+never (FillPrescription where quantity > prescription.remaining)
+
+-- the same business sentence written over what the rule leaves.
+-- today: the V10 error. With D3: read where the transaction closes, after RecordFill.
+-- a fill of 5 from 8 is accepted and leaves 3; a fill of 4 from 3 is refused, since it would leave -1.
+never (FillPrescription where prescription.remaining < 0)
+
+rule RecordFill when FillPrescription {                           -- fires at every FillPrescription's commit
+    prescription.remaining = prescription.remaining - quantity    -- the assignment both refusals read
+}
+```
+
+The two tests are `a refusal that reads a field its own request's rule assigns is read after the rule has run` and `a refusal written over what its own request's rule leaves turns away the fill that would leave less than nothing`. With the validator in, both spellings draw the V10 error today.
+
+So, precisely:
+
+- A refusal that reads nothing a rule its request sets off writes, creates, or deletes is read at the door (with D2) and the verdict cannot depend on the moment. `never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)` in `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` is one: only `ApplyCorrection`, of another request, assigns `quantity`.
+- A refusal that reads a field a rule its request sets off assigns is read where the transaction closes, and sees what the rule wrote. Both refusals over `remaining` above are of this kind.
+- A field assigned both by a rule of the refusal's own request and by a rule of another request follows the second bullet.
+
+**If we do it**
+- Pro: "turn away a withdrawal that would leave the balance below zero" becomes a sentence an author can write over the request, against a stored balance that the request's own rule lowers. Today that author must compute the balance as a `sum` over records.
+- Pro: one rule for every refusal: it is read over the state its request settles to, and at the door when that cannot differ. No case is an error. The V10 error and its catalogued spec are deleted outright.
+- Pro: it leans on "the compiler errors when a statement's meaning is undefined. It advises when the meaning is defined but the author may not have intended it." The meaning is defined, so an error is the wrong tool.
+- Con: the first spelling above validates and refuses requests its author meant to accept. Until OQ211 is decided the compiler says nothing about it. This is the same exposure OQ211 records for `exists` over created records.
+- Con: the compiler does not prove a guarantee from such a refusal. `never (Prescription where remaining < 0)` beside the second refusal would still be refused under V10 as a guarantee rule `RecordFill` breaks, because a refusal read at the end is not taken as holding before the rule's body (`checks.md` V10). The books are in fact never wrong, since the request is turned away, but the author cannot yet state that as a proven guarantee. That is a further question and gets an OQ of its own (§5).
+
+**If we don't**
+- Pro: the first spelling stays an error, and no author ships a refusal that turns away good requests.
+- Con: the second spelling, which is right, stays an error with it. The compiler cannot tell the two apart by form.
+- Con: the V10 error stays, narrowed to this case, and its wording "cannot yet check" stays untrue: the runtime checks it correctly today.
+- Con: a refusal over created records and a refusal over assigned fields keep different answers for the same situation.
+
+A middle option, accept and advise in this OQ, is not recommended here only because the advisory needs an explicit spelling that silences it, and OQ211 is where that spelling is being chosen for the sibling case. One advisory should cover both.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt`: the refusal branch and `refusalReadsAssignedField` are removed; a refusal draws nothing from V10.
+- `compiler/src/test/resources/diagnostics/V10-refusal-reads-assigned-field.velle` is deleted, and `wiki/Normative/diagnostics.md` regenerated.
+- `compiler/src/test/kotlin/velle/RefusalReadsAssignedFieldTest.kt`: the test "a refusal that reads an assigned field is called a refusal" is replaced by one that the tool-lending spec validates and runs.
+- `wiki/Normative/checks.md` V10 and `wiki/Reference/Reference-21-never.md`, "What the compiler checks": the text on the error is replaced by the rule in the three bullets above, with the fill over `remaining` as the example of a refusal read after its own rule.
+- `working-docs/QUESTIONS.md`, OQ211: reworded with `tools/work reword` to cover a refusal that reads a field its own request's rule assigns, as well as records it creates.
+
+## 4. The build, once decided
+
+Not written until D1, D2, and D3 are decided. It will gather the three "Proposed changes" lists in build order.
+
+## 5. Work items
+
+- [ ] Bring `working-docs/questions/OQ53-validator-precision.md` up to date: its finding P5 (the roster row and the entry under "What has left this file") was built by OQ289 and `never (Drug where reorderPoint < 0)` is proven; its line citing `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle` names a file that no longer exists, and number 73 now belongs to this OQ's survey file.
+- [ ] Record Dave's answers to D1, D2, and D3 in their sections and write §4.
+- [ ] Reword OQ211 with `tools/work reword` to cover assigned fields, if D3 is yes.
+- [ ] Open an OQ, needing Dave's decision, on whether a guarantee can be proven from a refusal that is read where the transaction closes (D3, second con), if D3 is yes.
+- [ ] Show that the rules `RuleGraphGen.mayFire` names for a request are never too few, before the door rests on it, if D2 is yes.
+- [ ] Delete `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` and its README line in the settling commit.
