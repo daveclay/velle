@@ -171,9 +171,15 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         val wanted = ExampleOfTheRecordsThere.wanted(body.before, body.subject)
         val values = (solver.ask(question + heldBefore + facts + onlyTheRecordsNamed, wanted).satisfiability as? Satisfiability.CanHold)?.exampleValues ?: return null
         val example = ExampleOfTheRecordsThere.example(model, asked.base, body.before, values) ?: return null
-        val replay = Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
-        return if (replay == ProhibitionReplayed.Confirmed) ConditionAnswer.ShownWrong(example) else null
+        val (shown, replay) = replayedForTheAuthor(asked, example)
+        return if (replay == ProhibitionReplayed.Confirmed) ConditionAnswer.ShownWrong(shown) else null
     }
+
+    /** The example to show the author, with readable texts when the runtime confirms it so, and what the runtime made of it. */
+    private fun replayedForTheAuthor(asked: Asked, example: Example): Pair<Example, ProhibitionReplayed> =
+        example.replayedWithReadableTexts<ProhibitionReplayed>(ProhibitionReplayed.Confirmed) { replayedExample ->
+            Replay.ofProhibition(model, replayedExample, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
+        }
 
     private fun answerFromExample(asked: Asked, body: TranslatedBody, values: Map<String, Any>): ConditionAnswer {
         val unknowns = body.unknownsMet
@@ -182,9 +188,9 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
             is BuiltExample.NotBuilt -> return ConditionAnswer.NotProven(
                 if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(built.why))
         }
-        val replay = Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
+        val (shown, replay) = replayedForTheAuthor(asked, example)
         return when (replay) {
-            ProhibitionReplayed.Confirmed -> ConditionAnswer.ShownWrong(example)
+            ProhibitionReplayed.Confirmed -> ConditionAnswer.ShownWrong(shown)
             is ProhibitionReplayed.NotAStateTheRuntimeReaches ->
                 ConditionAnswer.NotProven(if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(replay.why))
             is ProhibitionReplayed.Disagreed ->

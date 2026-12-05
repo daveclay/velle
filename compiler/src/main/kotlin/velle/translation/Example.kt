@@ -36,34 +36,116 @@ data class Example(
     val now: Instant?,
     val zone: ZoneId,
 ) {
-    /** "an Order with amount 101", then each other record the same way. */
+    /**
+     * "an Order with amount 101", then each other record the same way. Where the example holds several records of
+     * one shape, each is told apart by its place among them: "a first LineItem", "a second LineItem".
+     */
     fun describedInWords(base: String): String {
         val others = fields.keys.filter { record -> record != subject && !fields[record].isNullOrEmpty() }
-        val described = (listOf(subject) + others).map { record -> recordInWords(record) }
+        val described = listOf(subject) + others
+        val placeAmongItsShape = placesAmongRecordsOfOneShape(described)
+        val inWords = described.map { record -> recordInWords(record, described, placeAmongItsShape) }
         val clock = now?.let { moment -> " at $moment" } ?: ""
-        return described.joinToString(", and ") + clock
+        return inWords.joinToString(", and ") + clock
     }
 
-    private fun recordInWords(record: ExampleRecord): String {
-        val values = fields[record].orEmpty().entries.joinToString(" and ") { (field, value) -> valueInWords(field, value) }
-        val article = if (record.shape.first().lowercaseChar() in "aeiou") "an" else "a"
-        return if (values.isEmpty()) "$article ${record.shape}" else "$article ${record.shape} with $values"
+    /** Each described record of a shape the example describes more than once, with its place among them, from 1. */
+    private fun placesAmongRecordsOfOneShape(described: List<ExampleRecord>): Map<ExampleRecord, Int> =
+        described.groupBy { record -> record.shape }.values
+            .filter { recordsOfOneShape -> recordsOfOneShape.size > 1 }
+            .flatMap { recordsOfOneShape -> recordsOfOneShape.mapIndexed { index, record -> record to index + 1 } }
+            .toMap()
+
+    private fun recordInWords(record: ExampleRecord, described: List<ExampleRecord>, placeAmongItsShape: Map<ExampleRecord, Int>): String {
+        val values = fields[record].orEmpty().entries.joinToString(" and ") { (field, value) ->
+            valueInWords(field, value, record, described, placeAmongItsShape)
+        }
+        val name = nameOf(record, placeAmongItsShape)
+        return if (values.isEmpty()) "${articleFor(name)} $name" else "${articleFor(name)} $name with $values"
     }
 
-    private fun valueInWords(field: String, value: ExampleValue): String = when (value) {
+    /** "LineItem", or "second LineItem" for one of several records of its shape. */
+    private fun nameOf(record: ExampleRecord, placeAmongItsShape: Map<ExampleRecord, Int>): String {
+        val place = placeAmongItsShape[record] ?: return record.shape
+        return "${ordinalOf(place)} ${record.shape}"
+    }
+
+    private fun ordinalOf(place: Int): String = ORDINALS.getOrNull(place - 1) ?: "${place}th"
+
+    private fun valueInWords(
+        field: String,
+        value: ExampleValue,
+        holder: ExampleRecord,
+        described: List<ExampleRecord>,
+        placeAmongItsShape: Map<ExampleRecord, Int>,
+    ): String = when (value) {
         ExampleValue.Absent -> "no $field"
-        is ExampleValue.ReferenceTo -> "$field ${referenceInWords(value.record)}"
+        is ExampleValue.ReferenceTo -> "$field ${referenceInWords(value.record, holder, described, placeAmongItsShape)}"
         is ExampleValue.Of -> "$field ${valueText(value.value)}"
     }
 
-    /** "itself", "the Account below" for a record described after, or "a Payment" for one the example says nothing more of. */
-    private fun referenceInWords(record: ExampleRecord): String = when {
-        record == subject -> "itself"
-        fields[record].isNullOrEmpty() -> "${articleFor(record.shape)} ${record.shape}"
-        else -> "the ${record.shape} below"
+    /**
+     * "itself" for the record that holds the reference, "the Account below" or "the second Account above" for a
+     * record described after or before it, or "a Payment" for one the example says nothing more of.
+     */
+    private fun referenceInWords(
+        record: ExampleRecord,
+        holder: ExampleRecord,
+        described: List<ExampleRecord>,
+        placeAmongItsShape: Map<ExampleRecord, Int>,
+    ): String {
+        if (record == holder) return "itself"
+        if (record !in described) return "${articleFor(record.shape)} ${record.shape}"
+        val belowOrAbove = if (described.indexOf(record) > described.indexOf(holder)) "below" else "above"
+        return "the ${nameOf(record, placeAmongItsShape)} $belowOrAbove"
     }
 
-    private fun articleFor(shape: String) = if (shape.first().lowercaseChar() in "aeiou") "an" else "a"
+    private fun articleFor(name: String) = if (name.first().lowercaseChar() in "aeiou") "an" else "a"
+
+    /**
+     * This example with each text the solver made up, such as "!2!", replaced by a letter: "A" for the first one
+     * read, "B" for the next. Equal texts get the same letter and different texts different letters, and no letter
+     * is a text the example already holds. Every other value is kept.
+     */
+    fun withReadableTexts(): Example {
+        val textsInOrder = fields.values.flatMap { values -> values.values }.mapNotNull { value -> textOf(value) }
+        val madeUp = textsInOrder.filter { text -> MADE_UP_TEXT.matches(text) }.distinct()
+        if (madeUp.isEmpty()) return this
+        val lettersFree = READABLE_TEXTS.filter { letter -> letter !in textsInOrder }
+        val readableByMadeUp = madeUp.zip(lettersFree.take(madeUp.size).toList()).toMap()
+        return copy(fields = fields.mapValues { (_, values) -> values.mapValues { (_, value) -> withReadableText(value, readableByMadeUp) } })
+    }
+
+    private fun textOf(value: ExampleValue): String? = ((value as? ExampleValue.Of)?.value as? Value.VText)?.v
+
+    private fun withReadableText(value: ExampleValue, readableByMadeUp: Map<String, String>): ExampleValue {
+        val readable = textOf(value)?.let { text -> readableByMadeUp[text] } ?: return value
+        return ExampleValue.Of(Value.VText(readable))
+    }
+
+    /**
+     * The example to show an author, and what [replay] made of it: this example with readable texts when the
+     * runtime gives it [confirmed], and this example as the solver gave it otherwise. An example is shown only as
+     * the runtime confirmed it.
+     */
+    internal fun <Outcome> replayedWithReadableTexts(confirmed: Outcome, replay: (Example) -> Outcome): Pair<Example, Outcome> {
+        val readable = withReadableTexts()
+        if (readable == this) return this to replay(this)
+        val outcomeOfReadable = replay(readable)
+        return if (outcomeOfReadable == confirmed) readable to outcomeOfReadable else this to replay(this)
+    }
+
+    private companion object {
+        val ORDINALS = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+
+        /** A text the solver writes when it needs one that differs from the others: an exclamation mark, a number, an exclamation mark. */
+        val MADE_UP_TEXT = Regex("""!\d+!""")
+
+        /** "A" to "Z", then "A2" to "Z2", and so on without end. */
+        val READABLE_TEXTS: Sequence<String> = generateSequence(1) { round -> round + 1 }.flatMap { round ->
+            ('A'..'Z').asSequence().map { letter -> if (round == 1) letter.toString() else "$letter$round" }
+        }
+    }
 
     private fun valueText(value: Value): String = when (value) {
         is Value.VNum -> value.v.toPlainString()

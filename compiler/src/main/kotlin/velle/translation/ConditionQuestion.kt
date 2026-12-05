@@ -91,7 +91,8 @@ class ConditionQuestions(private val model: Model, private val solver: RunningSo
             is BuiltExample.NotBuilt ->
                 return ConditionAnswer.NotProven(unknownsOr(translation) ?: NotProvenReason.ExampleNotBuilt(built.why))
         }
-        return verdictOnReplay(Replay.of(model, example, conditions), translation.unknownsMet, base, example)
+        val (shown, replayed) = example.replayedWithReadableTexts<Replayed>(Replayed.Confirmed) { replayedExample -> Replay.of(model, replayedExample, conditions) }
+        return verdictOnReplay(replayed, translation.unknownsMet, base, shown)
     }
 
     private fun unknownsOr(translation: ExpressionTranslation): NotProvenReason? =

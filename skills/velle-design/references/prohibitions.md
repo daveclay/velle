@@ -129,7 +129,7 @@ rule ApplyRename when Rename {
 }
 ```
 
-> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' breaks it: firing for a Rename with kind the Kind below and name "", and a Kind with name "A", and a Kind with name "", it leaves a record the prohibition forbids; change what rule 'ApplyRename' writes so the prohibition still holds after it, or condition the rule so it does not fire then
+> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' breaks it: firing for a Rename with kind the first Kind below and name "", and a first Kind with name "A", and a second Kind with name "", it leaves a record the prohibition forbids; change what rule 'ApplyRename' writes so the prohibition still holds after it, or condition the rule so it does not fire then
 
 ## 5. What a constraint may not do
 
@@ -161,7 +161,7 @@ rule CancelUnpaid when UnpaidOrder on Nightly {
 }
 ```
 
-> [V29] rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' (Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at every tick with no caller to tell, and the rule breaks it: firing for an Order with paid false, and a Shipment with order itself, it leaves a record the prohibition forbids; condition 'CancelUnpaid' so it cannot create a 'Cancellation' the prohibition forbids, put the books right within the firing, or retract the prohibition
+> [V29] rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' (Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at every tick with no caller to tell, and the rule breaks it: firing for an Order with paid false, and a Shipment with order the Order above, it leaves a record the prohibition forbids; condition 'CancelUnpaid' so it cannot create a 'Cancellation' the prohibition forbids, put the books right within the firing, or retract the prohibition
 
 **Read a field a rule assigns.** That makes it a guarantee: the compiler must prove each rule that assigns the field keeps it, and refuses the rule otherwise. A rule fired inside an act's commit may rely only on the prohibitions no rule can move, such as `never (Deposit where amount <= 0)` over a field set at creation. When it cannot be proven, derive the value from the records the rule creates, or prohibit on fields set at creation.
 
