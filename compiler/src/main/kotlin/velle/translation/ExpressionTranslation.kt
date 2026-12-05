@@ -1138,7 +1138,9 @@ class ExpressionTranslation(
     /** A whole number, zero or more, the solver chooses for the collection [name] names: one function for each key, applied to the parameters. */
     private fun countTheSolverChooses(name: CollectionName): NumberTerm {
         val function = countFunctions.getOrPut(name.key) { "${namePrefix}count!${countFunctions.size}" }
-        val count = termOfType(VType.Num("integer"), function, name.parameters) as NumberTerm
+        // declared as a whole number to the solver, which costs it fewer steps than a number said to equal its own floor
+        val wholeCount = applied(function, FormulaType.IntegerType, name.parameters)
+        val count = NumberTerm(arithmetic.yes, rationals.sum(listOf(wholeCount)))
         facts += rationals.greaterOrEquals(count.value, arithmetic.zero)
         return count
     }

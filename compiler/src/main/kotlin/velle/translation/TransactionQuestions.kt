@@ -160,7 +160,7 @@ class TransactionQuestions(private val model: Model, private val solver: Running
             ExampleSought.AS_THE_SOLVER_GIVES_IT -> emptyList()
             ExampleSought.TIED_TO_THE_RECORDS_IT_NAMES -> transaction.onlyTheRecordsNamed()
         }
-        return exampleKeptInARun(transaction, firedAndKept + transaction.facts() + tied, replay)
+        return exampleKeptInARun(transaction, firedAndKept + transaction.facts(tied.isEmpty()) + tied, replay)
     }
 
     private fun exampleKeptInARun(transaction: TranslatedTransaction, conditions: List<BooleanFormula>, replay: TransactionReplay): Boolean {
@@ -315,14 +315,18 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
         }
     }
 
-    /** What always holds of every formula written, read after they all are. */
-    fun facts(): List<BooleanFormula> {
+    /**
+     * What always holds of every formula written, read after they all are. [withTheMembersNamed] is false for the
+     * search tied to the records named, which says each count is exactly the records named and so has no use for
+     * "at least the records named", a fact that costs the solver many steps there.
+     */
+    fun facts(withTheMembersNamed: Boolean = true): List<BooleanFormula> {
         val unknownsOfTheQuestion = everyUnknown
         // stated first, since stating a prohibition for a record reads more of the stored state
         val heldBefore = AssumedProhibitions(model, storedState, asked.heldBefore).statedForEveryRecord()
         val knownMembers = KnownMembers(model, storedState).facts()
         unknownsOfTheFacts += everyUnknown - unknownsOfTheQuestion
-        return heldBefore + storedState.facts + knownMembers + steps.flatMap { step -> step.after.facts } + createdRecordsAreNew()
+        return heldBefore + storedState.facts + (if (withTheMembersNamed) knownMembers else emptyList()) + steps.flatMap { step -> step.after.facts } + createdRecordsAreNew()
     }
 
     /** Each record the transaction created is none of the records stored before it, and no two are one record. */
