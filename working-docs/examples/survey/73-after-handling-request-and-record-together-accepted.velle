@@ -1,0 +1,48 @@
+-- OQ301. One sentence over a request and a stored record together. A
+-- withdrawal is a request that is not stored. A fee is kept as a record. Both
+-- take the shape Movement, and the sentence "no movement is above the
+-- account's balance" is written once, over Movement. The balance is worked
+-- out from the postings on file, and each rule records a posting.
+--
+-- The compiler: validates, with no advisory and no note.
+-- The runtime: a sentence over a request alone is read when the request
+-- arrives. This sentence is also over a stored record, so it is read where the
+-- transaction closes, for the withdrawal too. A withdrawal of 5 from an
+-- account holding 8 is turned away: after ApplyWithdrawal has recorded the
+-- posting the balance is 3, and 5 is above 3. With the sentence written over
+-- Withdraw alone, "never (Withdraw where amount > account.balance)", the same
+-- withdrawal goes through.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+
+act Account {
+    owner: text
+    openingBalance: decimal
+    balance: decimal = openingBalance - sum(postings, amount)    -- worked out, never stored
+}
+
+shape Posting {                       -- the record a movement leaves
+    account: one Account
+    amount: decimal
+}
+
+shape Movement {                      -- what a withdrawal and a fee have in common
+    account: one Account
+    amount: decimal
+}
+
+transient act Withdraw is Movement {  -- the request to withdraw; it is not stored
+}
+
+act Fee is Movement {                 -- a fee; it is kept as a record
+}
+
+-- one sentence over the request and the stored record together
+never (Movement where amount > account.balance)
+
+rule ApplyWithdrawal when Withdraw {
+    Posting from { account: account, amount: amount }
+}
+
+rule ApplyFee when Fee {
+    Posting from { account: account, amount: amount }
+}

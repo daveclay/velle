@@ -1,0 +1,40 @@
+-- OQ301. "A tool is lent to one borrower at a time", said on the request as a
+-- sentence about the loans the request finds: a borrowing is turned away while
+-- a loan of the tool is out.
+--
+-- The compiler: validates, with no advisory and no note.
+-- The runtime: the sentence is read when the request arrives. The first
+-- borrowing finds no loan out and goes through. The second is turned away,
+-- quoting "exists (tool.loans where returnedOn is none)". After the tool is
+-- returned, a borrowing goes through again.
+-- (compiler/src/test/kotlin/velle/RefusalReadsAssignedFieldTest.kt, "a refusal
+-- that reads a field a rule assigns compiles, and turns away a borrowing while
+-- the tool is out", which holds this spec word for word)
+
+act Tool {
+    name: text
+}
+
+transient act Borrow {                -- the request to borrow; it is not stored
+    tool: one Tool
+}
+
+shape Loan {                          -- the record a borrowing leaves
+    tool: one Tool
+    returnedOn: Date?                 -- absent while the tool is out
+}
+
+rule LendTool when Borrow {
+    Loan from { tool: tool, returnedOn: none }
+}
+
+transient act ReturnTool {            -- the request to return; it is not stored
+    loan: one Loan
+}
+
+rule TakeBackTool when ReturnTool {
+    loan.returnedOn = today
+}
+
+-- on the request, about the loans the request finds
+never (Borrow where exists (tool.loans where returnedOn is none))

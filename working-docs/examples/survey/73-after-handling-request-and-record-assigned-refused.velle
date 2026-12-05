@@ -1,0 +1,47 @@
+-- OQ301. The sentence of 73-after-handling-request-and-record-together-accepted.velle,
+-- over a request and a stored record together, with the balance a stored
+-- number that the rules lower.
+--
+-- The compiler: does not validate. Because the sentence is also over a stored
+-- record, the compiler treats the whole of it as a guarantee, the withdrawal's
+-- half included, and asks the rules to keep it:
+--
+--   [V10] the 'never' (Movement where amount > account.balance) reads
+--   'Account.balance', which rule 'ApplyWithdrawal' assigns, so it is a
+--   guarantee the rules must keep, and rule 'ApplyWithdrawal' breaks it:
+--   firing for a Withdraw with account the Account below and amount 0.5, and
+--   an Account with balance 0.5, and a Fee with amount 0.5 and account the
+--   Account above, it leaves a record the prohibition forbids; change what
+--   rule 'ApplyWithdrawal' writes so the prohibition still holds after it, or
+--   condition the rule so it does not fire then (Reference §21)
+--
+-- Written over Withdraw alone, "never (Withdraw where amount >
+-- account.balance)" validates beside the same rules
+-- (73-after-handling-before-and-guarantee-workaround.velle).
+
+act Account {
+    owner: text
+    balance: decimal                  -- what the account holds; the rules lower it
+}
+
+shape Movement {                      -- what a withdrawal and a fee have in common
+    account: one Account
+    amount: decimal
+}
+
+transient act Withdraw is Movement {  -- the request to withdraw; it is not stored
+}
+
+act Fee is Movement {                 -- a fee; it is kept as a record
+}
+
+-- one sentence over the request and the stored record together
+never (Movement where amount > account.balance)
+
+rule ApplyWithdrawal when Withdraw {
+    account.balance = account.balance - amount
+}
+
+rule ApplyFee when Fee {
+    account.balance = account.balance - amount
+}

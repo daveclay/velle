@@ -1,0 +1,35 @@
+-- OQ301. A prescription with a stored count of what is left to dispense. "A
+-- fill is turned away above what is left" is said on the request, beside "a
+-- prescription never has less than nothing left" over the stored prescription.
+--
+-- The compiler: validates. The sentence over the prescription reads a field
+-- rule RecordFill assigns, so it is a guarantee, and the compiler proves it
+-- from the sentence over the request.
+-- The runtime: with 8 left, a fill of 5 goes through and leaves 3. A fill of 9
+-- is turned away when it arrives, quoting "quantity > prescription.remaining",
+-- and RecordFill does not run for it.
+-- (compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt,
+-- "a refusal that reads a field its own request's rule assigns is read before
+-- the rule runs"; RefusalsReadWhereTheTransactionClosesTest.kt, "a sentence
+-- over a stored field the request's rule assigns is a guarantee, and the
+-- refusal read when the request arrives proves it")
+
+act Prescription {
+    drugName: text
+    remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
+}
+
+transient act FillPrescription {      -- the request to fill; it is not stored
+    prescription: one Prescription
+    quantity: integer
+}
+
+-- on the request, about what is left when the request arrives
+never (FillPrescription where quantity > prescription.remaining)
+
+-- over the stored prescription, proven from the sentence above
+never (Prescription where remaining < 0)
+
+rule RecordFill when FillPrescription {
+    prescription.remaining = prescription.remaining - quantity
+}

@@ -1,0 +1,35 @@
+-- OQ301. The prescription of 73-after-handling-prescription-proven-workaround.velle
+-- with a third sentence, on the request: "turn the fill away if the
+-- prescription has less than nothing left". Its author meant what the fill
+-- would leave.
+--
+-- The compiler: validates, with no advisory and no note.
+-- The runtime: the third sentence is read when the request arrives, over the
+-- prescription the request finds. The sentence over the stored prescription
+-- says no prescription ever has less than nothing left, and the compiler has
+-- proven it. So the third sentence can never turn a fill away. The compiler
+-- has what it needs to see that, and says nothing.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+
+act Prescription {
+    drugName: text
+    remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
+}
+
+transient act FillPrescription {      -- the request to fill; it is not stored
+    prescription: one Prescription
+    quantity: integer
+}
+
+-- on the request, about what is left when the request arrives
+never (FillPrescription where quantity > prescription.remaining)
+
+-- on the request, meant as "after this fill": it can never turn a fill away
+never (FillPrescription where prescription.remaining < 0)
+
+-- over the stored prescription, proven from the first sentence
+never (Prescription where remaining < 0)
+
+rule RecordFill when FillPrescription {
+    prescription.remaining = prescription.remaining - quantity
+}

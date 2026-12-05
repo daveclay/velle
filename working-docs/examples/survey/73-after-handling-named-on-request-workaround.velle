@@ -1,0 +1,34 @@
+-- OQ301. "Turn a withdrawal away if the balance afterwards would be below
+-- zero", said on the request by giving the balance afterwards a name. The
+-- request works the value out, the refusal reads it, and the rule stores it,
+-- so the arithmetic is written once.
+--
+-- The compiler: validates. It proves the sentence over the stored account from
+-- the sentence over the request.
+-- The runtime: a withdrawal of 50 from an account holding 10 is turned away
+-- when it arrives, quoting "balanceAfterwards < 0", and ApplyWithdrawal does
+-- not run. A withdrawal of 10 goes through and leaves 0.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+
+act Account {
+    owner: text
+    balance: decimal                  -- what the account holds; rule ApplyWithdrawal assigns it
+}
+
+transient act Withdraw {              -- the request to withdraw; it is not stored
+    account: one Account
+    amount: decimal
+    balanceAfterwards: decimal = account.balance - amount    -- worked out from the balance the request finds
+}
+
+never (Withdraw where amount <= 0)
+
+-- on the request, about what the request would leave
+never (Withdraw where balanceAfterwards < 0)
+
+-- over the stored account, proven from the sentence above
+never (Account where balance < 0)
+
+rule ApplyWithdrawal when Withdraw {
+    account.balance = balanceAfterwards
+}

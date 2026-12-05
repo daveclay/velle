@@ -1,0 +1,40 @@
+-- OQ301. "An account is never below zero", said once, over the stored account.
+-- Here the balance is not a stored number. It is worked out from the
+-- withdrawals on file, and rule ApplyWithdrawal records a withdrawal.
+--
+-- The compiler: validates, and proves nothing about ApplyWithdrawal. No rule
+-- assigns the balance, so the sentence is a constraint, read by the runtime.
+-- The runtime: the sentence is read where the transaction closes, after
+-- ApplyWithdrawal has recorded the withdrawal. A withdrawal of 50 from an
+-- account that opened with 10 is turned away, quoting "Account where balance
+-- < 0", and the withdrawal the rule recorded is not kept. A withdrawal of 10
+-- goes through.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+--
+-- Compare 73-after-handling-over-stored-field-refused.velle: the same sentence
+-- over a balance that a rule assigns does not validate.
+
+act Account {
+    owner: text
+    openingBalance: decimal
+    balance: decimal = openingBalance - sum(withdrawals, amount)    -- worked out, never stored
+}
+
+shape Withdrawal {                    -- the record a withdrawal leaves
+    account: one Account
+    amount: decimal
+}
+
+transient act Withdraw {              -- the request to withdraw; it is not stored
+    account: one Account
+    amount: decimal
+}
+
+never (Withdraw where amount <= 0)
+
+-- the one sentence about the books, with nothing said on the request about the balance
+never (Account where balance < 0)
+
+rule ApplyWithdrawal when Withdraw {
+    Withdrawal from { account: account, amount: amount }
+}

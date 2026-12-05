@@ -1,0 +1,36 @@
+-- OQ301. The spec of 73-after-handling-other-rule-refused.velle with one word
+-- added: the renewal is a request that is not stored, "transient act Renewal".
+--
+-- The compiler: validates. A rule written over another request cannot run
+-- inside a fill's transaction, so the compiler takes the sentence over
+-- FillPrescription to hold when RecordFill runs, and proves the sentence over
+-- the stored prescription from it.
+--
+-- The cost: the renewal is no longer on file. An author who wants the renewal
+-- kept adds a record for it and a line to AddRenewal that creates the record.
+
+act Prescription {
+    drugName: text
+    remaining: integer                -- how much is left to dispense
+}
+
+transient act FillPrescription {      -- the request to fill; it is not stored
+    prescription: one Prescription
+    quantity: integer
+}
+
+never (FillPrescription where quantity > prescription.remaining)
+
+never (Prescription where remaining < 0)
+
+rule RecordFill when FillPrescription {
+    prescription.remaining = prescription.remaining - quantity
+}
+
+transient act Renewal {               -- the prescriber renews; the request is not stored
+    prescription: one Prescription
+}
+
+rule AddRenewal when Renewal {
+    prescription.remaining = prescription.remaining + 30
+}
