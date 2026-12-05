@@ -3193,8 +3193,10 @@ rule RefuseWithdrawal when RefusedWithdrawal {
 }
 
 -- An administrator or a pharmacist raises or lowers a drug's reorder point.
--- The bound is stated on the act: a prohibition on the drug's field would
--- fail closed, since a rule writes it (checks V10).
+-- A reorder point is never below zero, on the request and on the drug.
+-- velle: the request below zero is turned away before the rule runs, so the
+-- compiler proves the rule keeps the drug's reorder point at zero or more
+-- (checks V10)
 -- velle: a two-role gate stays a body requirement over the actor; the
 -- header names the shape every committer belongs to
 transient act SetReorderPoint by Staff {
@@ -3204,6 +3206,7 @@ transient act SetReorderPoint by Staff {
 
 SetReorderPoint requires actor to be Administrator or actor to be Pharmacist
 never (SetReorderPoint where reorderPoint < 0)
+never (Drug where reorderPoint < 0)
 
 rule ApplyReorderPoint when SetReorderPoint {
     drug.reorderPoint = reorderPoint
@@ -3481,9 +3484,10 @@ shape FilledPrescription = Prescription where fills is not empty {
 
 -- A typing error in an unfilled prescription's directions is corrected in
 -- place; once filled, the correction is refused on record and a new order is
--- needed. Only the directions: a quantity written by a rule could carry no
--- prohibition (checks V10 fails closed on a rule-written field), and the
--- quantity's bounds matter more than correcting it in place.
+-- needed. Only the directions: a fill is refused when it asks for more than
+-- the prescription's quantity, and the compiler cannot yet check a refusal
+-- that reads a field a rule assigns (checks V10), so no rule writes the
+-- quantity.
 -- velle: the writer partitioned on the freeze's syntactic complement (checks V5)
 transient act CorrectEntry by Staff {
     prescription: one Prescription

@@ -168,40 +168,41 @@ each case below is an executable test.
 
 ## Not yet generated
 
-- requires #29: the role gate an act's `by` clause states
-- requires #5: multi-conjunct predicate
-- requires #21: shape is not an act
-- never #23: shape is not an act
-- never #24: multi-conjunct predicate
-- requires #35: the role gate an act's `by` clause states
-- requires #25: complex comparison subject
-- never #26: non-comparison predicate
-- never #27: non-literal bound
-- never #28: complex comparison subject
-- requires #1: non-comparison predicate
 - requires #30: the role gate an act's `by` clause states
+- requires #5: multi-conjunct predicate
+- requires #22: shape is not an act
+- never #24: shape is not an act
+- never #25: multi-conjunct predicate
+- requires #36: the role gate an act's `by` clause states
+- requires #26: complex comparison subject
+- never #27: non-comparison predicate
+- never #28: non-literal bound
+- never #29: complex comparison subject
+- requires #1: non-comparison predicate
+- requires #31: the role gate an act's `by` clause states
 - never #2: complex comparison subject
+- never #7: unconstructible act
 - never #3: non-literal bound
-- unique #39: a key, unique (drug, effectiveOn): no bound to cross
-- never #8: derived comparison subject
-- requires #9: multi-conjunct predicate
-- never #11: shape is not an act
+- unique #40: a key, unique (drug, effectiveOn): no bound to cross
+- never #9: derived comparison subject
+- requires #10: multi-conjunct predicate
 - never #12: shape is not an act
 - never #13: shape is not an act
 - never #14: shape is not an act
 - never #15: shape is not an act
-- requires #16: non-literal bound
-- requires #17: multi-conjunct predicate
-- requires #18: multi-hop comparison subject
-- never #19: complex comparison subject
+- never #16: shape is not an act
+- requires #17: non-literal bound
+- requires #18: multi-conjunct predicate
+- requires #19: multi-hop comparison subject
 - never #20: complex comparison subject
-- never #22: multi-conjunct predicate
-- requires #31: the role gate an act's `by` clause states
+- never #21: complex comparison subject
+- never #23: multi-conjunct predicate
 - requires #32: the role gate an act's `by` clause states
 - requires #33: the role gate an act's `by` clause states
 - requires #34: the role gate an act's `by` clause states
-- requires #36: the role gate an act's `by` clause states
-- unique #37: a key, email: text unique: no bound to cross
-- unique #38: a key, identityId: text unique: no bound to cross
-- unique #40: a key, fill: one Fill unique: no bound to cross
+- requires #35: the role gate an act's `by` clause states
+- requires #37: the role gate an act's `by` clause states
+- unique #38: a key, email: text unique: no bound to cross
+- unique #39: a key, identityId: text unique: no bound to cross
 - unique #41: a key, fill: one Fill unique: no bound to cross
+- unique #42: a key, fill: one Fill unique: no bound to cross

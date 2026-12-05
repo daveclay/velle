@@ -718,27 +718,30 @@ interface PharmacyStore {
     /** Serves never #4 — `PriceChange where unitPrice < 0`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never4Candidates(): List<PriceChangeRow>
-    /** Serves never #7 — `StockLot where received <= 0`.
+    /** Serves never #7 — `Drug where reorderPoint < 0`.
      *  Superset contract: any superset of the matching rows is correct. */
-    fun never7Candidates(): List<StockLotRow>
-    /** Serves never #11 — `Prescription where quantity <= 0`.
+    fun never7Candidates(): List<DrugRow>
+    /** Serves never #8 — `StockLot where received <= 0`.
      *  Superset contract: any superset of the matching rows is correct. */
-    fun never11Candidates(): List<PrescriptionRow>
-    /** Serves never #12 — `Prescription where daysSupply <= 0`.
+    fun never8Candidates(): List<StockLotRow>
+    /** Serves never #12 — `Prescription where quantity <= 0`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never12Candidates(): List<PrescriptionRow>
-    /** Serves never #13 — `Prescription where refillsAuthorized < 0`.
+    /** Serves never #13 — `Prescription where daysSupply <= 0`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never13Candidates(): List<PrescriptionRow>
-    /** Serves never #14 — `Prescription where (drug is ScheduleTwo) and (refillsAuthorized > 0)`.
+    /** Serves never #14 — `Prescription where refillsAuthorized < 0`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never14Candidates(): List<PrescriptionRow>
-    /** Serves never #15 — `Prescription where (drug is Controlled) and (refillsAuthorized > 5)`.
+    /** Serves never #15 — `Prescription where (drug is ScheduleTwo) and (refillsAuthorized > 0)`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never15Candidates(): List<PrescriptionRow>
-    /** Serves never #23 — `Fill where quantity <= 0`.
+    /** Serves never #16 — `Prescription where (drug is Controlled) and (refillsAuthorized > 5)`.
      *  Superset contract: any superset of the matching rows is correct. */
-    fun never23Candidates(): List<FillRow>
+    fun never16Candidates(): List<PrescriptionRow>
+    /** Serves never #24 — `Fill where quantity <= 0`.
+     *  Superset contract: any superset of the matching rows is correct. */
+    fun never24Candidates(): List<FillRow>
 
     // ── capture memory: null when no current membership (Reference §13) ──
     fun readyForPickupCapture(instance: Ref.Persisted): ReadyForPickupCapture?
@@ -950,13 +953,14 @@ class PharmacyStoreQuestions(model: Model) {
     val never1Candidates = QTemplate.of(model, "LicenceRenewal", model.nevers[0].target)
     val never2Candidates = QTemplate.of(model, "Drug", model.nevers[1].target)
     val never4Candidates = QTemplate.of(model, "PriceChange", model.nevers[3].target)
-    val never7Candidates = QTemplate.of(model, "StockLot", model.nevers[6].target)
-    val never11Candidates = QTemplate.of(model, "Prescription", model.nevers[10].target)
+    val never7Candidates = QTemplate.of(model, "Drug", model.nevers[6].target)
+    val never8Candidates = QTemplate.of(model, "StockLot", model.nevers[7].target)
     val never12Candidates = QTemplate.of(model, "Prescription", model.nevers[11].target)
     val never13Candidates = QTemplate.of(model, "Prescription", model.nevers[12].target)
     val never14Candidates = QTemplate.of(model, "Prescription", model.nevers[13].target)
     val never15Candidates = QTemplate.of(model, "Prescription", model.nevers[14].target)
-    val never23Candidates = QTemplate.of(model, "Fill", model.nevers[22].target)
+    val never16Candidates = QTemplate.of(model, "Prescription", model.nevers[15].target)
+    val never24Candidates = QTemplate.of(model, "Fill", model.nevers[23].target)
 }
 
 /**
@@ -1340,13 +1344,13 @@ open class PharmacyStoreOverGeneric(
         backend.fetchCandidates("PriceChange", questions.never4Candidates.instantiate(listOf()))
             .map { it.toPriceChangeRow() }
 
-    override fun never7Candidates(): List<StockLotRow> =
-        backend.fetchCandidates("StockLot", questions.never7Candidates.instantiate(listOf()))
-            .map { it.toStockLotRow() }
+    override fun never7Candidates(): List<DrugRow> =
+        backend.fetchCandidates("Drug", questions.never7Candidates.instantiate(listOf()))
+            .map { it.toDrugRow() }
 
-    override fun never11Candidates(): List<PrescriptionRow> =
-        backend.fetchCandidates("Prescription", questions.never11Candidates.instantiate(listOf()))
-            .map { it.toPrescriptionRow() }
+    override fun never8Candidates(): List<StockLotRow> =
+        backend.fetchCandidates("StockLot", questions.never8Candidates.instantiate(listOf()))
+            .map { it.toStockLotRow() }
 
     override fun never12Candidates(): List<PrescriptionRow> =
         backend.fetchCandidates("Prescription", questions.never12Candidates.instantiate(listOf()))
@@ -1364,8 +1368,12 @@ open class PharmacyStoreOverGeneric(
         backend.fetchCandidates("Prescription", questions.never15Candidates.instantiate(listOf()))
             .map { it.toPrescriptionRow() }
 
-    override fun never23Candidates(): List<FillRow> =
-        backend.fetchCandidates("Fill", questions.never23Candidates.instantiate(listOf()))
+    override fun never16Candidates(): List<PrescriptionRow> =
+        backend.fetchCandidates("Prescription", questions.never16Candidates.instantiate(listOf()))
+            .map { it.toPrescriptionRow() }
+
+    override fun never24Candidates(): List<FillRow> =
+        backend.fetchCandidates("Fill", questions.never24Candidates.instantiate(listOf()))
             .map { it.toFillRow() }
 
     override fun readyForPickupCapture(instance: Ref.Persisted): ReadyForPickupCapture? =
@@ -1625,10 +1633,10 @@ class PharmacyStoreResolver(
             questions.never2Candidates.match(filter)?.let { h -> return store.never2Candidates().map { it.toRow() } }
         if (shape == "PriceChange")
             questions.never4Candidates.match(filter)?.let { h -> return store.never4Candidates().map { it.toRow() } }
-        if (shape == "StockLot")
+        if (shape == "Drug")
             questions.never7Candidates.match(filter)?.let { h -> return store.never7Candidates().map { it.toRow() } }
-        if (shape == "Prescription")
-            questions.never11Candidates.match(filter)?.let { h -> return store.never11Candidates().map { it.toRow() } }
+        if (shape == "StockLot")
+            questions.never8Candidates.match(filter)?.let { h -> return store.never8Candidates().map { it.toRow() } }
         if (shape == "Prescription")
             questions.never12Candidates.match(filter)?.let { h -> return store.never12Candidates().map { it.toRow() } }
         if (shape == "Prescription")
@@ -1637,8 +1645,10 @@ class PharmacyStoreResolver(
             questions.never14Candidates.match(filter)?.let { h -> return store.never14Candidates().map { it.toRow() } }
         if (shape == "Prescription")
             questions.never15Candidates.match(filter)?.let { h -> return store.never15Candidates().map { it.toRow() } }
+        if (shape == "Prescription")
+            questions.never16Candidates.match(filter)?.let { h -> return store.never16Candidates().map { it.toRow() } }
         if (shape == "Fill")
-            questions.never23Candidates.match(filter)?.let { h -> return store.never23Candidates().map { it.toRow() } }
+            questions.never24Candidates.match(filter)?.let { h -> return store.never24Candidates().map { it.toRow() } }
         return fetchAll(shape) // unrecognized filters fall back to the scan floor
     }
 
