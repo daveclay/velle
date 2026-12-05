@@ -210,6 +210,19 @@ class TransactionConsistencyTest {
             emptyList()
         }
 
+    /**
+     * A run settles a rule against a prohibition where another prohibition of the spec would turn the first example
+     * away: `rule RecordFill` of `examples/pharmacy/pharmacy.velle` beside `never (StockLot where onHand < 0)` and
+     * `never (Fill where quantity <= 0)`, which a fill numbered against `Fill requires fillNumber == count(...)`
+     * would refuse, and `rule AdjustCount` beside the first, whose lot needs a drug to be stored at all.
+     */
+    @Test
+    fun `the example a run is given keeps every prohibition and has every required field, so the pharmacy's fills and counts draw no note`() {
+        val notes = Validator.notes(File("../examples/pharmacy/pharmacy.velle").readText()).map { note -> note.toString() }
+
+        assertEquals(emptyList(), notes.filter { note -> "rule 'RecordFill'" in note || "rule 'AdjustCount'" in note })
+    }
+
     /** Every note the specs under `examples/` and the survey folder draw, counted per file, so that a change in what the check finds is seen. */
     @Test
     fun `the notes the example and survey specs draw`() {
@@ -225,7 +238,7 @@ class TransactionConsistencyTest {
         assertEquals(
             listOf(
                 "peptides.velle: 1 not settled",
-                "pharmacy.velle: 5 not settled",
+                "pharmacy.velle: 2 not settled",
                 "65-ask-answer-silence-taken-three-times.velle: 1 not settled",
             ),
             notesByFile,

@@ -155,7 +155,11 @@ class TransactionQuestions(private val model: Model, private val solver: Running
     private fun keptInARun(transaction: TranslatedTransaction, question: TransactionAsked, forbiddenAtClose: List<BooleanFormula>): Boolean {
         val noneForbidden = forbiddenAtClose.map { forbidden -> booleans.not(forbidden) }
         val replay = TransactionReplay(question.rules.last(), question.never)
-        val firedAndKept = transaction.constraints + noneForbidden
+        // the runtime accepts the commit only when it leaves no record any prohibition forbids, so the example is asked to keep them all
+        val everyOtherKept = model.nevers.filter { other -> other != question.never }
+            .flatMap { other -> transaction.recordsForbiddenAtClose(other) }.map { forbidden -> booleans.not(forbidden) }
+        val firedAndKept = transaction.constraints + noneForbidden + everyOtherKept
+        transaction.readRequiredFieldsOfTheRecordsNamed()
         val tied = when (question.exampleSought) {
             ExampleSought.AS_THE_SOLVER_GIVES_IT -> emptyList()
             ExampleSought.TIED_TO_THE_RECORDS_IT_NAMES -> transaction.onlyTheRecordsNamed()
@@ -190,6 +194,9 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
         val actRecord = asRecordOf(steps.first().created.single())
         for (never in asked.checkedAtTheActsCommit) constraints += booleans.not(state.membership(actRecord, never.target))
     }
+
+    /** Reads each required field of the stored records named, so that an example gives every one a value the runtime can store. */
+    fun readRequiredFieldsOfTheRecordsNamed() = ExampleOfTheRecordsThere.readRequiredFieldsOfTheRecordsNamed(model, storedState)
 
     /** What the solver is asked for to build an example ([ExampleOfTheRecordsThere]). Read after [facts]. */
     fun wantedForAnExample(): Map<String, Formula> = ExampleOfTheRecordsThere.wanted(storedState, asRecordOf(steps.first().created.single()))
