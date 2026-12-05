@@ -739,9 +739,9 @@ interface PharmacyStore {
     /** Serves never #16 — `Prescription where (drug is Controlled) and (refillsAuthorized > 5)`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never16Candidates(): List<PrescriptionRow>
-    /** Serves never #24 — `Fill where quantity <= 0`.
+    /** Serves never #25 — `Fill where quantity <= 0`.
      *  Superset contract: any superset of the matching rows is correct. */
-    fun never24Candidates(): List<FillRow>
+    fun never25Candidates(): List<FillRow>
 
     // ── capture memory: null when no current membership (Reference §13) ──
     fun readyForPickupCapture(instance: Ref.Persisted): ReadyForPickupCapture?
@@ -960,7 +960,7 @@ class PharmacyStoreQuestions(model: Model) {
     val never14Candidates = QTemplate.of(model, "Prescription", model.nevers[13].target)
     val never15Candidates = QTemplate.of(model, "Prescription", model.nevers[14].target)
     val never16Candidates = QTemplate.of(model, "Prescription", model.nevers[15].target)
-    val never24Candidates = QTemplate.of(model, "Fill", model.nevers[23].target)
+    val never25Candidates = QTemplate.of(model, "Fill", model.nevers[24].target)
 }
 
 /**
@@ -1372,8 +1372,8 @@ open class PharmacyStoreOverGeneric(
         backend.fetchCandidates("Prescription", questions.never16Candidates.instantiate(listOf()))
             .map { it.toPrescriptionRow() }
 
-    override fun never24Candidates(): List<FillRow> =
-        backend.fetchCandidates("Fill", questions.never24Candidates.instantiate(listOf()))
+    override fun never25Candidates(): List<FillRow> =
+        backend.fetchCandidates("Fill", questions.never25Candidates.instantiate(listOf()))
             .map { it.toFillRow() }
 
     override fun readyForPickupCapture(instance: Ref.Persisted): ReadyForPickupCapture? =
@@ -1648,7 +1648,7 @@ class PharmacyStoreResolver(
         if (shape == "Prescription")
             questions.never16Candidates.match(filter)?.let { h -> return store.never16Candidates().map { it.toRow() } }
         if (shape == "Fill")
-            questions.never24Candidates.match(filter)?.let { h -> return store.never24Candidates().map { it.toRow() } }
+            questions.never25Candidates.match(filter)?.let { h -> return store.never25Candidates().map { it.toRow() } }
         return fetchAll(shape) // unrecognized filters fall back to the scan floor
     }
 

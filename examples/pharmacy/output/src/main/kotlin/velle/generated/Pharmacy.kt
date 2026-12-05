@@ -3482,17 +3482,20 @@ shape FilledPrescription = Prescription where fills is not empty {
     frozen
 }
 
--- A typing error in an unfilled prescription's directions is corrected in
--- place; once filled, the correction is refused on record and a new order is
--- needed. Only the directions: a fill is refused when it asks for more than
--- the prescription's quantity, and the compiler cannot yet check a refusal
--- that reads a field a rule assigns (checks V10), so no rule writes the
--- quantity.
--- velle: the writer partitioned on the freeze's syntactic complement (checks V5)
+-- A typing error in an unfilled prescription's directions or quantity is
+-- corrected in place; once filled, the correction is refused on record and a
+-- new order is needed. A fill is turned away when it asks for more than the
+-- prescription's quantity as it stands when the fill is requested.
+-- velle: the writer partitioned on the freeze's syntactic complement (checks V5);
+-- the refusal over the correction is what proves the corrected quantity keeps
+-- `never (Prescription where quantity <= 0)` (checks V10)
 transient act CorrectEntry by Staff {
     prescription: one Prescription
     directions: text
+    quantity: integer
 }
+
+never (CorrectEntry where quantity <= 0)
 
 shape CorrectionRefusal is Refusal {
     prescription: one Prescription
@@ -3503,6 +3506,7 @@ shape RefusedCorrection    = CorrectEntry where prescription is FilledPrescripti
 
 rule ApplyCorrection when ApplicableCorrection {
     prescription.directions = directions
+    prescription.quantity = quantity
 }
 
 rule RefuseCorrection when RefusedCorrection {
@@ -3617,15 +3621,17 @@ shape MultiplePrescribers = Patient where
 -- refills left, expired, discontinued, or an unresolved conflict.
 --
 -- Two things the request must not do are stated elsewhere than on the
--- request. Fill numbers run 1, 2, 3 with no gaps or repeats: a prohibition is
--- checked at the settled transaction (Reference §21), and the request's own fill
--- is what takes the "next" number, so a refusal reading `fillsRecorded + 1`
--- through the request would turn its own request away; on the fill record the
--- same sentence means what it says. And a fill never takes more than the lot
--- holds: the fill is what lowers the balance, so that is decided in the
--- partition — evaluated once, at the request, over the shelf as it stands —
--- and answered on record. The lot's own prohibition, `never (StockLot where
--- onHand < 0)`, is what the partition keeps.
+-- request. Fill numbers run 1, 2, 3 with no gaps or repeats: that is a
+-- sentence about the fills on file, so it is stated on the fill record,
+-- where it is read once the request's own fill is among them. A refusal is
+-- read when the request arrives, before the fill is recorded (Reference
+-- §21), so said on the request the sentence would be `fillNumber ==
+-- prescription.fillsRecorded + 1`, the count before this fill. And a fill
+-- never takes more than the lot holds: the fill is what lowers the balance,
+-- so that is decided in the partition — evaluated once, at the request, over
+-- the shelf as it stands — and answered on record. The lot's own
+-- prohibition, `never (StockLot where onHand < 0)`, is what the partition
+-- keeps.
 -- velle: refusals (`requires` and `never` over the transient act) beside a constraint on the
 -- record it produces, beside a rejection-as-data partition on one act whose
 -- two sides are a derived boolean and its negation (checks V18's complement
@@ -4514,10 +4520,12 @@ data class NewDiscontinuation(
 data class NewCorrectEntry(
     val prescription: Ref<Prescription>,
     val directions: String,
+    val quantity: Int,
 ) : NewValue {
     override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
         put("prescription", system.idOf(prescription))
         put("directions", directions)
+        put("quantity", quantity)
     }
     override fun register(reg: NewRegistry) {
     }

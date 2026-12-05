@@ -3,9 +3,10 @@
 Feature: FilledPrescription
 
   # rule ApplyCorrection
-  Scenario: A new ApplicableCorrection sets prescription.directions
+  Scenario: A new ApplicableCorrection sets prescription.directions and prescription.quantity
     When a commit brings one new correctEntry into "ApplicableCorrection"
     Then the prescription.directions now equals the act's "directions"
+    And the prescription.quantity now equals the act's "quantity"
     And the act is in exactly one of "ApplicableCorrection" / "RefusedCorrection"
 
   # rule RefuseCorrection
