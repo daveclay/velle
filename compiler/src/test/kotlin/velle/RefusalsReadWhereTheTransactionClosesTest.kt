@@ -165,6 +165,32 @@ class RefusalsReadWhereTheTransactionClosesTest {
     }
 
     @Test
+    fun `with no is held sentence the validator refuses a rule that deletes a held record, and the runtime alone would store a required reference to a record that is gone`() {
+        val deleteWithNothingAsked = """
+            act Employee { name: text }
+            act Shop { name: text, manager: one Employee }
+            transient act DismissManager { departing: one Employee }
+            rule ApplyDismissal when DismissManager {
+                delete departing
+            }
+        """.trimIndent()
+        val refusedByTheValidator = messages(deleteWithNothingAsked)
+        assertEquals(1, refusedByTheValidator.size, refusedByTheValidator.joinToString("\n"))
+        assertTrue(refusedByTheValidator.single().startsWith("[V24] rule 'ApplyDismissal' deletes a 'Employee' ('delete departing'), and 'Shop.manager: one Employee' holds the record it points at"), refusedByTheValidator.single())
+
+        // the validator left out: nothing at run time turns the transaction away where it closes
+        val system = VelleSystem(Model(Parser.parse(deleteWithNothingAsked)))
+        system.scope {
+            val departing = idOfAccepted(system.commit("Employee", mapOf("name" to "Ada")))
+            val shop = idOfAccepted(system.commit("Shop", mapOf("name" to "Main", "manager" to departing)))
+            idOfAccepted(system.commit("DismissManager", mapOf("departing" to departing)))
+            assertEquals(emptyList(), system.instancesOf("Employee"))
+            assertEquals(listOf(shop), system.instancesOf("Shop"))
+            assertEquals(null, system.get(shop, "manager"), "the shop's required manager reads as absent")
+        }
+    }
+
+    @Test
     fun `the hand-over of the moderation example goes through when nothing is left pointing at the departing seller, and is turned away while another payout is`() {
         val moderation = File("../examples/moderation/moderation.velle").readText()
         assertEquals(emptyList(), Validator.validate(moderation).filter { diagnostic -> !diagnostic.advisory })
