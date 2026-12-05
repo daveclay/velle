@@ -1,6 +1,6 @@
 # OQ295 — What the compiler does with a refusal that reads a field a rule assigns
 
-**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
+**Status:** opened 2026-12-04 from the build of OQ289. Investigated 2026-12-04. Needs Dave's decision: D1 is decided, and D2 and D3 await him. Nothing is built.
 
 **In plain terms:** A spec can say "turn this request away when it asks for more than the record allows". Today the compiler refuses the whole spec as soon as any rule, of any request, changes the number the sentence compares against. So a pharmacy cannot both turn away a fill above the prescription's quantity and let staff correct a mistyped quantity.
 
@@ -52,7 +52,7 @@ The test `the validator refuses the spec for the refusal alone` in `compiler/src
 | D2 | Whether such a refusal is checked at the door |
 | D3 | Whether a spec also compiles when a refusal reads a field that its own request's rule assigns |
 
-### D1. A spec compiles when a refusal reads a field that only another request's rule assigns
+### D1. A spec compiles when a refusal reads a field that only another request's rule assigns · Decided 2026-12-04
 
 Does a spec compile when one of its refusals reads a field a rule assigns, and no rule that the refusal's own request can set off assigns that field? Today the compiler stops with a V10 error.
 
@@ -120,6 +120,8 @@ rule ApplyCorrection when CorrectEntry {    -- fires only inside a CorrectEntry'
 - `examples/pharmacy/pharmacy.velle`: act `CorrectEntry` gains `quantity`, rule `ApplyCorrection` assigns `prescription.quantity`, and the comment above the act loses its sentence about V10. The example's generated output is regenerated.
 - `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` is deleted in the settling commit, and its README line removed with `tools/work`.
 - `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`: the two tests that pin the error become tests that the spec validates.
+
+**Decided:** yes, Dave, 2026-12-04.
 
 ### D2. A refusal that only another request's rule can change is checked at the door
 
