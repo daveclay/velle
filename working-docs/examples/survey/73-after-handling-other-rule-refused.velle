@@ -1,0 +1,46 @@
+-- OQ301. The prescription of 73-after-handling-prescription-proven-workaround.velle
+-- with one thing added: a renewal, kept as a record, whose rule adds 30 to what
+-- is left. No fill sets that rule off, and the rule can only raise the number.
+--
+-- The compiler: does not validate. A rule that fires inside a transaction and
+-- is not written over another request changes what the sentence over
+-- FillPrescription reads, so the compiler no longer takes that sentence to
+-- hold when RecordFill runs. The message names RecordFill, and the fill it
+-- shows, 1 from a prescription with 0 left, is one the sentence over
+-- FillPrescription turns away:
+--
+--   [V10] the 'never' (Prescription where remaining < 0) reads
+--   'Prescription.remaining', which rule 'RecordFill' assigns, so it is a
+--   guarantee the rules must keep, and rule 'RecordFill' breaks it: firing for
+--   a FillPrescription with prescription the Prescription below and quantity
+--   1, and a Prescription with remaining 0, it leaves a record the prohibition
+--   forbids; change what rule 'RecordFill' writes so the prohibition still
+--   holds after it, or condition the rule so it does not fire then (Reference §21)
+--
+-- The runtime: nothing runs, since the spec does not validate.
+
+act Prescription {
+    drugName: text
+    remaining: integer                -- how much is left to dispense
+}
+
+transient act FillPrescription {      -- the request to fill; it is not stored
+    prescription: one Prescription
+    quantity: integer
+}
+
+never (FillPrescription where quantity > prescription.remaining)
+
+never (Prescription where remaining < 0)
+
+rule RecordFill when FillPrescription {
+    prescription.remaining = prescription.remaining - quantity
+}
+
+act Renewal {                         -- the prescriber renews; the renewal is kept as a record
+    prescription: one Prescription
+}
+
+rule AddRenewal when Renewal {
+    prescription.remaining = prescription.remaining + 30
+}
