@@ -48,13 +48,13 @@ The test `the validator refuses the spec for the refusal alone` in `compiler/src
 
 | Label | The decision |
 |---|---|
-| D1 | Whether the compiler accepts a refusal that reads a field only another request's rule assigns |
+| D1 | Whether a spec compiles when a refusal reads a field that only another request's rule assigns |
 | D2 | Whether such a refusal is checked at the door |
-| D3 | Whether the compiler also accepts a refusal that reads a field its own request's rule assigns |
+| D3 | Whether a spec also compiles when a refusal reads a field that its own request's rule assigns |
 
-### D1. The compiler accepts a refusal that reads a field only another request's rule assigns
+### D1. A spec compiles when a refusal reads a field that only another request's rule assigns
 
-Does the compiler accept a refusal that reads a field a rule assigns, when no rule its own request can set off assigns that field?
+Does a spec compile when one of its refusals reads a field a rule assigns, and no rule that the refusal's own request can set off assigns that field? Today the compiler stops with a V10 error.
 
 **Recommendation: yes.** The refusal is read once, while its own request is handled, and binds only that request. No rule of another request can break it afterwards, because nothing of the request is stored. The compiler has nothing to prove and the runtime has nothing new to check.
 
@@ -76,7 +76,7 @@ transient act FillPrescription {      -- the request to fill; exists only inside
 
 -- a refusal: read once, when a FillPrescription arrives, against the prescription as it stands then.
 -- today: the V10 error, because ApplyCorrection assigns Prescription.quantity.
--- with D1: accepted. No FillPrescription is stored, so no later correction can make this false of anything.
+-- with D1: the spec compiles. No FillPrescription is stored, so no later correction can make this false of anything.
 never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)
 
 shape Fill {                          -- the record a fill leaves
@@ -115,7 +115,7 @@ rule ApplyCorrection when CorrectEntry {    -- fires only inside a CorrectEntry'
 #### Proposed changes
 
 - `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt`: a refusal that reads a field a rule assigns no longer draws the V10 error when no rule its own request can set off inside the transaction assigns that field.
-- `wiki/Normative/checks.md` V10: the sentence "A refusal that reads a field a rule assigns is an error" is replaced with what is accepted and why.
+- `wiki/Normative/checks.md` V10: the sentence "A refusal that reads a field a rule assigns is an error" is replaced with which such refusals compile and why.
 - `wiki/Reference/Reference-21-never.md`, "What the compiler checks": the paragraph "A refusal may not yet read a field a rule assigns" is replaced by one saying a refusal reads the books as they stand when the request arrives, with the pharmacy's fill and correction as the example, and that the record it leaves is not held to it.
 - `examples/pharmacy/pharmacy.velle`: act `CorrectEntry` gains `quantity`, rule `ApplyCorrection` assigns `prescription.quantity`, and the comment above the act loses its sentence about V10. The example's generated output is regenerated.
 - `working-docs/examples/survey/73-refusal-reads-assigned-field-refused.velle` is deleted in the settling commit, and its README line removed with `tools/work`.
@@ -190,11 +190,11 @@ rule ApplyCorrection when CorrectEntry {
 - `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt`: the door test and the guarantee test turn round: the refusal is at the door, and the guarantee over `dispensed` is proven with the refusal written as one sentence.
 - A test that a refusal is not at the door when a rule reached only through a second rule of its request changes what it reads.
 
-### D3. The compiler also accepts a refusal that reads a field its own request's rule assigns
+### D3. A spec also compiles when a refusal reads a field that its own request's rule assigns
 
-Does the compiler accept a refusal that reads a field a rule fired by the refusal's own request assigns, and read it where the transaction closes?
+Does a spec compile when one of its refusals reads a field that a rule fired by the refusal's own request assigns, with the refusal read where the transaction closes?
 
-**Recommendation: yes, and move the question of an advisory to OQ211.** This is the one case where the moment matters, and so the one case where accepting could be wrong. It is not undefined: `evaluation.md` says a prohibition that reads what the request's handling moves "is answered after the handling", and the runtime does exactly that today (§2). It is the same rule as a refusal that reads records its own request creates, which is accepted today. What it can be is unintended, and that is OQ211's question for created records already.
+**Recommendation: yes, and move the question of an advisory to OQ211.** This is the one case where the moment matters, and so the one case where letting the spec compile could be wrong. It is not undefined: `evaluation.md` says a prohibition that reads what the request's handling moves "is answered after the handling", and the runtime does exactly that today (§2). It is the same rule as a refusal that reads records its own request creates, which is accepted today. What it can be is unintended, and that is OQ211's question for created records already.
 
 Which refusals are which, in one spec. The spec is the one in `compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt` (`fillLowersWhatIsLeft`), shown with both refusals the tests try:
 
@@ -245,7 +245,7 @@ So, precisely:
 - Con: the V10 error stays, narrowed to this case, and its wording "cannot yet check" stays untrue: the runtime checks it correctly today.
 - Con: a refusal over created records and a refusal over assigned fields keep different answers for the same situation.
 
-A middle option, accept and advise in this OQ, is not recommended here only because the advisory needs an explicit spelling that silences it, and OQ211 is where that spelling is being chosen for the sibling case. One advisory should cover both.
+A middle option, let the spec compile and advise in this OQ, is not recommended here only because the advisory needs an explicit spelling that silences it, and OQ211 is where that spelling is being chosen for the sibling case. One advisory should cover both.
 
 #### Proposed changes
 
