@@ -351,7 +351,9 @@ internal class KnownMembers(private val model: Model, private val translation: E
     private val booleans = translation.booleans
     private val membersNamed = MembersNamed(translation.formulas)
 
-    fun facts(): List<BooleanFormula> {
+    fun facts(): List<BooleanFormula> = translation.namingNoRecordHeld { factsOfTheRecordsNamed() }
+
+    private fun factsOfTheRecordsNamed(): List<BooleanFormula> {
         val reads = translation.markedReads.toList()
         val counted = translation.countedCollections.toList()
         val records = translation.records.toList().distinctBy { record -> record.id to record.shape }

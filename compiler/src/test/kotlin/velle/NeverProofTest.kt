@@ -586,4 +586,76 @@ class NeverProofTest {
         val removedWhileHeld = teardown("never (Server where isPublic and environment.holdsCustomerData)").replace("(Expired where this is not held)", "Expired")
         assertTrue(diagnostics(removedWhileHeld).isNotEmpty(), "the delete is accepted with nothing said of the servers that point at the environment")
     }
+
+    // ── a collection that holds a record, and a limit of one record ──────────
+
+    /** Orders shipped nightly once they have a line, with [saidOfEveryLine] a prohibition over the lines. */
+    private fun shippedOnceItHasALine(saidOfEveryLine: String) = """
+        act Order {
+            onHold: boolean initially false
+            shipped: boolean initially false
+        }
+
+        act Line {
+            order: one Order
+            quantity: integer
+        }
+
+        $saidOfEveryLine
+
+        never (Order where shipped and onHold)
+
+        rule ShipOrder when (Order where not shipped and exists Line for this) on Nightly {
+            this.shipped = true
+        }
+    """.trimIndent()
+
+    @Test
+    fun `an order that has a line is an order a prohibition over every line speaks of`() =
+        // the order has a line, no line is on an order on hold, so the order shipped is not on hold
+        assertValidates(shippedOnceItHasALine("never (Line where order.onHold)"))
+
+    @Test
+    fun `a prohibition over the lines that says nothing of their order leaves the shipment not proven`() {
+        val refused = refusals("V10", shippedOnceItHasALine("never (Line where quantity < 0)"))
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("rule 'ShipOrder'" in refused.single(), refused.single())
+    }
+
+    /** Pairs of flags marked nightly as flags of one account, with [limit] what is said of how many flags an account has. */
+    private fun pairsOfFlagsOnOneAccount(limit: String) = """
+        act Account {
+            name: text
+        }
+
+        act Flag {
+            account: one Account
+        }
+
+        act Pair {
+            first: one Flag
+            second: one Flag
+            onOneAccount: boolean initially false
+        }
+
+        $limit
+
+        never (Pair where onOneAccount and first != second)
+
+        rule MarkPair when (Pair where not onOneAccount and first.account == second.account) on Nightly {
+            this.onOneAccount = true
+        }
+    """.trimIndent()
+
+    @Test
+    fun `under a limit of one flag for an account, two flags found on one account are one flag`() =
+        // both flags of the pair are flags of the first one's account, which has at most one, so they are the same flag
+        assertValidates(pairsOfFlagsOnOneAccount("never (Account where count(Flag where account == this) > 1)"))
+
+    @Test
+    fun `without the limit two flags found on one account may be two flags`() {
+        val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("rule 'MarkPair' breaks it" in refused.single(), refused.single())
+    }
 }

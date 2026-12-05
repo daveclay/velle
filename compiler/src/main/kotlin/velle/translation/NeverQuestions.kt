@@ -164,6 +164,8 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         )
         states.forEach { state -> state.nameOneMoreRecordForEachCollection() }
         ExampleOfTheRecordsThere.readRequiredFieldsOfTheRecordsNamed(model, body.before)
+        // read once first, since saying which records a collection holds names the records those point at
+        states.forEach { state -> state.stated() }
         // stated again, of the records just named too
         val heldBefore = AssumedProhibitions(model, body.before, asked.assumed).statedForEveryRecord()
         val facts = body.facts
@@ -204,12 +206,16 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
  * The prohibitions taken to hold before a body, stated for every record the translation [before] names of a shape
  * each is over: for a record `r` that is there, `r` does not meet the prohibition. Stating one makes the translation
  * read more records, which are stated in turn, up to [MOST_ROUNDS] rounds; a record left unstated is one the solver
- * knows less of, which can only make a proof fail, never make a wrong one.
+ * knows less of, which can only make a proof fail, never make a wrong one. Each is stated too for the record named
+ * for each collection that holds one or more (`ExpressionTranslation.recordsHeld`), which is there, and so kept by
+ * every prohibition, exactly when its collection is not empty.
  */
 internal class AssumedProhibitions(private val model: Model, private val before: ExpressionTranslation, private val assumed: List<NeverDecl>) {
     private val booleans = before.booleans
 
-    fun statedForEveryRecord(): List<BooleanFormula> {
+    fun statedForEveryRecord(): List<BooleanFormula> = before.namingNoRecordHeld { statedOfTheRecordsNamed() }
+
+    private fun statedOfTheRecordsNamed(): List<BooleanFormula> {
         val stated = mutableListOf<BooleanFormula>()
         var done = 0
         repeat(MOST_ROUNDS) {
@@ -217,6 +223,8 @@ internal class AssumedProhibitions(private val model: Model, private val before:
             done = before.records.size
             for (record in records) stated += statedFor(record)
         }
+        // a collection that holds a record holds one the prohibitions hold of; what is read from that one is not stated in turn
+        for (record in before.recordsHeld.toList()) stated += statedFor(record)
         return stated
     }
 

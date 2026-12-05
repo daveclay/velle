@@ -35,11 +35,18 @@ class NeverTranslationMatchesRuntimeTest {
         "Task where notes is empty and done", "Task where sum(Note where task == this and kind == \"a\", size) > 3",
         "Task where count(notes) > 0 and notes is empty", "Person where this is held and name == \"x\"",
         "Task where done and exists (Note where task == this and size > 2)",
+        // a collection that holds a record holds one every prohibition over its shape speaks of, and a limit of one makes two found in it one record
+        "Note where task.done", "Note where size > task.count", "Task where notes is not empty and count > 2",
+        "Task where count(notes) > 1",
+        "Task where exists (Note where task == this and size < 0)", "Person where this is held and name != \"x\"",
+        "Pass where person.name == \"x\"",
     )
 
     private val conditions = listOf(
         "not done", "count < 3", "label is none", "count(notes) < 2", "owner is some", "count >= 0",
         "count(notes) > 0", "notes is empty", "pinned is some", "owner is not held",
+        "notes is not empty", "exists (Note where task == this and kind == \"b\")", "exists (Note where task == this and size < 0)",
+        "count(Note where task == this and kind == \"a\") >= 1", "owner is held",
     )
 
     private val statements = listOf(
