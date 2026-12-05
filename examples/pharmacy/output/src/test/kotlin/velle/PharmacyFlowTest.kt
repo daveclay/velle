@@ -81,16 +81,21 @@ open class PharmacyFlowTest {
     @Test
     fun `order - corrections and voids are refused once a prescription has been filled`() {
         val c = s.counter()
-        accept(sys.commit(NewCorrectEntry(c.prescription, "two daily"), c.technician))
+        refuse(sys.commit(NewCorrectEntry(c.prescription, "two daily", 0), c.technician))   // a quantity of nothing
+        accept(sys.commit(NewCorrectEntry(c.prescription, "two daily", 20), c.technician))
         assertEquals("two daily", sys.read(c.prescription).directions)
+        assertEquals(20, sys.read(c.prescription).quantity)
+        // a fill is turned away above the quantity as corrected
+        refuse(sys.commit(NewFillPrescription("K1", c.prescription, c.lot, 30, 1), c.technician))
 
         // only the prescriber who wrote it may discontinue it
         refuse(sys.commit(NewDiscontinuation(c.prescription, s.prescriber("Dr Other"), "not mine")))
 
         s.filled(c)
         assertTrue(c.prescription.isA("FilledPrescription"))
-        accept(sys.commit(NewCorrectEntry(c.prescription, "three daily"), c.technician))
+        accept(sys.commit(NewCorrectEntry(c.prescription, "three daily", 10), c.technician))
         assertEquals("two daily", sys.read(c.prescription).directions, "frozen by FilledPrescription")
+        assertEquals(20, sys.read(c.prescription).quantity, "frozen by FilledPrescription")
         assertEquals("the prescription has been filled", sys.read(sys.correctionRefusals().single()).reason)
 
         accept(sys.commit(NewVoidEntry(c.prescription, "wrong patient"), c.pharmacist))

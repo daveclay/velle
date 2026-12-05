@@ -192,6 +192,48 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         }
     }
 
+    /** Fills numbered 1, 2, 3: the sentence on the request counts the fills before it, the one on the record counts the fill too. */
+    private val numberedFills = """
+        act Prescription {
+            drugName: text
+            fillsRecorded: integer = count(fills)
+        }
+
+        transient act FillPrescription {
+            prescription: one Prescription
+            fillNumber: integer
+        }
+
+        FillPrescription requires fillNumber == prescription.fillsRecorded + 1
+
+        shape Fill {
+            prescription: one Prescription
+            fillNumber: integer
+        }
+
+        Fill requires fillNumber == count(prescription.fills where fillNumber <= this.fillNumber)
+
+        rule RecordFill when FillPrescription {
+            Fill from { prescription: prescription, fillNumber: fillNumber }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a fill number stated on the request is read against the fills on file before the request's own fill is recorded`() {
+        val system = validated(numberedFills)
+        system.scope {
+            val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin")))
+            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "fillNumber" to 1)))
+
+            val outOfTurn = assertIs<CommitResult.Refused>(system.commit("FillPrescription", mapOf("prescription" to prescription, "fillNumber" to 3)))
+            assertTrue("FillPrescription requires fillNumber == (prescription.fillsRecorded + 1)" in outOfTurn.reason, outOfTurn.reason)
+
+            idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "fillNumber" to 2)))
+            assertIs<CommitResult.Refused>(system.commit("FillPrescription", mapOf("prescription" to prescription, "fillNumber" to 2)), "2 is taken")
+            assertEquals(listOf(1L, 2L), system.instancesOf("Fill").map { fill -> (system.get(fill, "fillNumber") as Number).toLong() }.sorted())
+        }
+    }
+
     /** The fill with what is left lowered by a rule that runs after the request's commit, in a transaction of its own. */
     private val fillCountedAfterItsCommit = """
         act Prescription {
@@ -236,20 +278,12 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         }
     }
 
-    /** The pharmacy, with the act CorrectEntry also correcting the prescription's quantity. */
-    private fun pharmacyCorrectingTheQuantity(): String {
-        val pharmacy = File("../examples/pharmacy/pharmacy.velle").readText()
-        val correctionFields = "transient act CorrectEntry by Staff {\n    prescription: one Prescription\n    directions: text\n}"
-        val correctionAssignment = "    prescription.directions = directions\n}"
-        check(correctionFields in pharmacy && correctionAssignment in pharmacy) { "the act CorrectEntry of the pharmacy has changed" }
-        return pharmacy
-            .replace(correctionFields, correctionFields.removeSuffix("}") + "    quantity: integer\n}\n\nnever (CorrectEntry where quantity <= 0)")
-            .replace(correctionAssignment, "    prescription.directions = directions\n    prescription.quantity = quantity\n}")
-    }
-
     @Test
-    fun `the pharmacy correcting a prescription's quantity compiles`() {
-        assertEquals(emptyList(), messages(pharmacyCorrectingTheQuantity()))
+    fun `the pharmacy corrects a prescription's quantity beside the refusal of a fill above it, and compiles`() {
+        val pharmacy = File("../examples/pharmacy/pharmacy.velle").readText()
+        assertTrue("    prescription.quantity = quantity\n" in pharmacy, "rule ApplyCorrection of the pharmacy no longer assigns the quantity")
+        assertTrue("never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)" in pharmacy)
+        assertEquals(emptyList(), messages(pharmacy))
     }
 
     /** The cut-down pharmacy, with the fills counted on the prescription and a guarantee over the count. */

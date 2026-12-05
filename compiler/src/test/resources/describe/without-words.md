@@ -73,12 +73,12 @@ Every part has words.
 
 ## examples/pharmacy/pharmacy.velle
 
-- line 605, `exists` over several collections: `exists (drug.ingredients as ing, order.patient.allergies as al where ing == al)`
-- line 612, `exists` over a collection named with `as`: `shape InteractionConflict = Prescription where`
-- line 654, `exists` over several collections: `shape MultiplePrescribers = Patient where`
-- line 1020, a rule `when leaving` run only at a tick: `rule NoticeExpiry when leaving ActivePrescription on Daily {`
-- line 758, `if ... then ... else` inside another value: `rule RefuseFill when RefusedFill {`
-- line 955, `if ... then ... else` inside another value: `rule RefuseRefill when RefusedRefill {`
+- line 609, `exists` over several collections: `exists (drug.ingredients as ing, order.patient.allergies as al where ing == al)`
+- line 616, `exists` over a collection named with `as`: `shape InteractionConflict = Prescription where`
+- line 658, `exists` over several collections: `shape MultiplePrescribers = Patient where`
+- line 1026, a rule `when leaving` run only at a tick: `rule NoticeExpiry when leaving ActivePrescription on Daily {`
+- line 764, `if ... then ... else` inside another value: `rule RefuseFill when RefusedFill {`
+- line 961, `if ... then ... else` inside another value: `rule RefuseRefill when RefusedRefill {`
 
 ## examples/platelayout/platelayout.velle
 

@@ -111,12 +111,12 @@ class Givens(private val sys: PharmacySystem) : RequiredGivens {
 
     override fun applicableCorrection() {
         val c = s.counter()
-        s.accept(sys.commit(NewCorrectEntry(c.prescription, "two daily"), c.technician))
+        s.accept(sys.commit(NewCorrectEntry(c.prescription, "two daily", sys.read(c.prescription).quantity), c.technician))
     }
 
     override fun refusedCorrection() {
         val c = s.filled()
-        s.accept(sys.commit(NewCorrectEntry(c.prescription, "two daily"), c.technician))
+        s.accept(sys.commit(NewCorrectEntry(c.prescription, "two daily", sys.read(c.prescription).quantity), c.technician))
     }
 
     override fun applicableVoid() {
