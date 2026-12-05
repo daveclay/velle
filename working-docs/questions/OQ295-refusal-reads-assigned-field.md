@@ -381,7 +381,7 @@ Dave, 2026-12-04: the cons of the options chosen for D3 and D4 warrant further i
 
 ## 6. Work items
 
-- [ ] Bring `working-docs/questions/OQ53-validator-precision.md` up to date: its finding P5 (the roster row and the entry under "What has left this file") was built by OQ289 and `never (Drug where reorderPoint < 0)` is proven; its line citing `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle` names a file that no longer exists, and number 73 now belongs to this OQ's survey file.
+- [x] Bring `working-docs/questions/OQ53-validator-precision.md` up to date: its finding P5 (the roster row and the entry under "What has left this file") was built by OQ289 and `never (Drug where reorderPoint < 0)` is proven; its line citing `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle` names a file that no longer exists, and number 73 now belongs to this OQ's survey file.
 - [ ] Check whether anything under `apis/` commits several requests in one transaction, which would change what "when the request arrives" means, and report it before building if so.
 - [ ] Rewrite the tests to the reading decided (§4, step 1).
 - [ ] Build `DoorSet.kt`, `NeverObligationCheck.kt`, `NeverProofs.kt`, and the runtime's checks (§4, step 2), with the `is held` reading of D4. Deciding which rules a request fires can change who holds a record must name too many rules, never too few; `RuleGraphGen.mayFire` names no rule for a rule written over a request itself (`RefusalsReadWhereTheTransactionClosesTest`, "the rule graph's edges name no rule for a rule written over a request itself"), so it cannot be rested on alone.
