@@ -61,17 +61,29 @@ internal class ValuesOfAnExample(private val model: Model, formulas: FormulaMana
      */
     private fun valueLookedFor(marked: MarkedValue, state: ExpressionTranslation): ValueLookedFor? {
         val place = marked.read.place
-        val collection = (marked.read.expression as? ExistsExpr)?.collection ?: return null
-        val binding = collection.bindings.singleOrNull() ?: return null
-        val source = (binding.source as? PathExpr)?.takeIf { path -> path.segs.isEmpty() } ?: return null
-        val declared = runCatching { model.membersOf(place.scope)[source.root] }.getOrNull()?.takeIf { member -> member.stored } ?: return null
-        val type = declared.type as? VType.CollS ?: return null
+        val existsOverValues = existsOverValues(marked.read.expression, place.scope) ?: return null
         val owner = state.shapeOf(place.record) ?: return null
-        val comparedWith = comparedWithTheAlias(collection.where, binding.alias ?: return null) ?: return null
-        val value = runCatching { state.translate(comparedWith, place) }.getOrNull() ?: return null
-        val isAmong = (marked.value as? BooleanTerm)?.let { answer -> booleans.and(answer.present, answer.value) } ?: return null
-        return ValueLookedFor(owner, source.root, type, place.record, value, isAmong)
+        val value = runCatching { state.translate(existsOverValues.comparedWith, place) }.getOrNull() ?: return null
+        val answer = marked.value as? BooleanTerm ?: return null
+        return ValueLookedFor(owner, existsOverValues.field, existsOverValues.type, place.record, value, booleans.and(answer.present, answer.value))
     }
+
+    /** `exists (field as alias where alias == comparedWith)`, with [field] a `many` field of values of [type]. */
+    private class ExistsOverValues(val field: String, val type: VType.CollS, val comparedWith: Expr)
+
+    /** [expression] as an `exists` over a `many` field of values of the scope [scope], each compared with one value; null for any other form. */
+    private fun existsOverValues(expression: Expr, scope: String): ExistsOverValues? {
+        val collection = (expression as? ExistsExpr)?.collection ?: return null
+        val binding = collection.bindings.singleOrNull() ?: return null
+        val alias = binding.alias ?: return null
+        val field = (binding.source as? PathExpr)?.takeIf { path -> path.segs.isEmpty() }?.root ?: return null
+        val type = typeOfAFieldOfValues(scope, field) ?: return null
+        val comparedWith = comparedWithTheAlias(collection.where, alias) ?: return null
+        return ExistsOverValues(field, type, comparedWith)
+    }
+
+    private fun typeOfAFieldOfValues(scope: String, field: String): VType.CollS? =
+        runCatching { model.membersOf(scope)[field] }.getOrNull()?.takeIf { member -> member.stored }?.type as? VType.CollS
 
     /** The other side of `alias == value` or `value == alias`; null for any other filter. */
     private fun comparedWithTheAlias(where: Expr?, alias: String): Expr? {

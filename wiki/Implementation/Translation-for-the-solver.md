@@ -21,6 +21,8 @@ Every formula on this page is in [SMT-LIB](GLOSSARY#smt-lib), the text format SM
 | `NeverQuestions.kt` | `NeverQuestions.keepsTheProhibition` and `FiringMoment`: does a firing keep a `never` ([§21](Reference-21-never)). |
 | `ConditionProver.kt` | `ConditionProver`, the one object the checks ask; it keeps each answer. |
 | `Example.kt` | `ExampleValues`: the values asked of the solver with a question, and the `Example` built from its answer. |
+| `RecordsOfAnExample.kt` | `RecordsOfAnExample`: the records a second search for an example of a broken prohibition holds, and what makes them every record there is. |
+| `ValuesOfAnExample.kt` | `ValuesOfAnExample`: the values a `many` field of values holds in that example. |
 | `Replay.kt` | `Replay`: the solver's example made as records and run through the real evaluator. |
 | `AnswerInWords.kt` | `ProverVerdict` and `AnswerInWords`: what a check reads of an answer, and the clause its message uses. |
 
@@ -67,7 +69,7 @@ The record a question is about is the integer constant `this` (`ExpressionTransl
 
 `id` is the record's own number. An inverse collection or a `many` field is a `CollectionTerm` (`resolved`).
 
-**A derived property.** Its defining expression is translated in place, read on the record in the scope that declares it (`derived`). A derived property read inside itself, which V14 refuses, stops after 64 nested reads as an unknown (`MOST_NESTED_READS`). A captured property is an unknown (`CAPTURED_VALUE`).
+**A derived property.** Its defining expression is translated in place, read on the record in the scope that declares it (`derived`). A derived property read inside itself, which V14 refuses, stops after 64 nested reads as an unknown (`MOST_NESTED_READS`). A captured property is an unknown (`CAPTURED_VALUE`). Each one read of the state as it is, in a scope that declares it, is noted in `capturedReads`, so an example can say what the solver chose for it.
 
 **A refinement and `is`.** `x is Refinement` is `present(x) and membership(x, Refinement)` for a record, `false` for any other present value, as `eval` answers (`isTest`). `is none` is `not present`, `is some` is `present`. `is empty` on a text is "absent, or every character is whitespace", written as membership in a regular language of the characters `Character.isWhitespace` accepts (`emptiness`, `blankText`). `is held` is an unknown.
 
@@ -174,7 +176,27 @@ The query of step 2 is asked only when the state before is the state as it is, n
 
 `TranslatedBody.facts` adds that each created record's number differs from every record read and from each other (`distinctness`), and that each counted collection holds at least as many records as the different named records that are among its records (`KnownMembers.atLeastTheMembersNamed`). The state before carries, among its own facts, that the record named for each collection it counted is one of that collection's records when the count is one or more (section 3, "Collections"). With a prohibition taken to hold that puts a count at one or less, the two facts together make two named records of the collection one record: `NeverProofTest`, `under a limit of one flag for an account, two flags found on one account are one flag`.
 
-When the solver's example of a broken prohibition does not replay, `NeverQuestions.shownWrongByTheRecordsNamed` asks once more with every counted collection holding exactly the named records that are among its records, and replays that example. Saying which records a collection holds reads the records those point at, so it is read once before the prohibitions taken to hold are stated, and they are stated of those records too. Only an example the runtime confirms is shown to the author. An example holds no record of `recordsHeld` and no field read of one (`ExampleValues.example`): it names the records of a collection as it does without them.
+An example holds no record of `recordsHeld` and no field read of one (`ExampleValues.example`): it names the records of a collection as it does without them.
+
+**The second search for an example.** When the solver's example of a broken prohibition does not replay, `NeverQuestions.shownWrongByTheRecordsNamed` asks once more, with what `RecordsOfAnExample.stated` adds to the question. What it adds is true of the example and not of every state, so no answer rests on it, and only an example the runtime confirms is shown to the author. The formulas of the first question are not changed.
+
+`RecordsOfAnExample` keeps a list of the records the example may hold, `recordsThere`:
+
+1. the records the question already names;
+2. one more record for each collection read in either state, of the collection's shape (`nameOneMoreRecordForEachCollection`). A collection read twice, or in both states, gets one. A collection read on a record of `recordsHeld` gets none;
+3. the first record of a shape that a reference of these reaches, when no record of that shape is there yet (`place`).
+
+Every other record named is said to be, when it is there, one of the records there of its shape (`eachOtherRecordIsOneOfThem`). So the list does not grow with the references the records hold. Of the records there, and of no other:
+
+- each required field is read, so the example gives it a value the prohibitions allow (`ExampleOfTheRecordsThere.readRequiredFieldsOf`);
+- each prohibition taken to hold is stated (`AssumedProhibitions.statedOfOnly`);
+- every collection form read in either state is said to be what they make it: a count is the number of them among the collection's records, an `exists` is true exactly when one is, a sum is the sum of their amounts (`RecordsOfOneState.stated`).
+
+Stating these names more records. When one joins the list under point 3, all of it is stated again, at most four times (`MOST_ROUNDS`). The facts are `TranslatedBody.factsOfTheFormulas`, which leaves out what `KnownMembers` says, since the counts are stated exactly.
+
+`ValuesOfAnExample.stated` adds the values of a `many` field of values, such as `options: many text`. The translation leaves `exists (options as o where o == this.value)` as a value the solver chooses. For each such read of the state before the body, on a record that is not of `recordsHeld`, a boolean the solver chooses says whether the example puts the value among the field's values (`ExpressionTranslation.valuesPut`). Every such read, before the body and after a body that writes no field of that name and creates no record with one, is then said to be true exactly when its value is one of those put on the same record. The example gives the field the values put. Any other form over a `many` field of values, such as `contains`, is left as the solver pleases.
+
+The example the runtime confirmed is shown without each record the runtime confirms it without (`NeverQuestions.withOnlyTheRecordsNeeded`, `Example.without`). A record another record refers to is kept. `NeverProofTest` pins the search: `the pharmacy with nothing said of a fill's quantity is shown the fill below zero that its nightly return breaks the balance with`, over `examples/pharmacy/pharmacy.velle`, `a return of a fill that waited at the counter is shown with the day the fill captured and the verification it needs`, and `a rename is shown to break each of three lookups, the last with the value its field's many values hold`.
 
 `BodyTranslationMatchesRuntimeTest` and `NeverTranslationMatchesRuntimeTest` pin that no body is proven to leave its condition, and no firing is proven to keep a prohibition, when the runtime finds otherwise.
 
