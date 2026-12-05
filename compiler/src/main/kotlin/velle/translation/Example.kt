@@ -201,6 +201,8 @@ internal object ExampleValues {
         val fields = linkedMapOf<ExampleRecord, MutableMap<String, ExampleValue>>(subject to linkedMapOf())
         val uuidConstants = uuidConstantsByNumber(translation, values)
         for ((index, read) in translation.fieldReads.withIndex()) {
+            // a record named for a collection that holds one is there only when the collection is not empty, and is no record of an example
+            if (translation.isReadFromARecordHeld(read.record)) continue
             val record = ExampleRecord(read.owner, wholeNumber(values["read!$index!id"]) ?: BigInteger.valueOf(-1L - index))
             val present = values["read!$index!present"] == true
             val value = if (!present) ExampleValue.Absent

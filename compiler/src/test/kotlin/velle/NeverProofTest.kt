@@ -346,10 +346,11 @@ class NeverProofTest {
             rule ApplyRemove when Remove { delete item }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        // the order has two line items before the delete: the one removed, and one more the example names
+        // the order has two line items before the delete: the one removed, and one more the example names, the third; the second is on no order
         assertTrue(
             "rule 'ApplyRemove' breaks it: firing for a Remove with item the first LineItem below, and a first LineItem with order the Order below and sku \"\", " +
-                "and an Order with code \"\", and a second LineItem with sku \"\" and order the Order above, it leaves" in refused.single(),
+                "and an Order with code \"\", and a second LineItem with sku \"\" and no order, " +
+                "and a third LineItem with sku \"\" and order the Order above, it leaves" in refused.single(),
             refused.single(),
         )
     }
@@ -366,7 +367,7 @@ class NeverProofTest {
     }
 
     @Test
-    fun `a rename to a name another record may have is shown with three records of one shape told apart`() {
+    fun `a rename to a name another record may have is shown with the two records of one shape told apart`() {
         val refused = refusals("V10", """
             act Field { kindName: text, name: text }
             act RenameField { field: one Field, newName: text }
@@ -375,9 +376,8 @@ class NeverProofTest {
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
         assertTrue(
-            "rule 'ApplyRename' breaks it: firing for a RenameField with field the first Field below and newName \"B\", " +
-                "and a first Field with kindName \"\" and name \"\", and a second Field with kindName \"B\" and name \"A\", " +
-                "and a third Field with kindName \"\" and name \"B\", it leaves" in refused.single(),
+            "rule 'ApplyRename' breaks it: firing for a RenameField with field the first Field below and newName \"A\", " +
+                "and a first Field with kindName \"A\" and name \"\", and a second Field with kindName \"A\" and name \"A\", it leaves" in refused.single(),
             refused.single(),
         )
     }
@@ -420,11 +420,12 @@ class NeverProofTest {
         val shownWithAnExample = refused.filter { message -> "breaks it: firing for" in message }
         assertTrue(shownWithAnExample.isNotEmpty(), refused.toString())
         assertEquals(emptyList(), refused.filter { message -> Regex("\"!\\d+!\"").containsMatchIn(message) }, "no text of the solver's own is shown")
-        // the solver gave the three texts as "!0!", "!2!", and "!1!"
+        // the solver made up the three texts, which are shown as "A", "B", and "C" in the order the example names them
         assertTrue(
             shownWithAnExample.any { message ->
-                "firing for a RenameField with field the Field below and newName \"A\", and a Field with kindName \"B\" and name \"C\", " +
-                    "and a Reading with submission the Submission below and fieldName \"C\", and a Submission with kindName \"B\", it leaves" in message
+                "firing for a RenameField with field the Field below and newName \"A\", " +
+                    "and a Reading with submission the Submission below and fieldName \"B\", and a Submission with kindName \"C\", " +
+                    "and a Field with kindName \"C\" and name \"B\", it leaves" in message
             },
             shownWithAnExample.toString(),
         )
@@ -508,7 +509,7 @@ class NeverProofTest {
     fun `the same return with nothing said of a fill's quantity breaks the balance, and is shown with a fill below zero`() {
         val refused = refusals("V29", returnThatTakesAFillOutOfTheSum(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("the rule breaks it: firing for a first Fill with lot the first StockLot below" in refused.single(), refused.single())
+        assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below" in refused.single(), refused.single())
         assertTrue(Regex("quantity -\\d").containsMatchIn(refused.single()), refused.single())
     }
 
@@ -585,5 +586,77 @@ class NeverProofTest {
     fun `an environment removed whether or not a server holds it is not proven to keep the servers' prohibition`() {
         val removedWhileHeld = teardown("never (Server where isPublic and environment.holdsCustomerData)").replace("(Expired where this is not held)", "Expired")
         assertTrue(diagnostics(removedWhileHeld).isNotEmpty(), "the delete is accepted with nothing said of the servers that point at the environment")
+    }
+
+    // ── a collection that holds a record, and a limit of one record ──────────
+
+    /** Orders shipped nightly once they have a line, with [saidOfEveryLine] a prohibition over the lines. */
+    private fun shippedOnceItHasALine(saidOfEveryLine: String) = """
+        act Order {
+            onHold: boolean initially false
+            shipped: boolean initially false
+        }
+
+        act Line {
+            order: one Order
+            quantity: integer
+        }
+
+        $saidOfEveryLine
+
+        never (Order where shipped and onHold)
+
+        rule ShipOrder when (Order where not shipped and exists Line for this) on Nightly {
+            this.shipped = true
+        }
+    """.trimIndent()
+
+    @Test
+    fun `an order that has a line is an order a prohibition over every line speaks of`() =
+        // the order has a line, no line is on an order on hold, so the order shipped is not on hold
+        assertValidates(shippedOnceItHasALine("never (Line where order.onHold)"))
+
+    @Test
+    fun `a prohibition over the lines that says nothing of their order leaves the shipment not proven`() {
+        val refused = refusals("V10", shippedOnceItHasALine("never (Line where quantity < 0)"))
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("rule 'ShipOrder'" in refused.single(), refused.single())
+    }
+
+    /** Pairs of flags marked nightly as flags of one account, with [limit] what is said of how many flags an account has. */
+    private fun pairsOfFlagsOnOneAccount(limit: String) = """
+        act Account {
+            name: text
+        }
+
+        act Flag {
+            account: one Account
+        }
+
+        act Pair {
+            first: one Flag
+            second: one Flag
+            onOneAccount: boolean initially false
+        }
+
+        $limit
+
+        never (Pair where onOneAccount and first != second)
+
+        rule MarkPair when (Pair where not onOneAccount and first.account == second.account) on Nightly {
+            this.onOneAccount = true
+        }
+    """.trimIndent()
+
+    @Test
+    fun `under a limit of one flag for an account, two flags found on one account are one flag`() =
+        // both flags of the pair are flags of the first one's account, which has at most one, so they are the same flag
+        assertValidates(pairsOfFlagsOnOneAccount("never (Account where count(Flag where account == this) > 1)"))
+
+    @Test
+    fun `without the limit two flags found on one account may be two flags`() {
+        val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("rule 'MarkPair' breaks it" in refused.single(), refused.single())
     }
 }

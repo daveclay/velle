@@ -406,15 +406,28 @@ class StateAfterTheBody(
     private fun fresh(reason: UnknownReason, printed: String, place: Place, type: VType): Term = after.freshValue(reason, printed, place, type)
 
     override fun markedForm(reason: UnknownReason, expression: velle.Expr, printed: String, place: Place, type: VType?): Term? {
-        if (leftAsItWas(expression, place)) return before.markedFormInThisState(reason, expression, place, type)
+        if (leftAsItWas(expression, place)) return markedFormBefore(reason, expression, place, type)
         val collection = CollectionRead.of(model, after, expression, place) ?: return null
-        return changed(Changed(collection, collection.form, expression, printed, place)) { before.markedFormInThisState(reason, expression, place, type) }
+        return changed(Changed(collection, collection.form, expression, printed, place)) { markedFormBefore(reason, expression, place, type) }
     }
 
     override fun count(collection: CollectionRead, expression: velle.Expr, printed: String, place: Place): NumberTerm? {
-        if (leftAsItWas(expression, place)) return before.countOf(collection, expression, printed, place)
-        return changed(Changed(collection, CollectionForm.HOW_MANY, expression, printed, place)) { before.countOf(collection, expression, printed, place) } as? NumberTerm
+        if (leftAsItWas(expression, place)) return countBefore(collection, expression, printed, place)
+        return changed(Changed(collection, CollectionForm.HOW_MANY, expression, printed, place)) { countBefore(collection, expression, printed, place) } as? NumberTerm
     }
+
+    /**
+     * How many records [collection] held before the body, read to work out how many it holds after. No record is
+     * named for a collection first counted this way (`ExpressionTranslation.namingNoRecordHeld`): it may be read on a
+     * record the body creates, which nothing pointed at before, and the question reads the state after, where the
+     * record named may have left the collection.
+     */
+    private fun countBefore(collection: CollectionRead, expression: velle.Expr, printed: String, place: Place): NumberTerm? =
+        before.namingNoRecordHeld { before.countOf(collection, expression, printed, place) }
+
+    /** What the marked form [expression] was at [place] before the body, read as [countBefore] reads a count. */
+    private fun markedFormBefore(reason: UnknownReason, expression: velle.Expr, place: Place, type: VType?): Term =
+        before.namingNoRecordHeld { before.markedFormInThisState(reason, expression, place, type) }
 
     /** Whether [expression] at [place] reads what it read before the body: the body touches nothing it reads, and it is read on no record the body creates. */
     private fun leftAsItWas(expression: velle.Expr, place: Place): Boolean =

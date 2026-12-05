@@ -397,7 +397,7 @@ internal class RecordsOfOneState(
         // a `for each` creates or deletes records the example cannot name
         val followed = stepsDone.flatMap { step -> step.effects }.none { effect -> effect is Effect.CreatedSomewhere || effect == Effect.DeletedSomewhere }
         if (!followed) return emptyList()
-        return translation.markedValues.toList().flatMap { marked -> statedOf(marked) } + statedOfTheCounts()
+        return storedState.namingNoRecordHeld { translation.markedValues.toList().flatMap { marked -> statedOf(marked) } + statedOfTheCounts() }
     }
 
     private fun statedOf(marked: MarkedValue): List<BooleanFormula> {
