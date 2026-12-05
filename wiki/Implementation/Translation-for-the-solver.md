@@ -91,7 +91,7 @@ A number or text constant beside a value of another type is read as that type fi
 
 **Functions.** `abs`, `max` and `min` of two or more values, the whole-unit functions `weeks`, `days`, `hours`, `minutes`, `seconds` and their `Started` forms, and the reading function of a type declared by its words translate directly (`call`). `length`, `lowercase`, `uppercase`, `trim`, a part of the calendar or the clock such as `year`, a text read as another type such as `number(...)`, and every extension function are unknowns. An absent argument makes the result absent without calling the body, as at run time.
 
-**Collections.** Every collection the translation can name has one count, a whole number of zero or more that the solver chooses (`countOf`, `countTheSolverChooses`). The name is the collection's shape, the field it is reached through or its filter as written, and the records it is read for (`CollectionName`): `order.items`, `(Item for order)`, and `(Item where order == this)` read on the order are one name, so one count. `count(...)` is that count, `exists` and `is not empty` are "the count is one or more", and `is empty` is "the count is zero" (`collectionThroughItsCount`). `x is held` is "`x` is present, and one of the collections of records that hold `x`, one per reference field `Model.holdingFields` lists, has a count of one or more" (`heldThroughCounts`). Each is still listed in `unknownsMet`, since the count is a value the solver chooses within what the records the question names say of it. A collection with no name, `sum`, `latest`, `first`, a collection read as a value, and a walk are unknowns. A key lookup, `(Entry where key == this.entryKey)` over a shape whose key it names, is read by the parser as `first` over the filter (`Keys.kt`, `AggCall.keyLookup`), and is the same unknown as a `first`. `(Shape for x)` is an unknown record, with the one fact `evalSingularFor` makes true of it: when it is present, its reference field of `x`'s type holds `x` (`singularFor`).
+**Collections.** Every collection the translation can name has one count, a whole number of zero or more that the solver chooses (`countOf`, `countTheSolverChooses`). The count is declared to the solver as a whole number, which costs it fewer steps than a number with the fact that it equals its own floor. The name is the collection's shape, the field it is reached through or its filter as written, and the records it is read for (`CollectionName`): `order.items`, `(Item for order)`, and `(Item where order == this)` read on the order are one name, so one count. `count(...)` is that count, `exists` and `is not empty` are "the count is one or more", and `is empty` is "the count is zero" (`collectionThroughItsCount`). `x is held` is "`x` is present, and one of the collections of records that hold `x`, one per reference field `Model.holdingFields` lists, has a count of one or more" (`heldThroughCounts`). Each is still listed in `unknownsMet`, since the count is a value the solver chooses within what the records the question names say of it. A collection with no name, `sum`, `latest`, `first`, a collection read as a value, and a walk are unknowns. A key lookup, `(Entry where key == this.entryKey)` over a shape whose key it names, is read by the parser as `first` over the filter (`Keys.kt`, `AggCall.keyLookup`), and is the same unknown as a `first`. `(Shape for x)` is an unknown record, with the one fact `evalSingularFor` makes true of it: when it is present, its reference field of `x`'s type holds `x` (`singularFor`).
 
 **A case in which `eval` throws** becomes an unknown too (`failing`, reason `FAILS_AT_RUN_TIME`): a `.` over an absent value, a `-` on something that is not a number, a sum of two values `arith` refuses. The solver may then choose any value there, so no proof rests on a case the runtime would fail on.
 
@@ -292,18 +292,17 @@ rule EmailReceipt when UnemailedReceipt after commit, Hourly {   -- after commit
 
 ```smt2
 ;; the condition before the body
-(declare-fun count!0 (Int) Real)
+(declare-fun count!0 (Int) Int)
 (declare-fun this () Int)
-(assert (not (>= (count!0 this) 1.0)))
+(assert (not (>= (to_real (count!0 this)) 1.0)))
 
 ;; the condition after the body
-(assert (let ((a!1 (>= (+ (count!0 this) (ite (= this this) 1.0 0.0)) 1.0)))
+(assert (let ((a!1 (>= (+ (to_real (count!0 this)) (ite (= this this) 1.0 0.0)) 1.0)))
   (not a!1)))
 
-;; a count is a whole number, not below zero, and the created record is a record of its own
+;; a count is not below zero, and the created record is a record of its own
 (declare-fun created!0 () Int)
-(assert (let ((a!1 (+ (to_real (to_int (count!0 this))) 0.0)))
-  (and (= a!1 (count!0 this)) (>= (count!0 this) 0.0) (not (= created!0 this)))))
+(assert (and (>= (to_real (count!0 this)) 0.0) (not (= created!0 this))))
 ```
 
 `count!0` is how many `ReceiptEmail` records this receipt has in the state before. The body only adds records to the collection, so the count after is the count before plus one for each created record that is among its records. The created `ReceiptEmail`'s `receipt` is `this`, which is the `(= this this)`. The solver answers that the formulas never hold together: `Proven`. `GuardProofTest`, `a record the body creates for this is a guard`, pins the same case.
