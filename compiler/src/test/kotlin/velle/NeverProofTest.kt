@@ -346,11 +346,10 @@ class NeverProofTest {
             rule ApplyRemove when Remove { delete item }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        // the order has two line items before the delete: the one removed, and one more the example names, the third; the second is on no order
+        // the order has two line items before the delete: the one removed, and one more the example names; no record the firing does not need is shown
         assertTrue(
             "rule 'ApplyRemove' breaks it: firing for a Remove with item the first LineItem below, and a first LineItem with order the Order below and sku \"\", " +
-                "and an Order with code \"\", and a second LineItem with sku \"\" and no order, " +
-                "and a third LineItem with sku \"\" and order the Order above, it leaves" in refused.single(),
+                "and an Order with code \"\", and a second LineItem with sku \"\" and order the Order above, it leaves" in refused.single(),
             refused.single(),
         )
     }
@@ -376,16 +375,17 @@ class NeverProofTest {
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
         assertTrue(
-            "rule 'ApplyRename' breaks it: firing for a RenameField with field the first Field below and newName \"A\", " +
-                "and a first Field with kindName \"A\" and name \"\", and a second Field with kindName \"A\" and name \"A\", it leaves" in refused.single(),
+            "rule 'ApplyRename' breaks it: firing for a RenameField with field the first Field below and newName \"B\", " +
+                "and a first Field with kindName \"\" and name \"A\", and a second Field with kindName \"\" and name \"B\", it leaves" in refused.single(),
             refused.single(),
         )
     }
 
-    @Test
-    fun `a rename the lookup of a reading breaks is shown with letters for the texts the solver made up`() {
-        // the lookup pattern of patterns.md, "An act that names a record by its values", inline in a never over readings
-        val refused = refusals("V10", """
+    /**
+     * The lookup pattern of patterns.md, "An act that names a record by its values", inline in three prohibitions over
+     * standing readings, beside a rule that assigns the name the lookups read.
+     */
+    private val fieldsLookedUpInline = """
             act Field {
                 kindName: text
                 name: text
@@ -416,7 +416,27 @@ class NeverProofTest {
             rule ApplyRename when RenameField {
                 field.name = newName
             }
-        """.trimIndent())
+        """.trimIndent()
+
+    @Test
+    fun `a rename is shown to break each of three lookups, the last with the value its field's many values hold`() {
+        val refused = refusals("V10", fieldsLookedUpInline)
+        assertEquals(3, refused.size, refused.toString())
+        assertEquals(emptyList(), refused.filter { message -> "breaks it: firing for" !in message }, "every prohibition is shown the records that break it")
+        // the third lookup has `exists (options as o where o == this.value)` in its filter: the example gives the field the value the reading holds
+        assertTrue(
+            refused.any { message ->
+                "firing for a RenameField with field the Field below and newName \"\", " +
+                    "and a Reading with value \"\" and submission the Submission below and fieldName \"A\", and a Submission with kindName \"B\", " +
+                    "and a Field with kindName \"B\" and name \"A\" and options [\"\"], it leaves" in message
+            },
+            refused.toString(),
+        )
+    }
+
+    @Test
+    fun `a rename the lookup of a reading breaks is shown with letters for the texts the solver made up`() {
+        val refused = refusals("V10", fieldsLookedUpInline)
         val shownWithAnExample = refused.filter { message -> "breaks it: firing for" in message }
         assertTrue(shownWithAnExample.isNotEmpty(), refused.toString())
         assertEquals(emptyList(), refused.filter { message -> Regex("\"!\\d+!\"").containsMatchIn(message) }, "no text of the solver's own is shown")
@@ -511,6 +531,64 @@ class NeverProofTest {
         assertEquals(1, refused.size, refused.toString())
         assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below" in refused.single(), refused.single())
         assertTrue(Regex("quantity -\\d").containsMatchIn(refused.single()), refused.single())
+    }
+
+    @Test
+    fun `a return of a fill that waited at the counter is shown with the day the fill captured and the verification it needs`() {
+        // the rule's condition reads a captured value and an `exists` over a filtered collection, as `rule ReturnUncollected` of examples/pharmacy/pharmacy.velle does
+        val refused = refusals("V29", """
+            act StockLot {
+                received: integer
+                onHand: integer = received - sum(fills where ConsumingFill, quantity)
+            }
+
+            act Fill {
+                lot: one StockLot
+                quantity: integer
+            }
+
+            act Verification {
+                fill: one Fill unique
+                approved: boolean
+            }
+
+            shape ReturnToStock {
+                fill: one Fill
+                returnedOn: Date
+            }
+
+            shape ConsumingFill = Fill where not exists ReturnToStock for this
+
+            shape VerifiedFill = Fill where exists (verifications where approved)
+
+            shape ReadyForPickup = VerifiedFill where not exists ReturnToStock for this {
+                captured readyOn: Date = today
+            }
+
+            shape Uncollected = ReadyForPickup where readyOn < today - 10 days
+
+            never (StockLot where onHand < 0)
+
+            rule ReturnUncollected when Uncollected on Nightly {
+                ReturnToStock from { fill: this, returnedOn: today }
+            }
+        """.trimIndent())
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below" in refused.single(), refused.single())
+        assertTrue(Regex("quantity -\\d+ and readyOn \\d{4}-\\d{2}-\\d{2}").containsMatchIn(refused.single()), refused.single())
+        assertTrue("a Verification with fill the first Fill above and approved true" in refused.single(), refused.single())
+    }
+
+    @Test
+    fun `the pharmacy with nothing said of a fill's quantity is shown the fill below zero that its nightly return breaks the balance with`() {
+        val boundOnAFill = "never (Fill where quantity <= 0)"
+        val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
+        assertTrue(boundOnAFill in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnAFill`")
+        val refused = refusals("V29", pharmacy.replace(boundOnAFill, ""))
+        assertEquals(1, refused.size, refused.toString())
+        assertTrue("the 'never' (StockLot where onHand < 0)" in refused.single(), refused.single())
+        assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below and quantity -" in refused.single(), refused.single())
+        assertTrue(Regex("readyOn \\d{4}-\\d{2}-\\d{2}").containsMatchIn(refused.single()), refused.single())
     }
 
     @Test

@@ -117,6 +117,18 @@ data class MarkedValue(val read: MarkedRead, val value: Term)
 data class FieldRead(val owner: String, val field: String, val record: RecordTerm, val type: VType, val term: Term)
 
 /**
+ * One captured value the translation read, [name] of the refinement [refinement], so an example can say what the
+ * solver chose for it. The solver chooses it freely ([UnknownReason.CAPTURED_VALUE]).
+ */
+data class CapturedRead(val refinement: String, val name: String, val record: RecordTerm, val type: VType, val term: Term)
+
+/**
+ * One value an example may put among the values the `many` field [field] of [record] holds, such as `options: many
+ * text`: [value], which is among them in the example exactly when [isPut] and it is there.
+ */
+class ValuePut(val owner: String, val field: String, val type: VType.CollS, val record: RecordTerm, val value: Term, val isPut: BooleanFormula)
+
+/**
  * The translation of Velle's expressions into formulas for the solver: one case for each expression form of
  * `compiler/src/main/kotlin/velle/Ast.kt`, each translating its own piece and handing its parts to the other cases,
  * as `eval` in `compiler/src/main/kotlin/velle/Evaluator.kt` does. It makes no judgement about what an expression
@@ -149,6 +161,15 @@ class ExpressionTranslation(
 
     /** Every field read, in the order read. */
     val fieldReads = mutableListOf<FieldRead>()
+
+    /** Every captured value read of the state as it is, in the order read; none in a state after a body. */
+    val capturedReads = mutableListOf<CapturedRead>()
+
+    /**
+     * Every value an example may put among the values a `many` field holds, in the order noted. The search for an
+     * example notes them ([ValuesOfAnExample]); the translation itself notes none.
+     */
+    val valuesPut = mutableListOf<ValuePut>()
 
     /** Every marked form read, with where it was read, in a translation of the state as it is; none in a state after a body. */
     val markedReads = mutableListOf<MarkedRead>()
@@ -409,6 +430,7 @@ class ExpressionTranslation(
         return when {
             declared.name == "id" -> RecordTerm(arithmetic.yes, record.id, record.shape)
             declared.captured -> unknown(UnknownReason.CAPTURED_VALUE, "${declared.owner}.${declared.name}", readAt, declared.type)
+                .also { captured -> if (stateAfter == null) capturedReads += CapturedRead(declared.owner, declared.name, record, declared.type, captured) }
             declared.derived != null -> derived(declared, record, readAt)
             declared.inverse != null -> CollectionTerm(arithmetic.yes)
             declared.type is VType.Coll || declared.type is VType.CollS -> CollectionTerm(arithmetic.yes)
@@ -900,6 +922,10 @@ class ExpressionTranslation(
 
     /** The record's own shape, when its static type names one; null for a union of shapes. */
     fun shapeOf(record: RecordTerm): String? = concreteShape(record)
+
+    /** Whether [left] and [right] are both there and are one value; null when they are not values the solver can compare. */
+    fun bothThereAndTheSame(left: Term, right: Term): BooleanFormula? =
+        sameValue(left, right)?.let { same -> arithmetic.and(arithmetic.and(left.present, right.present), same) }
 
     /** [whenTrue] where [condition] holds and [whenFalse] where it does not; [expression] names it if the two cannot be one value. */
     fun choice(condition: BooleanFormula, whenTrue: Term, whenFalse: Term, expression: Expr, place: Place): Term =

@@ -129,7 +129,7 @@ rule ApplyRename when Rename {
 }
 ```
 
-> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' breaks it: firing for a Rename with kind the first Kind below and name "", and a first Kind with name "A", and a second Kind with name "", it leaves a record the prohibition forbids; change what rule 'ApplyRename' writes so the prohibition still holds after it, or condition the rule so it does not fire then
+> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' breaks it: firing for a Rename with kind the second Kind below and name "D", and a first Kind with name "D", and a second Kind with name "B", it leaves a record the prohibition forbids; change what rule 'ApplyRename' writes so the prohibition still holds after it, or condition the rule so it does not fire then
 
 ## 5. What a constraint may not do
 

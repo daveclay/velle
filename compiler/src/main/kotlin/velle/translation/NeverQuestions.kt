@@ -152,36 +152,40 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
 
     /**
      * A second example, looked for when the first is not one the runtime confirms: one in which every `count`,
-     * `exists`, emptiness test, `sum`, and selected record is what the records the example names make it, with one
-     * more record named for each collection read. It is true of the example and not of every state, so it is used
-     * only to find a firing to show the author, never to answer what was asked. Null when the solver finds none or
-     * the runtime does not confirm it.
+     * `exists`, emptiness test, `sum`, and selected record is what the records of the example make it
+     * ([RecordsOfAnExample]). It is true of the example and not of every state, so it is used only to find a firing
+     * to show the author, never to answer what was asked. Null when the solver finds none or the runtime does not
+     * confirm it.
      */
     private fun shownWrongByTheRecordsNamed(asked: Asked, body: TranslatedBody, question: List<BooleanFormula>): ConditionAnswer.ShownWrong? {
-        val states = listOf(
-            RecordsOfOneState(model, solver.formulas, body.before, body.before, emptyList()),
-            RecordsOfOneState(model, solver.formulas, body.after, body.before, listOf(body.step)),
-        )
-        states.forEach { state -> state.nameOneMoreRecordForEachCollection() }
-        ExampleOfTheRecordsThere.readRequiredFieldsOfTheRecordsNamed(model, body.before)
-        // read once first, since saying which records a collection holds names the records those point at
-        states.forEach { state -> state.stated() }
-        // stated again, of the records just named too
-        val heldBefore = AssumedProhibitions(model, body.before, asked.assumed).statedForEveryRecord()
-        val facts = body.facts
-        val onlyTheRecordsNamed = states.flatMap { state -> state.stated() }
+        val onlyTheRecordsThere = RecordsOfAnExample(model, solver.formulas, body, asked.assumed).stated()
         val wanted = ExampleOfTheRecordsThere.wanted(body.before, body.subject)
-        val values = (solver.ask(question + heldBefore + facts + onlyTheRecordsNamed, wanted).satisfiability as? Satisfiability.CanHold)?.exampleValues ?: return null
+        val values = (solver.ask(question + onlyTheRecordsThere, wanted).satisfiability as? Satisfiability.CanHold)?.exampleValues ?: return null
         val example = ExampleOfTheRecordsThere.example(model, asked.base, body.before, values) ?: return null
-        val (shown, replay) = replayedForTheAuthor(asked, example)
-        return if (replay == ProhibitionReplayed.Confirmed) ConditionAnswer.ShownWrong(shown) else null
+        if (replayOf(asked, example) != ProhibitionReplayed.Confirmed) return null
+        // records are left out before the texts are made readable, so the letters shown are the first of the alphabet
+        val (shown, _) = replayedForTheAuthor(asked, withOnlyTheRecordsNeeded(asked, example))
+        return ConditionAnswer.ShownWrong(shown)
     }
+
+    /**
+     * [confirmed] with every record left out that the runtime confirms the example without: a record the search
+     * named for a collection, which the firing breaks the prohibition without. A record another record refers to is
+     * kept, so leaving one out may let the next go, and it is tried again until none goes.
+     */
+    private fun withOnlyTheRecordsNeeded(asked: Asked, confirmed: Example): Example {
+        val withFewer = confirmed.fields.keys.reversed().fold(confirmed) { smallest, record ->
+            smallest.without(record)?.takeIf { without -> replayOf(asked, without) == ProhibitionReplayed.Confirmed } ?: smallest
+        }
+        return if (withFewer == confirmed) confirmed else withOnlyTheRecordsNeeded(asked, withFewer)
+    }
+
+    private fun replayOf(asked: Asked, example: Example): ProhibitionReplayed =
+        Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
 
     /** The example to show the author, with readable texts when the runtime confirms it so, and what the runtime made of it. */
     private fun replayedForTheAuthor(asked: Asked, example: Example): Pair<Example, ProhibitionReplayed> =
-        example.replayedWithReadableTexts<ProhibitionReplayed>(ProhibitionReplayed.Confirmed) { replayedExample ->
-            Replay.ofProhibition(model, replayedExample, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
-        }
+        example.replayedWithReadableTexts<ProhibitionReplayed>(ProhibitionReplayed.Confirmed) { replayedExample -> replayOf(asked, replayedExample) }
 
     private fun answerFromExample(asked: Asked, body: TranslatedBody, values: Map<String, Any>): ConditionAnswer {
         val unknowns = body.unknownsMet
@@ -214,6 +218,10 @@ internal class AssumedProhibitions(private val model: Model, private val before:
     private val booleans = before.booleans
 
     fun statedForEveryRecord(): List<BooleanFormula> = before.namingNoRecordHeld { statedOfTheRecordsNamed() }
+
+    /** Each stated of each of [records], and of no record that stating them names. */
+    fun statedOfOnly(records: List<RecordTerm>): List<BooleanFormula> =
+        before.namingNoRecordHeld { records.flatMap { record -> statedFor(record) } }
 
     private fun statedOfTheRecordsNamed(): List<BooleanFormula> {
         val stated = mutableListOf<BooleanFormula>()

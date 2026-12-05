@@ -65,6 +65,45 @@ class ExampleInWordsTest {
         assertEquals(true, eightItems.describedInWords("Item").endsWith("and an eighth Item with sku \"\""))
     }
 
+    @Test
+    fun `a captured value is told after the record's fields, by its name`() {
+        val fill = record("Fill", 1)
+        val waitingFill = Example(
+            fill,
+            linkedMapOf(fill to mapOf("quantity" to ExampleValue.Of(Value.VNum(java.math.BigDecimal.valueOf(-1))))),
+            now = null,
+            zone = ZoneOffset.UTC,
+            captured = mapOf(fill to mapOf(CapturedName("ReadyForPickup", "readyOn") to Value.VDate(java.time.LocalDate.of(2026, 1, 2)))),
+        )
+        assertEquals("a Fill with quantity -1 and readyOn 2026-01-02", waitingFill.describedInWords("Fill"))
+    }
+
+    @Test
+    fun `the values a many field holds are told as a list, and a made-up text among them becomes the letter it is elsewhere`() {
+        val reading = record("Reading", 1)
+        val field = record("Field", 2)
+        val readingOfAnOption = example(reading, linkedMapOf(
+            reading to mapOf("value" to text("!4!")),
+            field to mapOf("options" to ExampleValue.Of(Value.VVals(listOf(Value.VText("!4!"), Value.VText("red"))))),
+        ))
+        assertEquals(
+            "a Reading with value \"A\", and a Field with options [\"A\", \"red\"]",
+            readingOfAnOption.withReadableTexts().describedInWords("Reading"),
+        )
+    }
+
+    @Test
+    fun `a record no other refers to can be left out, and the subject and a record referred to cannot`() {
+        val twoLineItems = example(remove, linkedMapOf(
+            remove to mapOf("item" to ExampleValue.ReferenceTo(removedItem)),
+            removedItem to mapOf("order" to ExampleValue.ReferenceTo(order)),
+            order to mapOf("code" to text("")),
+            looseItem to mapOf("sku" to text("")),
+        ))
+        assertEquals(setOf(remove, removedItem, order), twoLineItems.without(looseItem)?.fields?.keys)
+        assertEquals(listOf(null, null, null), listOf(remove, removedItem, order).map { record -> twoLineItems.without(record) })
+    }
+
     private val renameField = record("RenameField", 1)
     private val renamed = record("Field", 2)
     private val other = record("Field", 3)
