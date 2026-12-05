@@ -27,6 +27,7 @@ class ActDescriptionTest {
         assertEquals(
             """
             Commits a HireStaff. It leaves no record of its own. It is committed by an Administrator: the caller must be one.
+            A HireStaff is refused by `HireStaff requires actor to be Administrator`.
             Committing it can start rule RecordHire, which creates a Staff.
             Every prohibition in the spec is checked when its work is done; a refusal names the prohibition it broke.
             """.trimIndent(),

@@ -88,8 +88,8 @@ class NeverProofTest {
     }
 
     @Test
-    fun `a refusal that reads records the rule creates is checked where the transaction closes, so it is not taken to hold before the rule`() {
-        val source = """
+    fun `a refusal that reads records its own rule creates is read when the request arrives, so it is taken to hold before the rule`() = assertValidates(
+        """
             act Drug {
                 name: text
                 reorderPoint: integer
@@ -113,10 +113,78 @@ class NeverProofTest {
                 drug.reorderPoint = newPoint
                 ReorderPointChange from { drug: drug, setTo: newPoint }
             }
+        """.trimIndent(),
+    )
+
+    @Test
+    fun `a refusal is not taken to hold before a rule when another rule of the request changes what it reads`() {
+        // each rule alone keeps `spent <= limit` when the refusal holds before it; one after the other they do not,
+        // since the second runs on what the first left: spent 0, limit 5, amount 5 ends at spent 5, limit 0
+        val source = """
+            act Budget {
+                name: text
+                spent: integer
+                limit: integer
+            }
+
+            transient act Spend {
+                budget: one Budget
+                amount: integer
+            }
+
+            never (Spend where amount < 0 or amount > budget.limit - budget.spent)
+
+            never (Budget where spent > limit)
+
+            rule AddToSpent when Spend {
+                budget.spent = budget.spent + amount
+            }
+
+            rule LowerLimit when Spend {
+                budget.limit = budget.limit - amount
+            }
+        """.trimIndent()
+        val refused = refusals("V10", source)
+        assertTrue(refused.isNotEmpty(), diagnostics(source).toString())
+        assertTrue(refused.all { message -> "(Budget where spent > limit)" in message && "breaks it" in message }, refused.toString())
+
+        // with one rule of the request the same refusal is taken to hold before it
+        assertValidates(source.replace(Regex("""rule LowerLimit when Spend \{[^}]*}"""), ""))
+    }
+
+    @Test
+    fun `a refusal that reads is held beside a rule that moves the reference is read where the transaction closes, so it is not taken to hold before the rule`() {
+        val source = """
+            act Employee { name: text }
+
+            act Shop {
+                name: text
+                manager: one Employee
+                handOvers: integer initially 0
+            }
+
+            transient act ReplaceManager {
+                shop: one Shop
+                departing: one Employee
+                successor: one Employee
+                handOversSoFar: integer
+            }
+
+            never (ReplaceManager where handOversSoFar < 0 or departing is held)
+
+            never (Shop where handOvers < 0)
+
+            rule ApplyReplace when ReplaceManager {
+                shop.manager = successor
+                shop.handOvers = handOversSoFar
+            }
         """.trimIndent()
         val refused = refusals("V10", source)
         assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue("rule 'ApplyReorderPoint' breaks it: firing for a SetReorderPoint with" in refused.single(), refused.single())
+        assertTrue("rule 'ApplyReplace' breaks it: firing for a ReplaceManager with" in refused.single(), refused.single())
+
+        // the half that reads no reference, as a refusal of its own, is read when the request arrives and proves it
+        assertValidates(source.replace("handOversSoFar < 0 or departing is held)", "departing is held)\nnever (ReplaceManager where handOversSoFar < 0)"))
     }
 
     @Test

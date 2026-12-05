@@ -242,11 +242,11 @@ rule ApplyHandOver when HandOverAndClose {
 ```
 
 - The rule points the payout at the successor and deletes the departing seller.
-- The `never` reads a field the request's own rule assigns, so it is checked when the commit ends, with the payout already moved. Nothing is written to the store before that check.
+- The `never` asks `is held` beside a rule that moves a required link, so it is checked when the commit ends, with the payout already moved ([§21](Reference-21-never#what-the-compiler-checks)). Every other `never` over a request is checked when the request arrives. Nothing is written to the store before the check.
 - The request goes through when nothing is left pointing at the departing seller.
 - It is refused when the departing seller is owed a second payout, and when the caller names one seller as both. In each case a payout would be left pointing at a seller that is gone, and the refusal names that payout.
 
-Only a `never` is checked when the commit ends. A rule's condition is read before the rule runs, so a rule conditioned on `departing is not held` cannot also point a required link at a seller. The compiler rejects it and names the `never` to write.
+A rule's condition is read before the rule runs, not when the commit ends, so a rule conditioned on `departing is not held` cannot also point a required link at a seller. The compiler rejects it and names the `never` to write.
 
 ## What the compiler checks
 

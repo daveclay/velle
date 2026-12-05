@@ -27,9 +27,10 @@ enum class FiringMoment {
     NO_CALLER,
 
     /**
-     * Any firing, inside a commit's transaction too. Only the prohibitions no rule can move hold before it, since the
-     * runtime checks them at the act's own commit and nothing after can change them (`Validator.doorNevers`); a
-     * refusal among them holds of the request that set the firing off. The rule's condition is not taken to hold.
+     * Any firing, inside a commit's transaction too. Only the prohibitions the runtime checks at the act's own commit
+     * (`Validator.doorNevers`) hold before it, and of those only the ones nothing can move between that commit and
+     * the firing (`holdsWhenFiringInsideATransaction`); a refusal among them holds of the request that set the firing
+     * off. The rule's condition is not taken to hold.
      */
     ANY,
 }

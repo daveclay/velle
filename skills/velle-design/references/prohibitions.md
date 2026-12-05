@@ -49,12 +49,31 @@ A rejection reaches the caller as data: the act, the records that would be in th
 
 ## 2. When a prohibition is checked
 
-A prohibition holds over the state when the transaction settles, never at a step inside it. A rule inside the transaction may briefly see the forbidden state.
+A refusal is read when the request arrives, before any rule runs. A constraint holds over the state when the transaction settles, never at a step inside it, and a rule inside the transaction may briefly see the forbidden state.
 
-- **At the door**, before any rule runs, when the condition reads nothing a rule writes, creates, or deletes. The verdict cannot change, so it is checked once. `never (LineItem where quantity <= 0)` is checked at the door.
-- **At the end of the transaction**, when the condition reads something the rules move.
+- **At the door**, before any rule runs: every refusal, over the request and the records as the request finds them. No rule runs on a request a refusal turns away. A constraint is checked here too when its condition reads nothing a rule writes, creates, or deletes, since the verdict cannot change.
+- **At the end of the transaction**, after the rules ran: every other constraint.
 
-A sentence about the records that the request's own handling makes true belongs on the record the handling produces, not on the request. "A fill's number is its position among the prescription's fills" is a constraint on `Fill`. Stated on the fill request against a count the handling grows, it would refuse every correctly numbered request.
+```velle
+act Prescription { drugName: text, remaining: integer }
+
+transient act FillPrescription { prescription: one Prescription, quantity: integer }
+
+never (FillPrescription where quantity > prescription.remaining)
+
+rule RecordFill when FillPrescription {
+    prescription.remaining = prescription.remaining - quantity
+}
+
+never (Prescription where remaining < 0)
+```
+
+- With 8 remaining, a fill of 5 goes through and leaves 3. The refusal read the 8 the request found. A fill of 9 is turned away and `RecordFill` does not run.
+- The refusal binds the request only. A later request that corrects `remaining` leaves the fills already accepted as they are.
+- A sentence about what the request leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and the compiler proves the rule keeps it from the refusal. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
+- "A fill's number is the next in its prescription's series" may be said either way: on the request, against the count of fills before it, or on `Fill`, against a count that includes the new fill.
+
+One refusal is read at the end of the transaction: one that asks `is held`, beside a rule that moves a required link or creates or deletes a record with one. It asks what still points at a record once the request is handled ([relationships.md](relationships.md), "Deleting a record others point at").
 
 ## 3. `never`, `requires`, and `to be`
 

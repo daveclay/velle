@@ -27,19 +27,20 @@ internal fun firingMomentOf(rule: RuleDecl): FiringMoment =
  * the body are [never] itself and the ones the runtime guarantees at that moment, none of which reads the clock. At
  * a firing with nobody asking they are the constraints and guarantees, since the stored state between two
  * transactions keeps every one of them; a refusal is not among them, since no request is in hand. At any other
- * firing they are the prohibitions no rule can move ([Validator.doorNevers]), the refusals among them included: the
- * runtime checks each at the act's own commit, before any rule, so the request that set the rule off passed it.
+ * firing they are the prohibitions the runtime checks at the act's own commit ([Validator.doorNevers]) that nothing
+ * running between that commit and the firing can move ([holdsWhenFiringInsideATransaction]): the request that set the
+ * rule off passed each refusal among them, and still meets it when the rule fires.
  */
 internal fun Validator.keepsTheProhibition(rule: RuleDecl, never: NeverDecl, moment: FiringMoment = firingMomentOf(rule)): ProverVerdict {
     val base = model.baseOfExpr(rule.condition) ?: rule.name
-    return ProverVerdict(base, conditions.keepsTheProhibition(rule, never, moment, assumedProhibitions(never, moment)))
+    return ProverVerdict(base, conditions.keepsTheProhibition(rule, never, moment, assumedProhibitions(rule, never, moment)))
 }
 
-private fun Validator.assumedProhibitions(never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
+private fun Validator.assumedProhibitions(rule: RuleDecl, never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
     val readingNoClock = model.nevers.filter { prohibition -> !model.summaryOfRefExpr(prohibition.target).readsTime }
     val held = when (moment) {
         FiringMoment.NO_CALLER -> readingNoClock.filter { prohibition -> !isRefusal(prohibition) }
-        FiringMoment.ANY -> readingNoClock.filter { prohibition -> model.nevers.indexOf(prohibition) in doorNevers }
+        FiringMoment.ANY -> readingNoClock.filter { prohibition -> holdsWhenFiringInsideATransaction(prohibition, rule) }
     }
     return (listOf(never) + held).distinct()
 }
@@ -88,9 +89,12 @@ private fun Validator.isPutRight(rule: RuleDecl, never: NeverDecl): Boolean {
 private fun firesForEveryEntrantInsideTheTransaction(rule: RuleDecl): Boolean =
     rule.trigger == Trigger.ENTRY && firingMomentOf(rule) == FiringMoment.ANY && !rule.toleratesLoss
 
-/** The prohibitions that hold at every commit of a transaction: those no rule can move, without [never] itself. */
+/**
+ * The prohibitions that hold at every commit of a transaction: the constraints no rule can move, without [never]
+ * itself. A refusal is left out: it is checked at its request's own commit whatever the rules change afterwards.
+ */
 private fun Validator.heldInsideATransaction(never: NeverDecl): List<NeverDecl> =
-    doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { held -> held !== never && !isRefusal(held) && !model.summaryOfRefExpr(held.target).readsTime }
+    doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { held -> held !== never && !model.isOverRequestsOnly(held) && !model.summaryOfRefExpr(held.target).readsTime }
 
 /**
  * What a message says of a firing the solver did not prove keeps [never]: the example that breaks it, or why the

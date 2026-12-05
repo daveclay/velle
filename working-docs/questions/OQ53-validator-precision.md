@@ -1,10 +1,10 @@
 # OQ53 — Legitimate specs that a check refuses
 
-**Status:** opened 2026-10-14 from the peptides and pharmacy passes. Brought up to date on 2026-12-04, after OQ257 moved the checks to the solver. Needs no decision today. Four entries are still refused, one is accepted and leaves a spelling to restore in an example, and three have moved to OQ288 and OQ289. Entry 5 will bring one decision to Dave once its spec is written.
+**Status:** opened 2026-10-14 from the peptides and pharmacy passes. Brought up to date on 2026-12-04, after OQ257 moved the checks to the solver. Needs no decision today. Four entries are still refused, one is accepted and leaves a spelling to restore in an example, two have moved to OQ288, and one was proven by OQ289. Entry 5 will bring one decision to Dave once its spec is written.
 
 **In plain terms:** some checks refuse a spec that is right, and the author has to rewrite the business to get past the check. Each entry below names the check, the spelling it refuses, what an author writes today instead, and what the check would need to see. Fixing an entry only ever removes an error.
 
-**See:** `checks.md` V6, V24, V25, and V9 (what the solver works out) · the header of `compiler/src/main/kotlin/velle/Validator.kt` (which checks ask the solver, and what is not built) · OQ288 (the solver working out `count`, `exists`, and `sum`) · OQ289 (a refusal over a transient act that V10 does not take as given) · OQ16 (calibration against realistic specs)
+**See:** `checks.md` V6, V24, V25, and V9 (what the solver works out) · the header of `compiler/src/main/kotlin/velle/Validator.kt` (which checks ask the solver, and what is not built) · OQ288 (the solver working out `count`, `exists`, and `sum`) · OQ289 in the settled table of `working-docs/QUESTIONS.md` (V10 takes a refusal over a transient act as given) · OQ16 (calibration against realistic specs)
 
 ---
 
@@ -17,7 +17,7 @@ The two passes that opened this OQ numbered their findings. S is a finding of th
 | S6 | A capture of the base shape's own derived property is refused by V6 | Entry 1, still refused |
 | S7 | A `never` over a field a rule assigns was refused by V10 | Proven since OQ257, under "What has left this file" |
 | P4 | A `never` over a balance that is a `sum`, beside a rule that can only raise the balance, is refused by V29 | Moved to OQ288 |
-| P5 | A `never` over a field a rule assigns, where the request bounds the value | Moved to OQ289 |
+| P5 | A `never` over a field a rule assigns, where the request bounds the value | Proven since OQ289, under "What has left this file" |
 | P6 | A delete whose condition rules out the holder of a reference is refused by V24 | Entry 4, still refused |
 | P7 | A guard written through a named refinement over `is not empty` was refused by V16 | Entry 2, accepted since OQ257 |
 
@@ -167,7 +167,7 @@ Not checked since it was written, and no example exercises it. A derived propert
 ## What has left this file
 
 - **S7, a `never` over a field a rule assigns.** Proven rule by rule since OQ257 (`NeverProofTest`, "a rule that only adds a positive amount keeps a balance that never goes below zero").
-- **P5, the same where the request bounds the value.** `never (Drug where reorderPoint < 0)` is still refused in `examples/pharmacy/pharmacy.velle`, for a new reason: V10 does not take the refusal over the transient act `SetReorderPoint` as given. That is a fault, OQ289, shown by `working-docs/examples/survey/73-transient-refusal-not-assumed-refused.velle`.
+- **P5, the same where the request bounds the value.** Proven since OQ289: `never (Drug where reorderPoint < 0)` stands in `examples/pharmacy/pharmacy.velle` beside the refusal `never (SetReorderPoint where reorderPoint < 0)`, and V10's proof takes that refusal as holding before the rule that copies the value (`NeverProofTest`, "a request turned away below zero keeps the stored value its rule copies at zero or more").
 - **P4, a balance that is a `sum`.** The cut-down case is proven once every quantity is zero or more (`NeverProofTest`, "the return to stock with every quantity zero or more is proven"). Pharmacy's own spelling, where a return takes a fill out of the filter of the sum, is not (`NeverProofTest`, "a return to stock that takes a fill out of the consuming set is not proven, since a fill leaving a sum's filter is not followed"). OQ288 holds it, and weighs arguing from the direction of the change against working out the sum.
 - **The lookups by name of survey files 03 and 09, and the two teardown deletes of survey files 66.** Each is refused through an `exists`, a `count`, a `first`, or an `is held` that the solver does not work out. OQ288 holds them.
 

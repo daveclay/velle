@@ -238,7 +238,7 @@ class TransactionConsistencyTest {
         assertEquals(
             listOf(
                 "peptides.velle: 1 not settled",
-                "pharmacy.velle: 2 not settled",
+                "pharmacy.velle: 3 not settled",
                 "65-ask-answer-silence-taken-three-times.velle: 1 not settled",
             ),
             notesByFile,

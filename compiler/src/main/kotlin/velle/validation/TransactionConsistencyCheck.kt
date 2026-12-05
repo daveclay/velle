@@ -72,12 +72,16 @@ internal fun Validator.checkRulesAgainstProhibitions() {
     val rulesInside = rulesFiringOnlyInsideATransaction()
     if (rulesInside.isEmpty()) return
     val firedBy = rulesInside.associateWith { rule -> rulesFiredByCommitsOf(rule, rulesInside) }
-    for (never in model.nevers.filterNot { never -> model.summaryOfRefExpr(never.target).readsTime }) {
+    for (never in model.nevers.filterNot { never -> model.summaryOfRefExpr(never.target).readsTime || isARefusalReadBeforeAnyRule(never) }) {
         for (rule in rulesInside.filter { rule -> changesWhatItReads(rule, never) }) {
             checkRuleAgainstProhibition(rule, never, rulesInside, firedBy)
         }
     }
 }
+
+/** A refusal checked at its request's own commit is not read again after the rules, so no rule can leave its request forbidden by it. */
+private fun Validator.isARefusalReadBeforeAnyRule(never: NeverDecl): Boolean =
+    model.isOverRequestsOnly(never) && model.nevers.indexOf(never) in doorNevers
 
 /** The rules every firing of which runs inside the transaction of the act that set it off: on commit, with no schedule. */
 private fun Validator.rulesFiringOnlyInsideATransaction(): List<RuleDecl> =
