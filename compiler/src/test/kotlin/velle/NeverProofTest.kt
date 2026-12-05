@@ -381,10 +381,11 @@ class NeverProofTest {
         )
     }
 
-    @Test
-    fun `a rename the lookup of a reading breaks is shown with letters for the texts the solver made up`() {
-        // the lookup pattern of patterns.md, "An act that names a record by its values", inline in a never over readings
-        val refused = refusals("V10", """
+    /**
+     * The lookup pattern of patterns.md, "An act that names a record by its values", inline in three prohibitions over
+     * standing readings, beside a rule that assigns the name the lookups read.
+     */
+    private val fieldsLookedUpInline = """
             act Field {
                 kindName: text
                 name: text
@@ -415,7 +416,27 @@ class NeverProofTest {
             rule ApplyRename when RenameField {
                 field.name = newName
             }
-        """.trimIndent())
+        """.trimIndent()
+
+    @Test
+    fun `a rename is shown to break each of three lookups, the last with the value its field's many values hold`() {
+        val refused = refusals("V10", fieldsLookedUpInline)
+        assertEquals(3, refused.size, refused.toString())
+        assertEquals(emptyList(), refused.filter { message -> "breaks it: firing for" !in message }, "every prohibition is shown the records that break it")
+        // the third lookup has `exists (options as o where o == this.value)` in its filter: the example gives the field the value the reading holds
+        assertTrue(
+            refused.any { message ->
+                "firing for a RenameField with field the Field below and newName \"\", " +
+                    "and a Reading with value \"\" and submission the Submission below and fieldName \"A\", and a Submission with kindName \"B\", " +
+                    "and a Field with kindName \"B\" and name \"A\" and options [\"\"], it leaves" in message
+            },
+            refused.toString(),
+        )
+    }
+
+    @Test
+    fun `a rename the lookup of a reading breaks is shown with letters for the texts the solver made up`() {
+        val refused = refusals("V10", fieldsLookedUpInline)
         val shownWithAnExample = refused.filter { message -> "breaks it: firing for" in message }
         assertTrue(shownWithAnExample.isNotEmpty(), refused.toString())
         assertEquals(emptyList(), refused.filter { message -> Regex("\"!\\d+!\"").containsMatchIn(message) }, "no text of the solver's own is shown")

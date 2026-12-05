@@ -79,6 +79,20 @@ class ExampleInWordsTest {
     }
 
     @Test
+    fun `the values a many field holds are told as a list, and a made-up text among them becomes the letter it is elsewhere`() {
+        val reading = record("Reading", 1)
+        val field = record("Field", 2)
+        val readingOfAnOption = example(reading, linkedMapOf(
+            reading to mapOf("value" to text("!4!")),
+            field to mapOf("options" to ExampleValue.Of(Value.VVals(listOf(Value.VText("!4!"), Value.VText("red"))))),
+        ))
+        assertEquals(
+            "a Reading with value \"A\", and a Field with options [\"A\", \"red\"]",
+            readingOfAnOption.withReadableTexts().describedInWords("Reading"),
+        )
+    }
+
+    @Test
     fun `a record no other refers to can be left out, and the subject and a record referred to cannot`() {
         val twoLineItems = example(remove, linkedMapOf(
             remove to mapOf("item" to ExampleValue.ReferenceTo(removedItem)),

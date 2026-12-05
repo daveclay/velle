@@ -278,6 +278,7 @@ object Replay {
      * words is an object of its own, and the runtime tells two values apart by the type object each carries.
      */
     private fun heldByTheTypesOf(system: VelleSystem, value: Value): Value {
+        if (value is Value.VVals) return value.copy(values = value.values.map { held -> heldByTheTypesOf(system, held) })
         val declaredValue = value as? Value.VExt ?: return value
         val typeOfTheSystem = system.model.registry[declaredValue.type.qualifiedName] ?: return value
         return Value.VExt(typeOfTheSystem, declaredValue.v)

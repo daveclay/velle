@@ -112,7 +112,7 @@ data class Example(
      * is a text the example already holds. Every other value is kept.
      */
     fun withReadableTexts(): Example {
-        val textsInOrder = fields.values.flatMap { values -> values.values }.mapNotNull { value -> textOf(value) }
+        val textsInOrder = fields.values.flatMap { values -> values.values }.flatMap { value -> textsOf(value) }
         val madeUp = textsInOrder.filter { text -> MADE_UP_TEXT.matches(text) }.distinct()
         if (madeUp.isEmpty()) return this
         val lettersFree = READABLE_TEXTS.filter { letter -> letter !in textsInOrder }
@@ -128,11 +128,22 @@ data class Example(
         return if (referredTo) null else copy(fields = fields - record, captured = captured - record)
     }
 
-    private fun textOf(value: ExampleValue): String? = ((value as? ExampleValue.Of)?.value as? Value.VText)?.v
+    /** The text [value] is, or each text among the values it holds; none for any other value. */
+    private fun textsOf(value: ExampleValue): List<String> = when (val held = (value as? ExampleValue.Of)?.value) {
+        is Value.VText -> listOf(held.v)
+        is Value.VVals -> held.values.filterIsInstance<Value.VText>().map { text -> text.v }
+        else -> emptyList()
+    }
 
     private fun withReadableText(value: ExampleValue, readableByMadeUp: Map<String, String>): ExampleValue {
-        val readable = textOf(value)?.let { text -> readableByMadeUp[text] } ?: return value
-        return ExampleValue.Of(Value.VText(readable))
+        val held = (value as? ExampleValue.Of)?.value ?: return value
+        return ExampleValue.Of(withReadableText(held, readableByMadeUp))
+    }
+
+    private fun withReadableText(value: Value, readableByMadeUp: Map<String, String>): Value = when (value) {
+        is Value.VText -> readableByMadeUp[value.v]?.let { readable -> Value.VText(readable) } ?: value
+        is Value.VVals -> value.copy(values = value.values.map { held -> withReadableText(held, readableByMadeUp) })
+        else -> value
     }
 
     /**
@@ -169,6 +180,7 @@ data class Example(
         is Value.VTime -> value.v.toString()
         is Value.VExt -> "\"${value.v}\""
         is Value.VUuid -> value.v.toString()
+        is Value.VVals -> value.values.joinToString(", ", prefix = "[", postfix = "]") { held -> valueText(held) }
         else -> value.toString()
     }
 }
@@ -193,6 +205,12 @@ internal object ExampleValues {
             wanted["captured!$index!id"] = read.record.id
             wanted["captured!$index!present"] = read.term.present
             valueFormula(read.term)?.let { value -> wanted["captured!$index!value"] = value }
+        }
+        for ((index, put) in translation.valuesPut.withIndex()) {
+            wanted["put!$index!id"] = put.record.id
+            wanted["put!$index!is"] = put.isPut
+            wanted["put!$index!present"] = put.value.present
+            valueFormula(put.value)?.let { value -> wanted["put!$index!value"] = value }
         }
         if (translation.clockRead) wanted["now"] = translation.now.seconds
         if (translation.todayRead) wanted["today"] = translation.today.days
@@ -227,11 +245,35 @@ internal object ExampleValues {
                 ?: return BuiltExample.NotBuilt("the value the prover chose for ${read.owner}.${read.field} is not one the field can hold")
             fields.getOrPut(record) { linkedMapOf() }[read.field] = value
         }
+        for ((holder, valuesHeld) in valuesPut(ValueSource(model, uuidConstants), translation, values)) {
+            fields.getOrPut(holder.record) { linkedMapOf() }[holder.field] = ExampleValue.Of(Value.VVals(valuesHeld.distinct(), holder.ordered))
+        }
         val captured = capturedValues(ValueSource(model, uuidConstants), translation, values)
         // a record with a captured value is a record of the example, though no field of it was read
         captured.keys.forEach { record -> fields.getOrPut(record) { linkedMapOf() } }
         val clock = clockOf(translation, values) ?: return BuiltExample.NotBuilt("the prover's moment is not one the clock can show")
         return BuiltExample.Built(Example(subject, fields, clock.first, clock.second, captured))
+    }
+
+    /** A `many` field of values of one record of an example. */
+    private data class FieldOfValues(val record: ExampleRecord, val field: String, val ordered: Boolean)
+
+    /**
+     * The values each `many` field of values holds: each value the solver put there ([ExpressionTranslation.valuesPut]),
+     * in the order noted. One the solver did not put, made absent, or gave a value the field's type cannot hold is
+     * left out.
+     */
+    private fun valuesPut(source: ValueSource, translation: ExpressionTranslation, values: Map<String, Any>): Map<FieldOfValues, List<Value>> {
+        val valuesHeld = linkedMapOf<FieldOfValues, MutableList<Value>>()
+        for ((index, put) in translation.valuesPut.withIndex()) {
+            val isPutAndThere = values["put!$index!is"] == true && values["put!$index!present"] == true
+            if (!isPutAndThere) continue
+            val number = wholeNumber(values["put!$index!id"]) ?: continue
+            val typeOfOneValue = velle.typeNamed(put.type.name, source.model.registry) ?: continue
+            val value = scalarValue(source, typeOfOneValue, values["put!$index!value"]) ?: continue
+            valuesHeld.getOrPut(FieldOfValues(ExampleRecord(put.owner, number), put.field, put.type.ordered)) { mutableListOf() } += value
+        }
+        return valuesHeld
     }
 
     /**

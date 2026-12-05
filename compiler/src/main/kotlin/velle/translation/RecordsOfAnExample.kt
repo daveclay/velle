@@ -17,7 +17,7 @@ import velle.NeverDecl
  */
 internal class RecordsOfAnExample(
     private val model: Model,
-    formulas: FormulaManager,
+    private val formulas: FormulaManager,
     private val body: TranslatedBody,
     private val assumed: List<NeverDecl>,
 ) {
@@ -56,8 +56,10 @@ internal class RecordsOfAnExample(
             statedOfTheRecordsThere = statedOnce()
             rounds++
         }
+        val statedOfTheValuesHeld = ValuesOfAnExample(model, formulas, body).stated()
+        placeTheRecordsNamedSince()
         // the facts are read last, since each formula written above reads fields
-        return statedOfTheRecordsThere + eachOtherRecordIsOneOfThem + body.factsOfTheFormulas
+        return statedOfTheRecordsThere + statedOfTheValuesHeld + eachOtherRecordIsOneOfThem + body.factsOfTheFormulas
     }
 
     private fun statedOnce(): List<BooleanFormula> {
