@@ -16,7 +16,7 @@
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
 | D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Open. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
-| D5 | The decision about which state a sentence over a request reads. Open. |
+| D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Open. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Open. |
 | V10 | The check that demands a proof of every rule that assigns a field a `never` over a stored shape reads. |
 | V29 | The check that demands the same proof of a rule that fires with nobody asking. |
@@ -223,27 +223,55 @@ I recommend yes. The compiler may still find that no request can ever be turned 
 - Reference §21, "Three kinds of prohibition, by the shape it names", becomes two kinds, and `wiki/Normative/GLOSSARY.md` changes the entry for "prohibition".
 - `wiki/Normative/checks.md` and `wiki/Normative/evaluation.md` replace "guarantee" wherever the word names a kind.
 
-### D5. A sentence over a request always reads the state the request finds
+### D5. What decides the reading of a sentence over a request when both readings are consistent
 
-Does a `never` written over a request read the stored records as the request finds them, in every case, so that a sentence about the state the request leaves is written over the stored shape?
+A rule of the request changes a field that the sentence reads, and the sentence is consistent whether read before the rule or after. Which reading does the runtime take: does the shape that the sentence names decide, does the validator choose, or is every sentence read after the rules have run?
 
-This is the rule in Reference §21 today, "a prohibition over a request is read once, when the request arrives". D5 asks Dave to confirm the rule after section 4, because his first thought was that the moment should not matter. Under D5 the moment does not matter in case 1, and in cases 2 and 3 the shape the sentence names says which state is meant.
+The spec below is the first spec of section 4, case 3. The sentence reads `amount`, which belongs to the request, and `account.balance`, which belongs to the stored account, so the sentence cannot be moved to `Account`.
 
-I recommend yes. The other choices are worse for a reason section 4 shows.
+```velle
+act Account {                          -- A stored account.
+    owner: text
+    balance: decimal                   -- The balance is a number kept on the record.
+}
 
-- **Option A, recommended: the shape decides.** A sentence over a request reads the state the request finds. A sentence over a stored shape reads the state the request leaves.
+transient act Withdraw {               -- The request. The runtime handles a Withdraw and does not keep one.
+    account: one Account
+    amount: decimal
+}
+
+-- "A withdrawal is never for more than the account holds."
+-- The sentence reads `account.balance`, and the rule below assigns `account.balance`.
+never (Withdraw where amount > account.balance)
+
+rule ApplyWithdrawal when Withdraw {
+    account.balance = account.balance - amount    -- This line lowers the balance by the amount.
+}
+```
+
+Take a withdrawal of 5 from an account that holds 8.
+
+- Read against the state the request finds, the sentence compares 5 with 8. The withdrawal is accepted and leaves 3.
+- Read against the state the request leaves, the sentence compares 5 with 3. The withdrawal is turned away.
+
+A withdrawal of 1 from 10 is accepted under both readings, so neither reading is a contradiction. The validator can see that the two readings differ, as section 4 shows, and consistency cannot choose between them. Something else has to decide.
+
+- **Option A: the shape that the sentence names decides.** A sentence over a request reads the state the request finds. A sentence over a stored shape reads the state the request leaves. The withdrawal of 5 from 8 is accepted. Reference §21 says this today.
   - Pro: an author and a product owner can tell the reading from the sentence alone.
-  - Pro: the close-account sentence of case 2 and `amount > account.balance` both mean what their authors meant.
-  - Pro: D2 makes the other placement always available, so nobody is pushed to write a sentence about the result over a request.
+  - Pro: the sentence above and the close-account sentence of case 2 both mean what their authors meant.
+  - Pro: D2 lets an author write `never (Account where balance < 0)`, so a sentence about the result has a place to be written.
   - Con: `never (Withdraw where account.balance < 0)` compiles and lets an overdraft through. D6 is about telling the author.
   - Con: a sentence about the state a request leaves that has no stored record to be written over cannot be said. `never (ReplaceManager where departing is held)` in `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` is the known case, and is read where the transaction closes today as an exception. That sentence stays with OQ305.
-- **Option B: the validator picks the consistent reading.** The validator tries both readings and takes the one that is not a contradiction, as in case 2.
+- **Option B: the validator chooses the consistent reading.** The validator tries both readings and takes the one that is not a contradiction, as in case 2.
   - Pro: the close-account sentence needs no rule about shapes.
-  - Con: case 3 has two consistent readings, so a rule about shapes is needed anyway.
-  - Con: what a sentence means would depend on the rules elsewhere in the spec, and adding a rule could change the meaning of a sentence the author did not touch.
-- **Option C: every `never` reads the state the request leaves.** Reading early is only an optimization, as Dave first thought.
+  - Con: the sentence above has two consistent readings, so this option decides nothing here, and a second rule is needed for exactly this case.
+  - Con: what a sentence means would depend on the rules elsewhere in the spec. Adding a rule could change the meaning of a sentence that the author did not touch.
+- **Option C: every `never` reads the state the request leaves.** Reading a sentence early is only an optimization, as Dave first thought. The withdrawal of 5 from 8 is turned away.
   - Pro: one moment serves every sentence.
+  - Con: the sentence above no longer means what the words say. An author would have to write `amount > account.balance + amount` to say "not more than the account holds".
   - Con: the close-account sentence turns away every close, and "you cannot close a closed account" cannot be said.
+
+I recommend option A.
 
 ### D6. The compiler advises when a sentence about a stored record is written over a request
 
