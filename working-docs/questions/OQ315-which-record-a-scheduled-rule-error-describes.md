@@ -389,5 +389,5 @@ The build has two parts, and the second is the larger.
 
 ## 5. Work items
 
-- [ ] Build part 1 of section 4: steps 1 to 5.
+- [x] Build part 1 of section 4: steps 1 to 5. The compiler now prints the texts that section 2 worked out by hand, pinned by `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`. Two things differ from section 2. A prohibition over another shape, read through a reference, draws the fields and not a condition. The solver confirms that the rule conditioned on the opposite of the printed condition keeps the prohibition, and that some record inside the condition is a problem.
 - [ ] Build part 2 of section 4: steps 6 to 10.
