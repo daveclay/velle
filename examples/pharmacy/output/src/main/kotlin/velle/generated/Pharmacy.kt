@@ -3194,9 +3194,9 @@ rule RefuseWithdrawal when RefusedWithdrawal {
 
 -- An administrator or a pharmacist raises or lowers a drug's reorder point.
 -- A reorder point is never below zero, on the request and on the drug.
--- velle: the request below zero is turned away before the rule runs, so the
--- compiler proves the rule keeps the drug's reorder point at zero or more
--- (checks V10)
+-- velle: the request below zero is turned away before the rule runs. The
+-- `never` over the drug says the same of the stored record and is read after
+-- the rule, at the end of the commit (checks V10)
 -- velle: a two-role gate stays a body requirement over the actor; the
 -- header names the shape every committer belongs to
 transient act SetReorderPoint by Staff {
@@ -3234,8 +3234,10 @@ never (StockLot where received <= 0)
 -- A lot never holds less than nothing. No rule may leave one below zero: a
 -- fill takes no more than the lot holds, a count sets the balance to what was
 -- counted, and a fill that goes back to the shelf only raises it.
--- velle: a guarantee over a derivation that sums a filtered inverse; the
--- compiler proves it of every rule that creates a record the balance reads
+-- velle: a constraint over a derivation that sums a filtered inverse. A
+-- request whose rules would leave a lot below zero is turned away, and the
+-- compiler checks the nightly rule that creates a record the balance reads
+-- against the constraint (checks V29)
 never (StockLot where onHand < 0)
 
 shape ExpiredLot     = StockLot where expiresOn < today

@@ -12,8 +12,6 @@ import velle.generated.moderation.*
  *     delete departing
  * }
  *
- * never (HandOverAndClose where departing is held)
- *
  */
 class HandOverAndCloseSpec : SpecSupport() {
 
