@@ -744,6 +744,7 @@ class NeverProofTest {
         val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
         assertEquals(1, refused.size, refused.toString())
         assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on Nightly with nobody asking"), refused.single())
-        assertTrue("forbids that for a record the rule applies to: a Pair with first the first Flag below and second the second Flag below" in refused.single(), refused.single())
+        assertTrue("forbids that for a Pair where (not onOneAccount) and (first.account == second.account), where first != second." in refused.single(), refused.single())
+        assertTrue("The shapes involved: a Pair with first the first Flag below and second the second Flag below" in refused.single(), refused.single())
     }
 }

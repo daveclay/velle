@@ -44,7 +44,7 @@ private fun Validator.checkFirstWriterWithNobodyAsking(never: NeverDecl, shape: 
         val verdict = keepsTheProhibition(writer, never, FiringMoment.NO_CALLER)
         if (verdict.keeps || keptWhereTheTransactionCloses(writer, never)) continue
         val whatTheRuleDoes = "rule '${writer.name}' assigns '$shape.$field' ${momentWithNobodyAsking(writer)} with nobody asking"
-        reportFiringWithNobodyAsking("V10", whatTheRuleDoes, writer, never, verdict)
+        reportFiringWithNobodyAsking("V10", whatTheRuleDoes, writer, never, verdict, ::problemInWords)
         return
     }
 }

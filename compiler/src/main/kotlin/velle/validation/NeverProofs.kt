@@ -125,7 +125,10 @@ internal fun momentWithNobodyAsking(rule: RuleDecl): String {
  * solver could not tell. [whatTheRuleDoes] opens the message, as "rule 'CancelUnpaid' creates a 'Cancellation' on
  * Nightly with nobody asking". Nothing is reported for a [verdict] that keeps the prohibition.
  */
-internal fun Validator.reportFiringWithNobodyAsking(code: String, whatTheRuleDoes: String, rule: RuleDecl, never: NeverDecl, verdict: ProverVerdict) {
+internal fun Validator.reportFiringWithNobodyAsking(
+    code: String, whatTheRuleDoes: String, rule: RuleDecl, never: NeverDecl, verdict: ProverVerdict,
+    problem: (RuleDecl, NeverDecl) -> ProblemInWords = { _, _ -> ProblemInWords.ShapesAlone },
+) {
     if (verdict.keeps) return
     val prohibition = "the '${never.keyword}' (${Printer.prohibitionBody(never)})"
     val recordsOfTheCase = verdict.recordsOfTheCaseInWords
@@ -136,11 +139,22 @@ internal fun Validator.reportFiringWithNobodyAsking(code: String, whatTheRuleDoe
             "every tick, with no request to turn away (Reference §21)", advisory = true))
         return
     }
-    diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $prohibition forbids that for a record the rule applies to: " +
-        "$recordsOfTheCase. No request is there to be turned away, so the firing would be refused at every tick. Say what happens " +
+    diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $prohibition forbids that for " +
+        "${forWhichRecords(problem(rule, never), rule, recordsOfTheCase)} No request is there to be turned away, so the firing would be refused at every tick. Say what happens " +
         "to such a record: condition '${rule.name}' so that the rule leaves the record alone, or add a prohibition under which the " +
         "record cannot exist (Reference §21)"))
 }
+
+/** The end of the error's first sentence and what follows it about the records: which records the prohibition forbids the firing for. */
+private fun forWhichRecords(problem: ProblemInWords, rule: RuleDecl, shapesInvolved: String): String = when (problem) {
+    is ProblemInWords.Records -> "${problem.words}. The shapes involved: $shapesInvolved."
+    is ProblemInWords.FieldsLeftOpen -> "a record the rule applies to: $shapesInvolved. The prohibition reads ${listed(problem.fields)}, " +
+        "and the condition of '${rule.name}' says nothing about ${if (problem.fields.size == 1) "that field" else "those fields"}."
+    ProblemInWords.ShapesAlone -> "a record the rule applies to: $shapesInvolved."
+}
+
+private fun listed(names: List<String>): String =
+    if (names.size <= 2) names.joinToString(" and ") else names.dropLast(1).joinToString(", ") + ", and " + names.last()
 
 /** Whether the check that asked adds nothing: proven, or a fault in Velle, reported on its own. */
 internal val ProverVerdict.keeps: Boolean get() = checkAddsNothing
