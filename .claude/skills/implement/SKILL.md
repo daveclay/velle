@@ -316,30 +316,38 @@ Dave may run more than one managing session at a time. They do not talk to
 each other; `tools/work` keeps them apart. A managing session never edits
 code in the main checkout.
 
-A session becomes a managing session the moment it has more than one OQ:
-Dave names several at once, or the session holds one and is given another
-(Dave, 2026-11-28: "give both to workers"). From then on it works none of
-them itself. Every OQ it holds goes to a worker of its own, started in the
+A session becomes a managing session the moment it has a build and any
+other OQ: Dave names several OQs to build at once, or the session is
+building one and is given another to build or to talk about (Dave,
+2026-11-28: "give both to workers"). From then on it builds none of them
+itself. Every build it holds goes to a worker of its own, started in the
 background, so that the session stays free to talk to Dave.
+
+A design conversation never goes to a worker (Dave, 2026-12-06). The
+session Dave is talking to investigates the OQ, writes its file in the main
+checkout, and talks the decisions through with him, one conversation at a
+time (the `oq` skill §1, "Who writes what"). When Dave has decided and says
+to build, and then moves on to another OQ, the build goes to a worker and
+the session takes the next conversation itself.
 
 - Each worker is started as soon as its OQ is taken. No worker waits for
   another to finish, and the session does not finish one OQ before starting
   the worker for the next.
 - An OQ the session had already begun is handed over too: commit what is
   done on its branch, and give the worker `tools/work resume oq<n>`.
-- A design conversation is handed over the same way. Its OQ is taken with
-  `--discuss`, which makes no worktree, and its worker investigates, writes
-  the OQ's file with the decisions for Dave in the main checkout, runs
-  `tools/work waiting`, which commits the file on `main` and links the OQ's
-  line to it, and reports. The managing session then points Dave at the
-  file and the section, and the talk with Dave happens in the managing
+- A worker that needs a decision from Dave changes no more code for that
+  decision. The worker writes the decision into the OQ's file in the main
+  checkout, runs `tools/work waiting`, which commits the file on `main` and
+  opens it in IDEA, and reports. The code changed so far stays in the
+  worktree, apart from the file. The managing session then points Dave at
+  the file and the section, and the talk with Dave happens in the managing
   session.
 - When one OQ must be built before another, because the second depends on
   what the first changes, say so to Dave in one sentence naming the files
   before starting either, and start the second when the first is merged.
   Two OQs that only change the same files are not a reason to wait: both
   start, and each brief names the other worker.
-- A session with one OQ works it itself.
+- A session whose only OQ is a build works it itself.
 
 For each OQ it builds in its round the managing session runs
 `tools/work start oq<n> "<the worker and the round>"`, then starts the
