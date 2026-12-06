@@ -14,7 +14,7 @@ OUTPUT=""
 
 work() {
   (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_IDEA="$SANDBOX/idea" WORK_IDEA_RUNNING="${IDEA_RUNNING:-false}" WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
-    WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
+    WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_EXAMPLE_COMPILE="${EXAMPLE_COMPILE:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
 }
 
 in_repository() {
@@ -203,6 +203,11 @@ refuses "finish refuses a worktree with uncommitted changes" "uncommitted change
 rm "$(worktree_of oq2)/compiler/Unfinished.kt"
 FAST_TESTS=false refuses "finish refuses a branch whose tests fail" "its tests fail" finish oq2 -m "a read returns its records"
 check "a refused branch is still there" in_repository show-ref --verify -q refs/heads/oq2
+EXAMPLE_COMPILE="echo 'e: file://$(worktree_of oq2)/examples/shop/output/Givens.kt:12:1 does not implement somePrescription' && echo generated > examples-generated.txt && false" \
+  refuses "finish refuses a branch the examples do not compile with" "examples do not compile with it" finish oq2 -m "a read returns its records"
+check "the refusal names the file and line" output_says "examples/shop/output/Givens.kt:12:1 does not implement somePrescription"
+check "the files the compile generated are discarded" test ! -e "$(worktree_of oq2)/examples-generated.txt"
+check "a branch refused for its examples is still there" in_repository show-ref --verify -q refs/heads/oq2
 refuses "finish refuses a settled row for another OQ" "settled row must read" finish oq2 -m "a read returns its records" --settled "| OQ7 — another | Reference §1 |"
 
 echo "more code" > "$REPOSITORY/compiler/Other.kt"
