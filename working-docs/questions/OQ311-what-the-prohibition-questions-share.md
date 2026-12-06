@@ -1,6 +1,6 @@
 # OQ311 — What the open questions about prohibitions have in common
 
-**Status:** opened 2026-12-06 from chat. Needs Dave's decision, but none is put yet: sections 1 to 4 are for Dave to read first, and section 5 is one reading of them, mine, to argue with. Nothing is built and no new spec was written; every spec below is already on `main` and run by a test.
+**Status:** opened 2026-12-06 from chat. Needs Dave's decision, but none is put yet: sections 1 to 5 are for Dave to read first, and section 6 is one reading of them, mine, to argue with. Nothing is built and no new spec was written; every spec below is already on `main` and run by a test.
 
 **In plain terms:** An author writes one sentence, "an account is never below zero". Whether the overdrawing withdrawal is turned away, let through, or the whole spec fails to compile depends today on things the author did not say about that sentence: how the balance is kept, which shape the sentence names, and what rules exist elsewhere in the spec. Each open question repairs one of those. This file puts them side by side.
 
@@ -8,22 +8,53 @@
 
 ---
 
-## 1. The labels
+## 1. The spec the first pairs start from
+
+Everything in sections 2 and 3 is about this one small spec, `working-docs/examples/survey/73-after-handling-over-stored-field-refused.velle`. Three words are used for its parts from here on.
+
+- **The stored account** is `Account`. It is declared `act`, so committing one keeps it as a record.
+- **The request** is `Withdraw`. It is declared `transient act`, so it is not kept. It exists only while it is being handled.
+- **The balance** is `Account.balance`. Here it is a number kept on the record, and the rule `ApplyWithdrawal` assigns it.
+
+```velle
+act Account {                         -- the stored account: committing one keeps it as a record
+    owner: text
+    balance: decimal                  -- the balance: a number kept on the record
+}
+
+transient act Withdraw {              -- the request: handled and not kept
+    account: one Account              -- the stored account the withdrawal is from
+    amount: decimal
+}
+
+never (Withdraw where amount <= 0)    -- names the request, so it is read when a Withdraw arrives, before any rule runs
+
+-- "an account is never below zero". It names the stored account, so it is about the records on file.
+-- A rule assigns `balance`, so the compiler must prove the rule keeps this sentence. It cannot,
+-- and this spec does not compile. Section 3 shows what the author can change, and what each change does.
+never (Account where balance < 0)
+
+rule ApplyWithdrawal when Withdraw {              -- fires for each Withdraw that is let through
+    account.balance = account.balance - amount    -- assigns the balance
+}
+```
+
+## 2. The labels
 
 | Label | What it names |
 |---|---|
-| P1 | Pair: one sentence over the stored account, with the balance kept two ways |
-| P2 | Pair: one sentence, written over the request and over the stored account |
-| P3 | Pair: one proven spec, with and without a rule that no request of its kind can set off |
-| P4 | Pair: one `is held` sentence, with and without a rule on another request |
-| P5 | Pair: one sentence over a request alone, and over a request and a stored act together |
-| P6 | Four checks that each do something different when the compiler has no answer |
-| Spec A, B, C, D | The four spellings of "an account is never below zero" in section 2 |
-| Q1, Q2, Q3 | The three questions of section 4 |
+| P1 | Pair: the `never` over `Account` of section 1, once with `balance` assigned by a rule as it is there, and once with `balance` worked out from records of each withdrawal. Section 3, Spec B against Spec A. |
+| P2 | Pair: the same condition, `balance < 0`, written once over the request `Withdraw` and once over `Account`. Section 3, Spec C against Spec A. |
+| P3 | Pair: a prescription spec whose `never` is proven, with and without a rule over a stored act that no fill can set off. Section 4. |
+| P4 | Pair: `never (CloseAccount where seller is held)`, with and without a rule on another request. Section 4. |
+| P5 | Pair: one `never` written over the request `Withdraw` alone, and over a shape that `Withdraw` and a stored act `Fee` both take with `is`. Section 4. |
+| P6 | A table, not a pair: the checks that each do something different when the compiler can neither prove a `never` nor show it broken. Section 4. |
+| Spec A, B, C, D | The four spellings of "an account is never below zero" in section 3. Spec B is the spec of section 1. |
+| Q1, Q2, Q3 | The three questions of section 5 |
 
 Two moments are named throughout, in the words of Reference §21. "When the request arrives" is before any rule of the request has run. "Where the transaction closes" is after every rule the request set off has run.
 
-## 2. Four spellings of one sentence (P1 and P2)
+## 3. Four spellings of one sentence (P1 and P2)
 
 All four say "an account is never below zero" about a withdrawal of 50 from an account holding 10. Each is a file under `working-docs/examples/survey/`, run by `SentenceAboutTheBooksAfterARequestTest.kt`.
 
@@ -148,7 +179,7 @@ rule ApplyWithdrawal when Withdraw {
 
 The same two pairs exist for a count. `never (Borrow where count(tool.loans where returnedOn is none) > 1)` lends a tool twice (`73-after-handling-count-on-request-accepted.velle`), and `never (Tool where count(loans where returnedOn is none) > 1)` lends it once (`73-after-handling-count-over-tool-workaround.velle`).
 
-## 3. Three more pairs, and one table
+## 4. Three more pairs, and one table
 
 ### P3. A proof lost to a rule that no fill can set off
 
@@ -316,7 +347,7 @@ There is no single small spec for this, so it is a table of what is decided and 
 
 And when it does show a sentence broken, the firing it shows may be one no request can bring about: P3's message shows a fill the refusal turns away, and OQ280 asks the same of V38.
 
-## 4. What the pairs have in common
+## 5. What the pairs have in common
 
 An author writes one thing: a shape and a condition. The compiler then settles four things about the sentence. In every pair, one of the four came out differently because of something the author did not say about that sentence.
 
@@ -362,7 +393,7 @@ That gives three questions, and every open OQ in the group is one of them asked 
 
 So the reversals are real, and they are along two lines. On Q1 the answer went from "one moment for every `never`" to "the shape decides". On Q2 and Q3 it has gone back and forth between "the compiler must prove it" and "the runtime checks it", once per check.
 
-## 5. One reading, mine, to argue with
+## 6. One reading, mine, to argue with
 
 Not a decision and not Dave's. It is written so there is something definite to disagree with.
 
@@ -388,8 +419,8 @@ What it costs, and what I have not checked:
 - It changes one of Dave's stated principles. "A guarantee binds the spec's own rules, proven" would describe what the compiler found about a constraint, not a third kind of `never` that the author is held to.
 - It leans on "for each `never` the author chooses whether a violation is refused at the door or recorded as a finding; the language never decides that". Today the language decides between Spec A's outcome and Spec B's.
 
-## 6. Work items
+## 7. Work items
 
-- [ ] After Dave has read sections 2 to 4, write the decision he wants put, as a `### D<n>.` section, before anything in OQ301, OQ305, or OQ81 is decided.
-- [ ] If section 5 is taken further, try `V10-guarantee-broken.velle` with V10's error removed and record in a test whether V41 refuses it.
+- [ ] After Dave has read sections 1 to 5, write the decision he wants put, as a `### D<n>.` section, before anything in OQ301, OQ305, or OQ81 is decided.
+- [ ] If section 6 is taken further, try `V10-guarantee-broken.velle` with V10's error removed and record in a test whether V41 refuses it.
 - [ ] Correct OQ301's file, section 2 and section 5, which say the survey files numbered 73 and `SentenceAboutTheBooksAfterARequestTest.kt` are on the branch `oq301` only. Both are on `main`. OQ301's holder makes the edit.
