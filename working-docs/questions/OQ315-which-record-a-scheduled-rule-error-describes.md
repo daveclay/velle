@@ -1,6 +1,6 @@
 # OQ315 — Whether the error for a scheduled rule tells the author what the problem is
 
-**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
+**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D2 and D3 await him. D1 and D4 are decided. Nothing is built.
 
 **In plain terms:** When a rule that runs on a schedule would do something that a `never` forbids, the compiler refuses the spec and says which kind of record is involved, such as "an Account". The error does not tell the author what the problem is: the rule would close an account that still holds money. This question asks whether the error should say so, and how the compiler finds the words.
 
@@ -300,8 +300,9 @@ Roster of the decisions:
 - D1: whether the error tells the author what the problem is.
 - D2: where the compiler gets the words.
 - D3: what the compiler does when the compiler cannot confirm the wording.
+- D4: whether an error or an advisory says which lines of the spec to go to.
 
-### D1. Whether the error tells the author what the problem is
+### D1. Whether the error tells the author what the problem is · Decided 2026-12-06
 
 Should the error of checks V10, V26, and V29 tell the author what the problem is, beyond naming the shapes involved?
 
@@ -319,7 +320,7 @@ I recommend yes. OQ311 D3 set the goal that the error names the problem "in the 
 - Con: for a problem that depends on a number or a flag, the author works the condition out by hand from two statements that may be far apart in the spec.
 - Con: the error for the V10 spec stays short of the goal that OQ311 D3 set.
 
-**Decided:**
+**Decided:** yes, 2026-12-06. Dave: "it should provide as much info as needed for the author to understand the problem. Any less is insufficient."
 
 ### D2. Where the compiler gets the words
 
@@ -374,6 +375,26 @@ I recommend confirming and falling back. An error with a wrong condition sends t
 
 **Decided:**
 
+### D4. Whether an error or an advisory says which lines of the spec to go to · Decided 2026-12-06
+
+Dave raised this decision himself while answering D1, so no question was put to him first. What follows records what runs today and what his answer changes.
+
+**What runs today.** A message from the validator carries a check number and a text, and no line number. The type is `Diagnostic` in `compiler/src/main/kotlin/velle/Model.kt`, with the fields `code`, `message`, `advisory`, and `note`. None of the messages pinned in `wiki/Normative/diagnostics.md` holds a line number. The V10 error of section 1 names rule `CloseDormant` and quotes the `never`, and the author searches the file for both. The parser already records the first line of every top-level declaration (`LocatedDecl` in `compiler/src/main/kotlin/velle/Ast.kt`), and a syntax error already carries its line and column (`VelleSyntaxError` in `compiler/src/main/kotlin/velle/Tokens.kt`).
+
+**My reading of the scope.** Dave said "the errors and warnings", so the reading here is every error and every advisory of the validator, and not only checks V10, V26, and V29. For an error about a rule and a prohibition, the error gives two lines: the line of the rule and the line of the `never`.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/Model.kt`: a `Diagnostic` holds the places in the spec that the message is about, each a file name, a line, and the declaration found there.
+- `compiler/src/main/kotlin/velle/Parser.kt`: the line of each declaration is kept where the validator can reach the line, including a declaration inside a block, such as a `never` written inside a shape.
+- Every check under `compiler/src/main/kotlin/velle/validation/`: each message names the declarations that the message is about, so that the printed message shows their lines.
+- `compiler/src/main/kotlin/velle/Generate.kt` and the script `skills/velle-design/scripts/velle`: the printed form of a message shows the file and the lines.
+- `wiki/Normative/diagnostics.md`: regenerated, with the lines in every pinned message.
+- `wiki/Normative/checks.md`: one paragraph at the top on how a message says where to go.
+
+**Decided:** yes, 2026-12-06. Dave: "the errors and warnings need line numbers; authors need to know where to go to find the relevant parts".
+
 ## 4. Work items
 
-- [ ] Build D2's chosen source once D1, D2, and D3 are decided.
+- [ ] Build D2's chosen source once D2 and D3 are decided.
+- [ ] Build D4: every error and advisory of the validator says which lines of the spec to go to.
