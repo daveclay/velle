@@ -231,8 +231,10 @@ internal class SequenceExplorer(
 
     private fun checkClaims(taken: List<Step>, outcome: StepOutcome) {
         system.openReadSnapshot()
-        for (rejection in outcome.rejectionsWithNobodyAsking)
-            found(BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED, rejection.declaration, taken)
+        if (claims.everyFiringWithNobodyAskingWasJudged) {
+            for (rejection in outcome.rejectionsWithNobodyAsking)
+                found(BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED, rejection.declaration, taken)
+        }
         for (index in claims.prohibitionsOverStoredRecords) {
             val watcher = system.watchers.neverWatchers[index] ?: continue
             if (system.watchers.membersOf(watcher).isNotEmpty())

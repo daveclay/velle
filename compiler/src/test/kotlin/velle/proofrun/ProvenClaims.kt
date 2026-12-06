@@ -37,6 +37,12 @@ internal data class ProvenClaims(
      * arrive in the forbidden state and is rightly refused; a test gives them for a spec written to have one.
      */
     val constraintsThatRefuseNoAct: List<Int> = emptyList(),
+    /**
+     * Whether the validator judged every rule that fires with nobody asking against every prohibition the rule can
+     * move (V10, V26, V29). A spec that draws advisory A12 has a pair the compiler could not judge, so a firing of
+     * such a spec that a constraint refuses breaks no claim.
+     */
+    val everyFiringWithNobodyAskingWasJudged: Boolean = true,
 )
 
 internal fun provenClaims(source: String): ProvenClaims {
@@ -53,7 +59,8 @@ internal fun provenClaims(source: String): ProvenClaims {
         val never = model.nevers[index]
         !validator.isRefusal(never) && model.summaryOfRefExpr(never.target).fields.none { field -> field in transientFields }
     }
-    return ProvenClaims(rulesThatDisarm.toSet(), singularReads, prohibitions)
+    val everyFiringWasJudged = validator.diagnostics.none { diagnostic -> diagnostic.code == "A12" }
+    return ProvenClaims(rulesThatDisarm.toSet(), singularReads, prohibitions, everyFiringWithNobodyAskingWasJudged = everyFiringWasJudged)
 }
 
 /**
