@@ -20,11 +20,7 @@ Three checks print the error, one for each thing a rule can do.
 | V26 | deletes a record | `compiler/src/test/resources/diagnostics/V26-nightly-delete-forbidden.velle` |
 | V29 | creates a record | `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` |
 
-**Where the records in the error come from.** No record exists while a spec is compiled. To decide whether a rule can apply to a record that a prohibition forbids the rule's effect for, the compiler asks the SMT solver, a program that searches for values that make a set of conditions true. When such a record can exist, the solver answers with one made-up example: a few records, with a value that the solver chose for every field. This file calls that answer "the solver's example".
-
-The error ends its first sentence by describing the records of the solver's example. The description names the shape of each record and says how the records point at each other, as in "an Order, and a Shipment with order the Order above". The description leaves out the values that the solver chose, which OQ311 D3 decided. Before OQ311 the V29 error printed them: "an Order with placedOn 1970-01-02, and a Shipment with order the Order above at 1970-01-09T06:00:00Z". Those dates were the solver's choices and meant nothing to an author.
-
-The rest of this file calls that part of the error "the description of the records".
+The error ends its first sentence by describing the records involved. No record exists while a spec is compiled, so these are records that the conditions of the spec allow to exist. The description names the shape of each record and says how the records point at each other, as in "an Order, and a Shipment with order the Order above". The rest of this file calls that part of the error "the description of the records".
 
 ### The spec where the description of the records is enough
 
@@ -119,36 +115,26 @@ I recommend yes. OQ311 D3 set the goal that the error names the problem "in the 
 
 ### D2. Where the compiler gets the words
 
-D2 matters only if D1 is yes. Which of the three sources below should the compiler use? Each is shown against the V10 spec of section 1. None of the three is built, so each proposed text is a sketch.
+D2 matters only if D1 is yes. Which of the two sources below should the compiler use? Each is shown against the V10 spec of section 1. Neither is built, so each proposed text is a sketch.
 
 **Option A: the prohibition, read as the rule leaves the record.** The compiler takes the prohibition's condition, `closed and balance > 0`, and puts in what the rule assigns, `closed = true`. What remains is `balance > 0`. The error names the record by the rule's own condition and adds what remains:
 
 > ... forbids that for a record the rule applies to: a DormantAccount where balance > 0.
 
 - Pro: every word comes from the spec, and the condition is the one that the author negates to answer the error.
-- Pro: none of the solver's chosen values appears, as OQ311 D3 decided.
 - Con: this works for an assignment. For a delete or a create, nothing is put in for a field. The compiler would need a sentence of its own for each kind, such as "an Order where shipped, whose only Payment is the one that the rule deletes". Those errors would keep today's description of the records until such sentences are designed.
 - Con: when the rule assigns a computed value, what remains reads less plainly. For a rule that assigns `balance = balance - fee` beside `never (Account where balance < 0)`, what remains is `balance - fee < 0`, which is correct and takes a moment to read.
 
-**Option B: the solver's example, with the values that the solver chose.** The error describes the account of the solver's example, values included:
-
-> ... forbids that for a record the rule applies to: an Account with dormant true, closed false, and balance 1.
-
-- Pro: the same code serves all three checks, because the solver always returns an example.
-- Pro: the example is concrete, and an author can check the example against the spec by hand.
-- Con: the error shows a value that the solver chose, which OQ311 D3 decided against. The value 1 is the solver's choice, and an author may read the error as being about a balance of 1.
-- Con: fields that have nothing to do with the problem appear too, since the solver gives every field a value. The compiler would have to choose which fields to print.
-
-**Option C: the fields that the rule's condition says nothing about.** The compiler names each field that the prohibition reads and the rule's condition does not:
+**Option B: the fields that the rule's condition says nothing about.** The compiler names each field that the prohibition reads and the rule's condition does not:
 
 > ... forbids that for a record the rule applies to: an Account. The prohibition reads 'Account.balance', and the condition of 'CloseDormant' says nothing about 'balance'.
 
 - Pro: the same code serves all three checks. For the V26 spec the error would say that the condition of `DropDisputed` says nothing about `Order.shipped`.
-- Pro: none of the solver's chosen values appears, and the error points at the exact word that is missing from the rule's condition.
+- Pro: the error points at the exact word that is missing from the rule's condition.
 - Con: the error names a field and does not state the condition. The author still works out that the condition is `balance > 0`.
 - Con: when both statements read the same field with different limits, such as a rule on `balance > -5` beside a prohibition on `balance > 0`, no field is left to name, and the error falls back to today's description of the records. That spec has not been run.
 
-I recommend option A for assignments, with today's description of the records kept for a delete and a create until a spec shows that the description falls short there. Option A is the only one that states the condition in the author's words, and the V10 spec is the one where today's error falls short most plainly. Options A and C can also be combined, with C used where A has nothing to put in.
+I recommend option A for assignments, with today's description of the records kept for a delete and a create until a spec shows that the description falls short there. Option A states the condition in the author's words, where option B names only a field, and the V10 spec is the one where today's error falls short most plainly. Options A and B can also be combined, with B used where A has nothing to put in.
 
 #### Proposed changes
 
