@@ -153,6 +153,41 @@ refuses "start of a settled OQ is refused" "no open line" start oq0 "first sessi
 refuses "start with no label is refused" "needs a label" start oq2
 succeeds "start --discuss takes the OQ for a design conversation" start oq2 --discuss "design talk"
 check "the flag says being discussed" questions_say "(being discussed since 2026-11-28) Decide what a read returns"
+check "start --discuss commits the flag alone" test "$(in_repository log -1 --format=%s)" = "OQ2: discussion started"
+check "start --discuss makes no branch" test -z "$(in_repository branch --list oq2)"
+check "start --discuss makes no worktree" test ! -d "$(worktree_of oq2)"
+check "start --discuss says where the OQ's file is, in the main checkout" output_says "$REPOSITORY/working-docs/questions/OQ2-second.md"
+check "start --discuss names the command that makes the worktree" output_says "work worktree oq2"
+refuses "a second design conversation of a held OQ is refused" "OQ2 is held" start oq2 --discuss "another talk"
+
+echo "a design conversation, then its worktree, then its build"
+new_repository
+refuses "worktree of an OQ nobody holds is refused" "is not held" worktree oq2
+succeeds "start --discuss" start oq2 --discuss "design talk"
+succeeds "resume of a design conversation with no branch" resume oq2 --discuss
+check "resume makes no worktree for it" test ! -d "$(worktree_of oq2)"
+check "resume says where the OQ's file is" output_says "$REPOSITORY/working-docs/questions/OQ2-second.md"
+check "resume names the next item" output_says "- [ ] Write the first thing"
+succeeds "status of a design conversation with no branch" status
+check "status says the OQ has no worktree" output_says "no branch and no worktree"
+succeeds "worktree makes the branch and the worktree of a held OQ" worktree oq2
+check "worktree prints the directory" output_says "$(worktree_of oq2)"
+check "the branch exists" in_repository show-ref --verify -q refs/heads/oq2
+check "the worktree exists" test -d "$(worktree_of oq2)"
+check "the OQ is still being discussed" questions_say "(being discussed since 2026-11-28) Decide what a read returns"
+succeeds "worktree a second time changes nothing" worktree oq2
+check "the second call prints the same directory" output_says "$(worktree_of oq2)"
+succeeds "start of the build takes over the design conversation" start oq2 "builder"
+check "start says whose conversation is over" output_says "design talk"
+check "start prints the worktree the conversation made" output_says "$(worktree_of oq2)"
+check "the flag says being built" questions_say "(being built since 2026-11-28) Decide what a read returns"
+check "the flag is written once" test "$(questions | grep -c 'being ')" = "1"
+refuses "a second build of a held OQ is refused" "OQ2 is held" start oq2 "second builder"
+refuses "a design conversation of an OQ being built is refused" "OQ2 is held" start oq2 --discuss "late talk"
+succeeds "start --discuss of another OQ" start oq1 --discuss "design talk"
+succeeds "start of a build whose conversation made no worktree" start oq1 "builder"
+check "start makes the branch" in_repository show-ref --verify -q refs/heads/oq1
+check "start makes the worktree" test -d "$(worktree_of oq1)"
 
 echo "two starts at the same moment"
 new_repository
@@ -249,9 +284,27 @@ done
 check "the slow run that finish started still ran, and passed" test "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)"
 check "the request is used up" test ! -e "$REPOSITORY/.git/work/test-requested"
 
-echo "finish of a design conversation"
+echo "finish of a design conversation that wrote only the OQ's file"
 new_repository
 succeeds "start --discuss" start oq1 --discuss "design talk"
+echo "# OQ1 — Make an act say who asked" > "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+FAST_TESTS=false succeeds "finish with no branch runs no tests and merges nothing" finish oq1 -m "its file is written"
+check "finish says nothing was merged" output_says "nothing was merged"
+check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
+check "finish commits the file written in the main checkout" test "$(in_repository show HEAD:working-docs/questions/OQ1-who-asked.md)" = "# OQ1 — Make an act say who asked"
+check "the commit is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
+check "the main checkout is clean" test -z "$(in_repository status --porcelain)"
+check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
+succeeds "the OQ can be taken again" start oq1 --discuss "the talk goes on"
+succeeds "release of a design conversation with no branch" release oq1
+check "release removes the flag" questions_do_not_say "being discussed"
+check "release says there was no branch" output_says "had no branch"
+refuses "finish of an OQ with no branch that nobody holds is refused" "is not held" finish oq1 -m "nothing"
+
+echo "finish of a design conversation with a survey file"
+new_repository
+succeeds "start --discuss" start oq1 --discuss "design talk"
+succeeds "worktree for the survey file" worktree oq1
 echo "# OQ1 — Make an act say who asked" > "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
 echo "-- a new spelling" > "$(worktree_of oq1)/working-docs/examples/survey/02-new-refused.velle"
 commit_in "$(worktree_of oq1)" "OQ1: a survey file"
@@ -276,12 +329,13 @@ succeeds "share commits the file written in the main checkout" share oq1
 check "the file is committed on main" oq1_file_on_main_says "# OQ1 — Make an act say who asked"
 check "the commit is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
 check "the line is linked and still flagged" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — (being discussed since 2026-11-28) Make an act say who asked"
-check "the OQ is still held" test -d "$(worktree_of oq1)"
+check "share makes no worktree" test ! -d "$(worktree_of oq1)"
 check "share leaves another OQ's file uncommitted" test "$(in_repository status --porcelain)" = " M working-docs/questions/OQ2-second.md"
 in_repository checkout -q -- working-docs/questions/OQ2-second.md
 HEAD_BEFORE_SHARE=$(in_repository rev-parse main)
 succeeds "share with nothing new" share oq1
 check "share with nothing new commits nothing" test "$(in_repository rev-parse main)" = "$HEAD_BEFORE_SHARE"
+succeeds "worktree for the survey file" worktree oq1
 echo "-- a new spelling" > "$(worktree_of oq1)/working-docs/examples/survey/02-new-refused.velle"
 commit_in "$(worktree_of oq1)" "OQ1: a survey file"
 echo "D1" >> "$OQ1_FILE"
