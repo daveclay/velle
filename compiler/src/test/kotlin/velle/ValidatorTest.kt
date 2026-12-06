@@ -486,20 +486,20 @@ class ValidatorTest {
 
     @Test
     fun `F1 - a creation supplying a field the shape does not have`() {
-        assertEquals(listOf(Diagnostic("F1", "rule 'SendReceipt' — 'Receipt' has no field 'colour'")),
-            diags(receiptCreationSupplying(", colour: \"red\"")))
+        assertEquals(listOf("[F1] rule 'SendReceipt' — 'Receipt' has no field 'colour'"),
+            diags(receiptCreationSupplying(", colour: \"red\"")).map { diagnostic -> diagnostic.toString() })
     }
 
     @Test
     fun `F3 - a creation supplying a timestamp field`() {
-        assertEquals(listOf(Diagnostic("F3", "rule 'SendReceipt' supplies 'Receipt.issuedAt' — timestamp fields are commit metadata")),
-            diags(receiptCreationSupplying(", issuedAt: now")))
+        assertEquals(listOf("[F3] rule 'SendReceipt' supplies 'Receipt.issuedAt' — timestamp fields are commit metadata"),
+            diags(receiptCreationSupplying(", issuedAt: now")).map { diagnostic -> diagnostic.toString() })
     }
 
     @Test
     fun `F3 - a creation supplying a derived property`() {
-        assertEquals(listOf(Diagnostic("F3", "rule 'SendReceipt' supplies derived 'Receipt.doubled'")),
-            diags(receiptCreationSupplying(", doubled: 0")))
+        assertEquals(listOf("[F3] rule 'SendReceipt' supplies derived 'Receipt.doubled'"),
+            diags(receiptCreationSupplying(", doubled: 0")).map { diagnostic -> diagnostic.toString() })
     }
 
     @Test

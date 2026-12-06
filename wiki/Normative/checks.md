@@ -20,6 +20,19 @@ The test is `compiler/src/test/kotlin/velle/proofrun/ProofsHoldAtRunTimeTest.kt`
 
 Severity: **F** foundations (name/type layer), **V** required semantic checks (errors), **E** extension checks (the registered types and the stores that hold them, [§5](Reference-05-Scalars#extension-types)), **A** advisories (guidance the author may ignore, [§20](Reference-20-State-change-patterns)). A check may also report a note: something the compiler could not settle, which never stops a spec compiling ([V41](#v41--a-rule-and-a-prohibition-that-cannot-both-take-effect)).
 
+## Where a message points
+
+Every error and every advisory says which lines of the spec to go to. The compiler prints the message, and beneath the message one line for each place the message is about:
+
+```
+[V10] rule 'CloseDormant' assigns 'Account.closed' on Nightly with nobody asking, and the 'never' (Account where closed and (balance > 0)) forbids that for a DormantAccount where balance > 0. ...
+    line 5: closed: boolean initially false
+    line 10: never (Account where closed and balance > 0)
+    line 20: rule CloseDormant when DormantAccount on Nightly
+```
+
+A place is the line on which a declaration starts, shown as the author wrote the line. The places of a message are the declarations that the message names: each rule and each shape between quotes, each field written as `'Shape.field'`, and each prohibition that the message quotes. A message that names no declaration quotes what the author wrote, such as an expression or a name the spec does not declare, and then points at the first lines of the spec that hold the quoted text. `velle describe` prints the places beneath each advisory and note, and a refused draft lists the places beneath each reason. [diagnostics.md](diagnostics) shows the places of every catalogued message. `compiler/src/test/kotlin/velle/PlacesInTheSpecTest.kt` pins the places.
+
 ## Foundations
 
 ### F1 — Name resolution and casing

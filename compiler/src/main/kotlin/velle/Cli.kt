@@ -113,7 +113,7 @@ object Cli {
             appendLine()
             appendLine("Each is something the compiler did not prove either way. None stops it validating.")
             appendLine()
-            notes.forEach { note -> appendLine(listItem(note.toString())) }
+            notes.forEach { note -> appendLine(note.asListItem()) }
         }
     }
 
@@ -127,7 +127,7 @@ object Cli {
             appendLine()
             appendLine("Each is something the spec says that its author may not have meant. None stops it validating.")
             appendLine()
-            advisories.forEach { advisory -> appendLine(listItem(advisory.toString())) }
+            advisories.forEach { advisory -> appendLine(advisory.asListItem()) }
         }
     }
 
@@ -177,11 +177,6 @@ object Cli {
     }
 
     /** A message as one item of a Markdown list, its later lines kept inside the item. */
-    private fun listItem(message: String): String {
-        val messageLines = message.lines()
-        return (listOf("- " + messageLines.first()) + messageLines.drop(1).map { line -> "  " + line.trim() }).joinToString("\n")
-    }
-
     private fun unknownName(path: String, name: String, focusNames: Map<String, List<String>>, ruleNames: List<String>): String = buildString {
         appendLine("`$name` is not the name of a shape, an act, a refinement, or a rule in `$path`. The names it could be,")
         appendLine("each shape or act with its refinements under it:")
