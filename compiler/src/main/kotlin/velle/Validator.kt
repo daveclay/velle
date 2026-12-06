@@ -31,7 +31,7 @@ import velle.validation.*
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 for a read of a base shape, which is
- * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A11 are advisory, via
+ * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A12 are advisory, via
  * Validator.advisories.
  *
  * This class holds what the checks share: the model, the diagnostics they add

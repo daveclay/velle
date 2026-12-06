@@ -64,7 +64,7 @@ act Payout {
 - An optional link, `advisor: one Advisor?`, also lets go, and so does a `many` set: the deleted record leaves the set.
 - A required link typed with a union ([§9](Reference-09-Composing-refinements)) holds a record of any shape in the union.
 
-A rule that deletes a held shape's record says what happens to a held one, with the `is held` test ([§10](Reference-10-Predicate-expressions#testing-presence-emptiness-membership-and-holding-with-is)). [§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at) shows how.
+A rule that deletes works within that limit: a request that would leave a required link pointing at a deleted record is turned away. A spec asks whether a record is held with the `is held` test ([§10](Reference-10-Predicate-expressions#testing-presence-emptiness-membership-and-holding-with-is)). [§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at) shows both.
 
 ### Rules the compiler enforces
 

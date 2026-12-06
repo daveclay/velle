@@ -130,9 +130,10 @@ internal fun Validator.reportFiringWithNobodyAsking(code: String, whatTheRuleDoe
     val prohibition = "the '${never.keyword}' (${Printer.prohibitionBody(never)})"
     val recordsOfTheCase = verdict.recordsOfTheCaseInWords
     if (recordsOfTheCase == null) {
-        diagnostics.add(Diagnostic.note(code, "the compiler could not tell whether $prohibition forbids what rule '${rule.name}' does for a " +
-            "record the rule applies to, because ${verdict.notProvenInWords}. $whatTheRuleDoes, so a firing the prohibition forbids " +
-            "would be refused at every tick with no request to turn away (Reference §21)"))
+        // advisory A12: the spec compiles, and the author is told which pair the compiler could not judge
+        diagnostics.add(Diagnostic("A12", "$whatTheRuleDoes, and the compiler could not tell whether $prohibition forbids that for a " +
+            "record the rule applies to, because ${verdict.notProvenInWords}. A firing the prohibition forbids would be refused at " +
+            "every tick, with no request to turn away (Reference §21)", advisory = true))
         return
     }
     diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $prohibition forbids that for a record the rule applies to: " +
