@@ -26,6 +26,16 @@ class SentenceAboutTheBooksAfterARequestTest {
         return VelleSystem(Model(Parser.parse(spec)))
     }
 
+    /** A system over a spec that validates and draws advisory A11 for [sentence], and nothing else. */
+    private fun validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(spec: String, sentence: String): VelleSystem {
+        assertEquals(emptyList(), messages(spec))
+        val advisory = Validator.advisories(spec).single()
+        assertEquals("A11", advisory.code)
+        assertTrue(advisory.message.startsWith("the 'never' ($sentence) is read when"), advisory.message)
+        assertEquals(emptyList(), Validator.notes(spec).map { note -> note.message })
+        return VelleSystem(Model(Parser.parse(spec)))
+    }
+
     private fun idOfAccepted(result: CommitResult): Long = assertIs<CommitResult.Accepted>(result).id
 
     private fun reasonOfRefused(result: CommitResult): String = assertIs<CommitResult.Refused>(result).reason
@@ -38,8 +48,8 @@ class SentenceAboutTheBooksAfterARequestTest {
     // ── the withdrawal ──
 
     @Test
-    fun `a sentence on the request about the balance the withdrawal leaves turns no overdrawing withdrawal away`() {
-        val system = validatedSilently(surveySpec("on-request-accepted"))
+    fun `a sentence on the request about the balance the withdrawal leaves turns no overdrawing withdrawal away, and draws the advisory`() {
+        val system = validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(surveySpec("on-request-accepted"), "Withdraw where account.balance < 0")
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("10"))))
             idOfAccepted(withdraw(system, account, "50"))
@@ -105,8 +115,8 @@ class SentenceAboutTheBooksAfterARequestTest {
     }
 
     @Test
-    fun `a refusal that the proven guarantee shows can never turn a fill away draws no advisory and no note`() {
-        val system = validatedSilently(surveySpec("refusal-turns-nothing-away-accepted"))
+    fun `a refusal that can never turn a fill away, beside the sentence over the prescription, draws the advisory`() {
+        val system = validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(surveySpec("refusal-turns-nothing-away-accepted"), "FillPrescription where prescription.remaining < 0")
         system.scope {
             val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
             val fillOfNine = reasonOfRefused(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 9)))

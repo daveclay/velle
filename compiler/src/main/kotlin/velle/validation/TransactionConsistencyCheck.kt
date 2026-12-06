@@ -79,6 +79,18 @@ internal fun Validator.checkRulesAgainstProhibitions() {
     }
 }
 
+/**
+ * Whether [rule] can fire inside an act's transaction and leave no record in the state [never] forbids, when [never]
+ * is read where the transaction closes. Asked of a refusal, which is read when the request arrives, this says whether
+ * the other reading of the sentence is consistent with the rule too (advisory A11).
+ */
+internal fun Validator.canFireAndKeepWhenReadAtTheClose(rule: RuleDecl, never: NeverDecl): Boolean {
+    val rulesInside = rulesFiringOnlyInsideATransaction()
+    if (rule !in rulesInside) return false
+    val firedBy = rulesInside.associateWith { other -> rulesFiredByCommitsOf(other, rulesInside) }
+    return rowsAnswered(rule, never, rulesInside, firedBy).canKeepIt
+}
+
 /** A refusal checked at its request's own commit is not read again after the rules, so no rule can leave its request forbidden by it. */
 private fun Validator.isARefusalReadBeforeAnyRule(never: NeverDecl): Boolean =
     model.isOverRequestsOnly(never) && model.nevers.indexOf(never) in doorNevers

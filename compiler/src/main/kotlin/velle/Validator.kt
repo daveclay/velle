@@ -31,7 +31,7 @@ import velle.validation.*
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 for a read of a base shape, which is
- * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A10 are advisory, via
+ * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A11 are advisory, via
  * Validator.advisories.
  *
  * This class holds what the checks share: the model, the diagnostics they add
@@ -107,6 +107,7 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
         checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
         checkRulesAgainstProhibitions() // V41 (a rule and a prohibition that cannot both take effect, over an act's whole transaction)
+        checkSentencesReadBeforeTheirRule() // A11 (advisory): a sentence about a stored record, written over a request and read before its rule
         reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 
