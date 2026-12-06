@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1 and D2 are decided, and D3, D4, D5, D6, and D7 await him. Section 7 holds the plan for what D1 and D2 settle. The plan is complete only when the five open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D5, and D7 are decided, and D3, D4, and D6 await him. Section 7 holds the plan for what D1, D2, D5, and D7 settle. The plan is complete only when the three open decisions are answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -16,9 +16,9 @@
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
 | D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Open. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
-| D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Open. |
+| D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Open. |
-| D7 | The decision that a required reference is the limit a delete works within, so that no `is held` sentence is demanded. Open. |
+| D7 | The decision that a required reference is the limit a delete works within, so that no `is held` sentence is demanded. Decided. |
 | V10 | The check that demands a proof of every rule that assigns a field a `never` over a stored shape reads. |
 | V24 | The check that refuses a rule that deletes a record a required reference can point at, unless the spec says what happens to a record that is still pointed at. |
 | V29 | The check that demands the same proof of a rule that fires with nobody asking. |
@@ -225,7 +225,7 @@ I recommend yes. The compiler may still find that no request can ever be turned 
 - Reference §21, "Three kinds of prohibition, by the shape it names", becomes two kinds, and `wiki/Normative/GLOSSARY.md` changes the entry for "prohibition".
 - `wiki/Normative/checks.md` and `wiki/Normative/evaluation.md` replace "guarantee" wherever the word names a kind.
 
-### D5. What decides the reading of a sentence over a request when both readings are consistent
+### D5. What decides the reading of a sentence over a request when both readings are consistent · Decided 2026-12-06
 
 A rule of the request changes a field that the sentence reads, and the sentence is consistent whether read before the rule or after. Which reading does the runtime take: does the shape that the sentence names decide, does the validator choose, or is every sentence read after the rules have run?
 
@@ -276,6 +276,8 @@ A withdrawal of 1 from 10 is accepted under both readings, so neither reading is
 
 I recommend option A.
 
+**Decided:** option A, Dave, 2026-12-06: "D5 is option A". The shape that the sentence names decides. Dave first checked the two gaps of option A. Of the `keepAtLeast` gap Dave said "that feels like it's a small gap, and an awkward thing to say", and the `is held` sentence was settled as D7 so that the answer here is not reversed later.
+
 ### D6. The compiler advises when a sentence about a stored record is written over a request
 
 Does the compiler print an advisory for a sentence over a request when the three facts of case 3 hold together: the condition reads only the record the request points at, a rule of that request assigns a field the condition reads, and both readings are consistent?
@@ -297,7 +299,7 @@ I recommend yes. The design principle in the root `CLAUDE.md` fits: the compiler
 - A new advisory in `compiler/src/main/kotlin/velle/Validator.kt`, with an entry in `wiki/Normative/checks.md` and a fixture under `compiler/src/test/resources/diagnostics/`.
 - `working-docs/examples/survey/73-after-handling-on-request-accepted.velle` draws the advisory, asserted in `SentenceAboutTheBooksAfterARequestTest.kt`.
 
-### D7. A required reference is the limit that a delete works within, and no `is held` sentence is demanded
+### D7. A required reference is the limit that a delete works within, and no `is held` sentence is demanded · Decided 2026-12-06
 
 Does the compiler accept a rule that deletes a record which a required reference can point at, with no `is held` sentence demanded, and does the runtime turn away a transaction that leaves a required reference pointing at a deleted record?
 
@@ -370,13 +372,15 @@ I recommend yes. Under D7 nothing in the validator mentions `is held` together w
 - `examples/moderation/moderation.velle` loses `never (HandOverAndClose where departing is held)`, and `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` loses the same kind of sentence.
 - OQ305 D1 is answered by this decision, as option D of that file, and the session that holds OQ305 is told.
 
+**Decided:** yes, Dave, 2026-12-06. Of the reasoning above, and of the spec with the sentence deleted, Dave said "that makes sense to me", and then answered the two decisions together: "D5 is option A, then yes?"
+
 ## 6. What the decisions do to the other open questions
 
 This table is my reading. Each row is checked with the session that holds that OQ before anything is closed.
 
 | OQ | What the OQ is about | What D1 and D2 do to the OQ |
 |---|---|---|
-| OQ301 | An author cannot say "the state this request leaves" in a sentence over a request, and the spec of section 1 does not compile. | D2 removes the refusal. Option A of D5, if Dave chooses that option, answers the first part with "write the sentence over the stored shape". |
+| OQ301 | An author cannot say "the state this request leaves" in a sentence over a request, and the spec of section 1 does not compile. | D2 removes the refusal. Option A of D5 answers the first part with "write the sentence over the stored shape". |
 | OQ81 | The compiler refuses a `never` that follows a relationship a rule assigns, as not proven. | The refusal goes with check V10. |
 | OQ53 | Specs that are right and that a check refuses. | The specs refused by check V10 leave the list. |
 | OQ279, OQ282, OQ283 | Whether a check that has no answer stays silent or prints a note, and how many notes. | A spec never waits on a proof, so a check with no answer has nothing to report. OQ282 D1 awaits Dave today and is worth reading again in that light. |
@@ -386,7 +390,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1 and D2 only. The changes proposed under D3, D4, D6, and D7 join the plan as each is decided.
+This section is the plan for D1, D2, D5, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. The changes proposed under D3, D4, and D6 join the plan as each is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -397,6 +401,11 @@ This section is the plan for D1 and D2 only. The changes proposed under D3, D4, 
 7. Rewrite Reference §21, "What the compiler checks", and the entry for V10 in `wiki/Normative/checks.md`.
 8. Rename the survey files whose result changes, starting with `73-after-handling-over-stored-field-refused.velle` and `73-after-handling-other-rule-refused.velle`, and rewrite their rows in the survey README through `tools/work survey --replace`.
 9. Read `examples/` for sentences over a request that only restate a sentence over a stored shape, as `examples/pharmacy/pharmacy.velle` may hold, and report them to Dave. Whether an example keeps both sentences is his choice.
+10. Make the runtime turn away a transaction that leaves a required reference pointing at a deleted record, with a rejection that names the record still pointing, and pin the three answers of D7 in a test.
+11. Change check V24, in `compiler/src/main/kotlin/velle/validation/ReferentialCompletenessCheck.kt` and `DeletionSideReferenceCheck.kt`, so that a rule that deletes is refused only for a contradiction under D1.
+12. Remove from `compiler/src/main/kotlin/velle/validation/DoorSet.kt` the branch that reads an `is held` sentence where the transaction closes.
+13. Rewrite Reference §12, "Deleting a record that others point at", remove "A refusal that asks `is held` is read at the end of the transaction" from Reference §21, and rewrite the entry for V24 in `wiki/Normative/checks.md`.
+14. Delete `never (HandOverAndClose where departing is held)` from `examples/moderation/moderation.velle` and the matching sentence from `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle`, and read the other survey files numbered 24 for results that change.
 
 ## 8. Work items
 
@@ -405,5 +414,7 @@ This section is the plan for D1 and D2 only. The changes proposed under D3, D4, 
 - [ ] Check in the first spec of section 4, case 3, as a survey file, with a test that a withdrawal of 5 from 8 is accepted.
 - [ ] Record in a test what check V41 says of `compiler/src/test/resources/diagnostics/V10-guarantee-broken.velle` with check V10 out of the way.
 - [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
-- [ ] Add the changes of D3, D4, D6, and D7 to section 7 as Dave decides each.
+- [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
+- [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
+- [ ] Add the changes of D3, D4, and D6 to section 7 as Dave decides each.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
