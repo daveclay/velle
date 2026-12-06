@@ -1,6 +1,6 @@
 # OQ315 — Whether the error for a scheduled rule tells the author what the problem is
 
-**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D2 and D3 await him. D1 and D4 are decided. Nothing is built.
+**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D3 awaits him. D1, D2, and D4 are decided. Nothing is built.
 
 **In plain terms:** When a rule that runs on a schedule would do something that a `never` forbids, the compiler refuses the spec and says which kind of record is involved, such as "an Account". The error does not tell the author what the problem is: the rule would close an account that still holds money. This question asks whether the error should say so, and how the compiler finds the words.
 
@@ -90,7 +90,7 @@ The V26 spec has the same shortfall. The description of the shapes there is "a P
 
 ## 2. Six more specs, and what each wording would print
 
-Section 3 proposes two ways to word the error. Option A prints the rule's own condition and then the prohibition's condition as the rule leaves the record. Option B names each field that the prohibition reads and the rule's condition does not. Neither is built. To learn whether either wording comes out right, I wrote six specs that vary what the rule assigns and how the prohibition reads the assigned field. Each of the six compiles to the V10 error today, and each is checked in as a survey file. For each spec I worked out by hand what the two options would print. The compiler printed none of the texts below.
+Section 3 describes two ways to word the error, which this section names option A and option B. Option A prints the rule's own condition and then the prohibition's condition as the rule leaves the record. Option B names each field that the prohibition reads and the rule's condition does not. Neither is built. To learn whether either wording comes out right, I wrote six specs that vary what the rule assigns and how the prohibition reads the assigned field. Each of the six compiles to the V10 error today, and each is checked in as a survey file. For each spec I worked out by hand what the two options would print. The compiler printed none of the texts below.
 
 ### A value worked out from the record's other fields
 
@@ -298,7 +298,7 @@ The six specs are assignments that I chose. A spec from a real system may assign
 Roster of the decisions:
 
 - D1: whether the error tells the author what the problem is.
-- D2: where the compiler gets the words.
+- D2: how the error tells the author what the problem is.
 - D3: what the compiler does when the compiler cannot confirm the wording.
 - D4: whether an error or an advisory says which lines of the spec to go to.
 
@@ -322,50 +322,42 @@ I recommend yes. OQ311 D3 set the goal that the error names the problem "in the 
 
 **Decided:** yes, 2026-12-06. Dave: "it should provide as much info as needed for the author to understand the problem. Any less is insufficient."
 
-### D2. Where the compiler gets the words
+### D2. How the error tells the author what the problem is · Decided 2026-12-06
 
-D2 matters only if D1 is yes. Which of the two sources below should the compiler use? Each is shown against the V10 spec of section 1. Neither is built, so each proposed text is a sketch.
+This section first asked Dave to choose between two wordings, option A and option B. Dave answered that the two are not rivals: each serves the specs where that wording tells the author enough. The section is rewritten to say when the error uses each. Section 2 keeps the names option A and option B, and its findings stand.
 
-**Option A: the prohibition, read as the rule leaves the record.** The compiler takes the prohibition's condition, `closed and balance > 0`, and puts in what the rule assigns, `closed = true`. What remains is `balance > 0`. The error names the record by the rule's own condition and adds what remains:
+**The rule.** The error tells the author enough to understand the problem. The error uses the wording that does so for the spec at hand.
 
-> ... forbids that for a record the rule applies to: a DormantAccount where balance > 0.
+1. **The condition (option A), where the compiler can state one.** For a rule that assigns, the error prints the rule's own condition and then the prohibition's condition with each assigned field replaced by what the rule assigns. For the V10 spec of section 1: "a DormantAccount where balance > 0". Where the prohibition holds an `or`, the compiler asks the solver about each half and leaves out a half that can never hold beside the rule's condition. For `working-docs/examples/survey/74-scheduled-rule-error-either-of-two-conditions-refused.velle` the error then prints "a Project where idle and not archived and openTasks == 0, where unpaidInvoices > 0".
+2. **The fields (option B), where the condition is not available or does not say enough.** The error names each field that the prohibition reads and the rule's condition says nothing about. For the delete in `compiler/src/test/resources/diagnostics/V26-nightly-delete-forbidden.velle`, where no assigned field exists to replace, the error says that the condition of `DropDisputed` says nothing about `Order.shipped`.
+3. **The description of the shapes stays in every error**, since the description says which records are involved and how one points at another. For the create in `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` the description alone tells the author the problem.
 
-- Pro: every word comes from the spec, and the condition is the one that the author negates to answer the error.
-- Con: this works for an assignment. For a delete or a create, nothing is put in for a field. The compiler would need a sentence of its own for each kind, such as "an Order where shipped, whose only Payment is the one that the rule deletes". Those errors would keep today's description of the shapes until such sentences are designed.
-- Con: when the rule assigns a computed value, what remains reads less plainly. For a rule that assigns `balance = balance - fee` beside `never (Account where balance < 0)`, what remains is `balance - fee < 0`, which is correct and takes a moment to read.
+**What section 2 says about which wording serves which spec.** The condition was right for all seven specs with a rule that assigns. The fields were the only wording with anything to say for a delete.
 
-**Option B: the fields that the rule's condition says nothing about.** The compiler names each field that the prohibition reads and the rule's condition does not:
-
-> ... forbids that for a record the rule applies to: an Account. The prohibition reads 'Account.balance', and the condition of 'CloseDormant' says nothing about 'balance'.
-
-- Pro: the same code serves all three checks. For the V26 spec the error would say that the condition of `DropDisputed` says nothing about `Order.shipped`.
-- Pro: the error points at the exact word that is missing from the rule's condition.
-- Con: the error names a field and does not state the condition. The author still works out that the condition is `balance > 0`.
-- Con: when both statements read the same field with different limits, no field is left to name, and the error falls back to today's description of the shapes (section 2, "One field read by both statements, with different limits").
-- Con: when the rule assigns a value worked out from other fields, option B names only the fields that the prohibition mentions and misses the rest (section 2, "A value worked out from the record's other fields").
-
-I recommend option A for assignments, with today's description of the shapes kept for a delete and a create until a spec shows that the description falls short there. Section 2 worked both options out by hand against seven specs that assign. Option A printed a true condition in all seven, and option B was exactly right in two. Options A and B can also be combined, with B used where A has nothing to put in, which is the case for a delete.
+**What is not covered yet.** No spec in this file has a rule that assigns where the condition fails to tell the author enough. When a spec shows one, the error for that spec uses the fields, by the rule above, and the spec joins the survey files.
 
 #### Proposed changes
 
-- `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`: `reportFiringWithNobodyAsking` writes the record's description from the chosen source.
-- `wiki/Normative/diagnostics.md`: regenerated, with the new text of the V10 error and of any other error that changes.
-- `wiki/Normative/checks.md` V10, V26, V29: one sentence each on what the error says of the record.
-- `compiler/src/test/kotlin/velle/NeverProofTest.kt`: a test for each kind of rule that pins what the error says of the record.
+- `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`: `reportFiringWithNobodyAsking` writes the condition for a rule that assigns, the fields where no condition is available, and the description of the shapes in every error.
+- `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt`: check V10 hands over what the rule assigns, so that the condition can be written, and asks the solver one query for each half of an `or` in the prohibition.
+- `wiki/Normative/diagnostics.md`: regenerated, with the new text of the V10 and V26 errors.
+- `wiki/Normative/checks.md` V10, V26, V29: one sentence each on how the error tells the author what the problem is.
+- `compiler/src/test/resources/diagnostics/`: the six survey specs of section 2 move here, one file per message that differs, when the build settles.
+- `compiler/src/test/kotlin/velle/NeverProofTest.kt`: a test for each of the nine specs that pins what the error says.
 
-**Decided:**
+**Decided:** both wordings are used, each where that wording tells the author enough, 2026-12-06. Dave: "I don't like splitting D2 when both are possible options depending on potential use cases. The author needs to be told enough to understand the problem, so if option A doesn't provide sufficient info because that option isn't useful for that use case, then it should provide option B if it does."
 
 ### D3. What the compiler does when the compiler cannot confirm the wording
 
-D3 matters only if D1 is yes. When the compiler has written a condition for the error, should the compiler confirm the condition with the solver before printing, and print today's description of the shapes alone when the solver does not confirm?
+When the compiler has written a condition for the error, should the compiler confirm the condition with the solver before printing, and print the fields of D2 in place of the condition when the solver does not confirm?
 
 The compiler can ask the solver two things about a condition: that a record meeting the rule's condition and the printed condition can exist, and that the prohibition forbids the rule's effect for every such record. The compiler already asks the solver a query of the first kind to decide whether to refuse the spec at all.
 
-I recommend confirming and falling back. An error with a wrong condition sends the author to change the wrong thing, and an error with no condition is what the compiler prints today.
+I recommend confirming and falling back. An error with a wrong condition sends the author to change the wrong thing. An error that names the fields in place of the condition still points the author at the right part of the spec.
 
 **If the compiler confirms and falls back**
 - Pro: a condition in an error is always true. The author never acts on a wrong one.
-- Pro: the wording can be built for the plain cases first, and every case that is not covered yet keeps today's error.
+- Pro: the wording can be built for the plain cases first, and every case that is not covered yet gets the fields of D2.
 - Con: each refused rule costs two more queries to the solver.
 - Con: two specs that look alike can draw errors of different detail, when the solver confirms one and reaches the step limit on the other.
 
@@ -396,5 +388,5 @@ Dave raised this decision himself while answering D1, so no question was put to 
 
 ## 4. Work items
 
-- [ ] Build D2's chosen source once D2 and D3 are decided.
+- [ ] Build D2: the condition for a rule that assigns, the fields where no condition is available, and the description of the shapes in every error. D3 decides whether the condition is confirmed first.
 - [ ] Build D4: every error and advisory of the validator says which lines of the spec to go to.
