@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D5, D6, and D7 are decided. D3 was answered and then reopened by Dave for more investigation, and D4 and D8 await him. Section 7 holds the plan for what D1, D2, D5, D6, and D7 settle. The plan is complete only when the three open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D5, D6, and D7 are decided. D3, D4, and D8 await him. D3 states a principle in Dave's words, and one part of D3 is still to be investigated. Section 7 holds the plan for what D1, D2, D5, D6, and D7 settle. The plan is complete only when the three open decisions are answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -14,7 +14,7 @@
 |---|---|
 | D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
-| D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Answered yes and then reopened by Dave on 2026-12-06. Open. |
+| D3 | The decision that a spec is rejected when time passing is the only thing that could bring a rule and a prohibition together. Open. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Decided. |
@@ -24,6 +24,7 @@
 | V24 | The check that refuses a rule that deletes a record a required reference can point at, unless the spec says what happens to a record that is still pointed at. |
 | V26 | The check that demands the same proof as V10 of a rule that deletes a record a `never` reads. |
 | V29 | The check that demands the same proof of a rule that runs on a schedule or after a commit. |
+| V30 | The check that refuses a prohibition over a stored shape that reads the clock. |
 | V40 | The check that refuses an act when the prohibitions over the act together forbid every request. |
 | V41 | The check that refuses a rule that can never fire without the transaction closing in a forbidden state. |
 
@@ -178,32 +179,84 @@ Comparing the two written forms of a sentence can be done at three depths. The v
 
 ## 5. What Dave is asked to decide
 
-### D3. A rule on a schedule may be turned away at run time, the same as a rule that a request sets off
+### D3. A spec is rejected when time passing is the only thing that could bring a rule and a prohibition together
 
-Does a rule on a schedule, or behind `after commit`, that could leave a forbidden record compile, with the firing turned away at run time and reported to a human?
+Is a spec rejected when a rule that runs on a schedule applies to a record for which a prohibition forbids the rule's effect, with the matter judged from the conditions in the spec and never from the values a running system holds?
 
-Today check V29 refuses such a spec unless the solver proves that every firing keeps every prohibition. The reason given in `checks.md` is that the firing has no caller to answer, and that the rule fires again for the same record at every tick and is turned away every time.
+**The principle**, in Dave's words, 2026-12-06: "if time passing is the only thing that _could_ trigger a prohibition, reject the spec."
 
-I recommend yes. Dave's first principle from D1 does not depend on who set the rule off, and the design principle in the root `CLAUDE.md` already says that a rejection "from an act or from a tick, must reach a human with what was rejected and why". The compiler would still refuse a rule on a schedule that can never fire without leaving a forbidden record, which is the test of check V41 applied to a tick.
+**The purpose.** D1 says that a rule is read together with the prohibitions, as one description. For a rule that a request sets off, the place where the rule meets a prohibition is the prohibition doing the job the author gave the prohibition: someone asked, and that person is told no. A rule on a schedule is different. Nobody asked. The rule's condition and the prohibition are both the spec's own statements, and where the two meet, the spec instructs and forbids the same thing for one record. That meeting point is a business case that the product owner and the engineer have not discussed yet. Dave, 2026-12-06: "scheduled rules do feel different from rules on incoming acts."
+
+**The goal.** The validator finds that case from the conditions alone and names the case in the author's own words, so that the author answers the case in the spec. Dave put the challenge this way: "does that require knowing the runtime values? Or can it be worked out from the conditions alone?" The matter can be worked out from the conditions alone, as the example below shows. The validator asks what the conditions allow. The validator never asks which records exist.
+
+The spec is `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle`, laid out with comments. Check V29 refuses the spec today.
+
+```velle
+act Order { reference: text  placedOn: Date }                  -- A stored order.
+act Payment { order: one Order  paidOn: Date }                 -- A stored payment for an order.
+shape UnpaidOrder = Order where not exists (payments)          -- An order with no payment.
+act Cancellation { order: one Order  requestedOn: Date }       -- A stored cancellation of an order.
+shape CancelledOrder = Order where exists (cancellations)      -- An order with a cancellation.
+act Shipment { order: one Order  shippedOn: Date }             -- A stored shipment of an order.
+
+-- "A shipment is never for a cancelled order."
+never (Shipment where order is CancelledOrder)
+
+-- "Each night, cancel every order that has gone unpaid for a week."
+rule CancelUnpaid
+    when (UnpaidOrder where placedOn < today - 7 days and not exists (cancellations))
+    on Nightly {
+    Cancellation from { order: this, requestedOn: today }      -- This line creates the cancellation.
+}
+```
+
+**What would happen if the spec compiled.** The timeline follows the rules as Reference §21 and `wiki/Normative/checks.md` describe them, and has not been run.
+
+| Date | What happens | The state afterwards |
+|---|---|---|
+| 2026-12-01 | An `Order` is committed with `placedOn` of 2026-12-01. No payment arrives. | The order is an `UnpaidOrder`. |
+| 2026-12-03 | A `Shipment` for the order is committed. The order is not a `CancelledOrder`, so the shipment is accepted. | The order is unpaid and shipped. |
+| 2026-12-09 | The nightly tick runs. The order is unpaid, more than a week old, and has no cancellation, so the rule fires and creates a `Cancellation`. The order is now a `CancelledOrder` with a shipment, which the prohibition forbids. The transaction is turned away, and the cancellation is not stored. | Unchanged. |
+| 2026-12-10 and every night after | The order still meets the rule's condition, because the cancellation was never stored. The rule fires again and is turned away again. | Unchanged, until a `Payment` takes the order out of `UnpaidOrder`. |
+
+An order that never shipped is cancelled on 2026-12-09 with no trouble. A person who then commits a `Shipment` for that order is turned away and told, which is the prohibition doing the job the author gave the prohibition. Of the order that is turned away every night, Dave said: "that use case feels like the spec should be rejected. The question is whether the validator can determine that."
+
+**How the validator determines that from the conditions.**
+
+1. The rule changes what the prohibition reads. The rule creates a `Cancellation`, and the prohibition reads `order is CancelledOrder`, which is defined by `exists (cancellations)`. The names show the overlap.
+2. The validator writes down when the rule's effect is forbidden, in terms of the order before the rule runs. After the rule the order is a `CancelledOrder`, and the prohibition forbids a shipment for such an order. So the effect is forbidden when the order has a shipment.
+3. The validator sets that beside the rule's own condition. The rule applies to an order that is unpaid, more than a week old, and has no cancellation. Nothing in that condition, and no other prohibition in the spec, says that such an order has no shipment. Both conditions can hold of one order.
+
+The message names the case: rule `CancelUnpaid` applies to an unpaid order that has a shipment, and the cancellation is forbidden for such an order. The author answers the case in the spec, and the validator sees either answer by the same three steps.
+
+- The author adds `and not exists (shipments)` to the rule's condition. The rule leaves a shipped order alone.
+- The author adds `never (Shipment where order is UnpaidOrder)`. An unpaid order never ships, so the case cannot arise.
+
+"Both conditions can hold of one order" is, in logic, the statement that some values satisfy both. For simple conditions the validator decides by comparing the conditions. For conditions with arithmetic or dates the validator may call a solver, and the solver's search stays inside the compiler. The message shows the case as conditions and shows no values.
+
+**The same principle covers a prohibition that reads the clock.** `never (Invoice where dueOn < today)` over a stored invoice forbids, today, an invoice that was accepted yesterday, with no rule and no request involved. Check V30 refuses such a spec today, and the validator sees the matter from the text of the sentence.
+
+**What stays as D1 and D2 say.** The runtime still checks every prohibition where the transaction of a tick closes. Dave, 2026-12-06: "Velle can't control the outside world beyond it's runtime: engineers still need to do migrations and fixes by hand in the db, and can make mistakes." A record that arrived by such a change can still be turned away at a tick, and the rejection reaches a human with the rule and the record.
+
+**What is not settled.** Step 2 needs the forbidden case written as a condition on the record. When a prohibition reads something the validator cannot follow, the validator cannot write that condition and cannot say whether the two conditions overlap. Check V29 refuses the spec in that situation today. What the validator does there is the part of D3 that Dave has yet to investigate, and a work item in section 8 holds the investigation.
+
+I recommend yes to the principle.
 
 **If we do it**
-- Pro: one definition of a valid spec covers every rule, and an author is never asked for a proof.
-- Pro: the specs that check V29 refuses today because the solver cannot follow a read start to compile.
-- Con: a record can be turned away at every tick for as long as the record stays in the rule's condition, and the only notice is the report at run time.
-- Con: the compiler no longer tells an author at compile time that a rule on a schedule can meet a prohibition.
+- Pro: a rule on a schedule and a rule of a request are judged by one idea, that a rule is read together with the prohibitions, and the two come out differently for a reason an author can follow: one has someone to tell and the other has not.
+- Pro: the refusal reads as the product conversation that is missing, with the case named in the author's words.
+- Pro: no spec compiles in which a record is turned away at every tick by the spec's own statements.
+- Con: the author must answer every case where a scheduled rule and a prohibition meet, including a case that the author knows will not come up in practice.
 
 **If we don't**
-- Pro: a firing that nobody asked for is never turned away at run time in a spec that compiled.
-- Con: a rule on a schedule is held to the test that D1 rejects for a rule of a request, so validity has two definitions.
-- Con: the refusals where the solver has no answer stay.
+- Pro: a rule on a schedule needs no more care from the author than a rule of a request.
+- Con: the order of the timeline above is turned away every night, and the only notice is a report at run time to whoever runs the scheduler.
 
 #### Proposed changes
 
-- `compiler/src/main/kotlin/velle/validation/NeverProofs.kt` and the code of check V29 stop refusing a firing that the solver did not prove, and refuse only a rule that no firing can complete.
-- `wiki/Normative/checks.md` rewrites the entry for V29, and `wiki/Normative/evaluation.md`, "Ticks", says what a human is told when a tick is turned away.
-- `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` and `V29-firing-not-proven.velle` change with the check.
-
-**Decided:** yes, Dave, 2026-12-06: "the principle stays true; the validator does what it can to prove consistency. If the runtime somehow 'ends up' with a value that violates a rule, it'll throw a runtime error." His reasons: "Velle can't control the outside world beyond it's runtime: engineers still need to do migrations and fixes by hand in the db, and can make mistakes. Rejecting an otherwise valid spec because there are hypothetical values that break it is silly and trivial, since that will always be true." What the compiler still refuses, in his words: "whether a rule on a schedule would always violate a rule regardless of runtime values, that is rejected." Dave reopened the decision later on 2026-12-06, before anything was built: "I will want to investigate this further - scheduled rules do feel different from rules on incoming acts. I think the question may be of what 'proof' means in terms of scheduled rules." D3 is open until that investigation is done.
+- Check V29 keeps refusing a spec in which a rule on a schedule, or behind `after commit`, applies to a record for which a prohibition forbids the rule's effect. The message is reworded to name the case as conditions and to show no values, with `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` regenerated.
+- The entry for V29 in `wiki/Normative/checks.md`, and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21, state the principle and the purpose above in place of the demand for a proof.
+- What check V29 does when the validator cannot write the forbidden case as a condition is left as built until the open part of D3 is settled, and `V29-firing-not-proven.velle` stays as the fixture for that case.
 
 ### D4. "Guarantee" stops being a kind of `never`
 
@@ -433,7 +486,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. Steps 16, 17, and 18 belong to D3 and are not built while D3 is open. The changes proposed under D4 and D8 join the plan as each is decided.
+This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. Steps 16, 17, and 18 belong to D3 and are not built until Dave answers D3. The changes proposed under D4 and D8 join the plan as each is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -450,9 +503,9 @@ This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Refe
 13. Rewrite Reference §12, "Deleting a record that others point at", remove "A refusal that asks `is held` is read at the end of the transaction" from Reference §21, and rewrite the entry for V24 in `wiki/Normative/checks.md`.
 14. Delete `never (HandOverAndClose where departing is held)` from `examples/moderation/moderation.velle` and the matching sentence from `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle`, and read the other survey files numbered 24 for results that change.
 15. Add the advisory of D6 after A10: the test of the three facts in the validator, an entry in `wiki/Normative/checks.md`, a fixture under `compiler/src/test/resources/diagnostics/`, and tests that `never (Withdraw where account.frozen)`, the close-account sentence, and `never (Withdraw where amount > account.balance)` draw nothing.
-16. Change check V29 so that a rule on a schedule, or behind `after commit`, is refused only when no firing of the rule can complete without leaving a forbidden record, whatever the values. A firing that the solver did not prove is no longer an error. The same holds for a rule that deletes, which check V26 judges by the same proof.
-17. Confirm in a test that the rejection of a tick reaches the code that called the tick with the rule and the record the rule ran for, as `wiki/Normative/evaluation.md`, "Errors, refusals, and retry", says, and say in "Ticks" on that page that a record may be turned away at each tick while the record stays in the rule's condition.
-18. Rewrite the entry for V29 in `wiki/Normative/checks.md` and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21, and change `V29-firing-breaks-never.velle` and `V29-firing-not-proven.velle` under `compiler/src/test/resources/diagnostics/` with the check.
+16. Reword the message of check V29 so that the message names the case as conditions, in the author's words, and shows no values, and regenerate `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` and `wiki/Normative/diagnostics.md`.
+17. Rewrite the entry for V29 in `wiki/Normative/checks.md` and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21 around the principle and the purpose of D3.
+18. Confirm in a test that the rejection of a tick reaches the code that called the tick with the rule and the record the rule ran for, as `wiki/Normative/evaluation.md`, "Errors, refusals, and retry", says.
 
 ## 8. Work items
 
@@ -463,6 +516,6 @@ This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Refe
 - [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
 - [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
 - [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
-- [ ] Investigate with Dave what a proof means for a rule on a schedule, and rewrite D3 and steps 16 to 18 of section 7 from the result.
+- [ ] Investigate with Dave what the validator does about a rule on a schedule when the validator cannot write the forbidden case as a condition, and add the result to D3.
 - [ ] Add the changes of D4 and D8 to section 7 as Dave decides each.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
