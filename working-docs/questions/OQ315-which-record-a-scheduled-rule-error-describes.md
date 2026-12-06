@@ -1,6 +1,6 @@
 # OQ315 — Whether the error for a scheduled rule says which condition makes a record a problem
 
-**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D1 and D2 await him. Nothing is built.
+**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
 
 **In plain terms:** When a rule that runs on a schedule would do something that a `never` forbids, the compiler refuses the spec and says which kind of record is involved, such as "an Account". The error does not say what is true of that account, such as "an account that still holds money". This question asks whether the error should say so, and how the compiler finds the words.
 
@@ -88,12 +88,218 @@ The description of the shapes is "an Account". The error does not say that the a
 
 The V26 spec has the same shortfall. The description of the shapes there is "a Payment with order the Order below, and an Order", and the error does not say that the order is a shipped one.
 
-## 2. What to decide
+## 2. Six more specs, and what each wording would print
+
+Section 3 proposes two ways to word the error. Option A prints the rule's own condition and then the prohibition's condition as the rule leaves the record. Option B names each field that the prohibition reads and the rule's condition does not. Neither is built. To learn whether either wording comes out right, I wrote six specs that vary what the rule assigns and how the prohibition reads the assigned field. Each of the six compiles to the V10 error today, and each is checked in as a survey file. For each spec I worked out by hand what the two options would print. The compiler printed none of the texts below.
+
+### A value worked out from the record's other fields
+
+The spec is `working-docs/examples/survey/74-scheduled-rule-error-computed-value-refused.velle`.
+
+```velle
+act Account {
+    used: integer                        -- The units the account used this month.
+    fee: integer                         -- The fixed monthly fee.
+    creditLimit: integer                 -- The most the account may owe.
+    owed: integer initially 0            -- What the account owes.
+    billed: boolean initially false      -- Whether the month has been billed.
+}
+
+shape UnbilledAccount = Account where not billed   -- An account that has not been billed yet.
+
+-- "An account never owes more than the account's credit limit."
+never (Account where owed > creditLimit)
+
+-- "Each month, bill every account for the units used and the fee."
+-- The compiler refuses this rule with check V10.
+rule Bill when UnbilledAccount on Monthly {
+    owed = used + fee                    -- This line works out what the account owes.
+    billed = true                        -- This line marks the account as billed.
+}
+```
+
+- **The record that is a problem:** an unbilled account whose units and fee together come to more than the credit limit.
+- **Option A would print:** "an UnbilledAccount where used + fee > creditLimit". The compiler replaces `owed` in the prohibition with `used + fee`, which the rule assigns.
+- **Option B would print:** "the condition of 'Bill' says nothing about 'creditLimit'". The prohibition reads `owed` and `creditLimit`, and the rule assigns `owed`.
+- **What the spec shows:** option A states the whole condition. Option B leaves out `used` and `fee`, because the prohibition never mentions them, so the author is pointed at one of three fields.
+
+### One field read by both statements, with different limits
+
+The spec is `working-docs/examples/survey/74-scheduled-rule-error-same-field-two-limits-refused.velle`.
+
+```velle
+act Account {
+    balance: integer                     -- The money the account holds.
+    closed: boolean initially false      -- Whether the account is closed.
+}
+
+-- "A closed account never has money in it."
+never (Account where closed and balance > 0)
+
+-- "Each night, close every open account that holds less than 100."
+-- The compiler refuses this rule with check V10.
+rule CloseSmall when (Account where not closed and balance < 100) on Nightly {
+    closed = true                        -- This line closes the account.
+}
+```
+
+- **The record that is a problem:** an open account that holds more than 0 and less than 100.
+- **Option A would print:** "an Account where not closed and balance < 100, where balance > 0".
+- **Option B would print:** nothing, because the rule's condition already reads `balance`. The error keeps today's description of the shapes, "an Account".
+- **What the spec shows:** option A is right, and the two limits stand side by side. Option B has nothing to say for this spec.
+
+### A prohibition over another shape, read through a reference
+
+The spec is `working-docs/examples/survey/74-scheduled-rule-error-through-a-reference-refused.velle`.
+
+```velle
+act Customer {
+    name: text                           -- The customer's name.
+    suspended: boolean initially false   -- Whether the customer is suspended.
+}
+
+act Invoice {
+    customer: one Customer               -- The customer the invoice is for.
+    overdue: boolean                     -- Whether the invoice is overdue.
+}
+
+act Order {
+    customer: one Customer               -- The customer the order is for.
+    open: boolean                        -- Whether the order is still open.
+}
+
+-- "An open order is never for a suspended customer."
+never (Order where open and customer.suspended)
+
+-- "Each night, suspend every customer with an overdue invoice."
+-- The compiler refuses this rule with check V10.
+rule SuspendLate when (Customer where not suspended and exists (invoices where overdue)) on Nightly {
+    suspended = true                     -- This line suspends the customer.
+}
+```
+
+- **The record that is a problem:** a customer with an overdue invoice who also has an open order.
+- **Option A would print:** "a Customer where not suspended and exists (invoices where overdue), and an Order where open with customer the Customer above". The words "with customer the Customer above" are the compiler's, and today's description of the shapes already writes them.
+- **Option B would print:** "the condition of 'SuspendLate' says nothing about 'Order.open'".
+- **What the spec shows:** option A is right, and needs the compiler's own words to say which order is meant. Option B names the field and does not say that the order is one of the customer's own.
+
+### A prohibition that names refinements
+
+The spec is `working-docs/examples/survey/74-scheduled-rule-error-named-refinement-refused.velle`.
+
+```velle
+act Voucher {
+    issuedOn: Date                       -- The day the voucher was issued.
+    paid: boolean                        -- Whether the voucher was paid for.
+    used: boolean initially false        -- Whether the voucher has been used.
+    expired: boolean initially false     -- Whether the voucher has expired.
+}
+
+shape ExpiredVoucher = Voucher where expired               -- A voucher that has expired.
+shape UnusedPaidVoucher = Voucher where paid and not used  -- A voucher that was paid for and not used.
+
+-- "A voucher that was paid for and not used never expires."
+never (Voucher where this is ExpiredVoucher and this is UnusedPaidVoucher)
+
+-- "Each night, expire every voucher that is more than a year old."
+-- The compiler refuses this rule with check V10.
+rule ExpireOld when (Voucher where not expired and issuedOn < today - 365 days) on Nightly {
+    expired = true                       -- This line marks the voucher as expired.
+}
+```
+
+- **The record that is a problem:** a voucher more than a year old that was paid for and not used.
+- **Option A would print:** "a Voucher where not expired and issuedOn < today - 365 days, where this is UnusedPaidVoucher". The compiler has to look inside `ExpiredVoucher`, see that the rule makes the voucher one, and keep `UnusedPaidVoucher` by name.
+- **Option B would print:** "the condition of 'ExpireOld' says nothing about 'paid' or 'used'".
+- **What the spec shows:** option A is right when the compiler keeps the name of a refinement that the rule does not change. Option B names two fields that the author did not write in the prohibition.
+
+### A prohibition with `or`, where the rule's condition already rules one half out
+
+The spec is `working-docs/examples/survey/74-scheduled-rule-error-either-of-two-conditions-refused.velle`.
+
+```velle
+act Project {
+    idle: boolean                        -- Whether nobody has worked on the project lately.
+    archived: boolean initially false    -- Whether the project is archived.
+    openTasks: integer                   -- How many tasks are still open.
+    unpaidInvoices: integer              -- How many invoices are still unpaid.
+}
+
+-- "An archived project never has an open task or an unpaid invoice."
+never (Project where archived and (openTasks > 0 or unpaidInvoices > 0))
+
+-- "Each night, archive every idle project that has no open task."
+-- The compiler refuses this rule with check V10.
+rule ArchiveIdle when (Project where idle and not archived and openTasks == 0) on Nightly {
+    archived = true                      -- This line archives the project.
+}
+```
+
+- **The record that is a problem:** an idle project with no open task and an unpaid invoice.
+- **Option A would print:** "a Project where idle and not archived and openTasks == 0, where openTasks > 0 or unpaidInvoices > 0".
+- **Option B would print:** "the condition of 'ArchiveIdle' says nothing about 'unpaidInvoices'".
+- **What the spec shows:** option A is true as printed, and longer than the problem. The half `openTasks > 0` can never hold beside `openTasks == 0`, and the author has to notice that. To drop that half, the compiler would ask the solver about each half of the `or`. Option B is exactly right here.
+
+### A value read from another record
+
+The spec is `working-docs/examples/survey/74-scheduled-rule-error-value-from-another-record-refused.velle`.
+
+```velle
+act Plan {
+    name: text                           -- The plan's name.
+    limit: integer                       -- How many books a member on the plan may borrow.
+}
+
+act Member {
+    plan: one Plan                       -- The plan the member is on.
+    limit: integer                       -- How many books this member may borrow.
+    borrowed: integer                    -- How many books the member has out now.
+}
+
+-- "A member's limit is never below what the member has borrowed."
+never (Member where limit < borrowed)
+
+-- "Each night, give every member the limit of the member's plan."
+-- The compiler refuses this rule with check V10.
+rule ApplyPlanLimit when (Member where limit != plan.limit) on Nightly {
+    limit = plan.limit                   -- This line copies the plan's limit to the member.
+}
+```
+
+- **The record that is a problem:** a member who has borrowed more books than the plan's limit allows.
+- **Option A would print:** "a Member where limit != plan.limit, where plan.limit < borrowed".
+- **Option B would print:** "the condition of 'ApplyPlanLimit' says nothing about 'borrowed'".
+- **What the spec shows:** option A states the whole condition. Option B names the right field and leaves the comparison with `plan.limit` to the author.
+
+### What the six specs show, with the three specs of section 1
+
+| Spec | Option A | Option B |
+|---|---|---|
+| `V10-nightly-assignment-forbidden`, a flag set by the rule | right: "a DormantAccount where balance > 0" | right: names `balance` |
+| `74-...-computed-value-refused` | right | names one of three fields |
+| `74-...-same-field-two-limits-refused` | right | prints nothing |
+| `74-...-through-a-reference-refused` | right, with a linking phrase from the compiler | names the field, not which order |
+| `74-...-named-refinement-refused` | right, when the name of the untouched refinement is kept | names fields the author did not write there |
+| `74-...-either-of-two-conditions-refused` | true, and longer than the problem | exactly right |
+| `74-...-value-from-another-record-refused` | right | names the field, not the comparison |
+| `V26-nightly-delete-forbidden`, a delete | has nothing to print | names `Order.shipped` |
+| `V29-firing-breaks-never`, a create | has nothing to print, and today's description of the shapes is enough | names nothing useful |
+
+Three findings follow.
+
+1. For a rule that assigns, option A printed a true condition in all seven specs. The reason is that option A makes no judgment. Option A copies the rule's condition, copies the prohibition's condition, and replaces each assigned field with what the rule assigns. Option A can come out longer than the problem, as the spec with `or` shows. In no spec did option A come out wrong.
+2. Option B was exactly right once, was incomplete or vague four times, and printed nothing once. Option B is the only one of the two with anything to say for a delete.
+3. A delete and a create give option A nothing to work with. The six specs do not test those two, because option A has no proposal there.
+
+The six specs are assignments that I chose. A spec from a real system may assign in a way that none of the six covers, such as a prohibition that counts records. D3 asks what the compiler does then.
+
+## 3. What to decide
 
 Roster of the decisions:
 
 - D1: whether the error says what is true of the record.
 - D2: where the compiler gets the words.
+- D3: what the compiler does when the compiler cannot confirm the wording.
 
 ### D1. Whether the error says what is true of the record
 
@@ -132,9 +338,10 @@ D2 matters only if D1 is yes. Which of the two sources below should the compiler
 - Pro: the same code serves all three checks. For the V26 spec the error would say that the condition of `DropDisputed` says nothing about `Order.shipped`.
 - Pro: the error points at the exact word that is missing from the rule's condition.
 - Con: the error names a field and does not state the condition. The author still works out that the condition is `balance > 0`.
-- Con: when both statements read the same field with different limits, such as a rule on `balance > -5` beside a prohibition on `balance > 0`, no field is left to name, and the error falls back to today's description of the shapes. That spec has not been run.
+- Con: when both statements read the same field with different limits, no field is left to name, and the error falls back to today's description of the shapes (section 2, "One field read by both statements, with different limits").
+- Con: when the rule assigns a value worked out from other fields, option B names only the fields that the prohibition mentions and misses the rest (section 2, "A value worked out from the record's other fields").
 
-I recommend option A for assignments, with today's description of the shapes kept for a delete and a create until a spec shows that the description falls short there. Option A states the condition in the author's words, where option B names only a field, and the V10 spec is the one where today's error falls short most plainly. Options A and B can also be combined, with B used where A has nothing to put in.
+I recommend option A for assignments, with today's description of the shapes kept for a delete and a create until a spec shows that the description falls short there. Section 2 worked both options out by hand against seven specs that assign. Option A printed a true condition in all seven, and option B was exactly right in two. Options A and B can also be combined, with B used where A has nothing to put in, which is the case for a delete.
 
 #### Proposed changes
 
@@ -145,6 +352,26 @@ I recommend option A for assignments, with today's description of the shapes kep
 
 **Decided:**
 
-## 3. Work items
+### D3. What the compiler does when the compiler cannot confirm the wording
 
-- [ ] Build D2's chosen source once D1 and D2 are decided.
+D3 matters only if D1 is yes. When the compiler has written a condition for the error, should the compiler confirm the condition with the solver before printing, and print today's description of the shapes alone when the solver does not confirm?
+
+The compiler can ask the solver two things about a condition: that a record meeting the rule's condition and the printed condition can exist, and that the prohibition forbids the rule's effect for every such record. The compiler already asks the solver a query of the first kind to decide whether to refuse the spec at all.
+
+I recommend confirming and falling back. An error with a wrong condition sends the author to change the wrong thing, and an error with no condition is what the compiler prints today.
+
+**If the compiler confirms and falls back**
+- Pro: a condition in an error is always true. The author never acts on a wrong one.
+- Pro: the wording can be built for the plain cases first, and every case that is not covered yet keeps today's error.
+- Con: each refused rule costs two more queries to the solver.
+- Con: two specs that look alike can draw errors of different detail, when the solver confirms one and reaches the step limit on the other.
+
+**If the compiler prints the condition without confirming**
+- Pro: nothing more is asked of the solver, and every assignment gets a condition.
+- Con: a mistake in how the compiler builds the condition reaches the author as a statement of fact. Section 2 found no such mistake in seven specs, which is not proof that none exists.
+
+**Decided:**
+
+## 4. Work items
+
+- [ ] Build D2's chosen source once D1, D2, and D3 are decided.
