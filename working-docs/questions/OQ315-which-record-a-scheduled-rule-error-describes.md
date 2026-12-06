@@ -20,9 +20,9 @@ Three checks print the error, one for each thing a rule can do.
 | V26 | deletes a record | `compiler/src/test/resources/diagnostics/V26-nightly-delete-forbidden.velle` |
 | V29 | creates a record | `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` |
 
-The error ends its first sentence by describing the records involved. No record exists while a spec is compiled, so these are records that the conditions of the spec allow to exist. The description names the shape of each record and says how the records point at each other, as in "an Order, and a Shipment with order the Order above". The rest of this file calls that part of the error "the description of the records".
+The error ends its first sentence by naming the shapes involved and saying how one points at another, as in "an Order, and a Shipment with order the Order above". The rest of this file calls that part of the error "the description of the shapes".
 
-### The spec where the description of the records is enough
+### The spec where the description of the shapes is enough
 
 The V29 spec is `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle`.
 
@@ -48,7 +48,7 @@ rule CancelUnpaid
 
 The error says that the prohibition forbids the cancellation for "an Order, and a Shipment with order the Order above". An author reads that description as "an order that has a shipment", which is the whole problem. Nothing more is needed here.
 
-### The spec where the description of the records is not enough
+### The spec where the description of the shapes is not enough
 
 The V10 spec is `compiler/src/test/resources/diagnostics/V10-nightly-assignment-forbidden.velle`.
 
@@ -84,9 +84,9 @@ The whole error, as `wiki/Normative/diagnostics.md` pins the text:
 
 > [V10] rule 'CloseDormant' assigns 'Account.closed' on Nightly with nobody asking, and the 'never' (Account where closed and (balance > 0)) forbids that for a record the rule applies to: an Account. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'CloseDormant' so that the rule leaves the record alone, or add a prohibition under which the record cannot exist (Reference §21)
 
-The description of the records is "an Account". The error does not say that the account in question is an unused account with a balance above zero. The author has to read the rule and the prohibition together and work that out, and then write one of the two answers: `and balance <= 0` in the rule's condition, or `never (DormantAccount where balance > 0)`.
+The description of the shapes is "an Account". The error does not say that the account in question is an unused account with a balance above zero. The author has to read the rule and the prohibition together and work that out, and then write one of the two answers: `and balance <= 0` in the rule's condition, or `never (DormantAccount where balance > 0)`.
 
-The V26 spec has the same shortfall. The description of the records there is "a Payment with order the Order below, and an Order", and the error does not say that the order is a shipped one.
+The V26 spec has the same shortfall. The description of the shapes there is "a Payment with order the Order below, and an Order", and the error does not say that the order is a shipped one.
 
 ## 2. What to decide
 
@@ -104,7 +104,7 @@ I recommend yes. OQ311 D3 set the goal that the error names the problem "in the 
 **If we do it**
 - Pro: the author reads the missing condition in the error and writes one of the two answers without working the condition out.
 - Pro: the product owner and the engineer see the business situation that they have not discussed yet, which is the reason the compiler refuses the spec at all.
-- Con: the compiler has a second thing to get right in each of the three errors. A description that is wrong or incomplete misleads more than today's short description of the records does.
+- Con: the compiler has a second thing to get right in each of the three errors. A description that is wrong or incomplete misleads more than today's short description of the shapes does.
 
 **If we don't**
 - Pro: nothing is built, and the error never says more than the compiler has shown to be true.
@@ -122,7 +122,7 @@ D2 matters only if D1 is yes. Which of the two sources below should the compiler
 > ... forbids that for a record the rule applies to: a DormantAccount where balance > 0.
 
 - Pro: every word comes from the spec, and the condition is the one that the author negates to answer the error.
-- Con: this works for an assignment. For a delete or a create, nothing is put in for a field. The compiler would need a sentence of its own for each kind, such as "an Order where shipped, whose only Payment is the one that the rule deletes". Those errors would keep today's description of the records until such sentences are designed.
+- Con: this works for an assignment. For a delete or a create, nothing is put in for a field. The compiler would need a sentence of its own for each kind, such as "an Order where shipped, whose only Payment is the one that the rule deletes". Those errors would keep today's description of the shapes until such sentences are designed.
 - Con: when the rule assigns a computed value, what remains reads less plainly. For a rule that assigns `balance = balance - fee` beside `never (Account where balance < 0)`, what remains is `balance - fee < 0`, which is correct and takes a moment to read.
 
 **Option B: the fields that the rule's condition says nothing about.** The compiler names each field that the prohibition reads and the rule's condition does not:
@@ -132,9 +132,9 @@ D2 matters only if D1 is yes. Which of the two sources below should the compiler
 - Pro: the same code serves all three checks. For the V26 spec the error would say that the condition of `DropDisputed` says nothing about `Order.shipped`.
 - Pro: the error points at the exact word that is missing from the rule's condition.
 - Con: the error names a field and does not state the condition. The author still works out that the condition is `balance > 0`.
-- Con: when both statements read the same field with different limits, such as a rule on `balance > -5` beside a prohibition on `balance > 0`, no field is left to name, and the error falls back to today's description of the records. That spec has not been run.
+- Con: when both statements read the same field with different limits, such as a rule on `balance > -5` beside a prohibition on `balance > 0`, no field is left to name, and the error falls back to today's description of the shapes. That spec has not been run.
 
-I recommend option A for assignments, with today's description of the records kept for a delete and a create until a spec shows that the description falls short there. Option A states the condition in the author's words, where option B names only a field, and the V10 spec is the one where today's error falls short most plainly. Options A and B can also be combined, with B used where A has nothing to put in.
+I recommend option A for assignments, with today's description of the shapes kept for a delete and a create until a spec shows that the description falls short there. Option A states the condition in the author's words, where option B names only a field, and the V10 spec is the one where today's error falls short most plainly. Options A and B can also be combined, with B used where A has nothing to put in.
 
 #### Proposed changes
 
