@@ -300,7 +300,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 | OQ | What the OQ is about | What D1 and D2 do to the OQ |
 |---|---|---|
-| OQ301 | An author cannot say "the state this request leaves" in a sentence over a request, and the spec of section 1 does not compile. | D2 removes the refusal. D5 answers the first part with "write the sentence over the stored shape". |
+| OQ301 | An author cannot say "the state this request leaves" in a sentence over a request, and the spec of section 1 does not compile. | D2 removes the refusal. Option A of D5, if Dave chooses that option, answers the first part with "write the sentence over the stored shape". |
 | OQ81 | The compiler refuses a `never` that follows a relationship a rule assigns, as not proven. | The refusal goes with check V10. |
 | OQ53 | Specs that are right and that a check refuses. | The specs refused by check V10 leave the list. |
 | OQ279, OQ282, OQ283 | Whether a check that has no answer stays silent or prints a note, and how many notes. | A spec never waits on a proof, so a check with no answer has nothing to report. OQ282 D1 awaits Dave today and is worth reading again in that light. |
