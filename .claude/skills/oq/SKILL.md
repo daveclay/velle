@@ -35,6 +35,8 @@ Dave to read, and is written by these rules from that section (Dave,
   validation pass".
 - Short sentences mixed with medium ones, so that a paragraph does not read
   like a list of bullet points with the bullets removed.
+- No pronoun "it". Name the thing that the pronoun would stand for: "the
+  compiler rejects the file", never "it rejects it".
 - Two passes. Collect the facts of an investigation in rough form first,
   outside the file. Then write the file as an explanation for a smart
   colleague who has not looked at this code. Only the second version goes
@@ -474,4 +476,5 @@ name (`checks.md` V23).
 - Is every settled-but-unbuilt OQ still on disk?
 - Read each paragraph written in this session once more as Dave would. Is
   every sentence complete, with its articles and verbs? Does any phrase
-  stack nouns where a plain verb would say what the thing does?
+  stack nouns where a plain verb would say what the thing does? Does any
+  sentence say "it" where the sentence could name the thing?

@@ -104,6 +104,9 @@ message, and every chat message.
 - Vary the rhythm. Mix short sentences with medium ones, so that a
   paragraph does not read like a list of bullet points with the bullets
   removed.
+- Avoid the pronoun "it" (Dave, 2026-12-06). Name the thing that the
+  pronoun would stand for, so the reader never has to work out what is
+  meant. Write "the compiler rejects the file", never "it rejects it".
 - Write in two passes. Working out a complicated topic and writing the
   prose at the same time produces dense shorthand. First collect the facts,
   the edge cases, and the technical terms in rough form, which Dave never
@@ -111,9 +114,9 @@ message, and every chat message.
   not looked at this code. Only the second version is shown.
 - An example of the difference. Bad: "Init process handles config hydration
   and validates schema parity pre-boot. Failure triggers fallback state."
-  Good: "When the app starts up, it loads your configuration settings and
-  checks that they match the expected format. If anything is missing or
-  invalid, it falls back to safe defaults."
+  Good: "When the app starts up, the app loads your configuration settings
+  and checks that the settings match the expected format. If any setting is
+  missing or invalid, the app falls back to safe defaults."
 - Slang is acceptable in a chat message and nowhere else (Dave, 2026-11-28).
   An OQ file, a line of `QUESTIONS.md`, every other working document, the
   wiki, a skill, code, a tool's commands and messages, a commit message, and
