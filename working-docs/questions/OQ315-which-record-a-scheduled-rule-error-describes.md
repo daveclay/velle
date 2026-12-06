@@ -381,7 +381,7 @@ Dave raised this decision himself while answering D1, so no question was put to 
 
 **What runs today.** A message from the validator carries a check number and a text, and no line number. The type is `Diagnostic` in `compiler/src/main/kotlin/velle/Model.kt`, with the fields `code`, `message`, `advisory`, and `note`. None of the messages pinned in `wiki/Normative/diagnostics.md` holds a line number. The V10 error of section 1 names rule `CloseDormant` and quotes the `never`, and the author searches the file for both. The parser already records the first line of every top-level declaration (`LocatedDecl` in `compiler/src/main/kotlin/velle/Ast.kt`), and a syntax error already carries its line and column (`VelleSyntaxError` in `compiler/src/main/kotlin/velle/Tokens.kt`).
 
-**My reading of the scope.** Dave said "the errors and warnings", so the reading here is every error and every advisory of the validator, and not only checks V10, V26, and V29. For an error about a rule and a prohibition, the error gives two lines: the line of the rule and the line of the `never`.
+**The scope.** D4 covers every error and every advisory of the validator, and not only checks V10, V26, and V29. For an error about a rule and a prohibition, the error gives two lines: the line of the rule and the line of the `never`.
 
 #### Proposed changes
 
@@ -392,7 +392,7 @@ Dave raised this decision himself while answering D1, so no question was put to 
 - `wiki/Normative/diagnostics.md`: regenerated, with the lines in every pinned message.
 - `wiki/Normative/checks.md`: one paragraph at the top on how a message says where to go.
 
-**Decided:** yes, 2026-12-06. Dave: "the errors and warnings need line numbers; authors need to know where to go to find the relevant parts".
+**Decided:** yes, 2026-12-06. Dave: "the errors and warnings need line numbers; authors need to know where to go to find the relevant parts". Dave confirmed the scope above the same day: "that is what I meant."
 
 ## 4. Work items
 
