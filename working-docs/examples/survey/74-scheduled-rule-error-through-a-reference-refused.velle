@@ -1,0 +1,25 @@
+-- The prohibition is over another shape and reads the assigned field through a reference: `SuspendLate` suspends
+-- every customer with an overdue invoice, and an open order is never for a suspended customer.
+act Customer {
+    name: text                           -- The customer's name.
+    suspended: boolean initially false   -- Whether the customer is suspended.
+}
+
+act Invoice {
+    customer: one Customer               -- The customer the invoice is for.
+    overdue: boolean                     -- Whether the invoice is overdue.
+}
+
+act Order {
+    customer: one Customer               -- The customer the order is for.
+    open: boolean                        -- Whether the order is still open.
+}
+
+-- "An open order is never for a suspended customer."
+never (Order where open and customer.suspended)
+
+-- "Each night, suspend every customer with an overdue invoice."
+-- The compiler refuses this rule with check V10.
+rule SuspendLate when (Customer where not suspended and exists (invoices where overdue)) on Nightly {
+    suspended = true                     -- This line suspends the customer.
+}
