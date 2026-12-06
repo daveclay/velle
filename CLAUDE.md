@@ -60,11 +60,16 @@ Dave runs several sessions on this repository at the same time. The script
   that OQ's file there, and runs `tools/work waiting oq<n>`, which commits
   the file and opens it in IDEA. Nothing Dave is asked to read is left in a
   worktree.
-- A worktree keeps the files of two OQs apart. It does not get them worked
-  at the same time. A session that holds one OQ and is given another gives
-  each to a worker of its own, started in the background, and works neither
-  itself (the `implement` skill, "Managing sessions"). The worker of a build
-  is started in that OQ's worktree.
+- The session Dave is talking to works a design conversation itself, one
+  conversation at a time, and never gives one to a worker (Dave,
+  2026-12-06). When Dave leaves one OQ to talk about another, the first
+  stays held with its file committed on `main`.
+- Only builds go to workers. A session that is building an OQ and is given
+  another OQ, to build or to talk about, gives each build to a worker of its
+  own, started in the background in that OQ's worktree, and stays free to
+  talk to Dave (the `implement` skill, "Managing sessions"). A worktree
+  keeps the files of two OQs apart. It does not get them worked at the same
+  time.
 - `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
   are written only by `tools/work`, on `main`. A branch that changes either
   is refused by `finish`. Read both from the main checkout, never from a

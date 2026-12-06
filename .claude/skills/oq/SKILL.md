@@ -99,12 +99,20 @@ once"; Dave, 2026-11-28).
   the line has changed. When Dave leaves an OQ to work on another and means
   to come back, the OQ stays held, and `tools/work share oq<n>` commits the
   file as it stands.
-- A session that holds one OQ and is given another works neither itself.
-  It gives each to a worker of its own, started in the background, and
-  stays free to talk to Dave (Dave, 2026-11-28; the `implement` skill §6,
-  "Managing sessions"). This holds for a design conversation as for a
-  build. The worker of a build is started in that OQ's worktree. Each
-  worker writes its OQ's file in the main checkout, as above.
+- The session Dave is talking to works a design conversation itself:
+  the session investigates, writes the OQ's file in the main checkout, and
+  talks the decisions through with Dave. A design conversation is never
+  given to a worker (Dave, 2026-12-06: "I'm actively conversing with claude
+  to investigate the OQ one-at-a-time"). The session works one conversation
+  at a time. When Dave leaves an OQ to talk about another, the session
+  shares the first OQ's file, keeps the OQ held, and takes the next one with
+  `tools/work start oq<n> --discuss`.
+- Only builds go to workers. A session that is building an OQ and is given
+  another OQ, to build or to talk about, gives the build to a worker
+  started in the background in that OQ's worktree, and stays free to talk
+  to Dave (Dave, 2026-11-28; the `implement` skill §6, "Managing
+  sessions"). Each worker writes its OQ's file in the main checkout, as
+  above.
 
 ### QUESTIONS.md, the directory
 
