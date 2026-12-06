@@ -22,7 +22,11 @@ edit of a build, run `tools/work start oq<n> "<which session this is>"`
 (root `CLAUDE.md`, "Several sessions at once"). It gives the OQ to this
 session alone:
 
+- An OQ held for a design conversation is taken over: the conversation is
+  over once Dave has decided and said to build (Dave, 2026-12-06), and the
+  flag changes from being discussed to being built.
 - It creates the branch `oq<n>` and its worktree under `.claude/worktrees/`,
+  or uses the ones the design conversation made with `tools/work worktree`,
   and prints the worktree's directory. Every edit and every commit of the
   build happens there, never in the main checkout, with one exception: the
   OQ's own file. It also prints the path of that file in the main checkout.
@@ -32,8 +36,8 @@ session alone:
 - It writes the flag `(being built since <date>)` at the front of the OQ's
   line in `working-docs/QUESTIONS.md` on `main`, commits it as
   `OQ<n>: build started`, and pushes.
-- It is refused when another session holds the OQ. Stop and tell Dave; do
-  not start a second build.
+- It is refused when another session is building the OQ. Stop and tell
+  Dave; do not start a second build.
 - A build that is abandoned or handed back to Dave undecided is given back
   with `tools/work release oq<n>`, which removes the flag and keeps the
   branch. Tell Dave why.
@@ -291,8 +295,17 @@ item 2), for a question it uncovers, or for a failure of the slow tests.
   OQ in its report, and the managing session starts a worker for it at once.
 - This repeats: an OQ opened by that build which needs no decision is built
   next, until none is left.
-- When the new OQ needs Dave's decision, nobody builds it. The report to
-  Dave names it and says in one sentence what he is asked to decide.
+- When the new OQ needs Dave's decision, nobody builds it. The decision is
+  put in front of Dave in the main checkout, where he reads in IDEA, never
+  left in a worktree or only in a report (Dave, 2026-12-06). The session
+  takes the new OQ with `tools/work start oq<n> --discuss`, which makes no
+  worktree, writes its file with the decision in the main checkout (the
+  `oq` skill §4), and runs `tools/work waiting oq<n> "<the decision>"`,
+  which commits the file and opens it in IDEA. The report to Dave names the
+  OQ and says in one sentence what he is asked to decide.
+- A question about the OQ being built is a decision section in that OQ's
+  own file, in the main checkout, followed by `tools/work waiting` the same
+  way.
 - When another session already holds the new OQ, `tools/work start` refuses.
   Leave it to that session and say so in the report.
 
@@ -315,11 +328,12 @@ background, so that the session stays free to talk to Dave.
 - An OQ the session had already begun is handed over too: commit what is
   done on its branch, and give the worker `tools/work resume oq<n>`.
 - A design conversation is handed over the same way. Its OQ is taken with
-  `--discuss`, and its worker investigates, writes the OQ's file with the
-  decisions for Dave in the main checkout, runs `tools/work waiting`, which
-  commits the file on `main` and links the OQ's line to it, and reports. The managing
-  session then points Dave at the file and the section, and the talk with
-  Dave happens in the managing session.
+  `--discuss`, which makes no worktree, and its worker investigates, writes
+  the OQ's file with the decisions for Dave in the main checkout, runs
+  `tools/work waiting`, which commits the file on `main` and links the OQ's
+  line to it, and reports. The managing session then points Dave at the
+  file and the section, and the talk with Dave happens in the managing
+  session.
 - When one OQ must be built before another, because the second depends on
   what the first changes, say so to Dave in one sentence naming the files
   before starting either, and start the second when the first is merged.
@@ -327,7 +341,7 @@ background, so that the session stays free to talk to Dave.
   start, and each brief names the other worker.
 - A session with one OQ works it itself.
 
-For each OQ of its round the managing session runs
+For each OQ it builds in its round the managing session runs
 `tools/work start oq<n> "<the worker and the round>"`, then starts the
 worker in the worktree that command printed. The worker is not given a
 worktree of its own by any other means. Its brief holds:
@@ -374,8 +388,10 @@ report. A session with no managing session finishes its own.
 
 A branch that changes only files under `working-docs/`, files under
 `.claude/skills/`, or a `CLAUDE.md` in any directory finishes with no tests
-run, and no slow run is asked for (Dave, 2026-11-28). A design conversation's branch finishes with no `--settled` row: its line
-stays and its flag goes.
+run, and no slow run is asked for (Dave, 2026-11-28). A design conversation
+finishes with no `--settled` row: its line stays and its flag goes. When the
+conversation made no branch, `finish` merges nothing and only commits the
+OQ's file and gives the OQ back.
 
 ### The slow tests
 

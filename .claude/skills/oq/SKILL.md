@@ -66,10 +66,18 @@ once"; Dave, 2026-11-28).
   `main`, and never on the OQ's branch (Dave, 2026-12-04: "I need the OQ
   files in my current branch, not on the separate worktrees. Otherwise I
   can't find them"). Dave works several OQs at once from that one checkout
-  and reads every file there. The worktree holds an older copy of the file;
-  never edit or read that copy. The OQ's file is the only file a session
-  writes in the main checkout. Survey files, probe tests, and code are
-  written in the worktree.
+  and reads every file there. The OQ's file is the only file a session
+  writes in the main checkout.
+- An OQ has no branch and no worktree while only its file is written (Dave,
+  2026-12-06: "the OQ file is first created on `main`, committed, then when
+  any code needs to be modified, start the worktree"). Opening, writing the
+  file, investigating by reading, and deciding with Dave all happen on
+  `main`. Survey files, probe tests, and code are written in the OQ's
+  worktree, which is made when the first of them is needed:
+  `tools/work worktree oq<n>` during a design conversation, and
+  `tools/work start oq<n> "<which session this is>"` for the build. Once a
+  worktree exists, the worktree holds an older copy of the OQ's file; never
+  edit or read that copy.
 - Whenever an OQ has a file, its line in `QUESTIONS.md` on `main` links to
   it (Dave, 2026-11-28). The session that writes a file runs
   `tools/work share oq<n>` at once, and again after each later edit that
@@ -84,16 +92,19 @@ once"; Dave, 2026-11-28).
   that holds code is merged only by `finish`.
 - An OQ's file is edited only by the session that holds the OQ, and by
   Dave. `tools/work start oq<n> --discuss "<which session this is>"` takes
-  the OQ for a design conversation and prints the worktree and the path of
-  the file in the main checkout. `tools/work finish oq<n> -m "<where it
-  stands now>"` commits the file and gives the OQ back; follow it with
-  `tools/work reword` when the status in the line has changed.
+  the OQ for a design conversation and prints the path of the file in the
+  main checkout. It makes no branch and no worktree.
+  `tools/work finish oq<n> -m "<where it stands now>"` commits the file and
+  gives the OQ back; follow it with `tools/work reword` when the status in
+  the line has changed. When Dave leaves an OQ to work on another and means
+  to come back, the OQ stays held, and `tools/work share oq<n>` commits the
+  file as it stands.
 - A session that holds one OQ and is given another works neither itself.
-  It gives each to a worker of its own, started in the background in that
-  OQ's worktree, and stays free to talk to Dave (Dave, 2026-11-28; the
-  `implement` skill §6, "Managing sessions"). This holds for a design
-  conversation as for a build. Each worker writes its OQ's file in the main
-  checkout, as above.
+  It gives each to a worker of its own, started in the background, and
+  stays free to talk to Dave (Dave, 2026-11-28; the `implement` skill §6,
+  "Managing sessions"). This holds for a design conversation as for a
+  build. The worker of a build is started in that OQ's worktree. Each
+  worker writes its OQ's file in the main checkout, as above.
 
 ### QUESTIONS.md, the directory
 
@@ -271,8 +282,11 @@ another OQ keeps a one-line pointer in place.
 The investigation lives in the OQ file's first sections, "What runs today"
 and the cases, and nowhere else. No separate investigation file. The OQ
 file is written in the main checkout (§1, "Who writes what"), and
-`tools/work share oq<n>` commits it and links the OQ's line to it. The
-survey files and probe tests below are written in the OQ's worktree.
+`tools/work share oq<n>` commits it and links the OQ's line to it. An
+investigation that only reads the code, the wiki, and the examples needs no
+worktree. The survey files and probe tests below are written in the OQ's
+worktree: run `tools/work worktree oq<n>` before writing the first one. It
+makes the branch and the worktree and prints the directory.
 
 - **Check against HEAD, not memory.** State what the compiler does today by
   compiling a spec that shows it. Rebuild `compiler/build/libs/compiler.jar`
@@ -423,7 +437,10 @@ build", is the implementation plan. It gathers each decision's "Proposed
 changes" list in build order: code, regenerated output, wiki pages,
 examples, tests, the settled row. It is mirrored by `- [ ]` items in the
 file's own work-items section, never in `QUESTIONS.md`. Show Dave the
-section before building. Then load the `implement` skill.
+section before building. Then load the `implement` skill. The build begins
+with `tools/work start oq<n> "<which session this is>"`, which turns the
+design conversation's hold into the build's and makes the worktree when the
+conversation made none.
 
 ### How long the file lives
 
