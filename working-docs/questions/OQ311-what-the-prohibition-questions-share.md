@@ -14,7 +14,7 @@
 |---|---|
 | D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
-| D3 | The decision about a rule that fires with nobody asking, on a schedule or after a commit. Open. |
+| D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Open. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
 | D5 | The decision about which state a sentence over a request reads. Open. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Open. |
@@ -174,7 +174,7 @@ Comparing the two written forms of a sentence can be done at three depths. The v
 
 ## 5. What Dave is asked to decide
 
-### D3. A rule that fires with nobody asking is treated as a rule of a request is
+### D3. A rule on a schedule may be turned away at run time, the same as a rule that a request sets off
 
 Does a rule on a schedule, or behind `after commit`, that could leave a forbidden record compile, with the firing turned away at run time and reported to a human?
 
