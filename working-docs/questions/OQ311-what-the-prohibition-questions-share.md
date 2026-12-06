@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D3, D5, D6, and D7 are decided, and D4 and D8 await him. Section 7 holds the plan for what D1, D2, D3, D5, D6, and D7 settle. The plan is complete only when the two open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1 to D7 are decided, and D8 awaits him. Section 7 holds the plan for what D1 to D7 settle. The plan is complete only when D8 is answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -15,7 +15,7 @@
 | D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
 | D3 | The decision that a spec is rejected when time passing is the only thing that could bring a rule and a prohibition together. Decided. |
-| D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
+| D4 | The decision that "guarantee" stops being a kind of `never`. Decided. |
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Decided. |
 | D7 | The decision that a required reference is the limit a delete works within, so that no `is held` sentence is demanded. Decided. |
@@ -260,7 +260,7 @@ I recommend yes to the principle.
 
 **Decided:** yes, Dave, 2026-12-06: "D3: yes." On the part that was not settled, Dave said: "if the validator can't prove it, maybe add an advisory for now. The purpose of the advisory is just so I am aware of future use cases where we run into this situation." So the advisory is there to bring such specs to Dave's attention, and what the validator does in that situation may be decided again once real specs have drawn the advisory. Earlier the same day Dave had answered that a rule on a schedule is judged as a rule of a request is, and then reopened the decision because "scheduled rules do feel different from rules on incoming acts". This answer replaces that one.
 
-### D4. "Guarantee" stops being a kind of `never`
+### D4. "Guarantee" stops being a kind of `never` · Decided 2026-12-06
 
 Does a `never` come in two kinds, a refusal over a request and a constraint over a stored shape, with no third kind?
 
@@ -283,6 +283,8 @@ I recommend yes. The compiler may still find that no request can ever be turned 
 - The root `CLAUDE.md`, "Design principles", names two kinds of `never` in place of three.
 - Reference §21, "Three kinds of prohibition, by the shape it names", becomes two kinds, and `wiki/Normative/GLOSSARY.md` changes the entry for "prohibition".
 - `wiki/Normative/checks.md` and `wiki/Normative/evaluation.md` replace "guarantee" wherever the word names a kind.
+
+**Decided:** yes, Dave, 2026-12-06: "I don't think 'guarantee' as a word with special meaning is needed in regards to prohibitions, no." Dave first said "I'm not even sure what guarantee was supposed to mean." The word was meant for a sentence about state that only the spec's rules can produce, such as `never (Account where balance >= 0 and suspended)` in Reference §21: a statement an author makes about the author's own rules, which the compiler checks. Of that idea Dave said: "Isn't that the principle I already stated? ... That principle is about velle specs in general." The principle is D1. A spec whose rules contradict a statement of the spec is refused under D1 whatever kind the statement is, so no kind of `never` is needed to ask for that.
 
 ### D5. What decides the reading of a sentence over a request when both readings are consistent · Decided 2026-12-06
 
@@ -488,7 +490,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. The changes proposed under D4 and D8 join the plan as each is decided.
+This section is the plan for D1 to D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. Any change that D8 brings joins the plan when D8 is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -509,6 +511,8 @@ This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that 
 17. Rewrite the entry for V29 in `wiki/Normative/checks.md` and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21 around the principle and the purpose of D3.
 18. Confirm in a test that the rejection of a tick reaches the code that called the tick with the rule and the record the rule ran for, as `wiki/Normative/evaluation.md`, "Errors, refusals, and retry", says.
 19. Change check V29 so that a spec is no longer refused when the validator cannot write the forbidden case as a condition. The compiler prints an advisory that names the rule, the prohibition, and the read the validator could not follow. Add the entry after A10 in `wiki/Normative/checks.md` and a test that `compiler/src/test/resources/diagnostics/V29-firing-not-proven.velle` compiles and draws the advisory. Check V26 judges a rule that deletes by the same proof, and is read for whether the same change applies.
+20. Reword the design principle in the root `CLAUDE.md` so that a `never` is a refusal, which binds the caller over a transient act, or a constraint, which binds the stored records over a persistent shape, and show Dave the new wording before the commit, since the principle is his.
+21. Rewrite Reference §21, "Three kinds of prohibition, by the shape it names", as two kinds, change the entry for "prohibition" in `wiki/Normative/GLOSSARY.md`, and replace "guarantee" in `wiki/Normative/checks.md`, `wiki/Normative/evaluation.md`, the other wiki pages that use the word for a kind, the comments of `examples/pharmacy/pharmacy.velle`, and the names and messages in the compiler, among them `guaranteeNotKept` in `NeverObligationCheck.kt` and the test files `GuaranteesKeptAtClose.kt` and `GuaranteeAtTransactionCloseTest.kt`.
 
 ## 8. Work items
 
@@ -520,5 +524,5 @@ This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that 
 - [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
 - [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
 - [ ] Report to Dave each spec under `examples/` and `working-docs/examples/survey/` that draws the advisory of D3 once the advisory is built, since the advisory exists to show him those cases.
-- [ ] Add the changes of D4 and D8 to section 7 as Dave decides each.
+- [ ] Add any change of D8 to section 7 when Dave decides D8.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
