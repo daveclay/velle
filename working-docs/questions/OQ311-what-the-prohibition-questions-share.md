@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D5, D6, and D7 are decided, and D3, D4, and D8 await him. Section 7 holds the plan for what D1, D2, D5, D6, and D7 settle. The plan is complete only when the three open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D3, D5, D6, and D7 are decided, and D4 and D8 await him. Section 7 holds the plan for what D1, D2, D3, D5, D6, and D7 settle. The plan is complete only when the two open decisions are answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -14,7 +14,7 @@
 |---|---|
 | D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
-| D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Open. |
+| D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Decided. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Decided. |
@@ -22,7 +22,8 @@
 | D8 | The decision about whether the advisory of D6 has a spelling that silences the advisory in this build. Open. |
 | V10 | The check that demands a proof of every rule that assigns a field a `never` over a stored shape reads. |
 | V24 | The check that refuses a rule that deletes a record a required reference can point at, unless the spec says what happens to a record that is still pointed at. |
-| V29 | The check that demands the same proof of a rule that fires with nobody asking. |
+| V26 | The check that demands the same proof as V10 of a rule that deletes a record a `never` reads. |
+| V29 | The check that demands the same proof of a rule that runs on a schedule or after a commit. |
 | V40 | The check that refuses an act when the prohibitions over the act together forbid every request. |
 | V41 | The check that refuses a rule that can never fire without the transaction closing in a forbidden state. |
 
@@ -177,7 +178,7 @@ Comparing the two written forms of a sentence can be done at three depths. The v
 
 ## 5. What Dave is asked to decide
 
-### D3. A rule on a schedule may be turned away at run time, the same as a rule that a request sets off
+### D3. A rule on a schedule may be turned away at run time, the same as a rule that a request sets off · Decided 2026-12-06
 
 Does a rule on a schedule, or behind `after commit`, that could leave a forbidden record compile, with the firing turned away at run time and reported to a human?
 
@@ -201,6 +202,8 @@ I recommend yes. Dave's first principle from D1 does not depend on who set the r
 - `compiler/src/main/kotlin/velle/validation/NeverProofs.kt` and the code of check V29 stop refusing a firing that the solver did not prove, and refuse only a rule that no firing can complete.
 - `wiki/Normative/checks.md` rewrites the entry for V29, and `wiki/Normative/evaluation.md`, "Ticks", says what a human is told when a tick is turned away.
 - `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` and `V29-firing-not-proven.velle` change with the check.
+
+**Decided:** yes, Dave, 2026-12-06: "the principle stays true; the validator does what it can to prove consistency. If the runtime somehow 'ends up' with a value that violates a rule, it'll throw a runtime error." His reasons: "Velle can't control the outside world beyond it's runtime: engineers still need to do migrations and fixes by hand in the db, and can make mistakes. Rejecting an otherwise valid spec because there are hypothetical values that break it is silly and trivial, since that will always be true." What the compiler still refuses, in his words: "whether a rule on a schedule would always violate a rule regardless of runtime values, that is rejected."
 
 ### D4. "Guarantee" stops being a kind of `never`
 
@@ -430,7 +433,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. The changes proposed under D3, D4, and D8 join the plan as each is decided.
+This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. The changes proposed under D4 and D8 join the plan as each is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -447,6 +450,9 @@ This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Refe
 13. Rewrite Reference §12, "Deleting a record that others point at", remove "A refusal that asks `is held` is read at the end of the transaction" from Reference §21, and rewrite the entry for V24 in `wiki/Normative/checks.md`.
 14. Delete `never (HandOverAndClose where departing is held)` from `examples/moderation/moderation.velle` and the matching sentence from `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle`, and read the other survey files numbered 24 for results that change.
 15. Add the advisory of D6 after A10: the test of the three facts in the validator, an entry in `wiki/Normative/checks.md`, a fixture under `compiler/src/test/resources/diagnostics/`, and tests that `never (Withdraw where account.frozen)`, the close-account sentence, and `never (Withdraw where amount > account.balance)` draw nothing.
+16. Change check V29 so that a rule on a schedule, or behind `after commit`, is refused only when no firing of the rule can complete without leaving a forbidden record, whatever the values. A firing that the solver did not prove is no longer an error. The same holds for a rule that deletes, which check V26 judges by the same proof.
+17. Confirm in a test that the rejection of a tick reaches the code that called the tick with the rule and the record the rule ran for, as `wiki/Normative/evaluation.md`, "Errors, refusals, and retry", says, and say in "Ticks" on that page that a record may be turned away at each tick while the record stays in the rule's condition.
+18. Rewrite the entry for V29 in `wiki/Normative/checks.md` and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21, and change `V29-firing-breaks-never.velle` and `V29-firing-not-proven.velle` under `compiler/src/test/resources/diagnostics/` with the check.
 
 ## 8. Work items
 
@@ -457,5 +463,5 @@ This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Refe
 - [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
 - [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
 - [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
-- [ ] Add the changes of D3, D4, and D8 to section 7 as Dave decides each.
+- [ ] Add the changes of D4 and D8 to section 7 as Dave decides each.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
