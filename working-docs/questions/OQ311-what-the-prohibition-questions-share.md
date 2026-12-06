@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1 and D2 are decided, and D3, D4, D5, and D6 await him. Section 7 holds the plan for what D1 and D2 settle. The plan is complete only when the four open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1 and D2 are decided, and D3, D4, D5, D6, and D7 await him. Section 7 holds the plan for what D1 and D2 settle. The plan is complete only when the five open decisions are answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -18,7 +18,9 @@
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Open. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Open. |
+| D7 | The decision that a required reference is the limit a delete works within, so that no `is held` sentence is demanded. Open. |
 | V10 | The check that demands a proof of every rule that assigns a field a `never` over a stored shape reads. |
+| V24 | The check that refuses a rule that deletes a record a required reference can point at, unless the spec says what happens to a record that is still pointed at. |
 | V29 | The check that demands the same proof of a rule that fires with nobody asking. |
 | V40 | The check that refuses an act when the prohibitions over the act together forbid every request. |
 | V41 | The check that refuses a rule that can never fire without the transaction closing in a forbidden state. |
@@ -261,7 +263,8 @@ A withdrawal of 1 from 10 is accepted under both readings, so neither reading is
   - Pro: the sentence above and the close-account sentence of case 2 both mean what their authors meant.
   - Pro: D2 lets an author write `never (Account where balance < 0)`, so a sentence about the result has a place to be written.
   - Con: `never (Withdraw where account.balance < 0)` compiles and lets an overdraft through. D6 is about telling the author.
-  - Con: a sentence about the state a request leaves that has no stored record to be written over cannot be said. `never (ReplaceManager where departing is held)` in `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` is the known case, and is read where the transaction closes today as an exception. That sentence stays with OQ305.
+  - Con: a sentence about the state a request leaves that also needs a field which only the request carries cannot be moved to a stored shape. With a field `keepAtLeast` on `Withdraw`, the author who means the balance after the withdrawal writes `never (Withdraw where account.balance - amount < keepAtLeast)`, which repeats the arithmetic of the rule. Dave, 2026-12-06: "that feels like it's a small gap, and an awkward thing to say." No checked-in spec needs this.
+  - The `is held` sentence, which is read where the transaction closes today as an exception, is the subject of D7.
 - **Option B: the validator chooses the consistent reading.** The validator tries both readings and takes the one that is not a contradiction, as in case 2.
   - Pro: the close-account sentence needs no rule about shapes.
   - Con: the sentence above has two consistent readings, so this option decides nothing here, and a second rule is needed for exactly this case.
@@ -294,6 +297,79 @@ I recommend yes. The design principle in the root `CLAUDE.md` fits: the compiler
 - A new advisory in `compiler/src/main/kotlin/velle/Validator.kt`, with an entry in `wiki/Normative/checks.md` and a fixture under `compiler/src/test/resources/diagnostics/`.
 - `working-docs/examples/survey/73-after-handling-on-request-accepted.velle` draws the advisory, asserted in `SentenceAboutTheBooksAfterARequestTest.kt`.
 
+### D7. A required reference is the limit that a delete works within, and no `is held` sentence is demanded
+
+Does the compiler accept a rule that deletes a record which a required reference can point at, with no `is held` sentence demanded, and does the runtime turn away a transaction that leaves a required reference pointing at a deleted record?
+
+Dave asked on 2026-12-06 that `is held` be settled in this file, so that the answer to D5 is not reversed later: "let's make sure it fits." The spec is cut down from `examples/moderation/moderation.velle`.
+
+```velle
+act Seller {
+    name: text
+}
+
+act Payout {
+    seller: one Seller                 -- A required reference. This line says "a payout always has a seller".
+    amount: integer
+}
+
+transient act HandOverAndClose {       -- "Reassign this payout to another seller and delete the first seller."
+    payout: one Payout
+    departing: one Seller
+    successor: one Seller
+}
+
+-- Today check V24 demands this sentence before the compiler accepts `delete departing` below.
+-- The runtime reads the sentence where the transaction closes, as the one exception to the rule for requests.
+-- Under D7 the author deletes this sentence.
+never (HandOverAndClose where departing is held)
+
+rule ApplyHandOver when HandOverAndClose {
+    payout.seller = successor          -- This line moves the payout's reference to the successor.
+    delete departing                   -- This line deletes the seller who leaves.
+}
+```
+
+This spec is the spec of section 1 with a delete in place of an assignment.
+
+| | The withdrawal of section 1 | The spec above |
+|---|---|---|
+| The limit, stated over a stored shape | `never (Account where balance < 0)` | `seller: one Seller` on `Payout` |
+| The rule that could break the limit unaided | `account.balance = account.balance - amount` | `delete departing` |
+| What the compiler does today | Check V10 refuses the spec. | Check V24 refuses the spec. |
+| What the author writes to get past the check | A second sentence over the request that restates the limit. | A second sentence over the request that restates the limit. |
+
+Dave, 2026-12-06, on the sentence beside the rule: "the case where there's a `never` on an `act` with `is held` then fires a `rule` that explicitly deletes that record is goofy." The use Dave named as legitimate is a migration that moves several records and deletes the old one, all or nothing. Dave also said how the validator must not serve that use: "I don't want the validator to implement that small gap in a way that it becomes a big hole and I go chasing down edge cases just to satisfy it."
+
+I recommend yes. Under D7 nothing in the validator mentions `is held` together with `delete`.
+
+- The runtime checks every required reference where a transaction closes. The spec above, with the sentence deleted, gives the three answers that Reference §12 describes today. The request goes through when nothing is left pointing at the departing seller. The request is turned away when the departing seller is owed a second payout, and when the caller names one seller as both, and the rejection names the payout that would be left pointing at a deleted seller.
+- The compiler refuses only a contradiction under D1, such as a rule that deletes the seller of a payout and always keeps the payout.
+- `is held` in a sentence over a request reads the state the request finds, as option A of D5 says of every such sentence. `never (CloseAccount where seller is held)` in `examples/moderation/moderation.velle` keeps working, because the rule of that request does not change what refers to the seller.
+- An author who keeps the sentence in the spec above gets every reassignment turned away, since the payout still points at the departing seller when the request arrives. The spec is not a contradiction, because a request that names a seller nothing refers to still passes. The advisory of D6 covers the case with no rule of its own.
+
+**If we do it**
+- Pro: one rule serves every sentence over a request, and the exception in Reference §21, "A refusal that asks `is held` is read at the end of the transaction", is removed.
+- Pro: a reference to a deleted record cannot be stored, whatever the spec says. This leans on the principle "a design in which a wrong state cannot be represented beats one in which it is checked".
+- Pro: a rule added elsewhere in the spec no longer changes when a sentence is read, which is the trouble that OQ305 lists.
+- Con: the runtime does not make this check today. The OQ305 file cites a test in `RefusalsReadWhereTheTransactionClosesTest` showing that the runtime alone would store the reference, which then reads as absent.
+- Con: a spec written for today's compiler that keeps the sentence starts turning requests away, and the advisory is the only notice. `HandOverAndClose` in `examples/moderation/moderation.velle` and `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` are the two specs with such a sentence. No other file under `examples/` uses `is held`.
+- Con: the request is turned away by the declaration `seller: one Seller` and by no `never`. Reference §12 already says that each reference states, by how the reference is declared, whether a request is turned away.
+
+**If we don't**
+- Pro: nothing changes in the runtime or in check V24.
+- Con: D5 keeps one exception, and the meaning of an `is held` sentence keeps depending on the rules elsewhere in the spec.
+- Con: an author keeps restating, over each request that deletes, a limit that the reference already declares.
+
+#### Proposed changes
+
+- The runtime turns away a transaction that leaves a required reference pointing at a deleted record, and the rejection names the record still pointing.
+- Check V24 in `compiler/src/main/kotlin/velle/Validator.kt` stops demanding an `is held` sentence or condition of a rule that deletes, and `wiki/Normative/checks.md` rewrites the entry for V24.
+- `compiler/src/main/kotlin/velle/DoorSet.kt` drops the branch that reads an `is held` sentence where the transaction closes.
+- Reference §21 loses "A refusal that asks `is held` is read at the end of the transaction", and Reference §12, "Deleting a record that others point at", is rewritten around the required reference.
+- `examples/moderation/moderation.velle` loses `never (HandOverAndClose where departing is held)`, and `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` loses the same kind of sentence.
+- OQ305 D1 is answered by this decision, as option D of that file, and the session that holds OQ305 is told.
+
 ## 6. What the decisions do to the other open questions
 
 This table is my reading. Each row is checked with the session that holds that OQ before anything is closed.
@@ -305,12 +381,12 @@ This table is my reading. Each row is checked with the session that holds that O
 | OQ53 | Specs that are right and that a check refuses. | The specs refused by check V10 leave the list. |
 | OQ279, OQ282, OQ283 | Whether a check that has no answer stays silent or prints a note, and how many notes. | A spec never waits on a proof, so a check with no answer has nothing to report. OQ282 D1 awaits Dave today and is worth reading again in that light. |
 | OQ280 | The error from the check on a limit of one record rests on a state the compiler set up itself. | Unchanged in substance. The same definition from D1 applies. |
-| OQ305 | A sentence that reads `is held` is about the state a request leaves and is written over the request. | Unchanged. D5 names the sentence as the case left over. |
+| OQ305 | A sentence that reads `is held` is about the state a request leaves and is written over the request. | D7 answers OQ305 D1 with option D of the OQ305 file. |
 | OQ307 | Two functions in the compiler disagree on whether a sentence over a shared shape is a refusal. | Unchanged. |
 
 ## 7. The build
 
-This section is the plan for D1 and D2 only. The changes proposed under D3, D4, and D6 join the plan as each is decided.
+This section is the plan for D1 and D2 only. The changes proposed under D3, D4, D6, and D7 join the plan as each is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -329,5 +405,5 @@ This section is the plan for D1 and D2 only. The changes proposed under D3, D4, 
 - [ ] Check in the first spec of section 4, case 3, as a survey file, with a test that a withdrawal of 5 from 8 is accepted.
 - [ ] Record in a test what check V41 says of `compiler/src/test/resources/diagnostics/V10-guarantee-broken.velle` with check V10 out of the way.
 - [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
-- [ ] Add the changes of D3, D4, and D6 to section 7 as Dave decides each.
+- [ ] Add the changes of D3, D4, D6, and D7 to section 7 as Dave decides each.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
