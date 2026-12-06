@@ -5,10 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A `never` over stored records is kept by every rule that can change what it reads (checks.md V10, V26, V29). The
- * compiler asks the solver, through the translation of each such rule's body, whether a record the prohibition
- * forbids can be there after the body when none was before. Each test is one firing the solver proves keeps a
- * prohibition, or one it shows or cannot prove breaks it.
+ * A `never` over stored records is a limit the rules work within. A rule that a request sets off is asked nothing:
+ * the runtime turns the request away where the transaction closes. A rule that fires with nobody asking has no
+ * request to turn away, so the compiler asks the solver, through the translation of the rule's body, whether the
+ * rule applies to a record the prohibition forbids its effect for (checks.md V10, V26, V29). Each test is one spec
+ * that compiles, one the solver shows such a record for, or one the solver cannot tell of.
  */
 class NeverProofTest {
 
@@ -17,6 +18,12 @@ class NeverProofTest {
     private fun assertValidates(source: String) = assertEquals(emptyList(), diagnostics(source), source)
 
     private fun refusals(code: String, source: String): List<String> = diagnostics(source).filter { diagnostic -> diagnostic.startsWith("[$code]") }
+
+    /** The records a message names as the case the spec leaves unanswered, which are told with no value of any field. */
+    private fun assertNamesNoValue(message: String) {
+        val recordsOfTheCase = message.substringAfter("for a record the rule applies to: ").substringBefore(". No request is there")
+        assertTrue(recordsOfTheCase.none { character -> character.isDigit() || character == '"' }, recordsOfTheCase)
+    }
 
     // ── V10: a rule that assigns a field the prohibition reads ───────────────
 
@@ -44,17 +51,14 @@ class NeverProofTest {
     """.trimIndent())
 
     @Test
-    fun `without the bound on the amount the rule is shown to break it`() {
-        val source = deposits.replace("never (Deposit where amount <= 0)", "") + """
+    fun `without the bound on the amount the rule a request sets off still compiles`() = assertValidates(
+        deposits.replace("never (Deposit where amount <= 0)", "") + """
 
             rule ApplyDeposit when Deposit {
                 account.balance = account.balance + amount
             }
-        """.trimIndent()
-        val refused = refusals("V10", source)
-        assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue("rule 'ApplyDeposit' breaks it: firing for a Deposit with" in refused.single(), refused.single())
-    }
+        """.trimIndent(),
+    )
 
     private val reorderPoints = """
         act Drug {
@@ -80,12 +84,8 @@ class NeverProofTest {
     fun `a request turned away below zero keeps the stored value its rule copies at zero or more`() = assertValidates(reorderPoints)
 
     @Test
-    fun `without the refusal of the request the rule that copies its value is shown to break it`() {
-        val source = reorderPoints.replace("never (SetReorderPoint where newPoint < 0)", "")
-        val refused = refusals("V10", source)
-        assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue("rule 'ApplyReorderPoint' breaks it: firing for a SetReorderPoint with" in refused.single(), refused.single())
-    }
+    fun `without the refusal of the request the rule that copies its value still compiles`() =
+        assertValidates(reorderPoints.replace("never (SetReorderPoint where newPoint < 0)", ""))
 
     @Test
     fun `a refusal that reads records its own rule creates is read when the request arrives, so it is taken to hold before the rule`() = assertValidates(
@@ -117,43 +117,33 @@ class NeverProofTest {
     )
 
     @Test
-    fun `a refusal is not taken to hold before a rule when another rule of the request changes what it reads`() {
-        // each rule alone keeps `spent <= limit` when the refusal holds before it; one after the other they do not,
-        // since the second runs on what the first left: spent 0, limit 5, amount 5 ends at spent 5, limit 0
-        val source = """
-            act Budget {
-                name: text
-                spent: integer
-                limit: integer
-            }
+    fun `two rules of one request that each change what a prohibition over a stored record reads compile`() = assertValidates("""
+        act Budget {
+            name: text
+            spent: integer
+            limit: integer
+        }
 
-            transient act Spend {
-                budget: one Budget
-                amount: integer
-            }
+        transient act Spend {
+            budget: one Budget
+            amount: integer
+        }
 
-            never (Spend where amount < 0 or amount > budget.limit - budget.spent)
+        never (Spend where amount < 0 or amount > budget.limit - budget.spent)
 
-            never (Budget where spent > limit)
+        never (Budget where spent > limit)
 
-            rule AddToSpent when Spend {
-                budget.spent = budget.spent + amount
-            }
+        rule AddToSpent when Spend {
+            budget.spent = budget.spent + amount
+        }
 
-            rule LowerLimit when Spend {
-                budget.limit = budget.limit - amount
-            }
-        """.trimIndent()
-        val refused = refusals("V10", source)
-        assertTrue(refused.isNotEmpty(), diagnostics(source).toString())
-        assertTrue(refused.all { message -> "(Budget where spent > limit)" in message && "breaks it" in message }, refused.toString())
-
-        // with one rule of the request the same refusal is taken to hold before it
-        assertValidates(source.replace(Regex("""rule LowerLimit when Spend \{[^}]*}"""), ""))
-    }
+        rule LowerLimit when Spend {
+            budget.limit = budget.limit - amount
+        }
+    """.trimIndent())
 
     @Test
-    fun `a refusal that reads is held beside a rule that moves the reference is read where the transaction closes, so it is not taken to hold before the rule`() {
+    fun `a rule that assigns a field a prohibition reads, beside a refusal that reads is held, compiles whichever sentence holds the bound`() {
         val source = """
             act Employee { name: text }
 
@@ -179,30 +169,21 @@ class NeverProofTest {
                 shop.handOvers = handOversSoFar
             }
         """.trimIndent()
-        val refused = refusals("V10", source)
-        assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue("rule 'ApplyReplace' breaks it: firing for a ReplaceManager with" in refused.single(), refused.single())
-
-        // the half that reads no reference, as a refusal of its own, is read when the request arrives and proves it
+        assertValidates(source)
         assertValidates(source.replace("handOversSoFar < 0 or departing is held)", "departing is held)\nnever (ReplaceManager where handOversSoFar < 0)"))
     }
 
     @Test
-    fun `a rule that takes the amount away is shown to break it`() {
-        val source = deposits + """
+    fun `a rule a request sets off that takes the amount away compiles, since the request that overdraws is turned away`() = assertValidates(deposits + """
 
-            rule ApplyWithdrawal when Deposit {
-                account.balance = account.balance - amount
-            }
-        """.trimIndent()
-        val refused = refusals("V10", source)
-        assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue("breaks it: firing for a Deposit with" in refused.single(), refused.single())
-    }
+        rule ApplyWithdrawal when Deposit {
+            account.balance = account.balance - amount
+        }
+    """.trimIndent())
 
     @Test
-    fun `a rule that sets a flag the prohibition forbids is shown to break it`() {
-        val refused = refusals("V10", """
+    fun `a rule that always sets the flag a prohibition forbids cannot take effect beside the prohibition, and the spec is refused`() {
+        val refused = refusals("V41", """
             act Account {
                 suspended: boolean initially false
             }
@@ -218,13 +199,13 @@ class NeverProofTest {
             never (Account where suspended)
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("rule 'ApplySuspend' breaks it" in refused.single(), refused.single())
+        assertTrue("rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect" in refused.single(), refused.single())
     }
 
     @Test
-    fun `a nightly rule may read a prohibition a commit-triggered rule must not, since every prohibition holds between transactions`() {
-        // the bound on the amount is not one the door checks (a rule creates Deposits), so a commit-triggered rule
-        // may not take it; a nightly rule starts from a stored state, which keeps every prohibition
+    fun `a nightly rule rests on every prohibition over stored records, and the same rule set off by a commit is asked nothing`() {
+        // a nightly rule starts from a stored state, which keeps every prohibition, so the bound on the amount shows
+        // that adding the amount keeps the balance; a rule a commit sets off works within the prohibition at run time
         val source = """
             act Account {
                 balance: decimal initially 0
@@ -258,14 +239,13 @@ class NeverProofTest {
                 this.applied = true
             }
         """.trimIndent())
-        val refused = refusals("V10", source + """
+        assertValidates(source + """
 
             rule ApplyDeposit when UnappliedDeposit {
                 account.balance = account.balance + amount
                 this.applied = true
             }
         """.trimIndent())
-        assertEquals(1, refused.size, refused.toString())
     }
 
     // ── V29: a firing with nobody asking that creates a record the prohibition reads ─
@@ -302,12 +282,11 @@ class NeverProofTest {
     """.trimIndent()
 
     @Test
-    fun `the return to stock as written is not proven, since a fill of a negative quantity lowers the balance`() {
+    fun `the return to stock as written is refused, since a fill of a negative quantity lowers the balance`() {
         val source = returnToStock
         val refused = refusals("V29", source)
         assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue("rule 'ReturnUncollected' creates a 'Return' on Nightly" in refused.single(), refused.single())
-        assertTrue("the rule may break it" in refused.single() || "the rule breaks it" in refused.single(), refused.single())
+        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on Nightly with nobody asking, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: "), refused.single())
     }
 
     @Test
@@ -317,7 +296,7 @@ class NeverProofTest {
     }
 
     @Test
-    fun `a scheduled cancellation is shown to leave a shipment of a cancelled order`() {
+    fun `a scheduled cancellation is refused for the order that has a shipment, which its condition does not rule out`() {
         val refused = refusals("V29", """
             act Order { reference: text  placedOn: Date }
             act Payment { order: one Order  paidOn: Date }
@@ -334,7 +313,29 @@ class NeverProofTest {
             }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("the rule breaks it: firing for an Order" in refused.single(), refused.single())
+        assertTrue("forbids that for a record the rule applies to: an Order, and a Shipment with order the Order above." in refused.single(), refused.single())
+        assertNamesNoValue(refused.single())
+    }
+
+    @Test
+    fun `the same cancellation compiles once its condition leaves a shipped order alone, or once no unpaid order can ship`() {
+        val cancellations = """
+            act Order { reference: text  placedOn: Date }
+            act Payment { order: one Order  paidOn: Date }
+            shape UnpaidOrder = Order where not exists (payments)
+            act Cancellation { order: one Order  requestedOn: Date }
+            shape CancelledOrder = Order where exists (cancellations)
+            act Shipment { order: one Order  shippedOn: Date }
+            never (Shipment where order is CancelledOrder)
+
+            rule CancelUnpaid
+                when (UnpaidOrder where placedOn < today - 7 days and not exists (cancellations))
+                on Nightly {
+                Cancellation from { order: this, requestedOn: today }
+            }
+        """.trimIndent()
+        assertValidates(cancellations.replace("and not exists (cancellations))", "and not exists (cancellations) and not exists (shipments))"))
+        assertValidates(cancellations + "\n\nnever (Shipment where order is UnpaidOrder)")
     }
 
     @Test
@@ -391,36 +392,22 @@ class NeverProofTest {
     """.trimIndent())
 
     @Test
-    fun `a delete that empties an order the prohibition requires to hold items is shown with the order it empties`() {
-        // the order is a record the example only points at, and the replay reads it from the store to find it emptied
-        val refused = refusals("V26", """
-            act Order { code: text }
-            shape LineItem { order: one Order? initially required, sku: text }
-            never (Order where count(lineItems) == 0)
-            transient act Remove { item: one LineItem }
-            rule ApplyRemove when Remove { delete item }
-        """.trimIndent())
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue("breaks it: firing for a Remove with item the LineItem below, and a LineItem with order an Order" in refused.single(), refused.single())
-    }
+    fun `a delete a request sets off that could empty an order a prohibition requires to hold items compiles`() = assertValidates("""
+        act Order { code: text }
+        shape LineItem { order: one Order? initially required, sku: text }
+        never (Order where count(lineItems) == 0)
+        transient act Remove { item: one LineItem }
+        rule ApplyRemove when Remove { delete item }
+    """.trimIndent())
 
     @Test
-    fun `a delete that leaves an order with the one line item the prohibition forbids is shown with its records`() {
-        val refused = refusals("V26", """
-            act Order { code: text }
-            shape LineItem { order: one Order? initially required, sku: text }
-            never (Order where count(lineItems) == 1)
-            transient act Remove { item: one LineItem }
-            rule ApplyRemove when Remove { delete item }
-        """.trimIndent())
-        assertEquals(1, refused.size, refused.toString())
-        // the order has two line items before the delete: the one removed, and one more the example names; no record the firing does not need is shown
-        assertTrue(
-            "rule 'ApplyRemove' breaks it: firing for a Remove with item the first LineItem below, and a first LineItem with order the Order below and sku \"\", " +
-                "and an Order with code \"\", and a second LineItem with sku \"\" and order the Order above, it leaves" in refused.single(),
-            refused.single(),
-        )
-    }
+    fun `a delete a request sets off that could leave an order with the one line item a prohibition forbids compiles`() = assertValidates("""
+        act Order { code: text }
+        shape LineItem { order: one Order? initially required, sku: text }
+        never (Order where count(lineItems) == 1)
+        transient act Remove { item: one LineItem }
+        rule ApplyRemove when Remove { delete item }
+    """.trimIndent())
 
     @Test
     fun `a delete that can only lower a count the prohibition caps is proven`() {
@@ -434,20 +421,12 @@ class NeverProofTest {
     }
 
     @Test
-    fun `a rename to a name another record may have is shown with the two records of one shape told apart`() {
-        val refused = refusals("V10", """
-            act Field { kindName: text, name: text }
-            act RenameField { field: one Field, newName: text }
-            never (Field where count(Field where kindName == this.kindName and name == this.name) > 1)
-            rule ApplyRename when RenameField { field.name = newName }
-        """.trimIndent())
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue(
-            "rule 'ApplyRename' breaks it: firing for a RenameField with field the first Field below and newName \"B\", " +
-                "and a first Field with kindName \"\" and name \"A\", and a second Field with kindName \"\" and name \"B\", it leaves" in refused.single(),
-            refused.single(),
-        )
-    }
+    fun `a rename a request sets off to a name another record may have compiles`() = assertValidates("""
+        act Field { kindName: text, name: text }
+        act RenameField { field: one Field, newName: text }
+        never (Field where count(Field where kindName == this.kindName and name == this.name) > 1)
+        rule ApplyRename when RenameField { field.name = newName }
+    """.trimIndent())
 
     /**
      * The lookup pattern of patterns.md, "An act that names a record by its values", inline in three prohibitions over
@@ -487,52 +466,18 @@ class NeverProofTest {
         """.trimIndent()
 
     @Test
-    fun `a rename is shown to break each of three lookups, the last with the value its field's many values hold`() {
-        val refused = refusals("V10", fieldsLookedUpInline)
-        assertEquals(3, refused.size, refused.toString())
-        assertEquals(emptyList(), refused.filter { message -> "breaks it: firing for" !in message }, "every prohibition is shown the records that break it")
-        // the third lookup has `exists (options as o where o == this.value)` in its filter: the example gives the field the value the reading holds
-        assertTrue(
-            refused.any { message ->
-                "firing for a RenameField with field the Field below and newName \"\", " +
-                    "and a Reading with value \"\" and submission the Submission below and fieldName \"A\", and a Submission with kindName \"B\", " +
-                    "and a Field with kindName \"B\" and name \"A\" and options [\"\"], it leaves" in message
-            },
-            refused.toString(),
-        )
-    }
+    fun `a rename that a request sets off and that could break a lookup compiles, since the request is turned away where the transaction closes`() =
+        assertValidates(fieldsLookedUpInline)
 
     @Test
-    fun `a rename the lookup of a reading breaks is shown with letters for the texts the solver made up`() {
-        val refused = refusals("V10", fieldsLookedUpInline)
-        val shownWithAnExample = refused.filter { message -> "breaks it: firing for" in message }
-        assertTrue(shownWithAnExample.isNotEmpty(), refused.toString())
-        assertEquals(emptyList(), refused.filter { message -> Regex("\"!\\d+!\"").containsMatchIn(message) }, "no text of the solver's own is shown")
-        // the solver made up the three texts, which are shown as "A", "B", and "C" in the order the example names them
-        assertTrue(
-            shownWithAnExample.any { message ->
-                "firing for a RenameField with field the Field below and newName \"A\", " +
-                    "and a Reading with submission the Submission below and fieldName \"B\", and a Submission with kindName \"C\", " +
-                    "and a Field with kindName \"C\" and name \"B\", it leaves" in message
-            },
-            shownWithAnExample.toString(),
-        )
-    }
-
-    @Test
-    fun `a count that falls through records the rule does not name is not proven, and no example is given`() {
-        // deleting a zone leaves every shelf that pointed at it with no zone, so the count can only fall; the shelves are not named
-        val refused = refusals("V26", """
-            act Warehouse { name: text }
-            act Zone { active: boolean }
-            act Shelf { zone: one Zone?, label: text }
-            never (Warehouse where count(Shelf where zone?.active) > 5)
-            transient act CloseZone { zone: one Zone }
-            rule ApplyClose when CloseZone { delete zone }
-        """.trimIndent())
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue("may break it, and the compiler cannot prove it does not, because it does not work out the value of `count(Shelf where zone?.active)`, since it counts only the records it can name, and there may be others" in refused.single(), refused.single())
-    }
+    fun `a delete a request sets off beside a count the compiler does not work out compiles`() = assertValidates("""
+        act Warehouse { name: text }
+        act Zone { active: boolean }
+        act Shelf { zone: one Zone?, label: text }
+        never (Warehouse where count(Shelf where zone?.active) > 5)
+        transient act CloseZone { zone: one Zone }
+        rule ApplyClose when CloseZone { delete zone }
+    """.trimIndent())
 
     @Test
     fun `a reference to a deleted record reads as absent afterwards`() {
@@ -594,15 +539,15 @@ class NeverProofTest {
     }
 
     @Test
-    fun `the same return with nothing said of a fill's quantity breaks the balance, and is shown with a fill below zero`() {
+    fun `the same return with nothing said of a fill's quantity is refused, and the message names the fills and the lot with no values`() {
         val refused = refusals("V29", returnThatTakesAFillOutOfTheSum(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below" in refused.single(), refused.single())
-        assertTrue(Regex("quantity -\\d").containsMatchIn(refused.single()), refused.single())
+        assertTrue("forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
+        assertNamesNoValue(refused.single())
     }
 
     @Test
-    fun `a return of a fill that waited at the counter is shown with the day the fill captured and the verification it needs`() {
+    fun `a return of a fill that waited at the counter is refused, and the message names the fill, the lot, and the verification`() {
         // the rule's condition reads a captured value and an `exists` over a filtered collection, as `rule ReturnUncollected` of examples/pharmacy/pharmacy.velle does
         val refused = refusals("V29", """
             act StockLot {
@@ -642,46 +587,41 @@ class NeverProofTest {
             }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below" in refused.single(), refused.single())
-        assertTrue(Regex("quantity -\\d+ and readyOn \\d{4}-\\d{2}-\\d{2}").containsMatchIn(refused.single()), refused.single())
-        assertTrue("a Verification with fill the first Fill above and approved true" in refused.single(), refused.single())
+        assertTrue("forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
+        assertTrue("a Verification with fill the first Fill above" in refused.single(), refused.single())
+        assertNamesNoValue(refused.single())
     }
 
     @Test
-    fun `the pharmacy with nothing said of a fill's quantity is shown the fill below zero that its nightly return breaks the balance with`() {
+    fun `the pharmacy with nothing said of a fill's quantity is refused its nightly return, and is told which records make the case`() {
         val boundOnAFill = "never (Fill where quantity <= 0)"
         val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
         assertTrue(boundOnAFill in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnAFill`")
         val refused = refusals("V29", pharmacy.replace(boundOnAFill, ""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("the 'never' (StockLot where onHand < 0)" in refused.single(), refused.single())
-        assertTrue("the rule breaks it: firing for a first Fill with lot the StockLot below and quantity -" in refused.single(), refused.single())
-        assertTrue(Regex("readyOn \\d{4}-\\d{2}-\\d{2}").containsMatchIn(refused.single()), refused.single())
+        assertTrue("the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
+        assertNamesNoValue(refused.single())
     }
 
     @Test
-    fun `a prohibition over a walk beside a rule that sets the relationship is not proven, since the walk is not followed`() {
-        val refused = refusals("V10", """
-            act Kind {
-                name: text
-                parent: one Kind?
-                ancestors: many Kind = walk parent
-            }
+    fun `a prohibition over a walk beside a rule a request sets off that assigns the relationship compiles`() = assertValidates("""
+        act Kind {
+            name: text
+            parent: one Kind?
+            ancestors: many Kind = walk parent
+        }
 
-            transient act Reparent {
-                kind: one Kind
-                newParent: one Kind
-            }
+        transient act Reparent {
+            kind: one Kind
+            newParent: one Kind
+        }
 
-            rule ApplyReparent when Reparent {
-                this.kind.parent = this.newParent
-            }
+        rule ApplyReparent when Reparent {
+            this.kind.parent = this.newParent
+        }
 
-            never (Kind where this in ancestors)
-        """.trimIndent())
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue("may break it, and the compiler cannot prove it does not" in refused.single(), refused.single())
-    }
+        never (Kind where this in ancestors)
+    """.trimIndent())
 
     /** Preview environments torn down after seven days, with [policy] the prohibition that reads across them. */
     private fun teardown(policy: String) = """
@@ -800,9 +740,10 @@ class NeverProofTest {
         assertValidates(pairsOfFlagsOnOneAccount("never (Account where count(Flag where account == this) > 1)"))
 
     @Test
-    fun `without the limit two flags found on one account may be two flags`() {
+    fun `without the limit a nightly rule is refused for the pair of two flags on one account`() {
         val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("rule 'MarkPair' breaks it" in refused.single(), refused.single())
+        assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on Nightly with nobody asking"), refused.single())
+        assertTrue("forbids that for a record the rule applies to: a Pair with first the first Flag below and second the second Flag below" in refused.single(), refused.single())
     }
 }

@@ -297,12 +297,8 @@ class UnionStressTest {
     }
 
     @Test
-    fun `V24 sees a required union-typed referrer of a deleted operand`() {
-        val deletion = """
-
-            act RemovePost { post: one Post? initially required }
-            rule Remove when RemovePost { delete post }
-        """.trimIndent()
+    fun `V24 sees a required union-typed referrer of an operand a nightly rule deletes`() {
+        val deletion = "\nrule Sweep when (Post where body == \"\") on Nightly { delete this }"
         val operandTyped = content + "\nact Comment { target: one Post, note: text }\n" + deletion
         assertTrue("V24" in codes(operandTyped), diags(operandTyped).toString())
         val unionTyped = content + "\nact Comment { target: one Content, note: text }\n" + deletion
@@ -310,13 +306,12 @@ class UnionStressTest {
     }
 
     @Test
-    fun `V10 sees a rule writing on an operand what a never over a union reads`() {
+    fun `V10 sees a nightly rule writing on an operand what a never over a union reads`() {
         val overBase = """
             act Member { name: text unique }
             act Post { author: one Member, body: text, views: integer initially 0 }
             never (Post where views < 0)
-            act Unview { post: one Post }
-            rule Drop when Unview { post.views = post.views - 1 }
+            rule Drop when (Post where views > 100) on Nightly { views = -1 }
         """.trimIndent()
         assertTrue("V10" in codes(overBase), diags(overBase).toString())
         val overUnion = """
@@ -326,10 +321,12 @@ class UnionStressTest {
             act Photo is Viewed { author: one Member, caption: text }
             shape Content = Post or Photo
             never (Content where views < 0)
-            act Unview { post: one Post }
-            rule Drop when Unview { post.views = post.views - 1 }
+            rule Drop when (Post where views > 100) on Nightly { views = -1 }
         """.trimIndent()
         assertTrue(diags(overUnion).any { it.code == "V10" && "rule 'Drop' assigns" in it.message }, diags(overUnion).toString())
+        // the same write by a rule a request sets off is asked nothing: the request is turned away where the transaction closes
+        val setOffByARequest = overUnion.replace("rule Drop when (Post where views > 100) on Nightly { views = -1 }", "act Unview { post: one Post }\nrule Drop when Unview { post.views = post.views - 1 }")
+        assertTrue("V10" !in codes(setOffByARequest), diags(setOffByARequest).toString())
     }
 
     @Test

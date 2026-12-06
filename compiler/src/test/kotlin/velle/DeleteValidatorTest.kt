@@ -132,13 +132,14 @@ class DeleteValidatorTest {
     // ── referential completeness (V24) ────────────────────────
 
     @Test
-    fun `C5 - a plain required reference strands and errors`() {
-        assertHas("V24", """
-            act Invoice { code: text }
+    fun `C5 - a delete with nobody asking of a record a plain required reference can point at errors, and the same delete by a request does not`() {
+        val invoices = """
+            act Invoice { code: text, voided: boolean initially false }
             shape LineItem { invoice: one Invoice, sku: text }
-            transient act Void { invoice: one Invoice }
-            rule ApplyVoid when Void { delete invoice }
-        """.trimIndent())
+        """.trimIndent()
+        assertHas("V24", invoices + "\nrule SweepVoided when (Invoice where voided) on Nightly { delete this }")
+        // the request that would strand a line item is turned away where the transaction closes (Reference §12)
+        assertLacks("V24", invoices + "\ntransient act Void { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
     }
 
     @Test
@@ -234,13 +235,14 @@ class DeleteValidatorTest {
     // ── never maintenance (V26) ──────────────────────────────────
 
     @Test
-    fun `C9 - a deleter the invariant consults errors, the base's own deleter does not`() {
+    fun `C9 - a delete a request sets off is asked nothing of a prohibition that reads the deleted shape`() {
         val base = """
             act Order { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems) == 0)
         """.trimIndent()
-        assertHas("V26", base + """
+        // the request that would empty the order is turned away where the transaction closes (Reference §21)
+        assertLacks("V26", base + """
 
             transient act Remove { item: one LineItem }
             rule ApplyRemove when Remove { delete item }

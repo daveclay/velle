@@ -1,12 +1,12 @@
 package velle
 
 /**
- * Specs whose guarantee is kept only where the transaction closes (checks.md V10): a rule's own firing leaves a
+ * Specs whose constraint is kept only where the transaction closes (checks.md V10): a rule's own firing leaves a
  * record in the forbidden state, and another rule, fired by that commit inside the same transaction, takes it out.
- * `GuaranteeAtTransactionCloseTest` pins what the compiler says of each, and `proofrun/ProofsHoldAtRunTimeTest`
+ * `ConstraintAtTransactionCloseTest` pins what the compiler says of each, and `proofrun/ProofsHoldAtRunTimeTest`
  * runs the accepted ones ([accepted]) through the runtime to try to break the proof.
  */
-internal object GuaranteesKeptAtClose {
+internal object ConstraintsKeptAtClose {
 
     const val SETTLE = "rule Settle when PaidUnsettled { settled = true }"
 
@@ -50,7 +50,7 @@ internal object GuaranteesKeptAtClose {
         }
     """
 
-    /** Two more writers of what the guarantee reads, each put right by `Settle`: one lowers the total, one unsettles. */
+    /** Two more writers of what the constraint reads, each put right by `Settle`: one lowers the total, one unsettles. */
     const val DISCOUNT_AND_REOPEN = """
         act Discount { invoice: one Invoice }
         act Reopen { invoice: one Invoice }
@@ -156,7 +156,7 @@ internal object GuaranteesKeptAtClose {
     /**
      * The specs the compiler accepts through the three proofs, by name. In each, the rule that puts a record right
      * fires for every record that enters the forbidden state, one an act brings in that state included, so the
-     * guarantee refuses no act and no firing.
+     * constraint refuses no act and no firing.
      */
     val accepted: Map<String, String> = mapOf(
         "invoices settled at close" to invoices(),

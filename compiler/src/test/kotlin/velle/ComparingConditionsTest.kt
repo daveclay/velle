@@ -148,26 +148,6 @@ class ComparingConditionsTest {
         )
     }
 
-    // ── V24: a reference made beside a delete conditioned on `is not held` ───
-
-    private fun heldDelete(secondCondition: String) = """
-        act Account { name: text }
-        act Note { account: one Account }
-        transient act Close { account: one Account, amount: integer }
-        rule CloseAccount when (Close where account is not held and amount > 100) { delete account }
-        rule Annotate when (Close where $secondCondition) { Note from { account: account } }
-    """.trimIndent()
-
-    @Test
-    fun `V24 - a reference made over a condition the solver proves apart from the delete's is accepted`() {
-        assertTrue(diagnostics(heldDelete("amount <= 100")).none { diagnostic -> diagnostic.startsWith("[V24]") }, "${diagnostics(heldDelete("amount <= 100"))}")
-    }
-
-    @Test
-    fun `V24 - a reference made over a condition that can hold with the delete's is refused`() {
-        assertRefusedBy("V24", heldDelete("amount > 50"))
-    }
-
     // ── V25, V27, V28, and A6: what a delete can reach ───────────────────────
 
     private fun purge(purgeCondition: String) = """

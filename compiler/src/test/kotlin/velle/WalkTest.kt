@@ -277,10 +277,8 @@ class WalkTest {
     }
 
     @Test
-    fun `the loop prohibition over a relationship a rule writes is a guarantee V10 cannot yet prove`() {
-        // the finding recorded in OQ76: with a writer, the prohibition that would refuse the
-        // commit closing a ring is refused by V10 itself, as every guarantee is in v0
-        assertHas("V10", """
+    fun `the loop prohibition over a relationship a rule a request sets off writes compiles, and the request that would close a ring is turned away`() {
+        val reparenting = """
             act Kind {
                 name: text
                 parent: one Kind?
@@ -294,7 +292,20 @@ class WalkTest {
                 this.kind.parent = this.newParent
             }
             never (Kind where this in ancestors)
-        """)
+        """
+        assertClean(reparenting)
+        val sys = system(reparenting)
+        sys.scope {
+            val site = sys.mustCommit("Kind", "name" to "site")
+            val plot = sys.mustCommit("Kind", "name" to "plot", "parent" to site)
+            val specimen = sys.mustCommit("Kind", "name" to "specimen")
+            sys.mustCommit("Reparent", "kind" to specimen, "newParent" to plot)
+            assertEquals(plot, sys.get(specimen, "parent"))
+
+            val closingARing = assertIs<CommitResult.Refused>(sys.commit("Reparent", mapOf("kind" to site, "newParent" to specimen)))
+            assertTrue("Kind where this in ancestors" in closingARing.reason, closingARing.reason)
+            assertEquals(null, sys.get(site, "parent"))
+        }
     }
 
     @Test

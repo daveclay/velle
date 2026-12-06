@@ -21,7 +21,7 @@ internal data class ProvenClaims(
     /** Each refinement read as one record by `(Refinement for ...)`, to the fields those reads find their record by (V12). */
     val singularReads: Map<String, Set<String>>,
     /**
-     * The ordinals into `model.nevers` of the constraints and the guarantees (Reference §21), the prohibitions
+     * The ordinals into `model.nevers` of the constraints (Reference §21), the prohibitions
      * that are not refusals, whose records stand after a transaction: no such record may be one the prohibition
      * forbids (V10, V26, V29, V30, and the door set of `evaluation.md`). A prohibition that reads a transient
      * field is left out, since it is answered once at the act's commit and the stored record has no such field
@@ -29,14 +29,20 @@ internal data class ProvenClaims(
      */
     val prohibitionsOverStoredRecords: List<Int>,
     /**
-     * The ordinals into `model.nevers` of the guarantees that refuse no act: every record an act or a rule leaves
+     * The ordinals into `model.nevers` of the constraints that refuse no act: every record an act or a rule leaves
      * in the forbidden state is taken out by a rule before the transaction closes (V10, "kept where the
-     * transaction closes"). The runtime checks a guarantee where a transaction closes, so a rule that breaks one
+     * transaction closes"). The runtime checks a constraint where a transaction closes, so a rule that breaks one
      * shows as an act refused, never as a forbidden record left standing, and a refusal by one of these shows
-     * the proof wrong. The validator does not say which guarantees these are, since with most an act can itself
+     * the proof wrong. The validator does not say which constraints these are, since with most an act can itself
      * arrive in the forbidden state and is rightly refused; a test gives them for a spec written to have one.
      */
-    val guaranteesThatRefuseNoAct: List<Int> = emptyList(),
+    val constraintsThatRefuseNoAct: List<Int> = emptyList(),
+    /**
+     * Whether the validator judged every rule that fires with nobody asking against every prohibition the rule can
+     * move (V10, V26, V29). A spec that draws advisory A12 has a pair the compiler could not judge, so a firing of
+     * such a spec that a constraint refuses breaks no claim.
+     */
+    val everyFiringWithNobodyAskingWasJudged: Boolean = true,
 )
 
 internal fun provenClaims(source: String): ProvenClaims {
@@ -53,7 +59,8 @@ internal fun provenClaims(source: String): ProvenClaims {
         val never = model.nevers[index]
         !validator.isRefusal(never) && model.summaryOfRefExpr(never.target).fields.none { field -> field in transientFields }
     }
-    return ProvenClaims(rulesThatDisarm.toSet(), singularReads, prohibitions)
+    val everyFiringWasJudged = validator.diagnostics.none { diagnostic -> diagnostic.code == "A12" }
+    return ProvenClaims(rulesThatDisarm.toSet(), singularReads, prohibitions, everyFiringWithNobodyAskingWasJudged = everyFiringWasJudged)
 }
 
 /**

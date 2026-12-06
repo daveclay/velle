@@ -246,6 +246,11 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
 
     private fun asRecordOf(record: CreatedRecord) = RecordTerm(record.term.present, record.term.id, record.shape)
 
+    /** Each record a step assigned a field of, as a record of the shape the assignment wrote. */
+    private val recordsAssignedTo: List<RecordTerm>
+        get() = steps.flatMap { step -> step.effects.filterIsInstance<Effect.Written>() }
+            .map { written -> RecordTerm(written.target.present, written.target.id, written.shape) }
+
     /** Each record [rule] may fire for at the next step: one the transaction created, or one stored before it, of each base shape of its condition. */
     fun choicesFor(rule: RuleDecl): List<SubjectChoice> =
         created.indices.map { place -> SubjectChoice.CreatedInTheTransaction(place) } +
@@ -311,11 +316,13 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
 
     /**
      * For each record the transaction named that [never] can be over, whether it is in the forbidden state when the
-     * last step has committed and no step deleted it. A record a `for each` may have deleted is left out.
+     * last step has committed and no step deleted it. A record a `for each` may have deleted is left out. The records
+     * named are the ones the transaction created, the stored ones a rule fired for, and the ones a rule assigned a
+     * field of through a path, as `account.suspended = true` names the request's account.
      */
     fun recordsForbiddenAtClose(never: NeverDecl): List<BooleanFormula> {
         val forbiddenBases = model.basesOfExpr(never.target)
-        val named = created.map { record -> asRecordOf(record) } + storedSubjects
+        val named = created.map { record -> asRecordOf(record) } + storedSubjects + recordsAssignedTo
         return named.filter { record -> baseOf(record.shape) in forbiddenBases }.mapNotNull { record ->
             val deleted = steps.map { step -> deletedBy(step, record) ?: return@mapNotNull null }
             booleans.and(state.membership(record, never.target), booleans.not(booleans.or(deleted)))

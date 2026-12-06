@@ -8,8 +8,10 @@ import kotlin.test.assertTrue
 /**
  * A required reference holds the record it points at, and `x is held` is the test for it
  * (Reference §6, "A required reference holds its target"; Reference §10; Reference §12,
- * "Deletion"; checks.md V24). The validator half pins which spellings let a rule delete a
- * held shape's record. The runtime half pins what each request gets.
+ * "Deletion"; checks.md V24). A rule that a request sets off deletes within the limit the
+ * reference sets, and the request that would leave a reference pointing at a deleted record
+ * is turned away. The validator half pins what the compiler asks of a rule that deletes. The
+ * runtime half pins what each request gets.
  */
 class HeldRecordTest {
 
@@ -45,7 +47,6 @@ class HeldRecordTest {
         act Employee { name: text }
         act Shop { name: text, manager: one Employee }
         transient act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
-        never (ReplaceManager where departing is held)
         rule ApplyReplace when ReplaceManager {
             shop.manager = successor
             delete departing
@@ -76,7 +77,7 @@ class HeldRecordTest {
         return result
     }
 
-    // ── which spellings let a rule delete a held shape's record (V24) ───────
+    // ── what the compiler asks of a rule that deletes a held shape's record (V24) ──
 
     @Test
     fun `a never over the request that refuses a held record lets the rule delete it`() = assertValid(refusedAtTheDoor)
@@ -88,31 +89,42 @@ class HeldRecordTest {
     fun `a rule conditioned on the record being outside a refinement of held records may delete it`() = assertValid(heldRefinement)
 
     @Test
-    fun `a rule that deletes a record a required reference can point at and says nothing of held records is refused`() {
-        assertRefusedBy("V24", "seller is held", """
+    fun `a rule a request sets off that deletes a record a required reference can point at is asked nothing`() {
+        assertValid("""
             $shapes
             rule ApplyClose when CloseAccount { delete seller }
         """.trimIndent())
     }
 
     @Test
-    fun `the test must be written on the record the rule deletes`() {
-        assertRefusedBy("V24", "Listing.seller", """
-            $shapes
-            transient act Merge { kept: one Seller, dropped: one Seller }
-            never (Merge where kept is held)
-            rule ApplyMerge when Merge { delete dropped }
-            never (CloseAccount where seller is held)
-            rule ApplyClose when CloseAccount { delete seller }
+    fun `a rule that deletes with nobody asking and says nothing of held records is refused`() {
+        assertRefusedBy("V24", "condition the rule on 'this is not held'", """
+            act Seller { name: text, closing: boolean initially false }
+            act Listing { title: text, seller: one Seller }
+            rule SweepClosing when (Seller where closing) on Daily { delete this }
         """.trimIndent())
     }
 
     @Test
-    fun `a hand-written exists over the pointing shape does not let the rule delete`() {
-        assertRefusedBy("V24", "seller is held", """
-            $shapes
-            never (CloseAccount where exists (Listing where seller == this.seller))
-            rule ApplyClose when CloseAccount { delete seller }
+    fun `a rule that deletes the record a required reference of a record it keeps points at is refused`() {
+        assertRefusedBy("V24", "every firing of 'ApplyDrop' would leave 'listing' pointing at a deleted record", """
+            act Seller { name: text }
+            act Listing { title: text, seller: one Seller }
+            transient act DropSellerOf { listing: one Listing }
+            rule ApplyDrop when DropSellerOf { delete listing.seller }
+        """.trimIndent())
+    }
+
+    @Test
+    fun `a rule that deletes the record a required reference points at and points the reference elsewhere is accepted`() {
+        assertValid("""
+            act Seller { name: text }
+            act Listing { title: text, seller: one Seller }
+            transient act MoveAndDrop { listing: one Listing, successor: one Seller }
+            rule ApplyMoveAndDrop when MoveAndDrop {
+                delete listing.seller
+                listing.seller = successor
+            }
         """.trimIndent())
     }
 
@@ -126,22 +138,7 @@ class HeldRecordTest {
     }
 
     @Test
-    fun `a rule that deletes on a condition may not also point a required reference at that shape`() {
-        assertRefusedBy("V24", "never (ReplaceManager where departing is held)", """
-            act Employee { name: text }
-            act Shop { name: text, manager: one Employee }
-            transient act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
-            shape ReplaceRefusal { shopName: text }
-            rule ApplyReplace when (ReplaceManager where departing is not held) {
-                shop.manager = successor
-                delete departing
-            }
-            rule RefuseReplace when (ReplaceManager where departing is held) { ReplaceRefusal from { shopName: shop.name } }
-        """.trimIndent())
-    }
-
-    @Test
-    fun `a rule that hands the references over and deletes, behind a never, is accepted`() = assertValid(handover)
+    fun `a rule that hands the references over and deletes is accepted with no sentence about held records`() = assertValid(handover)
 
     @Test
     fun `a requirement that the record is not held lets the rule delete it`() {
@@ -181,8 +178,7 @@ class HeldRecordTest {
             act Comment { body: text }
             shape Content = Post or Comment
             act Flag { reason: text, subject: one Content }
-            transient act RemovePost { post: one Post }
-            rule ApplyRemove when RemovePost { delete post }
+            rule SweepEmptyPosts when (Post where body == "") on Daily { delete this }
         """.trimIndent())
     }
 

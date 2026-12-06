@@ -45,11 +45,10 @@ class ValidatorTest {
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertEquals(
             "rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' " +
-                "(Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at " +
-                "every tick with no caller to tell, and the rule breaks it: firing for an Order with placedOn 1970-01-02, " +
-                "and a Shipment with order the Order above at 1970-01-09T06:00:00Z, it leaves a record the prohibition forbids; " +
-                "condition 'CancelUnpaid' so it cannot create a 'Cancellation' " +
-                "the prohibition forbids, put the books right within the firing, or retract the prohibition (Reference §21)",
+                "(Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a " +
+                "Shipment with order the Order above. No request is there to be turned away, so the firing would be refused " +
+                "at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the " +
+                "record alone, or add a prohibition under which the record cannot exist (Reference §21)",
             d.single().message)
     }
 
@@ -770,7 +769,7 @@ class ValidatorTest {
     }
 
     @Test
-    fun `V10 - a guarantee fails closed in v0`() {
+    fun `V41 - a rule that always sets the flag a prohibition forbids is refused`() {
         val src = """
             act Account {
                 balance: decimal initially 0
@@ -787,7 +786,7 @@ class ValidatorTest {
 
             never (Account where suspended)
         """.trimIndent()
-        assertTrue(codes(src).contains("V10"), "got: ${diags(src)}")
+        assertEquals(listOf("V41"), codes(src), "got: ${diags(src)}")
     }
 
     @Test
@@ -1182,7 +1181,7 @@ class ValidatorTest {
     }
 
     @Test
-    fun `V14 - a guarantee cannot be spent`() {
+    fun `V14 - a prohibition a rule can move cannot be spent`() {
         val src = rootParent + """
 
             act Reparent {
@@ -1196,9 +1195,8 @@ class ValidatorTest {
 
             never (Node where parent == this)
         """.trimIndent()
-        // the never reads what 'Apply' writes: a guarantee, so V10 fails
-        // closed on the invariant and V14 refuses to spend it
-        assertTrue(codes(src).contains("V10"), "got: ${diags(src)}")
+        // the never reads what 'Apply' writes, so a record can be in the forbidden state
+        // in the middle of a transaction, and V14 refuses to spend the prohibition
         assertTrue(codes(src).contains("V14"), "got: ${diags(src)}")
     }
 

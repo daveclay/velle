@@ -165,7 +165,7 @@ In every other case the compiler rejects the property and says why: the step is 
 - The compiler rejects `for 0 steps`, and warns on `for 1 steps`, which is the relationship itself ([checks.md, F2](checks#f2--type-checking); [A2](checks#a2--dead-machinery)).
 - The compiler rejects a walk property declared with a type other than the walk's: `many S` for a set, `one S?` for `until` ([checks.md, F2](checks#f2--type-checking)).
 - The compiler rejects `x in records` when `x` is a value rather than a record, or a record of another shape ([checks.md, F2](checks#f2--type-checking)).
-- The compiler rejects a `never` that reads a field a rule assigns, through a walk as through any other read ([checks.md, V10](checks#v10--never-obligations-and-spend-tracking)). A prohibition over a walk is for a relationship that is fixed when the record is created.
+- A `never` may read, through a walk as through any other read, a field a rule assigns. `never (Kind where this in ancestors)` beside a rule that assigns `parent` turns away the request that would close a ring ([checks.md, V10](checks#v10--never-obligations-and-spend-tracking); `compiler/src/test/kotlin/velle/WalkTest.kt`).
 - The compiler rejects a derived property that reads itself unless the step is one of the two forms under "A property that reads itself", and rejects two or more properties computed from each other. The message names the property, the step, why the compiler cannot see the chain ends, and the spelling that passes, the walk among them ([checks.md, V14](checks#v14--well-foundedness-coarse)).
 - The compiler warns when a prohibition or a rule reads a walk without `tolerates contention` ([checks.md, A5](checks#a5--contention-width)).
 

@@ -9,9 +9,9 @@ import kotlin.test.assertTrue
 
 /**
  * A refusal, a `never` or `requires` over transient acts only, is read when its request arrives, before any rule of
- * the request runs (Reference §21; `findDoorNevers`). The one refusal read where the transaction closes is one that
- * reads `is held` beside a rule that can change what holds a record. These tests list the refusals of the example
- * specs by the moment each is read, and run a hand-over written with `is held`.
+ * the request runs (Reference §21; `findDoorNevers`). No refusal is read where the transaction closes, one that reads
+ * `is held` included. These tests list the refusals of the example specs by the moment each is read, and run a
+ * hand-over written with `is held` and without.
  */
 class RefusalsReadWhereTheTransactionClosesTest {
 
@@ -34,25 +34,8 @@ class RefusalsReadWhereTheTransactionClosesTest {
     }
 
     @Test
-    fun `the refusals of the example specs that are read where the transaction closes all read is held`() {
-        assertEquals(
-            listOf(
-                "examples/moderation/moderation.velle | never (CloseAccount where seller is held)",
-                "examples/moderation/moderation.velle | never (HandOverAndClose where departing is held)",
-            ).joinToString("\n"),
-            exampleSpecs().flatMap { file -> refusalsReadWhereTheTransactionCloses(file) }.joinToString("\n"),
-        )
-    }
-
-    @Test
-    fun `every other refusal of the example specs is checked at the request's own commit`() {
-        val models = exampleSpecs().map { file -> Model(Parser.parse(file.readText())) }
-        val refusals = models.sumOf { model -> model.nevers.count { never -> isRefusal(model, never) } }
-        val checkedAtTheCommit = models.sumOf { model ->
-            val atTheCommit = Validator(model).findDoorNevers()
-            model.nevers.withIndex().count { (ordinal, never) -> ordinal in atTheCommit && isRefusal(model, never) }
-        }
-        assertEquals(2, refusals - checkedAtTheCommit)
+    fun `no refusal of the example specs is read where the transaction closes`() {
+        assertEquals(emptyList(), exampleSpecs().flatMap { file -> refusalsReadWhereTheTransactionCloses(file) })
     }
 
     @Test
@@ -100,16 +83,15 @@ class RefusalsReadWhereTheTransactionClosesTest {
     """.trimIndent()
 
     @Test
-    fun `a sentence over a stored field the request's rule assigns is a guarantee, and the refusal read when the request arrives proves it`() {
-        // no refusal: the rule is shown to break the guarantee, so the sentence over the record does not compile alone
-        val guaranteeAlone = messages(fillingAPrescription("""
+    fun `a sentence over a stored field the request's rule assigns compiles alone, and beside a refusal read when the request arrives`() {
+        // no refusal: the rule works within the sentence over the record, and an overdrawing fill is turned away at run time
+        val sentenceAlone = messages(fillingAPrescription("""
             never (Prescription where remaining < 0)
             rule RecordFill when FillPrescription { prescription.remaining = prescription.remaining - quantity }
         """.trimIndent()))
-        assertEquals(1, guaranteeAlone.size, guaranteeAlone.joinToString("\n"))
-        assertTrue("rule 'RecordFill' breaks it" in guaranteeAlone.single(), guaranteeAlone.single())
+        assertEquals(emptyList(), sentenceAlone)
 
-        // the refusal holds of the request before RecordFill runs, and no other rule of the request changes what it reads
+        // the refusal turns the same fill away when the request arrives, before RecordFill runs
         val withTheRefusal = messages(fillingAPrescription("""
             never (Prescription where remaining < 0)
             never (FillPrescription where quantity > prescription.remaining)
@@ -150,11 +132,25 @@ class RefusalsReadWhereTheTransactionClosesTest {
     }
 
     @Test
-    fun `a hand-over beside the rule that moves the reference is read where the transaction closes, and goes through when nothing is left pointing at the one who leaves`() {
+    fun `a hand-over written with is held is turned away beside its rule too, since the sentence reads the shop the request finds`() {
         assertEquals(emptyList(), messages(handOver))
         val model = Model(Parser.parse(handOver))
-        assertEquals(emptySet(), Validator(model).findDoorNevers())
+        assertEquals(setOf(0), Validator(model).findDoorNevers())
         val system = VelleSystem(model)
+        system.scope {
+            val departing = idOfAccepted(system.commit("Employee", mapOf("name" to "Ada")))
+            val successor = idOfAccepted(system.commit("Employee", mapOf("name" to "Bo")))
+            val shop = idOfAccepted(system.commit("Shop", mapOf("name" to "Main", "manager" to departing)))
+            val refused = assertIs<CommitResult.Refused>(system.commit("ReplaceManager", mapOf("shop" to shop, "departing" to departing, "successor" to successor)))
+            assertTrue("ReplaceManager where departing is held" in refused.reason, refused.reason)
+        }
+    }
+
+    @Test
+    fun `the same hand-over with no is held sentence goes through when nothing is left pointing at the one who leaves`() {
+        val withNoSentence = handOver.lines().filter { line -> "is held" !in line }.joinToString("\n")
+        assertEquals(emptyList(), messages(withNoSentence))
+        val system = VelleSystem(Model(Parser.parse(withNoSentence)))
         system.scope {
             val departing = idOfAccepted(system.commit("Employee", mapOf("name" to "Ada")))
             val successor = idOfAccepted(system.commit("Employee", mapOf("name" to "Bo")))
@@ -165,7 +161,7 @@ class RefusalsReadWhereTheTransactionClosesTest {
     }
 
     @Test
-    fun `with no is held sentence the validator refuses a rule that deletes a held record, and the runtime alone would store a required reference to a record that is gone`() {
+    fun `with no is held sentence a rule that deletes a held record compiles, and the runtime turns away the request that would leave the shop pointing at a record that is gone`() {
         val deleteWithNothingAsked = """
             act Employee { name: text }
             act Shop { name: text, manager: one Employee }
@@ -174,19 +170,18 @@ class RefusalsReadWhereTheTransactionClosesTest {
                 delete departing
             }
         """.trimIndent()
-        val refusedByTheValidator = messages(deleteWithNothingAsked)
-        assertEquals(1, refusedByTheValidator.size, refusedByTheValidator.joinToString("\n"))
-        assertTrue(refusedByTheValidator.single().startsWith("[V24] rule 'ApplyDismissal' deletes a 'Employee' ('delete departing'), and 'Shop.manager: one Employee' holds the record it points at"), refusedByTheValidator.single())
-
-        // the validator left out: nothing at run time turns the transaction away where it closes
+        assertEquals(emptyList(), messages(deleteWithNothingAsked))
         val system = VelleSystem(Model(Parser.parse(deleteWithNothingAsked)))
         system.scope {
             val departing = idOfAccepted(system.commit("Employee", mapOf("name" to "Ada")))
+            val free = idOfAccepted(system.commit("Employee", mapOf("name" to "Bo")))
             val shop = idOfAccepted(system.commit("Shop", mapOf("name" to "Main", "manager" to departing)))
-            idOfAccepted(system.commit("DismissManager", mapOf("departing" to departing)))
-            assertEquals(emptyList(), system.instancesOf("Employee"))
-            assertEquals(listOf(shop), system.instancesOf("Shop"))
-            assertEquals(null, system.get(shop, "manager"), "the shop's required manager reads as absent")
+            val refused = assertIs<CommitResult.Refused>(system.commit("DismissManager", mapOf("departing" to departing)))
+            assertTrue("would be left pointing at a deleted record through the required reference manager: one Employee" in refused.reason, refused.reason)
+            assertEquals(departing, system.get(shop, "manager"))
+
+            idOfAccepted(system.commit("DismissManager", mapOf("departing" to free)))
+            assertEquals(listOf(departing), system.instancesOf("Employee"))
         }
     }
 
@@ -203,7 +198,7 @@ class RefusalsReadWhereTheTransactionClosesTest {
 
             val whileAnotherPayoutIsOwed = system.commit("HandOverAndClose", mapOf("payout" to firstPayout, "departing" to departing, "successor" to successor))
             val refused = assertIs<CommitResult.Refused>(whileAnotherPayoutIsOwed)
-            assertTrue("departing is held" in refused.reason, refused.reason)
+            assertTrue("would be left pointing at a deleted record through the required reference seller: one Seller" in refused.reason, refused.reason)
             assertEquals(departing, system.get(firstPayout, "seller"))
 
             idOfAccepted(system.commit("SettlePayout", mapOf("payout" to secondPayout)))

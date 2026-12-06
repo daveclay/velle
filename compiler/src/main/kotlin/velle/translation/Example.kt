@@ -45,12 +45,36 @@ data class Example(
      * one shape, each is told apart by its place among them: "a first LineItem", "a second LineItem".
      */
     fun describedInWords(base: String): String {
-        val others = fields.keys.filter { record -> record != subject && !(fields[record].isNullOrEmpty() && captured[record].isNullOrEmpty()) }
-        val described = listOf(subject) + others
+        val described = describedRecords()
         val placeAmongItsShape = placesAmongRecordsOfOneShape(described)
         val inWords = described.map { record -> recordInWords(record, described, placeAmongItsShape) }
         val clock = now?.let { moment -> " at $moment" } ?: ""
         return inWords.joinToString(", and ") + clock
+    }
+
+    /**
+     * The records of the example and how each refers to another, with no value of any field and no clock: "an
+     * Order, and a Shipment with order the Order above". A message that names a case the spec leaves unanswered
+     * says which records make the case, and no particular value is the fault.
+     */
+    fun recordsInWords(): String {
+        val described = describedRecords()
+        val placeAmongItsShape = placesAmongRecordsOfOneShape(described)
+        return described.joinToString(", and ") { record -> recordAndItsReferencesInWords(record, described, placeAmongItsShape) }
+    }
+
+    /** The subject, then each other record the example says something of. */
+    private fun describedRecords(): List<ExampleRecord> {
+        val others = fields.keys.filter { record -> record != subject && !(fields[record].isNullOrEmpty() && captured[record].isNullOrEmpty()) }
+        return listOf(subject) + others
+    }
+
+    private fun recordAndItsReferencesInWords(record: ExampleRecord, described: List<ExampleRecord>, placeAmongItsShape: Map<ExampleRecord, Int>): String {
+        val references = fields[record].orEmpty().entries
+            .filter { (_, value) -> value !is ExampleValue.Of }
+            .joinToString(" and ") { (field, value) -> valueInWords(field, value, record, described, placeAmongItsShape) }
+        val name = nameOf(record, placeAmongItsShape)
+        return if (references.isEmpty()) "${articleFor(name)} $name" else "${articleFor(name)} $name with $references"
     }
 
     /** Each described record of a shape the example describes more than once, with its place among them, from 1. */

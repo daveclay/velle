@@ -41,7 +41,7 @@ open class ModerationFlowTest {
         val payout = sys.payouts().single()
 
         val refusal = assertIs<Commit.Refused<*, *>>(sys.commit(NewCloseAccount(ada)), "a held seller is not deleted")
-        assertTrue("held by Payout.seller" in refusal.reason, "the refusal names what holds the seller: ${refusal.reason}")
+        assertTrue("left pointing at a deleted record through the required reference seller: one Seller" in refusal.reason, "the refusal names the reference still pointing at the seller: ${refusal.reason}")
         assertEquals(listOf(ada), sys.sellers(), "the seller is still there")
 
         accept(sys.commit(NewSettlePayout(payout)))
@@ -75,7 +75,7 @@ open class ModerationFlowTest {
 
         val refusal = assertIs<Commit.Refused<*, *>>(sys.commit(NewHandOverAndClose(owed, ada, ada)), "the payout would point at a deleted seller")
 
-        assertTrue("held by Payout.seller" in refusal.reason, "the refusal names what holds the seller: ${refusal.reason}")
+        assertTrue("left pointing at a deleted record through the required reference seller: one Seller" in refusal.reason, "the refusal names the reference still pointing at the seller: ${refusal.reason}")
         assertEquals(listOf(ada), sys.sellers())
         assertEquals(ada, sys.read(owed).seller)
     }

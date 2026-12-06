@@ -27,7 +27,7 @@ Further files in this folder:
 - [expressions.md](expressions.md): open when a condition or formula goes beyond a plain comparison: every operator, `is`, `exists`, `latest` and `first`, finding a record by a key, `as`, absent values and `?.`, dates and durations, the built-in functions.
 - [relationships.md](relationships.md): open for parts that arrive with an act (`with`), a field several shapes share (`is`), a field holding either of two shapes (`or`), walks along a chain, changing a collection, and deleting a record others point at.
 - [time-and-repetition.md](time-and-repetition.md): open for anything on a schedule or behind `after commit`: sweeps, run-once guards, running totals and `tolerates`, commits that must take turns, and choosing between a computed status, a stored flag, and a record per event.
-- [prohibitions.md](prohibitions.md): open when deciding how a "must not" is enforced: refusal, constraint, or guarantee, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
+- [prohibitions.md](prohibitions.md): open when deciding how a "must not" is enforced: refusal or constraint, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
 
 ## 1. A whole spec at a glance
 
@@ -630,19 +630,18 @@ rule ApplyWipe when Wipe {
 
 > [V23] rule 'ApplyWipe' deletes 'invoice.lineItems', which goes through a collection; a delete removes one record, so write a rule whose subject is each record to delete, and it fires once per record
 
-Deleting a record others hold, without the `never`:
+A scheduled rule deleting a record others hold, with nothing said of a held one:
 
 ```velle refused
-act Customer { name: text }
+act Customer { name: text, closed: boolean }
 act Invoice { customer: one Customer, total: decimal }
-transient act CloseCustomer { customer: one Customer }
 
-rule ApplyClose when CloseCustomer {
-    delete customer
+rule SweepClosed when (Customer where closed) on Nightly {
+    delete this
 }
 ```
 
-> [V24] rule 'ApplyClose' deletes a 'Customer' ('delete customer'), and 'Invoice.customer: one Customer' holds the record it points at, so a 'Customer' cannot be deleted while a 'Invoice' points at it: refuse the request with 'never (CloseCustomer where customer is held)', condition the rule on 'customer is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so it goes absent when the 'Customer' is deleted
+> [V24] rule 'SweepClosed' deletes a 'Customer' ('delete this') on Nightly with nobody asking, and 'Invoice.customer: one Customer' is a required reference, so a 'Customer' cannot be deleted while a 'Invoice' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so that the reference goes absent when the 'Customer' is deleted
 
 ## 11. When a rule fires
 
@@ -767,7 +766,7 @@ Invoice requires approver to be Manager
 - `never (Shape where condition)`: no record may satisfy it. `never Name` takes a named refinement.
 - `Subject requires condition`: every record must satisfy it, the same as `never (Subject where not condition)`. Inside a `requires`, and only there, membership may be written `approver to be Manager`.
 - `email: text unique`: no two customers share an email. `unique (number, year)` is one key over two fields together.
-- Over a transient act a prohibition is a **refusal**: the request is turned away and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint**: any act or scheduled rule that would leave the records in that state is rejected. Over state only rules produce it is a **guarantee**, which the compiler must prove the rules never break.
+- Over a transient act a prohibition is a **refusal**: the request is turned away and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint**: any act or scheduled rule that would leave the records in that state is rejected. A rule that a request sets off works within a constraint: the request that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
 - It holds at the end of each transaction, not at every step inside one.
 
 **Refused.** A constraint over a kept shape that reads the clock. Write it over the request, `never (BillCustomer where due < today)`.
@@ -779,7 +778,7 @@ never (Invoice where due < today)
 
 > [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient request, where the clock is read once at the moment of the act; record the decision as a field the prohibition reads instead of the clock; or retract it
 
-A `never` over a field a rule assigns:
+A rule that can never fire without leaving a record a `never` forbids:
 
 ```velle refused
 act Account { balance: decimal, suspended: boolean }
@@ -789,10 +788,10 @@ rule ApplySuspend when Suspend {
     account.suspended = true
 }
 
-never (Account where balance >= 0 and suspended)
+never (Account where suspended)
 ```
 
-> [V10] the 'never' (Account where (balance >= 0) and suspended) reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee the rules must keep, and rule 'ApplySuspend' breaks it: firing for a Suspend with account the Account below, and an Account with balance 0 and suspended false, it leaves a record the prohibition forbids; change what rule 'ApplySuspend' writes so the prohibition still holds after it, or condition the rule so it does not fire then
+> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: whenever a Suspend is committed and 'ApplySuspend' fires, a record is left in the state the prohibition forbids, so 'ApplySuspend' never fires without its request being turned away; change the condition of 'ApplySuspend' so that it does not fire then, or change the prohibition
 
 `to be` outside a `requires`:
 

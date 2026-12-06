@@ -166,8 +166,8 @@ class WorkingSetTest {
         val (sys, _) = system(
             """
             act Note { body: text }
-            act Pin { note: one Note }
-            act Unpin { note: one Note }
+            act Pin { note: one Note? initially required }
+            act Unpin { note: one Note? initially required }
             rule ApplyUnpin when Unpin { delete note }
             """.trimIndent()
         )

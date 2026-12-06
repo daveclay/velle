@@ -15,9 +15,9 @@ import java.util.IdentityHashMap
 
 /** Which of the validator's claims a run broke. */
 internal enum class BrokenClaim(val sentence: String) {
-    RECORD_A_PROHIBITION_FORBIDS("a record a constraint or guarantee forbids stands after a transaction"),
-    FIRING_WITH_NOBODY_ASKING_REFUSED("a firing with nobody asking was refused by a constraint or guarantee"),
-    ACT_REFUSED_BY_A_GUARANTEE_THE_RULES_KEEP("an act was refused by a guarantee the rules were proven to keep where the transaction closes"),
+    RECORD_A_PROHIBITION_FORBIDS("a record a constraint forbids stands after a transaction"),
+    FIRING_WITH_NOBODY_ASKING_REFUSED("a firing with nobody asking was refused by a constraint"),
+    ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP("an act was refused by a constraint the rules were proven to keep where the transaction closes"),
     RULE_FIRED_TWICE_FOR_ONE_RECORD("a rule the validator reads as making its own condition false fired twice for one record that never left the condition"),
     SINGULAR_READ_FINDS_TWO("a read the validator proved to find at most one record finds two"),
 }
@@ -180,7 +180,7 @@ internal class SequenceExplorer(
 
     /**
      * The act's after-commit rejections when it is accepted; null when it is refused or names a record that does
-     * not exist. [taken] is the sequence the act ends, kept with the finding when a guarantee that refuses no act
+     * not exist. [taken] is the sequence the act ends, kept with the finding when a constraint that refuses no act
      * refuses this one.
      */
     private fun commitAct(step: Step.Act, taken: List<Step>): List<Rejection>? {
@@ -198,8 +198,8 @@ internal class SequenceExplorer(
             is CommitResult.Refused -> {
                 report.refused++
                 report.refusals.merge("${step.act}: ${result.reason.take(MESSAGE_LENGTH)}", 1, Int::plus)
-                result.rejection?.takeIf { rejection -> rejection.never - 1 in claims.guaranteesThatRefuseNoAct }
-                    ?.let { rejection -> found(BrokenClaim.ACT_REFUSED_BY_A_GUARANTEE_THE_RULES_KEEP, rejection.declaration, taken) }
+                result.rejection?.takeIf { rejection -> rejection.never - 1 in claims.constraintsThatRefuseNoAct }
+                    ?.let { rejection -> found(BrokenClaim.ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP, rejection.declaration, taken) }
                 null
             }
         }
@@ -231,8 +231,10 @@ internal class SequenceExplorer(
 
     private fun checkClaims(taken: List<Step>, outcome: StepOutcome) {
         system.openReadSnapshot()
-        for (rejection in outcome.rejectionsWithNobodyAsking)
-            found(BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED, rejection.declaration, taken)
+        if (claims.everyFiringWithNobodyAskingWasJudged) {
+            for (rejection in outcome.rejectionsWithNobodyAsking)
+                found(BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED, rejection.declaration, taken)
+        }
         for (index in claims.prohibitionsOverStoredRecords) {
             val watcher = system.watchers.neverWatchers[index] ?: continue
             if (system.watchers.membersOf(watcher).isNotEmpty())
