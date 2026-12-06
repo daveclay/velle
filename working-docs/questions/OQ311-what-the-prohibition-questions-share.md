@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D5, D6, and D7 are decided. D3, D4, and D8 await him. D3 states a principle in Dave's words, and one part of D3 is still to be investigated. Section 7 holds the plan for what D1, D2, D5, D6, and D7 settle. The plan is complete only when the three open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D3, D5, D6, and D7 are decided, and D4 and D8 await him. Section 7 holds the plan for what D1, D2, D3, D5, D6, and D7 settle. The plan is complete only when the two open decisions are answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -14,7 +14,7 @@
 |---|---|
 | D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
-| D3 | The decision that a spec is rejected when time passing is the only thing that could bring a rule and a prohibition together. Open. |
+| D3 | The decision that a spec is rejected when time passing is the only thing that could bring a rule and a prohibition together. Decided. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Decided. |
@@ -179,7 +179,7 @@ Comparing the two written forms of a sentence can be done at three depths. The v
 
 ## 5. What Dave is asked to decide
 
-### D3. A spec is rejected when time passing is the only thing that could bring a rule and a prohibition together
+### D3. A spec is rejected when time passing is the only thing that could bring a rule and a prohibition together · Decided 2026-12-06
 
 Is a spec rejected when a rule that runs on a schedule applies to a record for which a prohibition forbids the rule's effect, with the matter judged from the conditions in the spec and never from the values a running system holds?
 
@@ -256,7 +256,9 @@ I recommend yes to the principle.
 
 - Check V29 keeps refusing a spec in which a rule on a schedule, or behind `after commit`, applies to a record for which a prohibition forbids the rule's effect. The message is reworded to name the case as conditions and to show no values, with `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` regenerated.
 - The entry for V29 in `wiki/Normative/checks.md`, and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21, state the principle and the purpose above in place of the demand for a proof.
-- What check V29 does when the validator cannot write the forbidden case as a condition is left as built until the open part of D3 is settled, and `V29-firing-not-proven.velle` stays as the fixture for that case.
+- When the validator cannot write the forbidden case as a condition, check V29 stops refusing the spec and the compiler prints an advisory in place of the error. The advisory names the rule, the prohibition, and the read that the validator could not follow. The spec in `compiler/src/test/resources/diagnostics/V29-firing-not-proven.velle` compiles and draws the advisory, and the advisory gets an entry after A10 in `wiki/Normative/checks.md`.
+
+**Decided:** yes, Dave, 2026-12-06: "D3: yes." On the part that was not settled, Dave said: "if the validator can't prove it, maybe add an advisory for now. The purpose of the advisory is just so I am aware of future use cases where we run into this situation." So the advisory is there to bring such specs to Dave's attention, and what the validator does in that situation may be decided again once real specs have drawn the advisory. Earlier the same day Dave had answered that a rule on a schedule is judged as a rule of a request is, and then reopened the decision because "scheduled rules do feel different from rules on incoming acts". This answer replaces that one.
 
 ### D4. "Guarantee" stops being a kind of `never`
 
@@ -486,7 +488,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. Steps 16, 17, and 18 belong to D3 and are not built until Dave answers D3. The changes proposed under D4 and D8 join the plan as each is decided.
+This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. The changes proposed under D4 and D8 join the plan as each is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -506,6 +508,7 @@ This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Refe
 16. Reword the message of check V29 so that the message names the case as conditions, in the author's words, and shows no values, and regenerate `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` and `wiki/Normative/diagnostics.md`.
 17. Rewrite the entry for V29 in `wiki/Normative/checks.md` and "A rule that fires with nobody asking cannot create what a constraint forbids" in Reference §21 around the principle and the purpose of D3.
 18. Confirm in a test that the rejection of a tick reaches the code that called the tick with the rule and the record the rule ran for, as `wiki/Normative/evaluation.md`, "Errors, refusals, and retry", says.
+19. Change check V29 so that a spec is no longer refused when the validator cannot write the forbidden case as a condition. The compiler prints an advisory that names the rule, the prohibition, and the read the validator could not follow. Add the entry after A10 in `wiki/Normative/checks.md` and a test that `compiler/src/test/resources/diagnostics/V29-firing-not-proven.velle` compiles and draws the advisory. Check V26 judges a rule that deletes by the same proof, and is read for whether the same change applies.
 
 ## 8. Work items
 
@@ -516,6 +519,6 @@ This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Refe
 - [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
 - [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
 - [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
-- [ ] Investigate with Dave what the validator does about a rule on a schedule when the validator cannot write the forbidden case as a condition, and add the result to D3.
+- [ ] Report to Dave each spec under `examples/` and `working-docs/examples/survey/` that draws the advisory of D3 once the advisory is built, since the advisory exists to show him those cases.
 - [ ] Add the changes of D4 and D8 to section 7 as Dave decides each.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
