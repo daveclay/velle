@@ -95,6 +95,25 @@ message, and every chat message.
   keyword, an everyday word, or a term shared among professionals that is in
   `wiki/Normative/GLOSSARY.md` and glossed at first use. A document-local term is
   defined in a sentence the first time it appears.
+- Write in complete, grammatical sentences (Dave, 2026-12-06). Never drop
+  an article (a, an, the) or a linking verb (is, are, was) to save space.
+- Use plain, everyday verbs. When a technical term is required, say what
+  the thing does in concrete terms instead of stacking nouns together. Write
+  "the service that checks user permissions", never "the authz validation
+  layer".
+- Vary the rhythm. Mix short sentences with medium ones, so that a
+  paragraph does not read like a list of bullet points with the bullets
+  removed.
+- Write in two passes. Working out a complicated topic and writing the
+  prose at the same time produces dense shorthand. First collect the facts,
+  the edge cases, and the technical terms in rough form, which Dave never
+  sees. Then rewrite them as an explanation for a smart colleague who has
+  not looked at this code. Only the second version is shown.
+- An example of the difference. Bad: "Init process handles config hydration
+  and validates schema parity pre-boot. Failure triggers fallback state."
+  Good: "When the app starts up, it loads your configuration settings and
+  checks that they match the expected format. If anything is missing or
+  invalid, it falls back to safe defaults."
 - Slang is acceptable in a chat message and nowhere else (Dave, 2026-11-28).
   An OQ file, a line of `QUESTIONS.md`, every other working document, the
   wiki, a skill, code, a tool's commands and messages, a commit message, and

@@ -23,6 +23,23 @@ over from there. The writing rules for everything shown to Dave are in the
 root `CLAUDE.md` under "Writing for Dave"; the design principles that decide
 a question by default are under "Design principles" there.
 
+Every line of `QUESTIONS.md` and every paragraph of an OQ file is prose for
+Dave to read, and is written by these rules from that section (Dave,
+2026-12-06):
+
+- Complete, grammatical sentences. Never drop an article (a, an, the) or a
+  linking verb (is, are, was) to save space.
+- Plain, everyday verbs. When a technical term is required, say what the
+  thing does in concrete terms instead of stacking nouns together: "the
+  check that runs before a record is stored", never "the pre-commit
+  validation pass".
+- Short sentences mixed with medium ones, so that a paragraph does not read
+  like a list of bullet points with the bullets removed.
+- Two passes. Collect the facts of an investigation in rough form first,
+  outside the file. Then write the file as an explanation for a smart
+  colleague who has not looked at this code. Only the second version goes
+  into the file or the chat message.
+
 ## 1. The files
 
 `working-docs/` holds exactly three things: `QUESTIONS.md`, `questions/`,
@@ -455,3 +472,6 @@ name (`checks.md` V23).
 - Does every open decision section put an explicit question to Dave, not
   only a description?
 - Is every settled-but-unbuilt OQ still on disk?
+- Read each paragraph written in this session once more as Dave would. Is
+  every sentence complete, with its articles and verbs? Does any phrase
+  stack nouns where a plain verb would say what the thing does?
