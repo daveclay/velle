@@ -1,7 +1,7 @@
 package velle.proofrun
 
 import org.junit.jupiter.api.Tag
-import velle.GuaranteesKeptAtClose
+import velle.ConstraintsKeptAtClose
 import velle.Validator
 import java.nio.file.Files
 import java.nio.file.Path
@@ -13,8 +13,8 @@ import kotlin.test.assertTrue
  * runtime for every sequence of up to [DEPTH] steps, each step an act or a schedule's tick, and for every
  * sequence of up to [DEPTH_IN_GROWN_WORLD] steps from a small world grown first, and the test fails
  * when a run breaks something the validator claims to have proven ([BrokenClaim]). A refusal is an ordinary
- * outcome, except a refusal by a guarantee the rules keep only where the transaction closes, which shows the
- * proof of that wrong ([GuaranteesKeptAtClose]). The specs are every system under `examples/`, every file under
+ * outcome, except a refusal by a constraint the rules keep only where the transaction closes, which shows the
+ * proof of that wrong ([ConstraintsKeptAtClose]). The specs are every system under `examples/`, every file under
  * `working-docs/examples/survey/` that validates, and the ones written here. Slow by nature, the test is tagged `slow` and runs only with the
  * slow tests (`tools/work test`, which passes `-PslowTests`).
  *
@@ -74,15 +74,15 @@ class ProofsHoldAtRunTimeTest {
     /**
      * `Settle` fires only for an invoice paid more than its total, so a payment of exactly the total leaves the
      * invoice paid and unsettled with no rule to settle it. V10 refuses the payment rule
-     * (`compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt`). It is run here all the same, with the
-     * claim that the guarantee refuses no act ([claimThatOverpaymentSettlingKeepsTheGuarantee]), so the check of
-     * an act a kept guarantee refuses has a break to find.
+     * (`compiler/src/test/kotlin/velle/ConstraintAtTransactionCloseTest.kt`). It is run here all the same, with the
+     * claim that the constraint refuses no act ([claimThatOverpaymentSettlingKeepsTheConstraint]), so the check of
+     * an act a kept constraint refuses has a break to find.
      */
-    private val settlingOnlyAnOverpaidInvoice = GuaranteesKeptAtClose.invoices("paid > total and not settled")
+    private val settlingOnlyAnOverpaidInvoice = ConstraintsKeptAtClose.invoices("paid > total and not settled")
 
-    private fun claimThatOverpaymentSettlingKeepsTheGuarantee(): ProvenClaims {
+    private fun claimThatOverpaymentSettlingKeepsTheConstraint(): ProvenClaims {
         val claims = provenClaims(settlingOnlyAnOverpaidInvoice)
-        return claims.copy(guaranteesThatRefuseNoAct = claims.prohibitionsOverStoredRecords)
+        return claims.copy(constraintsThatRefuseNoAct = claims.prohibitionsOverStoredRecords)
     }
 
     /** Each claim a run is known to break, to the tag of the question that holds it. */
@@ -102,17 +102,17 @@ class ProofsHoldAtRunTimeTest {
     }
 
     /**
-     * checks.md V10, "kept where the transaction closes": each spec of [GuaranteesKeptAtClose.accepted] has a rule
-     * whose own firing leaves a record in the state a guarantee forbids, accepted on the proof that another rule
-     * takes it out before the transaction closes. A run shows the proof wrong when the guarantee refuses an act or
+     * checks.md V10, "kept where the transaction closes": each spec of [ConstraintsKeptAtClose.accepted] has a rule
+     * whose own firing leaves a record in the state a constraint forbids, accepted on the proof that another rule
+     * takes it out before the transaction closes. A run shows the proof wrong when the constraint refuses an act or
      * a firing, since the runtime checks it where the transaction closes, or when a forbidden record stands.
      */
     @Test
-    fun `no run breaks a guarantee the rules keep only where the transaction closes`() {
-        val shown = GuaranteesKeptAtClose.accepted.flatMap { (name, source) ->
+    fun `no run breaks a constraint the rules keep only where the transaction closes`() {
+        val shown = ConstraintsKeptAtClose.accepted.flatMap { (name, source) ->
             assertTrue(validates(source), "$name is no longer accepted")
             val claims = provenClaims(source)
-            explored(name, source, claims.copy(guaranteesThatRefuseNoAct = claims.prohibitionsOverStoredRecords)).findings.entries
+            explored(name, source, claims.copy(constraintsThatRefuseNoAct = claims.prohibitionsOverStoredRecords)).findings.entries
         }.associate { (finding, steps) -> finding to steps }
 
         assertTrue(shown.isEmpty(), failureMessage(shown, emptyMap()))
@@ -168,7 +168,7 @@ class ProofsHoldAtRunTimeTest {
      * Each check finds the break it looks for when the validator's claim is false: on the two specs above
      * and on [twoOpeningRules], which the validator refuses and which are run here all the same, on
      * [flagSetBackToFalse] with the claim V2 once made about it, and on [settlingOnlyAnOverpaidInvoice] with the
-     * claim that its guarantee refuses no act. A check that found nothing would pass the test above while checking nothing.
+     * claim that its constraint refuses no act. A check that found nothing would pass the test above while checking nothing.
      */
     @Test
     fun `each check finds the break it looks for`() {
@@ -177,11 +177,11 @@ class ProofsHoldAtRunTimeTest {
             "invoice-aging-into-a-constraint" to (invoiceAgingIntoAConstraint to BrokenClaim.RECORD_A_PROHIBITION_FORBIDS),
             "flag-set-back-to-false" to (flagSetBackToFalse to BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD),
             "two-opening-rules" to (twoOpeningRules to BrokenClaim.SINGULAR_READ_FINDS_TWO),
-            "settling-only-an-overpaid-invoice" to (settlingOnlyAnOverpaidInvoice to BrokenClaim.ACT_REFUSED_BY_A_GUARANTEE_THE_RULES_KEEP),
+            "settling-only-an-overpaid-invoice" to (settlingOnlyAnOverpaidInvoice to BrokenClaim.ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP),
         )
         val claimsGiven = mapOf(
             "flag-set-back-to-false" to claimThatRemindDisarmsItself(),
-            "settling-only-an-overpaid-invoice" to claimThatOverpaymentSettlingKeepsTheGuarantee(),
+            "settling-only-an-overpaid-invoice" to claimThatOverpaymentSettlingKeepsTheConstraint(),
         )
         for ((name, specAndClaim) in expected) {
             val (source, claim) = specAndClaim
@@ -193,12 +193,12 @@ class ProofsHoldAtRunTimeTest {
 
     /**
      * `Settle` fires for an invoice, `Unsettle` takes the invoice back into the condition of `Settle` inside the
-     * same transaction, and `Settle` fires for it again ([GuaranteesKeptAtClose.UNSETTLE_ONCE_SETTLED]). The
+     * same transaction, and `Settle` fires for it again ([ConstraintsKeptAtClose.UNSETTLE_ONCE_SETTLED]). The
      * invoice left the condition between the two firings, so the second is a new episode and breaks no claim.
      */
     @Test
     fun `a rule that fires twice in one transaction for a record that left its condition in between breaks no claim`() {
-        val source = GuaranteesKeptAtClose.invoices(more = GuaranteesKeptAtClose.UNSETTLE_ONCE_SETTLED)
+        val source = ConstraintsKeptAtClose.invoices(more = ConstraintsKeptAtClose.UNSETTLE_ONCE_SETTLED)
         assertTrue("Settle" in provenClaims(source).rulesThatDisarmThemselves, "Settle is no longer read as making its own condition false")
 
         val shown = explored("unsettle once settled", source).findings

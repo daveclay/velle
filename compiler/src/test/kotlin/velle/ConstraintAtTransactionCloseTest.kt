@@ -1,6 +1,6 @@
 package velle
 
-import velle.GuaranteesKeptAtClose.invoices
+import velle.ConstraintsKeptAtClose.invoices
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,9 +11,9 @@ import kotlin.test.assertTrue
  * A prohibition over stored records is checked where the transaction closes (Reference §21). A rule whose firing
  * leaves a record in the forbidden state is put right when another rule, fired by that commit inside the same
  * transaction, takes the record out again; when no rule does, the request is turned away. The specs are in
- * [GuaranteesKeptAtClose].
+ * [ConstraintsKeptAtClose].
  */
-class GuaranteeAtTransactionCloseTest {
+class ConstraintAtTransactionCloseTest {
 
     private fun refusals(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }
 
@@ -45,7 +45,7 @@ class GuaranteeAtTransactionCloseTest {
         committed("Payment", mapOf("invoice" to invoice, "amount" to BigDecimal(amount)))
 
     @Test
-    fun `a payment that leaves its invoice paid and unsettled keeps the guarantee, since Settle fires at that commit and settles it`() {
+    fun `a payment that leaves its invoice paid and unsettled keeps the constraint, since Settle fires at that commit and settles it`() {
         val system = accepted(invoices())
         system.scope {
             val invoice = system.invoiceOf(100)
@@ -56,7 +56,7 @@ class GuaranteeAtTransactionCloseTest {
 
     @Test
     fun `every spec handed to the run-time check of the proofs is accepted`() {
-        for ((name, spec) in GuaranteesKeptAtClose.accepted) assertEquals(emptyList(), refusals(spec), name)
+        for ((name, spec) in ConstraintsKeptAtClose.accepted) assertEquals(emptyList(), refusals(spec), name)
     }
 
     @Test
@@ -108,8 +108,8 @@ class GuaranteeAtTransactionCloseTest {
     }
 
     @Test
-    fun `one body that leaves two invoices paid and unsettled keeps the guarantee, since Settle fires for each`() {
-        val system = accepted(invoices(more = GuaranteesKeptAtClose.PAY_EVERY_INVOICE))
+    fun `one body that leaves two invoices paid and unsettled keeps the constraint, since Settle fires for each`() {
+        val system = accepted(invoices(more = ConstraintsKeptAtClose.PAY_EVERY_INVOICE))
         system.scope {
             val invoices = listOf(system.invoiceOf(100), system.invoiceOf(200))
             system.committed("PayAll", mapOf("note" to "month end"))
@@ -150,8 +150,8 @@ class GuaranteeAtTransactionCloseTest {
     }
 
     @Test
-    fun `a third rule that unsettles an invoice once Settle has settled it keeps the guarantee, since Settle fires for it again in the same transaction`() {
-        val system = accepted(invoices(more = GuaranteesKeptAtClose.UNSETTLE_ONCE_SETTLED))
+    fun `a third rule that unsettles an invoice once Settle has settled it keeps the constraint, since Settle fires for it again in the same transaction`() {
+        val system = accepted(invoices(more = ConstraintsKeptAtClose.UNSETTLE_ONCE_SETTLED))
         system.scope {
             val invoice = system.invoiceOf(100)
             system.pay(invoice, 100)

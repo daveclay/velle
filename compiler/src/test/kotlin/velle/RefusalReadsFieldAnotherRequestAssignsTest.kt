@@ -286,7 +286,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         assertEquals(emptyList(), messages(pharmacy))
     }
 
-    /** The cut-down pharmacy, with the fills counted on the prescription and a guarantee over the count. */
+    /** The cut-down pharmacy, with the fills counted on the prescription and a constraint over the count. */
     private fun countingWhatWasDispensed(refusals: String) = """
         act Prescription {
             drugName: text
@@ -339,7 +339,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     }
 
     @Test
-    fun `a guarantee that rests on the refusal is proven with the refusal written as one sentence, though another request's rule assigns a field it reads`() {
+    fun `a constraint beside the refusal compiles with the refusal written as one sentence, though another request's rule assigns a field it reads`() {
         assertEquals(emptyList(), messages(countingWhatWasDispensed("never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)")))
     }
 

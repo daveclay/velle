@@ -165,7 +165,7 @@ rule Settle when PaidUnsettled {
 never (Invoice where paid >= total and not settled)
 ```
 
-`ApplyPayment` leaves an invoice paid and not settled. That invoice enters `PaidUnsettled` at the same commit, so `Settle` fires for the invoice inside the same transaction, and the constraint is read after both rules. A payment in full goes through. Narrow `PaidUnsettled` to `paid > total and not settled` and `Settle` no longer fires for an invoice paid exactly, so a payment that pays an invoice exactly is turned away (`compiler/src/test/kotlin/velle/GuaranteeAtTransactionCloseTest.kt`).
+`ApplyPayment` leaves an invoice paid and not settled. That invoice enters `PaidUnsettled` at the same commit, so `Settle` fires for the invoice inside the same transaction, and the constraint is read after both rules. A payment in full goes through. Narrow `PaidUnsettled` to `paid > total and not settled` and `Settle` no longer fires for an invoice paid exactly, so a payment that pays an invoice exactly is turned away (`compiler/src/test/kotlin/velle/ConstraintAtTransactionCloseTest.kt`).
 
 **A rule and a prohibition that cannot both take effect are an error.** The compiler follows an act's whole transaction, the act's commit and every rule it sets off, and refuses a spec in which a rule can never fire without the transaction closing in a forbidden state:
 

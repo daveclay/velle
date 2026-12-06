@@ -25,7 +25,7 @@ internal fun firingMomentOf(rule: RuleDecl): FiringMoment =
 /**
  * Whether [rule] firing at [moment] keeps [never], with the solver's answer. The prohibitions taken to hold before
  * the body are [never] itself and the ones the runtime guarantees at that moment, none of which reads the clock. At
- * a firing with nobody asking they are the constraints and guarantees, since the stored state between two
+ * a firing with nobody asking they are the constraints, since the stored state between two
  * transactions keeps every one of them; a refusal is not among them, since no request is in hand. At any other
  * firing they are the prohibitions the runtime checks at the act's own commit ([Validator.doorNevers]) that nothing
  * running between that commit and the firing can move ([holdsWhenFiringInsideATransaction]): the request that set the
@@ -50,7 +50,7 @@ private fun Validator.assumedProhibitions(rule: RuleDecl, never: NeverDecl, mome
 // A prohibition is checked when a transaction closes, so a rule may leave a
 // record in the forbidden state in the middle of one, when the transaction
 // always takes it out again. The compiler accepts that on three proofs, each
-// asked from any state a transaction can be in, where the guarantee itself is
+// asked from any state a transaction can be in, where the constraint itself is
 // not taken to hold (`translation/PutRightQuestions.kt`):
 //
 //  1. every record the rule leaves forbidden enters, at that commit, the

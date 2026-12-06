@@ -61,7 +61,7 @@ class SentenceAboutTheBooksAfterARequestTest {
     }
 
     @Test
-    fun `the sentence over the stored balance is proven beside a sentence on the request about the balance it finds`() {
+    fun `the sentence over the stored balance compiles beside a sentence on the request about the balance the request finds`() {
         val system = validatedSilently(surveySpec("before-and-guarantee-workaround"))
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("10"))))
@@ -89,7 +89,7 @@ class SentenceAboutTheBooksAfterARequestTest {
     }
 
     @Test
-    fun `the balance afterwards named on the request is refused on, assigned by the rule, and proves the sentence over the stored balance`() {
+    fun `the balance afterwards named on the request is refused on and assigned by the rule, beside the sentence over the stored balance`() {
         val system = validatedSilently(surveySpec("named-on-request-workaround"))
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("10"))))
@@ -105,12 +105,12 @@ class SentenceAboutTheBooksAfterARequestTest {
     // ── the prescription ──
 
     @Test
-    fun `the prescription's guarantee is proven beside the refusal alone`() {
+    fun `the prescription's constraint compiles beside the refusal alone`() {
         assertEquals(emptyList(), messages(surveySpec("prescription-proven-workaround")))
     }
 
     @Test
-    fun `the same rule written over a request of its own leaves the prescription's guarantee proven`() {
+    fun `the same rule written over a request of its own compiles beside the prescription's constraint`() {
         assertEquals(emptyList(), messages(surveySpec("other-rule-as-request-workaround")))
     }
 

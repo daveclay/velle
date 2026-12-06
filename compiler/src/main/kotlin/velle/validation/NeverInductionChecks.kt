@@ -5,7 +5,7 @@ import velle.translation.FiringMoment
 
 // ── V26 and V29: what joins a `never`'s inductive proof ──────────────────
 //
-// A constraint or guarantee holds after every commit only if every kind of
+// A constraint holds after every commit only if every kind of
 // state change keeps it. V26 adds the deleters (OQ37); V29 adds the
 // firings with no caller. A refusal, a prohibition over a transient act
 // (Reference §21), binds the caller at the request and nothing afterwards:
