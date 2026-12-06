@@ -236,8 +236,11 @@ daemon on the machine, and the other builds fail with it.
 - The `.velle` specs under `examples/` and the hand-written files under
   `examples/*/output/` (the tests, and
   `examples/billing/output/src/main/kotlin/velle/app/BillingApp.kt`) are
-  still written or migrated on the branch, as step 4 of §1 says. They are
-  not compiled or run there.
+  still written or migrated on the branch, as step 4 of §1 says. Their
+  tests are not run there. `tools/work finish` compiles them: it regenerates
+  every module in the worktree, compiles each module's main and test
+  sources, discards the generated files, and refuses a branch they do not
+  compile with, naming the file and line (Dave, 2026-12-06).
 - To check the feature against one example, regenerate that one module in
   the worktree, run its tests, and discard the generated files before
   committing (`git checkout -- examples/<m>/output` for the tracked ones).
@@ -335,7 +338,10 @@ report. A session with no managing session finishes its own.
    — <title> | <where it retired> |"`. It refuses a branch that is not
    rebased on `main`'s code, that has uncommitted changes, or that changes
    `QUESTIONS.md` or the survey README. It runs the tests of every module that is not an example and
-   refuses a branch with a failure, naming the failing tests. Then it
+   refuses a branch with a failure, naming the failing tests. It then
+   regenerates the examples in the worktree and compiles them, running no
+   example test, and refuses a branch they do not compile with. That adds
+   about a minute and a quarter when little has changed. Then it
    merges the branch as one merge commit, `Merge OQ<n>: ...`, deletes the
    settled OQ's file, removes the
    OQ's line and flag, adds the settled row, pushes, deletes the branch and

@@ -662,6 +662,44 @@ fast_tests_command() {
   echo "./gradlew $tasks--continue -q"
 }
 
+# The command that regenerates every example module and compiles its main and
+# test sources, hand-written files included. It runs no example test.
+example_compile_command() {
+  local worktree=$1
+  if [ -n "${WORK_EXAMPLE_COMPILE:-}" ]; then
+    echo "$WORK_EXAMPLE_COMPILE"
+    return 0
+  fi
+  local tasks
+  tasks=$(sed -n 's/^ *"\([^"]*\)",*$/\1/p' "$worktree/settings.gradle.kts" \
+    | grep '^examples:' | sed 's/.*/:&:compileTestKotlin/' | tr '\n' ' ')
+  echo "./gradlew generate -q && ./gradlew $tasks--continue -q"
+}
+
+# Regenerates the examples in a branch's worktree and compiles them, so that a
+# hand-written example file the branch broke is found before the merge and not
+# by the slow run after it. The generated files are discarded either way: a
+# branch never commits them. The worktree is clean when this is called.
+compile_examples_in() {
+  local worktree=$1
+  local compile_log="$STATE_DIR/example-compile-log"
+  local compiled=1
+  echo "Regenerating the examples and compiling them, in $worktree ..."
+  (cd "$worktree" && eval "$(example_compile_command "$worktree")") > "$compile_log" 2>&1 || compiled=0
+  git -C "$worktree" checkout -q -- .
+  git -C "$worktree" clean -fdq
+  [ "$compiled" = 1 ] && return 0
+  echo "The examples do not compile with this branch (the whole output is in $compile_log):" >&2
+  local compile_errors
+  compile_errors=$(grep -e '^e: ' -e '^error: ' "$compile_log" | sed "s|file://$worktree/||" | head -20)
+  if [ -n "$compile_errors" ]; then
+    echo "$compile_errors" >&2
+  else
+    tail -n 20 "$compile_log" >&2
+  fi
+  return 1
+}
+
 # Names every failing test from the Gradle result files under a directory.
 print_failed_tests() {
   local directory=$1
@@ -735,6 +773,8 @@ cmd_finish() {
       print_failed_tests "$worktree" >&2
       fail "$OQ_BRANCH is not finished: its tests fail"
     fi
+    compile_examples_in "$worktree" \
+      || fail "$OQ_BRANCH is not finished: the examples do not compile with it. Fix the file named, or the generator, on the branch and finish again."
   fi
 
   take_lock
@@ -1225,7 +1265,9 @@ Taking and giving back an OQ
   work start oq<n> [--discuss] "<label>"   take the OQ: a branch oq<n>, a worktree, the flag on its line
   work resume oq<n> [--discuss]            take up a held OQ after a session was cut off; says what is done
   work finish oq<n> -m "<what Velle can now say>" [--settled "| OQ<n> — <title> | <where it retired> |"]
-                                           test, merge into main, give the OQ back, ask for the slow tests
+                                           test, regenerate and compile the examples (about a minute more,
+                                           no example test is run), merge into main, give the OQ back,
+                                           ask for the slow tests
   work release oq<n>                       give back an OQ whose session died; the branch is kept
   work waiting oq<n> "<what for>"          say the OQ waits on Dave, share its file, and open it in IDEA; --answered clears it
   work share oq<n>                         commit the held OQ's file as it stands in the main checkout and link its line to it
