@@ -1,8 +1,8 @@
-# OQ315 — Whether the error for a scheduled rule says which condition makes a record a problem
+# OQ315 — Whether the error for a scheduled rule tells the author what the problem is
 
 **Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D1, D2, and D3 await him. Nothing is built.
 
-**In plain terms:** When a rule that runs on a schedule would do something that a `never` forbids, the compiler refuses the spec and says which kind of record is involved, such as "an Account". The error does not say what is true of that account, such as "an account that still holds money". This question asks whether the error should say so, and how the compiler finds the words.
+**In plain terms:** When a rule that runs on a schedule would do something that a `never` forbids, the compiler refuses the spec and says which kind of record is involved, such as "an Account". The error does not tell the author what the problem is: the rule would close an account that still holds money. This question asks whether the error should say so, and how the compiler finds the words.
 
 **See:** Reference §21, "What the compiler checks", for the rule about scheduled rules. `wiki/Normative/checks.md` V10, V26, and V29, the three checks that print the error. `wiki/Normative/diagnostics.md`, which pins the text of each error. `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`, function `reportFiringWithNobodyAsking`, which writes the error.
 
@@ -297,13 +297,15 @@ The six specs are assignments that I chose. A spec from a real system may assign
 
 Roster of the decisions:
 
-- D1: whether the error says what is true of the record.
+- D1: whether the error tells the author what the problem is.
 - D2: where the compiler gets the words.
 - D3: what the compiler does when the compiler cannot confirm the wording.
 
-### D1. Whether the error says what is true of the record
+### D1. Whether the error tells the author what the problem is
 
-Should the error of checks V10, V26, and V29 say what is true of the record that makes the record a problem, beyond naming the record's shape?
+Should the error of checks V10, V26, and V29 tell the author what the problem is, beyond naming the shapes involved?
+
+Dave, 2026-12-06, on how to put this decision: "I don't think of the problem as 'what is true' as much as the author needs to be told what the problem is." For the V10 spec of section 1 the problem is that rule `CloseDormant` would close an unused account that still holds money, and the spec says that a closed account never holds money. Today's error leaves the author to work that out.
 
 I recommend yes. OQ311 D3 set the goal that the error names the problem "in the author's own words, so that the author answers the case in the spec", and for the V10 spec the error does not reach that goal.
 
