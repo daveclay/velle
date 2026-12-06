@@ -1,0 +1,20 @@
+-- The prohibition names two refinements in place of a condition: `ExpireOld` marks every old voucher expired, and
+-- a voucher is never both an `ExpiredVoucher` and an `UnusedPaidVoucher`.
+act Voucher {
+    issuedOn: Date                       -- The day the voucher was issued.
+    paid: boolean                        -- Whether the voucher was paid for.
+    used: boolean initially false        -- Whether the voucher has been used.
+    expired: boolean initially false     -- Whether the voucher has expired.
+}
+
+shape ExpiredVoucher = Voucher where expired               -- A voucher that has expired.
+shape UnusedPaidVoucher = Voucher where paid and not used  -- A voucher that was paid for and not used.
+
+-- "A voucher that was paid for and not used never expires."
+never (Voucher where this is ExpiredVoucher and this is UnusedPaidVoucher)
+
+-- "Each night, expire every voucher that is more than a year old."
+-- The compiler refuses this rule with check V10.
+rule ExpireOld when (Voucher where not expired and issuedOn < today - 365 days) on Nightly {
+    expired = true                       -- This line marks the voucher as expired.
+}
