@@ -1,25 +1,36 @@
-# OQ311 — What the open questions about prohibitions have in common
+# OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat. This OQ needs Dave's decision, but no decision is put to him yet. Sections 1 to 4 are for Dave to read first. Section 5 is one reading of those sections, mine, for Dave to argue with. Nothing is built and no new spec was written. Every spec below is already on `main` and is run by a test.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1 and D2 are decided, and D3, D4, D5, and D6 await him. Section 7 holds the plan for what D1 and D2 settle. The plan is complete only when the four open decisions are answered. Nothing is built.
 
-**In plain terms:** An author writes one sentence, "an account is never below zero". Today a withdrawal that would overdraw the account can meet three different ends. The runtime turns the withdrawal away, or the runtime lets the withdrawal through, or the whole spec fails to compile. Which of the three happens depends on things the author did not say in that sentence: how the balance is kept, which shape the sentence names, and what rules exist elsewhere in the spec. Each open question in this group repairs one of those. This file puts the questions side by side.
+**In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
-**See:** The questions gathered here are OQ301, OQ305, OQ307, OQ81, OQ279, OQ280, OQ282, OQ283, and OQ53 in `working-docs/QUESTIONS.md`. Reference §21, "When a prohibition is checked" and "Three kinds of prohibition", holds the rules as documented. `wiki/Normative/evaluation.md`, "The door's moment", says when a request is turned away. `wiki/Normative/checks.md` describes V10, V29, V38, and V41, four checks that each do something different when the check cannot prove a sentence. The tests that run the specs below are `SentenceAboutTheBooksAfterARequestTest.kt`, `HeldRefusalMomentTest.kt`, `HeldRecordTest.kt`, and `RulesKeepOneRecordLimitTest.kt`, all under `compiler/src/test/kotlin/velle/`.
+**See:** Reference §21, "When a prohibition is checked", "Three kinds of prohibition", and "What the compiler checks", holds the rules as documented today. `wiki/Normative/checks.md` describes the four checks named in this file. `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` and `NeverProofs.kt` in the same directory are the code of check V10. `compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt` runs the survey specs that sections 1 and 4 show. OQ301, OQ305, OQ307, OQ81, OQ279, OQ280, OQ282, OQ283, and OQ53 in `working-docs/QUESTIONS.md` are each about one result of what this file changes, and section 6 lists them.
 
 ---
 
-## 1. The spec the first pairs start from
+## Labels used in this file
 
-Section 2 is about one small spec, `working-docs/examples/survey/73-after-handling-over-stored-field-refused.velle`. Three names are used for the parts of that spec from here on.
+| Label | What the label names |
+|---|---|
+| D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
+| D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
+| D3 | The decision about a rule that fires with nobody asking, on a schedule or after a commit. Open. |
+| D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
+| D5 | The decision about which state a sentence over a request reads. Open. |
+| D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Open. |
+| V10 | The check that demands a proof of every rule that assigns a field a `never` over a stored shape reads. |
+| V29 | The check that demands the same proof of a rule that fires with nobody asking. |
+| V40 | The check that refuses an act when the prohibitions over the act together forbid every request. |
+| V41 | The check that refuses a rule that can never fire without the transaction closing in a forbidden state. |
 
-- **The stored account** is `Account`. The spec declares `Account` with `act`, so committing an account keeps the account as a record.
-- **The request** is `Withdraw`. The spec declares `Withdraw` with `transient act`, so a withdrawal is not kept. A withdrawal exists only while the runtime is handling the withdrawal.
-- **The balance** is `Account.balance`. In this spec the balance is a number kept on the record, and the rule `ApplyWithdrawal` assigns the number.
+Two phrases are used throughout. **The state the request finds** is the stored records as they stand when a request arrives, before any rule has run. **The state the request leaves** is the stored records after every rule that the request set off has run, at the point where the transaction closes.
 
-Two moments are named throughout, in the words of Reference §21. "When the request arrives" is the moment before any rule of the request has run. "Where the transaction closes" is the moment after every rule that the request set off has run.
+## 1. What runs today
+
+The spec is `working-docs/examples/survey/73-after-handling-over-stored-field-refused.velle`. Dave, 2026-12-06: "The example spec under Section 1 should be valid. It reads clearly."
 
 ```velle
-act Account {                         -- The stored account. Committing an account keeps the account as a record.
+act Account {                         -- A stored account. Committing an account keeps the account as a record.
     owner: text
     balance: decimal                  -- The balance is a number kept on the record.
 }
@@ -29,13 +40,13 @@ transient act Withdraw {              -- The request. The runtime handles a With
     amount: decimal
 }
 
--- This sentence names the request, so the runtime reads the sentence when a Withdraw arrives, before any rule runs.
+-- This sentence names the request and reads only the request's own field.
+-- The runtime reads the sentence when a Withdraw arrives, before any rule runs.
 never (Withdraw where amount <= 0)
 
--- This sentence says "an account is never below zero". The sentence names the stored account,
--- so the sentence is about the records on file. A rule assigns `balance`, so the compiler must prove
--- that the rule keeps the sentence true. The compiler cannot prove that, and this spec does not compile.
--- Section 2 shows what the author can change, and what each change does.
+-- "An account is never below zero." The sentence names the stored account.
+-- A rule assigns `balance`, so check V10 demands a proof that the rule keeps the sentence true.
+-- The proof fails, and this spec does not compile today.
 never (Account where balance < 0)
 
 rule ApplyWithdrawal when Withdraw {              -- This rule fires for each Withdraw that is let through.
@@ -43,385 +54,252 @@ rule ApplyWithdrawal when Withdraw {              -- This rule fires for each Wi
 }
 ```
 
-## 2. Four spellings of one sentence
+The compiler's message shows what check V10 tests. The message reads "rule 'ApplyWithdrawal' breaks it: firing for a Withdraw with ... amount 0.5, and an Account with balance 0". A withdrawal of 0.5 from an account that holds nothing is exactly the withdrawal that the sentence exists to turn away. Check V10 reports the work of the prohibition as a failure of the rule.
 
-All four specs say "an account is never below zero", and each is tried with a withdrawal of 50 from an account that holds 10. Each spec is a file under `working-docs/examples/survey/`, and `SentenceAboutTheBooksAfterARequestTest.kt` runs all four.
+The code says the same. `checkNeverReadsNoAssignedField` in `NeverObligationCheck.kt` takes every `never` that is not written over a request, finds each rule that assigns a field the `never` reads, and asks a solver whether the rule can leave a forbidden record when none was there before. Only the answer "proven" lets the spec compile. A rule passes that test in two ways. Either the rule is trivial, or the author writes a second prohibition over the request that restates the first, as `working-docs/examples/survey/73-after-handling-before-and-guarantee-workaround.velle` does with `never (Withdraw where amount > account.balance)`. In both cases the sentence over the account ends up doing no work.
 
-| Spec | The shape the sentence is written over | How the balance is kept | What the compiler does | What happens to the withdrawal of 50 from 10 |
-|---|---|---|---|---|
-| A | The stored account | The balance is worked out from records. | The spec compiles, and the compiler proves nothing. | The runtime turns the withdrawal away where the transaction closes. |
-| B | The stored account | The balance is a number that a rule assigns. | The spec does not compile (V10). | Nothing runs. |
-| C | The request | The balance is a number that a rule assigns. | The spec compiles, and the compiler says nothing. | The withdrawal goes through and leaves a balance of -40. |
-| D | Both | The balance is a number that a rule assigns. | The spec compiles, and the compiler proves the first sentence from the second. | The runtime turns the withdrawal away when the withdrawal arrives. |
+Two other checks already test for consistency and nothing more, as `wiki/Normative/checks.md` describes them.
 
-**Spec A against Spec B.** The sentence is the same line in both specs. The only difference is how the number is kept.
+- Check V40 refuses an act that no request can satisfy, such as `never (Deposit where amount > 5)` beside `never (Deposit where amount <= 5)`. Only the answer "every request is forbidden" is an error.
+- Check V41 refuses a rule that can never fire without the transaction closing in a forbidden state. The text of V41 says "a prohibition that turns some requests away is what its author wrote."
 
-**Spec A against Spec C.** The condition is the same in both specs. The only difference is the shape that the sentence names.
+So check V10 and check V41 judge the same pair of statements by different tests. Check V41 passes a rule that takes effect for some request. Check V10 passes a rule only when the rule keeps the sentence for every request.
 
-Spec A is `73-after-handling-over-derived-balance-workaround.velle`:
+## 2. What Dave decided on 2026-12-06
+
+### D1. A valid spec is one whose statements are consistent with each other · Decided 2026-12-06
+
+Is a spec valid when no statement of the spec contradicts another, with no further proof demanded?
+
+**Decided:** yes, Dave, 2026-12-06: "my idea of what a 'valid velle spec' means in terms of 'proof' is that it is self-consistent; rules don't negate each other, prohibitions don't claim opposite things." Dave added that the test is about the conditions and not about particular values: the validator looks at a shape, the prohibitions over the shape, and the rules, and asks "whether they could negate each other (they'd always return true or false, regardless of values)". Dave named two principles for the validator at the end of the conversation. The first is that "rules operate with the 'protection' of prohibitions, not that rules need to meet prohibitions". The second is that "validation of prohibitions need to take into account what fields are read". Section 4 works the second principle out.
+
+### D2. The spec in section 1 compiles, and the runtime turns the overdraft away · Decided 2026-12-06
+
+Does `working-docs/examples/survey/73-after-handling-over-stored-field-refused.velle` compile, with a withdrawal of 50 from an account that holds 10 turned away at run time where the transaction closes?
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` stops refusing a spec because a rule that fires inside a request's transaction could leave a record that a `never` forbids. The check reports only a contradiction, which is what check V41 tests.
+- The runtime checks every `never` over a stored shape where a transaction closes, whether or not a rule assigns a field the sentence reads. Reference §21 says today that "a guarantee is proved, not checked at run time", so the first work item in section 8 establishes what the runtime does today.
+- Reference §21, "What the compiler checks", loses "a guarantee is proved, not checked at run time" and the message that follows, and gains the definition from D1.
+- `wiki/Normative/checks.md` rewrites the entry for V10 to say what remains of the check.
+- `working-docs/examples/survey/73-after-handling-over-stored-field-refused.velle` becomes an accepted spec, and `SentenceAboutTheBooksAfterARequestTest.kt` asserts that the overdraft is turned away.
+- `compiler/src/test/resources/diagnostics/V10-guarantee-broken.velle` and `V10-guarantee-not-proven.velle` are each either moved to check V41 or deleted, depending on whether the spec in the file holds a contradiction.
+
+**Decided:** yes, Dave, 2026-12-06: "if the runtime ends up in a situation where at the end of a transaction, there's a record that violates a prohibition, it will throw a runtime error. That is expected and appropriate." On the proof that check V10 demands, Dave said of a rule that could break a sentence unaided: "Of course the rule could, that's true for any non-trivial rule. The prohibitions are generally there on behalf of the rule."
+
+## 3. What the validator tests under D1
+
+This section is my working-out of D1, for Dave to correct.
+
+An example plays a different part under D1. Today one example of a firing that leaves a forbidden record fails the spec. Under D1 one such example means nothing, because the prohibition handles that firing. A spec is wrong only when the conditions conflict for every value. The message then names the two statements and says that the two can never both take effect, and shows no values, because no particular value is the fault.
+
+"These conditions conflict whatever the values" and "no values satisfy both conditions" are the same statement in logic. So the compiler may still call a solver to decide the matter, and the solver works by looking for values. That search stays inside the compiler. For simple conditions, such as two comparisons of one field against fixed numbers, the compiler can decide by comparing the conditions directly.
+
+## 4. The moment a prohibition is read
+
+Dave raised a second point on 2026-12-06. His first thought was that whether a prohibition is read when the request arrives or where the transaction closes "shouldn't matter in terms of the evaluation of the actual logic", and that reading a prohibition early is an optimization, which matters "far, far less" than consistency. The conversation found that this holds for most prohibitions and fails for one class. What separates the cases is Dave's second principle: which fields the prohibition reads, set against which fields the rules of the same request assign. Both facts are visible from the names in the spec.
+
+### Case 1: no rule of the request assigns anything the prohibition reads
+
+The answer is the same at either moment, and reading early only saves work. `never (Withdraw where amount <= 0)` in the spec of section 1 is this case, since nothing changes a request's own fields.
+
+### Case 2: a rule assigns what the prohibition reads, and only one reading is consistent
+
+This spec was written for the conversation. No file holds the spec yet, and a work item in section 8 checks the spec in.
 
 ```velle
-act Account {                         -- Account is a stored act.
+act Account {                          -- A stored account.
     owner: text
-    openingBalance: decimal
-    -- The balance is worked out from the withdrawals on file. Nothing assigns the balance.
-    balance: decimal = openingBalance - sum(withdrawals, amount)
+    status: text
 }
 
-shape Withdrawal {                    -- A Withdrawal is the record that a withdrawal leaves.
-    account: one Account              -- This reference gives Account the collection `withdrawals`.
-    amount: decimal
-}
-
-transient act Withdraw {              -- Withdraw is the request, and the request is not stored.
+transient act CloseAccount {           -- The request to close an account. The request is not stored.
     account: one Account
-    amount: decimal
 }
 
-never (Withdraw where amount <= 0)    -- This sentence is over a request, so the runtime reads the sentence when the request arrives.
-
--- This sentence is over a stored shape, and no rule assigns `balance`, so the sentence is a constraint.
--- The runtime reads the sentence where the transaction closes, after ApplyWithdrawal has run.
--- A withdrawal of 50 from 10 is turned away, and the Withdrawal record is not kept.
-never (Account where balance < 0)
-
-rule ApplyWithdrawal when Withdraw {
-    Withdrawal from { account: account, amount: amount }    -- This line creates the record that the balance is worked out from.
-}
-```
-
-Spec B is `73-after-handling-over-stored-field-refused.velle`:
-
-```velle
-act Account {
-    owner: text
-    balance: decimal                  -- The balance is a stored number, and the rule ApplyWithdrawal assigns the number.
-}
-
-transient act Withdraw {
-    account: one Account
-    amount: decimal
-}
-
-never (Withdraw where amount <= 0)    -- This sentence is over a request, so the runtime reads the sentence when the request arrives.
-
--- This sentence is over a stored shape, and a rule assigns `balance`, so the sentence is a guarantee.
--- The compiler must prove that ApplyWithdrawal keeps the sentence true. The compiler cannot, and the spec does not compile:
--- "[V10] ... rule 'ApplyWithdrawal' breaks it: firing for a Withdraw with ... amount 0.5, and an Account with balance 0".
--- The runtime is never asked.
-never (Account where balance < 0)
-
-rule ApplyWithdrawal when Withdraw {
-    account.balance = account.balance - amount    -- This assignment is what makes the sentence above a guarantee.
-}
-```
-
-Spec C is `73-after-handling-on-request-accepted.velle`:
-
-```velle
-act Account {
-    owner: text
-    balance: decimal                  -- The balance is a stored number, and the rule ApplyWithdrawal assigns the number.
-}
-
-transient act Withdraw {
-    account: one Account
-    amount: decimal
-}
-
-never (Withdraw where amount <= 0)
-
--- This sentence is over a request, so the sentence is a refusal. The runtime reads the sentence
--- when the request arrives, before ApplyWithdrawal runs. The sentence asks whether the account is
--- below zero already. A withdrawal of 50 from 10 goes through and leaves -40.
--- The next withdrawal, of any amount, is turned away. The compiler says nothing.
-never (Withdraw where account.balance < 0)
-
-rule ApplyWithdrawal when Withdraw {
-    account.balance = account.balance - amount
-}
-```
-
-Spec D is `73-after-handling-before-and-guarantee-workaround.velle`. Spec D is what an author writes today:
-
-```velle
-act Account {
-    owner: text
-    balance: decimal                  -- The balance is a stored number, and the rule ApplyWithdrawal assigns the number.
-}
-
-transient act Withdraw {
-    account: one Account
-    amount: decimal
-}
-
-never (Withdraw where amount <= 0)
-
--- This sentence is a refusal about the balance that the request finds.
--- The sentence repeats the arithmetic of the rule below, turned the other way round.
-never (Withdraw where amount > account.balance)
-
--- This sentence is a guarantee. The compiler proves that ApplyWithdrawal keeps the guarantee,
--- and the proof takes the refusal above as holding when the rule runs.
-never (Account where balance < 0)
-
-rule ApplyWithdrawal when Withdraw {
-    account.balance = account.balance - amount
-}
-```
-
-The same two pairs exist for a count. The sentence `never (Borrow where count(tool.loans where returnedOn is none) > 1)` lets a tool be lent twice, in `73-after-handling-count-on-request-accepted.velle`. The sentence `never (Tool where count(loans where returnedOn is none) > 1)` lets the tool be lent once, in `73-after-handling-count-over-tool-workaround.velle`.
-
-## 3. Three more pairs, and one table
-
-### A proof lost to a rule that no fill can set off
-
-The spec is `73-after-handling-other-rule-refused.velle`. Without the last two declarations the spec compiles and the compiler proves the guarantee (`73-after-handling-prescription-proven-workaround.velle`). With the two declarations the spec does not compile. When `transient act Renewal` replaces `act Renewal`, the spec compiles again (`73-after-handling-other-rule-as-request-workaround.velle`).
-
-```velle
-act Prescription {
-    drugName: text
-    remaining: integer                -- A stored number. RecordFill lowers the number and AddRenewal raises the number.
-}
-
-transient act FillPrescription {      -- The request to fill a prescription.
-    prescription: one Prescription
-    quantity: integer
-}
-
--- This sentence is a refusal. The runtime reads the sentence when a fill arrives.
-never (FillPrescription where quantity > prescription.remaining)
-
--- This sentence is a guarantee. The compiler has to prove the guarantee of both rules.
-never (Prescription where remaining < 0)
-
-rule RecordFill when FillPrescription {
-    -- While the spec ends here, the compiler proves from the refusal that this line keeps the guarantee.
-    prescription.remaining = prescription.remaining - quantity
-}
-
--- The difference between the two specs is this stored act and the rule over the act. No fill sets the rule off.
-act Renewal {
-    prescription: one Prescription
-}
-
--- The compiler counts any rule that is not written over a request as able to run between
--- the arrival of a fill and RecordFill. So the compiler stops taking the refusal to hold
--- when RecordFill runs, and RecordFill now "breaks" the guarantee:
--- "[V10] ... rule 'RecordFill' breaks it", shown with a fill of 1 from 0 left, which the refusal turns away.
-rule AddRenewal when Renewal {
-    prescription.remaining = prescription.remaining + 30
-}
-```
-
-Two things differ between the specs: a rule elsewhere, and whether the renewal is kept as a record. Nothing differs in either sentence.
-
-### An `is held` sentence moved by a rule on another request
-
-The spec is `24-held-refusal-moved-by-another-request-accepted.velle`. Without the last two declarations the spec is `24-delete-pointed-at-never.velle`. `HeldRefusalMomentTest.kt` runs both.
-
-```velle
-act Seller {
-    name: text
-}
-
-act Listing {
-    title: text
-    seller: one Seller                -- A required reference. A listing holds the seller of the listing.
-}
-
-transient act CloseAccount {
-    seller: one Seller
-}
-
--- This sentence is over a request, so the sentence is a refusal. While the spec ends at ApplyClose,
--- the runtime reads the sentence when the request arrives. With MoveListing below, the runtime reads
--- the sentence where the transaction closes, after ApplyClose has run.
--- The answer to every request is the same either way. Two things change. The description of
--- CloseAccount loses the words "is refused when". And the compiler stops reading the sentence
--- when the compiler asks whether any CloseAccount can be accepted (V40).
-never (CloseAccount where seller is held)
+-- "An account that is already closed cannot be closed again."
+-- The sentence reads `account.status`, and the rule below assigns `account.status`.
+never (CloseAccount where account.status == "closed")
 
 rule ApplyClose when CloseAccount {
-    delete seller                     -- The compiler accepts this delete because of the refusal above (V24).
-}
-
--- The difference between the two specs is this second request. No CloseAccount sets off the rule of the second request.
-transient act MoveListing {
-    listing: one Listing
-    newSeller: one Seller
-}
-
-rule ApplyMove when MoveListing {
-    -- This line assigns a reference that can hold a seller. That assignment is what moves the refusal.
-    listing.seller = newSeller
+    account.status = "closed"          -- After this line, the sentence above is true of every CloseAccount.
 }
 ```
 
-The next spec shows why this one refusal is read where the transaction closes at all. The spec is `24-delete-and-hand-over-one-request.velle`, run by `HeldRecordTest.kt`:
+Read against the state the request finds, the sentence turns away a close of a closed account, and the rule closes the others. Read against the state the request leaves, the sentence forbids what the rule has just done, for every request. Only the first reading is consistent, so the validator can tell which state the author meant. Dave called this "a good example, though it has an obvious 'right' answer".
+
+### Case 3: a rule assigns what the prohibition reads, and both readings are consistent
+
+Two specs share one pair of shapes and one rule, and want opposite readings. The first was cut down for the conversation from `working-docs/examples/survey/73-after-handling-before-and-guarantee-workaround.velle` and is not checked in on its own. The second is `working-docs/examples/survey/73-after-handling-on-request-accepted.velle`.
 
 ```velle
-act Employee {
-    name: text
-}
-
-act Shop {
-    name: text
-    manager: one Employee             -- A required reference. A shop holds the manager of the shop.
-}
-
-transient act ReplaceManager {        -- The request says "this employee leaves and that one takes over the shop".
-    shop: one Shop
-    departing: one Employee
-    successor: one Employee
-}
-
--- This sentence is about the books that the request leaves: "nothing may still point at the one who leaves".
--- The sentence is written over the request because there is no stored record to write the sentence over.
--- The employee is deleted. If the runtime read the sentence when the request arrives, the sentence
--- would turn away every hand-over, since the shop still points at `departing`.
-never (ReplaceManager where departing is held)
-
-rule ApplyReplace when ReplaceManager {
-    shop.manager = successor          -- This line moves the reference off the employee who leaves.
-    delete departing                  -- The compiler accepts this delete because of the refusal above (V24).
-}
-```
-
-Set this spec beside Spec C. Each holds a sentence about what the request leaves, written over the request. The runtime reads the sentence of Spec C when the request arrives, and the overdraft goes through. The runtime reads the sentence of this spec where the transaction closes, and the hand-over works. The only difference is that this sentence reads `is held`.
-
-### One sentence over a request alone, and over a request and a stored act together
-
-The spec is `73-after-handling-request-and-record-together-accepted.velle`.
-
-```velle
-act Account {
+act Account {                          -- A stored account.
     owner: text
-    openingBalance: decimal
-    balance: decimal = openingBalance - sum(postings, amount)    -- The balance is worked out from the postings on file.
+    balance: decimal                   -- The balance is a number kept on the record.
 }
 
-shape Posting {                       -- A Posting is the record that a movement leaves.
+transient act Withdraw {               -- The request. The runtime handles a Withdraw and does not keep one.
     account: one Account
     amount: decimal
 }
 
-shape Movement {                      -- Movement declares what Withdraw and Fee share.
-    account: one Account
-    amount: decimal
-}
+-- First spec: "A withdrawal is never for more than the account holds."
+-- The sentence reads `account.balance`, and the rule below assigns `account.balance`.
+never (Withdraw where amount > account.balance)
 
-transient act Withdraw is Movement {  -- Withdraw is a request, and the request is not stored.
-}
-
-act Fee is Movement {                 -- The difference: Fee is a stored act that takes the same shape.
-}
-
--- Written as `never (Withdraw where amount > account.balance)`, this sentence is a refusal,
--- and the runtime reads the refusal when the request arrives. A withdrawal of 5 from 8 goes through.
--- Written over Movement, the sentence is read where the transaction closes, for Withdraw too.
--- A withdrawal of 5 from 8 is turned away, because the posting has been made and 5 is above the 3 that is left.
-never (Movement where amount > account.balance)
+-- Second spec, in place of the sentence above: "A withdrawal never leaves the account below zero."
+-- The sentence also reads `account.balance`, and reads nothing of the withdrawal's own.
+-- never (Withdraw where account.balance < 0)
 
 rule ApplyWithdrawal when Withdraw {
-    Posting from { account: account, amount: amount }
-}
-
-rule ApplyFee when Fee {
-    Posting from { account: account, amount: amount }
+    account.balance = account.balance - amount    -- This line lowers the balance by the amount.
 }
 ```
 
-OQ307 is this same pair inside the compiler. Two functions answer the query "is this sentence a refusal": `Validator.isRefusal`, and `isOverRequestsOnly` in `compiler/src/main/kotlin/velle/Model.kt`. The two functions disagree over a shape that several requests take.
+The validator can write each sentence as the sentence stands after the rule, by putting `account.balance - amount` in place of `account.balance`. No values are needed.
 
-### What the compiler does when the compiler can neither prove a sentence nor show the sentence broken
-
-No single small spec shows this, so this part is a table of what is decided and tested today.
-
-| Check | The sentence the check reads | What the compiler does when the check has no answer | Where that was decided |
+| The sentence | Read against the state the request finds | Read against the state the request leaves | The reading the author meant |
 |---|---|---|---|
-| V10 | A `never` over a stored field that a rule assigns. | The compiler refuses the spec. Nothing is checked at run time. | Reference §21, "What the compiler checks". Spec B and the prescription spec above show the refusal. |
-| V10, over a walk | A `never` that follows a relationship that a rule assigns. | The compiler refuses the spec, though the runtime would turn the commit away. | OQ81. The test is in `NeverProofTest`: "a prohibition over a walk beside a rule that sets the relationship is not proven, since the walk is not followed". |
-| V29 | A `never` that a rule on a schedule could break. | The compiler refuses the spec. There is no caller to turn away. | OQ48, 2026-10-11. |
-| V38 | A `never` that limits a record to one of a refinement. | The compiler says nothing. The check at run time stands. | OQ276 D3, 2026-11-30. The test is in `RulesKeepOneRecordLimitTest`: "a rule that writes inside a for each is not followed by the solver and draws nothing, since the run keeps the limit". |
-| V41 | A rule and a `never` that may not both take effect. | The compiler prints a note, and the spec compiles. | OQ281, 2026-12-01. OQ282 and OQ283 are about how many notes the compiler prints. |
+| `amount > account.balance` | `amount > account.balance` | `amount > account.balance - amount` | The state the request finds. A withdrawal of 5 from 8 is accepted. |
+| `account.balance < 0` | `account.balance < 0` | `account.balance - amount < 0` | The state the request leaves. A withdrawal of 50 from 10 is turned away. |
 
-There is a further problem when the compiler does show a sentence broken. The firing that the compiler shows may be one that no request can bring about. The message for the prescription spec shows a fill that the refusal turns away, and OQ280 asks the same of V38.
+Neither reading of either sentence is a contradiction. The first reading of the first sentence and the second reading of the second sentence are the same condition, so the two authors meant the same thing and wrote the condition from opposite ends of the transaction. Nothing in what the validator sees separates the two specs.
 
-## 4. What the pairs have in common
+The second sentence stands out in one way. The sentence reads no field of the withdrawal. Dave, 2026-12-06: "it feels like a mistake that the prohibition is written in terms of the `Withdraw`. The author almost assuredly intended it to be on the `Account`." Under D2 the author can write `never (Account where balance < 0)`, which today's check V10 refuses, so the reason for the odd placement goes away.
 
-An author writes one thing: a shape and a condition. The compiler then settles four things about the sentence. In every pair above, one of the four came out differently because of something the author did not say about that sentence.
+Reading only the referenced record is not a mistake by itself. The close-account sentence of case 2 and a sentence such as `never (Withdraw where account.frozen)` have the same form and are rightly written over the request. Three facts together mark the likely mistake: the condition reads only the record the request points at, a rule of that request assigns a field the condition reads, and both readings are consistent.
 
-| What is settled | What settles the matter today | Which pair shows the difference |
+Comparing the two written forms of a sentence can be done at three depths. The validator can compare the parsed expressions as they stand, can first rearrange each into a standard form so that `amount > account.balance - amount` and `2 * amount > account.balance` compare equal, or can ask a solver whether any state gives the two different answers. The first two are enough to tell that the moment may matter, and wrongly saying "these differ" costs little.
+
+## 5. What Dave is asked to decide
+
+### D3. A rule that fires with nobody asking is treated as a rule of a request is
+
+Does a rule on a schedule, or behind `after commit`, that could leave a forbidden record compile, with the firing turned away at run time and reported to a human?
+
+Today check V29 refuses such a spec unless the solver proves that every firing keeps every prohibition. The reason given in `checks.md` is that the firing has no caller to answer, and that the rule fires again for the same record at every tick and is turned away every time.
+
+I recommend yes. Dave's first principle from D1 does not depend on who set the rule off, and the design principle in the root `CLAUDE.md` already says that a rejection "from an act or from a tick, must reach a human with what was rejected and why". The compiler would still refuse a rule on a schedule that can never fire without leaving a forbidden record, which is the test of check V41 applied to a tick.
+
+**If we do it**
+- Pro: one definition of a valid spec covers every rule, and an author is never asked for a proof.
+- Pro: the specs that check V29 refuses today because the solver cannot follow a read start to compile.
+- Con: a record can be turned away at every tick for as long as the record stays in the rule's condition, and the only notice is the report at run time.
+- Con: the compiler no longer tells an author at compile time that a rule on a schedule can meet a prohibition.
+
+**If we don't**
+- Pro: a firing that nobody asked for is never turned away at run time in a spec that compiled.
+- Con: a rule on a schedule is held to the test that D1 rejects for a rule of a request, so validity has two definitions.
+- Con: the refusals where the solver has no answer stay.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/NeverProofs.kt` and the code of check V29 stop refusing a firing that the solver did not prove, and refuse only a rule that no firing can complete.
+- `wiki/Normative/checks.md` rewrites the entry for V29, and `wiki/Normative/evaluation.md`, "Ticks", says what a human is told when a tick is turned away.
+- `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` and `V29-firing-not-proven.velle` change with the check.
+
+### D4. "Guarantee" stops being a kind of `never`
+
+Does a `never` come in two kinds, a refusal over a request and a constraint over a stored shape, with no third kind?
+
+The root `CLAUDE.md` and Reference §21 list three kinds, and define a guarantee as a prohibition that "binds the spec's own rules, proven". Under D1 and D2 no prohibition binds the rules in that sense. The author also never chose a guarantee. The compiler made a `never` a guarantee whenever a rule assigned a field that the sentence read.
+
+I recommend yes. The compiler may still find that no request can ever be turned away by a sentence, and may use that finding in other checks and say so in `velle describe`. That finding is information about a constraint, and is not a different kind of sentence.
+
+**If we do it**
+- Pro: the kind of a `never` follows from the shape the sentence names and from nothing else, so an author can tell the kind by reading the sentence.
+- Pro: how a value is kept, as a stored number or worked out from records, stops changing what a sentence over the value does.
+- Con: one of Dave's stated principles in the root `CLAUDE.md` is reworded, and the word leaves `wiki/Normative/GLOSSARY.md` and Reference §21.
+- Con: a spec no longer shows, by compiling, that a sentence can never be broken. An author who wants that assurance has only what the compiler reports.
+
+**If we don't**
+- Pro: the three words stay as Dave defined them.
+- Con: "guarantee" names something no check enforces, so the word describes a finding and reads as a promise.
+
+#### Proposed changes
+
+- The root `CLAUDE.md`, "Design principles", names two kinds of `never` in place of three.
+- Reference §21, "Three kinds of prohibition, by the shape it names", becomes two kinds, and `wiki/Normative/GLOSSARY.md` changes the entry for "prohibition".
+- `wiki/Normative/checks.md` and `wiki/Normative/evaluation.md` replace "guarantee" wherever the word names a kind.
+
+### D5. A sentence over a request always reads the state the request finds
+
+Does a `never` written over a request read the stored records as the request finds them, in every case, so that a sentence about the state the request leaves is written over the stored shape?
+
+This is the rule in Reference §21 today, "a prohibition over a request is read once, when the request arrives". D5 asks Dave to confirm the rule after section 4, because his first thought was that the moment should not matter. Under D5 the moment does not matter in case 1, and in cases 2 and 3 the shape the sentence names says which state is meant.
+
+I recommend yes. The other choices are worse for a reason section 4 shows.
+
+- **Option A, recommended: the shape decides.** A sentence over a request reads the state the request finds. A sentence over a stored shape reads the state the request leaves.
+  - Pro: an author and a product owner can tell the reading from the sentence alone.
+  - Pro: the close-account sentence of case 2 and `amount > account.balance` both mean what their authors meant.
+  - Pro: D2 makes the other placement always available, so nobody is pushed to write a sentence about the result over a request.
+  - Con: `never (Withdraw where account.balance < 0)` compiles and lets an overdraft through. D6 is about telling the author.
+  - Con: a sentence about the state a request leaves that has no stored record to be written over cannot be said. `never (ReplaceManager where departing is held)` in `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` is the known case, and is read where the transaction closes today as an exception. That sentence stays with OQ305.
+- **Option B: the validator picks the consistent reading.** The validator tries both readings and takes the one that is not a contradiction, as in case 2.
+  - Pro: the close-account sentence needs no rule about shapes.
+  - Con: case 3 has two consistent readings, so a rule about shapes is needed anyway.
+  - Con: what a sentence means would depend on the rules elsewhere in the spec, and adding a rule could change the meaning of a sentence the author did not touch.
+- **Option C: every `never` reads the state the request leaves.** Reading early is only an optimization, as Dave first thought.
+  - Pro: one moment serves every sentence.
+  - Con: the close-account sentence turns away every close, and "you cannot close a closed account" cannot be said.
+
+### D6. The compiler advises when a sentence about a stored record is written over a request
+
+Does the compiler print an advisory for a sentence over a request when the three facts of case 3 hold together: the condition reads only the record the request points at, a rule of that request assigns a field the condition reads, and both readings are consistent?
+
+The advisory would name the sentence and the rule, say that the sentence is read before the rule runs, and suggest writing the sentence over the stored shape. `never (Withdraw where account.balance < 0)` is the case.
+
+I recommend yes. The design principle in the root `CLAUDE.md` fits: the compiler "advises when the meaning is defined but the author may not have intended it, and the advisory is silenced by an explicit spelling". The spelling that silences the advisory is not designed here. An author can mean "no withdrawal from an account that is already overdrawn" and nothing more, and that author needs a way to say so. If D6 is yes, that spelling becomes a decision of its own in this file.
+
+**If we do it**
+- Pro: the one remaining way to write an overdraft check that turns nothing away is pointed out at compile time.
+- Con: a new spelling is needed to silence the advisory, and the language grows by that spelling.
+
+**If we don't**
+- Pro: nothing is added to the language.
+- Con: the spec of case 3 compiles in silence and lets the overdraft through, as the spec does today.
+
+#### Proposed changes
+
+- A new advisory in `compiler/src/main/kotlin/velle/Validator.kt`, with an entry in `wiki/Normative/checks.md` and a fixture under `compiler/src/test/resources/diagnostics/`.
+- `working-docs/examples/survey/73-after-handling-on-request-accepted.velle` draws the advisory, asserted in `SentenceAboutTheBooksAfterARequestTest.kt`.
+
+## 6. What the decisions do to the other open questions
+
+This table is my reading. Each row is checked with the session that holds that OQ before anything is closed.
+
+| OQ | What the OQ is about | What D1 and D2 do to the OQ |
 |---|---|---|
-| Which books the sentence reads: the books that the request finds, or the books that the request leaves. | The shape that the sentence names. For `is held`, every rule in the spec settles the matter as well. For a shared shape, so does whether any stored act takes the shape. | Spec A against Spec C, the `is held` pair, and the shared shape. |
-| Who answers when a rule can break the sentence: the caller, who is turned away at run time, or the author, whose spec does not compile. | Whether a rule assigns a field that the condition reads. That is a fact about how the value is kept. | Spec A against Spec B. |
-| What a proof may take as already true. | Which other rules the spec has, and whether each of those rules is written over a request or over a stored act. | The prescription and the renewal. |
-| What happens when the compiler has no answer. | Which check is asking. | The table of checks. |
+| OQ301 | An author cannot say "the state this request leaves" in a sentence over a request, and the spec of section 1 does not compile. | D2 removes the refusal. D5 answers the first part with "write the sentence over the stored shape". |
+| OQ81 | The compiler refuses a `never` that follows a relationship a rule assigns, as not proven. | The refusal goes with check V10. |
+| OQ53 | Specs that are right and that a check refuses. | The specs refused by check V10 leave the list. |
+| OQ279, OQ282, OQ283 | Whether a check that has no answer stays silent or prints a note, and how many notes. | A spec never waits on a proof, so a check with no answer has nothing to report. OQ282 D1 awaits Dave today and is worth reading again in that light. |
+| OQ280 | The error from the check on a limit of one record rests on a state the compiler set up itself. | Unchanged in substance. The same definition from D1 applies. |
+| OQ305 | A sentence that reads `is held` is about the state a request leaves and is written over the request. | Unchanged. D5 names the sentence as the case left over. |
+| OQ307 | Two functions in the compiler disagree on whether a sentence over a shared shape is a refusal. | Unchanged. |
 
-Those four rows give three questions. Every open OQ in the group is one of the three, asked about one construct.
+## 7. The build
 
-**The first question is which books a sentence reads.** Can an author tell from the sentence alone which books the sentence reads?
-- OQ301 D1: an author has no way to say "the books this request leaves" in a sentence over a request (Spec C).
-- OQ305 D1: an `is held` sentence is exactly such a sentence, and the moment the sentence is read moves with rules elsewhere (the `is held` pair).
-- OQ301 D4 and OQ307: a request and a stored act share one shape (the shared shape).
-- OQ301 D3 and OQ305 D2: what the compiler says when the author got the moment wrong, so that the sentence turns away nothing or turns away everything.
+This section is the plan for D1 and D2 only. The changes proposed under D3, D4, and D6 join the plan as each is decided.
 
-**The second question is who is told.** When a rule can break a sentence about the books, who is told, and who chooses?
-- OQ301 D2: Spec B does not compile and Spec A turns the caller away, and the author chose neither outcome.
-- OQ81: the compiler refuses a `never` over a walk as not proven, though the runtime could check the sentence.
-- OQ305 D1 option D and finding F1: whether the runtime turns away a transaction that leaves a reference to a deleted record, when the author wrote no sentence about the reference.
+1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
+2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
+3. Confirm in a test that check V41 refuses `compiler/src/test/resources/diagnostics/V10-guarantee-broken.velle`, in which a rule sets the flag that a `never` forbids for every request. If check V41 does not, extend check V41, since that spec holds a contradiction under D1.
+4. Find what the other checks lose. `wiki/Normative/checks.md` says that only a proven prohibition is used as a starting fact by checks V1, V5, V15, and V16, and as a fact about presence by checks V11 and V36. A prohibition that the runtime enforces where every transaction closes holds of the stored records at the start of the next transaction, and may not hold in the middle of one. Each of the six checks is read for which of the two the check needs.
+5. Decide the fate of the code in `NeverProofs.kt` under "kept where the transaction closes". That code accepts a rule that leaves a forbidden record when another rule always puts the record right. Under D2 the spec compiles without that proof.
+6. Update the fourteen test files under `compiler/src/test/kotlin/velle/` that mention V10, among them `NeverProofTest.kt`, `GuaranteesKeptAtClose.kt`, `GuaranteeAtTransactionCloseTest.kt`, `RefusalReadsAssignedFieldTest.kt`, and `proofrun/ProofsHoldAtRunTimeTest.kt`.
+7. Rewrite Reference §21, "What the compiler checks", and the entry for V10 in `wiki/Normative/checks.md`.
+8. Rename the survey files whose result changes, starting with `73-after-handling-over-stored-field-refused.velle` and `73-after-handling-other-rule-refused.velle`, and rewrite their rows in the survey README through `tools/work survey --replace`.
+9. Read `examples/` for sentences over a request that only restate a sentence over a stored shape, as `examples/pharmacy/pharmacy.velle` may hold, and report them to Dave. Whether an example keeps both sentences is his choice.
 
-**The third question is what a proof rests on.** What does a proof start from, and what does the compiler do when the compiler has no answer?
-- The two repairs in OQ301 D2: the message shows a request that the refusal turns away, and the compiler counts a rule that no request can set off (the prescription and the renewal).
-- OQ280: the error from V38 rests on a state that the compiler set up itself.
-- OQ279, OQ282, and OQ283: whether the compiler stays silent or prints a note, and how many notes.
-- OQ53: specs that are right and that a check refuses.
+## 8. Work items
 
-**How the decisions have moved.** Each row of the table below answered one of the three questions for one construct. The row after answered the same question the other way for another construct.
-
-| Date | OQ | What was decided | Which question the decision answered |
-|---|---|---|---|
-| 2026-10-11 | OQ48 | A rule with no caller that could break a `never` is a compile error. | Who is told. The author is told. |
-| 2026-10-14 | OQ52 | Every `never` means the books where the transaction closes. Reading a `never` on arrival is the same check done early, where no rule can change the answer. | Which books. One moment serves every `never`. |
-| 2026-11-21 | OQ162 | A refusal that reads `is held` is read where the transaction closes, so a hand-over works. | Which books. The decision follows OQ52. |
-| 2026-11-27 | OQ185 | A refusal that reads a field that a rule assigns is a compile error. | Who is told. The author is told. |
-| 2026-11-30 | OQ276 D3 | Where V38 has no answer, the compiler is silent and the check at run time stands. | What a proof rests on. With no answer, the caller is told. |
-| 2026-12-01 | OQ281 | Where V41 has no answer, the compiler prints a note. | What a proof rests on. This is a third answer. |
-| 2026-12-04 | OQ289 | A proof may take a refusal as true if the refusal is read on arrival. | What a proof rests on. The decision makes the moment a refusal is read matter to every proof. |
-| 2026-12-04 | OQ295 D3 | A refusal is always read on arrival. | Which books. The decision reverses OQ52 for refusals and removes the error from OQ185. |
-| 2026-12-04 | OQ295 D4 | A refusal that reads `is held` keeps the rule from OQ52. | Which books. This is the one exception. |
-
-So the reversals are real, and the reversals run along two lines. On which books a sentence reads, the answer went from "one moment for every `never`" to "the shape decides". On the other two questions, the answer has gone back and forth between "the compiler must prove the sentence" and "the runtime checks the sentence", once per check.
-
-## 5. One reading, mine, to argue with
-
-This section is not a decision, and the reading is not Dave's. The section is written so that Dave has something definite to disagree with.
-
-The first two questions are separate, and the language answers each through the other. Which books a sentence reads is part of what the sentence means. Whether the sentence is proven or checked is how the sentence is upheld. Spec B fails because how the balance is kept settled how the sentence is upheld. Spec C exists because an author who hit that failure moved the sentence to the request, where the sentence means something else.
-
-The reading is three statements.
-
-1. **The shape decides which books, with no exception.** A sentence over a request reads the books that the request finds. A sentence over a stored shape reads the books that the transaction leaves. This is OQ295 as decided.
-2. **A sentence over a stored shape is always upheld at run time when there is a caller to turn away.** A proof is then something the compiler found out about the sentence, namely "no request is ever turned away by this sentence". A proven sentence is not a different kind of sentence. The compiler demands a proof only where there is no caller, on a schedule or after a commit, as V29 does today.
-3. **When the compiler has no answer, the compiler says so in a note, and the check at run time stands.** That is one answer for V10, V38, and V41.
-
-The reading would change the pairs in these ways.
-- Spec B compiles and turns the overdraft away where the transaction closes, as Spec A does. Spec D is still what an author writes to have the request turned away on arrival with no rule run, and the compiler reports the guarantee as proven.
-- Spec C still means what Spec C says. The need that produced Spec C is gone, since the sentence over the account can always be written. The answer to OQ301 D1 becomes "no new spelling".
-- The prescription spec compiles with the renewal in place. The renewal no longer decides whether the sentence about a fill compiles.
-- The table of checks, and OQ81, get one answer.
-- The `is held` sentence is what the reading leaves over. "Nothing points at a deleted record" is a sentence about the books that a request leaves, and the sentence has no stored record to be written over. Under statement 1 the sentence cannot stay on the request. Either the language keeps the sentence true itself (OQ305 D1 option D, which also closes finding F1), or the sentence needs a stored subject. This is the one place that the reading does not settle.
-
-The reading has these costs, and some of them I have not checked.
-- `compiler/src/test/resources/diagnostics/V10-guarantee-broken.velle`, in which a rule sets the very flag that a `never` forbids, would no longer be a V10 error. No test says whether V41 refuses that spec as a rule and a prohibition that cannot both take effect. If V41 does not refuse the spec, then a spec that turns away every `Suspend` compiles.
-- The rules of a request run before the request is turned away. So an error raised inside a rule can reach the caller in place of the refusal (`evaluation.md`, "The door's moment", the worked example of the plate).
-- The reading leans against the principle "a design in which a wrong state cannot be represented beats one in which it is checked". The wrong state still never reaches the books. What the author gives up is being told at compile time.
-- The reading changes one of Dave's stated principles. "A guarantee binds the spec's own rules, proven" would describe what the compiler found out about a constraint. A guarantee would no longer be a third kind of `never` that the author is held to.
-- The reading leans on the principle "for each `never` the author chooses whether a violation is refused at the door or recorded as a finding; the language never decides that". Today the language decides between the outcome of Spec A and the outcome of Spec B.
-
-## 6. Work items
-
-- [ ] After Dave has read sections 1 to 4, write the decision that Dave wants put to him, as a `### D<n>.` section, before any decision in OQ301, OQ305, or OQ81 is decided.
-- [ ] If section 5 is taken further, try `V10-guarantee-broken.velle` with the V10 error removed, and record in a test whether V41 refuses the spec.
-- [ ] Correct sections 2 and 5 of the OQ301 file, which say that the survey files numbered 73 and `SentenceAboutTheBooksAfterARequestTest.kt` are on the branch `oq301` only. Both are on `main`. The session that holds OQ301 makes the edit.
+- [ ] Write a test that says whether the runtime turns away a transaction that leaves a record forbidden by a `never` over a stored shape whose field a rule assigns.
+- [ ] Check in the close-account spec of section 4, case 2, as a survey file, with a test that closes an open account and is turned away on a second close.
+- [ ] Check in the first spec of section 4, case 3, as a survey file, with a test that a withdrawal of 5 from 8 is accepted.
+- [ ] Record in a test what check V41 says of `compiler/src/test/resources/diagnostics/V10-guarantee-broken.velle` with check V10 out of the way.
+- [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
+- [ ] Add the changes of D3, D4, and D6 to section 7 as Dave decides each.
+- [ ] Build section 7 once every decision is decided, by the `implement` skill.
