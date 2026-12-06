@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1 to D7 are decided, and D8 awaits him. Section 7 holds the plan for what D1 to D7 settle. The plan is complete only when D8 is answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needed Dave's decision: Every decision, D1 to D8, is decided, and none awaits Dave. Section 7 holds the plan for the build, which Dave reads before the build starts. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -19,7 +19,7 @@
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Decided. |
 | D7 | The decision that a required reference is the limit a delete works within, so that no `is held` sentence is demanded. Decided. |
-| D8 | The decision about whether the advisory of D6 has a spelling that silences the advisory in this build. Open. |
+| D8 | The decision about whether the advisory of D6 has a spelling that silences the advisory in this build. Decided. |
 | V10 | The check that demands a proof of every rule that assigns a field a `never` over a stored shape reads. |
 | V24 | The check that refuses a rule that deletes a record a required reference can point at, unless the spec says what happens to a record that is still pointed at. |
 | V26 | The check that demands the same proof as V10 of a rule that deletes a record a `never` reads. |
@@ -437,7 +437,7 @@ I recommend yes. Under D7 nothing in the validator mentions `is held` together w
 
 **Decided:** yes, Dave, 2026-12-06. Of the reasoning above, and of the spec with the sentence deleted, Dave said "that makes sense to me", and then answered the two decisions together: "D5 is option A, then yes?"
 
-### D8. Whether the advisory of D6 has a spelling that silences it now
+### D8. Whether the advisory of D6 has a spelling that silences it now · Decided 2026-12-06
 
 Does Velle gain, in this build, a spelling by which an author says "this sentence means the record as the request finds the record", so that the advisory of D6 is not printed for that sentence?
 
@@ -474,6 +474,8 @@ rule ApplyWithdrawal when Withdraw {
   - Con: the language gains a phrase that changes nothing about what the runtime does. A reader may take a sentence without the phrase to mean something else, when both mean the same.
   - Con: OQ301 D1 asks for the mirror of this phrase, a way to say "the state the request leaves" over a request, and D5 answered that no such way is needed. One phrase without the other is an odd half.
 
+**Decided:** option A, Dave, 2026-12-06: "wait for a breaking spec." No spelling is added in this build. The spelling is designed when a spec is found whose author means the record as the request finds the record and has no way to quiet the advisory.
+
 ## 6. What the decisions do to the other open questions
 
 This table is my reading. Each row is checked with the session that holds that OQ before anything is closed.
@@ -490,7 +492,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1 to D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. Any change that D8 brings joins the plan when D8 is decided.
+This section is the plan for D1 to D8. D5 keeps the rule that Reference §21 states today, and D8 adds nothing in this build, so neither changes a file by itself.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -524,5 +526,4 @@ This section is the plan for D1 to D7. D5 keeps the rule that Reference §21 sta
 - [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
 - [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
 - [ ] Report to Dave each spec under `examples/` and `working-docs/examples/survey/` that draws the advisory of D3 once the advisory is built, since the advisory exists to show him those cases.
-- [ ] Add any change of D8 to section 7 when Dave decides D8.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
