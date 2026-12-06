@@ -1,6 +1,6 @@
 # OQ315 — Whether the error for a scheduled rule tells the author what the problem is
 
-**Status:** opened 2026-12-06 from the build of OQ311. Needs Dave's decision: D3 awaits him. D1, D2, and D4 are decided. Nothing is built.
+**Status:** opened 2026-12-06 from the build of OQ311. Every decision, D1 to D3, is decided. None awaits Dave. Nothing is built, and section 4 is the plan for the build.
 
 **In plain terms:** When a rule that runs on a schedule would do something that a `never` forbids, the compiler refuses the spec and says which kind of record is involved, such as "an Account". The error does not tell the author what the problem is: the rule would close an account that still holds money. This question asks whether the error should say so, and how the compiler finds the words.
 
@@ -291,7 +291,7 @@ Three findings follow.
 2. Option B was exactly right once, was incomplete or vague four times, and printed nothing once. Option B is the only one of the two with anything to say for a delete.
 3. A delete and a create give option A nothing to work with. The six specs do not test those two, because option A has no proposal there.
 
-The six specs are assignments that I chose. A spec from a real system may assign in a way that none of the six covers, such as a prohibition that counts records. D3 asks what the compiler does then.
+The six specs are assignments that I chose. A spec from a real system may assign in a way that none of the six covers, such as a prohibition that counts records. D2 says what the compiler does then.
 
 ## 3. What to decide
 
@@ -299,8 +299,7 @@ Roster of the decisions:
 
 - D1: whether the error tells the author what the problem is.
 - D2: how the error tells the author what the problem is.
-- D3: what the compiler does when the compiler cannot confirm the wording.
-- D4: whether an error or an advisory says which lines of the spec to go to.
+- D3: whether an error or an advisory says which lines of the spec to go to.
 
 ### D1. Whether the error tells the author what the problem is · Decided 2026-12-06
 
@@ -334,6 +333,8 @@ This section first asked Dave to choose between two wordings, option A and optio
 
 **What section 2 says about which wording serves which spec.** The condition was right for all seven specs with a rule that assigns. The fields were the only wording with anything to say for a delete.
 
+**The compiler prints only a condition that the solver has confirmed.** This is a rule of the build and not a decision for Dave, since an error must never state something false. Before printing a condition, the compiler asks the solver two things: that a record meeting the printed condition can exist, and that the prohibition forbids the rule's effect for every such record. When the solver does not confirm both, the error uses the fields in place of the condition. Section 2 found no wrong condition in seven specs, which is not proof that none exists.
+
 **What is not covered yet.** No spec in this file has a rule that assigns where the condition fails to tell the author enough. When a spec shows one, the error for that spec uses the fields, by the rule above, and the spec joins the survey files.
 
 #### Proposed changes
@@ -347,33 +348,13 @@ This section first asked Dave to choose between two wordings, option A and optio
 
 **Decided:** both wordings are used, each where that wording tells the author enough, 2026-12-06. Dave: "I don't like splitting D2 when both are possible options depending on potential use cases. The author needs to be told enough to understand the problem, so if option A doesn't provide sufficient info because that option isn't useful for that use case, then it should provide option B if it does."
 
-### D3. What the compiler does when the compiler cannot confirm the wording
-
-When the compiler has written a condition for the error, should the compiler confirm the condition with the solver before printing, and print the fields of D2 in place of the condition when the solver does not confirm?
-
-The compiler can ask the solver two things about a condition: that a record meeting the rule's condition and the printed condition can exist, and that the prohibition forbids the rule's effect for every such record. The compiler already asks the solver a query of the first kind to decide whether to refuse the spec at all.
-
-I recommend confirming and falling back. An error with a wrong condition sends the author to change the wrong thing. An error that names the fields in place of the condition still points the author at the right part of the spec.
-
-**If the compiler confirms and falls back**
-- Pro: a condition in an error is always true. The author never acts on a wrong one.
-- Pro: the wording can be built for the plain cases first, and every case that is not covered yet gets the fields of D2.
-- Con: each refused rule costs two more queries to the solver.
-- Con: two specs that look alike can draw errors of different detail, when the solver confirms one and reaches the step limit on the other.
-
-**If the compiler prints the condition without confirming**
-- Pro: nothing more is asked of the solver, and every assignment gets a condition.
-- Con: a mistake in how the compiler builds the condition reaches the author as a statement of fact. Section 2 found no such mistake in seven specs, which is not proof that none exists.
-
-**Decided:**
-
-### D4. Whether an error or an advisory says which lines of the spec to go to · Decided 2026-12-06
+### D3. Whether an error or an advisory says which lines of the spec to go to · Decided 2026-12-06
 
 Dave raised this decision himself while answering D1, so no question was put to him first. What follows records what runs today and what his answer changes.
 
 **What runs today.** A message from the validator carries a check number and a text, and no line number. The type is `Diagnostic` in `compiler/src/main/kotlin/velle/Model.kt`, with the fields `code`, `message`, `advisory`, and `note`. None of the messages pinned in `wiki/Normative/diagnostics.md` holds a line number. The V10 error of section 1 names rule `CloseDormant` and quotes the `never`, and the author searches the file for both. The parser already records the first line of every top-level declaration (`LocatedDecl` in `compiler/src/main/kotlin/velle/Ast.kt`), and a syntax error already carries its line and column (`VelleSyntaxError` in `compiler/src/main/kotlin/velle/Tokens.kt`).
 
-**The scope.** D4 covers every error and every advisory of the validator, and not only checks V10, V26, and V29. For an error about a rule and a prohibition, the error gives two lines: the line of the rule and the line of the `never`.
+**The scope.** D3 covers every error and every advisory of the validator, and not only checks V10, V26, and V29. For an error about a rule and a prohibition, the error gives two lines: the line of the rule and the line of the `never`.
 
 #### Proposed changes
 
@@ -386,7 +367,27 @@ Dave raised this decision himself while answering D1, so no question was put to 
 
 **Decided:** yes, 2026-12-06. Dave: "the errors and warnings need line numbers; authors need to know where to go to find the relevant parts". Dave confirmed the scope above the same day: "that is what I meant."
 
-## 4. Work items
+## 4. The build
 
-- [ ] Build D2: the condition for a rule that assigns, the fields where no condition is available, and the description of the shapes in every error. D3 decides whether the condition is confirmed first.
-- [ ] Build D4: every error and advisory of the validator says which lines of the spec to go to.
+The build has two parts, and the second is the larger.
+
+**Part 1, from D2: the three errors tell the author what the problem is.**
+
+1. `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt`: check V10 hands over what the rule assigns, and asks the solver one query for each half of an `or` in the prohibition.
+2. `compiler/src/main/kotlin/velle/validation/NeverProofs.kt`: `reportFiringWithNobodyAsking` writes the condition for a rule that assigns, once the solver has confirmed the condition, the fields where no confirmed condition is available, and the description of the shapes in every error.
+3. `compiler/src/test/kotlin/velle/NeverProofTest.kt`: a test for each of the nine specs of section 2 that pins what the error says.
+4. The six survey specs of section 2 move to `compiler/src/test/resources/diagnostics/`, one file per message that differs, and `wiki/Normative/diagnostics.md` is regenerated.
+5. `wiki/Normative/checks.md` V10, V26, V29: one sentence each on how the error tells the author what the problem is.
+
+**Part 2, from D3: every error and advisory says which lines of the spec to go to.**
+
+6. `compiler/src/main/kotlin/velle/Parser.kt`: the line of each declaration is kept where the validator can reach the line, including a declaration inside a block.
+7. `compiler/src/main/kotlin/velle/Model.kt`: a `Diagnostic` holds the places in the spec that the message is about, each a file name, a line, and the declaration found there.
+8. Every check under `compiler/src/main/kotlin/velle/validation/`: each message names the declarations that the message is about.
+9. `compiler/src/main/kotlin/velle/Generate.kt` and the script `skills/velle-design/scripts/velle`: the printed form of a message shows the file and the lines.
+10. `wiki/Normative/diagnostics.md` regenerated with the lines in every pinned message, and one paragraph at the top of `wiki/Normative/checks.md` on how a message says where to go.
+
+## 5. Work items
+
+- [ ] Build part 1 of section 4: steps 1 to 5.
+- [ ] Build part 2 of section 4: steps 6 to 10.
