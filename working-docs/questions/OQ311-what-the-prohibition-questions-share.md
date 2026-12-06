@@ -364,8 +364,8 @@ I recommend yes. Under D7 nothing in the validator mentions `is held` together w
 #### Proposed changes
 
 - The runtime turns away a transaction that leaves a required reference pointing at a deleted record, and the rejection names the record still pointing.
-- Check V24 in `compiler/src/main/kotlin/velle/Validator.kt` stops demanding an `is held` sentence or condition of a rule that deletes, and `wiki/Normative/checks.md` rewrites the entry for V24.
-- `compiler/src/main/kotlin/velle/DoorSet.kt` drops the branch that reads an `is held` sentence where the transaction closes.
+- Check V24, in `compiler/src/main/kotlin/velle/validation/ReferentialCompletenessCheck.kt` and `DeletionSideReferenceCheck.kt` beside that file, stops demanding an `is held` sentence or condition of a rule that deletes, and `wiki/Normative/checks.md` rewrites the entry for V24.
+- `compiler/src/main/kotlin/velle/validation/DoorSet.kt` drops the branch that reads an `is held` sentence where the transaction closes.
 - Reference §21 loses "A refusal that asks `is held` is read at the end of the transaction", and Reference §12, "Deleting a record that others point at", is rewritten around the required reference.
 - `examples/moderation/moderation.velle` loses `never (HandOverAndClose where departing is held)`, and `working-docs/examples/survey/24-delete-and-hand-over-one-request.velle` loses the same kind of sentence.
 - OQ305 D1 is answered by this decision, as option D of that file, and the session that holds OQ305 is told.
