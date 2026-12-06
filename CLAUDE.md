@@ -29,12 +29,23 @@ Dave runs several sessions on this repository at the same time. The script
 `tools/work` keeps them apart; `tools/work help` lists its commands.
 
 - No session edits a file in the main checkout, `/Users/daveclay/code/velle`
-  on the branch `main`. Work on an OQ begins with
-  `tools/work start oq<n> "<which session this is>"`, which gives the OQ to
-  this session alone on a branch `oq<n>` in a worktree (a second checkout of
-  the repository in another directory) under `.claude/worktrees/`. Every
-  edit and every commit happens there, except the OQ's own file.
-  `tools/work finish oq<n>` merges it.
+  on the branch `main`, except the file of an OQ the session holds.
+- Work on an OQ begins as a design conversation, on `main`, with no
+  worktree (Dave, 2026-12-06: "the OQ file is first created on `main`,
+  committed, then when any code needs to be modified, start the worktree").
+  `tools/work start oq<n> --discuss "<which session this is>"` gives the OQ
+  to this session alone and makes no branch. The session writes the OQ's
+  file in the main checkout and talks the OQ through with Dave there.
+- A worktree (a second checkout of the repository in another directory,
+  under `.claude/worktrees/`, on a branch `oq<n>`) is made only when a file
+  other than the OQ's file is to change. `tools/work start oq<n> "<which
+  session this is>"` makes the worktree for a build, once Dave has decided
+  and said to build, and takes over the design conversation's hold.
+  `tools/work worktree oq<n>` makes the worktree for a design conversation
+  whose investigation needs a survey file or a probe test. Every edit and
+  every commit of those files happens in the worktree.
+  `tools/work finish oq<n>` merges the branch, or only gives the OQ back
+  when the OQ has no branch.
 - An OQ's file is the one file a session writes in the main checkout (Dave,
   2026-12-04: "I need the OQ files in my current branch, not on the separate
   worktrees. Otherwise I can't find them"). The session that holds the OQ
@@ -43,12 +54,17 @@ Dave runs several sessions on this repository at the same time. The script
   `tools/work share oq<n>` after each edit Dave is to read. That command
   commits the file on `main` and links the OQ's line in `QUESTIONS.md` to
   it, one session at a time.
-- A design conversation holds its OQ the same way, with `--discuss`.
+- A question that comes up during a build comes back to the main checkout,
+  where Dave reads in IDEA (Dave, 2026-12-06). The build writes the question
+  as a decision in the file of its OQ there, or opens a new OQ and writes
+  that OQ's file there, and runs `tools/work waiting oq<n>`, which commits
+  the file and opens it in IDEA. Nothing Dave is asked to read is left in a
+  worktree.
 - A worktree keeps the files of two OQs apart. It does not get them worked
   at the same time. A session that holds one OQ and is given another gives
-  each to a worker of its own, started in the background in that OQ's
-  worktree, and works neither itself (the `implement` skill, "Managing
-  sessions").
+  each to a worker of its own, started in the background, and works neither
+  itself (the `implement` skill, "Managing sessions"). The worker of a build
+  is started in that OQ's worktree.
 - `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
   are written only by `tools/work`, on `main`. A branch that changes either
   is refused by `finish`. Read both from the main checkout, never from a
