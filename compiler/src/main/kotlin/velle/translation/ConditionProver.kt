@@ -5,8 +5,41 @@ import velle.NotExpr
 import velle.RefNot
 import velle.solver.Solver
 
+/** One question about a rule's body alone: the name of the rule. */
+private data class RuleBodyQuestion(val rule: String)
+
 /** One question about a prohibition and a rule's body: the rule, the prohibition's place in the spec, and when the rule fires. */
 private data class ProhibitionQuestion(val rule: String, val never: Int, val moment: FiringMoment)
+
+/** One question whether a rule's body takes a record into another rule's condition: the name of the rule that fires and the name of the rule whose condition is entered. */
+private data class TakingInQuestion(val rule: String, val entered: String)
+
+/** One question about the records a rule leaves in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
+private sealed interface PutRightQuestion {
+    /** Does every such record enter the condition of the rule named [entered] at that commit, or with [entered] null, is none left? */
+    data class EveryRecordLeftForbiddenEnters(val rule: String, val never: Int, val entered: String?) : PutRightQuestion
+
+    /** Does the rule always take the record it fired for out of the forbidden state? */
+    data class TakesItsRecordOut(val rule: String, val never: Int) : PutRightQuestion
+}
+
+/**
+ * The answers to the questions of one kind asked so far, each kept under its question, in the order first asked. A
+ * question asked twice is answered once.
+ */
+private class KeptAnswers<Question, Answer> {
+    private val answerByQuestion = linkedMapOf<Question, Answer>()
+
+    /** Every question asked so far, in the order first asked. */
+    val questions: List<Question> get() = answerByQuestion.keys.toList()
+
+    /** The answer to every question asked so far, in the order first asked. */
+    val answers: List<Answer> get() = answerByQuestion.values.toList()
+
+    /** The answer kept for [question], or the one [asking] gives, which is then kept. */
+    fun answerTo(question: Question, asking: () -> Answer): Answer =
+        answerByQuestion.getOrPut(question, asking)
+}
 
 /** One question about conditions over one record of the base shape [base]: can every one of [conditions] hold for it? */
 data class ConditionQuestion(val base: String, val conditions: List<Condition>)
@@ -30,22 +63,22 @@ class ConditionProver(
     private val asking: (ConditionQuestion) -> ConditionAnswer = { question -> askedOfAFreshSolver(model, question) },
 ) {
 
-    private val answers = linkedMapOf<ConditionQuestion, ConditionAnswer>()
-    private val bodyAnswers = linkedMapOf<String, ConditionAnswer>()
-    private val prohibitionAnswers = linkedMapOf<ProhibitionQuestion, ConditionAnswer>()
-    private val takingInAnswers = linkedMapOf<Pair<String, String>, TakingIn>()
-    private val transactionAnswers = linkedMapOf<TransactionAsked, TransactionAnswer>()
-    private val putRightAnswers = linkedMapOf<Triple<String, Int, String>, Boolean>()
+    private val conditionAnswers = KeptAnswers<ConditionQuestion, ConditionAnswer>()
+    private val bodyAnswers = KeptAnswers<RuleBodyQuestion, ConditionAnswer>()
+    private val prohibitionAnswers = KeptAnswers<ProhibitionQuestion, ConditionAnswer>()
+    private val takingInAnswers = KeptAnswers<TakingInQuestion, TakingIn>()
+    private val transactionAnswers = KeptAnswers<TransactionAsked, TransactionAnswer>()
+    private val putRightAnswers = KeptAnswers<PutRightQuestion, Boolean>()
 
     /** Every question asked so far, in the order first asked. */
-    val asked: List<ConditionQuestion> get() = answers.keys.toList()
+    val asked: List<ConditionQuestion> get() = conditionAnswers.questions
 
     /**
      * The message of every fault in Velle the questions found: an example the solver gave, through no unknown, that the
      * evaluator disagrees with. Each is a diagnostic of its own, so the spec does not compile, and the check that asked
      * adds nothing of its own, since the fault is Velle's and not the author's.
      */
-    val faults: Set<String> get() = (answers.values + bodyAnswers.values + prohibitionAnswers.values).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
+    val faults: Set<String> get() = (conditionAnswers.answers + bodyAnswers.answers + prohibitionAnswers.answers).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =
@@ -64,7 +97,7 @@ class ConditionProver(
      * the rule would fire for again. Asked of a solver of its own the first time and kept.
      */
     fun leavesItsCondition(rule: velle.RuleDecl): ConditionAnswer =
-        bodyAnswers.getOrPut(rule.name) { askingOfBody(rule) }
+        bodyAnswers.answerTo(RuleBodyQuestion(rule.name)) { askingOfBody(rule) }
 
     /**
      * Does firing [rule] at [moment] keep [never]? Asked as "the prohibitions [assumed] held before the body; can a
@@ -72,7 +105,7 @@ class ConditionProver(
      * example is a firing that breaks it. Asked of a solver of its own the first time and kept.
      */
     fun keepsTheProhibition(rule: velle.RuleDecl, never: velle.NeverDecl, moment: FiringMoment, assumed: List<velle.NeverDecl>): ConditionAnswer =
-        prohibitionAnswers.getOrPut(ProhibitionQuestion(rule.name, model.nevers.indexOf(never), moment)) {
+        prohibitionAnswers.answerTo(ProhibitionQuestion(rule.name, model.nevers.indexOf(never), moment)) {
             Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, never, moment, assumed).answer }
         }
 
@@ -81,7 +114,7 @@ class ConditionProver(
      * ([RuleBodyQuestions.canTakeARecordInto])? Asked of a solver of its own the first time and kept.
      */
     fun canTakeARecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
-        takingInAnswers.getOrPut(rule.name to entered.name) { askingOfTakingIn(rule, entered) }
+        takingInAnswers.answerTo(TakingInQuestion(rule.name, entered.name)) { askingOfTakingIn(rule, entered) }
 
     /**
      * Whether every record [rule] leaves in the state [never] forbids enters the condition of [entered] at that
@@ -89,13 +122,13 @@ class ConditionProver(
      * transaction can be in, where only [heldBefore] hold. Kept after the first asking.
      */
     fun everyRecordLeftForbiddenEnters(rule: velle.RuleDecl, never: velle.NeverDecl, entered: velle.RuleDecl?, heldBefore: List<velle.NeverDecl>): Boolean =
-        putRightAnswers.getOrPut(Triple(rule.name, model.nevers.indexOf(never), entered?.name ?: "")) {
+        putRightAnswers.answerTo(PutRightQuestion.EveryRecordLeftForbiddenEnters(rule.name, model.nevers.indexOf(never), entered?.name)) {
             Solver.forOneQuestion().use { solver -> PutRightQuestions(model, solver, heldBefore).everyRecordLeftForbiddenEnters(rule, never, entered) }
         }
 
     /** Whether [rule], fired for a record from any state a transaction can be in, always takes it out of the state [never] forbids. Kept after the first asking. */
     fun takesItsRecordOut(rule: velle.RuleDecl, never: velle.NeverDecl, heldBefore: List<velle.NeverDecl>): Boolean =
-        putRightAnswers.getOrPut(Triple(rule.name, model.nevers.indexOf(never), " takes its record out")) {
+        putRightAnswers.answerTo(PutRightQuestion.TakesItsRecordOut(rule.name, model.nevers.indexOf(never))) {
             Solver.forOneQuestion().use { solver -> PutRightQuestions(model, solver, heldBefore).takesItsRecordOut(rule, never) }
         }
 
@@ -104,13 +137,13 @@ class ConditionProver(
      * ([TransactionQuestions])? Asked of a solver of its own the first time and kept.
      */
     fun firingsAgainstTheProhibition(asked: TransactionAsked): TransactionAnswer =
-        transactionAnswers.getOrPut(asked) {
+        transactionAnswers.answerTo(asked) {
             Solver.forOneQuestion().use { solver -> TransactionQuestions(model, solver).firingsAgainstTheProhibition(asked) }
         }
 
     /** The answer to [question], asked of a solver of its own the first time and kept. */
     fun answer(question: ConditionQuestion): ConditionAnswer =
-        answers.getOrPut(question) { asking(question) }
+        conditionAnswers.answerTo(question) { asking(question) }
 
     private fun faultMessage(answer: ConditionAnswer): String? =
         ((answer as? ConditionAnswer.NotProven)?.reason as? NotProvenReason.FaultInVelle)?.message

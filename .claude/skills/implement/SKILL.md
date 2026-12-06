@@ -48,6 +48,8 @@ session alone:
 
 1. **Code.** Compiler, stores, APIs, extensions. Hand-written callers under
    `main` migrate first, then generated output, then tests.
+   Every Kotlin file follows root `CLAUDE.md`, "Kotlin code", and the rule
+   below, "What a private val holds".
 2. **Regenerate** every example's output (§2).
 3. **Wiki.** The Reference page, `checks.md`, `evaluation.md`, `grammar.md`,
    `patterns.md`, `GLOSSARY.md`, the guides, as the build section lists. The
@@ -73,6 +75,28 @@ which commits the mark on `main` (Dave, 2026-11-28 and 2026-12-04). The
 commit message names the item. A session that is cut off then loses at most
 the item under way, and `tools/work status` shows Dave how many items are
 done.
+
+### What a private val holds
+
+Dave, 2026-12-06: `Map`, `Pair`, and `Triple` in a private val "hide what
+they contain". A private val is never declared as one of them. This binds
+every Kotlin file a build writes or changes, and the code the generator
+emits.
+
+- In place of a `Pair` or a `Triple`, write a data class whose name says
+  what the value is and whose fields are named for what each one holds:
+  `TakingInQuestion(val rule: String, val entered: String)`, never
+  `Pair<String, String>`.
+- Never tell two kinds of value apart by a marker text in a field. Write a
+  sealed interface with one data class per kind.
+- In place of a `Map`, write a class named for what it holds, whose
+  functions say what goes in and what comes out. A key is a named type,
+  never a bare `String` or `Int` that leaves the reader to work out what it
+  identifies.
+- The model is `compiler/src/main/kotlin/velle/translation/ConditionProver.kt`:
+  `KeptAnswers` holds each answer under its question, and each kind of
+  question is a data class of its own (`RuleBodyQuestion`,
+  `TakingInQuestion`, `PutRightQuestion`).
 
 ## 2. Regenerating the examples
 
