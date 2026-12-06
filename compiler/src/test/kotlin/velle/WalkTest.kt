@@ -277,10 +277,9 @@ class WalkTest {
     }
 
     @Test
-    fun `the loop prohibition over a relationship a rule writes is a guarantee V10 cannot yet prove`() {
-        // the finding recorded in OQ76: with a writer, the prohibition that would refuse the
-        // commit closing a ring is refused by V10 itself, as every guarantee is in v0
-        assertHas("V10", """
+    fun `the loop prohibition over a relationship a rule a request sets off writes compiles`() {
+        // the request that would close a ring is turned away where the transaction closes (Reference §21)
+        assertClean("""
             act Kind {
                 name: text
                 parent: one Kind?

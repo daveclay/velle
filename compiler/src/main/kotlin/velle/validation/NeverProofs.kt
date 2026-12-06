@@ -96,15 +96,50 @@ private fun firesForEveryEntrantInsideTheTransaction(rule: RuleDecl): Boolean =
 private fun Validator.heldInsideATransaction(never: NeverDecl): List<NeverDecl> =
     doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { held -> held !== never && !model.isOverRequestsOnly(held) && !model.summaryOfRefExpr(held.target).readsTime }
 
+// ── a firing with nobody asking that a prohibition forbids (V10, V26, V29) ──
+//
+// A rule that a request sets off works within the limits the prohibitions set:
+// the runtime turns the request away where the transaction closes, and the
+// caller is told. A rule on a schedule, or behind `after commit`, has no
+// caller. Its condition and the prohibition are both the spec's own
+// statements, so a record the rule applies to and the prohibition forbids the
+// rule's effect for is a case the spec leaves unanswered, and the firing would
+// be refused at every tick. The spec is refused when the solver shows such a
+// record, and compiles with a note when the solver cannot tell.
+
+/** Whether [rule] can fire with nobody asking: on a schedule's tick, or behind the `after commit` boundary. */
+internal fun firesWithNobodyAsking(rule: RuleDecl): Boolean = schedulesOf(rule).isNotEmpty() || rule.preposition == "after"
+
+/** The schedules [rule] fires on, empty for a rule fired only by a commit. */
+internal fun schedulesOf(rule: RuleDecl): List<String> = rule.triggers.filter { trigger -> trigger != "commit" }
+
+/** When [rule] fires with nobody asking, in a message: "on Nightly", or "after commit". */
+internal fun momentWithNobodyAsking(rule: RuleDecl): String {
+    val schedules = schedulesOf(rule)
+    return if (schedules.isNotEmpty()) "on ${schedules.joinToString(", ")}" else "after commit"
+}
+
 /**
- * What a message says of a firing the solver did not prove keeps [never]: the example that breaks it, or why the
- * compiler could not tell, as a clause that follows the rule's name.
+ * Reports what the solver answered of [rule], which fires with nobody asking, and [never]: an error when the
+ * solver showed a record the rule applies to and the prohibition forbids the rule's effect for, a note when the
+ * solver could not tell. [whatTheRuleDoes] opens the message, as "rule 'CancelUnpaid' creates a 'Cancellation' on
+ * Nightly with nobody asking". Nothing is reported for a [verdict] that keeps the prohibition.
  */
-internal fun whyNotKept(verdict: ProverVerdict): String =
-    verdict.exampleInWords?.let { example -> "breaks it: firing for $example, it leaves a record the prohibition forbids" }
-        ?: "may break it, and the compiler cannot prove it does not, because ${verdict.notProvenInWords}"
+internal fun Validator.reportFiringWithNobodyAsking(code: String, whatTheRuleDoes: String, rule: RuleDecl, never: NeverDecl, verdict: ProverVerdict) {
+    if (verdict.keeps) return
+    val prohibition = "the '${never.keyword}' (${Printer.prohibitionBody(never)})"
+    val recordsOfTheCase = verdict.recordsOfTheCaseInWords
+    if (recordsOfTheCase == null) {
+        diagnostics.add(Diagnostic.note(code, "the compiler could not tell whether $prohibition forbids what rule '${rule.name}' does for a " +
+            "record the rule applies to, because ${verdict.notProvenInWords}. $whatTheRuleDoes, so a firing the prohibition forbids " +
+            "would be refused at every tick with no request to turn away (Reference §21)"))
+        return
+    }
+    diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $prohibition forbids that for a record the rule applies to: " +
+        "$recordsOfTheCase. No request is there to be turned away, so the firing would be refused at every tick. Say what happens " +
+        "to such a record: condition '${rule.name}' so that the rule leaves the record alone, or add a prohibition under which the " +
+        "record cannot exist (Reference §21)"))
+}
 
 /** Whether the check that asked adds nothing: proven, or a fault in Velle, reported on its own. */
 internal val ProverVerdict.keeps: Boolean get() = checkAddsNothing
-
-internal val ProverVerdict.shownWrong: Boolean get() = answer is ConditionAnswer.ShownWrong

@@ -344,9 +344,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     }
 
     @Test
-    fun `without the refusal the same guarantee is shown to be broken`() {
-        val withoutTheRefusal = messages(countingWhatWasDispensed(""))
-        assertEquals(1, withoutTheRefusal.size, withoutTheRefusal.joinToString("\n"))
-        assertTrue("(Prescription where dispensed < 0)" in withoutTheRefusal.single() && "rule 'RecordFill' breaks it" in withoutTheRefusal.single(), withoutTheRefusal.single())
+    fun `without the refusal the same spec compiles, since a fill that would leave less than nothing dispensed is turned away`() {
+        assertEquals(emptyList(), messages(countingWhatWasDispensed("")))
     }
 }

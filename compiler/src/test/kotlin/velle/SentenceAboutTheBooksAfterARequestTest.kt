@@ -51,14 +51,6 @@ class SentenceAboutTheBooksAfterARequestTest {
     }
 
     @Test
-    fun `the sentence over a stored balance alone is a guarantee the withdrawal's rule breaks, so the spec does not validate`() {
-        val refused = messages(surveySpec("over-stored-field-refused"))
-        assertEquals(1, refused.size, refused.joinToString("\n"))
-        assertTrue(refused.single().startsWith("[V10] the 'never' (Account where balance < 0) reads 'Account.balance'"), refused.single())
-        assertTrue("rule 'ApplyWithdrawal' breaks it" in refused.single(), refused.single())
-    }
-
-    @Test
     fun `the sentence over the stored balance is proven beside a sentence on the request about the balance it finds`() {
         val system = validatedSilently(surveySpec("before-and-guarantee-workaround"))
         system.scope {
@@ -108,24 +100,8 @@ class SentenceAboutTheBooksAfterARequestTest {
     }
 
     @Test
-    fun `a rule over a kept record that no fill sets off leaves the prescription's guarantee unproven, and the message shows a fill the refusal turns away`() {
-        val refused = messages(surveySpec("other-rule-refused"))
-        assertEquals(1, refused.size, refused.joinToString("\n"))
-        assertTrue("rule 'RecordFill' breaks it" in refused.single(), refused.single())
-        assertTrue("quantity 1, and a Prescription with remaining 0" in refused.single(), refused.single())
-    }
-
-    @Test
     fun `the same rule written over a request of its own leaves the prescription's guarantee proven`() {
         assertEquals(emptyList(), messages(surveySpec("other-rule-as-request-workaround")))
-    }
-
-    @Test
-    fun `two rules of one request that each change what its refusal reads leave the guarantee unproven, and each message shows a request the refusal turns away`() {
-        val refused = messages(surveySpec("two-rules-of-one-request-refused"))
-        assertEquals(2, refused.size, refused.joinToString("\n"))
-        assertTrue("rule 'AddToSpent' breaks it" in refused[0] && "amount 1, and a Budget with spent 0 and limit 0" in refused[0], refused[0])
-        assertTrue("rule 'LowerLimit' breaks it" in refused[1] && "amount 1, and a Budget with limit 0 and spent 0" in refused[1], refused[1])
     }
 
     @Test
@@ -194,11 +170,4 @@ class SentenceAboutTheBooksAfterARequestTest {
         }
     }
 
-    @Test
-    fun `a sentence over a request and a kept record together that reads a field the request's rule assigns is asked of the rules as a guarantee`() {
-        val refused = messages(surveySpec("request-and-record-assigned-refused"))
-        assertTrue(refused.isNotEmpty())
-        assertTrue(refused.all { message -> "(Movement where amount > account.balance)" in message && "so it is a guarantee the rules must keep" in message }, refused.joinToString("\n"))
-        assertTrue("rule 'ApplyWithdrawal' breaks it" in refused.first(), refused.first())
-    }
 }

@@ -234,13 +234,14 @@ class DeleteValidatorTest {
     // ── never maintenance (V26) ──────────────────────────────────
 
     @Test
-    fun `C9 - a deleter the invariant consults errors, the base's own deleter does not`() {
+    fun `C9 - a delete a request sets off is asked nothing of a prohibition that reads the deleted shape`() {
         val base = """
             act Order { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems) == 0)
         """.trimIndent()
-        assertHas("V26", base + """
+        // the request that would empty the order is turned away where the transaction closes (Reference §21)
+        assertLacks("V26", base + """
 
             transient act Remove { item: one LineItem }
             rule ApplyRemove when Remove { delete item }

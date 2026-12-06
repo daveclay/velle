@@ -4,7 +4,7 @@ Open this file when deciding how a "must not" is enforced, when a request may be
 
 ## Contents
 
-1. [Three kinds of prohibition](#1-three-kinds-of-prohibition)
+1. [Two kinds of prohibition](#1-two-kinds-of-prohibition)
 2. [When a prohibition is checked](#2-when-a-prohibition-is-checked)
 3. [`never`, `requires`, and `to be`](#3-never-requires-and-to-be)
 4. [Keys: `unique`](#4-keys-unique)
@@ -14,13 +14,14 @@ Open this file when deciding how a "must not" is enforced, when a request may be
 8. [Who may commit an act](#8-who-may-commit-an-act)
 9. [Who may see a record](#9-who-may-see-a-record)
 
-## 1. Three kinds of prohibition
+## 1. Two kinds of prohibition
 
-A prohibition is one of three things, decided by the shape it names. The author chooses by choosing which shape to name.
+A prohibition is one of two things, decided by the shape it names. The author chooses by choosing which shape to name.
 
 - A **refusal** binds the caller. It is a prohibition over a transient act. It is checked once, when the request arrives, and the request is turned away if it fails. Nothing of the request is kept, and the record a rule creates from an accepted request carries no trace of the check.
 - A **constraint** binds the records. It is a prohibition over a kept shape or a kept act. It holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
-- A **guarantee** binds the spec's own rules. It is a prohibition over state only rules produce. Nobody is refused; the compiler must prove the rules never reach it.
+
+A rule that a request sets off works within a constraint. When the rule would leave a record in the forbidden state, the request is turned away at the end of the transaction. The compiler asks no proof of the rule, and refuses only a rule that could never fire without leaving such a record (§5).
 
 The same sentence changes meaning with its placement. "Nobody submits an invoice due in the past":
 
@@ -70,7 +71,7 @@ never (Prescription where remaining < 0)
 
 - With 8 remaining, a fill of 5 goes through and leaves 3. The refusal read the 8 the request found. A fill of 9 is turned away and `RecordFill` does not run.
 - The refusal binds the request only. A later request that corrects `remaining` leaves the fills already accepted as they are.
-- A sentence about what the request leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and the compiler proves the rule keeps it from the refusal. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
+- A sentence about what the request leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and a fill that would leave less than nothing is turned away there. The sentence needs no refusal beside it. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
 - "A fill's number is the next in its prescription's series" may be said either way: on the request, against the count of fills before it, or on `Fill`, against a count that includes the new fill.
 
 One refusal is read at the end of the transaction: one that asks `is held`, beside a rule that moves a required link or creates or deletes a record with one. It asks what still points at a record once the request is handled ([relationships.md](relationships.md), "Deleting a record others point at").
@@ -137,9 +138,9 @@ act AssayReading {
 - A key says at most one, never at least one. An act that names a record by its key also needs `never (Submission where not exists (Entry where key == this.entryKey))`.
 - A filter naming every field of a key is one record: `(Kind where name == this.kindName)` ([expressions.md](expressions.md), §6).
 
-**Refused.** If a rule assigns a key field, the key is a guarantee the rule must be proven to keep, like any prohibition over a field a rule assigns (§5). A rename to a name another record already has leaves two records with one key, so it is refused, with the records that show it:
+A rule may assign a key field. The key is a limit the rule works within, like any prohibition over a field a rule assigns: a rename to a name another record already has would leave two records with one key, so that request is turned away at the end of the transaction, quoting the key.
 
-```velle refused
+```velle
 act Kind { name: text unique }
 act Rename { kind: one Kind, name: text }
 
@@ -147,8 +148,6 @@ rule ApplyRename when Rename {
     kind.name = name
 }
 ```
-
-> [V10] the 'unique' (name: text unique on Kind) reads 'Kind.name', which rule 'ApplyRename' assigns, so it is a guarantee the rules must keep, and rule 'ApplyRename' breaks it: firing for a Rename with kind the second Kind below and name "D", and a first Kind with name "D", and a second Kind with name "B", it leaves a record the prohibition forbids; change what rule 'ApplyRename' writes so the prohibition still holds after it, or condition the rule so it does not fire then
 
 ## 5. What a constraint may not do
 
@@ -163,7 +162,7 @@ never (Invoice where due < today)
 
 > [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient request, where the clock is read once at the moment of the act; record the decision as a field the prohibition reads instead of the clock; or retract it
 
-**Be broken by a rule nobody asked for.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. If it creates what a constraint consults, the compiler must prove the firing keeps the constraint, and refuses it otherwise, with a firing that breaks it when it finds one. It may use every other prohibition of the spec as holding before the firing. Deleting what a `never` reads is checked the same way.
+**Be broken by a rule nobody asked for.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. Its condition and the constraint are both the spec's own statements, so a record the rule applies to and the constraint forbids the rule's effect for is a case the spec leaves unanswered, and the firing would be refused at every tick. The compiler refuses the spec and names the records that make the case. The answer is a condition under which the rule leaves such a record alone, or a prohibition under which the record cannot exist. The compiler takes every other prohibition over kept records as holding before the firing. Assigning a field or deleting a record that a `never` reads is checked the same way. When the compiler cannot tell whether such a record exists, the spec compiles and the compiler says so in a note.
 
 ```velle refused
 act Order { total: decimal, paid: boolean }
@@ -180,9 +179,9 @@ rule CancelUnpaid when UnpaidOrder on Nightly {
 }
 ```
 
-> [V29] rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' (Shipment where order is CancelledOrder) reads 'Cancellation', so the firing could be refused at every tick with no caller to tell, and the rule breaks it: firing for an Order with paid false, and a Shipment with order the Order above, it leaves a record the prohibition forbids; condition 'CancelUnpaid' so it cannot create a 'Cancellation' the prohibition forbids, put the books right within the firing, or retract the prohibition
+> [V29] rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' (Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a Shipment with order the Order above. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the record alone, or add a prohibition under which the record cannot exist
 
-**Read a field a rule assigns.** That makes it a guarantee: the compiler must prove each rule that assigns the field keeps it, and refuses the rule otherwise. A rule fired inside an act's commit may rely only on the prohibitions no rule can move, such as `never (Deposit where amount <= 0)` over a field set at creation. When it cannot be proven, derive the value from the records the rule creates, or prohibit on fields set at creation.
+**Contradict a rule.** A rule that a request sets off works within a constraint. When the rule would leave a record in the forbidden state, the request is turned away at the end of the transaction, and the compiler asks no proof of the rule. A rule that can never fire without leaving such a record contradicts the constraint: every request that fires the rule would be turned away, so the spec is refused.
 
 ```velle refused
 act Account { balance: decimal, suspended: boolean }
@@ -192,10 +191,10 @@ rule ApplySuspend when Suspend {
     account.suspended = true
 }
 
-never (Account where balance >= 0 and suspended)
+never (Account where suspended)
 ```
 
-> [V10] the 'never' (Account where (balance >= 0) and suspended) reads 'Account.suspended', which rule 'ApplySuspend' assigns, so it is a guarantee the rules must keep, and rule 'ApplySuspend' breaks it: firing for a Suspend with account the Account below, and an Account with balance 0 and suspended false, it leaves a record the prohibition forbids; change what rule 'ApplySuspend' writes so the prohibition still holds after it, or condition the rule so it does not fire then
+> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: whenever a Suspend is committed and 'ApplySuspend' fires, a record is left in the state the prohibition forbids, so 'ApplySuspend' never fires without its request being turned away; change the condition of 'ApplySuspend' so that it does not fire then, or change the prohibition
 
 ## 6. A refusal kept as a record
 

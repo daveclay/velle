@@ -1,0 +1,24 @@
+-- A nightly rule assigns a field a `never` reads, for a record the prohibition forbids the assignment for: `CloseDormant`
+-- closes every dormant account, and an account that still holds money is never closed.
+act Account {
+    owner: text
+    balance: integer
+    dormant: boolean initially false
+    closed: boolean initially false
+}
+
+shape DormantAccount = Account where dormant and not closed
+
+never (Account where closed and balance > 0)
+
+transient act MarkDormant {
+    account: one Account
+}
+
+rule ApplyMarkDormant when MarkDormant {
+    account.dormant = true
+}
+
+rule CloseDormant when DormantAccount on Nightly {
+    closed = true
+}

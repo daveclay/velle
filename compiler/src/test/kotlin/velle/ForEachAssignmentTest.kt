@@ -243,13 +243,8 @@ class ForEachAssignmentTest {
     }
 
     @Test
-    fun `a prohibition over a field a block writes is a guarantee, as over any assigned field`() {
-        assertEquals(listOf("[V10] the 'never' (Loan where renewals > 1) reads 'Loan.renewals', which rule 'Extend' assigns, so it is a " +
-            "guarantee the rules must keep, and rule 'Extend' may break it, and the compiler cannot prove it does not, because it " +
-            "does not work out the value of one of `loan.flagged`, `loan.renewals`, `whether loan.renewals reaches it`; condition " +
-            "rule 'Extend' so the compiler can see the prohibition still holds after it, read a field no rule assigns, or derive " +
-            "'renewals' from the records the rule writes (Reference §21)"),
-            messagesOf(RENEW_LATE_LOANS + "\n\nnever (Loan where renewals > 1)"))
+    fun `a prohibition over a field a block writes is a limit the rule works within, as over any assigned field`() {
+        assertEquals(emptyList(), messagesOf(RENEW_LATE_LOANS + "\n\nnever (Loan where renewals > 1)"))
     }
 
     @Test

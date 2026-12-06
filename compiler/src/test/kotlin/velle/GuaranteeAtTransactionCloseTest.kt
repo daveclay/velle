@@ -8,19 +8,26 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * checks.md V10: a guarantee is judged where the transaction closes. A rule whose firing leaves a record in the
- * forbidden state keeps the guarantee when another rule, fired by that commit inside the same transaction, always
- * takes the record out again. The specs are in [GuaranteesKeptAtClose].
+ * A prohibition over stored records is checked where the transaction closes (Reference §21). A rule whose firing
+ * leaves a record in the forbidden state is put right when another rule, fired by that commit inside the same
+ * transaction, takes the record out again; when no rule does, the request is turned away. The specs are in
+ * [GuaranteesKeptAtClose].
  */
 class GuaranteeAtTransactionCloseTest {
 
     private fun refusals(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }
 
-    private fun assertPaymentRuleRefused(spec: String) {
-        val refused = refusals(spec)
-
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue("[V10]" in refused.single() && "rule 'ApplyPayment' breaks it" in refused.single(), refused.single())
+    /** [spec] compiles, a part payment goes through, and the payment that would leave the invoice paid and unsettled is turned away. */
+    private fun assertAPaymentInFullIsTurnedAway(spec: String) {
+        val system = accepted(spec)
+        system.scope {
+            val invoice = system.invoiceOf(100)
+            system.pay(invoice, 40)
+            val inFull = system.commit("Payment", mapOf("invoice" to invoice, "amount" to BigDecimal(60)))
+            val reason = assertIs<CommitResult.Refused>(inFull).reason
+            assertTrue("Invoice where (paid >= total) and (not settled)" in reason, reason)
+            assertEquals(0, BigDecimal(40).compareTo(BigDecimal(system.get(invoice, "paid").toString())))
+        }
     }
 
     /** A system running [spec], which the compiler must accept. */
@@ -53,20 +60,17 @@ class GuaranteeAtTransactionCloseTest {
     }
 
     @Test
-    fun `a rule that settles only an overpaid invoice does not put right one paid exactly, and the payment rule is refused`() {
-        assertPaymentRuleRefused(invoices("paid > total and not settled"))
+    fun `a rule that settles only an overpaid invoice does not put right one paid exactly, so that payment is turned away`() {
+        assertAPaymentInFullIsTurnedAway(invoices("paid > total and not settled"))
     }
 
     @Test
-    fun `a rule that fires for the invoice and leaves it unsettled puts nothing right, and the payment rule is refused`() {
-        val refused = refusals(invoices("paid >= total and not settled and not noted", "rule Settle when PaidUnsettled { noted = true }"))
-
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue("[V10]" in refused.single() && "rule 'ApplyPayment'" in refused.single(), refused.single())
+    fun `a rule that fires for the invoice and leaves it unsettled puts nothing right, so a payment in full is turned away`() {
+        assertAPaymentInFullIsTurnedAway(invoices("paid >= total and not settled and not noted", "rule Settle when PaidUnsettled { noted = true }"))
     }
 
     @Test
-    fun `a third rule that can leave another invoice paid and unsettled while one waits to be settled, and that no rule puts right, refuses the payment rule`() {
+    fun `a third rule that can leave another invoice paid and unsettled, and that no rule puts right, compiles beside the payment rule`() {
         val copy = """
             act Copy {
                 source: one Invoice
@@ -80,28 +84,27 @@ class GuaranteeAtTransactionCloseTest {
                 target.byPayment = false
             }
         """.trimIndent()
-        val refused = refusals(invoices("paid >= total and not settled and byPayment", more = copy))
 
-        assertTrue(refused.any { message -> "[V10]" in message && "rule 'ApplyPayment'" in message }, refused.toString())
+        assertEquals(emptyList(), refusals(invoices("paid >= total and not settled and byPayment", more = copy)))
     }
 
     // ── specs written to defeat the proof ────────────────────────────────────
 
     @Test
-    fun `a settling rule that tolerates loss may not fire, and the payment rule is refused`() {
-        assertPaymentRuleRefused(invoices(settleRule = "rule Settle when PaidUnsettled tolerates loss { settled = true }"))
+    fun `a settling rule that tolerates loss compiles beside the payment rule`() {
+        assertEquals(emptyList(), refusals(invoices(settleRule = "rule Settle when PaidUnsettled tolerates loss { settled = true }")))
     }
 
     @Test
-    fun `a settling rule behind after commit fires once the transaction has closed, and the payment rule is refused`() {
-        assertPaymentRuleRefused(invoices(settleRule = "rule Settle when PaidUnsettled after commit, Hourly { settled = true }"))
+    fun `a settling rule behind after commit fires once the transaction has closed, so a payment in full is turned away`() {
+        assertAPaymentInFullIsTurnedAway(invoices(settleRule = "rule Settle when PaidUnsettled after commit, Hourly { settled = true }"))
     }
 
     @Test
-    fun `a settling rule that fires when an invoice leaves the unpaid ones is not taken to put it right, and the payment rule is refused`() {
+    fun `a settling rule that fires when an invoice leaves the unpaid ones compiles beside the payment rule`() {
         val unpaid = "shape Unpaid = Invoice where paid < total"
 
-        assertPaymentRuleRefused(invoices(settleRule = "rule Settle when leaving Unpaid { settled = true }", more = unpaid))
+        assertEquals(emptyList(), refusals(invoices(settleRule = "rule Settle when leaving Unpaid { settled = true }", more = unpaid)))
     }
 
     @Test

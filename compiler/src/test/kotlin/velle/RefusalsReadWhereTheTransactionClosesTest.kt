@@ -100,16 +100,15 @@ class RefusalsReadWhereTheTransactionClosesTest {
     """.trimIndent()
 
     @Test
-    fun `a sentence over a stored field the request's rule assigns is a guarantee, and the refusal read when the request arrives proves it`() {
-        // no refusal: the rule is shown to break the guarantee, so the sentence over the record does not compile alone
-        val guaranteeAlone = messages(fillingAPrescription("""
+    fun `a sentence over a stored field the request's rule assigns compiles alone, and beside a refusal read when the request arrives`() {
+        // no refusal: the rule works within the sentence over the record, and an overdrawing fill is turned away at run time
+        val sentenceAlone = messages(fillingAPrescription("""
             never (Prescription where remaining < 0)
             rule RecordFill when FillPrescription { prescription.remaining = prescription.remaining - quantity }
         """.trimIndent()))
-        assertEquals(1, guaranteeAlone.size, guaranteeAlone.joinToString("\n"))
-        assertTrue("rule 'RecordFill' breaks it" in guaranteeAlone.single(), guaranteeAlone.single())
+        assertEquals(emptyList(), sentenceAlone)
 
-        // the refusal holds of the request before RecordFill runs, and no other rule of the request changes what it reads
+        // the refusal turns the same fill away when the request arrives, before RecordFill runs
         val withTheRefusal = messages(fillingAPrescription("""
             never (Prescription where remaining < 0)
             never (FillPrescription where quantity > prescription.remaining)

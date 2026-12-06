@@ -176,7 +176,7 @@ private fun Validator.whatWasNotFollowed(
         "${actsInWords(answered.actsThatAlwaysLeaveOne.filter { act -> !model.closures[act].isNullOrEmpty() })} is committed with records of its own, which the compiler does not follow"
     firesInsideAnotherTransaction(rule, rulesInside, firedBy) ->
         "'${rule.name}' can also fire from the commit of a rule that runs on a schedule or after a commit, in a transaction the compiler does not follow"
-    else -> ruleThatCanPutItRight(never, rulesInside)?.let { other ->
+    else -> ruleThatCanPutItRight(never, rulesInside.filter { other -> other !== rule })?.let { other ->
         "rule '${other.name}' can change what the prohibition reads before the transaction closes, and the compiler does not yet follow that"
     }
 }
@@ -196,7 +196,8 @@ private fun Validator.firesInsideAnotherTransaction(rule: RuleDecl, rulesInside:
 /**
  * The first rule inside a transaction that can take a record out of the state [never] forbids, by a write to
  * what it reads, a creation or a deletion that can only move a record out, or a deletion of the record itself.
- * With none, a record once in the forbidden state stays there until the transaction closes.
+ * With none, a record once in the forbidden state stays there until the transaction closes. The rule asked about is
+ * left out by the caller: every row ends at that rule's whole body, and a row in which the rule fires twice is cut short.
  */
 private fun Validator.ruleThatCanPutItRight(never: NeverDecl, rulesInside: List<RuleDecl>): RuleDecl? {
     val leaving = asACondition(never, Trigger.LEAVING)
