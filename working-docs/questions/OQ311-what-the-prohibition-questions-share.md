@@ -1,6 +1,6 @@
 # OQ311 — What makes a spec valid when a rule and a prohibition meet
 
-**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D3, D5, D6, and D7 are decided, and D4 and D8 await him. Section 7 holds the plan for what D1, D2, D3, D5, D6, and D7 settle. The plan is complete only when the two open decisions are answered. Nothing is built.
+**Status:** opened 2026-12-06 from chat, and rewritten the same day after a conversation with Dave. This OQ needs Dave's decision: D1, D2, D5, D6, and D7 are decided. D3 was answered and then reopened by Dave for more investigation, and D4 and D8 await him. Section 7 holds the plan for what D1, D2, D5, D6, and D7 settle. The plan is complete only when the three open decisions are answered. Nothing is built.
 
 **In plain terms:** An author writes "an account is never below zero" and a rule that takes a withdrawal off the balance. Today that spec does not compile, because the compiler wants the rule to keep the sentence true with no help from the sentence. Dave's view is that the sentence is there to help the rule: the sentence sets the limits, and the rule works inside them. A spec is wrong only when the statements of the spec contradict each other.
 
@@ -14,7 +14,7 @@
 |---|---|
 | D1 | The decision that a valid spec is one whose statements are consistent with each other. Decided. |
 | D2 | The decision that the spec in section 1 compiles, and that the runtime turns the overdraft away. Decided. |
-| D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Decided. |
+| D3 | The decision about a rule that runs on a schedule or after a commit, where no request is waiting for an answer. Answered yes and then reopened by Dave on 2026-12-06. Open. |
 | D4 | The decision about whether "guarantee" stays a kind of `never`. Open. |
 | D5 | The decision about what decides the reading of a sentence over a request, when a rule of the request changes what the sentence reads and both readings are consistent. Decided. |
 | D6 | The decision about a compiler advisory for a sentence about a stored record that is written over a request. Decided. |
@@ -178,7 +178,7 @@ Comparing the two written forms of a sentence can be done at three depths. The v
 
 ## 5. What Dave is asked to decide
 
-### D3. A rule on a schedule may be turned away at run time, the same as a rule that a request sets off · Decided 2026-12-06
+### D3. A rule on a schedule may be turned away at run time, the same as a rule that a request sets off
 
 Does a rule on a schedule, or behind `after commit`, that could leave a forbidden record compile, with the firing turned away at run time and reported to a human?
 
@@ -203,7 +203,7 @@ I recommend yes. Dave's first principle from D1 does not depend on who set the r
 - `wiki/Normative/checks.md` rewrites the entry for V29, and `wiki/Normative/evaluation.md`, "Ticks", says what a human is told when a tick is turned away.
 - `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle` and `V29-firing-not-proven.velle` change with the check.
 
-**Decided:** yes, Dave, 2026-12-06: "the principle stays true; the validator does what it can to prove consistency. If the runtime somehow 'ends up' with a value that violates a rule, it'll throw a runtime error." His reasons: "Velle can't control the outside world beyond it's runtime: engineers still need to do migrations and fixes by hand in the db, and can make mistakes. Rejecting an otherwise valid spec because there are hypothetical values that break it is silly and trivial, since that will always be true." What the compiler still refuses, in his words: "whether a rule on a schedule would always violate a rule regardless of runtime values, that is rejected."
+**Decided:** yes, Dave, 2026-12-06: "the principle stays true; the validator does what it can to prove consistency. If the runtime somehow 'ends up' with a value that violates a rule, it'll throw a runtime error." His reasons: "Velle can't control the outside world beyond it's runtime: engineers still need to do migrations and fixes by hand in the db, and can make mistakes. Rejecting an otherwise valid spec because there are hypothetical values that break it is silly and trivial, since that will always be true." What the compiler still refuses, in his words: "whether a rule on a schedule would always violate a rule regardless of runtime values, that is rejected." Dave reopened the decision later on 2026-12-06, before anything was built: "I will want to investigate this further - scheduled rules do feel different from rules on incoming acts. I think the question may be of what 'proof' means in terms of scheduled rules." D3 is open until that investigation is done.
 
 ### D4. "Guarantee" stops being a kind of `never`
 
@@ -433,7 +433,7 @@ This table is my reading. Each row is checked with the session that holds that O
 
 ## 7. The build
 
-This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. The changes proposed under D4 and D8 join the plan as each is decided.
+This section is the plan for D1, D2, D5, D6, and D7. D5 keeps the rule that Reference §21 states today and changes no file by itself. Steps 16, 17, and 18 belong to D3 and are not built while D3 is open. The changes proposed under D4 and D8 join the plan as each is decided.
 
 1. Establish what the runtime does today with a `never` over a stored shape whose field a rule assigns, in a test, and make the runtime check the sentence where the transaction closes if the runtime does not.
 2. Change `checkNeverReadsNoAssignedField` in `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` so that a rule of a request that could leave a forbidden record is no longer an error.
@@ -463,5 +463,6 @@ This section is the plan for D1, D2, D3, D5, D6, and D7. D5 keeps the rule that 
 - [ ] Read checks V1, V5, V15, V16, V11, and V36 for what each takes from a proven prohibition, and write the result into section 7, step 4.
 - [ ] Write a test that says what the runtime does today with a transaction that leaves a required reference pointing at a deleted record.
 - [ ] Tell the session that holds OQ305 that D7 answers OQ305 D1, and the session that holds OQ301 that D2 and D5 answer OQ301 D1 and D2.
+- [ ] Investigate with Dave what a proof means for a rule on a schedule, and rewrite D3 and steps 16 to 18 of section 7 from the result.
 - [ ] Add the changes of D4 and D8 to section 7 as Dave decides each.
 - [ ] Build section 7 once every decision is decided, by the `implement` skill.
