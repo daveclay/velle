@@ -132,13 +132,14 @@ class DeleteValidatorTest {
     // ── referential completeness (V24) ────────────────────────
 
     @Test
-    fun `C5 - a plain required reference strands and errors`() {
-        assertHas("V24", """
-            act Invoice { code: text }
+    fun `C5 - a delete with nobody asking of a record a plain required reference can point at errors, and the same delete by a request does not`() {
+        val invoices = """
+            act Invoice { code: text, voided: boolean initially false }
             shape LineItem { invoice: one Invoice, sku: text }
-            transient act Void { invoice: one Invoice }
-            rule ApplyVoid when Void { delete invoice }
-        """.trimIndent())
+        """.trimIndent()
+        assertHas("V24", invoices + "\nrule SweepVoided when (Invoice where voided) on Nightly { delete this }")
+        // the request that would strand a line item is turned away where the transaction closes (Reference §12)
+        assertLacks("V24", invoices + "\ntransient act Void { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
     }
 
     @Test

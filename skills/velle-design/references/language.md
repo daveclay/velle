@@ -630,19 +630,18 @@ rule ApplyWipe when Wipe {
 
 > [V23] rule 'ApplyWipe' deletes 'invoice.lineItems', which goes through a collection; a delete removes one record, so write a rule whose subject is each record to delete, and it fires once per record
 
-Deleting a record others hold, without the `never`:
+A scheduled rule deleting a record others hold, with nothing said of a held one:
 
 ```velle refused
-act Customer { name: text }
+act Customer { name: text, closed: boolean }
 act Invoice { customer: one Customer, total: decimal }
-transient act CloseCustomer { customer: one Customer }
 
-rule ApplyClose when CloseCustomer {
-    delete customer
+rule SweepClosed when (Customer where closed) on Nightly {
+    delete this
 }
 ```
 
-> [V24] rule 'ApplyClose' deletes a 'Customer' ('delete customer'), and 'Invoice.customer: one Customer' holds the record it points at, so a 'Customer' cannot be deleted while a 'Invoice' points at it: refuse the request with 'never (CloseCustomer where customer is held)', condition the rule on 'customer is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so it goes absent when the 'Customer' is deleted
+> [V24] rule 'SweepClosed' deletes a 'Customer' ('delete this') on Nightly with nobody asking, and 'Invoice.customer: one Customer' is a required reference, so a 'Customer' cannot be deleted while a 'Invoice' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so that the reference goes absent when the 'Customer' is deleted
 
 ## 11. When a rule fires
 

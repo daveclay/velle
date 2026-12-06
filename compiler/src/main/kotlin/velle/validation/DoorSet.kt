@@ -10,9 +10,6 @@ import velle.translation.FiringMoment
 // request's own commit before any rule runs, and not again where the
 // transaction closes. So no rule ever runs on a request a refusal forbids.
 //
-// A refusal that reads `is held` is the exception. It asks what still points
-// at a record once the request is handled, so it is read as a constraint is.
-//
 // A constraint, a prohibition over stored records, binds the transaction as it
 // settles. One whose predicate reads nothing any rule writes, creates, or
 // deletes cannot change its verdict by the rules running, so the runtime
@@ -44,8 +41,7 @@ internal fun Validator.findDoorNevers(): Set<Int> {
 }
 
 private fun Validator.isCheckedAtTheActsOwnCommit(never: NeverDecl, changesByAnyRule: RuleChanges): Boolean {
-    val readsWhatHoldsARecord = model.summaryOfRefExpr(never.target).readsHeld
-    if (model.isOverRequestsOnly(never) && !readsWhatHoldsARecord) return true
+    if (model.isOverRequestsOnly(never)) return true
     return readsNothingTheRulesChange(never, changesByAnyRule)
 }
 

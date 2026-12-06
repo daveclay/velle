@@ -1,0 +1,6 @@
+-- A rule deletes the seller a listing points at through a required reference
+-- and keeps the listing, so every request that fires the rule is turned away.
+act Seller { name: text }
+act Listing { title: text, seller: one Seller }
+transient act DropSellerOf { listing: one Listing }
+rule ApplyDrop when DropSellerOf { delete listing.seller }

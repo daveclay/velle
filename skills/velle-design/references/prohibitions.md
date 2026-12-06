@@ -74,7 +74,7 @@ never (Prescription where remaining < 0)
 - A sentence about what the request leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and a fill that would leave less than nothing is turned away there. The sentence needs no refusal beside it. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
 - "A fill's number is the next in its prescription's series" may be said either way: on the request, against the count of fills before it, or on `Fill`, against a count that includes the new fill.
 
-One refusal is read at the end of the transaction: one that asks `is held`, beside a rule that moves a required link or creates or deletes a record with one. It asks what still points at a record once the request is handled ([relationships.md](relationships.md), "Deleting a record others point at").
+A required link is checked at the end of the transaction too: a request that would leave one pointing at a deleted record is turned away, with no `never` written for it ([relationships.md](relationships.md), "Deleting a record others point at").
 
 ## 3. `never`, `requires`, and `to be`
 

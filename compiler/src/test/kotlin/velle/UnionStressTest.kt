@@ -297,12 +297,8 @@ class UnionStressTest {
     }
 
     @Test
-    fun `V24 sees a required union-typed referrer of a deleted operand`() {
-        val deletion = """
-
-            act RemovePost { post: one Post? initially required }
-            rule Remove when RemovePost { delete post }
-        """.trimIndent()
+    fun `V24 sees a required union-typed referrer of an operand a nightly rule deletes`() {
+        val deletion = "\nrule Sweep when (Post where body == \"\") on Nightly { delete this }"
         val operandTyped = content + "\nact Comment { target: one Post, note: text }\n" + deletion
         assertTrue("V24" in codes(operandTyped), diags(operandTyped).toString())
         val unionTyped = content + "\nact Comment { target: one Content, note: text }\n" + deletion
