@@ -68,6 +68,14 @@ session alone:
    each bug the OQ found. Run the full suite (§3).
 6. **Settle** (§4).
 
+A build meets choices the OQ's decisions did not settle. When such a choice
+about the validator is between rejecting a spec and accepting the spec, the
+build rejects (Dave, 2026-12-07; root `CLAUDE.md`, "Design principles"). A
+test pins the rejection. When the build finds a rejected spec that has a
+valid reading by a hypothetical author, the build opens an OQ that needs
+Dave's decision (§6, "The OQs a build opens") and does not widen the
+validator on the build's own judgment.
+
 Every build is on its own branch (§0), so steps 2 and 5 are done as §6
 says: a branch does not regenerate the examples, and `tools/work finish` runs
 the tests. Read §6 before starting.
