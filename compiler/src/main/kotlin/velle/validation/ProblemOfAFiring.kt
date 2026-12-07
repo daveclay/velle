@@ -3,6 +3,7 @@ package velle.validation
 import velle.*
 import velle.spec.subExpressionsOf
 import velle.translation.FiringMoment
+import velle.translation.RecordsPointingAtTheRule
 
 // ── What the problem is, for a rule that fires with nobody asking ─────────
 //
@@ -193,6 +194,8 @@ internal sealed interface ProblemInWords {
 internal fun Validator.problemInWords(rule: RuleDecl, never: NeverDecl): ProblemInWords {
     val condition = confirmedProblemCondition(rule, never)
     if (condition != null) return ProblemInWords.Records(recordsOfTheRuleWhere(rule, condition))
+    val pointing = confirmedProblemThroughAReference(rule, never)
+    if (pointing != null) return ProblemInWords.Records(recordsOfTheRuleAndThosePointingAtIt(rule, pointing))
     return fieldsLeftOpenInWords(rule, never)
 }
 
@@ -219,4 +222,105 @@ internal fun Validator.fieldsTheRuleSaysNothingAbout(rule: RuleDecl, never: Neve
     val readByTheRule = ReadSummary().also { reads -> collectComposite(rule.condition, reads) }.fields
     val assignedByTheRule = writes.filter { write -> write.rule === rule }.map { write -> write.owner to write.member.name }.toSet()
     return (readByTheProhibition - readByTheRule - assignedByTheRule).map { (shape, field) -> "'$shape.$field'" }
+}
+
+// ── A prohibition over another shape, read through a reference ────────────
+//
+// `never (Order where open and customer.suspended)` is over `Order`, and a
+// rule over `Customer` that assigns `suspended = true` meets it through the
+// reference `customer`. The problem is then two records: the rule's record,
+// and a record of the other shape that points at it and meets the
+// prohibition's condition with `customer.suspended` replaced by the value
+// assigned. The error says "a Customer where ..., and an Order where open
+// with customer the Customer above".
+
+/**
+ * The records of another shape that point at a record of [rule] and that [never] forbids the rule's assignments
+ * for, or null when the prohibition is not over one other shape that reads an assigned field through one required
+ * reference to the rule's shape, or the solver does not confirm the records.
+ */
+private fun Validator.confirmedProblemThroughAReference(rule: RuleDecl, never: NeverDecl): RecordsPointingAtTheRule? {
+    val base = model.baseOfExpr(rule.condition) ?: return null
+    val written = recordsPointingAsWritten(rule, never, base) ?: return null
+    val halvesThatCanHold = halvesOf(written.condition).filter { half -> appliesToAForbiddenRecord(rule.withOnePointing(written.copy(condition = half), base), never) }
+    if (halvesThatCanHold.isEmpty()) return null
+    val pointing = written.copy(condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) })
+    val confirmed = appliesToAForbiddenRecord(rule.withOnePointing(pointing, base), never) &&
+        everyFiringLeavesTheRecordsPointingAtItForbidden(rule, never, pointing) &&
+        keepsTheProhibition(rule.narrowedTo(NotExpr(someRecordPointsAtIt(pointing)), "no ${pointing.shape} pointing", base), never, FiringMoment.NO_CALLER).proven
+    return pointing.takeIf { confirmed }
+}
+
+/** [this] narrowed to the records that one of [pointing] points at. */
+private fun RuleDecl.withOnePointing(pointing: RecordsPointingAtTheRule, base: String): RuleDecl =
+    narrowedTo(someRecordPointsAtIt(pointing), "one ${pointing.shape} where ${Printer.expr(pointing.condition)}", base)
+
+/** `exists (Order where customer == this and (open))`, read for a record of the rule's shape. */
+private fun someRecordPointsAtIt(pointing: RecordsPointingAtTheRule): Expr =
+    Parser.parsePredicate("exists (${pointing.shape} where ${pointing.reference} == this and (${Printer.expr(pointing.condition)}))")
+
+private fun Validator.recordsPointingAsWritten(rule: RuleDecl, never: NeverDecl, base: String): RecordsPointingAtTheRule? {
+    val target = never.target as? RefName ?: return null
+    val where = target.where ?: return null
+    if (target.name == base || target.name !in model.shapes) return null
+    val assigned = AssignedValues(rule)
+    val references = referencesReadTo(where, target.name, base, assigned)
+    val reference = references.singleOrNull() ?: return null
+    return try {
+        val condition = simplified(ThroughAReference(reference, assigned).replaced(where))
+        RecordsPointingAtTheRule(target.name, reference, condition).takeIf { condition != BoolLit(false) }
+    } catch (notWritten: NoConditionInWords) {
+        null
+    }
+}
+
+/** The reference fields of [shape] to [base] through which [condition] reads a field [assigned] holds, as `customer` in `customer.suspended`. */
+private fun Validator.referencesReadTo(condition: Expr, shape: String, base: String, assigned: AssignedValues): Set<String> {
+    val pathsRead = allExpressionsOf(condition).filterIsInstance<PathExpr>()
+    return pathsRead
+        .filter { path -> path.root != "this" && path.segs.size == 1 && path.segs.single().name in assigned.fields }
+        .filter { path -> model.pathEndType(PathExpr(path.root), shape) == VType.Inst(base) }
+        .map { path -> path.root }
+        .toSet()
+}
+
+private fun allExpressionsOf(expression: Expr): List<Expr> = listOf(expression) + subExpressionsOf(expression).flatMap(::allExpressionsOf)
+
+/** Writes a condition over a record that points at the rule's record through [reference], with each assigned field read through the reference replaced by its value. */
+private class ThroughAReference(private val reference: String, private val assigned: AssignedValues) {
+
+    fun replaced(expression: Expr): Expr = when (expression) {
+        is PathExpr -> replacedPath(expression)
+        is Binary -> Binary(expression.op, replaced(expression.left), replaced(expression.right))
+        is NotExpr -> NotExpr(replaced(expression.inner))
+        is UnaryMinus -> UnaryMinus(replaced(expression.inner))
+        else -> expression.also { other -> if (readsThroughTheReference(other)) throw NoConditionInWords() }
+    }
+
+    private fun replacedPath(path: PathExpr): Expr {
+        if (path.root != reference || path.segs.isEmpty()) return path
+        val value = assigned.valueOf(path.segs.first().name) ?: return path
+        if (path.segs.size > 1) throw NoConditionInWords()
+        return readThroughTheReference(value)
+    }
+
+    /** [value], written over the rule's record, as a record that points at it reads it: `plan.limit` becomes `member.plan.limit`. */
+    private fun readThroughTheReference(value: Expr): Expr = when (value) {
+        is BoolLit, is IntLit, is DecLit, is TextLit -> value
+        is PathExpr -> PathExpr(reference, (if (value.root == "this") emptyList() else listOf(Seg(value.root, false))) + value.segs)
+        is Binary -> Binary(value.op, readThroughTheReference(value.left), readThroughTheReference(value.right))
+        is NotExpr -> NotExpr(readThroughTheReference(value.inner))
+        is UnaryMinus -> UnaryMinus(readThroughTheReference(value.inner))
+        else -> throw NoConditionInWords()
+    }
+
+    private fun readsThroughTheReference(expression: Expr): Boolean =
+        allExpressionsOf(expression).any { read -> read is PathExpr && read.root == reference && read.segs.isNotEmpty() }
+}
+
+/** The rule's records and the records pointing at them, in a message: "a Customer where ..., and an Order where open with customer the Customer above". */
+private fun Validator.recordsOfTheRuleAndThosePointingAtIt(rule: RuleDecl, pointing: RecordsPointingAtTheRule): String {
+    val base = model.baseOfExpr(rule.condition)
+    val where = if (pointing.condition == BoolLit(true)) "" else " where ${Printer.expr(pointing.condition)}"
+    return "${Sentences.withArticle(Printer.refExpr(rule.condition))}, and ${Sentences.withArticle(pointing.shape)}$where with ${pointing.reference} the $base above"
 }

@@ -7,7 +7,8 @@ import kotlin.test.assertEquals
  * What the error for a rule that fires with nobody asking says of the problem (Reference §21, "What the compiler
  * checks"; checks V10, V26, V29). For a rule that assigns, the error states which of the rule's records the
  * prohibition forbids the assignment for, as the rule's own condition followed by the prohibition's condition with
- * each assigned field replaced by the value assigned. Where no such condition is confirmed, the error names the
+ * each assigned field replaced by the value assigned. A prohibition over another shape, which reads the assigned
+ * field through a reference, is told the rule's record and the record that points at it. Where no such condition is confirmed, the error names the
  * fields the prohibition reads and the rule's condition says nothing about. The shapes involved are in every error.
  */
 class ProblemOfAFiringInWordsTest {
@@ -252,9 +253,10 @@ class ProblemOfAFiringInWordsTest {
     }
 
     @Test
-    fun `a prohibition over another shape names the fields the rule's condition says nothing about`() {
+    fun `a prohibition over another shape is told the rule's record and the record that points at it`() {
         assertEquals(
-            "a record the rule applies to: a Customer, and an Order with customer the Customer above, and an Invoice with customer the Customer above. The prohibition reads 'Order.open' and 'Order.customer', and the condition of 'SuspendLate' says nothing about those fields.",
+            "a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above. " +
+                "The shapes involved: a Customer, and an Order with customer the Customer above, and an Invoice with customer the Customer above.",
             forWhichRecords(suspendingLateCustomers),
         )
     }
@@ -292,6 +294,29 @@ class ProblemOfAFiringInWordsTest {
     fun `the condition in the error is confirmed, since every firing inside it is forbidden`() {
         val narrowed = closingDormantAccounts.replace("when DormantAccount on Nightly", "when (DormantAccount where balance > 0) on Nightly")
         assertEquals(true, everyNightlyFiringLeavesItsAccountForbidden(narrowed))
+    }
+
+    /** Whether every nightly suspension leaves every order that points at the customer and meets [conditionOverTheOrder] forbidden. */
+    private fun everySuspensionLeavesTheOrdersForbidden(conditionOverTheOrder: String): Boolean {
+        val model = Model(Parser.parse(suspendingLateCustomers))
+        val pointing = velle.translation.RecordsPointingAtTheRule("Order", "customer", Parser.parsePredicate(conditionOverTheOrder))
+        return Validator(model).conditions.everyFiringLeavesTheRecordsPointingAtItForbidden(model.rules.values.single(), model.nevers.single(), model.nevers, pointing)
+    }
+
+    @Test
+    fun `every open order of a suspended customer is forbidden, so the condition over the order is confirmed`() {
+        assertEquals(true, everySuspensionLeavesTheOrdersForbidden("open"))
+    }
+
+    @Test
+    fun `an order that is not open is allowed for a suspended customer, so a condition that takes in every order is not confirmed`() {
+        assertEquals(false, everySuspensionLeavesTheOrdersForbidden("open or not open"))
+    }
+
+    @Test
+    fun `a suspension conditioned on the customer having no open order compiles`() {
+        val answered = suspendingLateCustomers.replace("exists (invoices where overdue))", "exists (invoices where overdue) and not exists (Order where customer == this and open))")
+        assertEquals(emptyList(), Validator.validate(answered).map { diagnostic -> diagnostic.toString() })
     }
 
     @Test

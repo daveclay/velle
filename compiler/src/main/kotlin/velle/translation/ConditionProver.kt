@@ -12,7 +12,7 @@ private data class RuleBodyQuestion(val rule: String)
 private data class ProhibitionQuestion(val rule: String, val never: Int, val moment: FiringMoment)
 
 /** One question whether every firing of a rule leaves its record in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
-private data class EveryFiringQuestion(val rule: String, val never: Int)
+private data class EveryFiringQuestion(val rule: String, val never: Int, val pointing: RecordsPointingAtTheRule? = null)
 
 /** One question whether a rule's body takes a record into another rule's condition: the name of the rule that fires and the name of the rule whose condition is entered. */
 private data class TakingInQuestion(val rule: String, val entered: String)
@@ -120,6 +120,16 @@ class ConditionProver(
     fun everyFiringLeavesItsRecordForbidden(rule: velle.RuleDecl, never: velle.NeverDecl, assumed: List<velle.NeverDecl>): Boolean =
         everyFiringAnswers.answerTo(EveryFiringQuestion(rule.name, model.nevers.indexOf(never))) {
             Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).everyFiringLeavesItsRecordForbidden(rule, never, assumed) }
+        }
+
+    /**
+     * Whether every firing of [rule] with nobody asking leaves every record [pointing] names in the state [never]
+     * forbids ([NeverQuestions.everyFiringLeavesTheRecordsPointingAtItForbidden]). Asked of a solver of its own the
+     * first time and kept.
+     */
+    fun everyFiringLeavesTheRecordsPointingAtItForbidden(rule: velle.RuleDecl, never: velle.NeverDecl, assumed: List<velle.NeverDecl>, pointing: RecordsPointingAtTheRule): Boolean =
+        everyFiringAnswers.answerTo(EveryFiringQuestion(rule.name, model.nevers.indexOf(never), pointing)) {
+            Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).everyFiringLeavesTheRecordsPointingAtItForbidden(rule, never, assumed, pointing) }
         }
 
     /**

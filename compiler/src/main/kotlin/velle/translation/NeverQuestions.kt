@@ -35,6 +35,9 @@ enum class FiringMoment {
     ANY,
 }
 
+/** The records of [shape] that point at a rule's record through the reference [reference] and meet [condition], a condition over a record of [shape]. */
+data class RecordsPointingAtTheRule(val shape: String, val reference: String, val condition: velle.Expr)
+
 /**
  * The question V10, V26, and V29 ask of a rule's body (checks.md), through the translation of a body: a prohibition
  * held before the body, the body committed; can a record the prohibition forbids exist afterwards? Proven means the
@@ -75,6 +78,31 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         val leftOutside = booleans.not(body.after.membership(body.subject, never.target))
         val heldBefore = AssumedProhibitions(model, body.before, assumed).statedForEveryRecord()
         return solver.ask(firing + leftOutside + heldBefore + body.facts, emptyMap()).satisfiability == Satisfiability.NeverHolds
+    }
+
+    /**
+     * Whether every firing of [rule] with nobody asking leaves every record that [pointing] names in the state [never]
+     * forbids: a record of another shape that points at the rule's record and meets a condition before the body.
+     * False when the solver finds such a record left outside the prohibition or cannot tell, when the rule's
+     * condition is not over one base shape, and when the body does anything but assign to a named record, which
+     * this question does not follow.
+     */
+    fun everyFiringLeavesTheRecordsPointingAtItForbidden(rule: RuleDecl, never: NeverDecl, assumed: List<NeverDecl>, pointing: RecordsPointingAtTheRule): Boolean {
+        val base = model.baseOfExpr(rule.condition) ?: return false
+        val body = bodyOf(Asked(rule, never, FiringMoment.NO_CALLER, assumed, base))
+        if (body.effects.any { effect -> effect !is Effect.Written }) return false
+        val pointingRecord = RecordTerm(booleans.makeTrue(), integers.makeVariable("pointing"), pointing.shape)
+        body.before.records += pointingRecord
+        val firing = body.succeeded + body.before.membership(body.subject, rule.condition)
+        val pointedAt = body.before.translate(velle.PathExpr(pointing.reference), Place(pointing.shape, pointingRecord)) as? RecordTerm ?: return false
+        val named = listOf(
+            pointedAt.present,
+            integers.equal(pointedAt.id, body.subject.id),
+            body.before.predicate(pointing.condition, Place(pointing.shape, pointingRecord)),
+        )
+        val leftOutside = booleans.not(body.after.membership(pointingRecord, never.target))
+        val heldBefore = AssumedProhibitions(model, body.before, assumed).statedForEveryRecord()
+        return solver.ask(firing + named + leftOutside + heldBefore + body.facts, emptyMap()).satisfiability == Satisfiability.NeverHolds
     }
 
     private fun notAsked(why: String) = AnsweredQuestion(ConditionAnswer.NotProven(NotProvenReason.NotAsked(why)), 0)
