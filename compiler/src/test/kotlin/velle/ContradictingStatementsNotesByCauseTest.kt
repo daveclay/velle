@@ -28,13 +28,15 @@ class ContradictingStatementsNotesByCauseTest {
         assertEquals(
             listOf(
                 "11: the record the solver found holds a value no field can hold",
-                "144: every value not worked out reads other stored records",
+                "151: every value not worked out reads other stored records",
                 "1: a value of another kind, and no value that reads other stored records: a case in which the runtime fails; the shape of a record typed as a union of shapes",
                 "1: a value of another kind, beside a value that reads other stored records: a captured value",
+                "1: a value of another kind, beside a value that reads other stored records: a case in which the runtime fails",
                 "1: a value of another kind, beside a value that reads other stored records: the shape of a record typed as a union of shapes",
                 "22: a value of another kind, beside a value that reads other stored records: what an extension type or function computes",
                 "2: a value of another kind, and no value that reads other stored records: an ordering of texts or bytes, or the length of a text",
-                "2: a value of another kind, beside a value that reads other stored records: a division or a remainder",
+                "2: a value of another kind, beside a value that reads other stored records: a text pattern, `like` or `matches`",
+                "4: a value of another kind, beside a value that reads other stored records: a division or a remainder",
                 "5: a value of another kind, and no value that reads other stored records: the shape of a record typed as a union of shapes",
             ),
             countByCause,
