@@ -36,6 +36,10 @@ internal fun Validator.keepsTheProhibition(rule: RuleDecl, never: NeverDecl, mom
     return ProverVerdict(base, conditions.keepsTheProhibition(rule, never, moment, assumedProhibitions(rule, never, moment)))
 }
 
+/** Whether every firing of [rule] with nobody asking leaves the record it fired for in the state [never] forbids. */
+internal fun Validator.everyFiringLeavesItsRecordForbidden(rule: RuleDecl, never: NeverDecl): Boolean =
+    conditions.everyFiringLeavesItsRecordForbidden(rule, never, assumedProhibitions(rule, never, FiringMoment.NO_CALLER))
+
 private fun Validator.assumedProhibitions(rule: RuleDecl, never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
     val readingNoClock = model.nevers.filter { prohibition -> !model.summaryOfRefExpr(prohibition.target).readsTime }
     val held = when (moment) {

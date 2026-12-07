@@ -18,10 +18,12 @@ import velle.translation.FiringMoment
 // the condition is `balance > 0`, and the error says the prohibition forbids
 // the assignment for "a DormantAccount where balance > 0".
 //
-// A condition is printed only when the solver confirms two things of it: the
-// rule narrowed to the condition still applies to a record the prohibition
-// forbids the assignment for, and the rule narrowed to the records outside
-// the condition keeps the prohibition. So an author who conditions the rule
+// A condition is printed only when the solver confirms three things of it:
+// the rule narrowed to the condition applies to a record the prohibition
+// forbids the assignment for, every firing of the rule so narrowed leaves its
+// record in the forbidden state, and the rule narrowed to the records outside
+// the condition keeps the prohibition. So the condition names the records
+// that are the problem and no others, and an author who conditions the rule
 // on the opposite of what is printed has answered the error. When no
 // condition is confirmed, the error names the fields the prohibition reads
 // and the rule's condition says nothing about.
@@ -63,7 +65,9 @@ internal fun Validator.confirmedProblemCondition(rule: RuleDecl, never: NeverDec
     val halvesThatCanHold = halvesOf(written).filter { half -> appliesToAForbiddenRecord(rule.narrowedTo(half, "half ${Printer.expr(half)}", base), never) }
     if (halvesThatCanHold.isEmpty()) return null
     val condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) }
-    val confirmed = appliesToAForbiddenRecord(rule.narrowedTo(condition, "inside", base), never) &&
+    val insideTheCondition = rule.narrowedTo(condition, "inside", base)
+    val confirmed = appliesToAForbiddenRecord(insideTheCondition, never) &&
+        everyFiringLeavesItsRecordForbidden(insideTheCondition, never) &&
         keepsTheProhibition(rule.narrowedTo(NotExpr(condition), "outside", base), never, FiringMoment.NO_CALLER).proven
     return condition.takeIf { confirmed }
 }
