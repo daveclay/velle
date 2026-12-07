@@ -40,6 +40,10 @@ internal fun Validator.keepsTheProhibition(rule: RuleDecl, never: NeverDecl, mom
 internal fun Validator.everyFiringLeavesItsRecordForbidden(rule: RuleDecl, never: NeverDecl): Boolean =
     conditions.everyFiringLeavesItsRecordForbidden(rule, never, assumedProhibitions(rule, never, FiringMoment.NO_CALLER))
 
+/** Whether every firing of [rule] with nobody asking leaves every record [pointing] names in the state [never] forbids. */
+internal fun Validator.everyFiringLeavesTheRecordsPointingAtItForbidden(rule: RuleDecl, never: NeverDecl, pointing: velle.translation.RecordsPointingAtTheRule): Boolean =
+    conditions.everyFiringLeavesTheRecordsPointingAtItForbidden(rule, never, assumedProhibitions(rule, never, FiringMoment.NO_CALLER), pointing)
+
 private fun Validator.assumedProhibitions(rule: RuleDecl, never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
     val readingNoClock = model.nevers.filter { prohibition -> !model.summaryOfRefExpr(prohibition.target).readsTime }
     val held = when (moment) {
