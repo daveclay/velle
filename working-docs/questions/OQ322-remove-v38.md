@@ -1,6 +1,6 @@
 # OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1, D2, and D3 are decided, and D4 awaits him. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs no decision now: D1 to D4 are decided, and section 6 holds the build plan for Dave to read. Nothing is built.
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
@@ -496,7 +496,7 @@ Does the error state the problem in the following order, in the author's own wor
 
 D3 also asks which of Proposals 1, 2, and 3, in the subsection "How the message speaks of `not exists OpenDelinquencyFlag for this`", the message follows.
 
-Recommendation: yes, and draft the message for each checked-in spec before the build, so that Dave reads the real text. The drafts below are the starting point. Two points are open, and the work items in section 6 investigate both.
+Recommendation: yes, and draft the message for each checked-in spec before the build, so that Dave reads the real text. The drafts below are the starting point. Two points are open, and the work items in section 7 investigate both.
 
 - Whether `not (balance < 10)` in a rule's condition compiles today, or whether the fix has to be written another way.
 - What the fix for case 1 is. In case 1 no narrowing of a condition is enough on its face, because `Forgive` changes the balance during the commit. The account is in the condition of `OpenDelinquencyEpisode` before `Forgive` runs and in the condition of `OpenClearedEpisode` after.
@@ -647,7 +647,7 @@ Recommendation: Proposal 3. Dave prefers too much information to too little, and
 - The diagnostic specs `V38-*.velle` and the survey specs of section 4 pin the new messages, and `wiki/Normative/diagnostics.md` is regenerated.
 - Reference §21 shows one message as an example of what the author reads.
 
-**Decided:** yes, the message follows the order above and Proposal 3 (Dave, 2026-12-07: "Proposal 3"). Dave, 2026-12-07, on the drafts: "I prefer more verbose over terse and not enough info, even if more verbose may be difficult to read for now." Two points stay open as work items in section 6: whether `not (balance < 10)` compiles in a rule's condition, and the fix the message offers for case 1.
+**Decided:** yes, the message follows the order above and Proposal 3 (Dave, 2026-12-07: "Proposal 3"). Dave, 2026-12-07, on the drafts: "I prefer more verbose over terse and not enough info, even if more verbose may be difficult to read for now." Two points stay open as work items in section 7: whether `not (balance < 10)` compiles in a rule's condition, and the fix the message offers for case 1.
 
 ### What the fixes compile to
 
@@ -664,7 +664,7 @@ Each fix the messages offer is checked in as a survey spec, and each compiles or
 
 So the fixes in the drafts for the spec of section 4 compile as written. Today's fix for case 1 does not: `after commit` alone draws V4, and the fix must name a backup schedule.
 
-### D4. Which fixes the message offers for case 1
+### D4. Which fixes the message offers for case 1 · Decided 2026-12-07
 
 In case 1 the two creating rules' conditions never overlap, so neither fix can be a narrowed condition in the way D3 describes. The spec is `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle`, shown in full under D2, "Case 1". An account committed at -5 sets off `Forgive` and `OpenDelinquencyEpisode` together. Both rules are chosen before either runs (`wiki/Normative/checks.md` V38). When `Forgive` runs first, `Forgive` sets the balance to 0, the account enters the condition of `OpenClearedEpisode`, and `OpenClearedEpisode` creates a flag before `OpenDelinquencyEpisode` creates its own.
 
@@ -755,9 +755,42 @@ Recommendation: yes, offer both fixes, as the draft does. Each fix states a busi
 - The fix `after commit` in today's message is spelled with a backup schedule, `after commit, Hourly`.
 - `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle` pins the new message, and `wiki/Normative/diagnostics.md` is regenerated.
 
-**Decided:**
+**Decided:** yes, the message offers both fixes (Dave, 2026-12-07: "D4: yes").
 
-## 6. Work items
+## 6. The build
+
+Every decision is decided. This section gathers the proposed changes of D1, of D2's Option B, of D3, and of D4, in the order the build makes them. Dave reads this section before the build starts.
+
+One point is the build's to settle, and the build reports the choice. Option B left case 1 two ways: keep `canTakeARecordInto` and `Replay.ofEntering`, or leave case 1 to the running system. D4 keeps case 1 checked by the compiler, so `canTakeARecordInto` stays. The plan below deletes `Replay.ofEntering` all the same. The compiler refuses case 1 when the solver shows that a rule chosen with a creating rule can take the record into a second creating rule's condition, and advises where the solver cannot tell. An error then never rests on a record the compiler built and ran, which closes OQ280. If deleting the run makes the compiler refuse a checked-in spec that never collides, the build stops and brings the case back to Dave in this file.
+
+### Code
+
+1. D1: the compiler refuses a creating rule that can never fire without a second creating rule firing for the same record under a limit of one record. The message names both rules and the limit, follows Proposal 3 of D3, and offers one fix for each rule. The build puts the check beside V41 or in a check of its own, whichever reads more easily, and names the place in `checks.md` (`compiler/src/main/kotlin/velle/validation/`).
+2. D2: V38 is rewritten to decide from the conditions. The compiler asks the solver whether both creating rules can be chosen for one record at one commit, the question V15 asks through `canCoFire`, and refuses the spec when they can. Where the solver cannot tell, the compiler gives an advisory instead of saying nothing (`compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`).
+3. D2 and D4: for a rule that takes a record into a creating rule's condition, the compiler asks `canTakeARecordInto` and decides from the answer, without running the rules. `Replay.ofEntering` is deleted.
+4. D3: the message follows the order of D3 and Proposal 3. The accounts that are the problem are printed as one condition. A test that reads other records is printed by the fixed patterns of Proposal 2, `not exists X for this` as "has no X", `exists X for this` as "has an X", and the limit as "at most one X", and any other test is printed as the author wrote the test. The message lists every condition involved, each with its line.
+5. D3: each fix for two overlapping rules adds to one rule's condition the negation of the part of the other rule's condition that differs.
+6. D4: for a rule that takes a record into a creating rule's condition, the message offers `after commit, Hourly` on that rule, and the narrowing of the other creating rule by the negation of that rule's condition. The compiler asks V39's question of the narrowed condition first, and offers the removal of the rule when no record meets the narrowed condition.
+
+### Tests and diagnostic specs
+
+7. `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt` pins the new messages, the advisory where the solver cannot tell, and that the narrowed specs compile.
+8. The three diagnostic specs `compiler/src/test/resources/diagnostics/V38-*.velle` pin the new messages. `V38-two-rules-break-the-limit.velle` moves to D1's check. A diagnostic spec for the partial overlap of section 4 is added. `wiki/Normative/diagnostics.md` is regenerated by `DiagnosticCatalogTest`.
+9. The tests of the work items below that pin a runtime claim: that `OpenDelinquencyEpisode` in `V38-two-rules-break-the-limit.velle` can never take effect, that no sequence of requests sets off both rules in cases 2 and 3, and that `75-a-rule-between-two-creations-after-commit-hourly-workaround.velle` leaves one flag, "opened".
+
+### Wiki
+
+10. `wiki/Normative/checks.md`: V38 describes the rewritten check, with the advisory, the fixes, and no run of the rules. D1's case is described where the build puts the check, and V41's sentence that leaves the case to V38 is removed.
+11. `wiki/Reference/Reference-21-never.md`, "What the compiler checks", describes the rewritten check for an author and shows the message for the spec of section 4 as an example.
+12. `wiki/Normative/singular_references.md` describes V38 as rewritten.
+13. `wiki/Implementation/Calling-the-solver.md` and `wiki/Implementation/Translation-for-the-solver.md` lose what they say of `Replay.ofEntering` and describe the questions V38 now asks the solver.
+
+### Survey specs and working documents
+
+14. The survey specs numbered 75 under `working-docs/examples/survey/` are rewritten by `tools/work survey --replace` to what the compiler says after the build.
+15. OQ279 and OQ280 move to the settled table as closed by this OQ, with OQ322.
+
+## 7. Work items
 
 - [x] Check in the partial-overlap spec of section 4 as a survey file, and pin what the compiler says of the spec today: `75-two-creating-rules-partial-overlap-refused.velle`.
 - [x] Make the worktree for this OQ's survey specs with `tools/work worktree oq322`.
@@ -772,6 +805,6 @@ Recommendation: yes, offer both fixes, as the draft does. Each fix states a busi
 - [x] Check whether a condition such as `Watched where not (balance < 10)` compiles today, and pin the answer with a survey spec: `75-two-creating-rules-partial-overlap-flaglow-wins-workaround.velle` and `75-two-creating-rules-partial-overlap-flagwatched-wins-workaround.velle`.
 - [x] Work out the fix that D3's message offers for case 1, and write the message out in full: D4.
 - [ ] Pin with a test that, in `75-a-rule-between-two-creations-after-commit-hourly-workaround.velle`, an account committed at -5 ends with one flag, the flag "opened", and a balance of 0.
-- [ ] Get Dave's answer to D4.
+- [x] Get Dave's answer to D4.
 - [ ] Draft D3's message for the specs of cases 2 and 3, and show the drafts in section 5.
 - [x] Get Dave's answer to D3.
