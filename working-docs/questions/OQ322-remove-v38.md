@@ -1,6 +1,6 @@
 # OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 is decided, and D2 awaits him. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 and D2 are decided, and D3 awaits him. Nothing is built.
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
@@ -14,6 +14,7 @@
 |---|---|
 | D1 | This file's first decision: whether the compiler refuses two creating rules when one of them can never take effect. |
 | D2 | This file's second decision: whether the compiler says nothing, refuses the spec, or advises, when two creating rules can both create a record for one account at one commit, but each rule also takes effect alone for other accounts. |
+| D3 | This file's third decision: what D2's error says, so that the author can tell what is wrong and what to change. |
 | Valid reading | A result of running a spec that an author could have meant. Section 4 defines the term. |
 | Option A, Option B, Option C | The three answers D2 offers: the running system turns the request away, the compiler refuses the spec, or the compiler gives an advisory. |
 | V15 | The check that refuses two rules chosen at one commit when their order matters. The check's question "can these two rules be chosen at one commit?" is the one D2's case 2 needs. |
@@ -196,7 +197,7 @@ In this file, a **valid reading** of a spec is a result of running the spec that
 
 The same three points hold for any spec set up this way, with two rules that can each create a record for one account at one commit under a limit of one record. Dave, 2026-12-06: "if I can't find a valid reading of this spec, and I can't think of a valid way to read a spec set up like this, the author didn't intend it to happen and should be notified."
 
-### D2. Two creating rules that can both create a record for one account at one commit
+### D2. Two creating rules that can both create a record for one account at one commit · Decided 2026-12-07
 
 When two creating rules can both create a record for the same account at one commit under a limit of one record, but each rule also takes effect alone for other accounts, as `FlagLow` and `FlagWatched` do in the spec above, does the compiler say nothing, refuse the spec, or compile the spec with an advisory?
 
@@ -457,9 +458,87 @@ Option C:
 - Reference §21 and `singular_references.md` describe the advisory.
 - OQ279 and OQ280 move to the settled table as closed by this OQ.
 
+**Decided:** Option B, the compiler refuses the spec (Dave, 2026-12-07: "go with option B"). Dave, 2026-12-06: "if I can't find a valid reading of this spec, and I can't think of a valid way to read a spec set up like this, the author didn't intend it to happen and should be notified." What the error says is D3.
+
+## 5. What the error says
+
+D2's error is hard to explain. Two rules are involved, and in case 1 three are. The limit of one record reads a refinement, `OpenDelinquencyFlag`, and not the shape the rules create. The accounts that are the problem are the accounts in both rules' conditions, which the author never wrote down as one condition. And the reason the spec is wrong is something the spec leaves out, which rule creates the one record, not something the spec says.
+
+### What V38 says today
+
+For the spec of section 3, `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle`, today's V38 prints this message (`wiki/Normative/diagnostics.md`, V38, the third row):
+
+```
+[V38] rules 'OpenOwingEpisode' and 'OpenDelinquencyEpisode' can each create a 'DelinquencyFlag' for one Account at one commit, an Account with balance -1 for example, which leaves two and breaks 'never (Account where count(OpenDelinquencyFlag where account == this) > 1)'; every request that sets off both is refused. Make the two conditions exclusive, or create the 'DelinquencyFlag' in one rule
+```
+
+For the spec of case 1, `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle`, today's message is the first V38 row of the same page. That message is one long sentence, and the message advises moving `Forgive` behind the commit with `after commit`.
+
+Four things make these messages hard to act on.
+
+- **One example instead of the accounts that are the problem.** "An Account with balance -1 for example" names one account. The author has to work out which other accounts collide. For the spec of section 4, today's message names "an Account with balance 6", where the problem is every account above 5 and below 10.
+- **Words the author did not write.** "At one commit" and "sets off" describe how the system runs, not the business. The author wrote two rules and a limit.
+- **The reason is about the running system.** "Every request that sets off both is refused" says what happens, not what is wrong. What is wrong is that the spec does not say which rule creates the one flag.
+- **The fix is abstract.** "Make the two conditions exclusive" leaves the author to write the new condition. For case 1, the advice to move `Forgive` behind the commit is a fix in how the system runs, and the advice may not match what the business wants.
+
+### D3. What the error says when two rules can both create the one record
+
+Does the error state the problem in the following order, in the author's own words, and end with a concrete fix for each rule, as the drafts below do?
+
+1. The accounts that are the problem, as one condition built from the two rules' conditions.
+2. The two rules that each create a record for those accounts, and the limit that allows one.
+3. What the spec leaves unsaid: which of the two rules creates the record.
+4. One fix for each rule. Each fix lets that rule win, by adding to the other rule's condition the negation of this rule's condition, written out in full.
+
+Recommendation: yes, and draft the message for each checked-in spec before the build, so that Dave reads the real text. The drafts below are the starting point. Two points are open, and the work items in section 6 investigate both.
+
+- Whether `not (balance < 10)` in a rule's condition compiles today, or whether the fix has to be written another way.
+- What the fix for case 1 is. In case 1 no narrowing of a condition is enough on its face, because `Forgive` changes the balance during the commit. The account is in the condition of `OpenDelinquencyEpisode` before `Forgive` runs and in the condition of `OpenClearedEpisode` after.
+
+**A draft for the spec of section 4**, `working-docs/examples/survey/75-two-creating-rules-partial-overlap-refused.velle`:
+
+```
+[V38] An Account where balance > 5 and balance < 10 gets a 'DelinquencyFlag' from two rules,
+'FlagLow' and 'FlagWatched', and 'never (Account where count(OpenDelinquencyFlag where account == this) > 1)'
+allows that Account one open flag. The spec does not say which of the two rules creates the flag.
+Say which one:
+  for 'FlagLow' to create the flag, add 'and not (balance < 10)' to the condition of 'FlagWatched';
+  for 'FlagWatched' to create the flag, add 'and not (balance > 5)' to the condition of 'FlagLow'.
+```
+
+**A draft for case 1**, `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle`. The fix is left open:
+
+```
+[V38] An Account where balance < 0 gets a 'DelinquencyFlag' from two rules. 'OpenDelinquencyEpisode'
+creates one for the Account. 'Forgive' sets the balance to 0, and 'OpenClearedEpisode' then creates
+another for the same Account. 'never (Account where count(OpenDelinquencyFlag where account == this) > 1)'
+allows that Account one open flag. The spec does not say which of the two rules creates the flag.
+Say which one: <the fix, open>
+```
+
+**If we do it**
+
+- Pro: the author reads the problem in the terms of the spec: the accounts, the rules, and the limit, each written as the author wrote them.
+- Pro: the fix the author picks also states a business fact, which rule wins. The message asks a question the product owner can answer.
+- Pro: the message no longer depends on one example account, so the author sees every account that collides at once.
+- Con: the compiler must build a condition from two rules' conditions and print the condition readably. A condition that reads other records, such as `not exists OpenDelinquencyFlag for this`, makes that harder, and the drafts leave such parts out.
+- Con: the message runs over several lines. The messages on `wiki/Normative/diagnostics.md` are each printed as one line today. The diagnostics page and the console must show a message of several lines well.
+- Con: case 1 has no draft fix yet.
+
+**If we don't**
+
+- Pro: the build keeps today's message shape, and no new way of printing a condition is needed.
+- Con: the author gets one example account and an abstract fix, and has to work out the rest from a long sentence about commits.
+
+#### Proposed changes
+
+- The message of D2's error follows the order above (`compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`; `wiki/Normative/checks.md` V38).
+- The diagnostic specs `V38-*.velle` and the survey specs of section 4 pin the new messages, and `wiki/Normative/diagnostics.md` is regenerated.
+- Reference §21 shows one message as an example of what the author reads.
+
 **Decided:**
 
-## 5. Work items
+## 6. Work items
 
 - [x] Check in the partial-overlap spec of section 4 as a survey file, and pin what the compiler says of the spec today: `75-two-creating-rules-partial-overlap-refused.velle`.
 - [x] Make the worktree for this OQ's survey specs with `tools/work worktree oq322`.
@@ -470,4 +549,8 @@ Option C:
 - [ ] Pin with a test that no sequence of requests sets off both creating rules for one account in the specs of D2's cases 2 and 3.
 - [x] Propose the spelling that silences Option C's advisory, or show that no author needs one. Section 4, "The spec has no valid reading", shows that no author needs one.
 - [ ] Pin with a test that the narrowed specs of D2's cases 2 and 3 compile under Option B and run the same requests to the same results as the originals.
-- [ ] Get Dave's answer to D2.
+- [x] Get Dave's answer to D2.
+- [ ] Check whether a condition such as `Watched where not (balance < 10)` compiles today, and pin the answer with a survey spec.
+- [ ] Work out the fix that D3's message offers for case 1, and write the message out in full.
+- [ ] Draft D3's message for the specs of cases 2 and 3, and show the drafts in section 5.
+- [ ] Get Dave's answer to D3.
