@@ -362,19 +362,16 @@ Each decision section:
   is not a decision, because there is nothing for Dave to answer. Describing
   is not asking (Dave, 2026-11-11).
 - Carries a recommendation. When the decision is whether the validator
-  rejects a spec or accepts the spec, the recommendation is to reject,
-  unless the section shows a valid reading of that spec by a hypothetical
-  author (Dave, 2026-12-07; root `CLAUDE.md`, "Design principles"). The
-  section then states that reading in a sentence the author would say, and
-  shows the spec in full context. A spec for which nobody can find a
-  sensible reading, such as one that reads as contradicting itself, stays
-  rejected. A spec that has a valid reading and works, where only the
-  author's intent is in doubt, is a case for an advisory and not for a
-  rejection. The judgment is subjective; when the spec is questionable, do
-  not argue for leniency. Before recommending that the validator accept
-  more, read the settled table of `QUESTIONS.md` and `checks.md` for an
-  earlier decision that the new one would contradict, and name that
-  decision in the section.
+  should reject a spec that Dave and the session wrote to test the
+  validator, and the spec is questionable, the recommendation is to reject
+  (Dave, 2026-12-07; root `CLAUDE.md`, "Judging a spec that tests the
+  validator"). A recommendation to accept states the valid reading of the
+  spec in a sentence a hypothetical author would say, and shows the spec in
+  full context. Before recommending that the validator accept more, read
+  the settled table of `QUESTIONS.md` and `checks.md` for an earlier
+  decision that the new one would contradict, and name that decision in the
+  section. This is a rule for how the session judges, and does not change
+  what Velle answers with an error and what with an advisory.
 - Weighs both sides, as pros and cons, not costs alone: what Velle gains
   and loses by doing the thing, and what it gains and loses by not doing it.
   Not doing it is an option with its own costs, such as a gap that stays
