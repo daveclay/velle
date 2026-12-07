@@ -390,4 +390,4 @@ The build has two parts, and the second is the larger.
 ## 5. Work items
 
 - [x] Build part 1 of section 4: steps 1 to 5. The compiler now prints the texts that section 2 worked out by hand, pinned by `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`. Two things differ from section 2. A prohibition over another shape, read through a reference, draws the fields and not a condition. The solver confirms that the rule conditioned on the opposite of the printed condition keeps the prohibition, and that some record inside the condition is a problem.
-- [ ] Build part 2 of section 4: steps 6 to 10.
+- [x] Build part 2 of section 4: steps 6 to 10. The build differs from steps 6 to 8. No check was changed to name its declarations. `compiler/src/main/kotlin/velle/PlacesInTheSpec.kt` reads each message and finds the declarations that the message names between quotes, and the prohibitions that the message quotes, and gives the line of each. All 105 messages in `wiki/Normative/diagnostics.md` point at one line or more. A place is a line number and the line as written, with no file name, since the command that prints the message names the file once.
