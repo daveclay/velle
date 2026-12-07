@@ -1,6 +1,6 @@
 # OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 and D2 await him. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 is decided, and D2 awaits him. Nothing is built.
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
@@ -198,7 +198,7 @@ V38's second case, a rule that runs first and takes the account into a second cr
 
 ## 4. What to decide
 
-### D1. Two creating rules where one can never take effect are refused as a contradiction
+### D1. Two creating rules where one can never take effect are refused as a contradiction · Decided 2026-12-06
 
 Does the compiler refuse a spec in which a creating rule can never fire without another creating rule also firing for the same record, so that the limit of one record turns away every request that sets the first rule off?
 
@@ -221,7 +221,7 @@ Recommendation: yes. This is the contradiction OQ311 D1 defines, and V41 already
 - V41's sentence that leaves this case to V38 is removed from `checks.md`.
 - A diagnostic spec under `compiler/src/test/resources/diagnostics/` pins the new message, and `wiki/Normative/diagnostics.md` is regenerated.
 
-**Decided:**
+**Decided:** yes, the compiler refuses the spec (Dave, 2026-12-06: "I personally do not care which, as long as the validation is implemented"). The number the check carries, V38 or V41, is not part of the decision. The build puts the check where the validation code reads most easily: either as a check of its own, or beside the other checks of the same kind (Dave, 2026-12-06: "The validation code may be more easily read if these are separate validations, or the kind of validation lives together"). The proposed changes above that name V41 follow the build's choice.
 
 ### D2. Two creating rules whose conditions only partly overlap
 
@@ -268,6 +268,6 @@ Option B:
 
 ## 5. Work items
 
-- [ ] Get Dave's answers to D1 and D2.
+- [ ] Get Dave's answer to D2.
 - [ ] Pin with a test that `OpenDelinquencyEpisode` in `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle` can never take effect.
 - [ ] Check in the partial-overlap spec of section 3 as a survey file, and pin what the compiler says of the spec today.
