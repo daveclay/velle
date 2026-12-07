@@ -208,6 +208,23 @@ class SingularProofCreationGuardTest {
     }
 
     @Test
+    fun `with Forgive behind the commit, as the message offers, an account at -5 is kept with the one flag 'opened' and is forgiven to 0`() {
+        val spec = clearedSpec.replace("rule Forgive when Delinquent {", "rule Forgive when Delinquent after commit, Hourly {") + "\n" + atMostOneOpenFlag
+
+        assertEquals(emptyList(), everyMessage(spec))
+        for (reversed in listOf(false, true)) {
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(-5)))).id
+                val notes = system.instancesOf("DelinquencyFlag").map { flag -> system.get(flag, "note") }
+                assertEquals(listOf<Any?>("opened"), notes, "reversed: $reversed")
+                assertEquals(0, BigDecimal.ZERO.compareTo(system.get(account, "balance") as BigDecimal), "reversed: $reversed")
+            }
+        }
+    }
+
+    @Test
     fun `with the same never, the recharge spec's Forgive is refused, and run all the same an account at -5 is refused in one firing order and kept with one flag in the other`() {
         val spec = rechargeSpec + "\n" + atMostOneOpenFlag
 
