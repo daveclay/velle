@@ -366,8 +366,12 @@ Each decision section:
   unless the section shows a valid reading of that spec by a hypothetical
   author (Dave, 2026-12-07; root `CLAUDE.md`, "Design principles"). The
   section then states that reading in a sentence the author would say, and
-  shows the spec in full context. A spec that is not clear or explicit
-  enough stays rejected. Before recommending that the validator accept
+  shows the spec in full context. A spec for which nobody can find a
+  sensible reading, such as one that reads as contradicting itself, stays
+  rejected. A spec that has a valid reading and works, where only the
+  author's intent is in doubt, is a case for an advisory and not for a
+  rejection. The judgment is subjective; when the spec is questionable, do
+  not argue for leniency. Before recommending that the validator accept
   more, read the settled table of `QUESTIONS.md` and `checks.md` for an
   earlier decision that the new one would contradict, and name that
   decision in the section.
