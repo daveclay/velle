@@ -1,4 +1,4 @@
--- Two rules that each open a flag for an account, chosen at one commit, where a prohibition limits an account to one open flag.
+-- Two rules that each open a flag for an account, where every account the second flags is one the first flags too, so the second never takes effect under a limit of one open flag.
 act Account {
     balance: decimal
 }

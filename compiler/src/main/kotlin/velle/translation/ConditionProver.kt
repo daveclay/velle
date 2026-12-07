@@ -14,8 +14,12 @@ private data class ProhibitionQuestion(val rule: String, val never: Int, val mom
 /** One question whether every firing of a rule leaves its record in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
 private data class EveryFiringQuestion(val rule: String, val never: Int, val pointing: RecordsPointingAtTheRule? = null)
 
-/** One question whether a rule's body takes a record into another rule's condition: the name of the rule that fires and the name of the rule whose condition is entered. */
-private data class TakingInQuestion(val rule: String, val entered: String)
+/**
+ * One question whether a rule's body takes its own record into another rule's condition: the name of the rule that
+ * fires, the name of the rule whose condition is entered, and the name of the rule the record was also chosen for at
+ * the commit, when there is one.
+ */
+private data class OwnRecordTakingInQuestion(val rule: String, val entered: String, val chosenWith: String?)
 
 /** One question about the records a rule leaves in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
 private sealed interface PutRightQuestion {
@@ -60,8 +64,9 @@ class ConditionProver(
     private val model: Model,
     /** How a question about a rule's body is answered the first time. */
     private val askingOfBody: (velle.RuleDecl) -> ConditionAnswer = { rule -> bodyAskedOfAFreshSolver(model, rule) },
-    /** How the question whether a rule's body takes a record into another rule's condition is answered the first time. */
-    private val askingOfTakingIn: (velle.RuleDecl, velle.RuleDecl) -> TakingIn = { rule, entered -> takingInAskedOfAFreshSolver(model, rule, entered) },
+    /** How the question whether a rule's body takes its own record into another rule's condition is answered the first time. */
+    private val askingOfOwnRecordTakingIn: (velle.RuleDecl, velle.RuleDecl, velle.RuleDecl?) -> TakingIn =
+        { rule, entered, chosenWith -> ownRecordTakingInAskedOfAFreshSolver(model, rule, entered, chosenWith) },
     /** How a question is answered the first time; a test may stand in for the solver to force an answer. */
     private val asking: (ConditionQuestion) -> ConditionAnswer = { question -> askedOfAFreshSolver(model, question) },
 ) {
@@ -69,7 +74,7 @@ class ConditionProver(
     private val conditionAnswers = KeptAnswers<ConditionQuestion, ConditionAnswer>()
     private val bodyAnswers = KeptAnswers<RuleBodyQuestion, ConditionAnswer>()
     private val prohibitionAnswers = KeptAnswers<ProhibitionQuestion, ConditionAnswer>()
-    private val takingInAnswers = KeptAnswers<TakingInQuestion, TakingIn>()
+    private val ownRecordTakingInAnswers = KeptAnswers<OwnRecordTakingInQuestion, TakingIn>()
     private val everyFiringAnswers = KeptAnswers<EveryFiringQuestion, Boolean>()
     private val transactionAnswers = KeptAnswers<TransactionAsked, TransactionAnswer>()
     private val putRightAnswers = KeptAnswers<PutRightQuestion, Boolean>()
@@ -133,11 +138,14 @@ class ConditionProver(
         }
 
     /**
-     * Can firing [rule] take a record into the condition of [entered] that was outside it before the body
-     * ([RuleBodyQuestions.canTakeARecordInto])? Asked of a solver of its own the first time and kept.
+     * Can firing [rule] take its own record into the condition of [entered], when the record was outside it before
+     * the body and, with [chosenWith] given, in the condition of [chosenWith] at the commit
+     * ([RuleBodyQuestions.canTakeItsOwnRecordInto])? Asked of a solver of its own the first time and kept.
      */
-    fun canTakeARecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
-        takingInAnswers.answerTo(TakingInQuestion(rule.name, entered.name)) { askingOfTakingIn(rule, entered) }
+    fun canTakeItsOwnRecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl, chosenWith: velle.RuleDecl?): TakingIn =
+        ownRecordTakingInAnswers.answerTo(OwnRecordTakingInQuestion(rule.name, entered.name, chosenWith?.name)) {
+            askingOfOwnRecordTakingIn(rule, entered, chosenWith)
+        }
 
     /**
      * Whether every record [rule] leaves in the state [never] forbids enters the condition of [entered] at that
@@ -178,8 +186,8 @@ class ConditionProver(
         private fun bodyAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl): ConditionAnswer =
             Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).staysInItsCondition(rule).answer }
 
-        private fun takingInAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl, entered: velle.RuleDecl): TakingIn =
-            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).canTakeARecordInto(rule, entered.condition) }
+        private fun ownRecordTakingInAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl, entered: velle.RuleDecl, chosenWith: velle.RuleDecl?): TakingIn =
+            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).canTakeItsOwnRecordInto(rule, entered.condition, chosenWith?.condition) }
 
         /** The condition that holds exactly when [condition] does not. */
         fun negated(condition: Condition): Condition = when (condition) {

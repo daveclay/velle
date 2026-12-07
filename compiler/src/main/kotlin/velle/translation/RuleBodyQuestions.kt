@@ -27,7 +27,7 @@ enum class TakingIn {
  * afterwards? Proven means firing takes the record out of its condition, so the rule fires for it again only once it
  * has come back in.
  *
- * The check that rules keep a limit of one record (checks.md V38) asks [canTakeARecordInto] of each rule that can
+ * The check that rules keep a limit of one record (checks.md V38) asks [canTakeItsOwnRecordInto] of each rule that can
  * run between a creating rule being chosen and running.
  */
 class RuleBodyQuestions(private val model: Model, private val solver: RunningSolver) {
@@ -50,37 +50,33 @@ class RuleBodyQuestions(private val model: Model, private val solver: RunningSol
     }
 
     /**
-     * The rule fired, some record was outside [condition] before the body, the body committed, and the record was not
-     * deleted; can that record be in [condition] afterwards? The record is any record a member of [condition] can
-     * be, the rule's own or another the body writes to, creates a record for, or deletes a record of. Asked for each
-     * base shape the rule's records and the condition's records can have; proven when it is proven for every one.
+     * The rule fired for its record, the record was also in [chosenWith] when [chosenWith] is given, the record was
+     * outside [condition] before the body, the body committed, and the record was not deleted; can that same record be
+     * in [condition] afterwards? Asked for each base shape the rule's records can have that [condition]'s records can
+     * have too; proven when it is proven for every one, and when the two share no base.
      */
-    fun canTakeARecordInto(rule: RuleDecl, condition: RefExpr): TakingIn {
-        val ruleBases = model.basesOfExpr(rule.condition).sorted()
-        val enteredBases = model.basesOfExpr(condition).sorted()
-        if (ruleBases.isEmpty() || enteredBases.isEmpty()) return TakingIn.NOT_PROVEN
-        for (ruleBase in ruleBases) for (enteredBase in enteredBases) {
-            val taking = takingInFor(rule, ruleBase, condition, enteredBase)
+    fun canTakeItsOwnRecordInto(rule: RuleDecl, condition: RefExpr, chosenWith: RefExpr?): TakingIn {
+        if (rule.leaving) return TakingIn.NOT_PROVEN
+        val enteredBases = model.basesOfExpr(condition)
+        val sharedBases = model.basesOfExpr(rule.condition).filter { base -> base in enteredBases }.sorted()
+        for (base in sharedBases) {
+            val taking = ownRecordTakenInFor(rule, base, condition, chosenWith)
             if (taking != TakingIn.PROVEN_IT_CANNOT) return taking
         }
         return TakingIn.PROVEN_IT_CANNOT
     }
 
-    private fun takingInFor(rule: RuleDecl, ruleBase: String, condition: RefExpr, enteredBase: String): TakingIn {
-        val body = BodyTranslation(model, solver.formulas, solver::neverHolds).of(rule, ruleBase, conditionScopeOf(rule, ruleBase))
+    private fun ownRecordTakenInFor(rule: RuleDecl, base: String, condition: RefExpr, chosenWith: RefExpr?): TakingIn {
+        val body = BodyTranslation(model, solver.formulas, solver::neverHolds).of(rule, base, conditionScopeOf(rule, base))
         val booleans = solver.formulas.booleanFormulaManager
-        val integers = solver.formulas.integerFormulaManager
-        val taken = RecordTerm(booleans.makeTrue(), integers.makeVariable("taken"), enteredBase)
-        body.before.records += taken
-        val notDeleted = body.effects.filterIsInstance<Effect.Deleted>()
-            .filter { deleted -> deleted.shape == enteredBase || enteredBase in model.basesOf(deleted.shape) }
-            .map { deleted -> booleans.not(integers.equal(deleted.target.id, taken.id)) }
-        val fired = if (rule.leaving) emptyList() else listOf(body.before.membership(body.subject, rule.condition))
+        val alsoChosenWith = chosenWith?.let { other -> listOf(body.before.membership(body.subject, other)) } ?: emptyList()
         val takenIn = listOf(
-            booleans.not(body.before.membership(taken, condition)),
-            body.after.membership(taken, condition),
+            body.before.membership(body.subject, rule.condition),
+            booleans.not(body.before.membership(body.subject, condition)),
+            body.after.membership(body.subject, condition),
+            booleans.not(body.subjectDeleted),
         )
-        val asked = solver.ask(fired + takenIn + notDeleted + body.succeeded + body.facts, emptyMap())
+        val asked = solver.ask(takenIn + alsoChosenWith + body.succeeded + body.facts, emptyMap())
         return when (asked.satisfiability) {
             Satisfiability.NeverHolds -> TakingIn.PROVEN_IT_CANNOT
             Satisfiability.CouldNotTell -> TakingIn.COULD_NOT_TELL

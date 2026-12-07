@@ -181,7 +181,7 @@ class SingularProofCreationGuardTest {
     fun `with a never limiting an account to one open flag, the pair spec's two rules are refused, and run all the same the balance report is refused naming the never`() {
         val spec = pairSpec() + "\n" + atMostOneOpenFlag
 
-        assertRulesBreakTheLimit(spec, "rules 'OpenDelinquencyEpisode' and 'OpenOwingEpisode' can each create a 'DelinquencyFlag' for one Account at one commit")
+        assertRulesBreakTheLimit(spec, "An Account where balance < 0, and that has no OpenDelinquencyFlag, gets a 'DelinquencyFlag' from two rules, 'OpenDelinquencyEpisode' and 'OpenOwingEpisode'.")
         val (report, flags) = reportBelowZero(spec)
         val refused = assertIs<CommitResult.Refused>(report)
         assertEquals("BalanceReport refused: Account#1 would be an Account where count(OpenDelinquencyFlag where account == this) > 1.",
@@ -203,15 +203,32 @@ class SingularProofCreationGuardTest {
     fun `with the same never, the cleared spec's Forgive is refused, and run all the same an account at -5 is refused in one firing order and kept with one flag in the other`() {
         val spec = clearedSpec + "\n" + atMostOneOpenFlag
 
-        assertRulesBreakTheLimit(spec, "rule 'Forgive' can fire at the same commit as rule 'OpenDelinquencyEpisode' and run before it, and it takes the Account into the condition of rule 'OpenClearedEpisode'")
+        assertRulesBreakTheLimit(spec, "An Account where balance < 0, and that has no OpenDelinquencyFlag, gets a 'DelinquencyFlag' from two rules. 'OpenDelinquencyEpisode' creates one for the Account. 'Forgive' runs first and writes balance = 0, which takes the Account into the condition of 'OpenClearedEpisode'")
         assertEquals(listOf(false to 0, true to 1), accountBelowZeroByFiringOrder(spec))
+    }
+
+    @Test
+    fun `with Forgive behind the commit, as the message offers, an account at -5 is kept with the one flag 'opened' and is forgiven to 0`() {
+        val spec = clearedSpec.replace("rule Forgive when Delinquent {", "rule Forgive when Delinquent after commit, Hourly {") + "\n" + atMostOneOpenFlag
+
+        assertEquals(emptyList(), everyMessage(spec))
+        for (reversed in listOf(false, true)) {
+            val system = VelleSystem(Model(Parser.parse(spec)))
+            if (reversed) system.firingOrder = { pending -> pending.reversed() }
+            system.scope {
+                val account = assertIs<CommitResult.Accepted>(system.commit("Account", mapOf("balance" to BigDecimal(-5)))).id
+                val notes = system.instancesOf("DelinquencyFlag").map { flag -> system.get(flag, "note") }
+                assertEquals(listOf<Any?>("opened"), notes, "reversed: $reversed")
+                assertEquals(0, BigDecimal.ZERO.compareTo(system.get(account, "balance") as BigDecimal), "reversed: $reversed")
+            }
+        }
     }
 
     @Test
     fun `with the same never, the recharge spec's Forgive is refused, and run all the same an account at -5 is refused in one firing order and kept with one flag in the other`() {
         val spec = rechargeSpec + "\n" + atMostOneOpenFlag
 
-        assertRulesBreakTheLimit(spec, "rule 'Forgive' can fire at the same commit as rule 'OpenDelinquencyEpisode' and run before it, and rule 'Recharge', which its commit sets off, takes the Account back")
+        assertRulesBreakTheLimit(spec, "An Account where balance < 0, and that has no OpenDelinquencyFlag, gets a 'DelinquencyFlag' from 'OpenDelinquencyEpisode' twice. 'OpenDelinquencyEpisode' creates one for the Account. 'Forgive' runs first, and 'Recharge', which its commit sets off,")
         assertEquals(listOf(false to 0, true to 1), accountBelowZeroByFiringOrder(spec))
     }
 
