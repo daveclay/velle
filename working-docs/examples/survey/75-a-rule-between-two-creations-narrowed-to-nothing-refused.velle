@@ -1,0 +1,36 @@
+-- The diagnostic spec V38-a-rule-between-two-creations, with OpenDelinquencyEpisode narrowed by 'and not (balance < 0)'.
+-- Forgive fires for every account below 0, so the narrowed condition holds for no account.
+act Account {
+    balance: decimal
+}
+
+shape Cleared = Account where balance >= 0
+
+rule Forgive when Delinquent {
+    balance = 0
+}
+
+rule OpenClearedEpisode
+    when (Cleared where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "cleared" }
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
+
+shape Delinquent = Account where balance < 0
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+rule OpenDelinquencyEpisode
+    when (Delinquent where not exists OpenDelinquencyFlag for this and not (balance < 0)) {
+    DelinquencyFlag from { account: this, note: "opened" }
+}
+
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)
