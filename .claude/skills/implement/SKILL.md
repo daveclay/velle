@@ -70,7 +70,8 @@ session alone:
 
 A build meets choices the OQ's decisions did not settle. When such a choice
 about the validator is between rejecting a spec and accepting the spec, the
-build rejects (Dave, 2026-12-07; root `CLAUDE.md`, "Design principles"). A
+build rejects (Dave, 2026-12-07; root `CLAUDE.md`, "Judging a spec that
+tests the validator"). A
 test pins the rejection. When the build finds a rejected spec that has a
 valid reading by a hypothetical author, the build opens an OQ that needs
 Dave's decision (§6, "The OQs a build opens") and does not widen the

@@ -180,6 +180,26 @@ the compiler. For emitted code the rule binds the generator that writes it.
 - Keep indentation to a minimum. A nested loop or block is refactored into
   its own named function rather than indented further.
 
+## Judging a spec that tests the validator
+
+This rule is about how Dave and a session work on Velle (Dave, 2026-12-07).
+The rule says nothing about how Velle validates, or about whether a spec
+draws an error or an advisory. Those are in "Design principles" below.
+
+- Dave and a session write specs to test the validator, and then judge
+  whether the validator should reject each one. When a spec is
+  questionable, the judgment is to reject.
+- The test is whether the spec has a sensible reading. The validator is
+  refined to accept a rejected spec only when the spec has a valid reading
+  by a hypothetical author. A session does not argue for leniency toward a
+  spec whose author is not clear or explicit.
+- The judgment is subjective. The rule exists to stop the back and forth of
+  the week before 2026-12-07, in which a narrow decision to accept
+  contradicted an earlier decision without Dave noticing.
+- The goal is a validator the public can use: expressive of whatever their
+  business needs, flexible in what the validator can do, and still vigilant
+  where the author is not clear.
+
 ## Design principles
 
 Dave's, stated while deciding questions. They decide new questions by
@@ -193,21 +213,6 @@ default and are not applied back over existing choices without his say.
 - The compiler errors when a statement's meaning is undefined. It advises
   when the meaning is defined but the author may not have intended it, and
   the advisory is silenced by an explicit spelling.
-- When Dave and a session judge a spec that was written to test the
-  validator, and the spec is questionable, the judgment is that the
-  validator rejects the spec (Dave, 2026-12-07). The test is whether anyone
-  can find a sensible reading of the spec. A spec with no such reading, such
-  as one that reads as contradicting itself, is rejected. The validator is
-  refined to accept a rejected spec only when the spec has a valid reading
-  by a hypothetical author. The judgment is subjective. The rule exists to
-  stop the back and forth of trying to be lenient toward a questionable
-  spec, in which a narrow decision to accept contradicts an earlier decision
-  without anyone noticing.
-- That rule and the advisory are separate (Dave, 2026-12-07). A spec that
-  has a valid reading and works, where only the author's intent is in
-  doubt, is accepted with an advisory. The advisory is Velle saying: "I read
-  this spec in this way, and the spec will work, but whether the way the
-  spec works is what you intended is not clear."
 - Rejections are as much the system's information as committed state. For
   each `never` the author chooses whether a violation is refused at the door
   or recorded as a finding; the language never decides that. A rejection,
