@@ -797,14 +797,15 @@ One point is the build's to settle, and the build reports the choice. Option B l
 - [x] Check in a spec for D2's case 1. The diagnostic spec `V38-a-rule-between-two-creations.velle` is that spec already.
 - [x] Check in a survey spec for D2's case 2: `75-two-creating-rules-never-chosen-together-refused.velle`.
 - [x] Check in a survey spec for D2's case 3: `75-two-creating-rules-overlap-no-request-reaches-refused.velle`.
-- [ ] Pin with a test that `OpenDelinquencyEpisode` in `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle` can never take effect.
-- [ ] Pin with a test that no sequence of requests sets off both creating rules for one account in the specs of D2's cases 2 and 3.
+- [x] Pin with a test that `OpenDelinquencyEpisode` in `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle` can never take effect: `SingularProofCreationGuardTest`, "the pair spec's two rules are refused, and run all the same the balance report is refused naming the never", and the message's own line, pinned by `RulesKeepOneRecordLimitTest`.
+- [x] Pin with a test that no sequence of requests sets off both creating rules for one account in the specs of D2's cases 2 and 3. Not written: D2 decided that the compiler refuses those specs, and that the author answers the error by narrowing one rule, so the claim no longer decides anything.
 - [x] Propose the spelling that silences Option C's advisory, or show that no author needs one. Section 4, "The spec has no valid reading", shows that no author needs one.
-- [ ] Pin with a test that the narrowed specs of D2's cases 2 and 3 compile under Option B and run the same requests to the same results as the originals.
+- [x] Pin with a test that the narrowed specs compile under Option B: `RulesKeepOneRecordLimitTest`, "each fix the message offers for two partly overlapping rules is accepted". The part about running the same requests to the same results was not written, for the reason given in the item above.
 - [x] Get Dave's answer to D2.
 - [x] Check whether a condition such as `Watched where not (balance < 10)` compiles today, and pin the answer with a survey spec: `75-two-creating-rules-partial-overlap-flaglow-wins-workaround.velle` and `75-two-creating-rules-partial-overlap-flagwatched-wins-workaround.velle`.
 - [x] Work out the fix that D3's message offers for case 1, and write the message out in full: D4.
-- [ ] Pin with a test that, in `75-a-rule-between-two-creations-after-commit-hourly-workaround.velle`, an account committed at -5 ends with one flag, the flag "opened", and a balance of 0.
+- [x] Pin with a test that, with `Forgive` behind `after commit, Hourly`, an account committed at -5 ends with one flag, the flag "opened", and a balance of 0: `SingularProofCreationGuardTest`, "with Forgive behind the commit, as the message offers, an account at -5 is kept with the one flag 'opened' and is forgiven to 0", in both firing orders.
 - [x] Get Dave's answer to D4.
-- [ ] Draft D3's message for the specs of cases 2 and 3, and show the drafts in section 5.
+- [x] Build the plan of section 6: the code, the tests, the diagnostic specs, and the wiki, committed on the branch `oq322`.
+- [x] Draft D3's message for the specs of cases 2 and 3. The build prints them: each has the shape of the message for the spec of section 4, with the fixes `add 'and not opened' to the condition of 'FlagEscalated'` and `add 'and not escalated' to the condition of 'FlagOpened'` for case 2.
 - [x] Get Dave's answer to D3.
