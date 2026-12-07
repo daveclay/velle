@@ -16,10 +16,10 @@
 | D2 | This file's second decision: whether the compiler refuses two creating rules whose conditions only partly overlap. |
 | OQ311 D1 | OQ311's decision that a valid spec is one whose statements are consistent with each other. |
 | OQ311 D2 | OQ311's decision that a rule a request sets off is asked nothing, and the running system turns away a request that would break a prohibition. Section 2 shows the spec. |
-| OQ311 D3 | OQ311's decision that a rule that fires with nobody asking is refused when its condition and a prohibition meet. Section 2 shows the spec. |
-| V10 | The check that judges a rule that assigns a field a prohibition reads. |
+| OQ311 D3 | OQ311's decision that the compiler refuses a rule that fires on a schedule, or after a commit, when the rule's condition and a prohibition meet. Section 2 shows the spec. |
+| V10 | The check that compares a rule that assigns a field with each prohibition that reads the field. |
 | V12 | The check that accepts a read of one record, such as `(OpenDelinquencyFlag for account)`, only when the spec declares a limit of one record. |
-| V29 | The check that judges a rule on a schedule or behind `after commit` against the prohibitions. |
+| V29 | The check that compares a rule that fires on a schedule, or after a commit through `after commit`, with the prohibitions. |
 | V38 | The check that refuses rules a request sets off when the rules can create two records under a limit of one record. |
 | V41 | The check that refuses a rule that can never fire without the transaction closing in a forbidden state. |
 
@@ -66,7 +66,7 @@ rule ApplyWithdrawal when Withdraw {              -- Fires for each Withdraw tha
 
 A withdrawal of 50 from an account that holds 10 is turned away when the system runs. The compiler does not object, because the prohibition is there to turn that withdrawal away. Dave, 2026-12-06: "The prohibitions are generally there on behalf of the rule." The caller asked for something the business forbids, and the caller is told no.
 
-### OQ311 D3: a rule that fires with nobody asking is judged
+### OQ311 D3: the compiler refuses a scheduled rule that a prohibition forbids
 
 The spec is the one in `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`, `closingDormantAccounts`.
 
@@ -90,16 +90,16 @@ rule ApplyMarkDormant when MarkDormant {
     account.dormant = true
 }
 
-rule CloseDormant when DormantAccount on Nightly {  -- Fires every night, with nobody asking.
+rule CloseDormant when DormantAccount on Nightly {  -- Fires on the scheduler's nightly tick. No request sets the rule off.
     closed = true                                   -- For a dormant account that still holds money, the prohibition forbids this.
 }
 ```
 
-The compiler refuses this spec, and the message says that the prohibition forbids the closing for "a DormantAccount where balance > 0". The nightly rule has no caller to tell. The firing would be turned away every night, forever, and nobody would hear. The compiler judges from the conditions alone: the rule's condition and the prohibition are both the spec's own statements, and they meet for one set of accounts. OQ311's file called that meeting "a business case that the product owner and the engineer have not discussed yet." Dave, 2026-12-06: "scheduled rules do feel different from rules on incoming acts."
+The compiler refuses this spec, and the message says that the prohibition forbids the closing for "a DormantAccount where balance > 0". The nightly rule has no caller to tell. The firing would be turned away every night, forever, and nobody would hear. The compiler decides from the conditions alone, without running the rule: the rule's condition and the prohibition are both the spec's own statements, and they meet for one set of accounts. OQ311's file called that meeting "a business case that the product owner and the engineer have not discussed yet." Dave, 2026-12-06: "scheduled rules do feel different from rules on incoming acts."
 
 ### What separates the two
 
-In the D2 spec, the caller asked for the forbidden thing, and the prohibition answers the caller. In the D3 spec, nobody asked. The spec told the system to do something that the spec also forbids, and the compiler can see from the conditions where that happens.
+In the D2 spec, the caller asked for the forbidden thing, and the prohibition answers the caller. In the D3 spec, the scheduler set the rule off, and no caller asked for anything. The spec told the system to do something that the spec also forbids, and the compiler can see from the conditions where that happens.
 
 ## 3. Two kinds of collision between creating rules
 
@@ -202,12 +202,12 @@ V38's second case, a rule that runs first and takes the account into a second cr
 
 Does the compiler refuse a spec in which a creating rule can never fire without another creating rule also firing for the same record, so that the limit of one record turns away every request that sets the first rule off?
 
-Recommendation: yes. This is the contradiction OQ311 D1 defines, and V41 already refuses the one-rule form of it. The check moves out of V38 and into V41, and the compiler judges the case from the two conditions, without building a record and running the rules.
+Recommendation: yes. This is the contradiction OQ311 D1 defines, and V41 already refuses the one-rule form of it. The check moves out of V38 and into V41, and the compiler decides the case from the two conditions, without building a record and running the rules.
 
 **If we do it**
 
 - Pro: the rule from OQ311 D1 holds across two rules as across one. A rule that can never take effect is always an error.
-- Pro: the case is judged from the conditions, as V41 judges, so the error never rests on a record the compiler built itself (OQ280).
+- Pro: the compiler decides the case from the conditions, as V41 decides its own cases, so the error never rests on a record the compiler built itself (OQ280).
 - Con: V41 must learn to look at a pair of creating rules under a limit of one record, which V41 does not do today.
 
 **If we don't**
@@ -241,8 +241,8 @@ Recommendation: Option B. The limit is not protecting the rules from a caller he
 **Option B, as in OQ311 D3**
 
 - Pro: the author hears of the collision before the system runs, with the accounts that are the problem written as a condition the author can add to one rule.
-- Pro: the compiler judges from the conditions alone, as V10 and V29 judge a scheduled rule, and stops building a record and running the rules. OQ280 closes.
-- Con: a rule a request sets off is judged against a limit of one record, and against no other prohibition. A product owner meets two answers for a request: a limit of one record is checked by the compiler, and "an account is never below zero" is not.
+- Pro: the compiler decides from the conditions alone, as V10 and V29 decide for a scheduled rule, and stops building a record and running the rules. OQ280 closes.
+- Con: the compiler checks a rule that a request sets off against a limit of one record, and against no other prohibition. A product owner meets two answers for a request: a limit of one record is checked by the compiler, and "an account is never below zero" is not.
 - Con: V38 is rewritten rather than removed. OQ279 is answered by the rewrite: where the solver cannot tell, the compiler gives an advisory, as advisory A12 does for a scheduled rule.
 
 #### Proposed changes
