@@ -15,6 +15,7 @@
 | D1 | This file's first decision: whether the compiler refuses two creating rules when one of them can never take effect. |
 | D2 | This file's second decision: whether the compiler says nothing, refuses the spec, or advises, when two creating rules can both create a record for one account at one commit, but each rule also takes effect alone for other accounts. |
 | D3 | This file's third decision: what D2's error says, so that the author can tell what is wrong and what to change. |
+| Proposal 1, Proposal 2, Proposal 3 | The three ways D3 offers for the message to speak of `not exists OpenDelinquencyFlag for this`: the test as the author wrote the test, the test in plain words with a sentence that explains the test, and the second with every condition involved listed by line. |
 | Valid reading | A result of running a spec that an author could have meant. Section 4 defines the term. |
 | Option A, Option B, Option C | The three answers D2 offers: the running system turns the request away, the compiler refuses the spec, or the compiler gives an advisory. |
 | V15 | The check that refuses two rules chosen at one commit when their order matters. The check's question "can these two rules be chosen at one commit?" is the one D2's case 2 needs. |
@@ -490,6 +491,8 @@ Does the error state the problem in the following order, in the author's own wor
 3. What the spec leaves unsaid: which of the two rules creates the record.
 4. One fix for each rule. Each fix lets that rule win, by adding to the other rule's condition the negation of this rule's condition, written out in full.
 
+D3 also asks which of Proposals 1, 2, and 3, in the subsection "How the message speaks of `not exists OpenDelinquencyFlag for this`", the message follows.
+
 Recommendation: yes, and draft the message for each checked-in spec before the build, so that Dave reads the real text. The drafts below are the starting point. Two points are open, and the work items in section 6 investigate both.
 
 - Whether `not (balance < 10)` in a rule's condition compiles today, or whether the fix has to be written another way.
@@ -516,12 +519,117 @@ allows that Account one open flag. The spec does not say which of the two rules 
 Say which one: <the fix, open>
 ```
 
+Dave, 2026-12-07, on the two drafts: "the examples look good to me. I prefer more verbose over terse and not enough info, even if more verbose may be difficult to read for now." Before deciding D3, Dave asked to see how the message speaks of `not exists OpenDelinquencyFlag for this`.
+
+#### How the message speaks of `not exists OpenDelinquencyFlag for this`
+
+In every spec of section 4, both creating rules test `not exists OpenDelinquencyFlag for this`. The two drafts above leave that test out of the message. The test matters to the author for two reasons.
+
+- **The test narrows the accounts that are the problem.** Only an account with no open flag collides. An account that already has an open flag sets off neither rule, so the condition in the message is incomplete without the test.
+- **The test looks like the guard that should have stopped the second flag.** An author who reads the drafts above will ask: "each rule checks that the account has no open flag first, so how can the account get two?" The answer is that both rules look at the same account before either rule has created its flag (`wiki/Normative/checks.md` V38). Each check passes, and each rule creates a flag. Unless the message says so, the author is left to work that out alone.
+
+Three proposals follow, each shown on the spec of section 4, `working-docs/examples/survey/75-two-creating-rules-partial-overlap-refused.velle`. The fix lines are the same in all three. Each fix adds only the part of the other rule's condition that differs, the balance. The shared test stays as the author wrote the test in both rules. A fix that negated the whole condition, `not (balance < 10 and not exists OpenDelinquencyFlag for this)`, would mean "balance >= 10, or the account already has an open flag". That fix has the same effect, because the rule tests for an open flag anyway, but the fix is much harder to read.
+
+**Proposal 1: the test in the condition, as the author wrote the test.**
+
+```
+[V38] An Account where balance > 5 and balance < 10 and not exists OpenDelinquencyFlag for this
+gets a 'DelinquencyFlag' from two rules, 'FlagLow' and 'FlagWatched', and
+'never (Account where count(OpenDelinquencyFlag where account == this) > 1)' allows that Account
+one OpenDelinquencyFlag. The spec does not say which of the two rules creates the flag.
+Say which one:
+  for 'FlagLow' to create the flag, add 'and not (balance < 10)' to the condition of 'FlagWatched';
+  for 'FlagWatched' to create the flag, add 'and not (balance > 5)' to the condition of 'FlagLow'.
+```
+
+**Proposal 2: the test in plain words, with a sentence that says why the test does not stop the second flag.**
+
+```
+[V38] An Account where balance > 5 and balance < 10, and that has no OpenDelinquencyFlag,
+gets a 'DelinquencyFlag' from two rules, 'FlagLow' and 'FlagWatched'.
+'never (Account where count(OpenDelinquencyFlag where account == this) > 1)' allows an Account
+at most one OpenDelinquencyFlag.
+Each of the two rules checks that the Account has no OpenDelinquencyFlag. Both rules check the same
+Account before either rule creates its flag, so both checks pass, and each rule creates a flag.
+The spec does not say which of the two rules creates the flag.
+Say which one:
+  for 'FlagLow' to create the flag, add 'and not (balance < 10)' to the condition of 'FlagWatched';
+  for 'FlagWatched' to create the flag, add 'and not (balance > 5)' to the condition of 'FlagLow'.
+```
+
+**Proposal 3: Proposal 2, followed by every condition involved, each quoted from the spec with its line.**
+
+```
+[V38] An Account where balance > 5 and balance < 10, and that has no OpenDelinquencyFlag,
+gets a 'DelinquencyFlag' from two rules, 'FlagLow' and 'FlagWatched'.
+'never (Account where count(OpenDelinquencyFlag where account == this) > 1)' allows an Account
+at most one OpenDelinquencyFlag.
+Each of the two rules checks that the Account has no OpenDelinquencyFlag. Both rules check the same
+Account before either rule creates its flag, so both checks pass, and each rule creates a flag.
+The spec does not say which of the two rules creates the flag.
+Say which one:
+  for 'FlagLow' to create the flag, add 'and not (balance < 10)' to the condition of 'FlagWatched';
+  for 'FlagWatched' to create the flag, add 'and not (balance > 5)' to the condition of 'FlagLow'.
+The conditions involved:
+  line 28: shape Low = Account where balance < 10
+  line 29: shape Watched = Account where balance > 5
+  line 32: rule FlagLow when (Low where not exists OpenDelinquencyFlag for this)
+  line 37: rule FlagWatched when (Watched where not exists OpenDelinquencyFlag for this)
+  line 41: never (Account where count(OpenDelinquencyFlag where account == this) > 1)
+```
+
+The same as Proposal 3, for case 1, `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle`. The fix is still open:
+
+```
+[V38] An Account where balance < 0, and that has no OpenDelinquencyFlag, gets a 'DelinquencyFlag'
+from two rules. 'OpenDelinquencyEpisode' creates one for the Account. 'Forgive' sets the balance
+to 0, which makes the Account a Cleared, and 'OpenClearedEpisode' then creates another for the same Account.
+'never (Account where count(OpenDelinquencyFlag where account == this) > 1)' allows an Account
+at most one OpenDelinquencyFlag.
+Each of the two creating rules checks that the Account has no OpenDelinquencyFlag. Both rules check
+the same Account before either rule creates its flag, so both checks pass, and each rule creates a flag.
+The spec does not say which of the two rules creates the flag.
+Say which one: <the fix, open>
+The conditions involved:
+  line 7:  shape Cleared = Account where balance >= 0
+  line 9:  rule Forgive when Delinquent
+  line 10:     balance = 0
+  line 14: rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this)
+  line 28: shape Delinquent = Account where balance < 0
+  line 32: rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this)
+  line 36: never (Account where count(OpenDelinquencyFlag where account == this) > 1)
+```
+
+In Proposals 2 and 3, the plain words come from the spec by a fixed pattern, and never from the meaning of a name. `not exists X for this` reads "has no X". `exists X for this` reads "has an X". The limit `count(X where account == this) > 1` reads "at most one X". The compiler prints the name of the refinement as the author wrote the name, `OpenDelinquencyFlag`, and never shortens the name to "open flag". The first two drafts above say "one open flag", and Proposals 2 and 3 correct that.
+
+When only one of the two rules tests for an open flag, the sentence that explains the test names only that rule: "'FlagLow' checks that the Account has no OpenDelinquencyFlag, but 'FlagLow' checks the Account before 'FlagWatched' creates its flag." When neither rule has the test, the sentence is left out. A rule without the test also breaks the limit alone whenever the account already has an open flag, which is the one-rule case of section 4. That case is not part of this message.
+
+**Proposal 1**
+
+- Pro: the condition in the message is exactly what the author wrote, so the author can find the condition in the spec by searching.
+- Pro: the compiler needs no pattern to turn a test into words.
+- Con: the message does not explain why the test fails to stop the second flag, which is the first thing the author will ask.
+
+**Proposal 2**
+
+- Pro: the message answers the author's first question, how two rules that each check for an open flag can both create one.
+- Pro: the plain words come from a fixed pattern, so the compiler never guesses at the meaning of a name.
+- Con: the compiler needs one pattern for each kind of test that reads other records, starting with `exists`, `not exists`, and `count`. A test with no pattern has to be printed as the author wrote the test, as in Proposal 1.
+
+**Proposal 3**
+
+- Pro: everything in Proposal 2, and the author sees every line the problem involves, including the definitions of `Low` and `Watched`, without opening the spec.
+- Pro: the list of conditions follows V10's message, which lists "The shapes involved".
+- Con: the message is the longest of the three, about fifteen lines for the spec of section 4.
+
+Recommendation: Proposal 3. Dave prefers too much information to too little, and the list of conditions costs the author nothing but length.
+
 **If we do it**
 
 - Pro: the author reads the problem in the terms of the spec: the accounts, the rules, and the limit, each written as the author wrote them.
 - Pro: the fix the author picks also states a business fact, which rule wins. The message asks a question the product owner can answer.
 - Pro: the message no longer depends on one example account, so the author sees every account that collides at once.
-- Con: the compiler must build a condition from two rules' conditions and print the condition readably. A condition that reads other records, such as `not exists OpenDelinquencyFlag for this`, makes that harder, and the drafts leave such parts out.
+- Con: the compiler must build a condition from two rules' conditions and print the condition readably. A condition that reads other records, such as `not exists OpenDelinquencyFlag for this`, makes that harder. The subsection "How the message speaks of `not exists OpenDelinquencyFlag for this`" proposes how.
 - Con: the message runs over several lines. The messages on `wiki/Normative/diagnostics.md` are each printed as one line today. The diagnostics page and the console must show a message of several lines well.
 - Con: case 1 has no draft fix yet.
 
