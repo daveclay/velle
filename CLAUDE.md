@@ -193,15 +193,21 @@ default and are not applied back over existing choices without his say.
 - The compiler errors when a statement's meaning is undefined. It advises
   when the meaning is defined but the author may not have intended it, and
   the advisory is silenced by an explicit spelling.
-- When a decision about the validator is between rejecting a spec and
-  accepting the spec, prefer rejecting (Dave, 2026-12-07). A spec whose
-  author is not clear or explicit enough is rejected. The validator is
-  refined to accept more only when a rejected spec has a valid reading by a
-  hypothetical author. The validator is being refined toward something the
-  public can use: expressive of whatever their business needs, flexible in
-  what the validator can do, and still vigilant where the author is not
-  clear. A decision to accept that is limited in scope can contradict an
-  earlier decision without anyone noticing, and a rejection cannot.
+- When Dave and a session judge a spec that was written to test the
+  validator, and the spec is questionable, the judgment is that the
+  validator rejects the spec (Dave, 2026-12-07). The test is whether anyone
+  can find a sensible reading of the spec. A spec with no such reading, such
+  as one that reads as contradicting itself, is rejected. The validator is
+  refined to accept a rejected spec only when the spec has a valid reading
+  by a hypothetical author. The judgment is subjective. The rule exists to
+  stop the back and forth of trying to be lenient toward a questionable
+  spec, in which a narrow decision to accept contradicts an earlier decision
+  without anyone noticing.
+- That rule and the advisory are separate (Dave, 2026-12-07). A spec that
+  has a valid reading and works, where only the author's intent is in
+  doubt, is accepted with an advisory. The advisory is Velle saying: "I read
+  this spec in this way, and the spec will work, but whether the way the
+  spec works is what you intended is not clear."
 - Rejections are as much the system's information as committed state. For
   each `never` the author chooses whether a violation is refused at the door
   or recorded as a finding; the language never decides that. A rejection,
