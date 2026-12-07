@@ -4,7 +4,7 @@
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
-**See:** `wiki/Normative/checks.md` V38, the check this OQ is about, V10, V29, and V41, the checks OQ311 changed or relied on, V15, which asks whether two rules can be chosen at one commit, and A12, the advisory for a scheduled rule the compiler cannot decide; `compiler/CLAUDE.md`, "Errors and advisories", the rule that says when a new check gives an error and when an advisory; Reference §21, "What the compiler checks", which describes V38 to authors; `wiki/Normative/singular_references.md`, which mentions V38 beside the read of one record; `compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`, the code of V38; `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt`, the tests of V38; `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`, which holds the scheduled-rule spec of section 2; OQ311 in the settled table of `working-docs/QUESTIONS.md`, which decided how a rule and a prohibition meet; OQ279 and OQ280 in `working-docs/QUESTIONS.md`, two open questions about V38 that this OQ's answers decide.
+**See:** `wiki/Normative/checks.md` V38, the check this OQ is about, V10, whose message is the model for D2's message, V41, which refuses a rule that can never take effect, and V15, which asks whether two rules can be chosen at one commit; `compiler/CLAUDE.md`, "Errors and advisories", the rule that says when a new check gives an error and when an advisory; Reference §21, "What the compiler checks", which describes V38 to authors; `wiki/Normative/singular_references.md`, which mentions V38 beside the read of one record; `compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`, the code of V38; `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt`, the tests of V38; OQ311 in the settled table of `working-docs/QUESTIONS.md`, which decided how a rule and a prohibition meet; OQ279 and OQ280 in `working-docs/QUESTIONS.md`, two open questions about V38 that this OQ's answers decide.
 
 ---
 
@@ -16,15 +16,12 @@
 | D2 | This file's second decision: whether the compiler says nothing, refuses the spec, or advises, when two creating rules can both create a record for one account at one commit, but each rule also takes effect alone for other accounts. |
 | Valid reading | A result of running a spec that an author could have meant. Section 4 defines the term. |
 | Option A, Option B, Option C | The three answers D2 offers: the running system turns the request away, the compiler refuses the spec, or the compiler gives an advisory. |
-| A12 | The advisory the compiler gives when the compiler cannot tell whether a scheduled rule meets a prohibition. |
 | V15 | The check that refuses two rules chosen at one commit when their order matters. The check's question "can these two rules be chosen at one commit?" is the one D2's case 2 needs. |
 | Case 1, Case 2, Case 3 | The three specs under D2, "Where Option B could go wrong": a rule that takes the account into a second creating rule's condition, two rules whose conditions overlap but which no commit sets off together, and an overlap at a balance that no request can set. |
 | OQ311 D1 | OQ311's decision that a valid spec is one whose statements are consistent with each other. |
 | OQ311 D2 | OQ311's decision that a rule a request sets off is asked nothing, and the running system turns away a request that would break a prohibition. Section 2 shows the spec. |
-| OQ311 D3 | OQ311's decision that the compiler refuses a rule that fires on a schedule, or after a commit, when the rule's condition and a prohibition meet. Section 2 shows the spec. |
-| V10 | The check that compares a rule that assigns a field with each prohibition that reads the field. |
+| V10 | The check that compares a rule that assigns a field with each prohibition that reads the field. The message of V10 states the problem as a condition in the author's words. |
 | V12 | The check that accepts a read of one record, such as `(OpenDelinquencyFlag for account)`, only when the spec declares a limit of one record. |
-| V29 | The check that compares a rule that fires on a schedule, or after a commit through `after commit`, with the prohibitions. |
 | V38 | The check that refuses rules a request sets off when the rules can create two records under a limit of one record. |
 | V41 | The check that refuses a rule that can never fire without the transaction closing in a forbidden state. |
 
@@ -41,9 +38,9 @@ In both cases the solver gives one record that the rules fire for. The compiler 
 
 V38 has not changed since OQ276 built V38 on 2026-11-30. OQ311's file did not mention V38, so the build of OQ311 left V38 in place. `RulesKeepOneRecordLimitTest`, "no example spec draws the check", shows that no spec under `examples/` draws V38 today.
 
-## 2. What OQ311 decided, shown on two specs
+## 2. What OQ311 decided for a rule that a request sets off
 
-OQ311 D1 decided that a valid spec is one whose statements are consistent with each other. Dave, 2026-12-06: "rules operate with the 'protection' of prohibitions, not that rules need to meet prohibitions." Two further decisions of OQ311 split the cases where a rule meets a prohibition by who set the rule off.
+OQ311 D1 decided that a valid spec is one whose statements are consistent with each other. Dave, 2026-12-06: "rules operate with the 'protection' of prohibitions, not that rules need to meet prohibitions." OQ311 D2 decided what that means for one rule that a request sets off and one prohibition.
 
 ### OQ311 D2: a rule a request sets off is asked nothing
 
@@ -71,40 +68,7 @@ rule ApplyWithdrawal when Withdraw {              -- Fires for each Withdraw tha
 
 A withdrawal of 50 from an account that holds 10 is turned away when the system runs. The compiler does not object, because the prohibition is there to turn that withdrawal away. Dave, 2026-12-06: "The prohibitions are generally there on behalf of the rule." The caller asked for something the business forbids, and the caller is told no.
 
-### OQ311 D3: the compiler refuses a scheduled rule that a prohibition forbids
-
-The spec is the one in `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`, `closingDormantAccounts`.
-
-```velle
-act Account {                                       -- A stored account.
-    owner: text
-    balance: integer
-    dormant: boolean initially false
-    closed: boolean initially false
-}
-
-shape DormantAccount = Account where dormant and not closed   -- An account marked dormant and still open.
-
-never (Account where closed and balance > 0)        -- "A closed account holds no money."
-
-transient act MarkDormant {                         -- The request that marks an account dormant.
-    account: one Account
-}
-
-rule ApplyMarkDormant when MarkDormant {
-    account.dormant = true
-}
-
-rule CloseDormant when DormantAccount on Nightly {  -- Fires on the scheduler's nightly tick. No request sets the rule off.
-    closed = true                                   -- For a dormant account that still holds money, the prohibition forbids this.
-}
-```
-
-The compiler refuses this spec, and the message says that the prohibition forbids the closing for "a DormantAccount where balance > 0". The nightly rule has no caller to tell. The firing would be turned away every night, forever, and nobody would hear. The compiler decides from the conditions alone, without running the rule: the rule's condition and the prohibition are both the spec's own statements, and they meet for one set of accounts. OQ311's file called that meeting "a business case that the product owner and the engineer have not discussed yet." Dave, 2026-12-06: "scheduled rules do feel different from rules on incoming acts."
-
-### What separates the two
-
-In the D2 spec, the caller asked for the forbidden thing, and the prohibition answers the caller. In the D3 spec, the scheduler set the rule off, and no caller asked for anything. The spec told the system to do something that the spec also forbids, and the compiler can see from the conditions where that happens.
+OQ311 decided nothing about two rules that conflict with each other. D1 and D2 of this file take up that case.
 
 ## 3. Two creating rules where one can never take effect
 
@@ -236,8 +200,8 @@ The same three points hold for any spec set up this way, with two rules that can
 
 When two creating rules can both create a record for the same account at one commit under a limit of one record, but each rule also takes effect alone for other accounts, as `FlagLow` and `FlagWatched` do in the spec above, does the compiler say nothing, refuse the spec, or compile the spec with an advisory?
 
-- **Option A, as in OQ311 D2.** The spec compiles. The running system turns away the report of 7 and names the limit.
-- **Option B, as in OQ311 D3.** The compiler refuses the spec. The message names both rules, the limit, and the accounts that are the problem in the author's words, such as "an Account where balance > 5 and balance < 10", and asks the author to say which rule creates the record for those accounts.
+- **Option A, the running system turns the request away.** The spec compiles. The running system turns away the report of 7 and names the limit.
+- **Option B, the compiler refuses the spec.** The message names both rules, the limit, and the accounts that are the problem in the author's words, such as "an Account where balance > 5 and balance < 10", and asks the author to say which rule creates the record for those accounts.
 - **Option C, an advisory.** The spec compiles, and the compiler gives an advisory with the same message as Option B. The running system still turns away the report of 7.
 
 Recommendation: Option B. The spec has no valid reading, so the collision is always a mistake, and the author should hear of the mistake before the system runs. The rule in `compiler/CLAUDE.md`, "Errors and advisories", gives an error for a statement whose meaning the spec leaves undefined. The running system does define a result, the refusal of the report of 7, but no author means that result. The result the author did mean, one flag for the account, is left undefined, because nothing in the spec says which rule creates that flag. The author answers the error by adding a condition to one rule, which says which rule wins.
@@ -436,24 +400,24 @@ The argument for Option B does not rest on both rules testing `not exists OpenDe
 
 #### The options weighed
 
-**Option A, as in OQ311 D2**
+**Option A, the running system turns the request away**
 
 - Pro: every rule a request sets off is treated the same way. The compiler asks nothing of such a rule.
 - Pro: V38 is removed, with `Replay.ofEntering` and `canTakeARecordInto`, which only V38 uses. OQ279 and OQ280 close.
 - Con: the author learns of the collision only when a caller is turned away, and the caller is told about flags the caller did not ask for.
 - Con: a spec with no valid reading compiles without a word from the compiler.
 
-**Option B, as in OQ311 D3**
+**Option B, the compiler refuses the spec**
 
 - Pro: the author hears of the collision before the system runs, with the accounts that are the problem written as a condition the author can add to one rule.
 - Pro: the error follows the rule in `compiler/CLAUDE.md`, "Errors and advisories". The meaning the author intended, one record for the account, is undefined until the spec says which rule creates the record.
 - Pro: no spelling to silence the error is needed, because no author means the collision to happen.
 - Pro: the fix the error asks for also states a business fact, which rule wins for the accounts both rules cover.
-- Pro: for two rules that the solver can show are chosen at one commit for one account, the compiler decides from the conditions, as V10 and V29 decide for a scheduled rule, and stops building a record and running the rules. OQ280 closes for that case.
+- Pro: for two rules that the solver can show are chosen at one commit for one account, the compiler decides from the conditions and stops building a record and running the rules. OQ280 closes for that case.
 - Con: the conditions alone do not show case 1. Case 1 either keeps today's reasoning about rule bodies and today's run of the rules, or is left to the running system.
 - Con: in cases 2 and 3, the compiler refuses a spec that never collides. The author must narrow one rule's condition before the spec compiles, although the narrowed spec runs exactly as before.
 - Con: the compiler checks a rule that a request sets off against a limit of one record, and against no other prohibition. A product owner meets two answers for a request: a limit of one record is checked by the compiler, and "an account is never below zero" is not. The difference has a reason that the product owner can be told. A balance below zero is something a caller can ask for, and the prohibition answers the caller. A second record from two rules at one commit is something no caller asked for.
-- Con: V38 is rewritten rather than removed. OQ279 is answered by the rewrite: where the solver cannot tell, the compiler gives an advisory, as advisory A12 does for a scheduled rule.
+- Con: V38 is rewritten rather than removed. OQ279 is answered by the rewrite: where the solver cannot tell, the compiler gives an advisory.
 
 **Option C, an advisory**
 
@@ -477,7 +441,7 @@ Option A:
 
 Option B:
 
-- V38 is rewritten to decide from the conditions, without building a record and running the rules. The compiler asks the solver whether both creating rules can be chosen for one record at one commit, the question V15 asks through `canCoFire`. The compiler refuses the spec when they can, with the problem stated as a condition, as V10 states the problem of a scheduled rule, and the message asks the author to say which rule creates the record for those records (`wiki/Normative/checks.md` V38; `OneRecordLimitCheck.kt`).
+- V38 is rewritten to decide from the conditions, without building a record and running the rules. The compiler asks the solver whether both creating rules can be chosen for one record at one commit, the question V15 asks through `canCoFire`. The compiler refuses the spec when they can, with the problem stated as a condition in the author's words. The message of V10 is the model for that wording. The message asks the author to say which rule creates the record for those records (`wiki/Normative/checks.md` V38; `OneRecordLimitCheck.kt`).
 - Where the solver cannot tell, the compiler gives an advisory instead of saying nothing.
 - For case 1, either `canTakeARecordInto` and `Replay.ofEntering` stay, or the case is left to the running system. In the second form, `Replay.ofEntering` is deleted.
 - The tests in `RulesKeepOneRecordLimitTest.kt` and the diagnostic specs `V38-*.velle` change to the new messages.
