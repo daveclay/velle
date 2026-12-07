@@ -9,6 +9,8 @@ import velle.generated.pharmacy.*
 /**
  * never (Drug where ((schedule < 0) or (schedule == 1)) or (schedule > 5))
  *
+ * never (Drug where reorderPoint < 0)
+ *
  */
 class DrugSpec : SpecSupport() {
 }

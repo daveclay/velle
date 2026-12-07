@@ -14,7 +14,7 @@ OUTPUT=""
 
 work() {
   (cd "${CALLED_FROM:-$REPOSITORY}" && WORK_IDEA="$SANDBOX/idea" WORK_IDEA_RUNNING="${IDEA_RUNNING:-false}" WORK_NO_REEXEC=1 WORK_TODAY=2026-11-28 WORK_START_TEST="${START_TEST:-0}" WORK_LOCK_WAIT=5 \
-    WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
+    WORK_FAST_TESTS="${FAST_TESTS:-true}" WORK_EXAMPLE_COMPILE="${EXAMPLE_COMPILE:-true}" WORK_SLOW_TESTS="${SLOW_TESTS:-true}" "$SCRIPT" "$@" 2>&1)
 }
 
 in_repository() {
@@ -140,6 +140,7 @@ echo "start"
 new_repository
 succeeds "start takes the OQ" start oq1 "first session"
 check "start prints the worktree" output_says "$(worktree_of oq1)"
+check "start says where the OQ's file is written, in the main checkout" output_says "$REPOSITORY/working-docs/questions/OQ1-<slug>.md"
 check "start creates the branch" in_repository show-ref --verify -q refs/heads/oq1
 check "start creates the worktree" test -d "$(worktree_of oq1)"
 check "start writes the flag at the front of the line" questions_say "- **OQ1** — (being built since 2026-11-28) Make an act say who asked"
@@ -152,6 +153,41 @@ refuses "start of a settled OQ is refused" "no open line" start oq0 "first sessi
 refuses "start with no label is refused" "needs a label" start oq2
 succeeds "start --discuss takes the OQ for a design conversation" start oq2 --discuss "design talk"
 check "the flag says being discussed" questions_say "(being discussed since 2026-11-28) Decide what a read returns"
+check "start --discuss commits the flag alone" test "$(in_repository log -1 --format=%s)" = "OQ2: discussion started"
+check "start --discuss makes no branch" test -z "$(in_repository branch --list oq2)"
+check "start --discuss makes no worktree" test ! -d "$(worktree_of oq2)"
+check "start --discuss says where the OQ's file is, in the main checkout" output_says "$REPOSITORY/working-docs/questions/OQ2-second.md"
+check "start --discuss names the command that makes the worktree" output_says "work worktree oq2"
+refuses "a second design conversation of a held OQ is refused" "OQ2 is held" start oq2 --discuss "another talk"
+
+echo "a design conversation, then its worktree, then its build"
+new_repository
+refuses "worktree of an OQ nobody holds is refused" "is not held" worktree oq2
+succeeds "start --discuss" start oq2 --discuss "design talk"
+succeeds "resume of a design conversation with no branch" resume oq2 --discuss
+check "resume makes no worktree for it" test ! -d "$(worktree_of oq2)"
+check "resume says where the OQ's file is" output_says "$REPOSITORY/working-docs/questions/OQ2-second.md"
+check "resume names the next item" output_says "- [ ] Write the first thing"
+succeeds "status of a design conversation with no branch" status
+check "status says the OQ has no worktree" output_says "no branch and no worktree"
+succeeds "worktree makes the branch and the worktree of a held OQ" worktree oq2
+check "worktree prints the directory" output_says "$(worktree_of oq2)"
+check "the branch exists" in_repository show-ref --verify -q refs/heads/oq2
+check "the worktree exists" test -d "$(worktree_of oq2)"
+check "the OQ is still being discussed" questions_say "(being discussed since 2026-11-28) Decide what a read returns"
+succeeds "worktree a second time changes nothing" worktree oq2
+check "the second call prints the same directory" output_says "$(worktree_of oq2)"
+succeeds "start of the build takes over the design conversation" start oq2 "builder"
+check "start says whose conversation is over" output_says "design talk"
+check "start prints the worktree the conversation made" output_says "$(worktree_of oq2)"
+check "the flag says being built" questions_say "(being built since 2026-11-28) Decide what a read returns"
+check "the flag is written once" test "$(questions | grep -c 'being ')" = "1"
+refuses "a second build of a held OQ is refused" "OQ2 is held" start oq2 "second builder"
+refuses "a design conversation of an OQ being built is refused" "OQ2 is held" start oq2 --discuss "late talk"
+succeeds "start --discuss of another OQ" start oq1 --discuss "design talk"
+succeeds "start of a build whose conversation made no worktree" start oq1 "builder"
+check "start makes the branch" in_repository show-ref --verify -q refs/heads/oq1
+check "start makes the worktree" test -d "$(worktree_of oq1)"
 
 echo "two starts at the same moment"
 new_repository
@@ -195,14 +231,18 @@ git -C "$(worktree_of oq2)" reset -q --hard HEAD~1
 
 echo "built" > "$(worktree_of oq2)/compiler/Reads.kt"
 commit_in "$(worktree_of oq2)" "Reads return their records"
-refuses "finish refuses a settled OQ whose file is still on the branch" "git rm" finish oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
-git -C "$(worktree_of oq2)" rm -q working-docs/questions/OQ2-second.md working-docs/examples/survey/01-old-refused.velle
+git -C "$(worktree_of oq2)" rm -q working-docs/examples/survey/01-old-refused.velle
 commit_in "$(worktree_of oq2)" "OQ2 settled"
 echo "untracked" > "$(worktree_of oq2)/compiler/Unfinished.kt"
 refuses "finish refuses a worktree with uncommitted changes" "uncommitted changes" finish oq2 -m "a read returns its records"
 rm "$(worktree_of oq2)/compiler/Unfinished.kt"
 FAST_TESTS=false refuses "finish refuses a branch whose tests fail" "its tests fail" finish oq2 -m "a read returns its records"
 check "a refused branch is still there" in_repository show-ref --verify -q refs/heads/oq2
+EXAMPLE_COMPILE="echo 'e: file://$(worktree_of oq2)/examples/shop/output/Givens.kt:12:1 does not implement somePrescription' && echo generated > examples-generated.txt && false" \
+  refuses "finish refuses a branch the examples do not compile with" "examples do not compile with it" finish oq2 -m "a read returns its records"
+check "the refusal names the file and line" output_says "examples/shop/output/Givens.kt:12:1 does not implement somePrescription"
+check "the files the compile generated are discarded" test ! -e "$(worktree_of oq2)/examples-generated.txt"
+check "a branch refused for its examples is still there" in_repository show-ref --verify -q refs/heads/oq2
 refuses "finish refuses a settled row for another OQ" "settled row must read" finish oq2 -m "a read returns its records" --settled "| OQ7 — another | Reference §1 |"
 
 echo "more code" > "$REPOSITORY/compiler/Other.kt"
@@ -210,11 +250,17 @@ commit_in "$REPOSITORY" "Code finishes on main from elsewhere"
 refuses "finish refuses a branch that is not rebased on main" "not rebased on main" finish oq2 -m "a read returns its records"
 git -C "$(worktree_of oq2)" rebase -q main
 succeeds "an open on main does not make a rebased branch stale" open --no-decision "acts" "A line opened while the branch waits"
+sed -i.bak 's/- \[ \] Write the first thing/- [x] Write the first thing/' "$REPOSITORY/working-docs/questions/OQ2-second.md"
+rm "$REPOSITORY/working-docs/questions/OQ2-second.md.bak"
+echo "# OQ1 — Make an act say who asked" > "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
 succeeds "finish merges a rebased, passing branch" finish oq2 -m "a read returns its records" --settled "| OQ2 — what a read returns | Reference §22 |"
 check "the merge commit names the OQ" test "$(in_repository log -1 --format=%s)" = "Merge OQ2: a read returns its records"
 check "the merge is one merge commit" test "$(in_repository rev-list --parents -1 HEAD | wc -w | tr -d ' ')" = "3"
 check "the branch's code is on main" test -f "$REPOSITORY/compiler/Reads.kt"
 check "the OQ's line is gone" questions_do_not_say "**[OQ2]"
+check "finish deletes the settled OQ's file from the main checkout, uncommitted marks and all" test ! -e "$REPOSITORY/working-docs/questions/OQ2-second.md"
+check "the deletion is committed" test -z "$(in_repository ls-files working-docs/questions/OQ2-second.md)"
+check "the file another session is writing in the main checkout is left alone" test "$(in_repository status --porcelain --untracked-files=all)" = "?? working-docs/questions/OQ1-who-asked.md"
 check "the flag is gone" questions_do_not_say "being built"
 check "the settled row is at the top of the table" test "$(questions | grep -n '^| OQ2' | cut -d: -f1)" = "$(( $(questions | grep -n '^|---' | cut -d: -f1) + 1 ))"
 check "the row of the deleted survey file is gone" test "$(grep -c '01-old-refused' "$REPOSITORY/working-docs/examples/survey/README.md")" = "0"
@@ -238,47 +284,84 @@ done
 check "the slow run that finish started still ran, and passed" test "$(in_repository rev-parse -q --verify verified)" = "$(in_repository rev-parse main)"
 check "the request is used up" test ! -e "$REPOSITORY/.git/work/test-requested"
 
-echo "finish of a design conversation"
+echo "finish of a design conversation that wrote only the OQ's file"
 new_repository
 succeeds "start --discuss" start oq1 --discuss "design talk"
-echo "# OQ1 — Make an act say who asked" > "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
-commit_in "$(worktree_of oq1)" "OQ1: its file"
+echo "# OQ1 — Make an act say who asked" > "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+FAST_TESTS=false succeeds "finish with no branch runs no tests and merges nothing" finish oq1 -m "its file is written"
+check "finish says nothing was merged" output_says "nothing was merged"
+check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
+check "finish commits the file written in the main checkout" test "$(in_repository show HEAD:working-docs/questions/OQ1-who-asked.md)" = "# OQ1 — Make an act say who asked"
+check "the commit is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
+check "the main checkout is clean" test -z "$(in_repository status --porcelain)"
+check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
+succeeds "the OQ can be taken again" start oq1 --discuss "the talk goes on"
+succeeds "release of a design conversation with no branch" release oq1
+check "release removes the flag" questions_do_not_say "being discussed"
+check "release says there was no branch" output_says "had no branch"
+refuses "finish of an OQ with no branch that nobody holds is refused" "is not held" finish oq1 -m "nothing"
+
+echo "finish of a design conversation with a survey file"
+new_repository
+succeeds "start --discuss" start oq1 --discuss "design talk"
+succeeds "worktree for the survey file" worktree oq1
+echo "# OQ1 — Make an act say who asked" > "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+echo "-- a new spelling" > "$(worktree_of oq1)/working-docs/examples/survey/02-new-refused.velle"
+commit_in "$(worktree_of oq1)" "OQ1: a survey file"
 FAST_TESTS=false succeeds "finish of working documents alone runs no tests" finish oq1 -m "its file is written"
 check "the line stays, linked to its new file, with no flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
+check "finish commits the file written in the main checkout" test "$(in_repository show HEAD:working-docs/questions/OQ1-who-asked.md)" = "# OQ1 — Make an act say who asked"
+check "the branch's survey file is on main" test -f "$REPOSITORY/working-docs/examples/survey/02-new-refused.velle"
+check "the main checkout is clean" test -z "$(in_repository status --porcelain)"
 check "no slow run is asked for" test ! -e "$REPOSITORY/.git/work/test-requested"
 
 echo "share"
 new_repository
+OQ1_FILE="$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+oq1_file_on_main_says() {
+  in_repository show HEAD:working-docs/questions/OQ1-who-asked.md | grep -qx -- "$1"
+}
 succeeds "start --discuss before share" start oq1 --discuss "design talk"
 refuses "share of an OQ with no file is refused" "has no file" share oq1
-echo "# OQ1 — Make an act say who asked" > "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
-refuses "share of an uncommitted file is refused" "uncommitted" share oq1
-commit_in "$(worktree_of oq1)" "OQ1: its file"
-succeeds "share puts the file on main" share oq1
-check "the file is on main" test -e "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+echo "# OQ1 — Make an act say who asked" > "$OQ1_FILE"
+echo "written by the session that holds OQ2" >> "$REPOSITORY/working-docs/questions/OQ2-second.md"
+succeeds "share commits the file written in the main checkout" share oq1
+check "the file is committed on main" oq1_file_on_main_says "# OQ1 — Make an act say who asked"
+check "the commit is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
 check "the line is linked and still flagged" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — (being discussed since 2026-11-28) Make an act say who asked"
-check "the OQ is still held" test -d "$(worktree_of oq1)"
-echo "D1" >> "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
-commit_in "$(worktree_of oq1)" "OQ1: D1"
+check "share makes no worktree" test ! -d "$(worktree_of oq1)"
+check "share leaves another OQ's file uncommitted" test "$(in_repository status --porcelain)" = " M working-docs/questions/OQ2-second.md"
+in_repository checkout -q -- working-docs/questions/OQ2-second.md
+HEAD_BEFORE_SHARE=$(in_repository rev-parse main)
+succeeds "share with nothing new" share oq1
+check "share with nothing new commits nothing" test "$(in_repository rev-parse main)" = "$HEAD_BEFORE_SHARE"
+succeeds "worktree for the survey file" worktree oq1
+echo "-- a new spelling" > "$(worktree_of oq1)/working-docs/examples/survey/02-new-refused.velle"
+commit_in "$(worktree_of oq1)" "OQ1: a survey file"
+echo "D1" >> "$OQ1_FILE"
 printf '#!/bin/sh\necho "$*" >> "%s/opened-in-idea"\n' "$SANDBOX" > "$SANDBOX/idea"
 chmod +x "$SANDBOX/idea"
 IDEA_RUNNING=true succeeds "waiting shares what was written since" waiting oq1 "D1"
 sleep 1
-check "waiting opens the file on main in the project's IDEA window when IDEA is running" grep -qx "$REPOSITORY $REPOSITORY/working-docs/questions/OQ1-who-asked.md" "$SANDBOX/opened-in-idea"
+check "waiting opens the file on main in the project's IDEA window when IDEA is running" grep -qx "$REPOSITORY $OQ1_FILE" "$SANDBOX/opened-in-idea"
 rm -f "$SANDBOX/opened-in-idea"
 succeeds "waiting when IDEA is not running" waiting oq1 "D1"
 sleep 1
 check "waiting does not start IDEA" test ! -e "$SANDBOX/opened-in-idea"
-check "main has the later text" grep -qx "D1" "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
-echo "D2" >> "$(worktree_of oq1)/working-docs/questions/OQ1-who-asked.md"
-commit_in "$(worktree_of oq1)" "OQ1: D2"
+check "main has the later text" oq1_file_on_main_says "D1"
+check "the survey file written on the branch is on main" test -f "$REPOSITORY/working-docs/examples/survey/02-new-refused.velle"
+echo "D2" >> "$OQ1_FILE"
 succeeds "finish after a share" finish oq1 -m "D1 and D2 await Dave"
-check "main has the last text" grep -qx "D2" "$REPOSITORY/working-docs/questions/OQ1-who-asked.md"
+check "main has the last text" oq1_file_on_main_says "D2"
 check "the line keeps its link and loses its flag" questions_say "- **[OQ1](questions/OQ1-who-asked.md)** — Make an act say who asked"
 succeeds "start of a build before share" start oq2 "builder"
 echo "code" > "$(worktree_of oq2)/code.txt"
 commit_in "$(worktree_of oq2)" "OQ2: code"
-refuses "share of a branch with code is refused" "changes code" share oq2
+sed -i.bak 's/- \[ \] Write the first thing/- [x] Write the first thing/' "$REPOSITORY/working-docs/questions/OQ2-second.md"
+rm "$REPOSITORY/working-docs/questions/OQ2-second.md.bak"
+succeeds "share of an OQ whose branch has code commits its file" share oq2
+check "the mark is committed on main" test "$(in_repository show HEAD:working-docs/questions/OQ2-second.md | grep -c '^- \[x\]')" = "1"
+check "the branch's code is not on main" test ! -e "$REPOSITORY/code.txt"
 succeeds "waiting on a branch with code still marks it" waiting oq2 "D1"
 succeeds "status after waiting" status
 check "status lists it as waiting" output_says "OQ2  D1"
@@ -303,13 +386,15 @@ FAST_TESTS=false refuses "a branch that also changes code still runs its tests" 
 echo "resume, release, waiting, status"
 new_repository
 succeeds "start" start oq2 "worker under the reads round"
-sed -i.bak 's/- \[ \] Write the first thing/- [x] Write the first thing/' "$(worktree_of oq2)/working-docs/questions/OQ2-second.md"
-rm "$(worktree_of oq2)/working-docs/questions/OQ2-second.md.bak"
+sed -i.bak 's/- \[ \] Write the first thing/- [x] Write the first thing/' "$REPOSITORY/working-docs/questions/OQ2-second.md"
+rm "$REPOSITORY/working-docs/questions/OQ2-second.md.bak"
 echo "first" > "$(worktree_of oq2)/compiler/First.kt"
 commit_in "$(worktree_of oq2)" "OQ2: write the first thing"
+succeeds "share commits the mark" share oq2
 echo "half done" > "$(worktree_of oq2)/compiler/Second.kt"
 succeeds "resume of a held OQ" resume oq2
 check "resume prints the worktree" output_says "$(worktree_of oq2)"
+check "resume says where the OQ's file is" output_says "$REPOSITORY/working-docs/questions/OQ2-second.md"
 check "resume lists the item that is done" output_says "- [x] Write the first thing"
 check "resume names the next item" output_says "- [ ] Write the second thing"
 check "resume shows the uncommitted changes" output_says "compiler/Second.kt"
@@ -354,7 +439,7 @@ commit_in "$REPOSITORY" "OQ2: its decisions"
 OQ2_ON_MAIN="$REPOSITORY/working-docs/questions/OQ2-second.md"
 IDEA_RUNNING=true succeeds "view of an OQ nobody holds" view oq2
 check "view prints the copy on main" output_says "$OQ2_ON_MAIN"
-check "view says it is the copy on main" output_says "the copy on main"
+check "view says it is in the main checkout" output_says "in the main checkout:"
 check "view opens main's copy at the first decision not decided" opened_in_idea "$REPOSITORY --line 5 $OQ2_ON_MAIN"
 rm -f "$SANDBOX/opened-in-idea"
 IDEA_RUNNING=true succeeds "view of a named decision" view oq2 D3
@@ -368,25 +453,22 @@ check "view says IDEA is not running" output_says "IDEA is not running"
 check "view prints the line when IDEA is not running" output_says "line 5"
 check "view does not start IDEA" test ! -e "$SANDBOX/opened-in-idea"
 succeeds "start before a view of a held OQ" start oq2 "worker"
-OQ2_ON_BRANCH="$(worktree_of oq2)/working-docs/questions/OQ2-second.md"
-sed -i.bak 's/^### D2. A read says its order$/### D2. A read says its order · Decided 2026-11-29/' "$OQ2_ON_BRANCH"
-rm "$OQ2_ON_BRANCH.bak"
+sed -i.bak 's/^### D2. A read says its order$/### D2. A read says its order · Decided 2026-11-29/' "$OQ2_ON_MAIN"
+rm "$OQ2_ON_MAIN.bak"
 echo "code" > "$(worktree_of oq2)/compiler/Reads.kt"
-commit_in "$(worktree_of oq2)" "OQ2: D2 decided, and code"
+commit_in "$(worktree_of oq2)" "OQ2: code"
 HEAD_BEFORE_VIEW=$(in_repository rev-parse main)
 QUESTIONS_BEFORE_VIEW=$(questions)
 CALLED_FROM="$(worktree_of oq2)" IDEA_RUNNING=true succeeds "view of a held OQ from inside its worktree" view OQ2
-check "view prints the copy on the branch" output_says "$OQ2_ON_BRANCH"
-check "view says it is the copy on the branch" output_says "the copy on branch oq2"
-check "view says main's copy is older" output_says "The copy on main is older"
-check "view opens the branch's copy at the first decision not decided there" opened_in_idea "$REPOSITORY --line 7 $OQ2_ON_BRANCH"
+check "view prints the file in the main checkout, not the worktree's old copy" test "$(echo "$OUTPUT" | grep -c "^$OQ2_ON_MAIN$")" = "1"
+check "view says the file has changes not yet committed" output_says "changes not yet committed"
+check "view opens it at the first decision not decided there" opened_in_idea "$REPOSITORY --line 7 $OQ2_ON_MAIN"
 check "view commits nothing" test "$(in_repository rev-parse main)" = "$HEAD_BEFORE_VIEW"
 check "view leaves QUESTIONS.md as it was" test "$(questions)" = "$QUESTIONS_BEFORE_VIEW"
-check "view leaves the branch clean" test -z "$(git -C "$(worktree_of oq2)" status --porcelain)"
-sed -i.bak 's/^### D3. A read says its count$/### D3. A read says its count · Decided 2026-11-29/' "$OQ2_ON_BRANCH"
-rm -f "$OQ2_ON_BRANCH.bak" "$SANDBOX/opened-in-idea"
+sed -i.bak 's/^### D3. A read says its count$/### D3. A read says its count · Decided 2026-11-29/' "$OQ2_ON_MAIN"
+rm -f "$OQ2_ON_MAIN.bak" "$SANDBOX/opened-in-idea"
 IDEA_RUNNING=true succeeds "view when every decision is decided" view oq2
-check "view opens at the top when every decision is decided" opened_in_idea "$REPOSITORY --line 1 $OQ2_ON_BRANCH"
+check "view opens at the top when every decision is decided" opened_in_idea "$REPOSITORY --line 1 $OQ2_ON_MAIN"
 check "view says every decision is decided" output_says "every decision is decided"
 rm -f "$SANDBOX/opened-in-idea"
 succeeds "start of a one-line OQ" start oq1 "worker"

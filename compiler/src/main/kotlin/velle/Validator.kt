@@ -13,25 +13,24 @@ import velle.validation.*
  * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
  * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
  * V12 asks the solver nothing: it accepts a read of one record of a refinement
- * by the prohibition that limits the record to one, found by its spelling,
- * since the translation does not work out a count. V38 checks that the rules
+ * by the prohibition that limits the record to one, found by its spelling.
+ * V38 checks that the rules
  * keep that prohibition inside a commit, where a firing runs without its
- * condition read again: it is an error only when a run of the solver's record
- * through the runtime breaks the limit, and it says nothing where the solver
- * gives no record, where the rule that runs first fires for another record or
- * on leaving its condition, and where the run keeps the limit
- * (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
+ * condition read again: it is an error when the solver shows one record that
+ * two creating rules are chosen for, or that a rule chosen with a creating rule
+ * takes into a second creating rule's condition, and advisory A13 where the
+ * solver could not tell; it runs no rule (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
  * meet a condition, and whether any record of an act meets none of the
  * prohibitions checked at its own commit, and are errors only on the solver's
  * proof that none can (`validation/ContradictingStatementsCheck.kt`). V29 accepts such a limit beside a
- * creating rule that fires with nobody asking by how the rule is written.
+ * creating rule that fires without a request by how the rule is written.
  * Still open: the body translation does
  * not follow a sum the body takes records from, a count or `exists` a
  * filter-field write changes, or anything a `for each` does, and the other
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 for a read of a base shape, which is
- * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A10 are advisory, via
+ * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A12 are advisory, via
  * Validator.advisories.
  *
  * This class holds what the checks share: the model, the diagnostics they add
@@ -57,15 +56,22 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         fun validate(declarations: List<Decl>): List<Diagnostic> =
             allDiagnostics(declarations).filterNot { diagnostic -> diagnostic.advisory }
 
-        fun validate(source: String): List<Diagnostic> = validate(Parser.parse(source))
+        fun validate(source: String): List<Diagnostic> = placed(source, validate(Parser.parse(source)))
+
+        /** Each of [diagnostics] with the lines of [source] that its message names. */
+        private fun placed(source: String, diagnostics: List<Diagnostic>): List<Diagnostic> {
+            if (diagnostics.isEmpty()) return diagnostics
+            val places = PlacesInTheSpec(source)
+            return diagnostics.map { diagnostic -> diagnostic.copy(places = places.placesNamedIn(diagnostic.message)) }
+        }
 
         /** The advisory findings (checks.md A-series): guidance, never blocking. */
         fun advisories(source: String): List<Diagnostic> =
-            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.note }
+            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.note })
 
         /** The notes: what the compiler could not settle about a spec that compiles. Never blocking. */
         fun notes(source: String): List<Diagnostic> =
-            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.note }
+            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.note })
     }
 
     fun run() {
@@ -110,6 +116,7 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
         checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
         checkRulesAgainstProhibitions() // V41 (a rule and a prohibition that cannot both take effect, over an act's whole transaction)
+        checkSentencesReadBeforeTheirRule() // A11 (advisory): a sentence about a stored record, written over a request and read before its rule
         reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 

@@ -17,6 +17,7 @@ import velle.generated.pharmacy.*
  *
  * rule ApplyCorrection when ApplicableCorrection {
  *     prescription.directions = directions
+ *     prescription.quantity = quantity
  * }
  *
  * rule RefuseCorrection when RefusedCorrection {
@@ -39,7 +40,7 @@ import velle.generated.pharmacy.*
 class FilledPrescriptionSpec : SpecSupport() {
 
     @Test
-    fun `ApplyCorrection - a new ApplicableCorrection sets prescription directions`() {
+    fun `ApplyCorrection - a new ApplicableCorrection sets prescription directions and prescription quantity`() {
         // given: a 'CorrectEntry' committed entering 'ApplicableCorrection' — transient: the act is not kept
         givens.applicableCorrection()
     }

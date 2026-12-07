@@ -1,0 +1,36 @@
+-- A nightly rule deletes a record a `never` reads, for a record the prohibition forbids the delete for: `DropDisputed`
+-- deletes every disputed payment, and a shipped order always has a payment.
+act Order {
+    shipped: boolean
+}
+
+shape Payment {
+    order: one Order
+    amount: decimal
+    disputed: boolean
+}
+
+shape DisputedPayment = Payment where disputed
+
+never (Order where shipped and not exists Payment for this)
+
+transient act Pay {
+    order: one Order
+    amount: decimal
+}
+
+rule RecordPay when Pay {
+    Payment from { order: order, amount: amount, disputed: false }
+}
+
+transient act Dispute {
+    payment: one Payment
+}
+
+rule ApplyDispute when Dispute {
+    payment.disputed = true
+}
+
+rule DropDisputed when DisputedPayment on Nightly {
+    delete this
+}

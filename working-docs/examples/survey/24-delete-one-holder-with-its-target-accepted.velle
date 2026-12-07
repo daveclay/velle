@@ -1,0 +1,24 @@
+-- One rule deletes a listing and the seller the request names, and the spec
+-- has no `is held` sentence. The compiler accepts it: check V24 takes a rule
+-- that deletes a record of the holding shape as answering for every record of
+-- that shape. At run time a second listing of the same seller is left stored,
+-- and its required `seller` reads as absent. Nothing turns the request away.
+
+act Seller {
+    name: text
+}
+
+act Listing {
+    title: text
+    seller: one Seller
+}
+
+transient act CloseAccount {
+    seller: one Seller
+    listing: one Listing
+}
+
+rule ApplyClose when CloseAccount {
+    delete listing
+    delete seller
+}

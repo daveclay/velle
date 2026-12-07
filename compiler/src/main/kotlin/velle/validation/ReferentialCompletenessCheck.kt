@@ -3,37 +3,42 @@ package velle.validation
 import velle.*
 import velle.spec.partsJoinedByOr
 
-// ── V24: referential completeness (OQ37, OQ162) ──────────────────────
+// ── V24: a required reference and a rule that deletes ────────────────
 //
-// A required reference holds the record it points at (Reference §6, §12).
-// A rule may delete a record of a shape some required `one` field can point at
-// only where no such field points at it. The author says so with `x is held`:
-// a `never` over the request that refuses a held record, or the deleting rule's
-// own condition excluding one. The other way is to delete the pointing record
-// in the same rule. A reference declared `? initially required`, an optional
-// one, and a `many` field hold nothing and need nothing. The deletion-side
-// half of V24 is in DeletionSideReferenceCheck.kt.
+// A required reference holds the record it points at (Reference §6, §12),
+// and the runtime turns away a transaction that leaves one pointing at a
+// deleted record. A rule that a request sets off deletes within that limit,
+// and the compiler asks nothing of the rule, with one exception: a rule that
+// deletes the record a required reference of a record it keeps points at
+// could never fire without its request being turned away.
+//
+// A rule that fires without a request has no request to turn away. Its
+// delete is accepted when the rule's own condition leaves a held record
+// alone, `x is not held`, or the rule deletes the pointing record too. A
+// reference declared `? initially required`, an optional one, and a `many`
+// field hold nothing and need nothing. The deletion-side half of V24 is in
+// DeletionSideReferenceCheck.kt.
 
 internal fun Validator.checkReferentialCompleteness() {
     for (site in model.deleteSites) {
-        val holdingFields = unresolvedHoldingFields(site)
-        if (holdingFields.isEmpty()) continue
-        when {
-            refusedWhileHeld(site) -> {}
-            conditionedOnNotHeld(site) -> reportReferencesMadeBesideTheDelete(site, holdingFields)
-            else -> holdingFields.forEach { holding -> reportHeldRecordDeleted(site, holding) }
-        }
+        if (firesWithoutARequest(site.rule)) reportHeldRecordDeletedWithoutARequest(site)
+        else reportDeleteThroughAReferenceTheRuleKeeps(site)
     }
+}
+
+private fun Validator.reportHeldRecordDeletedWithoutARequest(site: DeleteSite) {
+    if (conditionedOnNotHeld(site)) return
+    unresolvedHoldingFields(site).forEach { holding -> reportHeldRecordDeleted(site, holding) }
 }
 
 /** The fields that hold a record [site] deletes, leaving out the shapes the same rule also deletes. */
 private fun Validator.unresolvedHoldingFields(site: DeleteSite): List<HoldingField> {
-    val shapesDeletedByTheRule = model.deleteSites
-        .filter { other -> other.rule === site.rule }
-        .map { other -> other.shape }
-        .toSet()
+    val shapesDeletedByTheRule = shapesDeletedBy(site.rule)
     return model.holdingFields(site.shape).filter { holding -> holding.shape !in shapesDeletedByTheRule }
 }
+
+private fun Validator.shapesDeletedBy(rule: RuleDecl): Set<String> =
+    model.deleteSites.filter { other -> other.rule === rule }.map { other -> other.shape }.toSet()
 
 /** `<target> is held`, or `<target> is R` where R is exactly the held records of its base. */
 private fun Validator.testsHeld(test: Expr, target: PathExpr): Boolean {
@@ -45,66 +50,47 @@ private fun Validator.testsHeld(test: Expr, target: PathExpr): Boolean {
     return predicate == IsExpr(PathExpr("this"), "held")
 }
 
-/** A `never` over the transient act that triggers the rule refuses every request whose target is held. */
-private fun Validator.refusedWhileHeld(site: DeleteSite): Boolean {
-    val act = triggeringRequest(site.rule) ?: return false
-    return model.nevers.any { never ->
-        val forbiddenRecords = never.target as? RefName ?: return@any false
-        forbiddenRecords.name == act &&
-            forbiddenRecords.where?.let { forbidden -> forbidsHeld(forbidden, site.stmt.target) } == true
-    }
-}
-
-/** Whether [forbidden], or one of its `or` operands, tests that [target] is held. */
-private fun Validator.forbidsHeld(forbidden: Expr, target: PathExpr): Boolean =
-    partsJoinedByOr(forbidden).any { disjunct -> testsHeld(disjunct, target) }
-
-/** The transient act a rule fires for, null for a rule over kept records or on a schedule. */
-private fun Validator.triggeringRequest(rule: RuleDecl): String? =
-    model.baseOfExpr(rule.condition)?.takeIf { base -> base in model.transients }
-
 /** Whether the deleting rule's condition has the conjunct `<target> is not held`. */
 private fun Validator.conditionedOnNotHeld(site: DeleteSite): Boolean =
     conditionConjuncts(site.rule.condition).any { conjunct -> conjunct is NotExpr && testsHeld(conjunct.inner, site.stmt.target) }
 
-/** The V24 error naming [holding] and every spelling that would accept the delete. */
+/** The V24 error for a delete without a request, naming [holding] and every spelling that would accept the delete. */
 private fun Validator.reportHeldRecordDeleted(site: DeleteSite, holding: HoldingField) {
     val target = Printer.expr(site.stmt.target)
-    val refusalSpelling = triggeringRequest(site.rule)
-        ?.let { act -> "refuse the request with 'never ($act where $target is held)', " }
-        .orEmpty()
-    diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)}, and '${holding.shape}.${holding.field}: one ${holding.declaredType}' " +
-        "holds the record it points at, so a '${site.shape}' cannot be deleted while a '${holding.shape}' points at it: " +
-        "${refusalSpelling}condition the rule on '$target is not held', delete the '${holding.shape}' in the same rule, " +
-        "or declare the reference '${holding.field}: one ${holding.declaredType}? initially required' so it goes absent " +
+    val reference = "${holding.field}: one ${holding.declaredType}"
+    diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}, and " +
+        "'${holding.shape}.$reference' is a required reference, so a '${site.shape}' cannot be deleted while a " +
+        "'${holding.shape}' points at it. No request is there to be turned away, so the firing would be refused at every " +
+        "tick: condition the rule on '$target is not held', delete the '${holding.shape}' in the same rule, " +
+        "or declare the reference '$reference? initially required' so that the reference goes absent " +
         "when the '${site.shape}' is deleted (Reference §12)"))
 }
 
 /**
- * A condition is read when the rule fires, so `x is not held` cannot see a required reference
- * the same commit points at a record of the deleted shape. Only a `never` is read when the
- * commit ends (evaluation.md, "The door's moment").
+ * A rule that a request sets off and that deletes `owner.field`, where `field` is a required reference of a
+ * record the rule keeps and does not point elsewhere: the owner is left pointing at the deleted record at
+ * every firing, so the rule and the reference cannot both take effect.
  */
-private fun Validator.reportReferencesMadeBesideTheDelete(site: DeleteSite, holdingFields: List<HoldingField>) {
-    for (rule in model.rules.values) {
-        if (rule !== site.rule && (!canCoFire(rule, site.rule) || neverFireTogether(rule, site.rule))) continue
-        val pointedField = holdingFields.firstOrNull { holding -> pointsRequiredReference(rule, holding) } ?: continue
-        reportReferenceMadeBesideTheDelete(site, rule, pointedField)
-    }
+private fun Validator.reportDeleteThroughAReferenceTheRuleKeeps(site: DeleteSite) {
+    val target = site.stmt.target
+    val referenceName = target.segs.lastOrNull()?.name ?: return
+    val owner = PathExpr(target.root, target.segs.dropLast(1))
+    val ownerBases = basesOfTheRecordAt(owner, site.rule)
+    val holding = model.holdingFields(site.shape).firstOrNull { field -> field.field == referenceName && field.shape in ownerBases } ?: return
+    if (holding.shape in shapesDeletedBy(site.rule)) return
+    if (writes.any { write -> write.rule === site.rule && write.owner == holding.shape && write.member.name == holding.field }) return
+    val reference = "${holding.field}: one ${holding.declaredType}"
+    val ownerInWords = Printer.expr(owner)
+    diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} and keeps the '${holding.shape}' that points at it, and " +
+        "'${holding.shape}.$reference' is a required reference, so every firing of '${site.rule.name}' would leave " +
+        "'$ownerInWords' pointing at a deleted record and its request would be turned away: delete '$ownerInWords' in the " +
+        "same rule, assign '${Printer.expr(target)}' another '${holding.declaredType}' in the same rule, or declare the reference " +
+        "'$reference? initially required' so that the reference goes absent when the '${site.shape}' is deleted (Reference §12)"))
 }
 
-/** Whether [rule] creates a record of [holding]'s shape or assigns the holding field. */
-private fun Validator.pointsRequiredReference(rule: RuleDecl, holding: HoldingField): Boolean =
-    rule.creations().any { creation -> (model.baseOf(creation.shape) ?: creation.shape) == holding.shape } ||
-        writes.any { write -> write.rule === rule && write.owner == holding.shape && write.member.name == holding.field }
-
-/** The V24 error for [rule] pointing [pointedField] at a deleted record in the commit whose condition could not see it. */
-private fun Validator.reportReferenceMadeBesideTheDelete(site: DeleteSite, rule: RuleDecl, pointedField: HoldingField) {
-    val target = Printer.expr(site.stmt.target)
-    val acceptedSpelling = triggeringRequest(site.rule)
-        ?.let { act -> "refuse the request with 'never ($act where $target is held)', which is read when the commit ends, and drop the condition" }
-        ?: "move one of the two to a commit of its own"
-    diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} on the condition '$target is not held', and rule '${rule.name}' " +
-        "can point '${pointedField.shape}.${pointedField.field}' at a '${site.shape}' in the same commit. The condition is read " +
-        "before the rules run, so it cannot see that reference: $acceptedSpelling (Reference §12)"))
+/** The base shapes of the record [owner] names inside [rule], empty when the path does not resolve to a record. */
+private fun Validator.basesOfTheRecordAt(owner: PathExpr, rule: RuleDecl): Set<String> {
+    val scope = model.baseOfExpr(rule.condition) ?: return emptySet()
+    if (owner.root == "this" && owner.segs.isEmpty()) return model.basesOf(scope)
+    return model.pathElementShape(owner, scope)?.let { shape -> model.basesOf(shape) } ?: emptySet()
 }

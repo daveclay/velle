@@ -15,12 +15,14 @@ Every formula on this page is in [SMT-LIB](GLOSSARY#smt-lib), the text format SM
 | `Arithmetic.kt` | The arithmetic the cases share: floor, cut toward zero, sign, absolute value, "is whole". |
 | `Unknowns.kt` | `UnknownReason`, why the translation wrote an [unknown](GLOSSARY#unknown-translation) in place of a formula, and `UnknownMet`, one unknown with the expression it stands for. |
 | `BodyTranslation.kt` | `BodyTranslation` and `StateAfterTheBody`: a rule's body as a state before and a state after. |
-| `BodyReads.kt` | `BodyTouches`, `CollectionRead`, and `KnownMembers`: what a body's changes do to an `exists`, a `count`, or a `sum`. |
+| `BodyReads.kt` | `BodyTouches`, `CollectionRead`, and `KnownMembers`: what a body's changes do to an `exists`, a `count`, a `sum`, or an `is held`, and the name by which one collection has one count. |
 | `ConditionQuestion.kt` | `Condition`, `ConditionAnswer`, `NotProvenReason`, and `ConditionQuestions.canAllHold`. |
-| `RuleBodyQuestions.kt` | `RuleBodyQuestions.staysInItsCondition`: does a firing take its record out of its condition ([§18](Reference-18-Run-once-guards)). `RuleBodyQuestions.canTakeARecordInto`: can a firing take a record into another rule's condition ([`checks.md` V38](checks#v38--the-rules-keep-a-limit-of-one-record)). |
+| `RuleBodyQuestions.kt` | `RuleBodyQuestions.staysInItsCondition`: does a firing take its record out of its condition ([§18](Reference-18-Run-once-guards)). `RuleBodyQuestions.canTakeItsOwnRecordInto`: can a firing take its own record into another rule's condition ([`checks.md` V38](checks#v38--the-rules-keep-a-limit-of-one-record)). |
 | `NeverQuestions.kt` | `NeverQuestions.keepsTheProhibition` and `FiringMoment`: does a firing keep a `never` ([§21](Reference-21-never)). |
 | `ConditionProver.kt` | `ConditionProver`, the one object the checks ask; it keeps each answer. |
 | `Example.kt` | `ExampleValues`: the values asked of the solver with a question, and the `Example` built from its answer. |
+| `RecordsOfAnExample.kt` | `RecordsOfAnExample`: the records a second search for an example of a broken prohibition holds, and what makes them every record there is. |
+| `ValuesOfAnExample.kt` | `ValuesOfAnExample`: the values a `many` field of values holds in that example. |
 | `Replay.kt` | `Replay`: the solver's example made as records and run through the real evaluator. |
 | `AnswerInWords.kt` | `ProverVerdict` and `AnswerInWords`: what a check reads of an answer, and the clause its message uses. |
 
@@ -67,7 +69,7 @@ The record a question is about is the integer constant `this` (`ExpressionTransl
 
 `id` is the record's own number. An inverse collection or a `many` field is a `CollectionTerm` (`resolved`).
 
-**A derived property.** Its defining expression is translated in place, read on the record in the scope that declares it (`derived`). A derived property read inside itself, which V14 refuses, stops after 64 nested reads as an unknown (`MOST_NESTED_READS`). A captured property is an unknown (`CAPTURED_VALUE`).
+**A derived property.** Its defining expression is translated in place, read on the record in the scope that declares it (`derived`). A derived property read inside itself, which V14 refuses, stops after 64 nested reads as an unknown (`MOST_NESTED_READS`). A captured property is an unknown (`CAPTURED_VALUE`). Each one read of the state as it is, in a scope that declares it, is noted in `capturedReads`, so an example can say what the solver chose for it.
 
 **A refinement and `is`.** `x is Refinement` is `present(x) and membership(x, Refinement)` for a record, `false` for any other present value, as `eval` answers (`isTest`). `is none` is `not present`, `is some` is `present`. `is empty` on a text is "absent, or every character is whitespace", written as membership in a regular language of the characters `Character.isWhitespace` accepts (`emptiness`, `blankText`). `is held` is an unknown.
 
@@ -91,7 +93,16 @@ A number or text constant beside a value of another type is read as that type fi
 
 **Functions.** `abs`, `max` and `min` of two or more values, the whole-unit functions `weeks`, `days`, `hours`, `minutes`, `seconds` and their `Started` forms, and the reading function of a type declared by its words translate directly (`call`). `length`, `lowercase`, `uppercase`, `trim`, a part of the calendar or the clock such as `year`, a text read as another type such as `number(...)`, and every extension function are unknowns. An absent argument makes the result absent without calling the body, as at run time.
 
-**Collections.** `count(...)` is an unknown with the fact that it is not negative (`aggregate`). `sum`, `latest`, `first`, `exists`, a collection read as a value, and a walk are unknowns. A key lookup, `(Entry where key == this.entryKey)` over a shape whose key it names, is read by the parser as `first` over the filter (`Keys.kt`, `AggCall.keyLookup`), and is the same unknown as a `first`. `(Shape for x)` is an unknown record, with the one fact `evalSingularFor` makes true of it: when it is present, its reference field of `x`'s type holds `x` (`singularFor`).
+**Collections.** Every collection the translation can name has one count, a whole number of zero or more that the solver chooses (`countOf`, `countTheSolverChooses`). The count is declared to the solver as a whole number, which costs it fewer steps than a number with the fact that it equals its own floor. The name is the collection's shape, the field it is reached through or its filter as written, and the records it is read for (`CollectionName`): `order.items`, `(Item for order)`, and `(Item where order == this)` read on the order are one name, so one count. `count(...)` is that count, `exists` and `is not empty` are "the count is one or more", and `is empty` is "the count is zero" (`collectionThroughItsCount`). `x is held` is "`x` is present, and one of the collections of records that hold `x`, one per reference field `Model.holdingFields` lists, has a count of one or more" (`heldThroughCounts`). Each is still listed in `unknownsMet`, since the count is a value the solver chooses within what the records the question names say of it.
+
+A collection that holds one record or more holds some record, and the translation names one (`nameARecordHeld`). The record is the function `count!<n>!record` applied to the parameters of the collection's name, so one collection has one such record. It is a record of the collection's one shape, it is present exactly when the count is one or more, and a fact says it is then one of the collection's records (`CollectionRead.holdsIn`). It is kept in `recordsHeld`, apart from `records`, and a record read from it through a reference is kept in neither, so the facts worked out over every pair of the records named do not grow with it. A record is named only for a collection that a question itself reads of the state as it is. None is named:
+
+- for a collection whose records can be of several shapes;
+- for a collection read on a record of `recordsHeld`, or on a record read from one;
+- in a state after a body, where the record may have left the collection;
+- for a collection first counted while a fact is stated of every record named, or while a state after a body reads the state before it (`namingNoRecordHeld`).
+
+A collection with no name, `sum`, `latest`, `first`, a collection read as a value, and a walk are unknowns. A key lookup, `(Entry where key == this.entryKey)` over a shape whose key it names, is read by the parser as `first` over the filter (`Keys.kt`, `AggCall.keyLookup`), and is the same unknown as a `first`. `(Shape for x)` is an unknown record, with the one fact `evalSingularFor` makes true of it: when it is present, its reference field of `x`'s type holds `x` (`singularFor`).
 
 **A case in which `eval` throws** becomes an unknown too (`failing`, reason `FAILS_AT_RUN_TIME`): a `.` over an absent value, a `-` on something that is not a number, a sum of two values `arith` refuses. The solver may then choose any value there, so no proof rests on a case the runtime would fail on.
 
@@ -131,7 +142,7 @@ Every unknown written is kept in `unknownsMet` with its `UnknownReason`, the com
 | body | `CHANGED_BY_THE_BODY` | a value the body changes in a way the translation does not follow |
 | throw | `FAILS_AT_RUN_TIME` | a case in which the runtime fails |
 
-The labels M1 to M18 are the code's own; no author reads them. `AnswerInWords.reasonInWords` turns each reason into the clause a diagnostic uses, such as "since it does not reason about which records exist".
+The labels M1 to M18 are the code's own; no author reads them. `AnswerInWords.reasonInWords` turns each reason into the clause a diagnostic uses, such as "since it counts only the records it can name, and there may be others".
 
 `TranslationMatchesEvalTest` checks the forms that are not unknowns against `eval`: it builds expressions at random from them (`RandomExpressions`), fixes the field values, and asks the solver whether the formula can be anything other than what `eval` said.
 
@@ -152,9 +163,40 @@ Every value, target, and `from` block in the body is translated in the state bef
 | `delete this`, `delete <path>` | `Deleted`; the body commits only when the record is present |
 | anything inside `for each` | `WrittenSomewhere`, `CreatedSomewhere`, or `DeletedSomewhere`, reason `LOOP` |
 
-In the state after, a stored field of a record is its value before, then each `Written` effect in order as `ite(target = record, written value, value so far)` (`StateAfterTheBody.storedField`, `afterEffect`). An `on update` timestamp of a record the body writes becomes `now`. A field of a record the body creates is what its creation gave it. A field of a deleted record is an unknown, and a reference to a deleted record reads as absent. A form that is an unknown in the state before keeps the same unknown after when the body touches nothing it reads (`BodyTouches.leavesUnchanged`). An `exists`, a `count`, a `sum`, or the emptiness of a collection the body only adds records to is its value before combined with the created records that are among its records (`combined`, `grownSum`). One the body only deletes from may only shrink (`shrunk`). Anything else is a fresh unknown, reason `CHANGED_BY_THE_BODY`.
+In the state after, a stored field of a record is its value before, then each `Written` effect in order as `ite(target = record, written value, value so far)` (`StateAfterTheBody.storedField`, `afterEffect`). An `on update` timestamp of a record the body writes becomes `now`. A field of a record the body creates is what its creation gave it. A field of a deleted record is an unknown, and a reference to a deleted record reads as absent. A form that is an unknown in the state before keeps the same unknown after when the body touches nothing it reads (`BodyTouches.leavesUnchanged`).
 
-`TranslatedBody.facts` adds that each created record's number differs from every record read and from each other (`distinctness`), and, for each `exists`, `count`, and emptiness test read, that a named record of its shape that meets its filter is one of its records (`KnownMembers`).
+A count, or a sum, of a collection the body changes is worked out in this order (`StateAfterTheBody.changed`):
+
+1. The body only adds records to the collection. The value after is the value before, plus each created record that is among its records (`combined`).
+2. The body writes or deletes records the question names. The solver is first asked a query of its own: can a record that is none of the named ones be in the collection before the body and out of it after, or the other way round, or add a different amount to a sum (`OtherRecords.keepTheirPlace`)? When it proves that none can, the value after is the value before, less each named record that was in the collection and has left it, plus each that has joined it (`followed`). Deleting a record another record points at through an optional reference is a case in which the proof fails, since every record that pointed at it now reads no reference.
+3. The body only takes records out. The value after is no more than the value before (`shrunk`).
+4. Anything else is a fresh unknown, reason `CHANGED_BY_THE_BODY`.
+
+The query of step 2 is asked only when the state before is the state as it is, not the state after an earlier body, so the questions of [V41](checks#v41--a-rule-and-a-prohibition-that-cannot-both-take-effect) over several firings do not ask it.
+
+`TranslatedBody.facts` adds that each created record's number differs from every record read and from each other (`distinctness`), and that each counted collection holds at least as many records as the different named records that are among its records (`KnownMembers.atLeastTheMembersNamed`). The state before carries, among its own facts, that the record named for each collection it counted is one of that collection's records when the count is one or more (section 3, "Collections"). With a prohibition taken to hold that puts a count at one or less, the two facts together make two named records of the collection one record: `NeverProofTest`, `under a limit of one flag for an account, two flags found on one account are one flag`.
+
+An example holds no record of `recordsHeld` and no field read of one (`ExampleValues.example`): it names the records of a collection as it does without them.
+
+**The second search for an example.** When the solver's example of a broken prohibition does not replay, `NeverQuestions.shownWrongByTheRecordsNamed` asks once more, with what `RecordsOfAnExample.stated` adds to the question. What it adds is true of the example and not of every state, so no answer rests on it, and only an example the runtime confirms is shown to the author. The formulas of the first question are not changed.
+
+`RecordsOfAnExample` keeps a list of the records the example may hold, `recordsThere`:
+
+1. the records the question already names;
+2. one more record for each collection read in either state, of the collection's shape (`nameOneMoreRecordForEachCollection`). A collection read twice, or in both states, gets one. A collection read on a record of `recordsHeld` gets none;
+3. the first record of a shape that a reference of these reaches, when no record of that shape is there yet (`place`).
+
+Every other record named is said to be, when it is there, one of the records there of its shape (`eachOtherRecordIsOneOfThem`). So the list does not grow with the references the records hold. Of the records there, and of no other:
+
+- each required field is read, so the example gives it a value the prohibitions allow (`ExampleOfTheRecordsThere.readRequiredFieldsOf`);
+- each prohibition taken to hold is stated (`AssumedProhibitions.statedOfOnly`);
+- every collection form read in either state is said to be what they make it: a count is the number of them among the collection's records, an `exists` is true exactly when one is, a sum is the sum of their amounts (`RecordsOfOneState.stated`).
+
+Stating these names more records. When one joins the list under point 3, all of it is stated again, at most four times (`MOST_ROUNDS`). The facts are `TranslatedBody.factsOfTheFormulas`, which leaves out what `KnownMembers` says, since the counts are stated exactly.
+
+`ValuesOfAnExample.stated` adds the values of a `many` field of values, such as `options: many text`. The translation leaves `exists (options as o where o == this.value)` as a value the solver chooses. For each such read of the state before the body, on a record that is not of `recordsHeld`, a boolean the solver chooses says whether the example puts the value among the field's values (`ExpressionTranslation.valuesPut`). Every such read, before the body and after a body that writes no field of that name and creates no record with one, is then said to be true exactly when its value is one of those put on the same record. The example gives the field the values put. Any other form over a `many` field of values, such as `contains`, is left as the solver pleases.
+
+The example the runtime confirmed is shown without each record the runtime confirms it without (`NeverQuestions.withOnlyTheRecordsNeeded`, `Example.without`). A record another record refers to is kept. `NeverProofTest` pins the search: `the pharmacy with nothing said of a fill's quantity is shown the fill below zero that its nightly return breaks the balance with`, over `examples/pharmacy/pharmacy.velle`, `a return of a fill that waited at the counter is shown with the day the fill captured and the verification it needs`, and `a rename is shown to break each of three lookups, the last with the value its field's many values hold`.
 
 `BodyTranslationMatchesRuntimeTest` and `NeverTranslationMatchesRuntimeTest` pin that no body is proven to leave its condition, and no firing is proven to keep a prohibition, when the runtime finds otherwise.
 
@@ -259,7 +301,7 @@ The `ite` is the write: where the written record is `this`, `applied` is `true`;
 
 ### A body that creates a record: `examples/billing/billing.velle`, `rule EmailReceipt`
 
-Does firing `EmailReceipt` take its receipt out of `UnemailedReceipt`? The condition reads `exists`, which the translation does not work out.
+Does firing `EmailReceipt` take its receipt out of `UnemailedReceipt`? The condition reads `exists`, which the translation reads as "the collection's count is at least one".
 
 ```velle
 shape Receipt {
@@ -272,7 +314,7 @@ shape ReceiptEmail {
     queuedOn: DateTime               -- given `now` by the body; not read by the condition
 }
 
-shape UnemailedReceipt = Receipt where not exists ReceiptEmail for this   -- before: (not (unknown!0 this)), an unknown of reason EXISTS
+shape UnemailedReceipt = Receipt where not exists ReceiptEmail for this   -- before: (not (>= (count!0 this) 1)), the count of this receipt's emails
 
 rule EmailReceipt when UnemailedReceipt after commit, Hourly {   -- after commit and a schedule, with a `not`: V2 asks
     ReceiptEmail from { receipt: this, queuedOn: now }             -- a Created effect: a record created!0 with receipt = this
@@ -281,19 +323,24 @@ rule EmailReceipt when UnemailedReceipt after commit, Hourly {   -- after commit
 
 ```smt2
 ;; the condition before the body
-(declare-fun unknown!0 (Int) Bool)
+(declare-fun count!0 (Int) Int)
 (declare-fun this () Int)
-(assert (not (unknown!0 this)))
+(assert (not (>= (to_real (count!0 this)) 1.0)))
 
 ;; the condition after the body
-(assert (not (or (unknown!0 this) (= this this))))
+(assert (let ((a!1 (>= (+ (to_real (count!0 this)) (ite (= this this) 1.0 0.0)) 1.0)))
+  (not a!1)))
 
-;; the created record is a record of its own
+;; a count is not below zero, a receipt with an email has an email that names it, and the created record is a record of its own
+(declare-fun ReceiptEmail.receipt (Int) Int)
+(declare-fun count!0!record (Int) Int)
 (declare-fun created!0 () Int)
-(assert (not (= created!0 this)))
+(assert (let ((a!1 (=> (>= (to_real (count!0 this)) 1.0)
+               (= (ReceiptEmail.receipt (count!0!record this)) this))))
+  (and (>= (to_real (count!0 this)) 0.0) a!1 (not (= created!0 this)))))
 ```
 
-`unknown!0` is `exists ReceiptEmail for this` in the state before. The body only adds records to the collection it reads, so in the state after it is its value before, or one of the created records is among its records. The created `ReceiptEmail`'s `receipt` is `this`, which is the `(= this this)`. The solver answers that the formulas never hold together: `Proven`, although the translation never worked out `exists` itself. `GuardProofTest`, `a record the body creates for this is a guard`, pins the same case.
+`count!0` is how many `ReceiptEmail` records this receipt has in the state before. `count!0!record` is the record named for that collection: when the count is one or more, it is a `ReceiptEmail` whose `receipt` is this receipt. The body only adds records to the collection, so the count after is the count before plus one for each created record that is among its records. The created `ReceiptEmail`'s `receipt` is `this`, which is the `(= this this)`. The solver answers that the formulas never hold together: `Proven`. `GuardProofTest`, `a record the body creates for this is a guard`, pins the same case.
 
 ### The test that pins these examples
 
@@ -314,9 +361,9 @@ Each question below is asked through `ConditionProver`, which gives it a solver 
 - once for a record `forbidden` that was there before, did not meet the prohibition then, was not deleted, and meets it after (`askedOfAnExistingRecord`);
 - once for each record the body creates of a shape the prohibition is over, which meets it after (`askedOfTheCreatedRecords`). A creation inside a `for each` makes this "not proven".
 
-`assumed` are the prohibitions taken to hold of every record before the body, the asked one always among them. `AssumedProhibitions.statedForEveryRecord` states each, for every record the question names, as `present(r) implies not membership(r, prohibition)`, for up to three rounds, since stating one names more records. Which others are assumed depends on the `FiringMoment` (`assumedProhibitions` and `firingMomentOf` in `validation/NeverProofs.kt`). At `NO_CALLER`, a firing on a schedule or behind `after commit`, it is every prohibition that is not a refusal and reads no clock, and the rule's own condition is also taken to hold before the body unless the rule fires on `leaving` (`Asked.conditionHeld`). At `ANY`, a firing inside a commit's transaction, it is only those of them no rule can move (`Validator.doorNevers`). A prohibition that reads the clock is not asked. `NeverProofTest` pins the cases, among them `a nightly rule may read a prohibition a commit-triggered rule must not, since every prohibition holds between transactions`.
+`assumed` are the prohibitions taken to hold of every record before the body, the asked one always among them. `AssumedProhibitions.statedForEveryRecord` states each, for every record the question names, as `present(r) implies not membership(r, prohibition)`, for up to three rounds, since stating one names more records. It states each once more for each record of `recordsHeld`, the record named for a collection that holds one or more, which is there exactly when its collection is not empty. `NeverProofTest`, `an order that has a line is an order a prohibition over every line speaks of`, pins a proof that rests on it. Which others are assumed depends on the `FiringMoment` (`assumedProhibitions` and `firingMomentOf` in `validation/NeverProofs.kt`). At `NO_CALLER`, a firing on a schedule or behind `after commit`, it is every prohibition that is not a refusal and reads no clock, and the rule's own condition is also taken to hold before the body unless the rule fires on `leaving` (`Asked.conditionHeld`). At `ANY`, a firing inside a commit's transaction, it is every prohibition that reads no clock, is checked at the act's own commit (`Validator.doorNevers`), and still holds when the rule fires (`holdsWhenFiringInsideATransaction` in `validation/DoorSet.kt`). A constraint checked there reads nothing any rule changes, so it always does. A refusal checked there held of the request that set the rule off, and is assumed only when nothing that can run between the request's commit and the rule changes what it reads: no other rule that fires inside a transaction, a rule written over another request aside, and the rule itself only when it is written over a request and so fires once. A refusal that asks `is held` and is checked where the transaction closes is not assumed. A prohibition that reads the clock is not asked. `NeverProofTest` pins the cases, among them `a nightly rule may read a prohibition a commit-triggered rule must not, since every prohibition holds between transactions` `a request turned away below zero keeps the stored value its rule copies at zero or more`, and `a refusal is not taken to hold before a rule when another rule of the request changes what it reads`.
 
-**Can the body take a record into another rule's condition?** `ConditionProver.canTakeARecordInto(rule, entered)` asks `RuleBodyQuestions.canTakeARecordInto`, for each base of the rule's condition and each base of the entered rule's condition. The formulas are the rule's condition for its record in the state before, unless the rule fires on leaving, then a record `taken` that was outside the entered condition before, is in it after, and was not deleted, with the body committed. `taken` is any record of the entered condition's base, so a write through a reference, a created record, and a deleted record are covered as the rule's own record is. The answer is one of three, `TakingIn`: proven it cannot, not proven, or could not tell. No example is built from it, since V38 runs a whole commit through the runtime and decides by that (`Replay.ofEntering`).
+**Can the body take its own record into another rule's condition?** `ConditionProver.canTakeItsOwnRecordInto(rule, entered, chosenWith)` asks `RuleBodyQuestions.canTakeItsOwnRecordInto`, for each base that the rule's condition and the entered rule's condition share. The formulas are the rule's condition for its record in the state before, the record outside the entered condition before and in it after, the record not deleted, and the body committed. When `chosenWith` is given, the record is also in that rule's condition before, since the two rules were chosen for it at one commit. Only the rule's own record is asked about: a write through a reference takes another record in, and that record gets its own firing. The answer is one of three, `TakingIn`: proven it cannot, not proven, or could not tell. V38 reports the second as an error and the third as advisory A13, and builds no example from either.
 
 ## Related pages
 

@@ -15,10 +15,6 @@ package velle
 internal class RejectionBuilder(
     private val system: VelleSystem,
     private val transaction: Transaction,
-    /** The prohibition's position among the spec's `never`s, counting from 1. */
-    private val ordinal: Int,
-    private val never: NeverDecl,
-    private val watcher: ConditionWatcher,
     private val violating: List<Long>,
 ) {
     private val workingSet = system.workingSet
@@ -32,8 +28,35 @@ internal class RejectionBuilder(
     private val produced by lazy { transaction.created.filter { id -> id != actId && present(id) } }
     private val actor = transaction.actor?.takeIf { system.model.hasAuthorization }
 
-    fun build(): Rejection {
-        val steps = traceOfViolations()
+    /**
+     * The rejection for a required reference left pointing at a deleted record (Reference §12): the
+     * [violating] records are the ones still pointing through [holding] at a deleted record of [deletedShape].
+     */
+    fun buildForRequiredReference(holding: HoldingField, deletedShape: String): Rejection {
+        val reference = "${holding.field}: one ${holding.declaredType}"
+        return Rejection(
+            never = 0,
+            prohibition = "${holding.shape} where ${holding.field} is a deleted $deletedShape",
+            declaration = "$reference on ${holding.shape}",
+            requirement = null,
+            requiredReference = reference,
+            targetShape = holding.shape,
+            act = actId?.let(::snapshot),
+            rule = transaction.firing?.first?.name,
+            schedule = transaction.schedule,
+            subject = subjectId?.takeIf(::visible)?.let(::project),
+            produced = produced.filter(::visible).map(::project),
+            violating = violating.filter { id -> id == actId || visible(id) }.map(::project),
+            pivots = emptyList(),
+            witnesses = emptyList(),
+            evaluation = emptyList(),
+            today = null,
+        )
+    }
+
+    /** The rejection for [never], the prohibition at position [ordinal] among the spec's `never`s, counting from 1. */
+    fun build(ordinal: Int, never: NeverDecl, watcher: ConditionWatcher): Rejection {
+        val steps = traceOfViolations(never)
         val touched = recordsTouched(steps)
         val originRefs = originReferences()
         val pivots = touched.filter { id -> id in originRefs && id !in violating && id != subjectId && id !in produced }
@@ -63,7 +86,7 @@ internal class RejectionBuilder(
 
     private fun present(id: Long): Boolean = workingSet.instance(id) != null
 
-    private fun traceOfViolations(): List<Evaluator.Trace> {
+    private fun traceOfViolations(never: NeverDecl): List<Evaluator.Trace> {
         val steps = mutableListOf<Evaluator.Trace>()
         val evaluator = system.evaluator
         evaluator.trace = steps

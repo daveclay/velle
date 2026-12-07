@@ -465,6 +465,9 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     fun baseOfExpr(expr: RefExpr): String? = basesOfExpr(expr).singleOrNull()
 
+    /** Whether [never] is a refusal: a prohibition over transient acts only, which binds a request and nothing stored (Reference §21). */
+    fun isOverRequestsOnly(never: NeverDecl): Boolean = basesOfExpr(never.target).all { base -> base in transients }
+
     /** A refinement whose members span more than one base shape. */
     fun isCrossBase(name: String): Boolean = name in sharedShapes || basesOf(name).size > 1
 
@@ -1139,7 +1142,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     /** `x is held` reads every field that can hold `x`, and whether a record of each holding shape exists. */
     private fun collectHolders(heldShape: String?, summary: ReadSummary) {
-        if (!summary.includesHeldReads) return
+        summary.readsHeld = true
         if (heldShape == null) { summary.opaque = true; return }
         for (holding in holdingFields(heldShape)) {
             summary.existsShapes.add(holding.shape)
@@ -1400,8 +1403,7 @@ sealed interface VType {
  *  (Reference §14): a value, never a record, so no member resolves on it. */
 const val VALUE_ALIAS = "<value>"
 
-/** [includesHeldReads] is false for the one question that sets them aside: which reads make a `never` a guarantee (checks.md V10). */
-class ReadSummary(val includesHeldReads: Boolean = true) {
+class ReadSummary {
     /** (base shape, stored field) pairs the predicate/expression reads, a field taken with `is`
      *  under each shape that takes it; reading an inferred inverse reads the reference field on
      *  its declared side */
@@ -1409,6 +1411,8 @@ class ReadSummary(val includesHeldReads: Boolean = true) {
     /** shapes whose existence/instances are consulted (exists, selectors, for-queries) */
     val existsShapes = mutableSetOf<String>()
     var readsTime = false
+    /** whether it asks `is held` of a record: which records point at it through a required reference (Reference §10) */
+    var readsHeld = false
     internal val derivedSeen = mutableSetOf<Pair<String, String>>()
 
     // The three members below serve the runtime's relevance analysis (which
@@ -1431,6 +1435,7 @@ class ReadSummary(val includesHeldReads: Boolean = true) {
         fields.addAll(other.fields)
         existsShapes.addAll(other.existsShapes)
         if (other.readsTime) readsTime = true
+        if (other.readsHeld) readsHeld = true
         collShapes.addAll(other.collShapes)
         collFields.addAll(other.collFields)
         if (other.opaque) opaque = true
@@ -1446,8 +1451,26 @@ class ReadSummary(val includesHeldReads: Boolean = true) {
  * that its author may not have meant. A note ([note]) is something the compiler could not settle, said so that the
  * gap is seen; it is never an error, so it is an advisory to everything that only asks whether a spec compiles.
  */
-data class Diagnostic(val code: String, val message: String, val advisory: Boolean = false, val note: Boolean = false) {
+data class Diagnostic(
+    val code: String,
+    val message: String,
+    val advisory: Boolean = false,
+    val note: Boolean = false,
+    /** The lines of the spec the message is about, filled in when the spec was given as text ([PlacesInTheSpec]). */
+    val places: List<PlaceInSpec> = emptyList(),
+) {
     override fun toString() = "[$code] $message"
+
+    /** The message followed by one indented line for each place in the spec it is about, as "    line 11: never (...)". */
+    fun withPlaces(): String = (listOf(toString()) + places.map { place -> "    ${place.rendered()}" }).joinToString("\n")
+
+    /** The message as one item of a Markdown list, with one item beneath it for each place in the spec it is about. */
+    fun asListItem(): String {
+        val messageLines = toString().lines()
+        val laterLines = messageLines.drop(1).map { line -> "  " + line.trim() }
+        val placeItems = places.map { place -> "  - line ${place.line}: `${place.written}`" }
+        return (listOf("- " + messageLines.first()) + laterLines + placeItems).joinToString("\n")
+    }
 
     companion object {
         /** A note: what the compiler could not settle. It does not stop the spec compiling. */

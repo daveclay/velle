@@ -139,4 +139,7 @@ interface RequiredGivens {
 
     /** Provide any committed 'StockLot'; return it. */
     fun someStockLot(): StockLot
+
+    /** Provide any committed 'Prescription'; return it. */
+    fun somePrescription(): Prescription
 }

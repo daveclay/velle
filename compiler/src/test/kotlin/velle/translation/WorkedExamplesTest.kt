@@ -160,14 +160,19 @@ class WorkedExamplesTest {
     }
 
     @Test
-    fun `EmailReceipt creates the record its condition waits for, through an unknown for exists`() {
+    fun `EmailReceipt creates the record its condition waits for, through the count of its emails`() {
         val text = bodyQuestionText(billing, "EmailReceipt", "UnemailedReceipt")
 
-        assertEquals("(assert (not (unknown!0 this)))", text.before)
-        assertEquals("(assert (not (or (unknown!0 this) (= this this))))", text.after)
+        assertEquals("(assert (not (>= (to_real (count!0 this)) 1.0)))", text.before)
+        assertEquals("(assert (let ((a!1 (>= (+ (to_real (count!0 this)) (ite (= this this) 1.0 0.0)) 1.0)))\n  (not a!1)))", text.after)
         assertEquals("(assert true)", text.notDeleted)
         assertEquals("(assert true)", text.succeeded)
-        assertEquals("(assert (not (= created!0 this)))", text.facts)
+        assertEquals(
+            "(assert (let ((a!1 (=> (>= (to_real (count!0 this)) 1.0)\n" +
+                "               (= (ReceiptEmail.receipt (count!0!record this)) this))))\n" +
+                "  (and (>= (to_real (count!0 this)) 0.0) a!1 (not (= created!0 this)))))",
+            text.facts,
+        )
         assertEquals(ConditionAnswer.Proven, bodyAnswer(billing, "EmailReceipt"))
     }
 }

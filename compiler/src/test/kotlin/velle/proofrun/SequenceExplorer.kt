@@ -15,8 +15,9 @@ import java.util.IdentityHashMap
 
 /** Which of the validator's claims a run broke. */
 internal enum class BrokenClaim(val sentence: String) {
-    RECORD_A_PROHIBITION_FORBIDS("a record a constraint or guarantee forbids stands after a transaction"),
-    FIRING_WITH_NOBODY_ASKING_REFUSED("a firing with nobody asking was refused by a constraint or guarantee"),
+    RECORD_A_PROHIBITION_FORBIDS("a record a constraint forbids stands after a transaction"),
+    FIRING_WITHOUT_A_REQUEST_REFUSED("a firing without a request was refused by a constraint"),
+    ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP("an act was refused by a constraint the rules were proven to keep where the transaction closes"),
     RULE_FIRED_TWICE_FOR_ONE_RECORD("a rule the validator reads as making its own condition false fired twice for one record that never left the condition"),
     SINGULAR_READ_FINDS_TWO("a read the validator proved to find at most one record finds two"),
 }
@@ -131,8 +132,11 @@ internal class SequenceExplorer(
 
     // ── one step ─────────────────────────────────────────────────────────────
 
-    /** What one step came to: its rejections with nobody asking, and the firings of the watched rules it committed. */
-    private class StepOutcome(val rejectionsWithNobodyAsking: List<Rejection>, val firedRecords: List<FiredRecord>)
+    /**
+     * What one step came to: its rejections without a request, and what its committed transactions showed of the
+     * watched rules, in the order it happened.
+     */
+    private class StepOutcome(val rejectionsWithoutARequest: List<Rejection>, val sightings: List<Sighting>)
 
     /** Takes [step] after [path]; null when the step could not be made, was refused, or failed. */
     private fun take(path: PathState, step: Step): PathState? {
@@ -141,9 +145,10 @@ internal class SequenceExplorer(
         system.setTime(clock)
         val taken = path.steps + step
         val stillInCondition = system.scope {
-            val outcome = runStep(step) ?: return@scope null
+            recorder.follow(path.stillInCondition)
+            val outcome = runStep(step, taken) ?: return@scope null
             checkClaims(taken, outcome)
-            recordFirings(path.stillInCondition, outcome.firedRecords, taken).filter { fired -> inCondition(fired) }.toSet()
+            recordFirings(path.stillInCondition, outcome.sightings, taken).filter { fired -> recorder.inCondition(fired) }.toSet()
         } ?: return null
         return PathState(store.events.toList(), clock, stillInCondition, taken)
     }
@@ -160,21 +165,25 @@ internal class SequenceExplorer(
         is Step.Tick -> step.period
     }
 
-    private fun runStep(step: Step): StepOutcome? {
+    private fun runStep(step: Step, taken: List<Step>): StepOutcome? {
         val rejections = try {
             when (step) {
-                is Step.Act -> commitAct(step) ?: return null
+                is Step.Act -> commitAct(step, taken) ?: return null
                 is Step.Tick -> tickRejections(step)
             }
         } catch (failure: Exception) {
             report.failures.merge(failure.message?.take(MESSAGE_LENGTH) ?: failure.javaClass.simpleName, 1, Int::plus)
             return null
         }
-        return StepOutcome(rejections, recorder.committedRecords())
+        return StepOutcome(rejections, recorder.committedSightings())
     }
 
-    /** The act's after-commit rejections when it is accepted; null when it is refused or names a record that does not exist. */
-    private fun commitAct(step: Step.Act): List<Rejection>? {
+    /**
+     * The act's after-commit rejections when it is accepted; null when it is refused or names a record that does
+     * not exist. [taken] is the sequence the act ends, kept with the finding when a constraint that refuses no act
+     * refuses this one.
+     */
+    private fun commitAct(step: Step.Act, taken: List<Step>): List<Rejection>? {
         val fields = step.fields.mapValues { (_, choice) -> resolve(choice) ?: return notApplicable() }
             .filterValues { value -> value != NOT_GIVEN }
         val parts = step.parts.mapValues { (_, arriving) ->
@@ -189,6 +198,8 @@ internal class SequenceExplorer(
             is CommitResult.Refused -> {
                 report.refused++
                 report.refusals.merge("${step.act}: ${result.reason.take(MESSAGE_LENGTH)}", 1, Int::plus)
+                result.rejection?.takeIf { rejection -> rejection.never - 1 in claims.constraintsThatRefuseNoAct }
+                    ?.let { rejection -> found(BrokenClaim.ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP, rejection.declaration, taken) }
                 null
             }
         }
@@ -220,8 +231,10 @@ internal class SequenceExplorer(
 
     private fun checkClaims(taken: List<Step>, outcome: StepOutcome) {
         system.openReadSnapshot()
-        for (rejection in outcome.rejectionsWithNobodyAsking)
-            found(BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED, rejection.declaration, taken)
+        if (claims.everyFiringWithoutARequestWasChecked) {
+            for (rejection in outcome.rejectionsWithoutARequest)
+                found(BrokenClaim.FIRING_WITHOUT_A_REQUEST_REFUSED, rejection.declaration, taken)
+        }
         for (index in claims.prohibitionsOverStoredRecords) {
             val watcher = system.watchers.neverWatchers[index] ?: continue
             if (system.watchers.membersOf(watcher).isNotEmpty())
@@ -239,20 +252,18 @@ internal class SequenceExplorer(
         }
     }
 
-    /** [before] with this step's [fired] records; a record that fires again while it is in [before] breaks the claim. */
-    private fun recordFirings(before: Set<FiredRecord>, fired: List<FiredRecord>, taken: List<Step>): Set<FiredRecord> {
-        val firedRecords = before.toMutableSet()
-        for (firing in fired) {
-            if (!firedRecords.add(firing)) found(BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD, firing.rule, taken)
+    /**
+     * The records of [before] and of this step's firings that no commit since their firing showed outside the
+     * condition. A record that fires again while it is among them breaks the claim; one seen outside the condition
+     * between its two firings, inside one transaction or across two, began a new episode and breaks nothing.
+     */
+    private fun recordFirings(before: Set<FiredRecord>, sightings: List<Sighting>, taken: List<Step>): Set<FiredRecord> {
+        val firedAndInConditionSince = before.toMutableSet()
+        for (sighting in sightings) when (sighting.seen) {
+            Seen.LEFT_CONDITION -> firedAndInConditionSince.remove(sighting.record)
+            Seen.FIRED -> if (!firedAndInConditionSince.add(sighting.record)) found(BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD, sighting.record.rule, taken)
         }
-        return firedRecords
-    }
-
-    /** Whether the record [fired] names still exists and is in the condition of the rule that fired for it. */
-    private fun inCondition(fired: FiredRecord): Boolean {
-        val handle = system.handleFor(fired.shape, fired.key)
-        if (system.instance(handle) == null) return false
-        return system.evaluator.memberOfRefExpr(handle, model.rules.getValue(fired.rule).condition)
+        return firedAndInConditionSince
     }
 
     /** Records the finding with the shortest sequence that showed it. */
@@ -324,37 +335,79 @@ internal class SequenceExplorer(
 }
 
 /**
- * Hears the firings of the [watchedRules] and keeps those whose transaction committed. A firing behind the
+ * Hears the firings of the [watchedRules] and whether each record one fired for is still in the rule's condition
+ * after every commit, and keeps what it heard in the transactions that committed. A firing behind the
  * `after commit` boundary or on a tick is its transaction's own ([Transaction.firing]); a firing inside a
  * commit is heard where the runtime orders the firings the commit pinned, every one of which it runs
- * ([VelleSystem.firingOrder], which this leaves in declaration order). A transaction whose commit set is
+ * ([VelleSystem.firingOrder], which this leaves in declaration order). The runtime asks for that order once
+ * for each commit, with the commit's changes applied and none of its firings run, so that is where a record is
+ * seen outside a condition it comes back into before the transaction closes. A transaction whose commit set is
  * empty writes nothing and is not heard committing; a rule that fires once per record writes the record or
  * the field that disarms it, so its firings always are.
  */
 private class FiringRecorder(private val system: VelleSystem, private val watchedRules: Set<String>) {
-    private val heardByTransaction = IdentityHashMap<Transaction, MutableList<Firing>>()
-    private val committed = mutableListOf<Firing>()
+    /** A watched rule and a record, with what was seen of them, the record named by its handle in this session. */
+    private data class Heard(val firing: Firing, val seen: Seen)
+
+    private val heardByTransaction = IdentityHashMap<Transaction, MutableList<Heard>>()
+    private val committed = mutableListOf<Heard>()
+    /** Each firing whose record is asked after every commit whether it is still in the rule's condition. */
+    private val followed = linkedSetOf<Firing>()
+
+    /** Follows [firedBefore], the firings of earlier steps whose records were in the condition when this step began. */
+    fun follow(firedBefore: Set<FiredRecord>) {
+        followed.addAll(firedBefore.map { fired -> firingOf(fired) })
+    }
 
     fun heard(pending: List<Firing>): List<Firing> {
         val transaction = system.session.transaction ?: return pending
-        val watched = pending.filter { (rule, _) -> rule.name in watchedRules }
-        heardByTransaction.getOrPut(transaction) { mutableListOf() }.addAll(watched)
+        val heardHere = heardByTransaction.getOrPut(transaction) { mutableListOf() }
+        transaction.firing?.takeIf { firing -> isWatched(firing) }?.let { firing -> followed.add(firing) }
+        followed.filterNot { firing -> inCondition(firing) }.forEach { firing -> heardHere.add(Heard(firing, Seen.LEFT_CONDITION)) }
+        val watched = pending.filter { firing -> isWatched(firing) }
+        watched.forEach { firing -> heardHere.add(Heard(firing, Seen.FIRED)) }
+        followed.addAll(watched)
         return pending
     }
 
     fun committing() {
         val transaction = system.session.transaction ?: return
-        transaction.firing?.takeIf { (rule, _) -> rule.name in watchedRules }?.let { firing -> committed.add(firing) }
-        heardByTransaction.remove(transaction)?.let { firings -> committed.addAll(firings) }
+        transaction.firing?.takeIf { firing -> isWatched(firing) }?.let { firing -> committed.add(Heard(firing, Seen.FIRED)) }
+        heardByTransaction.remove(transaction)?.let { heardHere -> committed.addAll(heardHere) }
     }
 
-    /** Each committed firing, its record named by its shape and store key; a record since deleted is left out. */
-    fun committedRecords(): List<FiredRecord> = committed.mapNotNull { (rule, subject) ->
+    /** What the committed transactions showed, in order, each record named by its shape and store key; a record since deleted is left out. */
+    fun committedSightings(): List<Sighting> = committed.mapNotNull { (firing, seen) ->
+        val (rule, subject) = firing
         val key = system.workingSet.keyOf[subject] ?: return@mapNotNull null
         val shape = system.workingSet.idShape[subject] ?: system.instance(subject)?.shape ?: return@mapNotNull null
-        FiredRecord(rule.name, shape, key.value)
+        Sighting(FiredRecord(rule.name, shape, key.value), seen)
     }
+
+    /** Whether the record [fired] names still exists and is in the condition of the rule that fired for it. */
+    fun inCondition(fired: FiredRecord): Boolean = inCondition(firingOf(fired))
+
+    private fun inCondition(firing: Firing): Boolean {
+        val (rule, subject) = firing
+        return system.instance(subject) != null && system.evaluator.memberOfRefExpr(subject, rule.condition)
+    }
+
+    private fun firingOf(fired: FiredRecord): Firing =
+        system.model.rules.getValue(fired.rule) to system.handleFor(fired.shape, fired.key)
+
+    private fun isWatched(firing: Firing): Boolean = firing.first.name in watchedRules
 }
 
 /** A rule's firing for one record, the record named by its shape and store key, which hold across branches. */
 internal data class FiredRecord(val rule: String, val shape: String, val key: Any)
+
+/** What a run sees of a rule that makes its own condition false and one record. */
+internal enum class Seen {
+    /** The rule fired for the record. */
+    FIRED,
+    /** A commit left the record outside the rule's condition, or deleted it. */
+    LEFT_CONDITION,
+}
+
+/** One thing [seen] of [record]'s rule and record. */
+internal data class Sighting(val record: FiredRecord, val seen: Seen)

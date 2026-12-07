@@ -5,7 +5,7 @@ import velle.translation.FiringMoment
 
 // ── V26 and V29: what joins a `never`'s inductive proof ──────────────────
 //
-// A constraint or guarantee holds after every commit only if every kind of
+// A constraint holds after every commit only if every kind of
 // state change keeps it. V26 adds the deleters (OQ37); V29 adds the
 // firings with no caller. A refusal, a prohibition over a transient act
 // (Reference §21), binds the caller at the request and nothing afterwards:
@@ -36,25 +36,24 @@ internal fun Validator.checkNeverDeleters() {
         val consultedOtherBases = consultedBases(summary) - setOfNotNull(forbiddenBase(never))
         for (site in model.deleteSites) {
             if (site.shape !in consultedOtherBases && !summary.opaque) continue
-            val verdict = keepsTheProhibition(site.rule, never)
-            if (verdict.keeps) continue
-            diagnostics.add(Diagnostic("V26", "${deleteSiteLabel(site)}, and the '${never.keyword}' " +
-                "(${Printer.prohibitionBody(never)}) reads '${site.shape}', so the delete could leave the books " +
-                "in the forbidden state, and rule '${site.rule.name}' ${whyNotKept(verdict)}; condition '${site.rule.name}' " +
-                "so it cannot, or put the books right in the same commit (Reference §21)"))
+            // a delete that a request sets off works within the prohibition: the runtime turns the request away
+            if (!firesWithoutARequest(site.rule)) continue
+            val verdict = keepsTheProhibition(site.rule, never, FiringMoment.NO_CALLER)
+            val whatTheRuleDoes = "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}"
+            reportFiringWithoutARequest("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, prohibition -> fieldsLeftOpenInWords(rule, prohibition) }
         }
     }
 }
 
 // V29 — a firing with no caller joins every constraint's inductive proof.
 // A rule on a schedule, or behind the `after commit` boundary, fires in a
-// transaction of its own with nobody asking: a constraint that rejects
+// transaction of its own without a request: a constraint that rejects
 // the firing has no caller to answer, the rule's guard never disarms, and
 // the same subject is refused at every tick. The spec instructs and
 // forbids the same record. A record the firing creates whose shape the
 // prohibition consults (its own base included: creation can grow the
 // forbidden set, where deletion only shrinks it, V26) is the case, and the
-// solver is asked whether the firing with nobody asking keeps the
+// solver is asked whether the firing without a request keeps the
 // prohibition (NeverProofs.kt). A commit-triggered rule is not here: its
 // rejection answers the act that triggered it, and the caller is told
 // (Reference §21).
@@ -67,26 +66,16 @@ internal fun Validator.checkUncalledCreations() {
     }
 }
 
-/** The schedules [rule] fires on, empty for a rule fired only by a commit. */
-private fun schedulesOf(rule: RuleDecl): List<String> = rule.triggers.filter { trigger -> trigger != "commit" }
-
-/** V29 for one [rule]: each record it creates with nobody asking whose base [never] reads. */
+/** V29 for one [rule]: each record it creates without a request whose base [never] reads. */
 private fun Validator.checkUncalledCreationsOf(rule: RuleDecl, never: NeverDecl, consultedBases: Set<String>, readsOpaquely: Boolean) {
-    val schedules = schedulesOf(rule)
-    val firesWithNoCaller = schedules.isNotEmpty() || rule.preposition == "after"
-    if (!firesWithNoCaller) return
+    if (!firesWithoutARequest(rule)) return
     // a limit of one record the rule keeps by how it is written, which the solver cannot show (OneRecordLimitCreation.kt)
     if (creatingRuleKeepsOneMemberLimit(rule, never)) return
     for (creation in rule.body.statements().filterIsInstance<Creation>()) {
         val createdBase = model.baseOf(creation.shape) ?: creation.shape
         if (createdBase !in consultedBases && !readsOpaquely) continue
         val verdict = keepsTheProhibition(rule, never, FiringMoment.NO_CALLER)
-        if (verdict.keeps) continue
-        val moment = if (schedules.isNotEmpty()) "on ${schedules.joinToString(", ")}" else "after commit"
-        diagnostics.add(Diagnostic("V29", "rule '${rule.name}' creates a '${creation.shape}' $moment with nobody " +
-            "asking, and the '${never.keyword}' (${Printer.prohibitionBody(never)}) reads '${creation.shape}', so the " +
-            "firing could be refused at every tick with no caller to tell, and the rule ${whyNotKept(verdict)}; condition '${rule.name}' so " +
-            "it cannot create a '${creation.shape}' the prohibition forbids, put the books right within the " +
-            "firing, or retract the prohibition (Reference §21)"))
+        val whatTheRuleDoes = "rule '${rule.name}' creates a '${creation.shape}' ${whenTheRuleFiresWithoutARequest(rule)}"
+        reportFiringWithoutARequest("V29", whatTheRuleDoes, rule, never, verdict)
     }
 }

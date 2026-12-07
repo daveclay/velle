@@ -17,6 +17,8 @@ import velle.generated.pharmacy.*
  *
  * Fill requires fillNumber == count(prescription.fills where fillNumber <= this.fillNumber)
  *
+ * never (Fill where quantity <= 0)
+ *
  */
 class FillSpec : SpecSupport() {
 

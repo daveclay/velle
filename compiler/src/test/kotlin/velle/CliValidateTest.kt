@@ -39,14 +39,14 @@ class CliValidateTest {
 
     @Test
     fun `a spec that validates with something the compiler could not settle lists it under its own heading and exits 0`() {
-        val bookings = "../examples/bookings/bookings.velle"
+        val pharmacy = "../examples/pharmacy/pharmacy.velle"
 
-        val outcome = Cli.run(listOf("validate", bookings))
+        val outcome = Cli.run(listOf("validate", pharmacy))
 
         assertEquals(CommandOutcome.DONE, outcome.exitCode, outcome.text)
         assertTrue(
             "\n## What the compiler could not settle\n\n" +
-                "Each is something the compiler did not prove either way. None stops it validating.\n\n- [V41] the compiler could not tell whether rule 'Book'" in outcome.text,
+                "Each is something the compiler did not prove either way. None stops it validating.\n\n- [V41] the compiler could not tell whether rule 'RecordVerification'" in outcome.text,
             outcome.text,
         )
     }

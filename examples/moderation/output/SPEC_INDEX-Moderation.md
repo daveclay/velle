@@ -44,5 +44,4 @@ each case below is an executable test.
 ## Not yet generated
 
 - never #2: non-comparison predicate
-- never #3: non-comparison predicate
 - never #1: non-literal bound

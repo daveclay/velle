@@ -1,0 +1,37 @@
+-- OQ301. "An account is never below zero", said twice: over the stored account,
+-- and on the request as a sentence about the balance the request finds. This
+-- is what an author writes today when the balance is a stored number.
+--
+-- The compiler: validates. It proves the sentence over the account from the
+-- sentence over the request, so the two cannot disagree: with the second one
+-- weakened or removed the spec stops validating
+-- (73-after-handling-over-stored-field-refused.velle).
+-- The runtime: a withdrawal of 50 from an account holding 10 is turned away
+-- when it arrives, quoting "amount > account.balance", and ApplyWithdrawal
+-- does not run. A withdrawal of 10 goes through and leaves 0.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+--
+-- The cost: "amount > account.balance" repeats the arithmetic of the rule,
+-- "account.balance - amount".
+
+act Account {
+    owner: text
+    balance: decimal                  -- what the account holds; rule ApplyWithdrawal lowers it
+}
+
+transient act Withdraw {              -- the request to withdraw; it is not stored
+    account: one Account
+    amount: decimal
+}
+
+never (Withdraw where amount <= 0)
+
+-- on the request, about the balance the request finds
+never (Withdraw where amount > account.balance)
+
+-- over the stored account, about the balance every request leaves
+never (Account where balance < 0)
+
+rule ApplyWithdrawal when Withdraw {
+    account.balance = account.balance - amount
+}

@@ -93,7 +93,16 @@ interface StateAfter {
      * nothing is known of it, and it is then a fresh unknown.
      */
     fun markedForm(reason: UnknownReason, expression: Expr, printed: String, place: Place, type: VType?): Term?
+
+    /**
+     * How many records [collection] holds after the body, where [expression] at [place], printed [printed], reads it;
+     * null when nothing is known of it, and it is then a fresh unknown.
+     */
+    fun count(collection: CollectionRead, expression: Expr, printed: String, place: Place): NumberTerm?
 }
+
+/** A collection a translation counted, with how many records it holds in the state the translation reads. */
+class CountedCollection(val collection: CollectionRead, val count: NumberTerm)
 
 /** A constant of an extension type, a `uuid`, or `bytes` the translation wrote: [value] is the type's own value, [code] stands for it. */
 data class OpaqueConstant(val typeName: String, val value: Any, val code: IntegerFormula)
@@ -101,8 +110,23 @@ data class OpaqueConstant(val typeName: String, val value: Any, val code: Intege
 /** A marked form [expression] read at [place], of [type], which became the unknown of [reason]. */
 data class MarkedRead(val reason: UnknownReason, val expression: Expr, val place: Place, val type: VType?)
 
+/** A marked form read in some state, with the value the translation gave it there. */
+data class MarkedValue(val read: MarkedRead, val value: Term)
+
 /** One field the translation read, so an example can say what the solver chose for it. */
 data class FieldRead(val owner: String, val field: String, val record: RecordTerm, val type: VType, val term: Term)
+
+/**
+ * One captured value the translation read, [name] of the refinement [refinement], so an example can say what the
+ * solver chose for it. The solver chooses it freely ([UnknownReason.CAPTURED_VALUE]).
+ */
+data class CapturedRead(val refinement: String, val name: String, val record: RecordTerm, val type: VType, val term: Term)
+
+/**
+ * One value an example may put among the values the `many` field [field] of [record] holds, such as `options: many
+ * text`: [value], which is among them in the example exactly when [isPut] and it is there.
+ */
+class ValuePut(val owner: String, val field: String, val type: VType.CollS, val record: RecordTerm, val value: Term, val isPut: BooleanFormula)
 
 /**
  * The translation of Velle's expressions into formulas for the solver: one case for each expression form of
@@ -114,7 +138,7 @@ data class FieldRead(val owner: String, val field: String, val record: RecordTer
  */
 class ExpressionTranslation(
     private val model: Model,
-    formulas: FormulaManager,
+    internal val formulas: FormulaManager,
     /** How the state after a rule's body is read; null for the state as it is. */
     private val stateAfter: StateAfter? = null,
     /** The translation whose `now` and `today` this one reads: one commit reads one clock. */
@@ -138,10 +162,22 @@ class ExpressionTranslation(
     /** Every field read, in the order read. */
     val fieldReads = mutableListOf<FieldRead>()
 
+    /** Every captured value read of the state as it is, in the order read; none in a state after a body. */
+    val capturedReads = mutableListOf<CapturedRead>()
+
+    /**
+     * Every value an example may put among the values a `many` field holds, in the order noted. The search for an
+     * example notes them ([ValuesOfAnExample]); the translation itself notes none.
+     */
+    val valuesPut = mutableListOf<ValuePut>()
+
     /** Every marked form read, with where it was read, in a translation of the state as it is; none in a state after a body. */
     val markedReads = mutableListOf<MarkedRead>()
 
-    /** Every record named, the subject first. */
+    /** Every marked form read in the state this translation reads, the state after a body included, with what it became. */
+    val markedValues = mutableListOf<MarkedValue>()
+
+    /** Every record named, the subject first. A record named for a collection ([recordsHeld]), and a record read from one, is not among them. */
     val records = mutableListOf<RecordTerm>()
 
     /** Whether any expression read `now`, or `today`, which is read from it. */
@@ -152,12 +188,44 @@ class ExpressionTranslation(
     var todayRead = false
         private set
 
+    /**
+     * Every collection counted in the state this translation reads, in the order first counted. `exists`, `is empty`,
+     * `is not empty`, and `count` over one collection are read from its one count, and `is held` from the counts of
+     * the collections that can hold the record.
+     */
+    val countedCollections = mutableListOf<CountedCollection>()
+
+    /** Whether this translation reads the state after a rule's body, and not the state as it is. */
+    val readsAStateAfter: Boolean get() = stateAfter != null
+
     private val unknownNames = mutableMapOf<String, String>()
+    private val countFunctions = mutableMapOf<String, String>()
+    private val countsByName = mutableMapOf<Pair<String, List<String>>, NumberTerm>()
     private val opaqueConstants = mutableMapOf<Pair<String, String>, OpaqueConstant>()
 
     /** Every constant of an extension type, a `uuid`, or `bytes` written, with the value it stands for. */
     val constantsMet: List<OpaqueConstant> get() = opaqueConstants.values.toList()
     private var depth = 0
+
+    /**
+     * Every record named for a collection that holds one record or more ([nameARecordHeld]), in the order named. Each
+     * is there exactly when its collection's count is one or more. They are kept apart from [records], so that what
+     * is worked out over every pair of the records named is not worked out over them, and so that an example is
+     * built of the same records with them as without.
+     */
+    val recordsHeld = mutableListOf<RecordTerm>()
+
+    /** Whether no record is named for a collection counted now (the function [namingNoRecordHeld] sets it). */
+    private var noRecordIsNamedNow = false
+
+    /** The number of each record of [recordsHeld], and of each record read from one of them through a reference or a selection. */
+    private val numbersReadFromARecordHeld = mutableSetOf<IntegerFormula>()
+
+    /**
+     * Whether [record] is one of [recordsHeld] or is read from one. Such a record is there only when its collection
+     * holds a record, so an example leaves it out, and names the records of a collection as it does without it.
+     */
+    fun isReadFromARecordHeld(record: RecordTerm): Boolean = record.id in numbersReadFromARecordHeld
 
     private val ownNow: DateTimeTerm by lazy {
         clockRead = true
@@ -362,6 +430,7 @@ class ExpressionTranslation(
         return when {
             declared.name == "id" -> RecordTerm(arithmetic.yes, record.id, record.shape)
             declared.captured -> unknown(UnknownReason.CAPTURED_VALUE, "${declared.owner}.${declared.name}", readAt, declared.type)
+                .also { captured -> if (stateAfter == null) capturedReads += CapturedRead(declared.owner, declared.name, record, declared.type, captured) }
             declared.derived != null -> derived(declared, record, readAt)
             declared.inverse != null -> CollectionTerm(arithmetic.yes)
             declared.type is VType.Coll || declared.type is VType.CollS -> CollectionTerm(arithmetic.yes)
@@ -854,6 +923,10 @@ class ExpressionTranslation(
     /** The record's own shape, when its static type names one; null for a union of shapes. */
     fun shapeOf(record: RecordTerm): String? = concreteShape(record)
 
+    /** Whether [left] and [right] are both there and are one value; null when they are not values the solver can compare. */
+    fun bothThereAndTheSame(left: Term, right: Term): BooleanFormula? =
+        sameValue(left, right)?.let { same -> arithmetic.and(arithmetic.and(left.present, right.present), same) }
+
     /** [whenTrue] where [condition] holds and [whenFalse] where it does not; [expression] names it if the two cannot be one value. */
     fun choice(condition: BooleanFormula, whenTrue: Term, whenFalse: Term, expression: Expr, place: Place): Term =
         if (booleans.isFalse(condition)) whenFalse else choose(condition, whenTrue, whenFalse, expression, place)
@@ -960,7 +1033,9 @@ class ExpressionTranslation(
             first is TimeTerm && second is TimeTerm -> TimeTerm(present, either(first.seconds, second.seconds))
             first is OpaqueTerm && second is OpaqueTerm && first.typeName == second.typeName -> OpaqueTerm(present, either(first.code, second.code), first.typeName)
             first is RecordTerm && second is RecordTerm ->
-                RecordTerm(present, either(first.id, second.id), if (first.shape == second.shape) first.shape else "${first.shape} or ${second.shape}")
+                RecordTerm(present, either(first.id, second.id), if (first.shape == second.shape) first.shape else "${first.shape} or ${second.shape}").also { chosen ->
+                    if (first.id in numbersReadFromARecordHeld || second.id in numbersReadFromARecordHeld) numbersReadFromARecordHeld += chosen.id
+                }
             first is CollectionTerm && second is CollectionTerm -> CollectionTerm(present)
             else -> null
         }
@@ -996,7 +1071,7 @@ class ExpressionTranslation(
             VType.UuidT -> OpaqueTerm(present, applied(name, FormulaType.IntegerType, arguments), "uuid")
             VType.BytesT -> OpaqueTerm(present, applied(name, FormulaType.IntegerType, arguments), "bytes")
             is VType.Ext -> extensionTerm(bare, present, name, arguments)
-            is VType.Inst -> RecordTerm(present, applied(name, FormulaType.IntegerType, arguments), bare.shape).also { record -> records += record }
+            is VType.Inst -> RecordTerm(present, applied(name, FormulaType.IntegerType, arguments), bare.shape).also { record -> noteRecordRead(record, arguments) }
             is VType.Coll, is VType.CollS -> CollectionTerm(present)
             VType.Id, VType.Unknown, is VType.Optional, null -> OpaqueTerm(present, applied(name, FormulaType.IntegerType, arguments), UNTYPED)
         }
@@ -1024,10 +1099,18 @@ class ExpressionTranslation(
 
     /** The fresh unknown [expression] becomes at [place], of [type]: the same expression on the same record is the same unknown. */
     private fun unknown(reason: UnknownReason, expression: Expr, place: Place, type: VType? = typeOf(expression, place)): Term {
-        val printed = Printer.expr(expression)
-        stateAfter?.markedForm(reason, expression, printed, place, type)?.let { after -> return after }
-        if (stateAfter == null) markedReads += MarkedRead(reason, expression, place, type)
-        return unknown(reason, printed, place, type)
+        val read = MarkedRead(reason, expression, place, type)
+        val value = valueOfMarked(read)
+        markedValues += MarkedValue(read, value)
+        return value
+    }
+
+    private fun valueOfMarked(read: MarkedRead): Term {
+        val printed = Printer.expr(read.expression)
+        throughACount(read, printed)?.let { counted -> return counted }
+        stateAfter?.markedForm(read.reason, read.expression, printed, read.place, read.type)?.let { after -> return after }
+        if (stateAfter == null) markedReads += read
+        return unknown(read.reason, printed, read.place, read.type)
     }
 
     /**
@@ -1035,10 +1118,126 @@ class ExpressionTranslation(
      * body makes of it when it reads one, else its unknown ([unknownOf]).
      */
     fun markedFormInThisState(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term =
-        stateAfter?.markedForm(reason, expression, Printer.expr(expression), place, type) ?: unknownOf(reason, expression, place, type)
+        throughACount(MarkedRead(reason, expression, place, type), Printer.expr(expression))
+            ?: stateAfter?.markedForm(reason, expression, Printer.expr(expression), place, type)
+            ?: unknown(reason, Printer.expr(expression), place, type)
 
     /** The unknown [expression] is at [place] in this translation, the same one every time it is asked for. */
-    fun unknownOf(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term = unknown(reason, Printer.expr(expression), place, type)
+    fun unknownOf(reason: UnknownReason, expression: Expr, place: Place, type: VType?): Term =
+        throughACount(MarkedRead(reason, expression, place, type), Printer.expr(expression)) ?: unknown(reason, Printer.expr(expression), place, type)
+
+    // ── collections read through a count ─────────────────────────────────────
+
+    /**
+     * What [read] is when it reads a collection that has a name: `exists` and `is not empty` are "its count is one or
+     * more", `is empty` is "its count is zero", and `count` is the count. `x is held` is "some collection that can
+     * hold `x` has a count of one or more". Null for any other read. The read is still noted among the unknowns met,
+     * since the count is a value the solver chooses within what the records named say of it.
+     */
+    private fun throughACount(read: MarkedRead, printed: String): Term? {
+        val value = when (read.reason) {
+            UnknownReason.HELD -> heldThroughCounts(read, printed)
+            UnknownReason.EXISTS, UnknownReason.COUNT, UnknownReason.COLLECTION -> collectionThroughItsCount(read, printed)
+            else -> null
+        } ?: return null
+        unknownsMet += UnknownMet(read.reason, printed, read.place.scope)
+        return value
+    }
+
+    private fun collectionThroughItsCount(read: MarkedRead, printed: String): Term? {
+        val collection = CollectionRead.of(model, this, read.expression, read.place) ?: return null
+        val count = countOf(collection, read.expression, printed, read.place) ?: return null
+        return when (collection.form) {
+            CollectionForm.ANY -> BooleanTerm(arithmetic.yes, atLeastOne(count))
+            CollectionForm.NONE -> BooleanTerm(arithmetic.yes, rationals.equal(count.value, arithmetic.zero))
+            CollectionForm.HOW_MANY -> count
+            CollectionForm.SUM -> null
+        }
+    }
+
+    /** `x is held`, read of the state as it is: `x` is there, and a record of some shape points at it through a reference that holds it. */
+    private fun heldThroughCounts(read: MarkedRead, printed: String): Term? {
+        if (stateAfter != null) return null
+        val held = translate((read.expression as? IsExpr ?: return null).subject, read.place) as? RecordTerm ?: return null
+        val shape = concreteShape(held) ?: return null
+        val holders = model.holdingFields(shape).map { holding ->
+            val collection = CollectionRead.holdingThrough(model, this, holding.shape, holding.field, held)
+            atLeastOne(countOf(collection, read.expression, printed, read.place) ?: return null)
+        }
+        val anyHolds = if (holders.isEmpty()) arithmetic.no else booleans.or(holders)
+        return BooleanTerm(arithmetic.yes, arithmetic.and(held.present, anyHolds))
+    }
+
+    /**
+     * How many records [collection] holds in the state this translation reads, the same count every time it is asked
+     * for by name; null for a collection with no name, and for a sum. [expression] at [place] is the read that asks.
+     */
+    fun countOf(collection: CollectionRead, expression: Expr, printed: String, place: Place): NumberTerm? {
+        val name = collection.name ?: return null
+        if (collection.form == CollectionForm.SUM) return null
+        val key = name.key to name.parameters.map { parameter -> parameter.toString() }
+        countsByName[key]?.let { known -> return known }
+        val count = stateAfter?.count(collection, expression, printed, place) ?: countTheSolverChooses(name)
+        countsByName[key] = count
+        countedCollections += CountedCollection(collection, count)
+        if (stateAfter == null) nameARecordHeld(collection, name, count)
+        return count
+    }
+
+    /**
+     * A collection that holds one record or more holds some record. That record is named for the collection [name]
+     * names, counted as [count] in the state as it is: a record of the collection's one shape, the same one for the
+     * same parameters, which is there exactly when the count is one or more, and is then one of the collection's
+     * records. It joins [recordsHeld], and each prohibition taken to hold is stated of it ([AssumedProhibitions]).
+     * None is named for a collection over records of several shapes, nor in a state after a body, where a record may
+     * have left the collection. None is named for a collection read on a record that was itself named for a
+     * collection, or read from one, nor for a collection first counted while what always holds is stated, so that the
+     * records named are no more than the collections the question itself reads.
+     */
+    private fun nameARecordHeld(collection: CollectionRead, name: CollectionName, count: NumberTerm) {
+        if (noRecordIsNamedNow || name.parameters.any { parameter -> parameter in numbersReadFromARecordHeld }) return
+        val shape = collection.shapesOfItsRecords().singleOrNull() ?: return
+        val function = "${countFunctions.getValue(name.key)}!record"
+        val held = RecordTerm(atLeastOne(count), applied(function, FormulaType.IntegerType, name.parameters), shape)
+        numbersReadFromARecordHeld += held.id
+        recordsHeld += held
+        facts += booleans.implication(held.present, collection.holdsIn(this, held))
+    }
+
+    /**
+     * Runs [reading] with no record named for a collection it is the first to count. Records are named only for the
+     * collections a question itself reads of the state as it is. What states a fact of every record named, such as a
+     * prohibition taken to hold, reads this way, so that stating what holds of one record named for a collection
+     * does not name more of them; and so does a state after a body when it reads the state before it.
+     */
+    fun <Read> namingNoRecordHeld(reading: () -> Read): Read {
+        val wasNamingNone = noRecordIsNamedNow
+        noRecordIsNamedNow = true
+        try {
+            return reading()
+        } finally {
+            noRecordIsNamedNow = wasNamingNone
+        }
+    }
+
+    /**
+     * Notes the record [record], read as a function of [arguments]: among [records], unless it is read from a record
+     * named for a collection, which is noted as read from one and kept out of [records].
+     */
+    private fun noteRecordRead(record: RecordTerm, arguments: List<IntegerFormula>) {
+        val readFromARecordHeld = arguments.any { argument -> argument in numbersReadFromARecordHeld }
+        if (readFromARecordHeld) numbersReadFromARecordHeld += record.id else records += record
+    }
+
+    /** A whole number, zero or more, the solver chooses for the collection [name] names: one function for each key, applied to the parameters. */
+    private fun countTheSolverChooses(name: CollectionName): NumberTerm {
+        val function = countFunctions.getOrPut(name.key) { "${namePrefix}count!${countFunctions.size}" }
+        // declared as a whole number to the solver, which costs it fewer steps than a number said to equal its own floor
+        val wholeCount = applied(function, FormulaType.IntegerType, name.parameters)
+        val count = NumberTerm(arithmetic.yes, rationals.sum(listOf(wholeCount)))
+        facts += rationals.greaterOrEquals(count.value, arithmetic.zero)
+        return count
+    }
 
     private fun unknown(reason: UnknownReason, printed: String, place: Place, type: VType?): Term {
         unknownsMet += UnknownMet(reason, printed, place.scope)

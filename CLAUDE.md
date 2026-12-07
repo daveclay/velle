@@ -29,17 +29,47 @@ Dave runs several sessions on this repository at the same time. The script
 `tools/work` keeps them apart; `tools/work help` lists its commands.
 
 - No session edits a file in the main checkout, `/Users/daveclay/code/velle`
-  on the branch `main`. Work on an OQ begins with
-  `tools/work start oq<n> "<which session this is>"`, which gives the OQ to
-  this session alone on a branch `oq<n>` in a worktree (a second checkout of
-  the repository in another directory) under `.claude/worktrees/`. Every
-  edit and every commit happens there. `tools/work finish oq<n>` merges it.
-- A design conversation holds its OQ the same way, with `--discuss`.
-- A worktree keeps the files of two OQs apart. It does not get them worked
-  at the same time. A session that holds one OQ and is given another gives
-  each to a worker of its own, started in the background in that OQ's
-  worktree, and works neither itself (the `implement` skill, "Managing
-  sessions").
+  on the branch `main`, except the file of an OQ the session holds.
+- Work on an OQ begins as a design conversation, on `main`, with no
+  worktree (Dave, 2026-12-06: "the OQ file is first created on `main`,
+  committed, then when any code needs to be modified, start the worktree").
+  `tools/work start oq<n> --discuss "<which session this is>"` gives the OQ
+  to this session alone and makes no branch. The session writes the OQ's
+  file in the main checkout and talks the OQ through with Dave there.
+- A worktree (a second checkout of the repository in another directory,
+  under `.claude/worktrees/`, on a branch `oq<n>`) is made only when a file
+  other than the OQ's file is to change. `tools/work start oq<n> "<which
+  session this is>"` makes the worktree for a build, once Dave has decided
+  and said to build, and takes over the design conversation's hold.
+  `tools/work worktree oq<n>` makes the worktree for a design conversation
+  whose investigation needs a survey file or a probe test. Every edit and
+  every commit of those files happens in the worktree.
+  `tools/work finish oq<n>` merges the branch, or only gives the OQ back
+  when the OQ has no branch.
+- An OQ's file is the one file a session writes in the main checkout (Dave,
+  2026-12-04: "I need the OQ files in my current branch, not on the separate
+  worktrees. Otherwise I can't find them"). The session that holds the OQ
+  writes `working-docs/questions/OQ<n>-<slug>.md` under
+  `/Users/daveclay/code/velle`, never the copy in its worktree, and runs
+  `tools/work share oq<n>` after each edit Dave is to read. That command
+  commits the file on `main` and links the OQ's line in `QUESTIONS.md` to
+  it, one session at a time.
+- A question that comes up during a build comes back to the main checkout,
+  where Dave reads in IDEA (Dave, 2026-12-06). The build writes the question
+  as a decision in the file of its OQ there, or opens a new OQ and writes
+  that OQ's file there, and runs `tools/work waiting oq<n>`, which commits
+  the file and opens it in IDEA. Nothing Dave is asked to read is left in a
+  worktree.
+- The session Dave is talking to works a design conversation itself, one
+  conversation at a time, and never gives one to a worker (Dave,
+  2026-12-06). When Dave leaves one OQ to talk about another, the first
+  stays held with its file committed on `main`.
+- Only builds go to workers. A session that is building an OQ and is given
+  another OQ, to build or to talk about, gives each build to a worker of its
+  own, started in the background in that OQ's worktree, and stays free to
+  talk to Dave (the `implement` skill, "Managing sessions"). A worktree
+  keeps the files of two OQs apart. It does not get them worked at the same
+  time.
 - `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
   are written only by `tools/work`, on `main`. A branch that changes either
   is refused by `finish`. Read both from the main checkout, never from a
@@ -49,11 +79,11 @@ Dave runs several sessions on this repository at the same time. The script
   built next without asking; one that needs his decision is reported to him
   (the `oq` skill §2, the `implement` skill §6, "The OQs a build opens").
 - An OQ's line in `QUESTIONS.md` on `main` links to the OQ's file whenever
-  it has one. `tools/work share oq<n>` puts a file written on a branch on
-  `main` and writes the link while the OQ stays held.
-- `tools/work view oq<n> [D<k>]` opens the current copy of an OQ's file in
-  IDEA, the one in its worktree while it is held, at the named decision or
-  the first one not decided. A session points Dave at an OQ's file with it.
+  it has one. `tools/work share oq<n>` writes the link while the OQ stays
+  held.
+- `tools/work view oq<n> [D<k>]` opens an OQ's file in IDEA, at the named
+  decision or the first one not decided. A session points Dave at an OQ's
+  file with it.
 - `tools/work status` says which OQs are held and by whom, which wait on
   Dave, whether the slow example tests are running, and the last commit of
   `main` that passed them, which the branch `verified` points at.
@@ -86,6 +116,28 @@ message, and every chat message.
   keyword, an everyday word, or a term shared among professionals that is in
   `wiki/Normative/GLOSSARY.md` and glossed at first use. A document-local term is
   defined in a sentence the first time it appears.
+- Write in complete, grammatical sentences (Dave, 2026-12-06). Never drop
+  an article (a, an, the) or a linking verb (is, are, was) to save space.
+- Use plain, everyday verbs. When a technical term is required, say what
+  the thing does in concrete terms instead of stacking nouns together. Write
+  "the service that checks user permissions", never "the authz validation
+  layer".
+- Vary the rhythm. Mix short sentences with medium ones, so that a
+  paragraph does not read like a list of bullet points with the bullets
+  removed.
+- Avoid the pronoun "it" (Dave, 2026-12-06). Name the thing that the
+  pronoun would stand for, so the reader never has to work out what is
+  meant. Write "the compiler rejects the file", never "it rejects it".
+- Write in two passes. Working out a complicated topic and writing the
+  prose at the same time produces dense shorthand. First collect the facts,
+  the edge cases, and the technical terms in rough form, which Dave never
+  sees. Then rewrite them as an explanation for a smart colleague who has
+  not looked at this code. Only the second version is shown.
+- An example of the difference. Bad: "Init process handles config hydration
+  and validates schema parity pre-boot. Failure triggers fallback state."
+  Good: "When the app starts up, the app loads your configuration settings
+  and checks that the settings match the expected format. If any setting is
+  missing or invalid, the app falls back to safe defaults."
 - Slang is acceptable in a chat message and nowhere else (Dave, 2026-11-28).
   An OQ file, a line of `QUESTIONS.md`, every other working document, the
   wiki, a skill, code, a tool's commands and messages, a commit message, and
@@ -127,6 +179,26 @@ the compiler. For emitted code the rule binds the generator that writes it.
   a glance beats a shorter one that has to be worked out.
 - Keep indentation to a minimum. A nested loop or block is refactored into
   its own named function rather than indented further.
+
+## Judging a spec that tests the validator
+
+This rule is about how Dave and a session work on Velle (Dave, 2026-12-07).
+The rule says nothing about how Velle validates, or about whether a spec
+draws an error or an advisory. Those are in "Design principles" below.
+
+- Dave and a session write specs to test the validator, and then judge
+  whether the validator should reject each one. When a spec is
+  questionable, the judgment is to reject.
+- The test is whether the spec has a sensible reading. The validator is
+  refined to accept a rejected spec only when the spec has a valid reading
+  by a hypothetical author. A session does not argue for leniency toward a
+  spec whose author is not clear or explicit.
+- The judgment is subjective. The rule exists to stop the back and forth of
+  the week before 2026-12-07, in which a narrow decision to accept
+  contradicted an earlier decision without Dave noticing.
+- The goal is a validator the public can use: expressive of whatever their
+  business needs, flexible in what the validator can do, and still vigilant
+  where the author is not clear.
 
 ## Design principles
 

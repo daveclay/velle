@@ -1,0 +1,37 @@
+-- Two refusals that between them forbid every CloseAccount: one turns away a
+-- seller that is held, the other a seller that is not. The compiler accepts
+-- the spec, and every CloseAccount is turned away. Without MoveListing and
+-- ApplyMove the same two refusals draw check V40, "no 'CloseAccount' can ever
+-- be accepted". ApplyMove assigns `Listing.seller`, so both refusals are read
+-- where the transaction closes, and V40 reads only the prohibitions checked
+-- when the request arrives.
+
+act Seller {
+    name: text
+}
+
+act Listing {
+    title: text
+    seller: one Seller
+}
+
+transient act CloseAccount {
+    seller: one Seller
+}
+
+never (CloseAccount where seller is held)
+
+never (CloseAccount where seller is not held)
+
+rule ApplyClose when CloseAccount {
+    delete seller
+}
+
+transient act MoveListing {
+    listing: one Listing
+    newSeller: one Seller
+}
+
+rule ApplyMove when MoveListing {
+    listing.seller = newSeller
+}

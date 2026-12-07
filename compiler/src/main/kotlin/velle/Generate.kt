@@ -26,7 +26,7 @@ private fun generateSystem(specPath: String, systemName: String, diagrams: Boole
     val spec = File(specPath).readText()
 
     val diagnostics = Validator.validate(spec)
-    check(diagnostics.isEmpty()) { "$specPath does not validate:\n" + diagnostics.joinToString("\n") }
+    check(diagnostics.isEmpty()) { "$specPath does not validate:\n" + diagnostics.joinToString("\n") { diagnostic -> diagnostic.withPlaces() } }
 
     val surface = File("src/main/kotlin/velle/generated/$systemName.kt")
     surface.parentFile.mkdirs()

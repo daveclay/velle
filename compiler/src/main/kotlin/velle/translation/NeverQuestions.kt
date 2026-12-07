@@ -19,7 +19,7 @@ import velle.solver.Satisfiability
  */
 enum class FiringMoment {
     /**
-     * A firing with nobody asking, on a schedule's tick or behind `after commit`: the first commit of a transaction
+     * A firing without a request, on a schedule's tick or behind `after commit`: the first commit of a transaction
      * of its own, from a stored state, with the rule's condition read again under the transaction's locks
      * (`TickRunner.fireFor`, `Envelope.drainAfterQueue`). Every prohibition holds before it, and so does the rule's
      * condition for a rule that fires on entering it.
@@ -27,12 +27,16 @@ enum class FiringMoment {
     NO_CALLER,
 
     /**
-     * Any firing, inside a commit's transaction too. Only the prohibitions no rule can move hold before it, since the
-     * runtime checks them at the act's own commit and nothing after can change them (`Validator.doorNevers`); the
-     * rule's condition is not taken to hold.
+     * Any firing, inside a commit's transaction too. Only the prohibitions the runtime checks at the act's own commit
+     * (`Validator.doorNevers`) hold before it, and of those only the ones nothing can move between that commit and
+     * the firing (`holdsWhenFiringInsideATransaction`); a refusal among them holds of the request that set the firing
+     * off. The rule's condition is not taken to hold.
      */
     ANY,
 }
+
+/** The records of [shape] that point at a rule's record through the reference [reference] and meet [condition], a condition over a record of [shape]. */
+data class RecordsPointingAtTheRule(val shape: String, val reference: String, val condition: velle.Expr)
 
 /**
  * The question V10, V26, and V29 ask of a rule's body (checks.md), through the translation of a body: a prohibition
@@ -59,6 +63,46 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
             if (asked.answer != ConditionAnswer.Proven) return AnsweredQuestion(asked.answer, steps)
         }
         return AnsweredQuestion(ConditionAnswer.Proven, steps)
+    }
+
+    /**
+     * Whether every firing of [rule] without a request leaves the record it fired for in the state [never] forbids:
+     * the rule's condition held, [assumed] held before the body, the body committed, and the solver finds no firing
+     * after which the record is outside the prohibition. False when the solver finds one or cannot tell, and when
+     * the rule's condition is not over one base shape.
+     */
+    fun everyFiringLeavesItsRecordForbidden(rule: RuleDecl, never: NeverDecl, assumed: List<NeverDecl>): Boolean {
+        val base = model.baseOfExpr(rule.condition) ?: return false
+        val body = bodyOf(Asked(rule, never, FiringMoment.NO_CALLER, assumed, base))
+        val firing = body.succeeded + body.before.membership(body.subject, rule.condition)
+        val leftOutside = booleans.not(body.after.membership(body.subject, never.target))
+        val heldBefore = AssumedProhibitions(model, body.before, assumed).statedForEveryRecord()
+        return solver.ask(firing + leftOutside + heldBefore + body.facts, emptyMap()).satisfiability == Satisfiability.NeverHolds
+    }
+
+    /**
+     * Whether every firing of [rule] without a request leaves every record that [pointing] names in the state [never]
+     * forbids: a record of another shape that points at the rule's record and meets a condition before the body.
+     * False when the solver finds such a record left outside the prohibition or cannot tell, when the rule's
+     * condition is not over one base shape, and when the body does anything but assign to a named record, which
+     * this question does not follow.
+     */
+    fun everyFiringLeavesTheRecordsPointingAtItForbidden(rule: RuleDecl, never: NeverDecl, assumed: List<NeverDecl>, pointing: RecordsPointingAtTheRule): Boolean {
+        val base = model.baseOfExpr(rule.condition) ?: return false
+        val body = bodyOf(Asked(rule, never, FiringMoment.NO_CALLER, assumed, base))
+        if (body.effects.any { effect -> effect !is Effect.Written }) return false
+        val pointingRecord = RecordTerm(booleans.makeTrue(), integers.makeVariable("pointing"), pointing.shape)
+        body.before.records += pointingRecord
+        val firing = body.succeeded + body.before.membership(body.subject, rule.condition)
+        val pointedAt = body.before.translate(velle.PathExpr(pointing.reference), Place(pointing.shape, pointingRecord)) as? RecordTerm ?: return false
+        val named = listOf(
+            pointedAt.present,
+            integers.equal(pointedAt.id, body.subject.id),
+            body.before.predicate(pointing.condition, Place(pointing.shape, pointingRecord)),
+        )
+        val leftOutside = booleans.not(body.after.membership(pointingRecord, never.target))
+        val heldBefore = AssumedProhibitions(model, body.before, assumed).statedForEveryRecord()
+        return solver.ask(firing + named + leftOutside + heldBefore + body.facts, emptyMap()).satisfiability == Satisfiability.NeverHolds
     }
 
     private fun notAsked(why: String) = AnsweredQuestion(ConditionAnswer.NotProven(NotProvenReason.NotAsked(why)), 0)
@@ -122,7 +166,7 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         shape == forbiddenBase || forbiddenBase in model.basesOf(shape)
 
     private fun bodyOf(asked: Asked): TranslatedBody =
-        BodyTranslation(model, solver.formulas).of(asked.rule, asked.base, conditionScopeOf(asked.rule, asked.base))
+        BodyTranslation(model, solver.formulas, solver::neverHolds).of(asked.rule, asked.base, conditionScopeOf(asked.rule, asked.base))
 
     /** The scope `RuleFiring.conditionScopeName` reads the body in. */
     private fun conditionScopeOf(rule: RuleDecl, base: String): String {
@@ -143,10 +187,49 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         val answer = when (val satisfiability = result.satisfiability) {
             Satisfiability.NeverHolds -> ConditionAnswer.Proven
             Satisfiability.CouldNotTell -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell)
-            is Satisfiability.CanHold -> answerFromExample(asked, body, satisfiability.exampleValues)
+            is Satisfiability.CanHold -> answerFromExample(asked, body, satisfiability.exampleValues).let { asGiven ->
+                if (asGiven is ConditionAnswer.ShownWrong) asGiven else shownWrongByTheRecordsNamed(asked, body, firing + breaks) ?: asGiven
+            }
         }
         return AnsweredQuestion(answer, result.steps)
     }
+
+    /**
+     * A second example, looked for when the first is not one the runtime confirms: one in which every `count`,
+     * `exists`, emptiness test, `sum`, and selected record is what the records of the example make it
+     * ([RecordsOfAnExample]). It is true of the example and not of every state, so it is used only to find a firing
+     * to show the author, never to answer what was asked. Null when the solver finds none or the runtime does not
+     * confirm it.
+     */
+    private fun shownWrongByTheRecordsNamed(asked: Asked, body: TranslatedBody, question: List<BooleanFormula>): ConditionAnswer.ShownWrong? {
+        val onlyTheRecordsThere = RecordsOfAnExample(model, solver.formulas, body, asked.assumed).stated()
+        val wanted = ExampleOfTheRecordsThere.wanted(body.before, body.subject)
+        val values = (solver.ask(question + onlyTheRecordsThere, wanted).satisfiability as? Satisfiability.CanHold)?.exampleValues ?: return null
+        val example = ExampleOfTheRecordsThere.example(model, asked.base, body.before, values) ?: return null
+        if (replayOf(asked, example) != ProhibitionReplayed.Confirmed) return null
+        // records are left out before the texts are made readable, so the letters shown are the first of the alphabet
+        val (shown, _) = replayedForTheAuthor(asked, withOnlyTheRecordsNeeded(asked, example))
+        return ConditionAnswer.ShownWrong(shown)
+    }
+
+    /**
+     * [confirmed] with every record left out that the runtime confirms the example without: a record the search
+     * named for a collection, which the firing breaks the prohibition without. A record another record refers to is
+     * kept, so leaving one out may let the next go, and it is tried again until none goes.
+     */
+    private fun withOnlyTheRecordsNeeded(asked: Asked, confirmed: Example): Example {
+        val withFewer = confirmed.fields.keys.reversed().fold(confirmed) { smallest, record ->
+            smallest.without(record)?.takeIf { without -> replayOf(asked, without) == ProhibitionReplayed.Confirmed } ?: smallest
+        }
+        return if (withFewer == confirmed) confirmed else withOnlyTheRecordsNeeded(asked, withFewer)
+    }
+
+    private fun replayOf(asked: Asked, example: Example): ProhibitionReplayed =
+        Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
+
+    /** The example to show the author, with readable texts when the runtime confirms it so, and what the runtime made of it. */
+    private fun replayedForTheAuthor(asked: Asked, example: Example): Pair<Example, ProhibitionReplayed> =
+        example.replayedWithReadableTexts<ProhibitionReplayed>(ProhibitionReplayed.Confirmed) { replayedExample -> replayOf(asked, replayedExample) }
 
     private fun answerFromExample(asked: Asked, body: TranslatedBody, values: Map<String, Any>): ConditionAnswer {
         val unknowns = body.unknownsMet
@@ -155,9 +238,9 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
             is BuiltExample.NotBuilt -> return ConditionAnswer.NotProven(
                 if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(built.why))
         }
-        val replay = Replay.ofProhibition(model, example, NeverReplay(asked.rule, asked.never, asked.conditionHeld, asked.assumed))
+        val (shown, replay) = replayedForTheAuthor(asked, example)
         return when (replay) {
-            ProhibitionReplayed.Confirmed -> ConditionAnswer.ShownWrong(example)
+            ProhibitionReplayed.Confirmed -> ConditionAnswer.ShownWrong(shown)
             is ProhibitionReplayed.NotAStateTheRuntimeReaches ->
                 ConditionAnswer.NotProven(if (unknowns.isNotEmpty()) NotProvenReason.ThroughUnknowns(unknowns) else NotProvenReason.ExampleNotBuilt(replay.why))
             is ProhibitionReplayed.Disagreed ->
@@ -171,12 +254,20 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
  * The prohibitions taken to hold before a body, stated for every record the translation [before] names of a shape
  * each is over: for a record `r` that is there, `r` does not meet the prohibition. Stating one makes the translation
  * read more records, which are stated in turn, up to [MOST_ROUNDS] rounds; a record left unstated is one the solver
- * knows less of, which can only make a proof fail, never make a wrong one.
+ * knows less of, which can only make a proof fail, never make a wrong one. Each is stated too for the record named
+ * for each collection that holds one or more (`ExpressionTranslation.recordsHeld`), which is there, and so kept by
+ * every prohibition, exactly when its collection is not empty.
  */
 internal class AssumedProhibitions(private val model: Model, private val before: ExpressionTranslation, private val assumed: List<NeverDecl>) {
     private val booleans = before.booleans
 
-    fun statedForEveryRecord(): List<BooleanFormula> {
+    fun statedForEveryRecord(): List<BooleanFormula> = before.namingNoRecordHeld { statedOfTheRecordsNamed() }
+
+    /** Each stated of each of [records], and of no record that stating them names. */
+    fun statedOfOnly(records: List<RecordTerm>): List<BooleanFormula> =
+        before.namingNoRecordHeld { records.flatMap { record -> statedFor(record) } }
+
+    private fun statedOfTheRecordsNamed(): List<BooleanFormula> {
         val stated = mutableListOf<BooleanFormula>()
         var done = 0
         repeat(MOST_ROUNDS) {
@@ -184,6 +275,8 @@ internal class AssumedProhibitions(private val model: Model, private val before:
             done = before.records.size
             for (record in records) stated += statedFor(record)
         }
+        // a collection that holds a record holds one the prohibitions hold of; what is read from that one is not stated in turn
+        for (record in before.recordsHeld.toList()) stated += statedFor(record)
         return stated
     }
 

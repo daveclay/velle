@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  * The firings one commit sets off are chosen from that commit's change before any of them runs, and each runs
  * without its condition being read again (`CommitProcessor.apply`, evaluation.md step 5). So a firing's body can
  * run when an earlier firing of the same commit has made its condition false, and a question to the solver about
- * one rule's body that takes its condition as holding is answered only for a firing with nobody asking, whose
+ * one rule's body that takes its condition as holding is answered only for a firing without a request, whose
  * condition is read again under its transaction's locks. These tests pin what rules that each create a record
  * under a "none exists yet" test do inside one commit, and what the solver and the co-firing check say of them
  * (QUESTIONS.md OQ275; checks.md V38). Whether a read of one record is accepted does not depend on any of it (checks.md V12).
@@ -54,7 +54,7 @@ class SiblingFiringsTest {
     }
 
     @Test
-    fun `asked of the solver, each of two rules that open a flag for one account is not proven to keep it to one flag`() {
+    fun `asked of the solver, each of two rules that open a flag for one account keeps it to one flag only when its condition is known to hold`() {
         val model = Model(Parser.parse("""
             act Account { balance: decimal }
             act BalanceReport { account: one Account, reported: decimal }
@@ -78,8 +78,14 @@ class SiblingFiringsTest {
                 val answer = velle.solver.Solver.forOneQuestion().use { solver ->
                     velle.translation.NeverQuestions(model, solver).keepsTheProhibition(model.rules.getValue(ruleName), atMostOne, moment, listOf(atMostOne)).answer
                 }
-                // the count of open flags and the rule's `exists` test are read as unknowns the solver cannot relate
-                assertIs<velle.translation.ConditionAnswer.NotProven>(answer, "$ruleName $moment")
+                // the count of open flags and the rule's `exists` test are read from one count. A firing without a request
+                // reads its condition again, so there is no open flag before it and one after. A firing inside a commit's
+                // transaction runs after its sibling, which may already have opened one: the example is an account with
+                // one open flag, which the firing gives a second.
+                when (moment) {
+                    velle.translation.FiringMoment.NO_CALLER -> assertEquals(velle.translation.ConditionAnswer.Proven, answer, "$ruleName $moment")
+                    velle.translation.FiringMoment.ANY -> assertIs<velle.translation.ConditionAnswer.ShownWrong>(answer, "$ruleName $moment")
+                }
             }
         }
     }

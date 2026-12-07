@@ -7,6 +7,7 @@ import velle.RuleDecl
 import velle.Trigger
 import velle.Validator
 import velle.translation.AnswerInWords
+import velle.translation.ExampleSought
 import velle.translation.NotProvenReason
 import velle.translation.TransactionAnswer
 import velle.translation.TransactionAsked
@@ -31,6 +32,12 @@ import velle.translation.UnknownMet
 // forbidden record and nothing the compiler did not follow could change that, which is an error. Otherwise,
 // when some row always leaves one, or the solver could not tell, the compiler says so in a note and the
 // spec compiles.
+//
+// A row that keeps the prohibition only through a value the translation did not work out, such as a `count`
+// over stored records, is run: the runtime is given an example of the row and commits the act as a dry run
+// (`translation/Replay.kt`, `ofTransaction`). A run in which the rule fired and the prohibition was kept
+// shows that both take effect, whatever the translation left out, and nothing is reported. With no such run
+// the compiler says in a note that it could not tell.
 
 private const val MOST_RULES_IN_A_ROW = 4
 
@@ -65,12 +72,28 @@ internal fun Validator.checkRulesAgainstProhibitions() {
     val rulesInside = rulesFiringOnlyInsideATransaction()
     if (rulesInside.isEmpty()) return
     val firedBy = rulesInside.associateWith { rule -> rulesFiredByCommitsOf(rule, rulesInside) }
-    for (never in model.nevers.filterNot { never -> model.summaryOfRefExpr(never.target).readsTime }) {
+    for (never in model.nevers.filterNot { never -> model.summaryOfRefExpr(never.target).readsTime || isARefusalReadBeforeAnyRule(never) }) {
         for (rule in rulesInside.filter { rule -> changesWhatItReads(rule, never) }) {
             checkRuleAgainstProhibition(rule, never, rulesInside, firedBy)
         }
     }
 }
+
+/**
+ * Whether [rule] can fire inside an act's transaction and leave no record in the state [never] forbids, when [never]
+ * is read where the transaction closes. Asked of a refusal, which is read when the request arrives, this says whether
+ * the other reading of the sentence is consistent with the rule too (advisory A11).
+ */
+internal fun Validator.canFireAndKeepWhenReadAtTheClose(rule: RuleDecl, never: NeverDecl): Boolean {
+    val rulesInside = rulesFiringOnlyInsideATransaction()
+    if (rule !in rulesInside) return false
+    val firedBy = rulesInside.associateWith { other -> rulesFiredByCommitsOf(other, rulesInside) }
+    return rowsAnswered(rule, never, rulesInside, firedBy).canKeepIt
+}
+
+/** A refusal checked at its request's own commit is not read again after the rules, so no rule can leave its request forbidden by it. */
+private fun Validator.isARefusalReadBeforeAnyRule(never: NeverDecl): Boolean =
+    model.isOverRequestsOnly(never) && model.nevers.indexOf(never) in doorNevers
 
 /** The rules every firing of which runs inside the transaction of the act that set it off: on commit, with no schedule. */
 private fun Validator.rulesFiringOnlyInsideATransaction(): List<RuleDecl> =
@@ -110,11 +133,28 @@ private fun actsInWords(acts: List<String>): String = acts.joinToString(" or ") 
 private fun Validator.rowsAnswered(rule: RuleDecl, never: NeverDecl, rulesInside: List<RuleDecl>, firedBy: Map<RuleDecl, List<RuleDecl>>): RowsAnswered {
     val heldBefore = model.nevers.filter { held -> !isRefusal(held) && !model.summaryOfRefExpr(held.target).readsTime }
     val fromEachAct = model.exposed.map { act -> rowsFrom(act, rule, rulesInside, firedBy) }
-    val answered = fromEachAct.flatMap { fromAct ->
+    val askedOfEachRow = fromEachAct.flatMap { fromAct ->
         val checkedAtItsCommit = doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { door -> fromAct.act in model.basesOfExpr(door.target) }
-        fromAct.rows.map { row -> RowAnswered(fromAct.act, conditions.firingsAgainstTheProhibition(TransactionAsked(fromAct.act, row, never, heldBefore, checkedAtItsCommit))) }
+        fromAct.rows.map { row -> TransactionAsked(fromAct.act, row, never, heldBefore, checkedAtItsCommit) }
     }
-    return RowsAnswered(answered, cutShort = fromEachAct.any { fromAct -> fromAct.cutShort })
+    val answered = askedOfEachRow.map { asked -> RowAnswered(asked.act, conditions.firingsAgainstTheProhibition(asked)) }
+    return RowsAnswered(withASecondExampleSought(askedOfEachRow, answered), cutShort = fromEachAct.any { fromAct -> fromAct.cutShort })
+}
+
+/**
+ * When every row that keeps the prohibition rests on values the compiler did not work out, each such row is asked
+ * once more for an example the runtime is likelier to agree with, until one row keeps it in a run. That search
+ * takes more work, so it is made only when the first answers settled nothing.
+ */
+private fun Validator.withASecondExampleSought(askedOfEachRow: List<TransactionAsked>, answered: List<RowAnswered>): List<RowAnswered> {
+    if (answered.any { row -> row.answer.keepsItWithNothingUnknown }) return answered
+    for ((place, row) in answered.withIndex()) {
+        if (row.answer.verdict != TransactionVerdict.CAN_KEEP_THE_PROHIBITION) continue
+        val askedAgain = askedOfEachRow[place].copy(exampleSought = ExampleSought.TIED_TO_THE_RECORDS_IT_NAMES)
+        val answer = conditions.firingsAgainstTheProhibition(askedAgain)
+        if (answer.keepsItWithNothingUnknown) return answered.take(place) + RowAnswered(row.act, answer) + answered.drop(place + 1)
+    }
+    return answered
 }
 
 /** Every row of rules from [act]'s commit that ends at [target], each rule set off by the commit of the one before it. */
@@ -148,7 +188,7 @@ private fun Validator.whatWasNotFollowed(
         "${actsInWords(answered.actsThatAlwaysLeaveOne.filter { act -> !model.closures[act].isNullOrEmpty() })} is committed with records of its own, which the compiler does not follow"
     firesInsideAnotherTransaction(rule, rulesInside, firedBy) ->
         "'${rule.name}' can also fire from the commit of a rule that runs on a schedule or after a commit, in a transaction the compiler does not follow"
-    else -> ruleThatCanPutItRight(never, rulesInside)?.let { other ->
+    else -> ruleThatCanPutItRight(never, rulesInside.filter { other -> other !== rule })?.let { other ->
         "rule '${other.name}' can change what the prohibition reads before the transaction closes, and the compiler does not yet follow that"
     }
 }
@@ -168,7 +208,8 @@ private fun Validator.firesInsideAnotherTransaction(rule: RuleDecl, rulesInside:
 /**
  * The first rule inside a transaction that can take a record out of the state [never] forbids, by a write to
  * what it reads, a creation or a deletion that can only move a record out, or a deletion of the record itself.
- * With none, a record once in the forbidden state stays there until the transaction closes.
+ * With none, a record once in the forbidden state stays there until the transaction closes. The rule asked about is
+ * left out by the caller: every row ends at that rule's whole body, and a row in which the rule fires twice is cut short.
  */
 private fun Validator.ruleThatCanPutItRight(never: NeverDecl, rulesInside: List<RuleDecl>): RuleDecl? {
     val leaving = asACondition(never, Trigger.LEAVING)

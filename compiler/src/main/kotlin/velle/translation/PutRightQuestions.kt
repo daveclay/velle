@@ -9,8 +9,8 @@ import velle.solver.RunningSolver
 import velle.solver.Satisfiability
 
 /**
- * The questions that let a guarantee be judged where the transaction closes (checks.md V10), each through the
- * translation of one rule's body and each from any state a transaction can be in: the guarantee itself is not taken
+ * The questions that let a constraint be checked where the transaction closes (checks.md V10), each through the
+ * translation of one rule's body and each from any state a transaction can be in: the constraint itself is not taken
  * to hold before the body, since a record may be waiting for the rule that puts it right. [heldBefore] are the
  * prohibitions that do hold in every such state. Each answer is true only when the solver proved it.
  */
@@ -79,7 +79,7 @@ class PutRightQuestions(private val model: Model, private val solver: RunningSol
         val condition = rule.condition
         // the scope `RuleFiring.conditionScopeName` reads the body in
         val scope = if (condition is RefName && (condition.name in model.shapes || condition.name in model.refinements)) condition.name else base
-        return BodyTranslation(model, solver.formulas).of(rule, base, scope)
+        return BodyTranslation(model, solver.formulas, solver::neverHolds).of(rule, base, scope)
     }
 
     /** Whether the body commits with [conditions] holding in no state at all. Only that answer is a proof. */

@@ -9,14 +9,14 @@ import velle.translation.ProverVerdict
 //
 // Each of the three checks names the firings a prohibition's proof must cover:
 // V10 the rules that assign a field it reads, V26 the rules that delete a
-// record of another shape it reads, V29 the rules that fire with nobody asking
+// record of another shape it reads, V29 the rules that fire without a request
 // and create a record it reads. For each, the solver is asked through the
 // translation of the rule's body whether the prohibition held before and a
 // record it forbids is there after (`translation/NeverQuestions.kt`). Only
 // "proven" lets the check pass.
 
 /**
- * When [rule] can fire: only with nobody asking, on a schedule's tick or behind `after commit`, or also inside a
+ * When [rule] can fire: only without a request, on a schedule's tick or behind `after commit`, or also inside a
  * commit's transaction, fired by an act or another rule's commit.
  */
 internal fun firingMomentOf(rule: RuleDecl): FiringMoment =
@@ -24,20 +24,31 @@ internal fun firingMomentOf(rule: RuleDecl): FiringMoment =
 
 /**
  * Whether [rule] firing at [moment] keeps [never], with the solver's answer. The prohibitions taken to hold before
- * the body are [never] itself and the ones the runtime guarantees at that moment: at a firing with nobody asking,
- * every prohibition that is not a refusal and reads no clock, since the stored state between two transactions keeps
- * every prohibition; at any other firing, those of them no rule can move ([Validator.doorNevers]).
+ * the body are [never] itself and the ones the runtime guarantees at that moment, none of which reads the clock. At
+ * a firing without a request they are the constraints, since the stored state between two
+ * transactions keeps every one of them; a refusal is not among them, since no request is in hand. At any other
+ * firing they are the prohibitions the runtime checks at the act's own commit ([Validator.doorNevers]) that nothing
+ * running between that commit and the firing can move ([holdsWhenFiringInsideATransaction]): the request that set the
+ * rule off passed each refusal among them, and still meets it when the rule fires.
  */
 internal fun Validator.keepsTheProhibition(rule: RuleDecl, never: NeverDecl, moment: FiringMoment = firingMomentOf(rule)): ProverVerdict {
     val base = model.baseOfExpr(rule.condition) ?: rule.name
-    return ProverVerdict(base, conditions.keepsTheProhibition(rule, never, moment, assumedProhibitions(never, moment)))
+    return ProverVerdict(base, conditions.keepsTheProhibition(rule, never, moment, assumedProhibitions(rule, never, moment)))
 }
 
-private fun Validator.assumedProhibitions(never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
-    val heldAtEveryStoredState = model.nevers.filter { prohibition -> !isRefusal(prohibition) && !model.summaryOfRefExpr(prohibition.target).readsTime }
+/** Whether every firing of [rule] without a request leaves the record it fired for in the state [never] forbids. */
+internal fun Validator.everyFiringLeavesItsRecordForbidden(rule: RuleDecl, never: NeverDecl): Boolean =
+    conditions.everyFiringLeavesItsRecordForbidden(rule, never, assumedProhibitions(rule, never, FiringMoment.NO_CALLER))
+
+/** Whether every firing of [rule] without a request leaves every record [pointing] names in the state [never] forbids. */
+internal fun Validator.everyFiringLeavesTheRecordsPointingAtItForbidden(rule: RuleDecl, never: NeverDecl, pointing: velle.translation.RecordsPointingAtTheRule): Boolean =
+    conditions.everyFiringLeavesTheRecordsPointingAtItForbidden(rule, never, assumedProhibitions(rule, never, FiringMoment.NO_CALLER), pointing)
+
+private fun Validator.assumedProhibitions(rule: RuleDecl, never: NeverDecl, moment: FiringMoment): List<NeverDecl> {
+    val readingNoClock = model.nevers.filter { prohibition -> !model.summaryOfRefExpr(prohibition.target).readsTime }
     val held = when (moment) {
-        FiringMoment.NO_CALLER -> heldAtEveryStoredState
-        FiringMoment.ANY -> heldAtEveryStoredState.filter { prohibition -> model.nevers.indexOf(prohibition) in doorNevers }
+        FiringMoment.NO_CALLER -> readingNoClock.filter { prohibition -> !isRefusal(prohibition) }
+        FiringMoment.ANY -> readingNoClock.filter { prohibition -> holdsWhenFiringInsideATransaction(prohibition, rule) }
     }
     return (listOf(never) + held).distinct()
 }
@@ -47,7 +58,7 @@ private fun Validator.assumedProhibitions(never: NeverDecl, moment: FiringMoment
 // A prohibition is checked when a transaction closes, so a rule may leave a
 // record in the forbidden state in the middle of one, when the transaction
 // always takes it out again. The compiler accepts that on three proofs, each
-// asked from any state a transaction can be in, where the guarantee itself is
+// asked from any state a transaction can be in, where the constraint itself is
 // not taken to hold (`translation/PutRightQuestions.kt`):
 //
 //  1. every record the rule leaves forbidden enters, at that commit, the
@@ -86,19 +97,72 @@ private fun Validator.isPutRight(rule: RuleDecl, never: NeverDecl): Boolean {
 private fun firesForEveryEntrantInsideTheTransaction(rule: RuleDecl): Boolean =
     rule.trigger == Trigger.ENTRY && firingMomentOf(rule) == FiringMoment.ANY && !rule.toleratesLoss
 
-/** The prohibitions that hold at every commit of a transaction: those no rule can move, without [never] itself. */
+/**
+ * The prohibitions that hold at every commit of a transaction: the constraints no rule can move, without [never]
+ * itself. A refusal is left out: it is checked at its request's own commit whatever the rules change afterwards.
+ */
 private fun Validator.heldInsideATransaction(never: NeverDecl): List<NeverDecl> =
-    doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { held -> held !== never && !isRefusal(held) && !model.summaryOfRefExpr(held.target).readsTime }
+    doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { held -> held !== never && !model.isOverRequestsOnly(held) && !model.summaryOfRefExpr(held.target).readsTime }
+
+// ── a firing without a request that a prohibition forbids (V10, V26, V29) ──
+//
+// A rule that a request sets off works within the limits the prohibitions set:
+// the runtime turns the request away where the transaction closes, and the
+// caller is told. A rule on a schedule, or behind `after commit`, has no
+// caller. Its condition and the prohibition are both the spec's own
+// statements, so a record the rule applies to and the prohibition forbids the
+// rule's effect for is a case the spec leaves unanswered, and the firing would
+// be refused at every tick. The spec is refused when the solver shows such a
+// record, and compiles with a note when the solver cannot tell.
+
+/** Whether [rule] can fire without a request: on a schedule's tick, or behind the `after commit` boundary. */
+internal fun firesWithoutARequest(rule: RuleDecl): Boolean = schedulesOf(rule).isNotEmpty() || rule.preposition == "after"
+
+/** The schedules [rule] fires on, empty for a rule fired only by a commit. */
+internal fun schedulesOf(rule: RuleDecl): List<String> = rule.triggers.filter { trigger -> trigger != "commit" }
+
+/** When [rule] fires, in a message: "on the schedule Nightly, which no request sets off", or "after commit, once the request's transaction has closed". */
+internal fun whenTheRuleFiresWithoutARequest(rule: RuleDecl): String {
+    val schedules = schedulesOf(rule)
+    return if (schedules.isNotEmpty()) "on the schedule ${schedules.joinToString(", ")}, which no request sets off" else "after commit, once the request's transaction has closed"
+}
 
 /**
- * What a message says of a firing the solver did not prove keeps [never]: the example that breaks it, or why the
- * compiler could not tell, as a clause that follows the rule's name.
+ * Reports what the solver answered of [rule], which fires without a request, and [never]: an error when the
+ * solver showed a record the rule applies to and the prohibition forbids the rule's effect for, a note when the
+ * solver could not tell. [whatTheRuleDoes] opens the message, as "rule 'CancelUnpaid' creates a 'Cancellation' on
+ * Nightly without a request". Nothing is reported for a [verdict] that keeps the prohibition.
  */
-internal fun whyNotKept(verdict: ProverVerdict): String =
-    verdict.exampleInWords?.let { example -> "breaks it: firing for $example, it leaves a record the prohibition forbids" }
-        ?: "may break it, and the compiler cannot prove it does not, because ${verdict.notProvenInWords}"
+internal fun Validator.reportFiringWithoutARequest(
+    code: String, whatTheRuleDoes: String, rule: RuleDecl, never: NeverDecl, verdict: ProverVerdict,
+    problem: (RuleDecl, NeverDecl) -> ProblemInWords = { _, _ -> ProblemInWords.ShapesAlone },
+) {
+    if (verdict.keeps) return
+    val prohibition = "the '${never.keyword}' (${Printer.prohibitionBody(never)})"
+    val recordsOfTheCase = verdict.recordsOfTheCaseInWords
+    if (recordsOfTheCase == null) {
+        // advisory A12: the spec compiles, and the author is told which pair the compiler could not decide
+        diagnostics.add(Diagnostic("A12", "$whatTheRuleDoes, and the compiler could not tell whether $prohibition forbids that for a " +
+            "record the rule applies to, because ${verdict.notProvenInWords}. A firing the prohibition forbids would be refused at " +
+            "every tick, with no request to turn away (Reference §21)", advisory = true))
+        return
+    }
+    diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $prohibition forbids that for " +
+        "${forWhichRecords(problem(rule, never), rule, recordsOfTheCase)} No request is there to be turned away, so the firing would be refused at every tick. Say what happens " +
+        "to such a record: condition '${rule.name}' so that the rule leaves the record alone, or add a prohibition under which the " +
+        "record cannot exist (Reference §21)"))
+}
+
+/** The end of the error's first sentence and what follows it about the records: which records the prohibition forbids the firing for. */
+private fun forWhichRecords(problem: ProblemInWords, rule: RuleDecl, shapesInvolved: String): String = when (problem) {
+    is ProblemInWords.Records -> "${problem.words}. The shapes involved: $shapesInvolved."
+    is ProblemInWords.FieldsLeftOpen -> "a record the rule applies to: $shapesInvolved. The prohibition reads ${listed(problem.fields)}, " +
+        "and the condition of '${rule.name}' says nothing about ${if (problem.fields.size == 1) "that field" else "those fields"}."
+    ProblemInWords.ShapesAlone -> "a record the rule applies to: $shapesInvolved."
+}
+
+private fun listed(names: List<String>): String =
+    if (names.size <= 2) names.joinToString(" and ") else names.dropLast(1).joinToString(", ") + ", and " + names.last()
 
 /** Whether the check that asked adds nothing: proven, or a fault in Velle, reported on its own. */
 internal val ProverVerdict.keeps: Boolean get() = checkAddsNothing
-
-internal val ProverVerdict.shownWrong: Boolean get() = answer is ConditionAnswer.ShownWrong

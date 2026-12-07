@@ -1,0 +1,42 @@
+-- OQ301. "A tool is lent to one borrower at a time", said on the request with
+-- a count that expects the request's own loan to be among the loans counted:
+-- "more than one loan out" was meant as "a loan out besides mine".
+--
+-- The compiler: validates, with no advisory and no note.
+-- The runtime: the sentence is read when the request arrives, before LendTool
+-- has made the loan. The first borrowing finds 0 loans out and goes through.
+-- The second finds 1, which is not more than 1, and goes through too: the tool
+-- is lent twice. The third finds 2 and is turned away.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt;
+-- the same spelling with returns kept as records is in
+-- RefusalReadsAssignedFieldTest.kt, "a refusal that counts on the request's
+-- own loan being there lets a second borrowing through, since it is read
+-- before the loan is made")
+
+act Tool {
+    name: text
+}
+
+transient act Borrow {                -- the request to borrow; it is not stored
+    tool: one Tool
+}
+
+shape Loan {                          -- the record a borrowing leaves
+    tool: one Tool
+    returnedOn: Date?                 -- absent while the tool is out
+}
+
+rule LendTool when Borrow {
+    Loan from { tool: tool, returnedOn: none }
+}
+
+transient act ReturnTool {            -- the request to return; it is not stored
+    loan: one Loan
+}
+
+rule TakeBackTool when ReturnTool {
+    loan.returnedOn = today
+}
+
+-- meant as "turn the borrowing away if it would leave the tool lent twice"
+never (Borrow where count(tool.loans where returnedOn is none) > 1)

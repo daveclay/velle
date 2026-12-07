@@ -1,0 +1,24 @@
+-- OQ53, a delete whose condition rules out the record that holds a reference
+-- to the deleted one (pharmacy P6). The rule deletes a prescription only when
+-- it has no fill, and V24 still names `Fill` as a holder of the prescription.
+
+act Prescription {
+    drug: text
+}
+
+act Fill {
+    prescription: one Prescription   -- a required reference: a fill cannot outlive its prescription
+    quantity: integer
+}
+
+shape FilledPrescription = Prescription where fills is not empty   -- a prescription some fill points at
+
+transient act RemoveEntry {
+    prescription: one Prescription
+}
+
+never (RemoveEntry where prescription is FilledPrescription)   -- the refusal: a filled prescription is never removed
+
+rule ApplyRemoveEntry when (RemoveEntry where prescription is not FilledPrescription) {
+    delete prescription   -- [V24]: 'Fill.prescription' holds the record, though no fill points at this one
+}

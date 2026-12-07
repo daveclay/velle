@@ -158,8 +158,6 @@ rule ApplyClose when CloseAccount {
 
 transient act HandOverAndClose { payout: one Payout, departing: one Seller, successor: one Seller }
 
-never (HandOverAndClose where departing is held)
-
 rule ApplyHandOver when HandOverAndClose {
     payout.seller = successor
     delete departing
@@ -168,14 +166,18 @@ rule ApplyHandOver when HandOverAndClose {
 
 - `Payout.seller: one Seller` is required, so a payout **holds** its seller: the seller cannot be deleted while it points at them.
 - `Listing.seller: one Seller? initially required` must name a seller at creation and **lets go**: if the seller is deleted, the listing stays and `seller` reads absent. An optional link and a `many` set let go too.
-- `seller is held` asks whether any required link points at the seller. The `never` turns the request away while one does, and the refusal names the payout.
-- A `never` is checked when the commit ends, after the rules ran. `ApplyHandOver` moves the payout first, so the request goes through when nothing is left pointing at the departing seller.
+- A rule that deletes works within a required link. A request that would leave a payout pointing at a deleted seller is turned away when the commit ends, after the rules ran, and the refusal names the payout. No `never` is needed for that. `ApplyHandOver` moves the payout first, so the request goes through when nothing is left pointing at the departing seller, and is turned away while the departing seller is owed a second payout.
+- `seller is held` asks whether any required link points at the seller. Like every `never` over a request, `never (CloseAccount where seller is held)` is checked when the request arrives, before any rule runs. It turns the request away while a payout points at the seller, and the refusal names the payout.
+- Do not write `never (HandOverAndClose where departing is held)`. The payout still points at the departing seller when the request arrives, so that sentence would turn every hand-over away.
 
-The three answers a deleting rule may give:
+What a deleting rule may say about a held record:
 
-1. **Turn the request away**: a `never` over the request, as above.
-2. **Keep the refusal as a record**: condition the deleting rule on `seller is not held`, and a second rule on `seller is held` creates a refusal record. A scheduled rule with no request uses `this is not held` in its condition.
-3. **Delete the pointing record too**, in the same body.
+1. **Nothing.** The required link turns the request away.
+2. **Turn the request away in the author's words**: a `never` over the request, as `CloseAccount` above, when the rule does not itself move the link.
+3. **Keep the refusal as a record**: condition the deleting rule on `seller is not held`, and a second rule on `seller is held` creates a refusal record.
+4. **Delete the pointing record too**, in the same body.
+
+A scheduled rule has no request to turn away, so its condition must leave a held record alone, with `this is not held`, or the rule deletes the pointing record too.
 
 Other rules for `delete`:
 
@@ -184,25 +186,32 @@ Other rules for `delete`:
 - Nothing is left behind: no tombstone, no `is deleted` test. To remember a deletion, create a record for it, copying the fields you need.
 - Delete records of current state, such as a customer or a listing. Keep records of things that happened.
 
-**Refused.** A rule conditioned on `is not held` that also points a required link at the same shape:
+**Refused.** A scheduled rule that deletes a record a required link can point at, with nothing said of a held one:
+
+```velle refused
+act Employee { name: text, left: boolean }
+act Shop { manager: one Employee }
+
+rule SweepLeavers when (Employee where left) on Nightly {
+    delete this
+}
+```
+
+> [V24] rule 'SweepLeavers' deletes a 'Employee' ('delete this') on the schedule Nightly, which no request sets off, and 'Shop.manager: one Employee' is a required reference, so a 'Employee' cannot be deleted while a 'Shop' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Shop' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
+
+A rule that deletes the record a required link of a record it keeps points at:
 
 ```velle refused
 act Employee { name: text }
 act Shop { manager: one Employee }
-transient act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
-shape Refusal { note: text }
+transient act DismissManagerOf { shop: one Shop }
 
-rule ApplyReplace when (ReplaceManager where departing is not held) {
-    shop.manager = successor
-    delete departing
-}
-
-rule RefuseReplace when (ReplaceManager where departing is held) {
-    Refusal from { note: "held" }
+rule ApplyDismissal when DismissManagerOf {
+    delete shop.manager
 }
 ```
 
-> [V24] rule 'ApplyReplace' deletes a 'Employee' ('delete departing') on the condition 'departing is not held', and rule 'ApplyReplace' can point 'Shop.manager' at a 'Employee' in the same commit. The condition is read before the rules run, so it cannot see that reference: refuse the request with 'never (ReplaceManager where departing is held)', which is read when the commit ends, and drop the condition
+> [V24] rule 'ApplyDismissal' deletes a 'Employee' ('delete shop.manager') and keeps the 'Shop' that points at it, and 'Shop.manager: one Employee' is a required reference, so every firing of 'ApplyDismissal' would leave 'shop' pointing at a deleted record and its request would be turned away: delete 'shop' in the same rule, assign 'shop.manager' another 'Employee' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
 
 ## 4. Parts that arrive with an act: `with`
 

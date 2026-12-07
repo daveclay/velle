@@ -12,9 +12,9 @@ import kotlin.test.assertTrue
  *
  * Three faces:
  *  - the structural conflict: the leaving-rule's product keeps a required
- *    reference to the leaving record, so any deleter of the base is refused
- *    outright (V24, referential completeness) — the combination cannot even
- *    validate;
+ *    reference to the leaving record, so a request that deletes a record
+ *    with such a product is turned away where the transaction closes
+ *    (Reference §12);
  *  - the semantic trap: a leaving-rule whose product only copies fields
  *    validates clean, and under v0's original default (every exit rule
  *    fired at the deleting commit) a deletion counterfeited the transition
@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
  */
 class LeavingRuleDeletionProbeTest {
 
-    // ── Face 1: the product keeps a reference — the validator refuses ────────
+    // ── Face 1: the product keeps a reference — the delete is turned away ────
 
     private val referenceKeepingSpec = """
         act Order {
@@ -67,9 +67,15 @@ class LeavingRuleDeletionProbeTest {
     """.trimIndent()
 
     @Test
-    fun `a leaving-rule product holding a required reference refuses any deleter of the base - V24`() {
-        val codes = Validator.validate(referenceKeepingSpec).map { it.code }
-        assertTrue(codes.contains("V24"), "expected V24, got: $codes")
+    fun `a deleter of the base compiles beside a leaving-rule product holding a required reference, and the delete of an order with a reversal is turned away`() {
+        assertEquals(emptyList(), Validator.validate(referenceKeepingSpec).map { diagnostic -> diagnostic.toString() })
+        val system = VelleSystem(Model(Parser.parse(referenceKeepingSpec)))
+        system.scope {
+            val order = assertIs<CommitResult.Accepted>(system.commit("Order", mapOf("total" to java.math.BigDecimal("10")))).id
+            system.seed("SettlementReversal", mapOf("order" to order))
+            val scrap = assertIs<CommitResult.Refused>(system.commit("Scrap", mapOf("order" to order)))
+            assertTrue("left pointing at a deleted record through the required reference order: one Order" in scrap.reason, scrap.reason)
+        }
     }
 
     // ── Face 2: the product copies fields — validates clean, traps at runtime ─

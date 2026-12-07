@@ -22,20 +22,29 @@ edit of a build, run `tools/work start oq<n> "<which session this is>"`
 (root `CLAUDE.md`, "Several sessions at once"). It gives the OQ to this
 session alone:
 
+- An OQ held for a design conversation is taken over: the conversation is
+  over once Dave has decided and said to build (Dave, 2026-12-06), and the
+  flag changes from being discussed to being built.
 - It creates the branch `oq<n>` and its worktree under `.claude/worktrees/`,
+  or uses the ones the design conversation made with `tools/work worktree`,
   and prints the worktree's directory. Every edit and every commit of the
-  build happens there, never in the main checkout.
+  build happens there, never in the main checkout, with one exception: the
+  OQ's own file. It also prints the path of that file in the main checkout.
+  The file is read and written there, never in the worktree's older copy,
+  and `tools/work share oq<n>` commits it on `main` (Dave, 2026-12-04; the
+  `oq` skill §1, "Who writes what").
 - It writes the flag `(being built since <date>)` at the front of the OQ's
   line in `working-docs/QUESTIONS.md` on `main`, commits it as
   `OQ<n>: build started`, and pushes.
-- It is refused when another session holds the OQ. Stop and tell Dave; do
-  not start a second build.
+- It is refused when another session is building the OQ. Stop and tell
+  Dave; do not start a second build.
 - A build that is abandoned or handed back to Dave undecided is given back
   with `tools/work release oq<n>`, which removes the flag and keeps the
   branch. Tell Dave why.
 - A build whose session was cut off is taken up with
-  `tools/work resume oq<n>`, which prints the worktree, the work items
-  marked done, the next one, and any uncommitted changes. Those belong to
+  `tools/work resume oq<n>`, which prints the worktree, the path of the
+  OQ's file, the work items marked done, the next one, and any uncommitted
+  changes in the worktree. Those belong to
   the item that was under way: read them, then finish the item or discard
   them.
 
@@ -43,6 +52,8 @@ session alone:
 
 1. **Code.** Compiler, stores, APIs, extensions. Hand-written callers under
    `main` migrate first, then generated output, then tests.
+   Every Kotlin file follows root `CLAUDE.md`, "Kotlin code", and the rule
+   below, "What a private val holds".
 2. **Regenerate** every example's output (§2).
 3. **Wiki.** The Reference page, `checks.md`, `evaluation.md`, `grammar.md`,
    `patterns.md`, `GLOSSARY.md`, the guides, as the build section lists. The
@@ -57,15 +68,48 @@ session alone:
    each bug the OQ found. Run the full suite (§3).
 6. **Settle** (§4).
 
+A build meets choices the OQ's decisions did not settle. When such a choice
+about the validator is between rejecting a spec and accepting the spec, the
+build rejects (Dave, 2026-12-07; root `CLAUDE.md`, "Judging a spec that
+tests the validator"). A
+test pins the rejection. When the build finds a rejected spec that has a
+valid reading by a hypothetical author, the build opens an OQ that needs
+Dave's decision (§6, "The OQs a build opens") and does not widen the
+validator on the build's own judgment.
+
 Every build is on its own branch (§0), so steps 2 and 5 are done as §6
 says: a branch does not regenerate the examples, and `tools/work finish` runs
 the tests. Read §6 before starting.
 
-After each work item of the OQ's file, change its `- [ ]` to `- [x]`, commit
-the item's changes together with the mark, and `git push -u origin oq<n>`
-(Dave, 2026-11-28). The commit message names the item. A session that is
-cut off then loses at most the item under way, and `tools/work status`
-shows Dave how many items are done.
+After each work item of the OQ's file, commit the item's changes in the
+worktree, `git push -u origin oq<n>`, change the item's `- [ ]` to `- [x]`
+in the OQ's file in the main checkout, and run `tools/work share oq<n>`,
+which commits the mark on `main` (Dave, 2026-11-28 and 2026-12-04). The
+commit message names the item. A session that is cut off then loses at most
+the item under way, and `tools/work status` shows Dave how many items are
+done.
+
+### What a private val holds
+
+Dave, 2026-12-06: `Map`, `Pair`, and `Triple` in a private val "hide what
+they contain". A private val is never declared as one of them. This binds
+every Kotlin file a build writes or changes, and the code the generator
+emits.
+
+- In place of a `Pair` or a `Triple`, write a data class whose name says
+  what the value is and whose fields are named for what each one holds:
+  `TakingInQuestion(val rule: String, val entered: String)`, never
+  `Pair<String, String>`.
+- Never tell two kinds of value apart by a marker text in a field. Write a
+  sealed interface with one data class per kind.
+- In place of a `Map`, write a class named for what it holds, whose
+  functions say what goes in and what comes out. A key is a named type,
+  never a bare `String` or `Int` that leaves the reader to work out what it
+  identifies.
+- The model is `compiler/src/main/kotlin/velle/translation/ConditionProver.kt`:
+  `KeptAnswers` holds each answer under its question, and each kind of
+  question is a data class of its own (`RuleBodyQuestion`,
+  `TakingInQuestion`, `PutRightQuestion`).
 
 ## 2. Regenerating the examples
 
@@ -129,7 +173,8 @@ never against `LocalDate.now()`.
 
 ## 4. The settling commit
 
-One commit on the branch, then `tools/work finish`:
+One commit on the branch, then `tools/work finish`. Every step that names
+the OQ's file means the copy in the main checkout:
 
 1. Write the row for the settled table, `| OQ<n> — <title> | <where it
    retired> |`: the decisions in brief and where each retired (Reference §N,
@@ -154,10 +199,12 @@ One commit on the branch, then `tools/work finish`:
    (below). `tools/work finish` removes the README row of each survey file
    the branch moved or deleted. A survey file that stays has its row
    rewritten with `tools/work survey --replace`.
-5. `git rm` the OQ file. Never keep it for its reasoning; history is git.
+5. The OQ file is deleted by `tools/work finish --settled`, in the merge
+   commit. Do not delete it by hand, and never keep it for its reasoning;
+   history is git.
 6. Commit message: `OQ<n> settled: <what Velle can now say>`.
 
-A settled OQ whose build is not merged stays on disk until this commit.
+A settled OQ whose build is not merged stays on disk until that merge.
 See the `oq` skill §6.
 
 ### Moving the survey examples
@@ -226,8 +273,11 @@ daemon on the machine, and the other builds fail with it.
 - The `.velle` specs under `examples/` and the hand-written files under
   `examples/*/output/` (the tests, and
   `examples/billing/output/src/main/kotlin/velle/app/BillingApp.kt`) are
-  still written or migrated on the branch, as step 4 of §1 says. They are
-  not compiled or run there.
+  still written or migrated on the branch, as step 4 of §1 says. Their
+  tests are not run there. `tools/work finish` compiles them: it regenerates
+  every module in the worktree, compiles each module's main and test
+  sources, discards the generated files, and refuses a branch they do not
+  compile with, naming the file and line (Dave, 2026-12-06).
 - To check the feature against one example, regenerate that one module in
   the worktree, run its tests, and discard the generated files before
   committing (`git checkout -- examples/<m>/output` for the tracked ones).
@@ -237,6 +287,9 @@ daemon on the machine, and the other builds fail with it.
   `--no-decision`, which prints its tag. A
   new survey file takes its name from `tools/work survey`, which writes its
   README row. `tools/work finish` refuses a branch that changes either file.
+- The OQ's file is not written on the branch. It is written in the main
+  checkout and committed there by `tools/work share` (§0). The worktree's
+  copy of it is older; leave it as it is.
 - The settling commit (§4) is made on the branch.
 
 ### The OQs a build opens
@@ -251,8 +304,17 @@ item 2), for a question it uncovers, or for a failure of the slow tests.
   OQ in its report, and the managing session starts a worker for it at once.
 - This repeats: an OQ opened by that build which needs no decision is built
   next, until none is left.
-- When the new OQ needs Dave's decision, nobody builds it. The report to
-  Dave names it and says in one sentence what he is asked to decide.
+- When the new OQ needs Dave's decision, nobody builds it. The decision is
+  put in front of Dave in the main checkout, where he reads in IDEA, never
+  left in a worktree or only in a report (Dave, 2026-12-06). The session
+  takes the new OQ with `tools/work start oq<n> --discuss`, which makes no
+  worktree, writes its file with the decision in the main checkout (the
+  `oq` skill §4), and runs `tools/work waiting oq<n> "<the decision>"`,
+  which commits the file and opens it in IDEA. The report to Dave names the
+  OQ and says in one sentence what he is asked to decide.
+- A question about the OQ being built is a decision section in that OQ's
+  own file, in the main checkout, followed by `tools/work waiting` the same
+  way.
 - When another session already holds the new OQ, `tools/work start` refuses.
   Leave it to that session and say so in the report.
 
@@ -263,40 +325,54 @@ Dave may run more than one managing session at a time. They do not talk to
 each other; `tools/work` keeps them apart. A managing session never edits
 code in the main checkout.
 
-A session becomes a managing session the moment it has more than one OQ:
-Dave names several at once, or the session holds one and is given another
-(Dave, 2026-11-28: "give both to workers"). From then on it works none of
-them itself. Every OQ it holds goes to a worker of its own, started in the
+A session becomes a managing session the moment it has a build and any
+other OQ: Dave names several OQs to build at once, or the session is
+building one and is given another to build or to talk about (Dave,
+2026-11-28: "give both to workers"). From then on it builds none of them
+itself. Every build it holds goes to a worker of its own, started in the
 background, so that the session stays free to talk to Dave.
+
+A design conversation never goes to a worker (Dave, 2026-12-06). The
+session Dave is talking to investigates the OQ, writes its file in the main
+checkout, and talks the decisions through with him, one conversation at a
+time (the `oq` skill §1, "Who writes what"). When Dave has decided and says
+to build, and then moves on to another OQ, the build goes to a worker and
+the session takes the next conversation itself.
 
 - Each worker is started as soon as its OQ is taken. No worker waits for
   another to finish, and the session does not finish one OQ before starting
   the worker for the next.
 - An OQ the session had already begun is handed over too: commit what is
   done on its branch, and give the worker `tools/work resume oq<n>`.
-- A design conversation is handed over the same way. Its OQ is taken with
-  `--discuss`, and its worker investigates, writes the OQ's file with the
-  decisions for Dave, commits it, runs `tools/work waiting`, which puts the
-  file on `main` and links the OQ's line to it, and reports. The managing
-  session then points Dave at the file and the section, and the talk with
-  Dave happens in the managing session.
+- A worker that needs a decision from Dave changes no more code for that
+  decision. The worker writes the decision into the OQ's file in the main
+  checkout, runs `tools/work waiting`, which commits the file on `main` and
+  opens it in IDEA, and reports. The code changed so far stays in the
+  worktree, apart from the file. The managing session then points Dave at
+  the file and the section, and the talk with Dave happens in the managing
+  session.
 - When one OQ must be built before another, because the second depends on
   what the first changes, say so to Dave in one sentence naming the files
   before starting either, and start the second when the first is merged.
   Two OQs that only change the same files are not a reason to wait: both
   start, and each brief names the other worker.
-- A session with one OQ works it itself.
+- A session whose only OQ is a build works it itself.
 
-For each OQ of its round the managing session runs
+For each OQ it builds in its round the managing session runs
 `tools/work start oq<n> "<the worker and the round>"`, then starts the
 worker in the worktree that command printed. The worker is not given a
 worktree of its own by any other means. Its brief holds:
 
-- the worktree's directory, and that every edit and commit happens there;
+- the worktree's directory, and that every edit and commit happens there,
+  except the OQ's file;
+- the path of the OQ's file in the main checkout, as `tools/work start`
+  printed it, that the worker reads and writes the file there and never the
+  worktree's copy, that it runs `tools/work share oq<n>` after each edit of
+  it, and that it runs no `git` command of its own in the main checkout;
 - the name of any other worker changing the same files, so that it keeps
   its change narrow;
-- that it marks each work item done and commits as it goes (§1), and
-  reports "built, examples not yet run".
+- that it commits each work item as it goes and marks it done in the OQ's
+  file (§1), and reports "built, examples not yet run".
 
 A worker that stopped is replaced by a new one given
 `tools/work resume oq<n>`. A worker that needs a decision from Dave runs
@@ -315,19 +391,24 @@ report. A session with no managing session finishes its own.
    `GIT_EDITOR=true git rebase --continue` after each.
 2. `tools/work finish oq<n> -m "<what Velle can now say>" --settled "| OQ<n>
    — <title> | <where it retired> |"`. It refuses a branch that is not
-   rebased on `main`'s code, that has uncommitted changes, that changes
-   `QUESTIONS.md` or the survey README, or whose settled OQ still has its
-   file. It runs the tests of every module that is not an example and
-   refuses a branch with a failure, naming the failing tests. Then it
-   merges the branch as one merge commit, `Merge OQ<n>: ...`, removes the
+   rebased on `main`'s code, that has uncommitted changes, or that changes
+   `QUESTIONS.md` or the survey README. It runs the tests of every module that is not an example and
+   refuses a branch with a failure, naming the failing tests. It then
+   regenerates the examples in the worktree and compiles them, running no
+   example test, and refuses a branch they do not compile with. That adds
+   about a minute and a quarter when little has changed. Then it
+   merges the branch as one merge commit, `Merge OQ<n>: ...`, deletes the
+   settled OQ's file, removes the
    OQ's line and flag, adds the settled row, pushes, deletes the branch and
    the worktree, and asks for the slow tests.
 3. When it refuses, fix what it names on the branch and finish again.
 
 A branch that changes only files under `working-docs/`, files under
 `.claude/skills/`, or a `CLAUDE.md` in any directory finishes with no tests
-run, and no slow run is asked for (Dave, 2026-11-28). A design conversation's branch finishes with no `--settled` row: its line
-stays and its flag goes.
+run, and no slow run is asked for (Dave, 2026-11-28). A design conversation
+finishes with no `--settled` row: its line stays and its flag goes. When the
+conversation made no branch, `finish` merges nothing and only commits the
+OQ's file and gives the OQ back.
 
 ### The slow tests
 

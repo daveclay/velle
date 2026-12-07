@@ -15,7 +15,7 @@ import kotlin.test.fail
  */
 class SolverTest {
 
-    private fun startedSolver(): RunningSolver = when (val start = Solver.start()) {
+    private fun startedSolver(stepLimit: Int = Solver.STEP_LIMIT): RunningSolver = when (val start = Solver.start(stepLimit = stepLimit)) {
         is SolverStart.Started -> start.solver
         is SolverStart.CannotStart -> fail("the solver did not start on this machine: ${start.message}")
     }
@@ -75,6 +75,28 @@ class SolverTest {
     fun `a condition the solver cannot decide stops at the step limit and is answered could not tell`() {
         startedSolver().use { solver ->
             assertEquals(Satisfiability.CouldNotTell, solver.check(sumOfTwoCubesIsACube(solver.formulas)))
+        }
+    }
+
+    /**
+     * Z3 gives a spent step limit one of two reasons. A limit spent during the search, as the one above is, is
+     * reported as "canceled". A limit spent before the search begins is reported as "max. resource limit exceeded",
+     * and a limit of one step is always spent that early. With the recognition of that reason removed from
+     * [RunningSolver], both tests below fail on a thrown `SolverException` that names it.
+     */
+    @Test
+    fun `a step limit spent before the search begins is answered could not tell by check`() {
+        startedSolver(stepLimit = 1).use { solver ->
+            assertEquals(Satisfiability.CouldNotTell, solver.check(sumOfTwoCubesIsACube(solver.formulas)))
+        }
+    }
+
+    @Test
+    fun `a step limit spent before the search begins is answered could not tell by ask`() {
+        startedSolver(stepLimit = 1).use { solver ->
+            val answered = solver.ask(sumOfTwoCubesIsACube(solver.formulas), wanted = emptyMap())
+
+            assertEquals(Satisfiability.CouldNotTell, answered.satisfiability)
         }
     }
 

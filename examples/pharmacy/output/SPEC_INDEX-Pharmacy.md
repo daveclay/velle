@@ -54,7 +54,7 @@ each case below is an executable test.
 
 ## FilledPrescriptionSpec.kt
 
-- ApplyCorrection - a new ApplicableCorrection sets prescription.directions
+- ApplyCorrection - a new ApplicableCorrection sets prescription.directions and prescription.quantity
 - RefuseCorrection - a new RefusedCorrection produces a CorrectionRefusal
 - ApplyVoid - a new ApplicableVoid produces an EntryVoid
 - RefuseVoid - a new RefusedVoid produces a VoidRefusal
@@ -139,6 +139,11 @@ each case below is an executable test.
 ## DiscontinuationSpec.kt
 
 
+## CorrectEntrySpec.kt
+
+- never - a CorrectEntry where quantity at most 0 is refused
+- never - a CorrectEntry with quantity 1 is accepted
+
 ## FillPrescriptionSpec.kt
 
 
@@ -168,38 +173,41 @@ each case below is an executable test.
 
 ## Not yet generated
 
-- requires #27: the role gate an act's `by` clause states
+- requires #31: the role gate an act's `by` clause states
 - requires #5: multi-conjunct predicate
-- requires #20: shape is not an act
-- never #22: multi-conjunct predicate
-- requires #33: the role gate an act's `by` clause states
-- requires #23: complex comparison subject
-- never #24: non-comparison predicate
-- never #25: non-literal bound
-- never #26: complex comparison subject
+- requires #23: shape is not an act
+- never #25: shape is not an act
+- never #26: multi-conjunct predicate
+- requires #37: the role gate an act's `by` clause states
+- requires #27: complex comparison subject
+- never #28: non-comparison predicate
+- never #29: non-literal bound
+- never #30: complex comparison subject
 - requires #1: non-comparison predicate
-- requires #28: the role gate an act's `by` clause states
+- requires #32: the role gate an act's `by` clause states
 - never #2: complex comparison subject
+- never #7: unconstructible act
 - never #3: non-literal bound
-- unique #37: a key, unique (drug, effectiveOn): no bound to cross
-- requires #8: multi-conjunct predicate
-- never #10: shape is not an act
-- never #11: shape is not an act
+- unique #41: a key, unique (drug, effectiveOn): no bound to cross
+- never #9: derived comparison subject
+- requires #10: multi-conjunct predicate
 - never #12: shape is not an act
 - never #13: shape is not an act
 - never #14: shape is not an act
-- requires #15: non-literal bound
-- requires #16: multi-conjunct predicate
-- requires #17: multi-hop comparison subject
-- never #18: complex comparison subject
-- never #19: complex comparison subject
-- never #21: multi-conjunct predicate
-- requires #29: the role gate an act's `by` clause states
-- requires #30: the role gate an act's `by` clause states
-- requires #31: the role gate an act's `by` clause states
-- requires #32: the role gate an act's `by` clause states
+- never #15: shape is not an act
+- never #16: shape is not an act
+- requires #17: non-literal bound
+- requires #19: multi-conjunct predicate
+- requires #20: multi-hop comparison subject
+- never #21: complex comparison subject
+- never #22: complex comparison subject
+- never #24: multi-conjunct predicate
+- requires #33: the role gate an act's `by` clause states
 - requires #34: the role gate an act's `by` clause states
-- unique #35: a key, email: text unique: no bound to cross
-- unique #36: a key, identityId: text unique: no bound to cross
-- unique #38: a key, fill: one Fill unique: no bound to cross
-- unique #39: a key, fill: one Fill unique: no bound to cross
+- requires #35: the role gate an act's `by` clause states
+- requires #36: the role gate an act's `by` clause states
+- requires #38: the role gate an act's `by` clause states
+- unique #39: a key, email: text unique: no bound to cross
+- unique #40: a key, identityId: text unique: no bound to cross
+- unique #42: a key, fill: one Fill unique: no bound to cross
+- unique #43: a key, fill: one Fill unique: no bound to cross

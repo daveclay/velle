@@ -9,6 +9,8 @@ import velle.generated.pharmacy.*
 /**
  * never (StockLot where received <= 0)
  *
+ * never (StockLot where onHand < 0)
+ *
  */
 class StockLotSpec : SpecSupport() {
 

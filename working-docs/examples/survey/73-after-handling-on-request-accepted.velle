@@ -1,0 +1,29 @@
+-- OQ301. "A withdrawal never leaves an account below zero", said on the request.
+-- The balance is a stored number that rule ApplyWithdrawal lowers.
+--
+-- The compiler: validates, with no advisory and no note.
+-- The runtime: the sentence over the request is read when the request arrives,
+-- before ApplyWithdrawal runs. It reads the balance the request finds. A
+-- withdrawal of 50 from an account holding 10 goes through and leaves -40. The
+-- next withdrawal, of any amount, is turned away, because that request finds
+-- the account already below zero.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+
+act Account {
+    owner: text
+    balance: decimal                  -- what the account holds; rule ApplyWithdrawal lowers it
+}
+
+transient act Withdraw {              -- the request to withdraw; it is not stored
+    account: one Account
+    amount: decimal
+}
+
+never (Withdraw where amount <= 0)
+
+-- meant as "turn the withdrawal away if it would leave the account below zero"
+never (Withdraw where account.balance < 0)
+
+rule ApplyWithdrawal when Withdraw {
+    account.balance = account.balance - amount
+}

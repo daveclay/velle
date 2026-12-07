@@ -1,0 +1,41 @@
+-- OQ301. "A tool is lent to one borrower at a time", said over the stored
+-- tool: no tool has more than one loan out.
+--
+-- The compiler: validates, with no advisory and no note.
+-- The runtime: the sentence is read where the transaction closes, after
+-- LendTool has made the loan, so the count holds the request's own loan. The
+-- first borrowing leaves 1 loan out and goes through. The second would leave 2
+-- and is turned away, quoting "Tool where count(loans where returnedOn is
+-- none) > 1", and the loan its rule made is not kept.
+-- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt;
+-- the same spelling with returns kept as records is in
+-- RefusalReadsAssignedFieldTest.kt, "a constraint over the tool counts the
+-- request's own loan, so it too lends a tool once")
+
+act Tool {
+    name: text
+}
+
+transient act Borrow {                -- the request to borrow; it is not stored
+    tool: one Tool
+}
+
+shape Loan {                          -- the record a borrowing leaves
+    tool: one Tool
+    returnedOn: Date?                 -- absent while the tool is out
+}
+
+rule LendTool when Borrow {
+    Loan from { tool: tool, returnedOn: none }
+}
+
+transient act ReturnTool {            -- the request to return; it is not stored
+    loan: one Loan
+}
+
+rule TakeBackTool when ReturnTool {
+    loan.returnedOn = today
+}
+
+-- over the stored tool, about the loans every request leaves
+never (Tool where count(loans where returnedOn is none) > 1)

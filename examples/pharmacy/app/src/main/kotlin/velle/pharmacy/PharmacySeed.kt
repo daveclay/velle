@@ -572,11 +572,11 @@ internal class SeedWalk(private val sys: PharmacySystem, private val days: Int) 
                 val o = order(kwame, kwame.prescriber, tech, today, listOf(line(Roster.Regimen("Prednisone", 21, 7, 0, "take 3 tablets daily"))))
                 val rx = sys.read(o).prescriptions.single()
                 later(8)
-                ok(sys.commit(NewCorrectEntry(rx, "take three tablets by mouth daily for three days, then two for two days, then one for two days"), tech))
+                ok(sys.commit(NewCorrectEntry(rx, "take three tablets by mouth daily for three days, then two for two days, then one for two days", sys.read(rx).quantity), tech))
                 later(5)
                 fillVerifyAndClaim(sys.read(rx), tech)?.let { toCounter(it, kwame) }
                 val filled = regimens.first { sys.read(it.ref).isFilledPrescription }
-                ok(sys.commit(NewCorrectEntry(filled.ref, "take one tablet by mouth once daily with food"), tech))
+                ok(sys.commit(NewCorrectEntry(filled.ref, "take one tablet by mouth once daily with food", sys.read(filled.ref).quantity), tech))
             }
             15 -> {
                 // an order keyed against the wrong patient, never filled: voided by a pharmacist; a void refused on a filled one

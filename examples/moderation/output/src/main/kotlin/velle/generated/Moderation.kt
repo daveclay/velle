@@ -520,20 +520,19 @@ rule ApplyClose when CloseAccount {
 
 -- "Hand this payout to another seller and close the first account", as one
 -- request. The rule moves the payout and deletes the seller it moved it from.
--- The `never` is read when the commit ends, with the payout already moved, so
--- the request goes through when nothing is left pointing at the departing
+-- The request goes through when nothing is left pointing at the departing
 -- seller. It is refused when the departing seller is owed another payout, and
 -- when the caller names one seller as both.
--- velle: a `never` that reads what the request's own rule assigns is read at
--- the end of the commit (evaluation.md, "The door's moment"); `is held` then
--- counts the references left pointing at the record the commit deleted
+-- velle: `seller: one Seller` on `Payout` is a required reference, and a
+-- required reference is the limit a rule that deletes works within. A request
+-- that would leave a payout pointing at a deleted seller is turned away at
+-- the end of the commit, and the refusal names the payout (Reference §12).
+-- No `never` is written for it
 transient act HandOverAndClose {
     payout: one Payout
     departing: one Seller
     successor: one Seller
 }
-
-never (HandOverAndClose where departing is held)
 
 rule ApplyHandOver when HandOverAndClose {
     payout.seller = successor

@@ -12,6 +12,7 @@ import org.sosy_lab.java_smt.api.FormulaManager
 import org.sosy_lab.java_smt.api.Model
 import org.sosy_lab.java_smt.api.StringFormula
 import org.sosy_lab.java_smt.api.SolverContext
+import org.sosy_lab.java_smt.api.SolverException
 import org.sosy_lab.java_smt.api.SolverContext.ProverOptions
 import java.nio.file.Path
 import java.util.function.Consumer
@@ -37,7 +38,7 @@ object Solver {
      * A solver of its own for one of the validator's questions, so that no answer depends on the questions asked before
      * it. The native files are unpacked and loaded once per process, by the first question; each later question costs one
      * fresh solver context. When the solver cannot run on this machine, every question throws [SolverUnavailable], and
-     * the compiler stops with its message instead of judging the spec.
+     * the compiler stops with its message instead of checking the spec.
      */
     @Synchronized
     fun forOneQuestion(): RunningSolver {
@@ -49,6 +50,25 @@ object Solver {
                 throw SolverUnavailable(start.message)
             }
         }
+    }
+
+    /** While [measuringSteps] runs on a thread, the steps of every question asked on that thread, in the order asked. */
+    private val stepsMeasured = ThreadLocal<MutableList<Long>?>()
+
+    /** Runs [body] and gives, with its result, the steps each question asked on this thread took. It changes no answer. */
+    internal fun <T> measuringSteps(body: () -> T): Pair<T, List<Long>> {
+        val stepsOfEachQuestion = mutableListOf<Long>()
+        stepsMeasured.set(stepsOfEachQuestion)
+        try {
+            return body() to stepsOfEachQuestion
+        } finally {
+            stepsMeasured.remove()
+        }
+    }
+
+    /** Called by a solver after each question, with the steps it took. */
+    internal fun questionTook(steps: Long) {
+        stepsMeasured.get()?.add(steps)
     }
 
     /** Runs [body] with the validator's questions asked as on [platform], as a test of a machine the solver cannot run on does. */
@@ -99,7 +119,7 @@ object Solver {
 }
 
 /**
- * The solver cannot run on this machine, so the compiler cannot judge any spec on it. Thrown by the first question the
+ * The solver cannot run on this machine, so the compiler cannot check any spec on it. Thrown by the first question the
  * validator asks; the command catches it and stops with [message] and the exit code for a machine that cannot run the
  * compiler. Nothing in the author's spec causes it.
  */
@@ -141,6 +161,9 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
             } catch (spentStepLimit: InterruptedException) {
                 // JavaSMT turns Z3's reason "canceled", which a spent rlimit gives, into this exception.
                 Satisfiability.CouldNotTell
+            } catch (unknownStatus: SolverException) {
+                if (!saysTheStepLimitWasSpent(unknownStatus)) throw unknownStatus
+                Satisfiability.CouldNotTell
             }
         }
 
@@ -156,9 +179,23 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
                 else prover.model.use { model -> Satisfiability.CanHold(wanted.mapValues { (_, formula) -> valueIn(model, formula) }) }
             } catch (spentStepLimit: InterruptedException) {
                 Satisfiability.CouldNotTell
+            } catch (unknownStatus: SolverException) {
+                if (!saysTheStepLimitWasSpent(unknownStatus)) throw unknownStatus
+                Satisfiability.CouldNotTell
             }
-            Answered(satisfiability, stepsSinceLastQuestion(prover.statistics))
+            Answered(satisfiability, stepsSinceLastQuestion(prover.statistics)).also { answered -> Solver.questionTook(answered.steps) }
         }
+
+    /** Whether [conditions] never hold together. "Could not tell" is not that answer. */
+    fun neverHolds(conditions: List<BooleanFormula>): Boolean = ask(conditions, emptyMap()).satisfiability == Satisfiability.NeverHolds
+
+    /**
+     * Whether [unknownStatus] is Z3 answering "unknown" because the step limit was spent. Z3 gives a spent `rlimit`
+     * one of two reasons: "canceled", which JavaSMT turns into an `InterruptedException`, and "max. resource limit
+     * exceeded", which it leaves in this exception's message.
+     */
+    private fun saysTheStepLimitWasSpent(unknownStatus: SolverException): Boolean =
+        unknownStatus.message.orEmpty().contains("resource limit exceeded")
 
     /**
      * The value [model] gives [formula]. Z3 may give a text as a joining of single characters, which JavaSMT does not

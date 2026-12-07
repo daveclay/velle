@@ -4,7 +4,7 @@ import velle.*
 
 // ── a creating rule that keeps a limit of one record by how it is written (V29) ──
 //
-// A rule that fires with nobody asking reads its condition again just before its body (`TickRunner.fireFor`,
+// A rule that fires without a request reads its condition again just before its body (`TickRunner.fireFor`,
 // `Envelope.drainAfterQueue`). When that condition tests that its record has no member of the refinement, and
 // the body creates one member for that record and takes none of the others back in, the record has one member
 // afterwards and the limit `never (Owner where count(Refinement where field == this) > 1)` is kept. The solver
