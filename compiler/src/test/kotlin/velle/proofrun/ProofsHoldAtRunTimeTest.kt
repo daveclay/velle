@@ -141,7 +141,7 @@ class ProofsHoldAtRunTimeTest {
     // ── each check finds what it looks for ───────────────────────────────────
 
     /** A rule on a schedule creates a `Notice` that a constraint over `Notice` reads, which V29 refuses. */
-    private val noticeWithNobodyAsking = """
+    private val noticeWithoutARequest = """
         act Account { balance: decimal }
         shape Notice { account: one Account }
         never (Notice where account.balance < 0)
@@ -173,7 +173,7 @@ class ProofsHoldAtRunTimeTest {
     @Test
     fun `each check finds the break it looks for`() {
         val expected = mapOf(
-            "notice-with-nobody-asking" to (noticeWithNobodyAsking to BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED),
+            "notice-without-a-request" to (noticeWithoutARequest to BrokenClaim.FIRING_WITHOUT_A_REQUEST_REFUSED),
             "invoice-aging-into-a-constraint" to (invoiceAgingIntoAConstraint to BrokenClaim.RECORD_A_PROHIBITION_FORBIDS),
             "flag-set-back-to-false" to (flagSetBackToFalse to BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD),
             "two-opening-rules" to (twoOpeningRules to BrokenClaim.SINGULAR_READ_FINDS_TWO),

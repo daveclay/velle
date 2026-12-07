@@ -155,7 +155,7 @@ class SingularProofCreationGuardTest {
         val couldNotTell = Validator.advisories(spec).filter { diagnostic -> diagnostic.code == "A12" }
         val messages = (errors + couldNotTell).map { diagnostic -> diagnostic.message }
         assertTrue(messages.isNotEmpty(), "V29 says nothing")
-        val whatTheRuleDoes = "rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on Hourly with nobody asking"
+        val whatTheRuleDoes = "rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on the schedule Hourly, which no request sets off"
         assertTrue(messages.all { message -> whatTheRuleDoes in message }, messages.toString())
     }
 

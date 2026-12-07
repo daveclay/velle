@@ -9,7 +9,7 @@ import velle.solver.RunningSolver
 import velle.solver.Satisfiability
 
 /**
- * The questions that let a constraint be judged where the transaction closes (checks.md V10), each through the
+ * The questions that let a constraint be checked where the transaction closes (checks.md V10), each through the
  * translation of one rule's body and each from any state a transaction can be in: the constraint itself is not taken
  * to hold before the body, since a record may be waiting for the rule that puts it right. [heldBefore] are the
  * prohibitions that do hold in every such state. Each answer is true only when the solver proved it.

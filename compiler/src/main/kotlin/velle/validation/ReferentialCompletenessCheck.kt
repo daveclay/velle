@@ -12,7 +12,7 @@ import velle.spec.partsJoinedByOr
 // deletes the record a required reference of a record it keeps points at
 // could never fire without its request being turned away.
 //
-// A rule that fires with nobody asking has no request to turn away. Its
+// A rule that fires without a request has no request to turn away. Its
 // delete is accepted when the rule's own condition leaves a held record
 // alone, `x is not held`, or the rule deletes the pointing record too. A
 // reference declared `? initially required`, an optional one, and a `many`
@@ -21,12 +21,12 @@ import velle.spec.partsJoinedByOr
 
 internal fun Validator.checkReferentialCompleteness() {
     for (site in model.deleteSites) {
-        if (firesWithNobodyAsking(site.rule)) reportHeldRecordDeletedWithNobodyAsking(site)
+        if (firesWithoutARequest(site.rule)) reportHeldRecordDeletedWithoutARequest(site)
         else reportDeleteThroughAReferenceTheRuleKeeps(site)
     }
 }
 
-private fun Validator.reportHeldRecordDeletedWithNobodyAsking(site: DeleteSite) {
+private fun Validator.reportHeldRecordDeletedWithoutARequest(site: DeleteSite) {
     if (conditionedOnNotHeld(site)) return
     unresolvedHoldingFields(site).forEach { holding -> reportHeldRecordDeleted(site, holding) }
 }
@@ -54,11 +54,11 @@ private fun Validator.testsHeld(test: Expr, target: PathExpr): Boolean {
 private fun Validator.conditionedOnNotHeld(site: DeleteSite): Boolean =
     conditionConjuncts(site.rule.condition).any { conjunct -> conjunct is NotExpr && testsHeld(conjunct.inner, site.stmt.target) }
 
-/** The V24 error for a delete with nobody asking, naming [holding] and every spelling that would accept the delete. */
+/** The V24 error for a delete without a request, naming [holding] and every spelling that would accept the delete. */
 private fun Validator.reportHeldRecordDeleted(site: DeleteSite, holding: HoldingField) {
     val target = Printer.expr(site.stmt.target)
     val reference = "${holding.field}: one ${holding.declaredType}"
-    diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} ${momentWithNobodyAsking(site.rule)} with nobody asking, and " +
+    diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}, and " +
         "'${holding.shape}.$reference' is a required reference, so a '${site.shape}' cannot be deleted while a " +
         "'${holding.shape}' points at it. No request is there to be turned away, so the firing would be refused at every " +
         "tick: condition the rule on '$target is not held', delete the '${holding.shape}' in the same rule, " +

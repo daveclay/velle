@@ -37,23 +37,23 @@ internal fun Validator.checkNeverDeleters() {
         for (site in model.deleteSites) {
             if (site.shape !in consultedOtherBases && !summary.opaque) continue
             // a delete that a request sets off works within the prohibition: the runtime turns the request away
-            if (!firesWithNobodyAsking(site.rule)) continue
+            if (!firesWithoutARequest(site.rule)) continue
             val verdict = keepsTheProhibition(site.rule, never, FiringMoment.NO_CALLER)
-            val whatTheRuleDoes = "${deleteSiteLabel(site)} ${momentWithNobodyAsking(site.rule)} with nobody asking"
-            reportFiringWithNobodyAsking("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, prohibition -> fieldsLeftOpenInWords(rule, prohibition) }
+            val whatTheRuleDoes = "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}"
+            reportFiringWithoutARequest("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, prohibition -> fieldsLeftOpenInWords(rule, prohibition) }
         }
     }
 }
 
 // V29 — a firing with no caller joins every constraint's inductive proof.
 // A rule on a schedule, or behind the `after commit` boundary, fires in a
-// transaction of its own with nobody asking: a constraint that rejects
+// transaction of its own without a request: a constraint that rejects
 // the firing has no caller to answer, the rule's guard never disarms, and
 // the same subject is refused at every tick. The spec instructs and
 // forbids the same record. A record the firing creates whose shape the
 // prohibition consults (its own base included: creation can grow the
 // forbidden set, where deletion only shrinks it, V26) is the case, and the
-// solver is asked whether the firing with nobody asking keeps the
+// solver is asked whether the firing without a request keeps the
 // prohibition (NeverProofs.kt). A commit-triggered rule is not here: its
 // rejection answers the act that triggered it, and the caller is told
 // (Reference §21).
@@ -66,16 +66,16 @@ internal fun Validator.checkUncalledCreations() {
     }
 }
 
-/** V29 for one [rule]: each record it creates with nobody asking whose base [never] reads. */
+/** V29 for one [rule]: each record it creates without a request whose base [never] reads. */
 private fun Validator.checkUncalledCreationsOf(rule: RuleDecl, never: NeverDecl, consultedBases: Set<String>, readsOpaquely: Boolean) {
-    if (!firesWithNobodyAsking(rule)) return
+    if (!firesWithoutARequest(rule)) return
     // a limit of one record the rule keeps by how it is written, which the solver cannot show (OneRecordLimitCreation.kt)
     if (creatingRuleKeepsOneMemberLimit(rule, never)) return
     for (creation in rule.body.statements().filterIsInstance<Creation>()) {
         val createdBase = model.baseOf(creation.shape) ?: creation.shape
         if (createdBase !in consultedBases && !readsOpaquely) continue
         val verdict = keepsTheProhibition(rule, never, FiringMoment.NO_CALLER)
-        val whatTheRuleDoes = "rule '${rule.name}' creates a '${creation.shape}' ${momentWithNobodyAsking(rule)} with nobody asking"
-        reportFiringWithNobodyAsking("V29", whatTheRuleDoes, rule, never, verdict)
+        val whatTheRuleDoes = "rule '${rule.name}' creates a '${creation.shape}' ${whenTheRuleFiresWithoutARequest(rule)}"
+        reportFiringWithoutARequest("V29", whatTheRuleDoes, rule, never, verdict)
     }
 }

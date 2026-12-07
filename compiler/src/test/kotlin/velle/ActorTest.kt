@@ -241,7 +241,7 @@ class ActorTest {
     }
 
     @Test
-    fun `a rule on a product reads the transaction's actor, absent where nobody asked`() {
+    fun `a rule on a product reads the transaction's actor, absent where no request set the rule off`() {
         val sys = newSystem()
         sys.scope {
             val priya = sys.pharmacist("Priya")

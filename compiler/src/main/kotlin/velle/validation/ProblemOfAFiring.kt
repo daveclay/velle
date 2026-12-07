@@ -5,9 +5,9 @@ import velle.spec.subExpressionsOf
 import velle.translation.FiringMoment
 import velle.translation.RecordsPointingAtTheRule
 
-// ── What the problem is, for a rule that fires with nobody asking ─────────
+// ── What the problem is, for a rule that fires without a request ─────────
 //
-// V10 refuses a rule that fires with nobody asking and assigns a field a
+// V10 refuses a rule that fires without a request and assigns a field a
 // prohibition reads, when the rule applies to a record the prohibition
 // forbids the assignment for. The error tells the author which records those
 // are, as a condition in the author's own words: the prohibition's condition

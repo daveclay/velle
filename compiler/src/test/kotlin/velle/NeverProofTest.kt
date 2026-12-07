@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 
 /**
  * A `never` over stored records is a limit the rules work within. A rule that a request sets off is asked nothing:
- * the runtime turns the request away where the transaction closes. A rule that fires with nobody asking has no
+ * the runtime turns the request away where the transaction closes. A rule that fires without a request has no
  * request to turn away, so the compiler asks the solver, through the translation of the rule's body, whether the
  * rule applies to a record the prohibition forbids its effect for (checks.md V10, V26, V29). Each test is one spec
  * that compiles, one the solver shows such a record for, or one the solver cannot tell of.
@@ -248,7 +248,7 @@ class NeverProofTest {
         """.trimIndent())
     }
 
-    // ── V29: a firing with nobody asking that creates a record the prohibition reads ─
+    // ── V29: a firing without a request that creates a record the prohibition reads ─
 
     /**
      * A balance that is a sum, a prohibition that it never goes below zero, and a nightly rule that returns an
@@ -286,7 +286,7 @@ class NeverProofTest {
         val source = returnToStock
         val refused = refusals("V29", source)
         assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on Nightly with nobody asking, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: "), refused.single())
+        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on the schedule Nightly, which no request sets off, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: "), refused.single())
     }
 
     @Test
@@ -743,7 +743,7 @@ class NeverProofTest {
     fun `without the limit a nightly rule is refused for the pair of two flags on one account`() {
         val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on Nightly with nobody asking"), refused.single())
+        assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on the schedule Nightly, which no request sets off"), refused.single())
         assertTrue("forbids that for a Pair where (not onOneAccount) and (first.account == second.account), where first != second." in refused.single(), refused.single())
         assertTrue("The shapes involved: a Pair with first the first Flag below and second the second Flag below" in refused.single(), refused.single())
     }

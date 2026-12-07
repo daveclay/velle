@@ -641,7 +641,7 @@ rule SweepClosed when (Customer where closed) on Nightly {
 }
 ```
 
-> [V24] rule 'SweepClosed' deletes a 'Customer' ('delete this') on Nightly with nobody asking, and 'Invoice.customer: one Customer' is a required reference, so a 'Customer' cannot be deleted while a 'Invoice' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so that the reference goes absent when the 'Customer' is deleted
+> [V24] rule 'SweepClosed' deletes a 'Customer' ('delete this') on the schedule Nightly, which no request sets off, and 'Invoice.customer: one Customer' is a required reference, so a 'Customer' cannot be deleted while a 'Invoice' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so that the reference goes absent when the 'Customer' is deleted
 
 ## 11. When a rule fires
 

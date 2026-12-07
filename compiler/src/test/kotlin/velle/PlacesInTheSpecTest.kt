@@ -51,7 +51,7 @@ class PlacesInTheSpecTest {
     @Test
     fun `the printed error ends with one line for each place`() {
         val printed = Validator.validate(closingDormantAccounts).single().withPlaces().lines()
-        assertEquals("[V10] rule 'CloseDormant' assigns 'Account.closed' on Nightly with nobody asking", printed.first().substringBefore(", and the"))
+        assertEquals("[V10] rule 'CloseDormant' assigns 'Account.closed' on the schedule Nightly, which no request sets off", printed.first().substringBefore(", and the"))
         assertEquals(
             listOf(
                 "    line 5: closed: boolean initially false",

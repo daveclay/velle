@@ -19,7 +19,7 @@ import velle.solver.Satisfiability
  */
 enum class FiringMoment {
     /**
-     * A firing with nobody asking, on a schedule's tick or behind `after commit`: the first commit of a transaction
+     * A firing without a request, on a schedule's tick or behind `after commit`: the first commit of a transaction
      * of its own, from a stored state, with the rule's condition read again under the transaction's locks
      * (`TickRunner.fireFor`, `Envelope.drainAfterQueue`). Every prohibition holds before it, and so does the rule's
      * condition for a rule that fires on entering it.
@@ -66,7 +66,7 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
     }
 
     /**
-     * Whether every firing of [rule] with nobody asking leaves the record it fired for in the state [never] forbids:
+     * Whether every firing of [rule] without a request leaves the record it fired for in the state [never] forbids:
      * the rule's condition held, [assumed] held before the body, the body committed, and the solver finds no firing
      * after which the record is outside the prohibition. False when the solver finds one or cannot tell, and when
      * the rule's condition is not over one base shape.
@@ -81,7 +81,7 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
     }
 
     /**
-     * Whether every firing of [rule] with nobody asking leaves every record that [pointing] names in the state [never]
+     * Whether every firing of [rule] without a request leaves every record that [pointing] names in the state [never]
      * forbids: a record of another shape that points at the rule's record and meets a condition before the body.
      * False when the solver finds such a record left outside the prohibition or cannot tell, when the rule's
      * condition is not over one base shape, and when the body does anything but assign to a named record, which

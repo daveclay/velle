@@ -114,7 +114,7 @@ class ConditionProver(
         }
 
     /**
-     * Whether every firing of [rule] with nobody asking leaves the record it fired for in the state [never] forbids
+     * Whether every firing of [rule] without a request leaves the record it fired for in the state [never] forbids
      * ([NeverQuestions.everyFiringLeavesItsRecordForbidden]). Asked of a solver of its own the first time and kept.
      */
     fun everyFiringLeavesItsRecordForbidden(rule: velle.RuleDecl, never: velle.NeverDecl, assumed: List<velle.NeverDecl>): Boolean =
@@ -123,7 +123,7 @@ class ConditionProver(
         }
 
     /**
-     * Whether every firing of [rule] with nobody asking leaves every record [pointing] names in the state [never]
+     * Whether every firing of [rule] without a request leaves every record [pointing] names in the state [never]
      * forbids ([NeverQuestions.everyFiringLeavesTheRecordsPointingAtItForbidden]). Asked of a solver of its own the
      * first time and kept.
      */

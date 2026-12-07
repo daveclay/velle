@@ -5,7 +5,7 @@ import velle.*
 // ── V30: a constraint that reads the clock (ruled 2026-10-14; Reference §21) ──
 //
 // Time advancing is a commit — the tick — so `today` and `now` are data
-// with a writer, and that writer fires with nobody asking: the V29 case
+// with a writer, and that writer fires without a request: the V29 case
 // with the clock as the writer. A constraint on a persistent shape whose
 // predicate reads the clock, directly or through a refinement it consults,
 // can be violated by aging alone, with no act to refuse; and since the end
