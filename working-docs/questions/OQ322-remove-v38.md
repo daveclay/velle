@@ -257,7 +257,7 @@ Option A:
 
 Option B:
 
-- V38 is rewritten to judge from the conditions alone: the compiler asks the solver whether a record can be in both creating rules' conditions at one commit, and refuses the spec when one can, with the problem stated as a condition, as V10 states the problem of a scheduled rule (`wiki/Normative/checks.md` V38; `OneRecordLimitCheck.kt`).
+- V38 is rewritten to decide from the conditions alone, without building a record and running the rules: the compiler asks the solver whether a record can be in both creating rules' conditions at one commit, and refuses the spec when one can, with the problem stated as a condition, as V10 states the problem of a scheduled rule (`wiki/Normative/checks.md` V38; `OneRecordLimitCheck.kt`).
 - Where the solver cannot tell, the compiler gives an advisory instead of saying nothing.
 - `Replay.ofEntering` is deleted.
 - The tests in `RulesKeepOneRecordLimitTest.kt` and the diagnostic specs `V38-*.velle` change to the new messages.
