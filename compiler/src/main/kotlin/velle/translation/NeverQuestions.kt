@@ -62,6 +62,21 @@ class NeverQuestions(private val model: Model, private val solver: RunningSolver
         return AnsweredQuestion(ConditionAnswer.Proven, steps)
     }
 
+    /**
+     * Whether every firing of [rule] with nobody asking leaves the record it fired for in the state [never] forbids:
+     * the rule's condition held, [assumed] held before the body, the body committed, and the solver finds no firing
+     * after which the record is outside the prohibition. False when the solver finds one or cannot tell, and when
+     * the rule's condition is not over one base shape.
+     */
+    fun everyFiringLeavesItsRecordForbidden(rule: RuleDecl, never: NeverDecl, assumed: List<NeverDecl>): Boolean {
+        val base = model.baseOfExpr(rule.condition) ?: return false
+        val body = bodyOf(Asked(rule, never, FiringMoment.NO_CALLER, assumed, base))
+        val firing = body.succeeded + body.before.membership(body.subject, rule.condition)
+        val leftOutside = booleans.not(body.after.membership(body.subject, never.target))
+        val heldBefore = AssumedProhibitions(model, body.before, assumed).statedForEveryRecord()
+        return solver.ask(firing + leftOutside + heldBefore + body.facts, emptyMap()).satisfiability == Satisfiability.NeverHolds
+    }
+
     private fun notAsked(why: String) = AnsweredQuestion(ConditionAnswer.NotProven(NotProvenReason.NotAsked(why)), 0)
 
     /** One question: [rule] firing for a record of [base], about [never]. */

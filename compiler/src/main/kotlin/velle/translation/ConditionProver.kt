@@ -11,6 +11,9 @@ private data class RuleBodyQuestion(val rule: String)
 /** One question about a prohibition and a rule's body: the rule, the prohibition's place in the spec, and when the rule fires. */
 private data class ProhibitionQuestion(val rule: String, val never: Int, val moment: FiringMoment)
 
+/** One question whether every firing of a rule leaves its record in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
+private data class EveryFiringQuestion(val rule: String, val never: Int)
+
 /** One question whether a rule's body takes a record into another rule's condition: the name of the rule that fires and the name of the rule whose condition is entered. */
 private data class TakingInQuestion(val rule: String, val entered: String)
 
@@ -67,6 +70,7 @@ class ConditionProver(
     private val bodyAnswers = KeptAnswers<RuleBodyQuestion, ConditionAnswer>()
     private val prohibitionAnswers = KeptAnswers<ProhibitionQuestion, ConditionAnswer>()
     private val takingInAnswers = KeptAnswers<TakingInQuestion, TakingIn>()
+    private val everyFiringAnswers = KeptAnswers<EveryFiringQuestion, Boolean>()
     private val transactionAnswers = KeptAnswers<TransactionAsked, TransactionAnswer>()
     private val putRightAnswers = KeptAnswers<PutRightQuestion, Boolean>()
 
@@ -107,6 +111,15 @@ class ConditionProver(
     fun keepsTheProhibition(rule: velle.RuleDecl, never: velle.NeverDecl, moment: FiringMoment, assumed: List<velle.NeverDecl>): ConditionAnswer =
         prohibitionAnswers.answerTo(ProhibitionQuestion(rule.name, model.nevers.indexOf(never), moment)) {
             Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, never, moment, assumed).answer }
+        }
+
+    /**
+     * Whether every firing of [rule] with nobody asking leaves the record it fired for in the state [never] forbids
+     * ([NeverQuestions.everyFiringLeavesItsRecordForbidden]). Asked of a solver of its own the first time and kept.
+     */
+    fun everyFiringLeavesItsRecordForbidden(rule: velle.RuleDecl, never: velle.NeverDecl, assumed: List<velle.NeverDecl>): Boolean =
+        everyFiringAnswers.answerTo(EveryFiringQuestion(rule.name, model.nevers.indexOf(never))) {
+            Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).everyFiringLeavesItsRecordForbidden(rule, never, assumed) }
         }
 
     /**

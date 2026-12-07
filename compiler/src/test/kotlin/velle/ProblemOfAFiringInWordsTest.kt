@@ -275,6 +275,25 @@ class ProblemOfAFiringInWordsTest {
         )
     }
 
+    /** Whether every firing of the nightly rule of [spec] leaves the account it fired for in the state the spec's one `never` forbids. */
+    private fun everyNightlyFiringLeavesItsAccountForbidden(spec: String): Boolean {
+        val model = Model(Parser.parse(spec))
+        val nightlyRule = model.rules.values.single { rule -> "Nightly" in rule.triggers }
+        return Validator(model).conditions.everyFiringLeavesItsRecordForbidden(nightlyRule, model.nevers.single(), model.nevers)
+    }
+
+    @Test
+    fun `a condition wider than the problem is not confirmed, since some firing inside it keeps the prohibition`() {
+        // closing a dormant account with no money is allowed, so "a DormantAccount" alone is too wide a condition
+        assertEquals(false, everyNightlyFiringLeavesItsAccountForbidden(closingDormantAccounts))
+    }
+
+    @Test
+    fun `the condition in the error is confirmed, since every firing inside it is forbidden`() {
+        val narrowed = closingDormantAccounts.replace("when DormantAccount on Nightly", "when (DormantAccount where balance > 0) on Nightly")
+        assertEquals(true, everyNightlyFiringLeavesItsAccountForbidden(narrowed))
+    }
+
     @Test
     fun `a rule conditioned on the opposite of the condition in the error compiles`() {
         val answered = closingDormantAccounts.replace("when DormantAccount on Nightly", "when (DormantAccount where not (balance > 0)) on Nightly")
