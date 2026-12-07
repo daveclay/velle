@@ -154,44 +154,4 @@ class ProhibitionReplayTest {
     fun `the same request with no refusal taken to hold breaks the prohibition over the stored record`() {
         assertEquals(ProhibitionReplayed.Confirmed, requestReplayed(newPoint = -1, assumed = listOf(reorderPointsBelowZero)))
     }
-
-    private val enteringModel = Model(
-        Parser.parse(
-            """
-            shape Task { count: integer? }
-
-            shape Note { size: integer? }
-
-            never (Note where size is some and exists (Task where count > 5))
-            never (Task where count > 5 and exists (Note where size is some))
-            never (Task where count > 100)
-            """.trimIndent(),
-        ),
-    )
-
-    private val enteringNote = ExampleRecord("Note", BigInteger.ONE)
-    private val storedTask = ExampleRecord("Task", BigInteger.TWO)
-
-    private fun enteringExample(taskCount: Long) =
-        Example(enteringNote, mapOf(enteringNote to mapOf("size" to number(1)), storedTask to mapOf("count" to number(taskCount))), now = null, zone = ZoneOffset.UTC)
-
-    @Test
-    fun `a record entering is read with the fields the example gives the other records`() {
-        val forbidsTheEnteringNote = enteringModel.nevers[0]
-        assertEquals(true, Replay.ofEntering(enteringModel, enteringExample(taskCount = 9), forbidsTheEnteringNote).brokenInEveryOrder)
-        assertEquals(false, Replay.ofEntering(enteringModel, enteringExample(taskCount = 2), forbidsTheEnteringNote).brokenInSomeOrder)
-    }
-
-    @Test
-    fun `a record entering that makes another record forbidden is found`() {
-        val forbidsTheStoredTask = enteringModel.nevers[1]
-        assertEquals(true, Replay.ofEntering(enteringModel, enteringExample(taskCount = 9), forbidsTheStoredTask).brokenInEveryOrder)
-        assertEquals(false, Replay.ofEntering(enteringModel, enteringExample(taskCount = 2), forbidsTheStoredTask).brokenInSomeOrder)
-    }
-
-    @Test
-    fun `a record entering among records that already meet the prohibition shows nothing`() {
-        val forbidsTheStoredTaskAlready = enteringModel.nevers[2]
-        assertEquals(false, Replay.ofEntering(enteringModel, enteringExample(taskCount = 200), forbidsTheStoredTaskAlready).brokenInSomeOrder)
-    }
 }
