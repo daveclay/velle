@@ -25,7 +25,7 @@ internal data class ProvenClaims(
      * that are not refusals, whose records stand after a transaction: no such record may be one the prohibition
      * forbids (V10, V26, V29, V30, and the door set of `evaluation.md`). A prohibition that reads a transient
      * field is left out, since it is answered once at the act's commit and the stored record has no such field
-     * (V37). No firing with nobody asking may be refused by any prohibition at all, which the run checks apart.
+     * (V37). No firing without a request may be refused by any prohibition at all, which the run checks apart.
      */
     val prohibitionsOverStoredRecords: List<Int>,
     /**
@@ -38,11 +38,11 @@ internal data class ProvenClaims(
      */
     val constraintsThatRefuseNoAct: List<Int> = emptyList(),
     /**
-     * Whether the validator judged every rule that fires with nobody asking against every prohibition the rule can
-     * move (V10, V26, V29). A spec that draws advisory A12 has a pair the compiler could not judge, so a firing of
+     * Whether the validator checked every rule that fires without a request against every prohibition the rule can
+     * move (V10, V26, V29). A spec that draws advisory A12 has a pair the compiler could not decide, so a firing of
      * such a spec that a constraint refuses breaks no claim.
      */
-    val everyFiringWithNobodyAskingWasJudged: Boolean = true,
+    val everyFiringWithoutARequestWasChecked: Boolean = true,
 )
 
 internal fun provenClaims(source: String): ProvenClaims {
@@ -59,8 +59,8 @@ internal fun provenClaims(source: String): ProvenClaims {
         val never = model.nevers[index]
         !validator.isRefusal(never) && model.summaryOfRefExpr(never.target).fields.none { field -> field in transientFields }
     }
-    val everyFiringWasJudged = validator.diagnostics.none { diagnostic -> diagnostic.code == "A12" }
-    return ProvenClaims(rulesThatDisarm.toSet(), singularReads, prohibitions, everyFiringWithNobodyAskingWasJudged = everyFiringWasJudged)
+    val everyFiringWasChecked = validator.diagnostics.none { diagnostic -> diagnostic.code == "A12" }
+    return ProvenClaims(rulesThatDisarm.toSet(), singularReads, prohibitions, everyFiringWithoutARequestWasChecked = everyFiringWasChecked)
 }
 
 /**

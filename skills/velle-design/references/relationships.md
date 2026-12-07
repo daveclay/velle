@@ -197,7 +197,7 @@ rule SweepLeavers when (Employee where left) on Nightly {
 }
 ```
 
-> [V24] rule 'SweepLeavers' deletes a 'Employee' ('delete this') on Nightly with nobody asking, and 'Shop.manager: one Employee' is a required reference, so a 'Employee' cannot be deleted while a 'Shop' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Shop' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
+> [V24] rule 'SweepLeavers' deletes a 'Employee' ('delete this') on the schedule Nightly, which no request sets off, and 'Shop.manager: one Employee' is a required reference, so a 'Employee' cannot be deleted while a 'Shop' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Shop' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
 
 A rule that deletes the record a required link of a record it keeps points at:
 

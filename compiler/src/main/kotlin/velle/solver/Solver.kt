@@ -38,7 +38,7 @@ object Solver {
      * A solver of its own for one of the validator's questions, so that no answer depends on the questions asked before
      * it. The native files are unpacked and loaded once per process, by the first question; each later question costs one
      * fresh solver context. When the solver cannot run on this machine, every question throws [SolverUnavailable], and
-     * the compiler stops with its message instead of judging the spec.
+     * the compiler stops with its message instead of checking the spec.
      */
     @Synchronized
     fun forOneQuestion(): RunningSolver {
@@ -119,7 +119,7 @@ object Solver {
 }
 
 /**
- * The solver cannot run on this machine, so the compiler cannot judge any spec on it. Thrown by the first question the
+ * The solver cannot run on this machine, so the compiler cannot check any spec on it. Thrown by the first question the
  * validator asks; the command catches it and stops with [message] and the exit code for a machine that cannot run the
  * compiler. Nothing in the author's spec causes it.
  */

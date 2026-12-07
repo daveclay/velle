@@ -132,7 +132,7 @@ class DeleteValidatorTest {
     // ── referential completeness (V24) ────────────────────────
 
     @Test
-    fun `C5 - a delete with nobody asking of a record a plain required reference can point at errors, and the same delete by a request does not`() {
+    fun `C5 - a delete without a request of a record a plain required reference can point at errors, and the same delete by a request does not`() {
         val invoices = """
             act Invoice { code: text, voided: boolean initially false }
             shape LineItem { invoice: one Invoice, sku: text }

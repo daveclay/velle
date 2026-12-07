@@ -25,7 +25,7 @@ import velle.translation.TakingIn
 // when it proves none can. The owner it gives is then made in a system of its own and the rules fire, once in
 // each order of sibling firings (`Replay.ofEntering`). Only a limit the runtime then finds broken is an error.
 // Where the solver gives no record, or the run keeps the limit, the check says nothing and the constraint stands.
-// Rules that fire with nobody asking are not looked at: each reads its condition again before its body (V29).
+// Rules that fire without a request are not looked at: each reads its condition again before its body (V29).
 
 internal fun Validator.checkRulesKeepOneRecordLimits() {
     for ((never, limit) in oneMemberLimitsByNever()) checkRulesKeep(DeclaredLimit(never, limit))

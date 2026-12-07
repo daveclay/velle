@@ -7,7 +7,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * checks.md V41: a rule and a prohibition that cannot both take effect, judged over an act's whole transaction.
+ * checks.md V41: a rule and a prohibition that cannot both take effect, decided over an act's whole transaction.
  * The contradiction is an error. What the compiler cannot settle is a note, which never stops a spec compiling.
  */
 class TransactionConsistencyTest {

@@ -16,7 +16,7 @@ import java.util.IdentityHashMap
 /** Which of the validator's claims a run broke. */
 internal enum class BrokenClaim(val sentence: String) {
     RECORD_A_PROHIBITION_FORBIDS("a record a constraint forbids stands after a transaction"),
-    FIRING_WITH_NOBODY_ASKING_REFUSED("a firing with nobody asking was refused by a constraint"),
+    FIRING_WITHOUT_A_REQUEST_REFUSED("a firing without a request was refused by a constraint"),
     ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP("an act was refused by a constraint the rules were proven to keep where the transaction closes"),
     RULE_FIRED_TWICE_FOR_ONE_RECORD("a rule the validator reads as making its own condition false fired twice for one record that never left the condition"),
     SINGULAR_READ_FINDS_TWO("a read the validator proved to find at most one record finds two"),
@@ -133,10 +133,10 @@ internal class SequenceExplorer(
     // ── one step ─────────────────────────────────────────────────────────────
 
     /**
-     * What one step came to: its rejections with nobody asking, and what its committed transactions showed of the
+     * What one step came to: its rejections without a request, and what its committed transactions showed of the
      * watched rules, in the order it happened.
      */
-    private class StepOutcome(val rejectionsWithNobodyAsking: List<Rejection>, val sightings: List<Sighting>)
+    private class StepOutcome(val rejectionsWithoutARequest: List<Rejection>, val sightings: List<Sighting>)
 
     /** Takes [step] after [path]; null when the step could not be made, was refused, or failed. */
     private fun take(path: PathState, step: Step): PathState? {
@@ -231,9 +231,9 @@ internal class SequenceExplorer(
 
     private fun checkClaims(taken: List<Step>, outcome: StepOutcome) {
         system.openReadSnapshot()
-        if (claims.everyFiringWithNobodyAskingWasJudged) {
-            for (rejection in outcome.rejectionsWithNobodyAsking)
-                found(BrokenClaim.FIRING_WITH_NOBODY_ASKING_REFUSED, rejection.declaration, taken)
+        if (claims.everyFiringWithoutARequestWasChecked) {
+            for (rejection in outcome.rejectionsWithoutARequest)
+                found(BrokenClaim.FIRING_WITHOUT_A_REQUEST_REFUSED, rejection.declaration, taken)
         }
         for (index in claims.prohibitionsOverStoredRecords) {
             val watcher = system.watchers.neverWatchers[index] ?: continue

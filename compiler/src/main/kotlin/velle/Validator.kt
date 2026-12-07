@@ -24,7 +24,7 @@ import velle.validation.*
  * meet a condition, and whether any record of an act meets none of the
  * prohibitions checked at its own commit, and are errors only on the solver's
  * proof that none can (`validation/ContradictingStatementsCheck.kt`). V29 accepts such a limit beside a
- * creating rule that fires with nobody asking by how the rule is written.
+ * creating rule that fires without a request by how the rule is written.
  * Still open: the body translation does
  * not follow a sum the body takes records from, a count or `exists` a
  * filter-field write changes, or anything a `for each` does, and the other

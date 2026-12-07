@@ -44,7 +44,7 @@ class ValidatorTest {
         val d = diags(src).filter { it.code == "V29" }
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertEquals(
-            "rule 'CancelUnpaid' creates a 'Cancellation' on Nightly with nobody asking, and the 'never' " +
+            "rule 'CancelUnpaid' creates a 'Cancellation' on the schedule Nightly, which no request sets off, and the 'never' " +
                 "(Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a " +
                 "Shipment with order the Order above. No request is there to be turned away, so the firing would be refused " +
                 "at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the " +

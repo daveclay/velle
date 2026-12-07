@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * What the error for a rule that fires with nobody asking says of the problem (Reference §21, "What the compiler
+ * What the error for a rule that fires without a request says of the problem (Reference §21, "What the compiler
  * checks"; checks V10, V26, V29). For a rule that assigns, the error states which of the rule's records the
  * prohibition forbids the assignment for, as the rule's own condition followed by the prohibition's condition with
  * each assigned field replaced by the value assigned. A prohibition over another shape, which reads the assigned

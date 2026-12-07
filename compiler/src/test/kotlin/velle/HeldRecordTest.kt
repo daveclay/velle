@@ -97,7 +97,7 @@ class HeldRecordTest {
     }
 
     @Test
-    fun `a rule that deletes with nobody asking and says nothing of held records is refused`() {
+    fun `a rule that deletes without a request and says nothing of held records is refused`() {
         assertRefusedBy("V24", "condition the rule on 'this is not held'", """
             act Seller { name: text, closing: boolean initially false }
             act Listing { title: text, seller: one Seller }

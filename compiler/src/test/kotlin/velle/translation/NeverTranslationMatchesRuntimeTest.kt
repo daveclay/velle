@@ -100,7 +100,7 @@ class NeverTranslationMatchesRuntimeTest {
             if (model.diagnostics.isNotEmpty()) return@repeat
             val rule = model.rules.getValue("Work")
             val asked = model.nevers[0]
-            // a firing with nobody asking may take every prohibition as holding before it; any other, only the one asked
+            // a firing without a request may take every prohibition as holding before it; any other, only the one asked
             val held = if (onSchedule) model.nevers.toList() else listOf(asked)
             val moment = if (onSchedule) FiringMoment.NO_CALLER else FiringMoment.ANY
             val answer = Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, asked, moment, held).answer }
