@@ -1,0 +1,41 @@
+-- Two rules open a flag for an account, one below 10 and one above 5, under a limit of one open flag.
+-- A report of 7 for an account with no open flag sets off both rules.
+act Account {
+    balance: decimal
+}
+
+act BalanceReport {
+    account: one Account
+    reported: decimal
+}
+
+rule RecordBalance when BalanceReport {
+    account.balance = reported
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
+
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+shape Low = Account where balance < 10
+shape Watched = Account where balance > 5
+
+rule FlagLow
+    when (Low where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "low" }
+}
+
+rule FlagWatched
+    when (Watched where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "watched" }
+}
+
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)
