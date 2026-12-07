@@ -1,10 +1,10 @@
-# OQ322 — Does check V38 go, now that a rule a request sets off works within the prohibitions?
+# OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat. Needs Dave's decision: D1 awaits him. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 and D2 await him. Nothing is built.
 
-**In plain terms:** A business rule can say "an account has at most one open flag." Today the compiler refuses a spec when two rules could each open a flag for the same account in one request, even though the running system would turn that request away. Since 2026-12-06 the compiler lets the running system turn away every other request of that kind, so this one check is now the odd one out.
+**In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
-**See:** `wiki/Normative/checks.md` V38, the check this OQ is about, and V10 and V41, the checks OQ311 changed; Reference §21, "What the compiler checks", which describes V38 to authors; `wiki/Normative/singular_references.md`, which mentions V38 beside the read of one record; `compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`, the code of V38; `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt`, the tests of V38; OQ311 in the settled table of `working-docs/QUESTIONS.md`, the decision that a rule a request sets off works within the prohibitions; OQ279 and OQ280 in `working-docs/QUESTIONS.md`, two open questions about V38 that close with V38 if V38 goes.
+**See:** `wiki/Normative/checks.md` V38, the check this OQ is about, and V10, V29, and V41, the checks OQ311 changed or relied on; Reference §21, "What the compiler checks", which describes V38 to authors; `wiki/Normative/singular_references.md`, which mentions V38 beside the read of one record; `compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`, the code of V38; `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt`, the tests of V38; `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`, which holds the scheduled-rule spec of section 2; OQ311 in the settled table of `working-docs/QUESTIONS.md`, which decided how a rule and a prohibition meet; OQ279 and OQ280 in `working-docs/QUESTIONS.md`, two open questions about V38 that this OQ's answers decide.
 
 ---
 
@@ -12,8 +12,12 @@
 
 | Label | What the label names |
 |---|---|
-| D1 | The one decision of this file: whether check V38 is removed. |
-| V10 | The check that judges a rule that assigns a field a prohibition reads. Since OQ311, V10 asks nothing of a rule that a request sets off. |
+| D1 | This file's first decision: whether the compiler refuses two creating rules when one of them can never take effect. |
+| D2 | This file's second decision: whether the compiler refuses two creating rules whose conditions only partly overlap. |
+| OQ311 D1 | OQ311's decision that a valid spec is one whose statements are consistent with each other. |
+| OQ311 D2 | OQ311's decision that a rule a request sets off is asked nothing, and the running system turns away a request that would break a prohibition. Section 2 shows the spec. |
+| OQ311 D3 | OQ311's decision that a rule that fires with nobody asking is refused when its condition and a prohibition meet. Section 2 shows the spec. |
+| V10 | The check that judges a rule that assigns a field a prohibition reads. |
 | V12 | The check that accepts a read of one record, such as `(OpenDelinquencyFlag for account)`, only when the spec declares a limit of one record. |
 | V29 | The check that judges a rule on a schedule or behind `after commit` against the prohibitions. |
 | V38 | The check that refuses rules a request sets off when the rules can create two records under a limit of one record. |
@@ -21,30 +25,103 @@
 
 ## 1. What runs today
 
-A **limit of one record** is a prohibition that counts members of a refinement and forbids more than one, such as `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`. The limit is a constraint. The runtime reads the limit where every transaction closes, and turns away a transaction that would leave two. Check V12 relies on the limit to accept a read of one record.
+A **limit of one record** is a prohibition that counts the members of a refinement and forbids more than one, such as `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`. The limit is a constraint. The running system reads the limit where every transaction closes, and turns away a transaction that would leave two. Check V12 relies on the limit to accept a read of one record.
 
 Check V38 looks only at rules that a request sets off, and refuses a spec in two cases (`wiki/Normative/checks.md` V38).
 
 - Two creating rules can be chosen for one record at one commit. Each rule tested `not exists OpenDelinquencyFlag for this` before the other ran, so each creates a flag.
 - A rule that runs first can take a record into the condition of a second creating rule, which then creates a flag beside the first rule's flag.
 
-In both cases the solver gives one record that the rules fire for. The compiler builds that record in a system of its own, fires the rules in both orders, and refuses the spec when the run leaves two records. The message ends "every request that sets off both is refused." The reason given in `checks.md` is that "the request that set them off is refused though its caller did nothing wrong."
+In both cases the solver gives one record that the rules fire for. The compiler builds that record in a system of its own, fires the rules in both orders, and refuses the spec when the run leaves two records. OQ280 asks whether an error may rest on a record that the compiler built and that no request may ever reach. OQ279 asks about the cases where V38 cannot answer and says nothing.
+
+V38 has not changed since OQ276 built V38 on 2026-11-30. OQ311's file did not mention V38, so the build of OQ311 left V38 in place. `RulesKeepOneRecordLimitTest`, "no example spec draws the check", shows that no spec under `examples/` draws V38 today.
+
+## 2. What OQ311 decided, shown on two specs
+
+OQ311 D1 decided that a valid spec is one whose statements are consistent with each other. Dave, 2026-12-06: "rules operate with the 'protection' of prohibitions, not that rules need to meet prohibitions." Two further decisions of OQ311 split the cases where a rule meets a prohibition by who set the rule off.
+
+### OQ311 D2: a rule a request sets off is asked nothing
+
+The spec is `working-docs/examples/survey/73-after-handling-over-stored-field-refused.velle`, which compiles since OQ311.
+
+```velle
+act Account {                         -- A stored account.
+    owner: text
+    balance: decimal
+}
+
+transient act Withdraw {              -- The request. The system handles a Withdraw and does not keep one.
+    account: one Account
+    amount: decimal
+}
+
+never (Withdraw where amount <= 0)    -- Read when a Withdraw arrives, before any rule runs.
+
+never (Account where balance < 0)     -- "An account is never below zero." Read where the transaction closes.
+
+rule ApplyWithdrawal when Withdraw {              -- Fires for each Withdraw that is let through.
+    account.balance = account.balance - amount    -- Can take the balance below zero. The compiler asks nothing of this line.
+}
+```
+
+A withdrawal of 50 from an account that holds 10 is turned away when the system runs. The compiler does not object, because the prohibition is there to turn that withdrawal away. Dave, 2026-12-06: "The prohibitions are generally there on behalf of the rule." The caller asked for something the business forbids, and the caller is told no.
+
+### OQ311 D3: a rule that fires with nobody asking is judged
+
+The spec is the one in `compiler/src/test/kotlin/velle/ProblemOfAFiringInWordsTest.kt`, `closingDormantAccounts`.
+
+```velle
+act Account {                                       -- A stored account.
+    owner: text
+    balance: integer
+    dormant: boolean initially false
+    closed: boolean initially false
+}
+
+shape DormantAccount = Account where dormant and not closed   -- An account marked dormant and still open.
+
+never (Account where closed and balance > 0)        -- "A closed account holds no money."
+
+transient act MarkDormant {                         -- The request that marks an account dormant.
+    account: one Account
+}
+
+rule ApplyMarkDormant when MarkDormant {
+    account.dormant = true
+}
+
+rule CloseDormant when DormantAccount on Nightly {  -- Fires every night, with nobody asking.
+    closed = true                                   -- For a dormant account that still holds money, the prohibition forbids this.
+}
+```
+
+The compiler refuses this spec, and the message says that the prohibition forbids the closing for "a DormantAccount where balance > 0". The nightly rule has no caller to tell. The firing would be turned away every night, forever, and nobody would hear. The compiler judges from the conditions alone: the rule's condition and the prohibition are both the spec's own statements, and they meet for one set of accounts. OQ311's file called that meeting "a business case that the product owner and the engineer have not discussed yet." Dave, 2026-12-06: "scheduled rules do feel different from rules on incoming acts."
+
+### What separates the two
+
+In the D2 spec, the caller asked for the forbidden thing, and the prohibition answers the caller. In the D3 spec, nobody asked. The spec told the system to do something that the spec also forbids, and the compiler can see from the conditions where that happens.
+
+## 3. Two kinds of collision between creating rules
+
+Two creating rules under a limit of one record collide in one of two ways. The difference decides which of OQ311's decisions applies.
+
+### When one rule can never take effect
 
 The spec below is `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle`, with a comment added to each line.
 
 ```velle
 act Account {                                   -- A stored account. Committing an Account is the request.
-    balance: decimal                            -- The balance the rules below test.
+    balance: decimal
 }
 
 shape Owing = Account where balance < 10        -- An account below 10 is owing.
 
-rule OpenOwingEpisode                           -- Fires inside the request's transaction for an owing account with no open flag.
+rule OpenOwingEpisode                           -- Fires for an owing account with no open flag.
     when (Owing where not exists OpenDelinquencyFlag for this) {
-    DelinquencyFlag from { account: this, note: "owing" }   -- Creates one flag for the account.
+    DelinquencyFlag from { account: this, note: "owing" }
 }
 
-shape DelinquencyFlag {                         -- A flag on an account.
+shape DelinquencyFlag {
     account: one Account
     note: text
 }
@@ -54,80 +131,143 @@ shape DelinquencyResolution {                   -- A resolution closes a flag.
     resolvedOn: Date initially today
 }
 
-shape Delinquent = Account where balance < 0    -- An account below 0 is delinquent, and also owing.
-shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this   -- A flag with no resolution is open.
+shape Delinquent = Account where balance < 0    -- An account below 0. Every such account is also owing.
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
 
-rule OpenDelinquencyEpisode                     -- Fires inside the same transaction for a delinquent account with no open flag.
+rule OpenDelinquencyEpisode                     -- Fires for a delinquent account with no open flag.
     when (Delinquent where not exists OpenDelinquencyFlag for this) {
-    DelinquencyFlag from { account: this, note: "opened" }  -- Creates a second flag for an account below 0.
+    DelinquencyFlag from { account: this, note: "opened" }
 }
 
--- The limit of one open flag for an account. V12 relies on this prohibition, and the runtime
--- turns away a transaction that would leave two open flags.
-never (Account where count(OpenDelinquencyFlag where account == this) > 1)
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)   -- At most one open flag for an account.
 ```
 
-The compiler refuses this spec today with:
+Every account below 0 is also below 10, and both rules test that the account has no open flag. So whenever `OpenDelinquencyEpisode` fires, `OpenOwingEpisode` fires for the same account at the same commit, the account would get two flags, and the request is turned away. `OpenDelinquencyEpisode` can never take effect. This follows from the two conditions as written. No test pins the claim yet, and the work items include one.
 
-> [V38] rules 'OpenOwingEpisode' and 'OpenDelinquencyEpisode' can each create a 'DelinquencyFlag' for one Account at one commit, an Account with balance -1 for example, which leaves two and breaks 'never (Account where count(OpenDelinquencyFlag where account == this) > 1)'; every request that sets off both is refused. Make the two conditions exclusive, or create the 'DelinquencyFlag' in one rule
+By OQ311 D1 this is a contradiction: a rule and the limit can never both take effect. V41 asks exactly that question, but of one rule and one prohibition, and V41's text in `checks.md` leaves the two-rule case to V38.
 
-An account committed with a balance between 0 and 10 gets one flag, and the request is accepted. Only an account committed below 0 sets off both rules.
+### When the conditions only partly overlap
 
-V38 has not changed since OQ276 built V38 on 2026-11-30. OQ311's file did not mention V38, so the build of OQ311 left V38 in place. `RulesKeepOneRecordLimitTest`, "no example spec draws the check", shows that no spec under `examples/` draws V38 today.
+No checked-in spec shows this case yet; the work items include one. The spec below has one rule for an account below 10 and one for an account above 5.
 
-## 2. Why OQ311 bears on V38
+```velle
+act Account {                                     -- A stored account.
+    balance: decimal
+}
 
-OQ311 decided on 2026-12-06 what makes a spec valid.
+act BalanceReport {                               -- The request: a new balance reported for an account.
+    account: one Account
+    reported: decimal
+}
 
-- D1 of OQ311: a valid spec is one whose statements are consistent with each other. Dave: "rules operate with the 'protection' of prohibitions, not that rules need to meet prohibitions."
-- D2 of OQ311: a rule that a request sets off is asked nothing. The runtime turns away the request that would leave a forbidden record (`checks.md` V10, first bullet).
-- Section 3 of OQ311's file: under D1, one example of a firing that leaves a forbidden record "means nothing, because the prohibition handles that firing." A spec is wrong only when the conditions conflict for every value.
-- D3 of OQ311: a rule that fires with nobody asking is still judged, because no caller is there to be told no, and the meeting point is "a business case that the product owner and the engineer have not discussed yet."
+rule RecordBalance when BalanceReport {           -- Fires for each report and sets the balance.
+    account.balance = reported
+}
 
-V38 asks rules that a request sets off to keep a prohibition, and fails the spec on one example record. In the spec of section 1, the two rules conflict with the limit only for an account below 0. For every other account both statements take effect. By D1 of OQ311 that is no contradiction, and by D2 the runtime turning the request away is the limit doing its job.
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
 
-V29 is not touched. A creating rule on a schedule or behind `after commit` reads its condition again before its body runs, and V29 already judges that rule (`checks.md` V29, the paragraph on a limit of one record).
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
 
-## 3. What to decide
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
 
-### D1. Check V38 is removed
+shape Low = Account where balance < 10            -- An account below 10.
+shape Watched = Account where balance > 5         -- An account above 5.
 
-Is check V38 removed, so that the spec in section 1 compiles and the runtime turns away the request that would leave an account with two open flags?
+rule FlagLow                                      -- Fires for a low account with no open flag.
+    when (Low where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "low" }
+}
 
-Recommendation: yes. V38 is the one check left that asks a rule a request sets off to keep a prohibition, which D1 and D2 of OQ311 stopped asking of every other rule.
+rule FlagWatched                                  -- Fires for a watched account with no open flag.
+    when (Watched where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "watched" }
+}
 
-The one argument for keeping V38 is the difference in who is at fault. In the overdraft of OQ311, the caller asked for something the prohibition forbids. In the spec of section 1, the caller committed an ordinary account, and the spec's own two rules collided. That resembles D3 of OQ311: the spec tells the system to do two things that the spec also forbids together, for one kind of record, and nobody has said what should happen. If that difference matters, V38 stays, perhaps reworded as that kind of case.
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)   -- At most one open flag for an account.
+```
+
+A report of 2 sets off `FlagLow` alone, and a report of 20 sets off `FlagWatched` alone. Each rule takes effect for most balances, so by OQ311 D1 the spec has no contradiction. A report of 7 sets off both rules, and the running system turns the report away. The caller who reported 7 is told that an account may not have two open flags, which is nothing the caller asked for.
+
+V38's second case, a rule that runs first and takes the account into a second creating rule's condition, is usually a partial overlap as well. One answer to D2 covers both.
+
+## 4. What to decide
+
+### D1. Two creating rules where one can never take effect are refused as a contradiction
+
+Does the compiler refuse a spec in which a creating rule can never fire without another creating rule also firing for the same record, so that the limit of one record turns away every request that sets the first rule off?
+
+Recommendation: yes. This is the contradiction OQ311 D1 defines, and V41 already refuses the one-rule form of it. The check moves out of V38 and into V41, and the compiler judges the case from the two conditions, without building a record and running the rules.
 
 **If we do it**
 
-- Pro: one rule for every check. A rule that a request sets off works within the prohibitions, whether the prohibition is a limit of one record or any other constraint (OQ311 D1 and D2).
-- Pro: the compiler stops failing a spec on one example record that the solver found and the compiler ran. OQ280 asked whether such an error may rest on a state no request can reach, and the question no longer arises.
-- Pro: OQ279, the cases where V38 cannot answer and says nothing, closes with nothing to investigate.
-- Pro: less code runs on every compile. `Replay.ofEntering` and `ConditionProver.canTakeARecordInto` are used by V38 alone.
-- Con: an author whose rules collide under a limit of one learns of the collision only when a request is turned away at run time, with a rejection that names the prohibition. The compiler no longer names the two rules before the spec runs.
-- Con: a spec whose two creating rules always fire together, so that every request that sets them off is turned away, is a contradiction under OQ311 D1. V41 says today that this case belongs to V38. Without V38, no check is known to refuse that spec until a test shows that V41 does.
+- Pro: the rule from OQ311 D1 holds across two rules as across one. A rule that can never take effect is always an error.
+- Pro: the case is judged from the conditions, as V41 judges, so the error never rests on a record the compiler built itself (OQ280).
+- Con: V41 must learn to look at a pair of creating rules under a limit of one record, which V41 does not do today.
 
 **If we don't**
 
-- Pro: an author hears about two rules that collide under a limit before the system runs, with the two rules named and the fix given.
-- Con: V38 asks of one kind of constraint what OQ311 stopped asking of all the others. A product owner who writes "an account has at most one open flag" gets a different answer from one who writes "an account is never below zero", for the same kind of request.
-- Con: OQ279 and OQ280 stay open.
-
-The design principle in the root `CLAUDE.md` that this leans on: "A design in which a wrong state cannot be represented beats one in which it is checked." That principle argues for keeping V38, since V38 catches the collision at compile time. OQ311 D2 decided against that principle for every other rule a request sets off.
+- Pro: V41 stays as it is.
+- Con: a spec with a rule that can never take effect compiles, and the author learns of the dead rule only when the running system turns every such request away. That breaks OQ311 D1.
 
 #### Proposed changes
 
-- `compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt` is deleted, with its call in `compiler/src/main/kotlin/velle/Validator.kt`.
-- `Replay.ofEntering` in `compiler/src/main/kotlin/velle/translation/Replay.kt` and `canTakeARecordInto` in `ConditionProver.kt` and `RuleBodyQuestions.kt` are deleted when nothing else uses them.
-- `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt` is rewritten to pin that the spec of section 1 compiles and that the runtime turns away the commit of an account below 0, naming the prohibition. The tests of what the solver answers about taking a record into a condition go with the code they test.
-- The V38 parts of `SingularProofCreationGuardTest.kt` and `SiblingFiringsTest.kt` are changed to expect that the specs compile.
-- The three files `compiler/src/test/resources/diagnostics/V38-*.velle` are deleted, and `wiki/Normative/diagnostics.md` is regenerated.
-- A test pins what the compiler says of two creating rules with the same condition. If V41 does not refuse that spec, the build stops and the case is brought to Dave.
-- `wiki/Normative/checks.md` loses V38, keeps the number unused, and V12 and V41 stop pointing at V38.
-- Reference §21, "What the compiler checks", loses the paragraph "Rules that create two records where a prohibition allows one are rejected", and `wiki/Normative/singular_references.md` loses the sentence that points at V38.
-- `wiki/Implementation/Calling-the-solver.md` and `wiki/Implementation/Translation-for-the-solver.md` lose their rows for the questions only V38 asked.
+- V41 refuses a creating rule that can never fire without a second creating rule firing for the same record under a limit of one record, and the message names both rules and the limit (`wiki/Normative/checks.md` V41; `compiler/src/main/kotlin/velle/validation/` where V41 is written).
+- V41's sentence that leaves this case to V38 is removed from `checks.md`.
+- A diagnostic spec under `compiler/src/test/resources/diagnostics/` pins the new message, and `wiki/Normative/diagnostics.md` is regenerated.
+
+**Decided:**
+
+### D2. Two creating rules whose conditions only partly overlap
+
+When two creating rules can both fire for some records but each takes effect alone for others, as `FlagLow` and `FlagWatched` do in section 3, which of OQ311's decisions does the compiler follow?
+
+- **Option A, as in OQ311 D2.** The spec compiles. The running system turns away the report of 7 and names the limit.
+- **Option B, as in OQ311 D3.** The compiler refuses the spec from the conditions alone. The message names both rules, the limit, and the accounts that are the problem in the author's words, such as "an Account where balance > 5 and balance < 10".
+
+Recommendation: Option B. The limit is not protecting the rules from a caller here. Both rules test `not exists OpenDelinquencyFlag for this`, which shows that the author meant the rules themselves to keep the limit. The collision is a mistake inside the spec, as in OQ311 D3, and the caller who reported 7 gets a rejection about something the caller never asked for. The design principle "A rejection, from an act or from a tick, must reach a human with what was rejected and why" is met in name only when the why is the spec's own mistake.
+
+**Option A, as in OQ311 D2**
+
+- Pro: every rule a request sets off is treated the same way. The compiler asks nothing of such a rule.
+- Pro: V38 is removed, with `Replay.ofEntering` and `canTakeARecordInto`, which only V38 uses. OQ279 and OQ280 close.
+- Con: the author learns of the collision only when a caller is turned away, and the caller is told about flags the caller did not ask for.
+
+**Option B, as in OQ311 D3**
+
+- Pro: the author hears of the collision before the system runs, with the accounts that are the problem written as a condition the author can add to one rule.
+- Pro: the compiler judges from the conditions alone, as V10 and V29 judge a scheduled rule, and stops building a record and running the rules. OQ280 closes.
+- Con: a rule a request sets off is judged against a limit of one record, and against no other prohibition. A product owner meets two answers for a request: a limit of one record is checked by the compiler, and "an account is never below zero" is not.
+- Con: V38 is rewritten rather than removed. OQ279 is answered by the rewrite: where the solver cannot tell, the compiler gives an advisory, as advisory A12 does for a scheduled rule.
+
+#### Proposed changes
+
+Option A:
+
+- `compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt` is deleted, with its call in `compiler/src/main/kotlin/velle/Validator.kt`, and `Replay.ofEntering` and `canTakeARecordInto` are deleted with it.
+- `compiler/src/test/kotlin/velle/RulesKeepOneRecordLimitTest.kt` is rewritten to pin that the spec of section 3 with a partial overlap compiles, and that the running system turns away the report of 7 and names the limit.
+- The three files `compiler/src/test/resources/diagnostics/V38-*.velle` are deleted or moved to V41 under D1.
+- `wiki/Normative/checks.md` loses V38 and keeps the number unused. Reference §21 loses the paragraph "Rules that create two records where a prohibition allows one are rejected". `wiki/Normative/singular_references.md` and the two pages under `wiki/Implementation/` lose what they say of V38.
 - OQ279 and OQ280 move to the settled table as closed by this OQ.
 
-## 4. Work items
+Option B:
 
-- [ ] Get Dave's answer to D1.
+- V38 is rewritten to judge from the conditions alone: the compiler asks the solver whether a record can be in both creating rules' conditions at one commit, and refuses the spec when one can, with the problem stated as a condition, as V10 states the problem of a scheduled rule (`wiki/Normative/checks.md` V38; `OneRecordLimitCheck.kt`).
+- Where the solver cannot tell, the compiler gives an advisory instead of saying nothing.
+- `Replay.ofEntering` is deleted.
+- The tests in `RulesKeepOneRecordLimitTest.kt` and the diagnostic specs `V38-*.velle` change to the new messages.
+- Reference §21 and `singular_references.md` describe the rewritten check.
+- OQ279 and OQ280 move to the settled table as closed by this OQ.
+
+**Decided:**
+
+## 5. Work items
+
+- [ ] Get Dave's answers to D1 and D2.
+- [ ] Pin with a test that `OpenDelinquencyEpisode` in `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle` can never take effect.
+- [ ] Check in the partial-overlap spec of section 3 as a survey file, and pin what the compiler says of the spec today.
