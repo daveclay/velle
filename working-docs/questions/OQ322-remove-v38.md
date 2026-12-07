@@ -1,6 +1,6 @@
 # OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 and D2 are decided, and D3 awaits him. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. D1, D2, and D3 are decided, and no decision awaits Dave now. The fix for case 1 in D3's message is still to be worked out, and nothing is built. Nothing is built.
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
@@ -482,7 +482,7 @@ Four things make these messages hard to act on.
 - **The reason is about the running system.** "Every request that sets off both is refused" says what happens, not what is wrong. What is wrong is that the spec does not say which rule creates the one flag.
 - **The fix is abstract.** "Make the two conditions exclusive" leaves the author to write the new condition. For case 1, the advice to move `Forgive` behind the commit is a fix in how the system runs, and the advice may not match what the business wants.
 
-### D3. What the error says when two rules can both create the one record
+### D3. What the error says when two rules can both create the one record · Decided 2026-12-07
 
 Does the error state the problem in the following order, in the author's own words, and end with a concrete fix for each rule, as the drafts below do?
 
@@ -644,7 +644,7 @@ Recommendation: Proposal 3. Dave prefers too much information to too little, and
 - The diagnostic specs `V38-*.velle` and the survey specs of section 4 pin the new messages, and `wiki/Normative/diagnostics.md` is regenerated.
 - Reference §21 shows one message as an example of what the author reads.
 
-**Decided:**
+**Decided:** yes, the message follows the order above and Proposal 3 (Dave, 2026-12-07: "Proposal 3"). Dave, 2026-12-07, on the drafts: "I prefer more verbose over terse and not enough info, even if more verbose may be difficult to read for now." Two points stay open as work items in section 6: whether `not (balance < 10)` compiles in a rule's condition, and the fix the message offers for case 1.
 
 ## 6. Work items
 
@@ -661,4 +661,4 @@ Recommendation: Proposal 3. Dave prefers too much information to too little, and
 - [ ] Check whether a condition such as `Watched where not (balance < 10)` compiles today, and pin the answer with a survey spec.
 - [ ] Work out the fix that D3's message offers for case 1, and write the message out in full.
 - [ ] Draft D3's message for the specs of cases 2 and 3, and show the drafts in section 5.
-- [ ] Get Dave's answer to D3.
+- [x] Get Dave's answer to D3.
