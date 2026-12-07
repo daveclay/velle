@@ -1,6 +1,6 @@
 # OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. D1, D2, and D3 are decided, and no decision awaits Dave now. The fix for case 1 in D3's message is still to be worked out, and nothing is built. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1, D2, and D3 are decided, and D4 awaits him. Nothing is built.
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
@@ -15,6 +15,9 @@
 | D1 | This file's first decision: whether the compiler refuses two creating rules when one of them can never take effect. |
 | D2 | This file's second decision: whether the compiler says nothing, refuses the spec, or advises, when two creating rules can both create a record for one account at one commit, but each rule also takes effect alone for other accounts. |
 | D3 | This file's third decision: what D2's error says, so that the author can tell what is wrong and what to change. |
+| D4 | This file's fourth decision: which fixes the message offers for case 1, where a rule takes the account into a second creating rule's condition. |
+| V4 | The check that refuses a rule that fires `after commit` with a guard but no backup schedule. |
+| V39 | The check that refuses a rule whose condition no record can meet. |
 | Proposal 1, Proposal 2, Proposal 3 | The three ways D3 offers for the message to speak of `not exists OpenDelinquencyFlag for this`: the test as the author wrote the test, the test in plain words with a sentence that explains the test, and the second with every condition involved listed by line. |
 | Valid reading | A result of running a spec that an author could have meant. Section 4 defines the term. |
 | Option A, Option B, Option C | The three answers D2 offers: the running system turns the request away, the compiler refuses the spec, or the compiler gives an advisory. |
@@ -646,6 +649,114 @@ Recommendation: Proposal 3. Dave prefers too much information to too little, and
 
 **Decided:** yes, the message follows the order above and Proposal 3 (Dave, 2026-12-07: "Proposal 3"). Dave, 2026-12-07, on the drafts: "I prefer more verbose over terse and not enough info, even if more verbose may be difficult to read for now." Two points stay open as work items in section 6: whether `not (balance < 10)` compiles in a rule's condition, and the fix the message offers for case 1.
 
+### What the fixes compile to
+
+Each fix the messages offer is checked in as a survey spec, and each compiles or is refused as the file's name says. The compiler used is the one built from the branch `oq322` on 2026-12-07.
+
+| Survey spec under `working-docs/examples/survey/` | What the spec changes | What the compiler says |
+|---|---|---|
+| `75-two-creating-rules-partial-overlap-flaglow-wins-workaround.velle` | The spec of section 4, with `and not (balance < 10)` added to the condition of `FlagWatched`. | The spec compiles, and V38 says nothing. |
+| `75-two-creating-rules-partial-overlap-flagwatched-wins-workaround.velle` | The spec of section 4, with `and not (balance > 5)` added to the condition of `FlagLow`. | The spec compiles, and V38 says nothing. |
+| `75-a-rule-between-two-creations-after-commit-refused.velle` | The spec of case 1, with `Forgive` moved behind `after commit` and no backup schedule. This is the fix today's V38 message gives. | V4 refuses the rule: a rule that fires `after commit` with a guard needs a backup schedule, such as `after commit, Hourly`. |
+| `75-a-rule-between-two-creations-after-commit-hourly-workaround.velle` | The spec of case 1, with `rule Forgive when Delinquent after commit, Hourly`. | The spec compiles, and V38 says nothing. |
+| `75-a-rule-between-two-creations-narrowed-to-nothing-refused.velle` | The spec of case 1, with `and not (balance < 0)`, the negation of the condition of `Forgive`, added to the condition of `OpenDelinquencyEpisode`. | V39 refuses the rule: no Account meets the narrowed condition, so `OpenDelinquencyEpisode` can never fire. |
+| `75-a-rule-between-two-creations-one-creating-rule-workaround.velle` | The spec of case 1, without `OpenDelinquencyEpisode`. | The spec compiles, and V38 says nothing. |
+
+So the fixes in the drafts for the spec of section 4 compile as written. Today's fix for case 1 does not: `after commit` alone draws V4, and the fix must name a backup schedule.
+
+### D4. Which fixes the message offers for case 1
+
+In case 1 the two creating rules' conditions never overlap, so neither fix can be a narrowed condition in the way D3 describes. The spec is `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle`, shown in full under D2, "Case 1". An account committed at -5 sets off `Forgive` and `OpenDelinquencyEpisode` together. Both rules are chosen before either runs (`wiki/Normative/checks.md` V38). When `Forgive` runs first, `Forgive` sets the balance to 0, the account enters the condition of `OpenClearedEpisode`, and `OpenClearedEpisode` creates a flag before `OpenDelinquencyEpisode` creates its own.
+
+Does the message for case 1 offer the following two fixes, one for each creating rule?
+
+- **For `OpenDelinquencyEpisode` to create the flag:** move `Forgive` behind the commit, with a backup schedule. `OpenDelinquencyEpisode` then creates its flag inside the request's own transaction. `Forgive` runs afterwards, in a transaction of its own. When `Forgive` sets the balance to 0, `OpenClearedEpisode` finds the open flag and does not fire.
+
+```velle
+shape Delinquent = Account where balance < 0          -- An account below 0.
+
+rule Forgive when Delinquent after commit, Hourly {    -- Runs after the request's transaction closes, and again each hour for any account a lost firing missed.
+    balance = 0                                        -- By now OpenDelinquencyEpisode has created its flag.
+}
+
+rule OpenClearedEpisode                                -- Unchanged. Finds the open flag when Forgive sets the balance to 0, and does not fire.
+    when (Cleared where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "cleared" }
+}
+```
+
+- **For `OpenClearedEpisode` to create the flag:** keep `OpenDelinquencyEpisode` from firing for an account that `Forgive` sets to 0, by adding the negation of the condition of `Forgive` to the condition of `OpenDelinquencyEpisode`. In this spec, `Forgive` fires for every account that `OpenDelinquencyEpisode` fires for, so the narrowed condition holds for no account, and V39 would refuse the narrowed rule. The compiler can tell that before printing the fix, by asking the question V39 asks. When the narrowed condition holds for no account, the message says to remove `OpenDelinquencyEpisode` instead.
+
+```velle
+shape Delinquent = Account where balance < 0          -- An account below 0.
+
+rule Forgive when Delinquent {                         -- Unchanged. Sets every account below 0 to 0, inside the request's transaction.
+    balance = 0
+}
+
+rule OpenClearedEpisode                                -- Unchanged. Creates the one flag once Forgive has set the balance to 0.
+    when (Cleared where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "cleared" }
+}
+
+-- rule OpenDelinquencyEpisode is removed.
+```
+
+The message for case 1, following Proposal 3, with the two fixes filled in:
+
+```
+[V38] An Account where balance < 0, and that has no OpenDelinquencyFlag, gets a 'DelinquencyFlag'
+from two rules. 'OpenDelinquencyEpisode' creates one for the Account. 'Forgive' sets the balance
+to 0, which makes the Account a Cleared, and 'OpenClearedEpisode' then creates another for the same Account.
+'never (Account where count(OpenDelinquencyFlag where account == this) > 1)' allows an Account
+at most one OpenDelinquencyFlag.
+Each of the two creating rules checks that the Account has no OpenDelinquencyFlag. Both rules check
+the same Account before either rule creates its flag, so both checks pass, and each rule creates a flag.
+The spec does not say which of the two rules creates the flag.
+Say which one:
+  for 'OpenDelinquencyEpisode' to create the flag, make 'Forgive' run after the request's transaction:
+    'rule Forgive when Delinquent after commit, Hourly'. 'OpenDelinquencyEpisode' then creates its flag
+    first, and when 'Forgive' sets the balance to 0, 'OpenClearedEpisode' finds that flag and does not fire.
+    'Hourly' runs 'Forgive' again each hour for an Account a lost firing missed.
+  for 'OpenClearedEpisode' to create the flag, keep 'OpenDelinquencyEpisode' from firing for an Account
+    that 'Forgive' sets to 0. 'Forgive' fires for every Account that 'OpenDelinquencyEpisode' fires for,
+    so remove 'OpenDelinquencyEpisode'.
+The conditions involved:
+  line 7:  shape Cleared = Account where balance >= 0
+  line 9:  rule Forgive when Delinquent
+  line 10:     balance = 0
+  line 14: rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this)
+  line 28: shape Delinquent = Account where balance < 0
+  line 32: rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this)
+  line 36: never (Account where count(OpenDelinquencyFlag where account == this) > 1)
+```
+
+When `Forgive` fires for only some of the accounts that `OpenDelinquencyEpisode` fires for, the second fix is a narrowed condition after all: "add 'and not (<the condition of Forgive>)' to the condition of 'OpenDelinquencyEpisode'". `OpenDelinquencyEpisode` then flags the accounts that `Forgive` leaves alone, and `OpenClearedEpisode` flags the ones `Forgive` sets to 0.
+
+Recommendation: yes, offer both fixes, as the draft does. Each fix states a business fact: whether a forgiven account carries the flag "opened" or the flag "cleared".
+
+**If we do it**
+
+- Pro: the author can choose either rule to win, as in the spec of section 4.
+- Pro: the first fix is spelled so that the spec compiles. Today's message offers `after commit` without a schedule, which V4 refuses (`75-a-rule-between-two-creations-after-commit-refused.velle`).
+- Pro: the second fix never suggests a condition that V39 would refuse, because the compiler checks the narrowed condition first.
+- Con: the first fix changes when `Forgive` takes effect. Between the request's transaction and the run of `Forgive`, the account is stored below 0 with its flag, and a read in that moment sees the account below 0. The message says only that `Forgive` runs after the transaction. The author must judge whether that delay matters to the business.
+- Con: the message grows by four lines over the drafts of D3.
+- Con: the claim that `OpenClearedEpisode` finds the flag and does not fire is argued from `checks.md` V38. No test runs the requests yet, and the work items include one.
+
+**If we don't**, and the message offers only the fix that removes or narrows `OpenDelinquencyEpisode`:
+
+- Pro: every fix the message offers is a change to a condition or a removal, as in D3, and no fix changes when a rule runs.
+- Con: an author who wants the flag "opened" on a forgiven account gets no help from the message, and must find `after commit, Hourly` alone.
+
+#### Proposed changes
+
+- For a rule that takes a record into a creating rule's condition, the message of D2's error offers the two fixes above, and `OneRecordLimitCheck.kt` asks V39's question of a narrowed condition before offering the narrowing (`compiler/src/main/kotlin/velle/validation/OneRecordLimitCheck.kt`; `wiki/Normative/checks.md` V38).
+- The fix `after commit` in today's message is spelled with a backup schedule, `after commit, Hourly`.
+- `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle` pins the new message, and `wiki/Normative/diagnostics.md` is regenerated.
+
+**Decided:**
+
 ## 6. Work items
 
 - [x] Check in the partial-overlap spec of section 4 as a survey file, and pin what the compiler says of the spec today: `75-two-creating-rules-partial-overlap-refused.velle`.
@@ -658,7 +769,9 @@ Recommendation: Proposal 3. Dave prefers too much information to too little, and
 - [x] Propose the spelling that silences Option C's advisory, or show that no author needs one. Section 4, "The spec has no valid reading", shows that no author needs one.
 - [ ] Pin with a test that the narrowed specs of D2's cases 2 and 3 compile under Option B and run the same requests to the same results as the originals.
 - [x] Get Dave's answer to D2.
-- [ ] Check whether a condition such as `Watched where not (balance < 10)` compiles today, and pin the answer with a survey spec.
-- [ ] Work out the fix that D3's message offers for case 1, and write the message out in full.
+- [x] Check whether a condition such as `Watched where not (balance < 10)` compiles today, and pin the answer with a survey spec: `75-two-creating-rules-partial-overlap-flaglow-wins-workaround.velle` and `75-two-creating-rules-partial-overlap-flagwatched-wins-workaround.velle`.
+- [x] Work out the fix that D3's message offers for case 1, and write the message out in full: D4.
+- [ ] Pin with a test that, in `75-a-rule-between-two-creations-after-commit-hourly-workaround.velle`, an account committed at -5 ends with one flag, the flag "opened", and a balance of 0.
+- [ ] Get Dave's answer to D4.
 - [ ] Draft D3's message for the specs of cases 2 and 3, and show the drafts in section 5.
 - [x] Get Dave's answer to D3.
