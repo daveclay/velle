@@ -1,6 +1,6 @@
 # OQ322 — What the compiler says when two rules a request sets off break a limit of one record
 
-**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 is decided, and D2 awaits him. Section 4 records where Option B of D2 could go wrong, and the survey specs that section names come before his answer. Nothing is built.
+**Status:** opened 2026-12-06 from a review of older OQs in chat, and rewritten the same day after Dave read the first draft. Needs Dave's decision: D1 is decided, and D2 awaits him. Section 4 records where Option B of D2 could go wrong, with a checked-in spec for each place. Nothing is built.
 
 **In plain terms:** A business can say "an account has at most one open flag," and write two rules that each open a flag. When both rules fire for the same account at once, the account would get two flags, and the running system turns the request away. The question is whether the compiler should catch that before the system runs, now that the compiler leaves most such cases to the running system.
 
@@ -151,7 +151,7 @@ By OQ311 D1 this is a contradiction: a rule and the limit can never both take ef
 
 ### When the conditions only partly overlap
 
-No checked-in spec shows this case yet; the work items include one. The spec below has one rule for an account below 10 and one for an account above 5.
+The spec below is `working-docs/examples/survey/75-two-creating-rules-partial-overlap-refused.velle`, which today's V38 refuses. The spec has one rule for an account below 10 and one for an account above 5.
 
 ```velle
 act Account {                                     -- A stored account.
@@ -201,11 +201,11 @@ V38's second case, a rule that runs first and takes the account into a second cr
 
 ## 4. Where Option B could go wrong
 
-Dave, 2026-12-06: "While option B feels right, I'm wary of choosing this and running into several edge cases after this is built." Below are three places where Option B, as D2 first wrote it, would probably meet such edge cases after the build. No checked-in spec shows any of the three yet. The work items include one survey spec for each.
+Dave, 2026-12-06: "While option B feels right, I'm wary of choosing this and running into several edge cases after this is built." Below are three places where Option B, as D2 first wrote it, would probably meet such edge cases after the build. A checked-in spec shows each of the three. Two of the three are mistakes that today's V38 already makes.
 
 ### 4.1 The conditions alone do not show V38's second case
 
-In V38's second case, one rule writes a field, and the write takes the account into a creating rule's condition. The two creating rules' conditions may never hold for one account. In the example of `wiki/Normative/checks.md` V38, one rule sets a negative balance to 0. A creating rule over `balance < 0` and a creating rule over `balance >= 0` then both create a flag in one transaction, although no balance meets both conditions. The compiler sees this collision only by reasoning about what the first rule's body writes. Today `OneRecordLimitCheck.kt` asks `canTakeARecordInto` for that, and then runs the rules on a record the compiler builds, through `Replay.ofEntering`.
+In V38's second case, one rule writes a field, and the write takes the account into a creating rule's condition. The two creating rules' conditions may never hold for one account. The spec `compiler/src/test/resources/diagnostics/V38-a-rule-between-two-creations.velle` shows the case. The rule `Forgive` sets a negative balance to 0. The rule `OpenDelinquencyEpisode` over `balance < 0` and the rule `OpenClearedEpisode` over `balance >= 0` then both create a flag in one transaction, although no balance meets both conditions. The compiler sees this collision only by reasoning about what the first rule's body writes. Today `OneRecordLimitCheck.kt` asks `canTakeARecordInto` for that, and then runs the rules on a record the compiler builds, through `Replay.ofEntering`.
 
 An Option B that decides "from the conditions alone" therefore covers only the first case. For the second case, Option B must either keep the reasoning about rule bodies, which keeps most of today's machinery and the question OQ280 asks, or leave the second case to the running system, as Option A does.
 
@@ -213,11 +213,15 @@ An Option B that decides "from the conditions alone" therefore covers only the f
 
 An account can meet both conditions without both rules ever being chosen at one commit. In the spec of section 3, a report of 2 sets off `FlagLow`, which opens a flag. While that flag stays open, a later report of 7 sets off neither rule, because both rules test that no flag is open. The rules collide only when an account comes to meet both conditions at one commit with no open flag. In section 3 that happens on a first report of 7, or when a request resolves the flag while the balance is 7. In another spec, every route into the overlap may pass through one rule's condition first and leave a flag open, and then the rules never collide although their conditions overlap.
 
+The spec `working-docs/examples/survey/75-two-creating-rules-never-chosen-together-refused.velle` is such a spec. The rule `FlagOpened` opens a flag for an account that is opened, and the rule `FlagEscalated` opens a flag for an account that is escalated. A refusal turns away an `Escalate` request for an account that is not opened. Opening the account sets off `FlagOpened`, and nothing in the spec ever resolves that flag, so `FlagEscalated` finds an open flag whenever the account is escalated. Today's V38 refuses the spec all the same, and names "an Account with opened true and escalated true".
+
 So the compiler must ask whether the two rules can be chosen together at one commit for one account, which is the question V15 asks of two rules (`canCoFire`). Asking only whether the conditions overlap is not enough. A check that asks only about the overlap refuses specs that never collide. A check that asks about one commit is where a wrong answer from the compiler is most likely to hide.
 
 ### 4.3 The overlap may be an account that no request can produce
 
-The solver asks about stored accounts, not about the states that requests can reach. Suppose the spec of section 3 also turned away every `BalanceReport` whose reported balance is above 5 and below 10, and every new `Account` with such a balance. No account could then come to hold 7. The solver would still give "an Account where balance > 5 and balance < 10", and Option B would refuse a spec that never collides. This is the question that OQ280 asks of V38 today, in a new form.
+The solver asks about stored accounts, not about the states that requests can reach. The spec `working-docs/examples/survey/75-two-creating-rules-overlap-no-request-reaches-refused.velle` shows the case. The spec has the two rules of section 3, with `FlagWatched` limited to balances below 100. A new account starts at 200, where neither rule fires, and a refusal turns away every `BalanceReport` whose reported balance is above 5 and below 10. No account can then come to hold a balance that sets off both rules. Today's V38 refuses the spec all the same, and names "an Account with balance 6", a balance that no report can set. With the refusal on reports removed, the same message is right. Option B, asking the solver about stored accounts, would make the same mistake. This is the question that OQ280 asks of V38 today, in a new form.
+
+The claims in sections 4.2 and 4.3 that no request sets off both rules are argued from each spec's statements. No test runs the requests yet, and the work items include one.
 
 ### 4.4 What the three have in common
 
@@ -262,7 +266,7 @@ When two creating rules can both fire for some records but each takes effect alo
 - **Option B, as in OQ311 D3.** The compiler refuses the spec. The message names both rules, the limit, and the accounts that are the problem in the author's words, such as "an Account where balance > 5 and balance < 10".
 - **Option C, an advisory.** The spec compiles, and the compiler gives an advisory with the same message as Option B. The running system still turns away the report of 7.
 
-Recommendation: Option C, held until the survey specs of section 4 are checked in. Option C keeps what made Option B feel right. The limit is not protecting the rules from a caller here. Both rules test `not exists OpenDelinquencyFlag for this`, which shows that the author meant the rules themselves to keep the limit. The collision is a mistake inside the spec, and the author hears of the collision before the system runs. The difference from Option B is the cost of a wrong answer from the compiler. Section 4 names three places where the check can report a collision that never happens. Under Option C, such a report costs a warning. Under Option B, the report refuses a correct spec.
+Recommendation: Option C. Option C keeps what made Option B feel right. The limit is not protecting the rules from a caller here. Both rules test `not exists OpenDelinquencyFlag for this`, which shows that the author meant the rules themselves to keep the limit. The collision is a mistake inside the spec, and the author hears of the collision before the system runs. The difference from Option B is the cost of a wrong answer from the compiler. Section 4 names three places where the check can report a collision that never happens. Under Option C, such a report costs a warning. Under Option B, the report refuses a correct spec. The specs of sections 4.2 and 4.3 show that today's V38 already refuses correct specs in two of the three places.
 
 Option C leaves one point open. An advisory must have an explicit spelling that silences the advisory, and none is proposed yet. Excluding the overlap from one rule's condition is the fix, and the fix also ends the advisory. An author who means the report of 7 to be turned away has no spelling yet. If no such author can exist, the collision is always a mistake, and that is an argument for Option B.
 
@@ -324,11 +328,12 @@ Option C:
 
 ## 6. Work items
 
-- [ ] Make the worktree for this OQ's survey specs with `tools/work worktree oq322`.
-- [ ] Check in a survey spec for section 4.1: a rule that takes an account into a second creating rule's condition, where the two creating rules' conditions never hold for one account. Pin what the compiler says today.
-- [ ] Check in a survey spec for section 4.2: two creating rules whose conditions overlap but which are never chosen at one commit for one account. Pin what the compiler says today.
-- [ ] Check in a survey spec for section 4.3: two creating rules whose conditions overlap only for accounts that no request can produce. Pin what the compiler says today.
+- [x] Make the worktree for this OQ's survey specs with `tools/work worktree oq322`.
+- [x] Check in a spec for section 4.1. The diagnostic spec `V38-a-rule-between-two-creations.velle` is that spec already.
+- [x] Check in a survey spec for section 4.2: `75-two-creating-rules-never-chosen-together-refused.velle`.
+- [x] Check in a survey spec for section 4.3: `75-two-creating-rules-overlap-no-request-reaches-refused.velle`.
+- [ ] Pin with a test that no sequence of requests sets off both creating rules for one account in the specs of sections 4.2 and 4.3.
 - [ ] Propose the spelling that silences Option C's advisory, or show that no author needs one.
 - [ ] Get Dave's answer to D2.
 - [ ] Pin with a test that `OpenDelinquencyEpisode` in `compiler/src/test/resources/diagnostics/V38-two-rules-break-the-limit.velle` can never take effect.
-- [ ] Check in the partial-overlap spec of section 3 as a survey file, and pin what the compiler says of the spec today.
+- [x] Check in the partial-overlap spec of section 3 as a survey file, and pin what the compiler says of the spec today: `75-two-creating-rules-partial-overlap-refused.velle`.
