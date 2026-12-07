@@ -1,0 +1,59 @@
+-- Two rules open a flag for an account: one when the account is opened, one when the account is escalated,
+-- under a limit of one open flag. An account can be both opened and escalated, so the two conditions overlap.
+-- An account is escalated only after the account is opened, and opening the account opens a flag that no rule
+-- ever resolves, so the two rules are never chosen at one commit for one account.
+shape Account {
+    owner: text
+    opened: boolean initially false
+    escalated: boolean initially false
+}
+
+transient act CreateAccount {
+    owner: text
+}
+
+transient act OpenAccount {
+    account: one Account
+}
+
+transient act Escalate {
+    account: one Account
+}
+
+never (Escalate where not account.opened)
+
+rule ApplyCreateAccount when CreateAccount {
+    Account from { owner: owner }
+}
+
+rule ApplyOpenAccount when OpenAccount {
+    account.opened = true
+}
+
+rule ApplyEscalate when Escalate {
+    account.escalated = true
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
+
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+rule FlagOpened
+    when (Account where opened and not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "opened" }
+}
+
+rule FlagEscalated
+    when (Account where escalated and not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "escalated" }
+}
+
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)
