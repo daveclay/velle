@@ -1451,8 +1451,26 @@ class ReadSummary {
  * that its author may not have meant. A note ([note]) is something the compiler could not settle, said so that the
  * gap is seen; it is never an error, so it is an advisory to everything that only asks whether a spec compiles.
  */
-data class Diagnostic(val code: String, val message: String, val advisory: Boolean = false, val note: Boolean = false) {
+data class Diagnostic(
+    val code: String,
+    val message: String,
+    val advisory: Boolean = false,
+    val note: Boolean = false,
+    /** The lines of the spec the message is about, filled in when the spec was given as text ([PlacesInTheSpec]). */
+    val places: List<PlaceInSpec> = emptyList(),
+) {
     override fun toString() = "[$code] $message"
+
+    /** The message followed by one indented line for each place in the spec it is about, as "    line 11: never (...)". */
+    fun withPlaces(): String = (listOf(toString()) + places.map { place -> "    ${place.rendered()}" }).joinToString("\n")
+
+    /** The message as one item of a Markdown list, with one item beneath it for each place in the spec it is about. */
+    fun asListItem(): String {
+        val messageLines = toString().lines()
+        val laterLines = messageLines.drop(1).map { line -> "  " + line.trim() }
+        val placeItems = places.map { place -> "  - line ${place.line}: `${place.written}`" }
+        return (listOf("- " + messageLines.first()) + laterLines + placeItems).joinToString("\n")
+    }
 
     companion object {
         /** A note: what the compiler could not settle. It does not stop the spec compiling. */

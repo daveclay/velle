@@ -25,16 +25,16 @@ sealed interface Draft {
             val diagnostics = try {
                 Validator.validate(source)
             } catch (syntaxError: VelleSyntaxError) {
-                return Refused(refusal(name, listOf("The compiler cannot read it: ${syntaxError.message}")))
+                return Refused(refusal(name, listOf("The compiler cannot read it: ${syntaxError.message}".lines().joinToString("\n  "))))
             }
-            if (diagnostics.isNotEmpty()) return Refused(refusal(name, diagnostics.map { diagnostic -> diagnostic.toString() }))
+            if (diagnostics.isNotEmpty()) return Refused(refusal(name, diagnostics.map { diagnostic -> diagnostic.asListItem().removePrefix("- ") }))
             return Valid(SpecVersion(name, source))
         }
 
         private fun refusal(path: String, reasons: List<String>): String = buildString {
             appendLine("`$path` does not validate. The compiler refuses it for these reasons:")
             appendLine()
-            reasons.forEach { reason -> appendLine("- " + reason.lines().joinToString("\n  ")) }
+            reasons.forEach { reason -> appendLine("- $reason") }
         }
     }
 }

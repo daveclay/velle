@@ -40,7 +40,7 @@ internal fun Validator.checkNeverDeleters() {
             if (!firesWithNobodyAsking(site.rule)) continue
             val verdict = keepsTheProhibition(site.rule, never, FiringMoment.NO_CALLER)
             val whatTheRuleDoes = "${deleteSiteLabel(site)} ${momentWithNobodyAsking(site.rule)} with nobody asking"
-            reportFiringWithNobodyAsking("V26", whatTheRuleDoes, site.rule, never, verdict)
+            reportFiringWithNobodyAsking("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, prohibition -> fieldsLeftOpenInWords(rule, prohibition) }
         }
     }
 }

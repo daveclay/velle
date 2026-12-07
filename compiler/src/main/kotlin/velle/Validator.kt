@@ -54,15 +54,22 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         fun validate(declarations: List<Decl>): List<Diagnostic> =
             allDiagnostics(declarations).filterNot { diagnostic -> diagnostic.advisory }
 
-        fun validate(source: String): List<Diagnostic> = validate(Parser.parse(source))
+        fun validate(source: String): List<Diagnostic> = placed(source, validate(Parser.parse(source)))
+
+        /** Each of [diagnostics] with the lines of [source] that its message names. */
+        private fun placed(source: String, diagnostics: List<Diagnostic>): List<Diagnostic> {
+            if (diagnostics.isEmpty()) return diagnostics
+            val places = PlacesInTheSpec(source)
+            return diagnostics.map { diagnostic -> diagnostic.copy(places = places.placesNamedIn(diagnostic.message)) }
+        }
 
         /** The advisory findings (checks.md A-series): guidance, never blocking. */
         fun advisories(source: String): List<Diagnostic> =
-            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.note }
+            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.note })
 
         /** The notes: what the compiler could not settle about a spec that compiles. Never blocking. */
         fun notes(source: String): List<Diagnostic> =
-            allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.note }
+            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.note })
     }
 
     fun run() {
