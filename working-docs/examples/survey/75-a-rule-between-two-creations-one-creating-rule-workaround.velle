@@ -1,0 +1,32 @@
+-- The diagnostic spec V38-a-rule-between-two-creations, without OpenDelinquencyEpisode.
+-- Forgive sets an account below 0 to 0, and OpenClearedEpisode creates the one flag.
+act Account {
+    balance: decimal
+}
+
+shape Cleared = Account where balance >= 0
+
+rule Forgive when Delinquent {
+    balance = 0
+}
+
+rule OpenClearedEpisode
+    when (Cleared where not exists OpenDelinquencyFlag for this) {
+    DelinquencyFlag from { account: this, note: "cleared" }
+}
+
+shape DelinquencyFlag {
+    account: one Account
+    note: text
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag?
+    resolvedOn: Date initially today
+}
+
+shape Delinquent = Account where balance < 0
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+
+never (Account where count(OpenDelinquencyFlag where account == this) > 1)
