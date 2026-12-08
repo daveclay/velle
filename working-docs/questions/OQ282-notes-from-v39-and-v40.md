@@ -89,14 +89,25 @@ shape IssuedInvoice = Invoice where exists Issuance for this
 
 act Post is Contribution { body: text }  -- a kept act with one text field
 
--- One of the 8. The solver guesses that length(body) is 40 or more, and separately picks a
--- body. The runtime measures the body it picked and finds it shorter. No other record is
--- involved. The compiler does not know whether any Post can be a LongPost. The first build prints:
+-- One of the 8. The condition is consistent: a body of 40 characters meets it. The solver
+-- chooses a length of 40 or more and, separately, a body. The runtime's evaluator measures
+-- that body, finds it shorter, and disagrees. The first build prints:
 --   [V39] the compiler could not tell whether any record can be a 'LongPost', because it
 --   does not work out the value of `length(body)`, since it does not reason about the order
 --   or the length of texts
 shape LongPost = Post where length(body) >= 40
 ```
+
+A condition on the length of a text is not like `exists`. Whether other records exist is outside the record, so any answer is possible, and letting the solver choose is the right model. The length of a text is fixed by the text. The translation gives `length(body)` a number the solver is free to choose, the same number each time the condition reads `length(body)`, but tied neither to the text `body` holds nor to a length being zero or more. So V39 accepts some conditions that contradict themselves. The test `compiler/src/test/kotlin/velle/LengthOfTextProbeTest.kt`, on the branch `oq282`, pins four conditions on `act Post { body: text }`:
+
+| Condition | Contradicts itself? | What V39 does on `main` |
+|---|---|---|
+| `length(body) >= 40` | No | Accepts |
+| `length(body) >= 40 and body == "short"` | Yes | Accepts, a contradiction missed |
+| `length(body) < 0` | Yes | Accepts, a contradiction missed |
+| `length(body) >= 40 and length(body) < 3` | Yes | Refuses |
+
+The compiler cannot tell the first condition from the two it misses. Only the runtime's evaluator notices anything, because the evaluator measures the text the solver chose. For a value that depends on other records, that disagreement means nothing. For the length of a text, the disagreement can mean a real contradiction, which is why D1 keeps a note for it.
 
 ## 2. What to decide
 
@@ -114,11 +125,17 @@ Recommendation: yes. In the 151, the solver's answer is right: the statement hol
 
 **If we stay silent whenever the solver found a record, as this decision first proposed**
 - Pro: no notes on the example specs today.
-- Con: the 50 cases are ignored, among them `LongPost` in `examples/gallery/gallery.velle`, where no stored record is involved and the compiler has no answer.
+- Con: the 50 cases are ignored. Among them are the two contradictions in section 1 that V39 misses, `length(body) >= 40 and body == "short"` and `length(body) < 0`.
 
 **If every answer that is not a proof prints a note**
 - Pro: every case is in front of you while you work on Velle, which is what you asked of the notes on 2026-12-01.
 - Con: 201 notes on the example specs, 151 of them for statements that are consistent. The notes of V41 are buried.
+
+**If we also tie the length of a text to the text, in a later OQ**
+- The translation gives `length(body)` the length of the text the solver chooses for `body`, which is never below zero. The solver can reason about texts, and the translation already uses that for some text checks (`blankText` in `compiler/src/main/kotlin/velle/translation/ExpressionTranslation.kt`).
+- Pro: `LongPost` is accepted with no note, and the two missed contradictions in section 1 are refused. The notes for the length of a text go away.
+- Con: a change to the translation, and the solver may reach its step limit more often on conditions over texts. The other kinds among the 50, such as a division, may allow the same fix. That has not been checked.
+- This option does not replace D1. D1 decides what the compiler says while a kind is not yet tied to what the value is.
 
 #### Proposed changes
 
