@@ -31,7 +31,28 @@ This file calls seven of the kinds "values that depend on other records": `exist
 - V39 asks whether a condition contradicts itself. A condition such as `Invoice where exists Issuance for this` is consistent when there is some case, with or without other records, in which the condition holds. A condition that is false in other cases is ordinary. The solver, free to choose whether an Issuance exists, answers exactly that question.
 - The runtime's evaluator, given the solver's record alone, sees no other records. The evaluator therefore reads `exists` as false and `count` as zero, which is a different case from the one the solver chose. The check cannot test these values, so the disagreement says nothing.
 
-One real limit remains. The solver treats each of these values as independent of the others. `Invoice where exists Issuance for this and count(Issuance for this) = 0` contradicts itself, but the solver finds the condition consistent, because the solver chooses the `exists` and the `count` separately. That is a limit of how the solver models these values, and the evaluation step has no part in that limit.
+The solver does relate these values to each other where they read the same records. The translation reads `exists Issuance for this` as "the count of `Issuance for this` is one or more", over the same count that `count(Issuance for this)` reads (`collectionThroughItsCount` in `compiler/src/main/kotlin/velle/translation/ExpressionTranslation.kt`). So V39 tells a refinement that contradicts itself from one that is only redundant. The test `compiler/src/test/kotlin/velle/ExistsBesideCountProbeTest.kt`, on the branch `oq282`, pins the three cases:
+
+```velle
+-- compiler/src/test/kotlin/velle/ExistsBesideCountProbeTest.kt, the spec of each test
+
+act Invoice { total: decimal }        -- a kept act
+act Issuance { invoice: one Invoice } -- a kept act; `Issuance for this` is the Issuances of one Invoice
+
+-- Accepted, with no message: the condition holds when an Issuance exists.
+shape IssuedInvoice = Invoice where exists Issuance for this
+
+-- Accepted, with no message: redundant, since a count above zero is what `exists` says.
+shape IssuedInvoice = Invoice where exists Issuance for this and count(Issuance for this) > 0
+
+-- Refused by V39: `exists` says the count is one or more, and the condition also says the count is zero.
+--   [V39] no record can ever be a 'IssuedInvoice': no Invoice meets 'Invoice where (exists Issuance
+--   for this) and (count(Issuance for this) == 0)', so nothing written over 'IssuedInvoice' ever
+--   takes effect; change its condition so that some Invoice can meet it, or remove 'IssuedInvoice'
+shape IssuedInvoice = Invoice where exists Issuance for this and count(Issuance for this) == 0
+```
+
+These three results are what `main` prints today, because `main` prints no note for V39 or V40. D1 keeps all three as they are.
 
 ### What the first build prints
 
@@ -90,7 +111,6 @@ Recommendation: yes. In the 151, the solver's answer is right: the statement hol
 - Pro: a product owner no longer reads "could not tell" about `Invoice where exists Issuance for this`.
 - Con: 50 notes on the example specs, 22 of them about what an extension type or function computes. The tests that pin what the example specs print change for the files that draw them.
 - Con: a fault in Velle inside a condition that also reads `exists` stays hidden. The compiler sees the `exists`, puts the disagreement down to the `exists`, and says nothing.
-- Con: a real contradiction between two values that depend on other records, such as an `exists` and a `count` over the same records, is silent, because the solver chooses each value separately. Section 1 shows an example.
 
 **If we stay silent whenever the solver found a record, as this decision first proposed**
 - Pro: no notes on the example specs today.
