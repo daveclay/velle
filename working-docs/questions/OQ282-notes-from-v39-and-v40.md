@@ -2,7 +2,7 @@
 
 **Status:** opened 2026-12-01 as residue of OQ281. Needs Dave's decision: D1 awaits him. A first build was stopped before it was merged. The counts in sections 1 and 2 were brought up to date on 2026-12-07, after OQ288, OQ290, and OQ293 changed what the solver works out.
 
-**In plain terms:** The compiler asks whether any record can meet a condition, and whether any request of an act can be accepted. Sometimes it cannot tell. Saying so every time prints about 200 notes on the example specs, nearly all for conditions a reader can see are fine.
+**In plain terms:** V39 and V40 check that the spec does not contradict itself. V39 refuses a refinement or a rule's condition that can never hold, so that nothing written over the refinement ever takes effect. V40 refuses an act whose prohibitions together turn away every request. The record the solver finds along the way is the solver's own evidence that a statement is consistent, not a finding for the author. Sometimes the compiler cannot confirm that evidence, and so can say neither that the statement is consistent nor that the statement contradicts itself. Saying so every time prints about 200 notes on the example specs, nearly all for statements a reader can see are consistent.
 
 **See:** `wiki/Normative/checks.md` V39, V40, and V41, the checks; `compiler/src/main/kotlin/velle/validation/ContradictingStatementsCheck.kt`, where V39 and V40 are written; the branch `oq282-every-answer-noted`, the first build; `compiler/src/main/kotlin/velle/translation/ConditionQuestion.kt` and `Unknowns.kt`, where the compiler records why an answer is not a proof.
 
@@ -12,7 +12,7 @@
 
 Labels used in this file: D1 is the one decision in section 2. V39, V40, and V41 are checks in `wiki/Normative/checks.md`.
 
-V39 refuses a condition no record can meet. V40 refuses an act every record of which is forbidden. Each asks the solver, and each is silent unless the solver proves the error. V41 says so in a note when it cannot settle its question, and `velle validate` prints the note.
+V39 refuses a condition that contradicts itself, so that no record can ever meet the condition. V40 refuses an act whose prohibitions contradict each other, so that every request of the act is turned away. Each asks the solver, and each is silent unless the solver proves the contradiction. Neither check is about the records a running system holds: at run time an invalid request is refused, and an invalid record draws an error in business terms. The solver's example record serves only the check. V41 says so in a note when it cannot settle its question, and `velle validate` prints the note.
 
 ### How the compiler confirms a record, and what it knows when it cannot
 
@@ -104,6 +104,7 @@ Recommendation: yes. The 151 are one gap in Velle, said 151 times: the confirmin
 - `compiler/src/main/kotlin/velle/validation/ContradictingStatementsCheck.kt`: V39 and V40 emit a note for an answer that is not a proof, unless the reason is values not worked out and every one of them reads other stored records.
 - `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`: a test that a condition reading only `exists` draws no note, a test that a condition reading `length` draws one, a test that a condition reading both draws one, and a test of the note with a prover made to answer that it reached its limit.
 - `compiler/src/test/kotlin/velle/ContradictingStatementsNotesByCauseTest.kt`: brought from the first build's branch, pinning the count of notes for each cause and the count kept silent.
+- The note speaks of consistency, not of records. The first build prints "could not tell whether any record can be a 'LongPost'". The note D1 builds says instead that the compiler could not confirm that the refinement `LongPost` is consistent, and why.
 - `wiki/Normative/checks.md`, V39 and V40: the note, and the seven kinds for which there is none.
 - The tests that pin what the example specs print, for each file that draws one of the 50 notes.
 - A new OQ for the gap: the step that confirms an example supplies the stored records the condition reads, after which V39 and V40 are silent for no kind.
