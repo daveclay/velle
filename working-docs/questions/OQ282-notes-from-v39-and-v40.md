@@ -16,7 +16,7 @@ V39 refuses a condition that contradicts itself, so that no record can ever meet
 
 ### How the compiler confirms a record, and what it knows when it cannot
 
-The solver does not work out every value. A value it does not work out, such as `exists Issuance for this` or `length(body)`, it is free to guess. When the solver answers that some record meets the condition, the compiler runs the runtime on that record to confirm it. If the runtime disagrees, the guess was wrong for that record, and the compiler has neither a proof nor an example.
+The solver does not work out every value. The solver treats a value it does not work out, such as `exists Issuance for this` or `length(body)`, as unknown, and is free to choose the value. When the solver answers that some record meets the condition, the compiler evaluates the condition with the runtime's evaluator on that record. This step checks that the solver and the runtime read the condition the same way, which catches faults in Velle. The step runs at compile time, with the solver's record alone. No store is involved, and that is intentional. If the runtime's evaluator disagrees with the solver, the compiler has neither a proof nor a confirmed answer.
 
 The compiler records why, for every such answer:
 
@@ -26,18 +26,23 @@ The compiler records why, for every such answer:
 
 So the compiler can tell a condition that reads `exists` from one that reads `length(body)`. It cannot tell which value made the confirmation fail when a condition reads several: it knows the set of kinds, not the one at fault.
 
-This file calls seven of the kinds "values that read other stored records": `exists`, `count`, `sum`, a collection read as a value, `is held`, a selected record (`latest`, `first`, `(Shape for x)`), and a walk. The runtime works each out from records other than the one the solver gave, and the confirming step supplies none. For these the confirmation fails whatever the solver guessed.
+This file calls seven of the kinds "values that depend on other records": `exists`, `count`, `sum`, a collection read as a value, `is held`, a selected record (`latest`, `first`, `(Shape for x)`), and a walk. For these values the solver's answer is already the right one, and the disagreement means nothing about the spec:
+
+- V39 asks whether a condition contradicts itself. A condition such as `Invoice where exists Issuance for this` is consistent when there is some case, with or without other records, in which the condition holds. A condition that is false in other cases is ordinary. The solver, free to choose whether an Issuance exists, answers exactly that question.
+- The runtime's evaluator, given the solver's record alone, sees no other records. The evaluator therefore reads `exists` as false and `count` as zero, which is a different case from the one the solver chose. The check cannot test these values, so the disagreement says nothing.
+
+One real limit remains. The solver treats each of these values as independent of the others. `Invoice where exists Issuance for this and count(Issuance for this) = 0` contradicts itself, but the solver finds the condition consistent, because the solver chooses the `exists` and the `count` separately. That is a limit of how the solver models these values, and the evaluation step has no part in that limit.
 
 ### What the first build prints
 
-The first build of this OQ made V39 and V40 emit a note for every answer that is not a proof. It is on the branch `oq282-every-answer-noted`. Over the specs under `examples/` and `working-docs/examples/survey/` it draws 201 notes, where V41 draws 5. The test `the causes of the notes V39 and V40 add over the example and survey specs` in `compiler/src/test/kotlin/velle/ContradictingStatementsNotesByCauseTest.kt` on that branch, with `main` merged in on 2026-12-07, pins the count for each cause. On 2026-12-03 the same test counted 189 notes, 144 of them for values that read other stored records, so the builds of OQ288 and OQ293 did not close the gap that D1 describes:
+The first build of this OQ made V39 and V40 emit a note for every answer that is not a proof. It is on the branch `oq282-every-answer-noted`. Over the specs under `examples/` and `working-docs/examples/survey/` it draws 201 notes, where V41 draws 5. The test `the causes of the notes V39 and V40 add over the example and survey specs` in `compiler/src/test/kotlin/velle/ContradictingStatementsNotesByCauseTest.kt` on that branch, with `main` merged in on 2026-12-07, pins the count for each cause. On 2026-12-03 the same test counted 189 notes, 144 of them for values that depend on other records, so the builds of OQ288 and OQ293 did not change the picture that D1 describes:
 
 | Cause | Notes |
 |---|---|
-| Every value not worked out reads other stored records | 151 |
+| Every value not worked out depends on other records | 151 |
 | The record the solver found holds a value no field can hold (all V40) | 11 |
-| A value of another kind, beside a value that reads other stored records | 31 |
-| A value of another kind, and no value that reads other stored records | 8 |
+| A value of another kind, beside a value that depends on other records | 31 |
+| A value of another kind, and no value that depends on other records | 8 |
 | The solver reached its step limit | 0 |
 
 The 39 notes with a value of another kind name these kinds: what an extension type or function computes (22), the shape of a record typed as a union of shapes (7), a division or a remainder (4), the order or length of a text (2), a text pattern written with `like` or `matches` (2), a captured value (1), and a case in which the runtime fails (1). One of the 7 also names a case in which the runtime fails.
@@ -49,8 +54,9 @@ act Invoice { total: decimal }           -- a kept act
 
 shape Issuance { invoice: one Invoice }  -- made by a rule when an invoice is issued
 
--- One of the 151. The solver guesses that an Issuance exists. The runtime, given the
--- Invoice alone, finds none. The first build prints:
+-- One of the 151. The solver chooses the case in which an Issuance exists, and the
+-- condition holds there, so the refinement is consistent. The runtime's evaluator, given
+-- the Invoice alone, sees no Issuance and disagrees. The first build prints anyway:
 --   [V39] the compiler could not tell whether any record can be a 'IssuedInvoice', because it
 --   does not work out the value of `exists Issuance for this`, since it does not reason about
 --   which records exist
@@ -73,18 +79,18 @@ shape LongPost = Post where length(body) >= 40
 
 ## 2. What to decide
 
-### D1. V39 and V40 stay silent only when every value the compiler did not work out reads other stored records
+### D1. V39 and V40 stay silent only when every value the compiler did not work out depends on other records
 
-Do V39 and V40 stay silent when the solver found a record, the compiler could not confirm it, and every value the compiler did not work out reads other stored records, and print a note for every other answer that is not a proof?
+When the compiler cannot confirm that a statement is consistent, do V39 and V40 stay silent if every value the compiler did not work out depends on other records, and print a note in every other case?
 
-Recommendation: yes. The 151 are one gap in Velle, said 151 times: the confirming step does not supply the stored records an `exists` or a `count` reads. One OQ states that gap better than a note on every refinement. The other 50 are cases in which the compiler truly does not know whether any record meets the condition, for reasons of several kinds, and none of them is ignored.
+Recommendation: yes. In the 151, the solver's answer is right: the statement holds in the case where the other records exist, so the statement is consistent. The note comes only from an evaluation step that cannot test values depending on other records, so the note tells the author nothing. In the other 50, the compiler truly does not know whether the statement is consistent, for reasons of several kinds, and none of them is ignored.
 
 **If we do it: silent for the 151, a note for the rest**
-- Pro: no case outside the one named gap is silent. A condition that reads `length(body)` or an extension function draws its note.
+- Pro: no case is silent unless the solver's answer is already the right one. A condition that reads `length(body)` or an extension function draws its note.
 - Pro: a product owner no longer reads "could not tell" about `Invoice where exists Issuance for this`.
 - Con: 50 notes on the example specs, 22 of them about what an extension type or function computes. The tests that pin what the example specs print change for the files that draw them.
-- Con: a fault in Velle inside a condition that also reads `exists` stays hidden. The compiler sees the `exists`, blames it, and says nothing. The new OQ for the gap removes this when it is built.
-- Con: a real contradiction between two values that read other stored records, in a form the solver does not prove, is silent.
+- Con: a fault in Velle inside a condition that also reads `exists` stays hidden. The compiler sees the `exists`, puts the disagreement down to the `exists`, and says nothing.
+- Con: a real contradiction between two values that depend on other records, such as an `exists` and a `count` over the same records, is silent, because the solver chooses each value separately. Section 1 shows an example.
 
 **If we stay silent whenever the solver found a record, as this decision first proposed**
 - Pro: no notes on the example specs today.
@@ -92,22 +98,17 @@ Recommendation: yes. The 151 are one gap in Velle, said 151 times: the confirmin
 
 **If every answer that is not a proof prints a note**
 - Pro: every case is in front of you while you work on Velle, which is what you asked of the notes on 2026-12-01.
-- Con: 201 notes on the example specs, 151 of them one gap repeated. The notes of V41 are buried.
-
-**If we fix the gap first**
-- Teach the confirming step to supply the stored records the condition reads. Then the 151 are confirmed or become real findings, and every remaining answer prints a note with no kind left out.
-- Pro: the accurate fix, and nothing is silenced by kind. Con: a larger change in `compiler/src/main/kotlin/velle/translation/`, and V39 and V40 print nothing new until it is built.
+- Con: 201 notes on the example specs, 151 of them for statements that are consistent. The notes of V41 are buried.
 
 #### Proposed changes
 
-- `compiler/src/main/kotlin/velle/translation/Unknowns.kt`: each kind says whether it reads other stored records.
-- `compiler/src/main/kotlin/velle/validation/ContradictingStatementsCheck.kt`: V39 and V40 emit a note for an answer that is not a proof, unless the reason is values not worked out and every one of them reads other stored records.
+- `compiler/src/main/kotlin/velle/translation/Unknowns.kt`: each kind says whether it depends on other records.
+- `compiler/src/main/kotlin/velle/validation/ContradictingStatementsCheck.kt`: V39 and V40 emit a note for an answer that is not a proof, unless the reason is values not worked out and every one of them depends on other records.
 - `compiler/src/test/kotlin/velle/ContradictingStatementsTest.kt`: a test that a condition reading only `exists` draws no note, a test that a condition reading `length` draws one, a test that a condition reading both draws one, and a test of the note with a prover made to answer that it reached its limit.
 - `compiler/src/test/kotlin/velle/ContradictingStatementsNotesByCauseTest.kt`: brought from the first build's branch, pinning the count of notes for each cause and the count kept silent.
 - The note speaks of consistency, not of records. The first build prints "could not tell whether any record can be a 'LongPost'". The note D1 builds says instead that the compiler could not confirm that the refinement `LongPost` is consistent, and why.
 - `wiki/Normative/checks.md`, V39 and V40: the note, and the seven kinds for which there is none.
 - The tests that pin what the example specs print, for each file that draws one of the 50 notes.
-- A new OQ for the gap: the step that confirms an example supplies the stored records the condition reads, after which V39 and V40 are silent for no kind.
 
 ## 3. Work items
 
