@@ -1,0 +1,15 @@
+; depth 2, different records: expected sat
+(set-option :rlimit 200000)
+
+(declare-fun invoiceOf (Int) Int)
+(declare-fun amountOf (Int) Real)
+(declare-fun paymentOf (Int) Int)
+(declare-fun refundAmountOf (Int) Real)
+(declare-fun refundOf (Int) Int)
+(declare-fun thisInvoice () Int)
+(declare-fun otherInvoice () Int)
+(declare-fun count ((Array Int Bool)) Int)
+(assert true)
+(assert (> (count (lambda ((p Int)) (and (= (invoiceOf p) thisInvoice) (> (count (lambda ((r Int)) (= (paymentOf r) p))) 0)))) 0))
+(assert (= (count (lambda ((p Int)) (and (= (invoiceOf p) thisInvoice) (> (count (lambda ((r Int)) (= (paymentOf r) p))) 1)))) 0))
+(check-sat)

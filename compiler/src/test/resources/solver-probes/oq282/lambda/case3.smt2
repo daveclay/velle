@@ -1,0 +1,15 @@
+; depth 1, invoices made equal outside the counts: expected unsat
+(set-option :rlimit 200000)
+
+(declare-fun invoiceOf (Int) Int)
+(declare-fun amountOf (Int) Real)
+(declare-fun paymentOf (Int) Int)
+(declare-fun refundAmountOf (Int) Real)
+(declare-fun refundOf (Int) Int)
+(declare-fun thisInvoice () Int)
+(declare-fun otherInvoice () Int)
+(declare-fun count ((Array Int Bool)) Int)
+(assert (= thisInvoice otherInvoice))
+(assert (> (count (lambda ((p Int)) (= (invoiceOf p) thisInvoice))) 0))
+(assert (= (count (lambda ((p Int)) (= (invoiceOf p) otherInvoice))) 0))
+(check-sat)

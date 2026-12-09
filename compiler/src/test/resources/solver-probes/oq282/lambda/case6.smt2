@@ -1,0 +1,15 @@
+; depth 3, same records spelled otherwise: expected unsat
+(set-option :rlimit 200000)
+
+(declare-fun invoiceOf (Int) Int)
+(declare-fun amountOf (Int) Real)
+(declare-fun paymentOf (Int) Int)
+(declare-fun refundAmountOf (Int) Real)
+(declare-fun refundOf (Int) Int)
+(declare-fun thisInvoice () Int)
+(declare-fun otherInvoice () Int)
+(declare-fun count ((Array Int Bool)) Int)
+(assert true)
+(assert (> (count (lambda ((p Int)) (and (= (invoiceOf p) thisInvoice) (> (count (lambda ((r Int)) (and (= (paymentOf r) p) (> (count (lambda ((a Int)) (= (refundOf a) r))) 0)))) 0)))) 0))
+(assert (= (count (lambda ((p Int)) (and (> (count (lambda ((r Int)) (and (= (paymentOf r) p) (> (count (lambda ((a Int)) (and (= r (refundOf a)) (not (not (= (refundOf a) r)))))) 0)))) 0) (= thisInvoice (invoiceOf p))))) 0))
+(check-sat)

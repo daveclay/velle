@@ -1,0 +1,12 @@
+Z3 version 4.16.0 - 64 bit, step limit 200000
+Each cell is the answer and the steps taken. 'unknown/unknown' is unknown at the limit and again at a
+hundred times the limit.
+
+case                                                 expected             lambda             forall
+depth 1, same records spelled otherwise              unsat            unsat 1756         unsat 1599
+depth 1, different records                           sat      unknown/unknown 200048           sat 6894
+depth 1, invoices made equal outside the counts      unsat             unsat 568         unsat 1013
+depth 2, same records spelled otherwise              unsat            unsat 3772         unsat 3078
+depth 2, different records                           sat      unknown/unknown 200060 unknown/unknown 200088
+depth 3, same records spelled otherwise              unsat    unknown/unknown 200100        unsat 38590
+depth 3, different records                           sat      unknown/unknown 200088 unknown/unknown 200130
