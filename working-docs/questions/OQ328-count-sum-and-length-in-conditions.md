@@ -12,6 +12,8 @@
 
 - P1 to P5 are probes of what the compiler does today, each a test on the branch `oq282`. They are listed in section 1.
 - P6 to P8 are probes of how a solver could be told what a count is given. They are listed in section 2.
+- P9 is the depth 3 cases of P7 and P8 written in Velle and run through the compiler. P9 is listed in section 2.
+- P10 is the search of the example systems and the survey specs for nested counts. P10 is listed in section 3, item 6.
 - V39, V40, and V41 are checks in `wiki/Normative/checks.md`.
 - Depth is defined in section 2: a count at depth 2 has a condition that itself reads a count.
 
@@ -138,6 +140,46 @@ Candidates find a case at every depth, often with one candidate of each shape. T
 
 **What P7 and P8 show together.** Each encoding is strong where the other is weak. `forall` reasons about every possible record, so a "no case" from `forall` is a proof, and `forall` gives that answer through depth 3. Candidates build an example easily, so they show that a case exists at every depth. Neither probe ran the two together.
 
+**P9. The depth 3 cases in Velle.** Four survey specs write the depth 3 cases of P7 and P8 as Velle and run them through the compiler as V39 sees them today. All four share these declarations:
+
+```velle
+act Invoice {
+    total: decimal
+}
+
+act Payment {
+    invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
+    amount: decimal
+}
+
+act Refund {
+    payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
+    amount: decimal
+}
+
+act Approval {
+    refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
+}
+
+-- Depth 3: count(approvals) sits inside the condition of the count of refunds,
+-- which sits inside the condition of the count of payments.
+shape InvoiceWithApprovedRefund =
+    Invoice where count(payments where count(refunds where count(approvals) > 0) > 0) > 0
+```
+
+Each spec states a condition on an Invoice. The first count in each condition is the depth 3 count above. The results come from `compiler/build/libs/compiler.jar` as built from `main` on 2026-12-09:
+
+| Survey spec | The second count in the condition | Right answer | What V39 does |
+|---|---|---|---|
+| `working-docs/examples/survey/76-depth-3-count.velle` | None: the condition is the depth 3 count above zero | Accept | Accepts |
+| `working-docs/examples/survey/76-depth-3-count-same-text-refused.velle` | The same count, in the same words, stated zero | Refuse | Refuses |
+| `working-docs/examples/survey/76-depth-3-count-same-records-accepted.velle` | `count(payments where count(refunds where exists (approvals)) >= 1) == 0`, the same records in other words | Refuse | Accepts, a contradiction missed |
+| `working-docs/examples/survey/76-depth-3-count-different-records.velle` | `count(payments where count(refunds where count(approvals) > 1) > 0) == 0`, different records | Accept | Accepts |
+
+The second and third rows differ only in how the second count is spelled. V39 refuses the second row because the two counts print the same text and so get the same unknown value. V39 misses the third row for the same reason that P3 and P4 miss theirs: an unknown is keyed by its text. P9 shows that the miss holds at depth 3, which is where P7 and P8 found the solver work hardest.
+
+Two spellings matter when writing such a spec. The condition must stay on one line, because the parser refuses a line that starts with `and` after a shape's condition. `exists` needs parentheses around a property name: the parser accepts `exists (approvals)` and refuses `exists approvals`.
+
 P6 to P8 used a bare `count`, with no facts such as "zero or more". P7 and P8 ran on the Z3 command line, version 4.16.0, while the compiler carries 4.17.0.
 
 ## 3. What the investigation has not looked at
@@ -147,7 +189,7 @@ P6 to P8 used a bare `count`, with no facts such as "zero or more". P7 and P8 ra
 3. **The case that needs four payments under `forall`.** P8 shows candidates answering that case wrongly. P7 never ran the case, so the claim that each encoding covers the other's weak side rests on one side only.
 4. **The two encodings on one question.** Either the two run side by side and their answers are read together, or both go into one query. The interesting cases are those where the answers disagree, such as "no case among N" from candidates and "unknown" from `forall`.
 5. **What V41 already does.** `statedOf` counts over a fixed list of named records. How V41 picks the length of that list, and whether V41 gives the same wrong "no case" when a condition needs more records than the list holds, is not known.
-6. **How deep real specs go.** The depth 3 cases are made up. No one has searched `examples/` and `working-docs/examples/survey/` for counts nested inside the conditions of other counts.
+6. **How deep real specs go.** P10, `working-docs/examples/survey/count-nesting-depth.py`, measures how deep `count`, `exists`, and `sum` nest in the text of every spec under `examples/` and `working-docs/examples/survey/`. No example system goes past depth 2, and the only specs at depth 3 are the four of P9. The specs at depth 2 are `exists (this.drug.interactions where ...)` inside `exists (order.patient.prescriptions as other where ...)` in `examples/pharmacy/pharmacy.velle` (line 621), `shape HaltedTrial` in `examples/peptides/peptides.velle`, `shape LateEscalatedMember` in `examples/membership/membership.velle`, and the `never` over `Reading` in `working-docs/examples/survey/09-lookup-in-never-no-writer.velle`. P10 reads text only. A condition that names a shape whose own condition counts, such as `not exists OpenDelinquencyFlag for this` in `examples/membership/membership.velle`, nests deeper for the solver than the text shows, and P10 does not measure that.
 7. **A count with facts, and the compiler's Z3.** The probes left `count` bare and ran Z3 4.16.0.
 
 ## 4. Work items
@@ -157,4 +199,4 @@ P6 to P8 used a bare `count`, with no facts such as "zero or more". P7 and P8 ra
 - [ ] Run the case that needs four payments under `forall` (section 3, item 3).
 - [ ] Probe the two encodings on the same questions, side by side and in one query (section 3, item 4).
 - [ ] Read how `statedOf` picks its list of records for V41, and probe a condition that needs more records than the list holds (section 3, item 5).
-- [ ] Survey `examples/` and `working-docs/examples/survey/` for nested counts, and report the deepest (section 3, item 6).
+- [ ] Measure how deep counts nest through named shapes in `examples/` and `working-docs/examples/survey/`, which P10 does not see (section 3, item 6).
