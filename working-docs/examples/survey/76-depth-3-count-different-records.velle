@@ -1,0 +1,29 @@
+-- OQ328. The case "depth 3, different records" of probes P7 and P8, written in
+-- Velle. The first count picks the payments of this invoice that have a refund
+-- with at least one approval. The second count picks the payments that have a
+-- refund with two or more approvals. An invoice whose one payment has one
+-- refund with one approval meets the condition.
+--
+-- The compiler: validates with no message, which is right.
+
+act Invoice {
+    total: decimal
+}
+
+act Payment {
+    invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
+    amount: decimal
+}
+
+act Refund {
+    payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
+    amount: decimal
+}
+
+act Approval {
+    refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
+}
+
+-- V39 asks whether the condition contradicts itself.
+shape Odd =
+    Invoice where count(payments where count(refunds where count(approvals) > 0) > 0) > 0 and count(payments where count(refunds where count(approvals) > 1) > 0) == 0

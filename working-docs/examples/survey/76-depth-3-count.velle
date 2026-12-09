@@ -1,0 +1,31 @@
+-- OQ328. A count three levels deep: the payments of an invoice that have a
+-- refund with at least one approval. count(approvals) sits inside the
+-- condition of the count of refunds, and that count sits inside the condition
+-- of the count of payments. This is the depth 3 example of OQ328 section 2,
+-- written in Velle.
+--
+-- The compiler: validates with no message, which is right, since an invoice
+-- with one payment, one refund, and one approval meets the condition.
+
+act Invoice {
+    total: decimal
+}
+
+act Payment {
+    invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
+    amount: decimal
+}
+
+act Refund {
+    payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
+    amount: decimal
+}
+
+act Approval {
+    refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
+}
+
+-- V39 asks whether the condition contradicts itself. The condition must stay
+-- on one line: the parser refuses a line that starts with `and`.
+shape InvoiceWithApprovedRefund =
+    Invoice where count(payments where count(refunds where count(approvals) > 0) > 0) > 0

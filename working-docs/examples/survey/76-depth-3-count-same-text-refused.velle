@@ -1,0 +1,30 @@
+-- OQ328. The control for 76-depth-3-count-same-records-accepted. The
+-- condition states the depth-3 count of payments that have a refund with an
+-- approval above zero, and the same count, in the same words, at zero.
+--
+-- The compiler: refuses with V39, "no record can ever be a 'Odd'". The two
+-- counts print the same text, so the compiler gives them the same unknown
+-- value, and the solver sees the contradiction. The only difference from
+-- 76-depth-3-count-same-records-accepted is the spelling of the second count.
+
+act Invoice {
+    total: decimal
+}
+
+act Payment {
+    invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
+    amount: decimal
+}
+
+act Refund {
+    payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
+    amount: decimal
+}
+
+act Approval {
+    refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
+}
+
+-- V39 asks whether the condition contradicts itself.
+shape Odd =
+    Invoice where count(payments where count(refunds where count(approvals) > 0) > 0) > 0 and count(payments where count(refunds where count(approvals) > 0) > 0) == 0
