@@ -1,0 +1,12 @@
+Z3 version 4.16.0 - 64 bit, step limit 200000
+Each cell is the answer and the steps taken, with N candidates of each shape.
+
+case                                                 expected            N=1            N=2            N=3            N=5            N=8
+depth 1, same records spelled otherwise              unsat         unsat 427     unsat 1079     unsat 1592     unsat 2759     unsat 4818
+depth 1, different records                           sat             sat 445       sat 1107       sat 1529       sat 2494       sat 3926
+depth 1, invoices made equal outside the counts      unsat         unsat 194      unsat 456      unsat 614      unsat 930     unsat 1404
+depth 2, same records spelled otherwise              unsat         unsat 300     unsat 2087     unsat 4425    unsat 10861    unsat 36228
+depth 2, different records                           sat             sat 342       sat 2427       sat 4080      sat 17214      sat 54026
+depth 3, same records spelled otherwise              unsat         unsat 422    unsat 14230    unsat 43441 unknown 201196 unknown 202768
+depth 3, different records                           sat             sat 496       sat 2372       sat 4651       sat 9136      sat 40778
+depth 1, needs more payments than candidates         sat            unsat 44      unsat 606     unsat 1042       sat 1428       sat 2346

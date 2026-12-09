@@ -1,0 +1,12 @@
+; depth 1, needs more payments than candidates: expected sat, 8 candidates of each shape
+(set-option :rlimit 200000)
+(declare-fun invoiceOf (Int) Int)
+(declare-fun amountOf (Int) Real)
+(declare-fun paymentOf (Int) Int)
+(declare-fun refundAmountOf (Int) Real)
+(declare-fun refundOf (Int) Int)
+(declare-fun thisInvoice () Int)
+(declare-fun otherInvoice () Int)
+(declare-fun present (Int) Bool)
+(assert (> (+ (ite (and (present 101) (= (invoiceOf 101) thisInvoice)) 1 0) (ite (and (present 102) (= (invoiceOf 102) thisInvoice)) 1 0) (ite (and (present 103) (= (invoiceOf 103) thisInvoice)) 1 0) (ite (and (present 104) (= (invoiceOf 104) thisInvoice)) 1 0) (ite (and (present 105) (= (invoiceOf 105) thisInvoice)) 1 0) (ite (and (present 106) (= (invoiceOf 106) thisInvoice)) 1 0) (ite (and (present 107) (= (invoiceOf 107) thisInvoice)) 1 0) (ite (and (present 108) (= (invoiceOf 108) thisInvoice)) 1 0)) 3))
+(check-sat)
