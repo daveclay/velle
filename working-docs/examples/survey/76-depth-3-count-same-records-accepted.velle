@@ -1,0 +1,32 @@
+-- OQ328. The case "depth 3, same records spelled otherwise" of probes P7 and
+-- P8, written in Velle. Both counts pick the payments of this invoice that
+-- have a refund with at least one approval. The second count says
+-- `exists (approvals)` for `count(approvals) > 0` and `>= 1` for `> 0`.
+-- The condition states the first count above zero and the second count at
+-- zero, so no invoice can meet the condition.
+--
+-- The compiler: validates with no message. V39 misses the contradiction,
+-- because the compiler gives each count an unknown value keyed by the count's
+-- text, and the two counts are spelled differently (OQ328 section 1).
+
+act Invoice {
+    total: decimal
+}
+
+act Payment {
+    invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
+    amount: decimal
+}
+
+act Refund {
+    payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
+    amount: decimal
+}
+
+act Approval {
+    refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
+}
+
+-- V39 asks whether the condition contradicts itself.
+shape Odd =
+    Invoice where count(payments where count(refunds where count(approvals) > 0) > 0) > 0 and count(payments where count(refunds where exists (approvals)) >= 1) == 0
