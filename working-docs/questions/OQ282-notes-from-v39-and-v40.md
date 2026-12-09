@@ -1,16 +1,16 @@
 # OQ282 — Which answers of V39 and V40 the compiler reports in a note
 
-**Status:** opened 2026-12-01 as residue of OQ281. Needs Dave's decision: D1 awaits him. A first build was stopped before it was merged. The counts in sections 1 and 2 were brought up to date on 2026-12-07, after OQ288, OQ290, and OQ293 changed what the solver works out.
+**Status:** opened 2026-12-01 as residue of OQ281. Needs Dave's decision: D1 awaits him. A first build was stopped before it was merged. The counts in sections 1 and 2 were brought up to date on 2026-12-07, after OQ288, OQ290, and OQ293 changed what the solver works out. On 2026-12-08 the investigation of how the validator checks `count`, `sum`, and `length` moved to OQ328. D1 is written around the values the compiler does not work out today, and OQ328 may change that set.
 
 **In plain terms:** V39 and V40 check that the spec does not contradict itself. V39 refuses a refinement or a rule's condition that can never hold, so that nothing written over the refinement ever takes effect. V40 refuses an act whose prohibitions together turn away every request. The record the solver finds along the way is the solver's own evidence that a statement is consistent, not a finding for the author. Sometimes the compiler cannot confirm that evidence, and so can say neither that the statement is consistent nor that the statement contradicts itself. Saying so every time prints about 200 notes on the example specs, nearly all for statements a reader can see are consistent.
 
-**See:** `wiki/Normative/checks.md` V39, V40, and V41, the checks; `compiler/src/main/kotlin/velle/validation/ContradictingStatementsCheck.kt`, where V39 and V40 are written; the branch `oq282-every-answer-noted`, the first build; `compiler/src/main/kotlin/velle/translation/ConditionQuestion.kt` and `Unknowns.kt`, where the compiler records why an answer is not a proof.
+**See:** `wiki/Normative/checks.md` V39, V40, and V41, the checks; `compiler/src/main/kotlin/velle/validation/ContradictingStatementsCheck.kt`, where V39 and V40 are written; the branch `oq282-every-answer-noted`, the first build; `compiler/src/main/kotlin/velle/translation/ConditionQuestion.kt` and `Unknowns.kt`, where the compiler records why an answer is not a proof; OQ328, how the validator checks a condition that reads `count`, `sum`, or `length`, with the probes that show which contradictions V39 misses.
 
 ---
 
 ## 1. What runs today
 
-Labels used in this file: D1 is the one decision in section 2. V39, V40, and V41 are checks in `wiki/Normative/checks.md`.
+Labels used in this file: D1 is the one decision in section 2. V39, V40, and V41 are checks in `wiki/Normative/checks.md`. P1 and P2 are probes listed in OQ328, section 1.
 
 V39 refuses a condition that contradicts itself, so that no record can ever meet the condition. V40 refuses an act whose prohibitions contradict each other, so that every request of the act is turned away. Each asks the solver, and each is silent unless the solver proves the contradiction. Neither check is about the records a running system holds: at run time an invalid request is refused, and an invalid record draws an error in business terms. The solver's example record serves only the check. V41 says so in a note when it cannot settle its question, and `velle validate` prints the note.
 
@@ -31,28 +31,7 @@ This file calls seven of the kinds "values that depend on other records": `exist
 - V39 asks whether a condition contradicts itself. A condition such as `Invoice where exists Issuance for this` is consistent when there is some case, with or without other records, in which the condition holds. A condition that is false in other cases is ordinary. The solver, free to choose whether an Issuance exists, answers exactly that question.
 - The runtime's evaluator, given the solver's record alone, sees no other records. The evaluator therefore reads `exists` as false and `count` as zero, which is a different case from the one the solver chose. The check cannot test these values, so the disagreement says nothing.
 
-The solver does relate these values to each other where they read the same records. The translation reads `exists Issuance for this` as "the count of `Issuance for this` is one or more", over the same count that `count(Issuance for this)` reads (`collectionThroughItsCount` in `compiler/src/main/kotlin/velle/translation/ExpressionTranslation.kt`). So V39 tells a refinement that contradicts itself from one that is only redundant. The test `compiler/src/test/kotlin/velle/ExistsBesideCountProbeTest.kt`, on the branch `oq282`, pins the three cases:
-
-```velle
--- compiler/src/test/kotlin/velle/ExistsBesideCountProbeTest.kt, the spec of each test
-
-act Invoice { total: decimal }        -- a kept act
-act Issuance { invoice: one Invoice } -- a kept act; `Issuance for this` is the Issuances of one Invoice
-
--- Accepted, with no message: the condition holds when an Issuance exists.
-shape IssuedInvoice = Invoice where exists Issuance for this
-
--- Accepted, with no message: redundant, since a count above zero is what `exists` says.
-shape IssuedInvoice = Invoice where exists Issuance for this and count(Issuance for this) > 0
-
--- Refused by V39: `exists` says the count is one or more, and the condition also says the count is zero.
---   [V39] no record can ever be a 'IssuedInvoice': no Invoice meets 'Invoice where (exists Issuance
---   for this) and (count(Issuance for this) == 0)', so nothing written over 'IssuedInvoice' ever
---   takes effect; change its condition so that some Invoice can meet it, or remove 'IssuedInvoice'
-shape IssuedInvoice = Invoice where exists Issuance for this and count(Issuance for this) == 0
-```
-
-These three results are what `main` prints today, because `main` prints no note for V39 or V40. D1 keeps all three as they are.
+The solver relates `exists` to `count` where the two read the same records, so V39 tells a refinement that contradicts itself from one that is only redundant. OQ328, section 1, probe P1, shows the three cases.
 
 ### What the first build prints
 
@@ -98,16 +77,7 @@ act Post is Contribution { body: text }  -- a kept act with one text field
 shape LongPost = Post where length(body) >= 40
 ```
 
-A condition on the length of a text is not like `exists`. Whether other records exist is outside the record, so any answer is possible, and letting the solver choose is the right model. The length of a text is fixed by the text. The translation gives `length(body)` a number the solver is free to choose, the same number each time the condition reads `length(body)`, but tied neither to the text `body` holds nor to a length being zero or more. So V39 accepts some conditions that contradict themselves. The test `compiler/src/test/kotlin/velle/LengthOfTextProbeTest.kt`, on the branch `oq282`, pins four conditions on `act Post { body: text }`:
-
-| Condition | Contradicts itself? | What V39 does on `main` |
-|---|---|---|
-| `length(body) >= 40` | No | Accepts |
-| `length(body) >= 40 and body == "short"` | Yes | Accepts, a contradiction missed |
-| `length(body) < 0` | Yes | Accepts, a contradiction missed |
-| `length(body) >= 40 and length(body) < 3` | Yes | Refuses |
-
-The compiler cannot tell the first condition from the two it misses. Only the runtime's evaluator notices anything, because the evaluator measures the text the solver chose. For a value that depends on other records, that disagreement means nothing. For the length of a text, the disagreement can mean a real contradiction, which is why D1 keeps a note for it.
+A condition on the length of a text is not like `exists`. Whether other records exist is outside the record, so any answer is possible, and letting the solver choose is the right model. The length of a text is fixed by the text, but the translation gives `length(body)` a number that is tied neither to the text nor to a length being zero or more. So V39 accepts some conditions on a length that contradict themselves, as OQ328, section 1, probe P2, shows. For a value that depends on other records, the runtime's disagreement with the solver means nothing. For the length of a text, the disagreement can mean a real contradiction, which is why D1 keeps a note for the length of a text.
 
 ## 2. What to decide
 
@@ -125,15 +95,15 @@ Recommendation: yes. In the 151, the solver's answer is right: the statement hol
 
 **If we stay silent whenever the solver found a record, as this decision first proposed**
 - Pro: no notes on the example specs today.
-- Con: the 50 cases are ignored. Among them are the two contradictions in section 1 that V39 misses, `length(body) >= 40 and body == "short"` and `length(body) < 0`.
+- Con: the 50 cases are ignored. Among them are two contradictions that V39 misses (OQ328, probe P2), `length(body) >= 40 and body == "short"` and `length(body) < 0`.
 
 **If every answer that is not a proof prints a note**
 - Pro: every case is in front of you while you work on Velle, which is what you asked of the notes on 2026-12-01.
 - Con: 201 notes on the example specs, 151 of them for statements that are consistent. The notes of V41 are buried.
 
-**If we also tie the length of a text to the text, in a later OQ**
+**If we also tie the length of a text to the text, through OQ328**
 - The translation gives `length(body)` the length of the text the solver chooses for `body`, which is never below zero. The solver can reason about texts, and the translation already uses that for some text checks (`blankText` in `compiler/src/main/kotlin/velle/translation/ExpressionTranslation.kt`).
-- Pro: `LongPost` is accepted with no note, and the two missed contradictions in section 1 are refused. The notes for the length of a text go away.
+- Pro: `LongPost` is accepted with no note, and the two contradictions that V39 misses in OQ328, probe P2, are refused. The notes for the length of a text go away.
 - Con: a change to the translation, and the solver may reach its step limit more often on conditions over texts. The other kinds among the 50, such as a division, may allow the same fix. That has not been checked.
 - This option does not replace D1. D1 decides what the compiler says while a kind is not yet tied to what the value is.
 
