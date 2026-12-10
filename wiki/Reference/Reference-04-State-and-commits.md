@@ -10,7 +10,7 @@ The state is every instance of every [shape](Reference-03-shape), with its store
 
 Nothing happens on its own. Every change traces to one of three kinds of commit:
 
-- **An act arrives.** Something outside the system submits a new instance of a shape declared `act`. Committing the instance is what stores it; there is no separate save step ([§12, "A shape body cannot assign"](Reference-12-Assignment#a-shape-body-cannot-assign)).
+- **An act arrives.** Something outside the system submits a new instance of a shape declared `act`. The instance lands as the first commit of a new [transaction](#one-commit-one-transaction). When that transaction closes, the store saves everything the transaction changed. There is no separate save step to write ([§12, "A shape body cannot assign"](Reference-12-Assignment#a-shape-body-cannot-assign)).
 - **A schedule ticks.** A [scheduled rule](Reference-17-Schedule-triggers) runs because the date changed. The tick is a commit whose changed value is `today`.
 - **A rule fires.** A [rule](Reference-11-rule-when-on) whose condition holds at a commit runs its body. The body is exactly one commit.
 
