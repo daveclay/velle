@@ -1,6 +1,6 @@
 # OQ72 — Whether a spec may ask the world a question: a call out of the system that decides how a request is processed
 
-**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. D1 to D5 are decided. Needs Dave's decision on which fields Velle can provide, which is listed in §6 and has no decision section yet.
+**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2, D3 and D5 are decided. D4 is open, with Dave's direction toward a form of option 3, and waits on D6, which is not yet worked out.
 
 **In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
 
@@ -102,7 +102,7 @@ Recommendation: yes. This matches "The universal transaction" in `wiki/Normative
 
 **Decided:** yes, 2026-12-11. Dave: the engineer takes on the responsibility for reliably handling the external call and accepts the call's limitations in terms of what Velle provides.
 
-### D4. What the engineer's Kotlin supplies: one field value, a whole record, or the whole rule · Decided 2026-12-11
+### D4. What the engineer's Kotlin supplies: one field value, a whole record, or the whole rule
 
 Does the outside call return one field value (option 1), a whole record of a shape declared in the spec (option 3), or is the engineer's Kotlin the whole body of the rule (option 2)?
 
@@ -242,7 +242,7 @@ The compiler checks that every field of the shape is supplied by exactly one sid
 - (Option 3) `wiki/Normative/evaluation.md` says that an exception from the call fails the transaction like any other failure in a rule body (D2).
 - (Option 3) `wiki/Normative/testgen.md` says how the generated tests stand in for an outside call.
 
-**Decided:** 2026-12-11. Dave: Velle provides the reference to the record the rule is firing for, such as `order: this`, as option 3 does, so the engineer's Kotlin never supplies the reference. The rules for which fields Velle can provide are not decided and are still to be worked out (§6).
+**Not decided.** Dave's direction, 2026-12-11: a form of option 3 is what he wants, with Velle providing the reference to the record the rule is firing for, such as `order: this`, so the engineer's Kotlin never supplies the reference. D4 is far from settled, because how Velle provides those fields has to be worked out first. That is D6.
 
 ### D5. Whether Velle generates a typed Kotlin interface for each outside call · Decided 2026-12-11
 
@@ -268,9 +268,28 @@ The result value is not an act's input value. An act's input value holds every f
 
 **Decided:** yes, 2026-12-11. Dave: Velle should emit a generated API for an outside call. Dave agreed that the call is not like an act: Velle knows which record the answer is for, which takes the burden of getting the reference right off the engineer.
 
+### D6. Which fields of the declared shape Velle can provide, and how the spec says so
+
+Which fields of the shape that an outside call returns can Velle provide, rather than the call, and how does the rule say which ones Velle provides?
+
+D4 depends on this decision. In option 3's sketch the rule provides `order: this` inside the braces after `from ask accountStanding(...)`, Velle provides `checkedOn` because the field is `on create`, and the call provides `standing` and `creditLimit`. The sketch shows one case and states no rule.
+
+The kinds of field Velle could provide, as a starting list to work through:
+
+- **(i)** a reference to the record the rule is firing for, `order: this`.
+- **(ii)** a reference to another record the rule can name, such as `customer: customer`, reached from the record the rule is firing for.
+- **(iii)** a plain value the rule computes from stored records, such as `accountNumber: customer.accountNumber`.
+- **(iv)** a field Velle fills by itself, `on create` or `initially`, as Velle does for any record.
+
+Not yet worked out, and to be settled before a recommendation is made:
+
+- Whether each of (i) to (iv) is allowed.
+- Whether the rule and the call may both provide the same field, or every field has exactly one source.
+- Whether the call may ever provide a reference, for example by an identifying value the outside system shares with Velle.
+- How the generated result value of D5 is derived from the shape once the split is known.
+
 ## 6. Still to settle
 
-- Which fields of the declared shape Velle can provide, such as a reference to the record the rule is firing for (D4).
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
 - Whether a call may return several records, such as a `many` of a shape, and how the rule then supplies each record's references.
