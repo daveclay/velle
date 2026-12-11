@@ -1,6 +1,6 @@
 # OQ72 — Whether a spec may ask the world a question: a call out of the system that decides how a request is processed
 
-**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2, D3 and D5 are decided. D4 is open, with Dave's direction toward a form of option 3, and waits on D6, which is not yet worked out.
+**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2, D3, D5 and D6 are decided. D4 is open, with option 3 as the working design, and §6 lists what is still to be worked out.
 
 **In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
 
@@ -298,7 +298,7 @@ The result value is not an act's input value. An act's input value holds every f
 
 **Decided:** yes, 2026-12-11. Dave: Velle should emit a generated API for an outside call. Dave agreed that the call is not like an act: Velle knows which record the answer is for, which takes the burden of getting the reference right off the engineer. Dave, later on 2026-12-11: a call's result certainly can hold a reference. The sentence in the proposal above that says the result value never holds a reference does not stand. What stands is that Velle provides the reference to the record the rule is firing for, so the engineer's Kotlin never has to return that one.
 
-### D6. Which fields of the declared shape Velle can provide, and how the spec says so
+### D6. Which fields of the declared shape Velle can provide, and how the spec says so · Decided 2026-12-11
 
 Which fields of the shape that an outside call returns can Velle provide, rather than the call, and how does the rule say which ones Velle provides?
 
@@ -318,8 +318,11 @@ Not yet worked out, and to be settled before a recommendation is made:
 - Whether the call may ever provide a reference, for example by an identifying value the outside system shares with Velle.
 - How the generated result value of D5 is derived from the shape once the split is known.
 
+**Decided:** 2026-12-11, answered by the sketch in option 3 of D4. Velle can provide any record or field available at that point in the rule, as in (i) to (iv). The rule creates the record with a `from` block that gives each field exactly one expression, and that expression may read `this`, a stored record, or the call's result, so no field has two sources. The call may provide a reference (D5, Dave's later note). D5's generated result value is built from the shape the `call` declaration gives for its result, not from the stored record's shape.
+
 ## 6. Still to settle
 
+- How a reference that the call returns, which arrives as a value the outside system shares with Velle such as an account number, is turned into a record, and what happens when no record has that value.
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
 - Whether a call may return several records, such as a `many` of a shape, and how the rule then supplies each record's references.
