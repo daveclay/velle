@@ -330,6 +330,68 @@ The option 3 sketch in D4 uses four hypothetical words. `call` declares the exte
 
 No recommendation yet. The spelling is a surface decision for Dave.
 
+Dave's concern, 2026-12-11: `call` suggests a conventional programming language to the engineers who write Velle. The same holds for `returns` and for an argument list in parentheses, which together read as a function signature.
+
+**Not decided.** Dave's direction for now, 2026-12-11: the declaration is spelled `external`, the declaration's inputs are named fields declared like an act's fields, and the rule body fills the inputs by name, as a `from` block fills a record. The words `answers`, `ask` and `as` are still placeholders. The option 3 sketch in D4, respelled:
+
+```
+shape Customer {                               -- a stored shape; the store keeps one record per customer
+    accountNumber: text                        -- known to Velle and to the credit service
+}
+
+shape Order {                                  -- a stored shape; the record each order request creates
+    customer: one Customer                     -- the customer who placed the order
+    status: text initially "new"               -- set by the rules below
+}
+
+act PlaceOrder {                               -- the incoming request
+    customer: one Customer                     -- the caller names the customer
+}
+
+rule AdmitOrder when PlaceOrder {              -- fires once for each PlaceOrder, inside the act's transaction
+    Order from { customer: customer }          -- creates the order
+}
+
+external AccountStanding {                     -- a question Velle puts to an outside system
+    account: text                              -- what Velle sends, declared like an act's field
+} answers {                                    -- placeholder: the shape of the answer that comes back
+    standing: text                             -- a plain value
+    creditLimit: Money?                        -- a value the service may leave out
+    referredBy: one Customer?                  -- a reference the service may return
+}
+
+shape StandingCheck {                          -- the stored record the rule creates from the answer
+    order: one Order                           -- filled by the rule
+    standing: text                             -- filled from the answer
+    creditLimit: Money?                        -- filled from the answer
+    referredBy: one Customer?                  -- filled from the answer
+    checkedOn: timestamp on create             -- filled by Velle when the record is created
+}
+
+shape UncheckedOrder = Order where not exists StandingCheck for this
+                                               -- orders with no answer yet; the rule's guard
+
+rule CheckStanding when UncheckedOrder {       -- fires when an order enters the refinement, in the same transaction
+    ask AccountStanding { account: customer.accountNumber } as answer
+                                               -- placeholder: sends the account number; the answer is in scope as `answer`
+    StandingCheck from {                       -- creates the record; each field names its source
+        order: this,                           -- the order the rule is firing for
+        standing: answer.standing,
+        creditLimit: answer.creditLimit,
+        referredBy: answer.referredBy
+    }
+}
+
+shape OnHoldCheck = StandingCheck where standing == "hold"
+                                               -- a refinement over the recorded answer
+
+rule HoldOrder when OnHoldCheck {              -- processing that branches on the stored answer
+    order.status = "held"
+}
+```
+
+Two points to keep in view with `external`. Velle's design principles already use the word: a system's state changes only when something external happens to the system, a tick or an incoming act. The wiki would have to say that the word also names this declaration. Kotlin also has an `external` modifier, for a declaration whose implementation is provided elsewhere, which is close to this meaning.
+
 ## 6. Still to settle
 
 - How a reference that the call returns, which arrives as a value the outside system shares with Velle such as an account number, is turned into a record, and what happens when no record has that value.
