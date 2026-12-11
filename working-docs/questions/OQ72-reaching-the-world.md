@@ -1,6 +1,6 @@
 # OQ72 — Whether a spec may ask the world a question: a call out of the system that decides how a request is processed
 
-**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2 and D3 are decided, and D4 awaits him.
+**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2, D3 and D5 are decided, and D4 awaits him.
 
 **In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
 
@@ -204,7 +204,7 @@ rule HoldOrder when OnHoldCheck {              -- processing that branches on th
 }
 ```
 
-The compiler checks that every field of the shape is supplied by exactly one side: by the rule, by the call, or by Velle (`on create`, `initially`). The call's registration in Kotlin names the shape the call returns, and the compiler refuses a `from ask` whose call returns another shape. A result with a field missing or of the wrong type is an exception at runtime, so D2 applies: the transaction rolls back.
+The compiler checks that every field of the shape is supplied by exactly one side: by the rule, by the call, or by Velle (`on create`, `initially`). The call's registration in Kotlin names the shape the call returns, and the compiler refuses a `from ask` whose call returns another shape. The engineer's Kotlin returns the generated result value of D5, so the Kotlin compiler refuses a result with a field missing or of the wrong type before the system runs.
 
 **Option 1, the call inside a rule written in Velle**
 - Pro: every check that reads rule bodies keeps working. The only unknown is one field value, which the checks treat like a field of an act.
@@ -230,8 +230,32 @@ The compiler checks that every field of the shape is supplied by exactly one sid
 - (Option 3) Reference §5 gains the `uses` line for an outside call, which names the shape the call returns. Reference §11 gains `<Shape> from ask <call>(...) { ... }` in a rule body, and says which fields the call supplies and which the rule supplies.
 - (Option 3) `checks.md` gains a check that refuses `ask` outside a rule body, one that refuses a `from ask` whose call returns another shape, and one that refuses a field supplied by both sides or by neither.
 - (Option 3) `wiki/Guides/Extension-functions.md` gains a section on outside calls: the Kotlin interface, the contract (called once per firing, may be slow, may throw), and D3's statement that reliability is the engineer's.
-- (Option 3) `wiki/Normative/evaluation.md` says that an exception from the call, or a result with a missing or mistyped field, fails the transaction like any other failure in a rule body (D2).
+- (Option 3) `wiki/Normative/evaluation.md` says that an exception from the call fails the transaction like any other failure in a rule body (D2).
 - (Option 3) `wiki/Normative/testgen.md` says how the generated tests stand in for an outside call.
+
+### D5. Whether Velle generates a typed Kotlin interface for each outside call · Decided 2026-12-11
+
+Does Codegen emit, for each outside call a spec declares, a typed Kotlin interface that the engineer implements: the call's arguments in, and a generated result value out?
+
+Recommendation: yes. Today Codegen (`compiler/src/main/kotlin/velle/Codegen.kt`) emits one typed input value per act, and the caller fills that value in. An outside call would use the same mechanism, so the link between the outside system's answer and the shape the author declared is made when the engineer's Kotlin is compiled, not by matching field names at runtime.
+
+The result value is not an act's input value. An act's input value holds every field the act declares, references included, and the caller of an act names the records the act refers to (`customer: one Customer` in `CorrectEmail`, `examples/billing/billing.velle`). The result value of an outside call holds only the fields the call answers, and never a reference. Velle supplies the reference from the record the rule is firing for (`order: this` in option 3 of D4), so the engineer's Kotlin never receives a store key, never looks a record up, and never returns one.
+
+**If we do it**
+- Pro: a result with a missing field or a field of the wrong type cannot be written, because the Kotlin compiler refuses the code. The design makes the wrong state impossible to represent rather than checking for it.
+- Pro: the engineer cannot attach an answer to the wrong record, because the engineer never names the record.
+- Con: Codegen emits one more interface and one more value per outside call, and a change to the declared shape changes the generated code the engineer's Kotlin compiles against.
+
+**If we don't**
+- Pro: no generated code. The call could return an untyped map of field names to values.
+- Con: a misspelled or mistyped field is found only at runtime, as a failed transaction (D2).
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/Codegen.kt` emits, for each outside call, an interface with the call's typed arguments and a result value holding the non-reference fields the call supplies.
+- `wiki/Guides/Extension-functions.md`, in the section D4 adds on outside calls, shows the generated interface and an implementation of the interface.
+
+**Decided:** yes, 2026-12-11. Dave: Velle should emit a generated API for an outside call. Dave agreed that the call is not like an act: Velle knows which record the answer is for, which takes the burden of getting the reference right off the engineer.
 
 ## 6. Still to settle
 
