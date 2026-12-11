@@ -11,8 +11,8 @@ import velle.*
 // a `(R for ...)` reference relies on the member the guard maintains;
 // deleting it mid-episode strands the reference. Discharge is the solver's
 // proof that the delete cannot reach the state (DeleteScope.kt); not `tolerates`-signable
-// (ruled): intentional re-triggering is reversal-as-data, cleanup is
-// provable disjointness or OQ27 retention.
+// (ruled): intentional re-triggering is reversal-as-data, and cleanup is
+// provable disjointness.
 
 internal fun Validator.checkExistenceDependency() {
     if (model.deleteSites.isEmpty()) return
