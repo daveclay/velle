@@ -162,7 +162,16 @@ rule HoldOrder when OnHoldCheck {              -- processing that branches on th
 ```
 uses com.example.credit.CheckStanding          -- hypothetical: registers a rule whose body is Kotlin
 
--- Customer, Order, PlaceOrder, AdmitOrder, StandingCheck, and UncheckedOrder are declared as in option 1.
+-- Customer, Order, PlaceOrder, and AdmitOrder are declared as in option 1.
+
+shape StandingCheck {                          -- the shape the Kotlin rule creates, still declared in the spec
+    order: one Order                           -- a reference: set by the Kotlin body
+    standing: text                             -- set by the Kotlin body
+    checkedOn: timestamp on create             -- supplied by Velle when the record is created
+}
+
+shape UncheckedOrder = Order where not exists StandingCheck for this
+                                               -- a refinement: orders with no answer yet, which serves as the guard
 
 rule CheckStanding when UncheckedOrder creates StandingCheck
                                                -- hypothetical: the spec declares only which shape the body creates
