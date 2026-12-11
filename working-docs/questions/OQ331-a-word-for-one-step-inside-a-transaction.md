@@ -90,7 +90,7 @@ Candidates for the word that names the hand-over. The word must not name a mecha
 - `wiki/Normative/evaluation.md`, step 7 and guarantee U2, and every other wiki sentence in which "commit" means the hand-over, use "save".
 - `wiki/Reference/Reference-04-State-and-commits.md`, line 3: the sentence "There is no save, load, insert, or query call to write" is reworded, so that the sentence does not read against the keyword of D2.
 
-**Decided:** "save", 2026-12-11. Dave turned the question around on 2026-12-10, after the first draft of this OQ proposed renaming the step: "maybe it's the _other_ behavior we should change the terminology on", naming the moment as "the ending of the transaction by handing off the records to the store api".
+**Decided:** "save", 2026-12-11. Dave turned the question around on 2026-12-10, after the first draft of this OQ proposed renaming the step: "maybe it's the _other_ behavior we should change the terminology on", naming the moment as "the ending of the transaction by handing off the records to the store api". On 2026-12-11 Dave added a condition for keeping "commit" for the step: "to engineers, 'commit' still means a db transaction commit, and will be the first thing they think of when they see the word. In velle, it's more like an analogy, which can be problematic if engineers don't realize 'commit' isn't what they think it is. That should be made explicit in the docs, if we keep it." The build therefore says, at each place where an engineer first meets the word, that a Velle commit is one step inside a transaction, that a commit is not a database commit, and that nothing reaches the store until the transaction is saved.
 
 ### D2. Does the keyword `after commit` become `after save`?
 
@@ -176,5 +176,6 @@ The compiler's names that mean one step keep "commit": `CommitProcessor`, `Commi
 ## 3. Work items
 
 - [x] Record Dave's answer to D1.
+- [ ] Say in so many words, where an engineer first meets the word "commit", that a Velle commit is one step inside a transaction and is not a database commit, and that nothing reaches the store until the transaction is saved: the glossary entry "commit"; Reference §4, the opening paragraph and "Where commits come from"; `wiki/Guides/Act-API.md`; `wiki/Guides/Store-API.md`; and `wiki/Normative/evaluation.md`, "Commits and transactions".
 - [ ] Record Dave's answers to D2, D3, and D4.
 - [ ] Write "The build" from the decided lists of proposed changes.
