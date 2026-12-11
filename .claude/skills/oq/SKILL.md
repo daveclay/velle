@@ -1,11 +1,19 @@
 ---
 name: oq
-description: How to work with working-docs/QUESTIONS.md and the OQ files under working-docs/questions/. Use whenever a task opens, edits, asks Dave about, settles, builds, or deletes an open question (OQ), adds or re-homes a `- [ ]` work item (every work item has an OQ tag), or touches the settled table. Load before editing any of those files.
+description: How to work with working-docs/QUESTIONS.md and the OQ files under working-docs/questions/. Use whenever a task opens, edits, asks Dave about, settles, builds, or deletes an open question (OQ), adds or re-homes a `- [ ]` work item of an OQ, or touches the settled table. Load before editing any of those files. A chat investigation or a change Dave asks for needs no OQ (root CLAUDE.md, "Several sessions at once").
 ---
 
 # Open questions (OQ) and QUESTIONS.md
 
-Every piece of work has an OQ tag, so Dave can name it (Dave, 2026-11-11).
+An OQ is an issue: something that needs investigation, documentation, or
+a decision from Dave, and that Dave wants to come back to (Dave,
+2026-12-11). Most work needs no OQ. A chat investigation needs none, and
+neither does a change Dave tells a session to build, which goes into a
+worktree as a task (root `CLAUDE.md`, "Several sessions at once"). Open an
+OQ when Dave asks for one, when a decision is left for later, or when a
+session finds work that nobody is doing now and that would otherwise be
+lost. The tag lets Dave name the issue (Dave, 2026-11-11).
+
 `working-docs/QUESTIONS.md` is the directory: one line per OQ and nothing
 else. An OQ whose context fits in its line is only that line; a file is not
 required (Dave, 2026-11-11). An OQ with more has a file, which holds
@@ -44,9 +52,10 @@ Dave to read, and is written by these rules from that section (Dave,
 
 ## 1. The files
 
-`working-docs/` holds exactly three things: `QUESTIONS.md`, `questions/`,
-and `examples/`. Nothing else. No TODO.md, no investigate-, break-, or
-audit- files. An investigation is part of an OQ file and dies with it.
+`working-docs/` holds `QUESTIONS.md`, `questions/`, and `examples/`, and
+anything else Dave or a session puts there, such as the documents and probe
+files of a chat investigation (Dave, 2026-12-11). The investigation of an
+OQ is part of the OQ's file and dies with the file.
 
 ### Who writes what
 
@@ -60,19 +69,20 @@ once"; Dave, 2026-11-28).
   Never edit it by hand, on `main` or on a branch. A change that fits none
   of those, such as moving a section, is made between
   `tools/work reorganise begin` and `tools/work reorganise done`. Read the
-  file from the main checkout; a branch's copy is out of date.
+  file as `main` holds it, with `git show main:working-docs/QUESTIONS.md`;
+  a branch's copy may be out of date, and the main checkout may be on
+  another branch.
 - An OQ's file is written in the main checkout,
-  `/Users/daveclay/code/velle/working-docs/questions/OQ<n>-<slug>.md`, on
-  `main`, and never on the OQ's branch (Dave, 2026-12-04: "I need the OQ
-  files in my current branch, not on the separate worktrees. Otherwise I
-  can't find them"). Dave works several OQs at once from that one checkout
-  and reads every file there. The OQ's file is the only file a session
-  writes in the main checkout.
+  `/Users/daveclay/code/velle/working-docs/questions/OQ<n>-<slug>.md`, and
+  never on the OQ's branch (Dave, 2026-12-04: "I need the OQ files in my
+  current branch, not on the separate worktrees. Otherwise I can't find
+  them"). Dave reads every file there, whatever branch the main checkout is
+  on. `tools/work share` commits the file on `main`.
 - An OQ has no branch and no worktree while only its file is written (Dave,
   2026-12-06: "the OQ file is first created on `main`, committed, then when
   any code needs to be modified, start the worktree"). Opening, writing the
-  file, investigating by reading, and deciding with Dave all happen on
-  `main`. Survey files, probe tests, and code are written in the OQ's
+  file, investigating by reading, and deciding with Dave all happen in the
+  main checkout. Survey files, probe tests, and code are written in the OQ's
   worktree, which is made when the first of them is needed:
   `tools/work worktree oq<n>` during a design conversation, and
   `tools/work start oq<n> "<which session this is>"` for the build. Once a
@@ -251,10 +261,10 @@ another OQ keeps a one-line pointer in place.
 1. **Check for an existing OQ first.** Grep `QUESTIONS.md` and
    `questions/` for the topic. Do not open an OQ when a relevant one exists
    (Dave, 2026-10-14). Residue from a settled OQ is a tagged line of its
-   own, naming the OQ that holds its context when one does, since every
-   work item has a tag (Dave, 2026-11-11) and a session never edits the
-   file of an OQ it does not hold. A new tag for residue is the rule, not
-   something to ask about.
+   own, naming the OQ that holds its context when one does, since nobody is
+   doing that work now and a session never edits the file of an OQ it does
+   not hold. A new tag for residue is the rule, not something to ask
+   about.
 2. `tools/work open --decision "<words of the section heading>" "<the
    question in plain words, or the action verb-first, with its status>"`,
    or the same with `--no-decision`. It is refused without one of the two.
@@ -281,9 +291,10 @@ another OQ keeps a one-line pointer in place.
    file and links the line on `main` to it from the first commit.
 4. `tools/work finish oq<n> -m "<where it stands now>"` commits the file as
    it stands and writes the line in its linked form.
-5. Opening at birth: any design question with discussion worth keeping, or
+5. Opening at birth: a design question that is left for later, or that is
    referenced from more than one doc, gets its tag the moment it surfaces,
-   wherever it surfaced (a wiki pass, a stress pass, a chat).
+   wherever it surfaced (a wiki pass, a stress pass, a build). A question
+   that Dave and a session settle in the same chat needs no tag.
 
 ## 3. Investigating
 
