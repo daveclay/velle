@@ -1,58 +1,195 @@
-# OQ72 — Whether a spec may ask the world a question: a check that calls out of the system
+# OQ72 — Whether a spec may ask the world a question: a call out of the system that decides how a request is processed
 
-**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Not designed. Dave's starting position: if this exists it is probably a separate construct that runs differently from a function, and cannot be used as a refinement; leaving it out of Velle is an option, not to be decided now.
-**In plain terms:** today a spec validates an incoming value with what it already has: a regular expression (`SignUp requires email matches "..."`), a registered function over the value, or a fact already on the books. None of these can ask anything outside the system, such as whether an email's domain accepts mail, whether an address geocodes, whether a card number is live with the processor. The question is whether Velle should have a way to say "ask the world this, and refuse the act if the answer is no", and if so what that is, given that a function and a refinement cannot be it.
-**See:** `wiki/Guides/Extension-functions.md` (a function is pure, evaluated as often as Velle likes, never fails, never reads the clock) · Reference §21 (refusal at the door; V30, a constraint may not read the clock, the one impure read Velle lets in and the check it needed) · Reference §8 (membership is the predicate over current state, never stored) · `wiki/Normative/evaluation.md` ("Errors, refusals, and retry") · Reference §15 (`after commit`) and `examples/billing/billing.velle` (`ReceiptEmail`: the outgoing direction as a record the host acts on) · the registered-functions residue item on generators (`randomUUID`, a function with no arguments and a non-determinism flag, re-run on retry): the one non-pure function Velle already contemplates · OQ60 (transient acts in practice)
+**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2 and D3 are decided, and D4 awaits him.
+
+**In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
+
+**See:** `wiki/Guides/Extension-functions.md` (a function is pure, is evaluated as often as Velle likes, never fails, and never reads the clock) · Reference §21 (refusal at the door; V30, a constraint may not read the clock) · Reference §8 (membership is the predicate over current state and is never stored) · `wiki/Normative/evaluation.md`, "Errors, refusals, and retry" and the scheduled-firing paragraph of "Processing one commit" (a firing that fails for a reason other than a `never` is a `FiringFailure` in the tick's `TickReport`), and "The universal transaction" (an envelope that spans API calls is the engineer's to make coherent) · Reference §15 (`after commit`) and `examples/billing/billing.velle` (`ReceiptEmail`, the outgoing direction as a record the host acts on) · OQ117 (generators such as `randomUUID`, the one function that is not pure that Velle already contemplates) · OQ60 (transient acts in practice)
 
 ---
 
 ## 1. The question
 
-The case that raised it:
+Two cases raised the question.
+
+The first case came from a chat on 2026-10-28. A sign-up should be refused when the email's domain does not accept mail. The check is a DNS lookup, and nothing in a spec can say it.
 
 ```
-transient act SignUp {
-    name: text
-    email: text
+transient act SignUp {       -- an incoming act; the act itself is not kept on the books
+    name: text               -- a field the caller supplies
+    email: text              -- a field the caller supplies
 }
 ```
 
-The owner wants sign-up refused when the email's domain does not accept mail. That is a DNS lookup. Nothing in a spec can say it today. The nearest spellings are `email matches "..."`, which checks the shape of the text, and a registered predicate `validEmail(email)`, which is Kotlin but is held to the same contract: pure, repeatable, never fails.
+The second case is Dave's, from his own work (2026-12-11), and is the one the design answers. An incoming request arrives. To decide how to handle the request, the system occasionally has to ask a separate system. The processing applies to records already in the store, not only to the request's own data, and the stored records are processed differently depending on what the separate system says. Dave: the use case exists, and Velle has no way to handle it.
+
+The second case settles whether a real spec wants this. The case also rules out any design in which the outside call sees only the incoming act: the query may need stored records, and the answer steers what the rules do next.
 
 ## 2. Why a function or a refinement cannot be the answer
 
-These are the reasons given in chat, kept so the question does not reopen them:
+These reasons were given in chat and are kept so the question does not reopen them.
 
-- **Velle chooses how often a predicate runs.** Membership is never stored; `Customer where validEmail(email)` is re-evaluated at every read, every rule check, every `exists` or `count`, every sweep. A network call in that position runs without bound on data that has not changed.
-- **The compiler reasons as if the answer cannot change.** A refusal is checked once at the door because the rules cannot change the verdict; a guarantee is proved and never checked; confluence requires one outcome in every order. A predicate whose answer depends on the world is `today` generalised, and `today` already needed V30 to keep constraints from reading it. The books could drift into a forbidden state with no act to refuse.
-- **A function never fails.** Its only "no answer" is an absent value, read as false. A timeout would make an email invalid for two seconds and valid after; testgen's cases would stop being deterministic.
+- **Velle chooses how often a predicate runs.** Membership is never stored. `Customer where validEmail(email)` is evaluated again at every read, every rule check, every `exists` or `count`, and every sweep. A network call in that position would run without limit on data that has not changed.
+- **The compiler reasons as if the answer cannot change.** A refusal is checked once at the door because the rules cannot change the verdict. A guarantee is proved and never checked, and confluence requires one outcome in every order. A predicate whose answer depends on the world behaves like `today`, and `today` already needed V30 to keep constraints from reading the clock.
+- **A function never fails.** A function's only way to give no answer is an absent value, which reads as false. A timeout would make an email invalid for two seconds and valid afterwards.
 
-So whatever this is, it is not a predicate, not usable in a `shape ... where`, and not something a rule or a sweep re-asks.
+So the construct is not a predicate, has no spelling in a `shape ... where`, and is never asked again by a later read.
 
-## 3. What Velle offers today, without a new construct
+## 3. What Velle offers today
 
-A fact about the world at a moment is an input, and inputs arrive as acts:
+A fact about the world at a moment is an input, and inputs arrive as acts.
 
-- The caller does the lookup and the act carries the answer: `SignUp { ...  domainAcceptsMail: boolean }` with `SignUp requires domainAcceptsMail`. The check is the host's; the spec only trusts a field.
-- The lookup is asynchronous: a second act `RecordDomainCheck { customer, acceptsMail, checkedOn }`, a refinement `UnverifiedCustomer`, and rules over it. The answer is on the books with a time, and a stale answer is a visible stale record.
-- The outgoing direction is already a record behind `after commit` that the host application acts on (`ReceiptEmail`).
-
-If the question settles as "leave it out", this section becomes the wiki's answer, as a worked spelling in `patterns.md` or on Reference §21, and this file is deleted.
+- The caller does the lookup and the act carries the answer: `SignUp { ... domainAcceptsMail: boolean }` with `SignUp requires domainAcceptsMail`. This works only when the caller has everything the query needs. In Dave's case the query may need stored records, which the caller does not read.
+- The lookup is asynchronous. A second act, `RecordDomainCheck { customer, acceptsMail, checkedOn }`, brings the answer back, and rules over a refinement such as `UnverifiedCustomer` act on the answer. The host application writes the round trip by hand, and the spec cannot say that the check is part of processing the request.
+- The outgoing direction is already a record behind `after commit` that the host application acts on (`ReceiptEmail` in `examples/billing/billing.velle`).
 
 ## 4. Shapes an answer could take
 
-Listed to be weighed, not chosen.
+The roster of options. D1 rules out (a).
 
-- **(a) Leave it out.** Reads from the world come in as acts; writes go out as records. Velle stays arithmetic over what is known. Cost: every system with an outside check writes the same two-act dance, and the spec cannot say that the check is required before admission.
-- **(b) A check bound to an act, run once at the door.** A declaration on a transient act that names a question to ask outside, run exactly once when the act arrives and nowhere else, whose answer either refuses the act or lands as a field on the record the rule creates. It is not a predicate: it has no spelling inside a `where`, is never re-asked, and has a failure outcome of its own (unreachable, timed out) that is a refusal kind, not `false`. Things it would need: a Kotlin registration like a function's but with a different contract (may fail, may be slow, is called once); a place in the rejection data for "the world did not answer"; a rule for what the generated tests do with it (a stub, declared alongside); a rule for whether the recorded answer may be read by a constraint later (it is a field by then, so yes).
-- **(c) A declared outgoing call whose answer comes back as an act.** The `after commit` record pattern made first-class: the spec names the call, the host implements it, and the result re-enters as an act Velle already knows how to admit. Closer to what (a) does by hand; the gain is that the spec names the round trip and the compiler can check the answer act exists.
+- **(a) Leave the construct out.** Reads from the world come in as acts, and writes go out as records. Ruled out by D1.
+- **(b) A check bound to an act, run once at the door.** A declaration on an act names a question to ask outside. The question is asked once when the act arrives, and the answer either refuses the act or becomes a field of the record the rule creates. The check sees only the act, so the check cannot serve Dave's case, where the query may need stored records.
+- **(c) A declared outgoing call whose answer comes back as an act.** The `after commit` record pattern, made first-class: the spec names the call, the host implements the call, and the result comes back as an act. The processing waits for a second act, and the spec cannot keep the call and the processing in one transaction.
+- **(d) A custom rule.** Dave, 2026-12-11: "what if it was a custom rule?" A rule already fires once, when a record enters the rule's condition, rather than at every read, so Velle does not choose how often the call runs. A rule can read stored records, and a rule body runs inside a transaction, so a failed call rolls the transaction back. D2 and D3 settle how the transaction treats the call. D4 asks how much of the rule the engineer writes in Kotlin.
 
-Dave's framing points at (b) or (a): a thing that operates differently from a function and is not a refinement.
+## 5. Decisions
 
-## 5. To settle, when it is taken up
+### D1. Whether Velle has a way to ask an outside system during processing · Decided 2026-12-11
 
-- Whether a real spec wants it. No example spec has needed an outside check yet; the email case is from a chat, not a pass. The first realistic spec that does is the data point.
-- If built: which of (b) or (c), and what the admission order is relative to the act's own `never`s (world check before or after the door checks that cost nothing).
-- What a failed call means: a refusal with its own kind, a retry, or admission with the answer absent. Reference §21 says a tick's rejection must reach a human; an outside check that fails at the door has a caller, so the refusal has somewhere to go.
-- How testgen stubs it, and whether the generated tests cover the failure outcome.
-- Whether the generators residue item (`randomUUID`, non-deterministic, re-run on retry) is the same contract or a different one. Both are "a function that is not pure"; if one contract covers both, it belongs on `VelleFunction` as a flag and not here.
+Does Velle need a construct with which a spec asks a separate system a question and processes stored records according to the answer?
+
+Recommendation: yes, given the second case in §1.
+
+**If we do it**
+- Pro: a system that consults another system to decide how to process a request can be written in Velle, with the call and the processing in one spec.
+- Con: Velle admits a call whose answer the compiler cannot know in advance, and every check that reasons about rule bodies has to treat the answer as an unknown input, as the checks already treat an act's fields.
+
+**If we don't**
+- Pro: Velle stays arithmetic over what the system already knows.
+- Con: a real class of system cannot be written in Velle, and the workarounds in §3 do not cover a query that needs stored records.
+
+**Decided:** yes, 2026-12-11. Dave: the use case exists, and Velle has no way to handle the use case.
+
+### D2. What happens when the outside call fails · Decided 2026-12-11
+
+Does an outside call follow the ordinary rules of the transaction that the call runs in?
+
+Recommendation: yes. A call that throws an exception fails the transaction, the same as any other failure in a rule body.
+
+**If we do it**
+- Pro: no new failure kind. A rejected act already reaches the caller with what was rejected and why, and a failed scheduled firing already appears in the tick's report.
+- Con: a slow call holds the transaction open while the call waits.
+
+**If we don't**
+- Pro: Velle could offer its own timeouts or a special "no answer" outcome.
+- Con: the outcome would be a new kind of result that every rule, test, and caller would have to handle.
+
+**Decided:** yes, 2026-12-11. Dave: the call may be synchronous or asynchronous, and either way the call operates inside a transaction, and the rules of transactions still apply. When the call throws an exception during an act, the transaction is rolled back and the act is rejected. When the call throws during a scheduled rule, the process fails at runtime.
+
+### D3. Who is responsible for the reliability of the outside call · Decided 2026-12-11
+
+Does the engineer who writes the call take responsibility for making the call reliable, with Velle promising nothing beyond what a transaction already promises?
+
+Recommendation: yes. This matches "The universal transaction" in `wiki/Normative/evaluation.md`, which already says that an envelope spanning API calls is the engineer's to make coherent.
+
+**If we do it**
+- Pro: Velle stays out of retries, timeouts, caching, and circuit breakers, which differ for every outside system.
+- Con: a spec that validates and passes its generated tests can still fail in production because of the outside system, and Velle cannot warn about that.
+
+**If we don't**
+- Pro: Velle could prove more about a system that calls out.
+- Con: Velle would need a model of the outside system's failures, and the model would always be wrong for somebody's system.
+
+**Decided:** yes, 2026-12-11. Dave: the engineer takes on the responsibility for reliably handling the external call and accepts the call's limitations in terms of what Velle provides.
+
+### D4. Whether the custom part is the whole rule or only the call inside a rule written in Velle
+
+Is the engineer's Kotlin the call alone, used inside a rule body written in Velle, or is the engineer's Kotlin the whole body of the rule?
+
+Recommendation: the call alone, inside a rule body written in Velle (option 1 below). The compiler keeps seeing every record the rule creates and every field the rule sets, so V2 (whether the rule leaves its guard), the confluence check, and the proofs keep working. The answer is written onto a record, so the processing rules branch on a stored field, which the compiler already knows how to read. That fits the principle that what lasts is what the rules record.
+
+Both options below are sketched against one spec. The words `ask` and `creates` and the `uses` line for an outside call are hypothetical: today `uses` names only functions and types. The spec is an example invented for this file: an order arrives, and a separate credit service says whether the customer's account is in good standing or on hold. The query needs the customer's account number, which only the stored `Customer` holds.
+
+**Option 1: the call inside a rule written in Velle**
+
+```
+uses com.example.credit.accountStanding        -- hypothetical: registers an outside call written in Kotlin
+
+shape Customer {                               -- a stored shape; the store keeps one record per customer
+    accountNumber: text                        -- known only to the store, never sent by the caller
+}
+
+shape Order {                                  -- a stored shape; the record each order request creates
+    customer: one Customer                     -- the customer who placed the order
+    status: text initially "new"               -- set by the processing rules below
+}
+
+act PlaceOrder {                               -- the incoming request
+    customer: one Customer                     -- the caller names the customer
+}
+
+rule AdmitOrder when PlaceOrder {              -- fires once for each PlaceOrder, inside the act's transaction
+    Order from { customer: customer }          -- creates the order
+}
+
+shape StandingCheck {                          -- the outside system's answer, kept on the books
+    order: one Order                           -- the order the answer is about
+    standing: text                             -- the answer
+    checkedOn: timestamp on create             -- when the answer was recorded
+}
+
+shape UncheckedOrder = Order where not exists StandingCheck for this
+                                               -- a refinement: orders with no answer yet, which serves as the guard
+
+rule CheckStanding when UncheckedOrder {       -- fires when an order enters the refinement, in the same transaction
+    StandingCheck from {                       -- the compiler sees that the body leaves the guard (V2)
+        order: this,
+        standing: ask accountStanding(customer.accountNumber)
+                                               -- hypothetical: the outside call; allowed only in a rule body; an exception rolls the transaction back (D2)
+    }
+}
+
+shape OnHoldCheck = StandingCheck where standing == "hold"
+                                               -- a refinement over the recorded answer
+
+rule HoldOrder when OnHoldCheck {              -- processing that branches on the stored answer
+    order.status = "held"                      -- the compiler sees exactly which field changes
+}
+```
+
+**Option 2: the whole rule in Kotlin**
+
+```
+uses com.example.credit.CheckStanding          -- hypothetical: registers a rule whose body is Kotlin
+
+-- Customer, Order, PlaceOrder, AdmitOrder, StandingCheck, and UncheckedOrder are declared as in option 1.
+
+rule CheckStanding when UncheckedOrder creates StandingCheck
+                                               -- hypothetical: the spec declares only which shape the body creates
+                                               -- the compiler cannot see which fields are set, or whether the new
+                                               -- StandingCheck names this order, so V2 cannot tell whether the rule leaves its guard
+```
+
+**Option 1, the call inside a rule written in Velle**
+- Pro: every check that reads rule bodies keeps working. The only unknown is one field value, which the checks treat like a field of an act.
+- Pro: the call's inputs, including stored records such as `customer.accountNumber`, are visible in the spec, so a reader sees what is sent outside.
+- Con: Velle gains a new expression, `ask`, and a rule that every use of `ask` must stand in a rule body, never in a refinement, a derivation, or a `never`.
+- Con: the answer must be recorded on a record before other rules can branch on the answer. A spec that wants the answer only for a moment still writes a record.
+
+**Option 2, the whole rule in Kotlin**
+- Pro: the engineer has full freedom in the body. Velle needs no new expression.
+- Con: the compiler cannot see the body. V2, confluence, and the proofs would have to treat the rule as able to do anything within what the rule declares, or refuse the spec.
+- Con: the business logic of the rule moves out of the spec, which goes against the purpose of Velle, a spec that a product owner and an engineer both read.
+
+#### Proposed changes
+
+- (Option 1) Reference §5 gains the `uses` line for an outside call and the `ask` expression. Reference §11 says that `ask` stands only in a rule body. `checks.md` gains a check that refuses `ask` anywhere else.
+- (Option 1) `wiki/Guides/Extension-functions.md` gains a section on outside calls: the Kotlin interface, the contract (called once per firing, may be slow, may throw), and D3's statement that reliability is the engineer's.
+- (Option 1) `wiki/Normative/evaluation.md` says that an exception from `ask` fails the transaction like any other failure in a rule body (D2).
+- (Option 1) `wiki/Normative/testgen.md` says how the generated tests stand in for an outside call.
+
+## 6. Still to settle
+
+- How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
+- Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
+- Whether the email case in §1 is served by the same construct. With option 1 the sign-up's rule asks the outside system, and the exception or a `never` over the recorded answer refuses the act.
