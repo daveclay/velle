@@ -296,7 +296,7 @@ The result value is not an act's input value. An act's input value holds every f
 - `compiler/src/main/kotlin/velle/Codegen.kt` emits, for each outside call, an interface with the call's typed arguments and a result value holding the non-reference fields the call supplies.
 - `wiki/Guides/Extension-functions.md`, in the section D4 adds on outside calls, shows the generated interface and an implementation of the interface.
 
-**Decided:** yes, 2026-12-11. Dave: Velle should emit a generated API for an outside call. Dave agreed that the call is not like an act: Velle knows which record the answer is for, which takes the burden of getting the reference right off the engineer.
+**Decided:** yes, 2026-12-11. Dave: Velle should emit a generated API for an outside call. Dave agreed that the call is not like an act: Velle knows which record the answer is for, which takes the burden of getting the reference right off the engineer. Dave, later on 2026-12-11: a call's result certainly can hold a reference. The sentence in the proposal above that says the result value never holds a reference does not stand. What stands is that Velle provides the reference to the record the rule is firing for, so the engineer's Kotlin never has to return that one.
 
 ### D6. Which fields of the declared shape Velle can provide, and how the spec says so
 
