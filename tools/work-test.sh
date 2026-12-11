@@ -496,17 +496,112 @@ refuses "the same survey name twice is refused" "already has a row" survey --num
 
 echo "reorganise"
 new_repository
+REORGANISED="$REPOSITORY/.git/work/reorganise/QUESTIONS.md"
 succeeds "reorganise begin holds the file" reorganise begin "a tidy of the sections"
+check "reorganise begin prints the copy to edit" output_says "$REORGANISED"
 refuses "another write is refused meanwhile" "held for a reorganisation" open --no-decision "acts" "A line"
-sed -i.bak 's/^## Reads$/## Reads and stores/' "$REPOSITORY/working-docs/QUESTIONS.md"
-rm "$REPOSITORY/working-docs/QUESTIONS.md.bak"
+sed -i.bak 's/^## Reads$/## Reads and stores/' "$REORGANISED"
+rm "$REORGANISED.bak"
 succeeds "reorganise done commits the edit" reorganise done "QUESTIONS.md: Reads is renamed"
 check "the edit is committed" test "$(in_repository log -1 --format=%s)" = "QUESTIONS.md: Reads is renamed"
 succeeds "writes go through again" open --no-decision "reads and stores" "A line"
+check "the checkout of main has the edit" questions_say "## Reads and stores"
 succeeds "reorganise begin again" reorganise begin "a mistake"
-echo "rubbish" >> "$REPOSITORY/working-docs/QUESTIONS.md"
+echo "rubbish" >> "$REORGANISED"
 succeeds "reorganise drop discards the edit" reorganise drop
 check "the dropped edit is gone" questions_do_not_say "rubbish"
+
+echo "a task, with no OQ"
+new_repository
+refuses "a task name in capitals is refused" "task name" start Fix-It "first session"
+refuses "a task name that looks like an OQ is refused" "may not begin like an OQ" start oq3-fix "first session"
+refuses "a task may not take a branch the script uses" "uses itself" start verified "first session"
+refuses "a task has no design conversation" "no design conversation" start fix-message --discuss "first session"
+QUESTIONS_BEFORE=$(questions)
+MAIN_BEFORE=$(in_repository rev-parse main)
+succeeds "start takes a task" start fix-message "first session"
+check "start prints the task's worktree" output_says "$(worktree_of fix-message)"
+check "the task's branch carries its name" in_repository show-ref --verify -q refs/heads/fix-message
+check "a task commits nothing on main" test "$(in_repository rev-parse main)" = "$MAIN_BEFORE"
+check "a task leaves QUESTIONS.md alone" test "$(questions)" = "$QUESTIONS_BEFORE"
+refuses "a second start of a held task is refused" "is held" start fix-message "second session"
+check "the refusal names the holder" output_says "first session"
+succeeds "status" status
+check "status lists the task" output_says "fix-message  since 2026-11-28  first session"
+echo "fixed" > "$(worktree_of fix-message)/compiler/Message.kt"
+commit_in "$(worktree_of fix-message)" "The message is fixed"
+refuses "a task is never settled" "never settled" finish fix-message -m "the message reads well" --settled "| OQ1 — x | y |"
+succeeds "finish merges the task" finish fix-message -m "the message reads well"
+check "the merge commit names the task" test "$(in_repository log -1 --format=%s)" = "Merge fix-message: the message reads well"
+check "the task's code is in the checkout of main" test -f "$REPOSITORY/compiler/Message.kt"
+check "the checkout of main is clean" test -z "$(in_repository status --porcelain)"
+check "the task's branch is deleted" test -z "$(in_repository branch --list fix-message)"
+check "the task's worktree is removed" test ! -d "$(worktree_of fix-message)"
+check "the merge is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
+succeeds "status after the task" status
+check "no task is held" test "$(echo "$OUTPUT" | grep -A1 'Tasks being built' | tail -1)" = "  none"
+succeeds "start another task" start tidy-names "second session"
+succeeds "release gives the task back" release tidy-names
+check "release keeps the task's branch" in_repository show-ref --verify -q refs/heads/tidy-names
+succeeds "resume takes the task again" resume tidy-names
+check "resume prints the worktree" output_says "$(worktree_of tidy-names)"
+succeeds "finish of a task that changed nothing" finish tidy-names -m "nothing"
+check "it says nothing was merged" output_says "nothing was merged"
+check "the empty task's branch is deleted" test -z "$(in_repository branch --list tidy-names)"
+SLOW_TESTS=true succeeds "a passing run" test
+succeeds "start a task to fail" start break-things "worker"
+echo "broken" > "$(worktree_of break-things)/compiler/Broken.kt"
+commit_in "$(worktree_of break-things)" "Broken"
+succeeds "finish" finish break-things -m "things break"
+SLOW_TESTS=false succeeds "a failing run" test
+succeeds "status after the failure" status
+check "status names the task merged since the last pass" output_says "merged since: break-things"
+
+echo "the files of an investigation, uncommitted in the main checkout"
+new_repository
+echo "-- a probe" > "$REPOSITORY/working-docs/probe.velle"
+echo "changed by Dave" >> "$REPOSITORY/compiler/Compiler.kt"
+succeeds "open works beside uncommitted files" open --no-decision "acts" "A line opened during an investigation"
+succeeds "start a task" start add-reads "worker"
+echo "reads" > "$(worktree_of add-reads)/compiler/Reads.kt"
+commit_in "$(worktree_of add-reads)" "Reads"
+succeeds "finish merges beside uncommitted files" finish add-reads -m "reads"
+check "the probe is still uncommitted" test "$(in_repository status --porcelain -- working-docs/probe.velle)" = "?? working-docs/probe.velle"
+check "Dave's change is still uncommitted" test "$(in_repository status --porcelain -- compiler/Compiler.kt)" = " M compiler/Compiler.kt"
+check "the merged code is in the checkout" test -f "$REPOSITORY/compiler/Reads.kt"
+check "the merge committed neither" test -z "$(in_repository diff --name-only main^1 main -- working-docs/probe.velle compiler/Compiler.kt)"
+succeeds "start a task that changes Dave's file" start change-compiler "worker"
+echo "changed by the task" > "$(worktree_of change-compiler)/compiler/Compiler.kt"
+commit_in "$(worktree_of change-compiler)" "The compiler changes"
+MAIN_BEFORE=$(in_repository rev-parse main)
+refuses "finish refuses a branch that changes an uncommitted file" "ask Dave whether to commit them" finish change-compiler -m "the compiler"
+check "the refusal names the file" output_says "compiler/Compiler.kt"
+check "main did not move" test "$(in_repository rev-parse main)" = "$MAIN_BEFORE"
+check "Dave's change is untouched" grep -q "changed by Dave" "$REPOSITORY/compiler/Compiler.kt"
+
+echo "the main checkout on another branch"
+new_repository
+in_repository checkout -q -b daves-branch
+echo "investigating" > "$REPOSITORY/compiler/Investigation.kt"
+succeeds "open works with the main checkout on another branch" open --no-decision "acts" "A line opened from a branch"
+check "the line is on main" sh -c "git -C '$REPOSITORY' show main:working-docs/QUESTIONS.md | grep -qF 'A line opened from a branch'"
+check "the main checkout stays on its branch" test "$(in_repository symbolic-ref --short HEAD)" = "daves-branch"
+succeeds "start an OQ" start oq2 "worker"
+echo "# OQ2 — Decide what a read returns, rewritten" > "$REPOSITORY/working-docs/questions/OQ2-second.md"
+succeeds "share takes the OQ's file from the main checkout" share oq2
+check "main has the file as the main checkout has it" sh -c "git -C '$REPOSITORY' show main:working-docs/questions/OQ2-second.md | grep -qF 'rewritten'"
+echo "reads" > "$(worktree_of oq2)/compiler/Reads.kt"
+commit_in "$(worktree_of oq2)" "Reads"
+succeeds "finish merges into main" finish oq2 -m "reads" --settled "| OQ2 — what a read returns | Reference §22 |"
+check "main has the merge" test "$(in_repository log -1 --format=%s main)" = "Merge OQ2: reads"
+check "main has the code" in_repository cat-file -e main:compiler/Reads.kt
+check "the main checkout's branch did not gain the code" test ! -e "$REPOSITORY/compiler/Reads.kt"
+check "the main checkout is still on its branch" test "$(in_repository symbolic-ref --short HEAD)" = "daves-branch"
+check "the investigation is untouched" test "$(in_repository status --porcelain -- compiler/Investigation.kt)" = "?? compiler/Investigation.kt"
+check "main is pushed" test "$(in_repository rev-parse main)" = "$(in_repository rev-parse origin/main)"
+rm "$REPOSITORY/compiler/Investigation.kt"
+in_repository checkout -q main
+check "a checkout of main afterwards has the merge" test -f "$REPOSITORY/compiler/Reads.kt"
 
 echo "the slow tests"
 new_repository

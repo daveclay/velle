@@ -19,85 +19,105 @@ the script that lets several sessions work at once (`tools/work`).
 
 Each of `compiler/`, `wiki/`, `examples/`, and `apis/` has its own
 `CLAUDE.md` with the rules for files under it. Two skills hold the
-procedures: `oq` for opening, investigating, and deciding an open question,
-and `implement` for implementing a decided one through to the commit that
-settles it.
+procedures: `oq` for opening, investigating, and deciding an open question
+(OQ), and `implement` for building a change in a worktree, for a task or for
+a decided OQ, through to the merge.
 
 ## Several sessions at once
 
 Dave runs several sessions on this repository at the same time. The script
 `tools/work` keeps them apart; `tools/work help` lists its commands.
 
-- No session edits a file in the main checkout, `/Users/daveclay/code/velle`
-  on the branch `main`, except the file of an OQ the session holds.
-- Work on an OQ begins as a design conversation, on `main`, with no
-  worktree (Dave, 2026-12-06: "the OQ file is first created on `main`,
-  committed, then when any code needs to be modified, start the worktree").
-  `tools/work start oq<n> --discuss "<which session this is>"` gives the OQ
-  to this session alone and makes no branch. The session writes the OQ's
-  file in the main checkout and talks the OQ through with Dave there.
-- A worktree (a second checkout of the repository in another directory,
-  under `.claude/worktrees/`, on a branch `oq<n>`) is made only when a file
-  other than the OQ's file is to change. `tools/work start oq<n> "<which
-  session this is>"` makes the worktree for a build, once Dave has decided
-  and said to build, and takes over the design conversation's hold.
-  `tools/work worktree oq<n>` makes the worktree for a design conversation
-  whose investigation needs a survey file or a probe test. Every edit and
-  every commit of those files happens in the worktree.
-  `tools/work finish oq<n>` merges the branch, or only gives the OQ back
-  when the OQ has no branch.
-- An OQ's file is the one file a session writes in the main checkout (Dave,
+The main checkout is `/Users/daveclay/code/velle`, the directory Dave works
+in. The main checkout is on whatever branch Dave has checked out, which is
+often `main` and need not be. No rule and no command assumes the branch.
+`tools/work` writes `main` without a checkout, and brings the main checkout
+up to date only when the main checkout is on `main`.
+
+Dave, 2026-12-11: the OQ process was too restrictive, because a session read
+"let me continue working on things while you write code" as a rule that
+nothing happens without an OQ. Three kinds of work follow from that, and
+only the third needs an OQ.
+
+- **A chat investigation needs no OQ and no worktree.** When Dave is
+  investigating with a session, he is working on that one thing. The
+  session reads code, runs the compiler, and writes whatever files the
+  investigation needs, such as a probe spec, a test, or a document, in the
+  main checkout, where Dave can open them. Those files stay uncommitted.
+  When the investigation ends, the session asks Dave which of them to
+  commit, and commits nothing until he says.
+- **A change to code is made in a worktree, and needs no OQ.** A change to
+  code is the point where Dave waits for something and wants to work on
+  something else, so the change happens apart from the main checkout. When
+  Dave says to build something, the session builds the change. `tools/work
+  start <task> "<which session this is>"` makes a worktree (a second
+  checkout of the repository in another directory, under
+  `.claude/worktrees/`) on a branch named for the task, such as
+  `fix-tick-message`. Every edit and every commit of the change happens in
+  the worktree. `tools/work finish <task> -m "<what changed>"` tests the
+  branch and merges the branch into `main`.
+- **An OQ is an issue: something that needs investigation, documentation,
+  or a decision from Dave, and that Dave wants to come back to.**
+  An OQ is opened when Dave asks for one, or when a session finds work that
+  nobody is doing now. The `oq` skill holds the procedure.
+
+The rest of this section is about OQs.
+
+- Work on an OQ begins as a design conversation in the main checkout, with
+  no worktree. `tools/work start oq<n> --discuss "<which session this is>"`
+  gives the OQ to this session alone and makes no branch.
+  `tools/work start oq<n> "<which session this is>"` makes the worktree for
+  a build, on the branch `oq<n>`, and takes over the design conversation's
+  hold. `tools/work finish oq<n>` merges the branch, or only gives the OQ
+  back when the OQ has no branch.
+- An OQ's file is written in the main checkout, never in a worktree (Dave,
   2026-12-04: "I need the OQ files in my current branch, not on the separate
   worktrees. Otherwise I can't find them"). The session that holds the OQ
   writes `working-docs/questions/OQ<n>-<slug>.md` under
-  `/Users/daveclay/code/velle`, never the copy in its worktree, and runs
-  `tools/work share oq<n>` after each edit Dave is to read. That command
-  commits the file on `main` and links the OQ's line in `QUESTIONS.md` to
-  it, one session at a time.
+  `/Users/daveclay/code/velle` and runs `tools/work share oq<n>` after each
+  edit Dave is to read. That command commits the file on `main` and links
+  the OQ's line in `QUESTIONS.md` to the file, one session at a time.
 - A question that comes up during a build comes back to the main checkout,
   where Dave reads in IDEA (Dave, 2026-12-06). The build writes the question
   as a decision in the file of its OQ there, or opens a new OQ and writes
   that OQ's file there, and runs `tools/work waiting oq<n>`, which commits
-  the file and opens it in IDEA. Nothing Dave is asked to read is left in a
-  worktree.
+  the file and opens the file in IDEA. Nothing Dave is asked to read is left
+  in a worktree.
 - The session Dave is talking to works a design conversation itself, one
   conversation at a time, and never gives one to a worker (Dave,
   2026-12-06). When Dave leaves one OQ to talk about another, the first
   stays held with its file committed on `main`.
-- Only builds go to workers. A session that is building an OQ and is given
-  another OQ, to build or to talk about, gives each build to a worker of its
-  own, started in the background in that OQ's worktree, and stays free to
-  talk to Dave (the `implement` skill, "Managing sessions"). A worktree
-  keeps the files of two OQs apart. It does not get them worked at the same
-  time.
+- Only builds go to workers. A session that is building and is given
+  something else, to build or to talk about, gives each build to a worker of
+  its own, started in the background in that build's worktree, and stays
+  free to talk to Dave (the `implement` skill, "Managing sessions").
 - `working-docs/QUESTIONS.md` and `working-docs/examples/survey/README.md`
   are written only by `tools/work`, on `main`. A branch that changes either
-  is refused by `finish`. Read both from the main checkout, never from a
-  branch's copy, which is out of date.
+  is refused by `finish`. Read both as `main` holds them, with
+  `git show main:working-docs/QUESTIONS.md`, never from a branch's copy,
+  which may be out of date.
 - Every newly opened OQ says at the front of its line whether it needs a
   decision from Dave. An OQ that a build opens and that needs no decision is
   built next without asking; one that needs his decision is reported to him
   (the `oq` skill §2, the `implement` skill §6, "The OQs a build opens").
-- An OQ's line in `QUESTIONS.md` on `main` links to the OQ's file whenever
-  it has one. `tools/work share oq<n>` writes the link while the OQ stays
-  held.
 - `tools/work view oq<n> [D<k>]` opens an OQ's file in IDEA, at the named
   decision or the first one not decided. A session points Dave at an OQ's
-  file with it.
-- `tools/work status` says which OQs are held and by whom, which wait on
-  Dave, whether the slow example tests are running, and the last commit of
-  `main` that passed them, which the branch `verified` points at.
+  file with that command.
+- `tools/work status` says which OQs and tasks are held and by whom, which
+  OQs wait on Dave, whether the slow example tests are running, and the
+  last commit of `main` that passed them, which the branch `verified` points
+  at.
 
 ## Working documents
 
-`working-docs/` holds exactly `QUESTIONS.md`, `questions/` (one file per
-open question, `OQ<n>-<slug>.md`), and `examples/` (survey specs that probe
-a gap). Nothing else: no TODO file, no investigation or audit files.
-`QUESTIONS.md` is a directory, one line per open question, and a question
-whose context fits in its line has no file. Every work item has an OQ tag:
-it is a `- [ ]` line in its OQ's file, or a tagged line of its own in
-`QUESTIONS.md`, never a `- [ ]` there. See the `oq` skill before touching
-any of it.
+`working-docs/` holds `QUESTIONS.md`, `questions/` (one file per open
+question, `OQ<n>-<slug>.md`), `examples/` (survey specs that probe a gap),
+and anything else a session or Dave puts there, such as the documents and
+probe files of an investigation. `QUESTIONS.md` is a directory, one line
+per open question, and a question whose context fits in its line has no
+file. A work item of an OQ is a `- [ ]` line in the OQ's file, never a
+`- [ ]` line in `QUESTIONS.md`. See the `oq` skill before touching
+`QUESTIONS.md` or an OQ's file.
 
 References run one way: working documents may cite the wiki and the code;
 the wiki and the code never cite `working-docs/`, except `QUESTIONS.md` by
@@ -157,10 +177,11 @@ message, and every chat message.
 - Say "query" for one read request. "Question" is reserved for the
   questions for Dave.
 - No em-dashes. Start a new sentence instead. Dates are absolute.
-- Every decision for Dave is written into the OQ file as its own section
-  before it is mentioned in chat; the chat message points at the file and
-  section. When Dave says "let's talk about this", stop editing and reason
-  in chat; the document is written once, afterwards.
+- In a chat investigation, a question for Dave is asked in chat. A decision
+  on an OQ is written into the OQ's file as its own section before the
+  decision is mentioned in chat, and the chat message points at the file
+  and section. When Dave says "let's talk about this", stop editing and
+  reason in chat; any document is written once, afterwards.
 - When Dave calls a construct awkward while saying the use case is
   legitimate, step back to whether the construct should exist at all before
   fixing its form.

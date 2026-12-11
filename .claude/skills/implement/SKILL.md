@@ -1,9 +1,28 @@
 ---
 name: implement
-description: How to build a decided OQ into Velle, from the implementation plan to the commit that settles it. Use when every decision in an OQ is decided and the work is to implement it in the compiler, document it in the wiki, write or update the examples that exercise it, regenerate the examples' output, run the suite, and make the settling commit that deletes the OQ file. Also use for any compiler change that needs the examples regenerated.
+description: How to build a change into Velle in a worktree, for a task Dave asked for or for a decided OQ, through to the merge. Use when Dave says to build something, or when every decision in an OQ is decided and the work is to implement it in the compiler, document it in the wiki, write or update the examples that exercise it, regenerate the examples' output, run the suite, and merge (for an OQ, with the settling commit that deletes the OQ file). Also use for any compiler change that needs the examples regenerated.
 ---
 
-# Building a decided OQ
+# Building a change
+
+A change is built either as a task or as an OQ. A task is a change Dave
+told a session to build, with no OQ (Dave, 2026-12-11: "if I tell you to
+build something, build it"). The session takes the task with
+`tools/work start <task> "<which session this is>"`, where `<task>` is a
+short name of lower-case words joined by hyphens, such as
+`fix-tick-message`. That command makes a branch and a worktree named for
+the task and commits nothing on `main`. The session then follows §1 to §3
+in the worktree, commits as it goes, and finishes with
+`tools/work finish <task> -m "<what changed>"` ("Finishing a branch"). A
+task has no OQ file, no work items, no flag in `QUESTIONS.md`, and no
+settled row, so everything below about those applies only to an OQ.
+`tools/work resume <task>` and `tools/work release <task>` work as they do
+for an OQ.
+
+A question that comes up during a task and needs Dave's decision is asked
+in chat when Dave is in the conversation. When the task is with a worker,
+or Dave wants to come back to the question, the session opens an OQ for the
+question (the `oq` skill §2).
 
 The `oq` skill covers opening, investigating, and deciding. This skill
 starts when every decision in the file carries `· Decided` and ends with the
@@ -320,6 +339,10 @@ item 2), for a question it uncovers, or for a failure of the slow tests.
 
 ### Managing sessions
 
+Everything in this section applies to a task as to an OQ. A task's worker
+gets the task's worktree from `tools/work start <task>`, and its brief has
+no OQ file in it.
+
 A managing session gives several OQs to workers and merges what they build.
 Dave may run more than one managing session at a time. They do not talk to
 each other; `tools/work` keeps them apart. A managing session never edits
@@ -403,6 +426,18 @@ report. A session with no managing session finishes its own.
    the worktree, and asks for the slow tests.
 3. When it refuses, fix what it names on the branch and finish again.
 
+A task finishes with `tools/work finish <task> -m "<what changed>"`. The
+command runs the same checks and tests, merges the branch as
+`Merge <task>: ...`, deletes the branch and the worktree, and asks for the
+slow tests. A task takes no `--settled` row.
+
+`finish` writes `main` without a checkout, so the main checkout may be on
+any branch. When the main checkout is on `main`, `finish` brings the main
+checkout up to date and leaves every uncommitted file there alone. The
+command refuses a branch that changes a file with uncommitted changes in a
+checkout of `main`, because those may be the files of Dave's investigation.
+Ask Dave whether to commit them, then finish again.
+
 A branch that changes only files under `working-docs/`, files under
 `.claude/skills/`, or a `CLAUDE.md` in any directory finishes with no tests
 run, and no slow run is asked for (Dave, 2026-11-28). A design conversation
@@ -425,9 +460,9 @@ ends. No session owns it.
   `git bisect` over the merge commits from `verified` to `main` finds it
   when the failure does not say. A failed run does not stop `finish` (Dave,
   2026-11-28).
-- A fix is work like any other: `tools/work open` gives it a tag, and it is
-  built and finished on its own branch. A fix that needs no decision is
-  built without asking ("The OQs a build opens").
+- A fix that needs no decision is built without asking, as a task on its
+  own branch. A fix that needs Dave's decision, or that nobody is building
+  now, gets an OQ from `tools/work open` ("The OQs a build opens").
 - After a pass, grep the generated files for the tag of every OQ merged
   since the pass before (§4, item 3).
 
