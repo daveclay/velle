@@ -1,6 +1,6 @@
 # OQ72 — Whether a spec may ask the world a question: a call out of the system that decides how a request is processed
 
-**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1, D2, D3, D5 and D6 are decided. D4 is open, with option 3 as the working design, and §6 lists what is still to be worked out.
+**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. Needs Dave's decision: D1 to D6 are decided, and D7 awaits him. §6 lists what is still to be worked out.
 
 **In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
 
@@ -102,7 +102,7 @@ Recommendation: yes. This matches "The universal transaction" in `wiki/Normative
 
 **Decided:** yes, 2026-12-11. Dave: the engineer takes on the responsibility for reliably handling the external call and accepts the call's limitations in terms of what Velle provides.
 
-### D4. What the engineer's Kotlin supplies: one field value, a whole record, or the whole rule
+### D4. What the engineer's Kotlin supplies: one field value, a whole record, or the whole rule · Decided 2026-12-11
 
 Does the outside call return one field value (option 1), a whole record of a shape declared in the spec (option 3), or is the engineer's Kotlin the whole body of the rule (option 2)?
 
@@ -274,6 +274,8 @@ Two consequences follow:
 
 **Not decided.** Dave's direction, 2026-12-11: a form of option 3 is what he wants, with Velle providing the reference to the record the rule is firing for, such as `order: this`, so the engineer's Kotlin never supplies the reference. D4 is far from settled, because how Velle provides those fields has to be worked out first. That is D6. Dave, later on 2026-12-11: the external call could return anything, references to other records included, and the rule could provide any record or field available at that point in the rule. The sketch now in option 3 is the working design that came out of that exploration, and Dave said the sketch looks right.
 
+**Decided:** option 3, 2026-12-11. The words the sketch uses for the declaration and the statement are not decided; that is D7.
+
 ### D5. Whether Velle generates a typed Kotlin interface for each outside call · Decided 2026-12-11
 
 Does Codegen emit, for each outside call a spec declares, a typed Kotlin interface that the engineer implements: the call's arguments in, and a generated result value out?
@@ -319,6 +321,14 @@ Not yet worked out, and to be settled before a recommendation is made:
 - How the generated result value of D5 is derived from the shape once the split is known.
 
 **Decided:** 2026-12-11, answered by the sketch in option 3 of D4. Velle can provide any record or field available at that point in the rule, as in (i) to (iv). The rule creates the record with a `from` block that gives each field exactly one expression, and that expression may read `this`, a stored record, or the call's result, so no field has two sources. The call may provide a reference (D5, Dave's later note). D5's generated result value is built from the shape the `call` declaration gives for its result, not from the stored record's shape.
+
+### D7. How a spec spells an external call and the use of its result
+
+What words does a spec use to declare an external call, to declare the shape of the call's result, and to ask the call in a rule body and name the result?
+
+The option 3 sketch in D4 uses four hypothetical words. `call` declares the external call and the call's arguments. `returns` introduces the shape of the call's result. `ask` runs the call in a rule body. `as` names the result, so that the rule's `from` block can read the result's fields, such as `answer.standing`.
+
+No recommendation yet. The spelling is a surface decision for Dave.
 
 ## 6. Still to settle
 
