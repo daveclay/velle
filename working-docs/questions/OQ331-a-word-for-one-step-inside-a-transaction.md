@@ -1,8 +1,8 @@
-# OQ331 — Which word names handing a finished transaction to the store, so that "commit" means only one step inside a transaction?
+# OQ331 — Which of its two meanings keeps the word "commit", and which word names the other?
 
-**Status:** opened 2026-12-10 from a chat with Dave about when prohibitions are checked. D1 decided 2026-12-11. Needs Dave's decision: D2, D3, and D4 await him.
+**Status:** opened 2026-12-10 from a chat with Dave about when prohibitions are checked. Needs Dave's decision: D1, D2, D3, and D4 await him.
 
-**In plain terms:** Velle uses the word "commit" for two different things. One is each small step while the system handles a request, which nothing saves yet. The other is the end of the request, when the finished result is handed to the store to keep. "Commit" stays the word for the small steps, and the end gets a word of its own.
+**In plain terms:** Velle uses the word "commit" for two different things. One is each small step while the system handles a request, which nothing saves yet. The other is the end of the request, when the finished result is handed to the store to keep. One of the two keeps the word "commit", and the other gets a word of its own.
 
 **See:** `wiki/Normative/GLOSSARY.md`, the entries "commit" and "transaction" (OQ329), which define both meanings today; Reference §4, "Where commits come from", which defines the step; Reference §11, "Transactions and `after commit`", which defines the transaction; `wiki/Normative/evaluation.md`, line 44 (step 7) and line 133 (guarantee U2), which describe handing the transaction to the store; `wiki/Guides/Act-API.md`, `wiki/Guides/Store-API.md`, and `wiki/Guides/Serving-a-system.md`, which name the generated `commit` function, `CommitCallback`, and `afterCommit`; `examples/membership/membership.velle`, the rules `CountVisit` and `ApplyDeposit`, which use both keywords.
 
@@ -62,7 +62,7 @@ Both rules are in `examples/membership/membership.velle`, lines 104 to 116 and 1
 
 ## 2. What to decide
 
-### D1. Which word names handing a finished transaction to the store? · Decided 2026-12-11
+### D1. Which word names handing a finished transaction to the store?
 
 Which meaning keeps the word "commit", and which word names the other one?
 
@@ -77,7 +77,7 @@ Candidates for the word that names the hand-over. The word must not name a mecha
 **If "commit" keeps the step**
 - Pro: `on commit`, the compiler's names for the step, and most of the roughly 1,000 uses of "commit" across 49 wiki files stay as they are.
 - Pro: Reference §4's claim that Velle has no database vocabulary stays true in the part of Velle that an author reads.
-- Con: an engineer who knows databases expects "commit" to mean "kept for good". The glossary must say that a commit is not kept until the transaction is saved.
+- Con: an engineer who knows databases reads "commit" as a database commit, and that is the first meaning an engineer thinks of. In Velle the word is only an analogy. The docs must say, wherever an engineer first meets the word, that a Velle commit is one step inside a transaction, is not a database commit, and reaches the store only when the transaction is saved. An engineer who skips those sentences is still misled.
 - Con: the public API changes (D3, D4).
 
 **If "commit" keeps the save, and the step is renamed**
@@ -90,7 +90,6 @@ Candidates for the word that names the hand-over. The word must not name a mecha
 - `wiki/Normative/evaluation.md`, step 7 and guarantee U2, and every other wiki sentence in which "commit" means the hand-over, use "save".
 - `wiki/Reference/Reference-04-State-and-commits.md`, line 3: the sentence "There is no save, load, insert, or query call to write" is reworded, so that the sentence does not read against the keyword of D2.
 
-**Decided:** "save", 2026-12-11. Dave turned the question around on 2026-12-10, after the first draft of this OQ proposed renaming the step: "maybe it's the _other_ behavior we should change the terminology on", naming the moment as "the ending of the transaction by handing off the records to the store api". On 2026-12-11 Dave added a condition for keeping "commit" for the step: "to engineers, 'commit' still means a db transaction commit, and will be the first thing they think of when they see the word. In velle, it's more like an analogy, which can be problematic if engineers don't realize 'commit' isn't what they think it is. That should be made explicit in the docs, if we keep it." The build therefore says, at each place where an engineer first meets the word, that a Velle commit is one step inside a transaction, that a commit is not a database commit, and that nothing reaches the store until the transaction is saved.
 
 ### D2. Does the keyword `after commit` become `after save`?
 
@@ -175,7 +174,5 @@ The compiler's names that mean one step keep "commit": `CommitProcessor`, `Commi
 
 ## 3. Work items
 
-- [x] Record Dave's answer to D1.
-- [ ] Say in so many words, where an engineer first meets the word "commit", that a Velle commit is one step inside a transaction and is not a database commit, and that nothing reaches the store until the transaction is saved: the glossary entry "commit"; Reference §4, the opening paragraph and "Where commits come from"; `wiki/Guides/Act-API.md`; `wiki/Guides/Store-API.md`; and `wiki/Normative/evaluation.md`, "Commits and transactions".
-- [ ] Record Dave's answers to D2, D3, and D4.
+- [ ] Record Dave's answers to D1, D2, D3, and D4.
 - [ ] Write "The build" from the decided lists of proposed changes.
