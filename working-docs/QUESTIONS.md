@@ -175,7 +175,6 @@ A frontend framework grown from the console: given the model description and not
 - **[OQ68](questions/OQ68-builtin-types-as-registered.md)** — the eight builtin scalar types implemented through `velle.ext.VelleType`, the API the public uses, so Velle eats its own dogfood: every builtin branch in the compiler and the store becomes a registry lookup, and what the API cannot say about `decimal` or `Date` (booleans and durations as literal forms, the numeric tower, text predicates) is the hole found first · opened 2026-10-24 at Dave's direction; inventory, the holes, and D1–D5 to settle · D4 reversed 2026-10-26: follows OQ66 · one work item (the numeric tower, from the settled OQ82)
 - **[OQ72](questions/OQ72-reaching-the-world.md)** — whether a spec may ask the world a question, such as whether an email's domain accepts mail, and refuse an act on the answer; not a function and not a refinement (Velle chooses how often a predicate runs, the compiler assumes the answer cannot change, a function never fails), so if it exists it is a separate construct run once at the door, or it is left out and the input-act pattern is documented · opened 2026-10-28 at Dave's request; not designed, leaving it out is an open option
 - **OQ127** — Confirm, when `why`/provenance lands (Reference §22, the `why` item), that an outcome record a transient act's rules created can be traced back to the request that is gone: the step from an outcome to the vanished act exists only if compilation keeps its own trace, which is tooling, not state. Re-homed 2026-11-13 from OQ43, where it was parked at OQ39's settling.
-- **[OQ331](questions/OQ331-a-word-for-one-step-inside-a-transaction.md)** — (being discussed since 2026-12-10) Needs Dave's decision. Choose which of its two meanings keeps the word "commit" (one step inside a transaction, or handing the finished transaction to the store) and the word for the other, with the keyword, API, and store names that follow: D1 to D4 await Dave.
 
 ## Examples and docs
 
@@ -189,6 +188,7 @@ A frontend framework grown from the console: given the model description and not
 
 | tag | retired to |
 |---|---|
+| OQ331 — "commit" keeps both of its meanings, and no word changes | nothing changes; decided 2026-12-11 |
 | OQ330 — Reference §4 no longer uses "commit" to mean "save" | `wiki/Reference/Reference-04-State-and-commits.md`, "Where commits come from" |
 | OQ329 — the glossary defines "commit" and "transaction" | `wiki/Normative/GLOSSARY.md`, the entries "commit" and "transaction" |
 | OQ327 — the rule about judging a questionable test spec is a working rule | Root `CLAUDE.md`, "Judging a spec that tests the validator"; the `oq` skill §4; the `implement` skill §1 |
