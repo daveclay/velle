@@ -62,7 +62,7 @@ Both rules are in `examples/membership/membership.velle`, lines 104 to 116 and 1
 
 ## 2. What to decide
 
-### D1. Which word names handing a finished transaction to the store?
+### D1. Which word names handing a finished transaction to the store? · Decided 2026-12-11
 
 Which meaning keeps the word "commit", and which word names the other one?
 
@@ -90,6 +90,7 @@ Candidates for the word that names the hand-over. The word must not name a mecha
 - `wiki/Normative/evaluation.md`, step 7 and guarantee U2, and every other wiki sentence in which "commit" means the hand-over, use "save".
 - `wiki/Reference/Reference-04-State-and-commits.md`, line 3: the sentence "There is no save, load, insert, or query call to write" is reworded, so that the sentence does not read against the keyword of D2.
 
+**Decided:** no word changes, and the OQ closes with no changes (Dave, 2026-12-11). Dave had read "commit" as the name for the change between one pre-state and the next post-state, which is what the wiki already says a commit is, and the hand-over to the store matches what an engineer already means by a database commit. D2, D3, and D4 fall away with D1.
 
 ### D2. Does the keyword `after commit` become `after save`?
 
