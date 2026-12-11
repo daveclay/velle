@@ -1,6 +1,6 @@
 # OQ72 — Whether a spec may ask the world a question: a call out of the system that decides how a request is processed
 
-**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. D1 to D5 are decided. Needs Dave's decision on which fields Velle provides and which the call provides, which is listed in §6 and has no decision section yet.
+**Status:** opened 2026-10-28 at Dave's request, out of a chat about validating an email address on an incoming act. D1 to D5 are decided. Needs Dave's decision on which fields Velle can provide, which is listed in §6 and has no decision section yet.
 
 **In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
 
@@ -242,7 +242,7 @@ The compiler checks that every field of the shape is supplied by exactly one sid
 - (Option 3) `wiki/Normative/evaluation.md` says that an exception from the call fails the transaction like any other failure in a rule body (D2).
 - (Option 3) `wiki/Normative/testgen.md` says how the generated tests stand in for an outside call.
 
-**Decided:** 2026-12-11. Dave: Velle provides the reference to the record the rule is firing for, such as `order: this`, as option 3 does, so the engineer's Kotlin never supplies the reference. The rules for which fields Velle provides and which fields the call provides are not decided and are still to be worked out (§6).
+**Decided:** 2026-12-11. Dave: Velle provides the reference to the record the rule is firing for, such as `order: this`, as option 3 does, so the engineer's Kotlin never supplies the reference. The rules for which fields Velle can provide are not decided and are still to be worked out (§6).
 
 ### D5. Whether Velle generates a typed Kotlin interface for each outside call · Decided 2026-12-11
 
@@ -270,7 +270,7 @@ The result value is not an act's input value. An act's input value holds every f
 
 ## 6. Still to settle
 
-- Which fields of the declared shape Velle provides, such as a reference to the record the rule is firing for, and which fields the outside call provides (D4).
+- Which fields of the declared shape Velle can provide, such as a reference to the record the rule is firing for (D4).
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
 - Whether a call may return several records, such as a `many` of a shape, and how the rule then supplies each record's references.
