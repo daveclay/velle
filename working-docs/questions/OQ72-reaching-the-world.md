@@ -102,13 +102,13 @@ Recommendation: yes. This matches "The universal transaction" in `wiki/Normative
 
 **Decided:** yes, 2026-12-11. Dave: the engineer takes on the responsibility for reliably handling the external call and accepts the call's limitations in terms of what Velle provides.
 
-### D4. Whether the custom part is the whole rule or only the call inside a rule written in Velle
+### D4. What the engineer's Kotlin supplies: one field value, a whole record, or the whole rule
 
-Is the engineer's Kotlin the call alone, used inside a rule body written in Velle, or is the engineer's Kotlin the whole body of the rule?
+Does the outside call return one field value (option 1), a whole record of a shape declared in the spec (option 3), or is the engineer's Kotlin the whole body of the rule (option 2)?
 
-Recommendation: the call alone, inside a rule body written in Velle (option 1 below). The compiler keeps seeing every record the rule creates and every field the rule sets, so V2 (whether the rule leaves its guard), the confluence check, and the proofs keep working. The answer is written onto a record, so the processing rules branch on a stored field, which the compiler already knows how to read. That fits the principle that what lasts is what the rules record.
+Recommendation: option 3, which Dave proposed on 2026-12-11: "if something is returned by the external call, Velle would need to know about its shape. I would imagine the engineer needs to write the resulting shape like `from` but the record comes from the external call." In options 1 and 3 the rule body is written in Velle. The compiler keeps seeing every record the rule creates and every field the rule sets, so V2 (whether the rule leaves its guard), the confluence check, and the proofs keep working. The answer is written onto a record, so the processing rules branch on a stored field, which the compiler already knows how to read. That fits the principle that what lasts is what the rules record.
 
-Both options below are sketched against one spec. The words `ask` and `creates` and the `uses` line for an outside call are hypothetical: today `uses` names only functions and types. The spec is an example invented for this file: an order arrives, and a separate credit service says whether the customer's account is in good standing or on hold. The query needs the customer's account number, which only the stored `Customer` holds.
+All three options are sketched against one spec. The words `ask` and `creates` and the `uses` line for an outside call are hypothetical: today `uses` names only functions and types. The spec is an example invented for this file: an order arrives, and a separate credit service says whether the customer's account is in good standing or on hold. The query needs the customer's account number, which only the stored `Customer` holds.
 
 **Option 1: the call inside a rule written in Velle**
 
@@ -170,11 +170,55 @@ rule CheckStanding when UncheckedOrder creates StandingCheck
                                                -- StandingCheck names this order, so V2 cannot tell whether the rule leaves its guard
 ```
 
+**Option 3: the call returns a whole record of a declared shape**
+
+The spec declares the shape of what the call returns, and the rule creates a record of that shape with `from`, as a rule creates a record from an act's fields today. The difference is that the values come from the outside call. The outside system cannot name a record in Velle's store, so the rule supplies every reference field in Velle, and the call supplies every other field.
+
+```
+uses com.example.credit.accountStanding        -- hypothetical: registers an outside call that returns a StandingCheck
+
+-- Customer, Order, PlaceOrder, and AdmitOrder are declared as in option 1.
+
+shape StandingCheck {                          -- the shape the call returns, declared in the spec
+    order: one Order                           -- a reference: supplied by the rule, never by the call
+    standing: text                             -- supplied by the call
+    creditLimit: Money                         -- supplied by the call
+    checkedOn: timestamp on create             -- supplied by Velle when the record is created
+}
+
+shape UncheckedOrder = Order where not exists StandingCheck for this
+                                               -- a refinement: orders with no answer yet, which serves as the guard
+
+rule CheckStanding when UncheckedOrder {       -- fires when an order enters the refinement, inside the transaction
+    StandingCheck from ask accountStanding(customer.accountNumber) {
+                                               -- hypothetical: the call's result supplies the fields that are not references
+        order: this                            -- the rule supplies the reference, so the compiler sees the body leave its guard (V2)
+    }
+}
+
+shape OnHoldCheck = StandingCheck where standing == "hold"
+                                               -- a refinement over the recorded answer
+
+rule HoldOrder when OnHoldCheck {              -- processing that branches on the stored answer
+    order.status = "held"                      -- the compiler sees exactly which field changes
+}
+```
+
+The compiler checks that every field of the shape is supplied by exactly one side: by the rule, by the call, or by Velle (`on create`, `initially`). The call's registration in Kotlin names the shape the call returns, and the compiler refuses a `from ask` whose call returns another shape. A result with a field missing or of the wrong type is an exception at runtime, so D2 applies: the transaction rolls back.
+
 **Option 1, the call inside a rule written in Velle**
 - Pro: every check that reads rule bodies keeps working. The only unknown is one field value, which the checks treat like a field of an act.
 - Pro: the call's inputs, including stored records such as `customer.accountNumber`, are visible in the spec, so a reader sees what is sent outside.
 - Con: Velle gains a new expression, `ask`, and a rule that every use of `ask` must stand in a rule body, never in a refinement, a derivation, or a `never`.
 - Con: the answer must be recorded on a record before other rules can branch on the answer. A spec that wants the answer only for a moment still writes a record.
+
+**Option 3, the call returns a whole record of a declared shape**
+- Pro: everything option 1 gains. The compiler sees the record the rule creates and the reference the rule supplies, and treats the call's fields as unknown values, like the fields of an act.
+- Pro: the shape of the answer is in the spec, where a product owner reads the shape, rather than only in the Kotlin.
+- Pro: an answer with several parts arrives as one record, from one call, rather than one call per field.
+- Pro: `from` already means "create a record from these values", so the spelling extends a construct that exists rather than adding a new kind of expression.
+- Con: Velle needs a rule for which fields the call may supply. The sketch says every field except a reference and a field Velle fills itself.
+- Con: the answer is always a record. A call whose answer is used only for a moment still writes a record, as in option 1.
 
 **Option 2, the whole rule in Kotlin**
 - Pro: the engineer has full freedom in the body. Velle needs no new expression.
@@ -183,13 +227,16 @@ rule CheckStanding when UncheckedOrder creates StandingCheck
 
 #### Proposed changes
 
-- (Option 1) Reference §5 gains the `uses` line for an outside call and the `ask` expression. Reference §11 says that `ask` stands only in a rule body. `checks.md` gains a check that refuses `ask` anywhere else.
-- (Option 1) `wiki/Guides/Extension-functions.md` gains a section on outside calls: the Kotlin interface, the contract (called once per firing, may be slow, may throw), and D3's statement that reliability is the engineer's.
-- (Option 1) `wiki/Normative/evaluation.md` says that an exception from `ask` fails the transaction like any other failure in a rule body (D2).
-- (Option 1) `wiki/Normative/testgen.md` says how the generated tests stand in for an outside call.
+- (Option 3) Reference §5 gains the `uses` line for an outside call, which names the shape the call returns. Reference §11 gains `<Shape> from ask <call>(...) { ... }` in a rule body, and says which fields the call supplies and which the rule supplies.
+- (Option 3) `checks.md` gains a check that refuses `ask` outside a rule body, one that refuses a `from ask` whose call returns another shape, and one that refuses a field supplied by both sides or by neither.
+- (Option 3) `wiki/Guides/Extension-functions.md` gains a section on outside calls: the Kotlin interface, the contract (called once per firing, may be slow, may throw), and D3's statement that reliability is the engineer's.
+- (Option 3) `wiki/Normative/evaluation.md` says that an exception from the call, or a result with a missing or mistyped field, fails the transaction like any other failure in a rule body (D2).
+- (Option 3) `wiki/Normative/testgen.md` says how the generated tests stand in for an outside call.
 
 ## 6. Still to settle
 
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
-- Whether the email case in §1 is served by the same construct. With option 1 the sign-up's rule asks the outside system, and the exception or a `never` over the recorded answer refuses the act.
+- Whether a call may return several records, such as a `many` of a shape, and how the rule then supplies each record's references.
+- Whether a call may return nothing, as an outgoing notification does, and whether that call belongs to this construct or stays the `after commit` record pattern of §3.
+- Whether the email case in §1 is served by the same construct. With option 3 the sign-up's rule asks the outside system, and the exception or a `never` over the recorded answer refuses the act.
