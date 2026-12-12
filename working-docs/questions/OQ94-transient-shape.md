@@ -174,3 +174,4 @@ These came up while checking `transient shape` across Velle for OQ72, and are no
 - [ ] Copy the key at arrival for a durable act that cannot store its actor, `staffId: text = actor.externalId` (D1).
 - [ ] Write an example spec whose tests resolve a caller from claims (D1).
 - [ ] If D2 and D3 are decided yes: mark a part of a transient act's closure transient only when declared `transient shape`, infer the closure back-reference of a stored part transient, respell the transient parts in `examples/orders/orders.velle`, and add an example of a transient act with stored parts.
+- [ ] When this OQ's build is merged, revisit OQ72: OQ72 §6 lists what OQ72 needs from `transient shape` for an external's answer, and OQ72 waits on this OQ.
