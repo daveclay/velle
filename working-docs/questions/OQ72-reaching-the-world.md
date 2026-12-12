@@ -399,6 +399,68 @@ Two points to keep in view with `external`. Velle's design principles already us
 - How a reference that the call returns, which arrives as a value the outside system shares with Velle such as an account number, is turned into a record, and what happens when no record has that value.
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
-- Whether a call may return several records, such as a `many` of a shape, and how the rule then supplies each record's references.
+- How the entries of an answer that is a collection are declared. The sketch in §7 uses an inline `many { ... }` inside `answers`, which is hypothetical.
 - Whether a call may return nothing, as an outgoing notification does, and whether that call belongs to this construct or stays the `after commit` record pattern of §3.
 - Whether the email case in §1 is served by the same construct. With option 3 the sign-up's rule asks the outside system, and the exception or a `never` over the recorded answer refuses the act.
+
+## 7. An answer that is a collection
+
+From the exploration with Dave on 2026-12-12. An outside system may answer with something like a map of keys to data, where each key identifies a record. Velle has no map type, so the answer is a collection of entries, and each entry holds the key as a field beside the data. When the key identifies a record, the key field is a reference. The rule then walks the entries with `for each`, as `QuoteRequest` in `examples/orders/orders.velle` walks an act's `requestedItems` and creates a `QuoteLine` from each.
+
+The words `external`, `answers` and `ask`, and the inline entry shape inside `answers`, are hypothetical.
+
+```
+shape Member {                                 -- a stored shape
+    memberNumber: text                         -- known to Velle and to the risk service
+}
+
+shape Loan {                                   -- a stored shape
+    member: one Member
+    loanNumber: text                           -- the value the risk service knows a loan by
+    dueOn: date
+    flagged: boolean initially false
+}
+
+shape LoanRating {                             -- a stored record kept for each rated loan
+    loan: one Loan
+    risk: text
+    ratedOn: timestamp on create
+}
+
+act Review {                                   -- the incoming request
+    member: one Member
+}
+
+external LoanRisk {                            -- hypothetical: a question put to the risk service
+    member: one Member                         -- an input that is a reference
+    loans: many Loan                           -- an input that is a collection
+} answers {
+    ratings: many {                            -- hypothetical: the map, as a collection of entries
+        loan: one Loan                         -- the key; arrives as loanNumber and Velle finds the loan
+        risk: text                             -- the data for that key
+    }
+}
+
+rule RateLoans when Review {
+    ask LoanRisk { member: member, loans: member.loans } as answer
+                                               -- sends the member and the member's loans
+    for each rating in (answer.ratings where loan.member == member) {
+                                               -- one pass per entry; the filter ignores any loan that is not this member's
+        LoanRating from { loan: rating.loan, risk: rating.risk }
+                                               -- creates a record per entry
+        rating.loan.flagged = rating.risk == "high"
+                                               -- or updates the loan the entry names
+    }
+}
+```
+
+What the sketch shows:
+
+- The key of each entry comes back as a value the outside system knows, such as a loan number, and Velle turns the value into the stored `Loan`. That is the first item of §6.
+- The outside system can name any loan, including one that is not this member's. A `where` on the collection, as `Extend` filters `member.loans where dueOn < today`, keeps the loop to the records the rule means to touch, and the compiler can see the filter.
+- `as` already names a created record in a rule body (`Quote from { customer: customer } as quote` in `QuoteRequest`), so `ask ... as answer` follows a spelling Velle has.
+
+## 8. Work items
+
+- [ ] Write an example spec in which an external answers with a simple shape, as `AccountStanding` does in D7.
+- [ ] Write an example spec in which an external answers with a collection of entries keyed by records and the rule walks the entries with `for each`, as `LoanRisk` does in §7.
