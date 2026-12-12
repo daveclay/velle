@@ -399,7 +399,7 @@ Two points to keep in view with `external`. Velle's design principles already us
 - How a reference that the call returns, which arrives as a value the outside system shares with Velle such as an account number, is turned into a record, and what happens when no record has that value.
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
-- How the entries of an answer that is a collection are declared. The sketch in §7 uses an inline `many { ... }` inside `answers`, which is hypothetical.
+- How the shape of an answer, and of the entries of an answer that is a collection, is declared: §7 and §8.
 - Whether a call may return nothing, as an outgoing notification does, and whether that call belongs to this construct or stays the `after commit` record pattern of §3.
 - Whether the email case in §1 is served by the same construct. With option 3 the sign-up's rule asks the outside system, and the exception or a `never` over the recorded answer refuses the act.
 
@@ -460,7 +460,74 @@ What the sketch shows:
 - The outside system can name any loan, including one that is not this member's. A `where` on the collection, as `Extend` filters `member.loans where dueOn < today`, keeps the loop to the records the rule means to touch, and the compiler can see the filter.
 - `as` already names a created record in a rule body (`Quote from { customer: customer } as quote` in `QuoteRequest`), so `ask ... as answer` follows a spelling Velle has.
 
-## 8. Work items
+### The answer's shape is named
+
+Dave, 2026-12-12: the inline `many { ... }` should be a named shape, and the author should be able to say which shape an external answers with. In most cases the author wants a transient shape: the answer lives only within the rule's transaction, and the rule reads the answer to create or update stored records, as `RateLoans` creates a `LoanRating` from each entry. In a narrow but legitimate case the author wants the answer stored as the answer arrives. Then the answer is a stored shape, and the author is held to one constraint: the outside system cannot fill a field that only Velle knows, such as a reference to the record the rule is firing for or an `on create` timestamp. So either the outside system fills every field of the shape, or the rule fills the fields the outside system cannot. The generated result value of D5 leaves out the fields the rule fills.
+
+The sketch above, with the entry shape named:
+
+```
+shape Member {                                 -- a stored shape
+    memberNumber: text
+}
+
+shape Loan {                                   -- a stored shape
+    member: one Member
+    loanNumber: text                           -- the value the risk service knows a loan by
+}
+
+transient shape LoanRiskResult {               -- hypothetical: never stored; lives only within the rule's transaction
+    loan: one Loan                             -- may point at a stored record
+    risk: text
+}
+
+external LoanRisk {                            -- hypothetical
+    member: one Member
+    loans: many Loan
+} answers {
+    ratings: many LoanRiskResult               -- the entries, named by their shape
+}
+```
+
+Whether the answer's shape is spelled `transient shape`, or is transient because an `answers` block carries the shape, is the subject of §8.
+
+## 8. Whether `transient shape` makes sense across Velle
+
+Dave, 2026-12-12: before the spelling is final, check that a `transient shape` declaration makes sense across Velle and not only for the answer of an external.
+
+### What is transient today
+
+Velle has three transient things, and no `transient shape` declaration.
+
+- **A transient act**, `transient act PriceRequest` in `examples/orders/orders.velle`. The act is an input to the state and not a member of the state: the act exists only within its own commit's transaction (Reference §4, "Transient acts"; `GLOSSARY.md`, "transient act").
+- **A transient field of a kept act**, a field marked `transient` that is in the act's input and never in the act's record (Reference §4, "Transient fields of a kept act").
+- **A part of a transient act's closure.** The part is declared with a plain `shape`, and the part is transient because a transient act carries the part in its `with` closure. `RequestedItem` in `examples/orders/orders.velle` is one; the parts of `CatalogueUpdate` in the same file are the other in the examples. The compiler marks such a part transient in `Model.markTransientParts` (`compiler/src/main/kotlin/velle/Model.kt`), and every V17 error applies to the part by name (`checks.md`, V17).
+
+A part shape declares a back-reference to its act, such as `request: one PriceRequest`, so a part shape belongs to exactly one act's closure. The same plain `shape` keyword therefore declares a stored part when the act is kept, such as the lines of `Order` in `examples/orders/orders.velle`, and a transient part when the act is transient. A reader learns which by finding the act.
+
+### What one meaning of `transient shape` would cover
+
+The three transient things above share one meaning: a value with parts that arrives from outside, is read within one transaction, and is never stored. A `transient shape` declaration would name that meaning directly. Records of such a shape would come from exactly two places, and both are outside the system:
+
+- the caller of a transient act, as the act's parts;
+- an external, as the external's answer.
+
+What V17 already says of a transient act and its parts would hold for every transient shape, and the compiler's code for the closure parts already enforces it:
+
+- No stored field may be typed `one` or `many` of a transient shape. What is kept is copied into a stored record.
+- A rule never creates a record of a transient shape with `from`.
+- The store has no table for a transient shape (`StoreGen.kt` skips `model.transients`), and the read API has no reads for one (`Codegen.kt` skips the same set).
+
+### Points this raises outside the external
+
+- **The parts of a transient act.** If `transient shape` exists, `RequestedItem` could be declared `transient shape RequestedItem`, and a reader would see that the shape is never stored without finding the act. Whether the keyword is then required on such a part, allowed, or refused changes `examples/orders/orders.velle`, Reference §6, and V17. A plain `shape` that is transient only by context would sit beside a declared `transient shape`, which is two spellings of one meaning.
+- **A part without a back-reference.** Today a part reaches its act's closure through a back-reference and its inferred inverse. A `transient shape` would not need one: `ratings: many LoanRiskResult` holds the entries without `LoanRiskResult` naming the answer. If an act could do the same, a transient act could carry `items: many LineInput` with `LineInput` a transient shape and no `request:` field. That is a second way to give an act its parts, beside `with`.
+- **A transient shape inside a kept act.** A kept act could carry a field typed with a transient shape, marked `transient`, so the field is read at the commit and never stored. Today a transient field holds a plain value only.
+- **Rules over a transient shape.** A rule fires `when` a transient act, because the act is a commit. An answer is not a commit, so `rule ... when LoanRiskResult` has no moment to fire at and would be refused. A refinement over a transient shape, used as a filter inside the rule that holds the records, as in `answer.ratings where risk == "high"`, raises no new question.
+- **A `never` over a transient shape.** A `never` over a transient act is a refusal: the request is refused at the door. A `never` over the answer of an external would refuse the outside system's answer, for example an answer whose `risk` is not one of the expected words, and the transaction would roll back under D2. That is a fourth kind of prohibition beside a refusal, a constraint, and a guarantee, or a refusal whose caller is the outside system. Neither is in the design principles yet.
+- **The inputs of an external.** The input block of `external LoanRisk { member: one Member, loans: many Loan }` is itself a transient shape in all but name. An external could name a transient shape for its inputs as the answer names one for its output.
+
+## 9. Work items
 
 - [ ] Write an example spec in which an external answers with a simple shape, as `AccountStanding` does in D7.
 - [ ] Write an example spec in which an external answers with a collection of entries keyed by records and the rule walks the entries with `for each`, as `LoanRisk` does in §7.
