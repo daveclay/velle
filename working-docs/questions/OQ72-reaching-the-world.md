@@ -390,6 +390,8 @@ rule HoldOrder when OnHoldCheck {              -- processing that branches on th
 }
 ```
 
+Dave, 2026-12-12: an input of an external may take a reference or a collection, as well as a plain value. `AccountStanding` above sends only `account: text`, but an external could equally declare `customer: one Customer` or `orders: many Order` among its inputs, and the rule would fill those inputs by name, as with `account`.
+
 Two points to keep in view with `external`. Velle's design principles already use the word: a system's state changes only when something external happens to the system, a tick or an incoming act. The wiki would have to say that the word also names this declaration. Kotlin also has an `external` modifier, for a declaration whose implementation is provided elsewhere, which is close to this meaning.
 
 ## 6. Still to settle
