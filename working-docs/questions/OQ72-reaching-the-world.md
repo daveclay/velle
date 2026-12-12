@@ -4,7 +4,7 @@
 
 **In plain terms:** sometimes a request can only be handled after asking a separate system something, and the answer changes what happens to the records already on the books. Today a spec can check an incoming value only against what the system already knows. The question is how a spec says "ask that other system, and process the records according to its answer".
 
-**See:** `wiki/Guides/Extension-functions.md` (a function is pure, is evaluated as often as Velle likes, never fails, and never reads the clock) · Reference §21 (refusal at the door; V30, a constraint may not read the clock) · Reference §8 (membership is the predicate over current state and is never stored) · `wiki/Normative/evaluation.md`, "Errors, refusals, and retry" and the scheduled-firing paragraph of "Processing one commit" (a firing that fails for a reason other than a `never` is a `FiringFailure` in the tick's `TickReport`), and "The universal transaction" (an envelope that spans API calls is the engineer's to make coherent) · Reference §15 (`after commit`) and `examples/billing/billing.velle` (`ReceiptEmail`, the outgoing direction as a record the host acts on) · OQ117 (generators such as `randomUUID`, the one function that is not pure that Velle already contemplates) · OQ60 (transient acts in practice)
+**See:** `wiki/Guides/Extension-functions.md` (a function is pure, is evaluated as often as Velle likes, never fails, and never reads the clock) · Reference §21 (refusal at the door; V30, a constraint may not read the clock) · Reference §8 (membership is the predicate over current state and is never stored) · `wiki/Normative/evaluation.md`, "Errors, refusals, and retry" and the scheduled-firing paragraph of "Processing one commit" (a firing that fails for a reason other than a `never` is a `FiringFailure` in the tick's `TickReport`), and "The universal transaction" (an envelope that spans API calls is the engineer's to make coherent) · Reference §15 (`after commit`) and `examples/billing/billing.velle` (`ReceiptEmail`, the outgoing direction as a record the host acts on) · OQ117 (generators such as `randomUUID`, the one function that is not pure that Velle already contemplates) · OQ60 (transient acts in practice) · OQ94 (`transient shape`, which may block the build; see §6)
 
 ---
 
@@ -396,6 +396,14 @@ Two points to keep in view with `external`. Velle's design principles already us
 
 ## 6. Still to settle
 
+- **OQ94 may block the build.** OQ72 needs `transient shape`, which OQ94 holds and which is not built. OQ72 wants these things from OQ94:
+  - a `transient shape` declaration, so an external's answer, and each entry of an answer that is a collection such as `LoanRiskResult` in §7, is declared as a shape that is never stored;
+  - V17 restated so that nothing stored points at a transient answer, while the rule that asked reads the answer through the name `as` gives the answer;
+  - the plain `shape` still allowed as an answer, for the narrow case in §7 where the author wants the answer stored as the answer arrives;
+  - a `rule ... when` over a transient answer refused, since an answer is not a commit and gives a rule no moment to fire;
+  - an answer to what a `never` over a transient answer means (OQ94 §6).
+
+  If OQ94 is not built first, OQ72 would have to build `transient shape` itself, or declare the answer inline as the first sketch of §7 does.
 - How a reference that the call returns, which arrives as a value the outside system shares with Velle such as an account number, is turned into a record, and what happens when no record has that value.
 - How the generated tests stand in for an outside call: a stub declared beside the spec, or a test case per declared answer, and whether the tests cover the call throwing.
 - Whether OQ117's generators (`randomUUID`, which is not pure and runs again on retry) share the contract of an outside call. Both are calls whose answer is not known in advance.
