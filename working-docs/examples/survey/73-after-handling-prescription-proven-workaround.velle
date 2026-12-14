@@ -8,7 +8,7 @@
 -- The runtime: with 8 left, a fill of 5 goes through and leaves 3. A fill of 9
 -- is turned away when it arrives, quoting "quantity > prescription.remaining",
 -- and RecordFill does not run for it.
--- (compiler/src/test/kotlin/velle/RefusalReadsFieldAnotherRequestAssignsTest.kt,
+-- (compiler/src/test/kotlin/velle/prohibitions/RefusalReadsFieldAnotherRequestAssignsTest.kt,
 -- "a refusal that reads a field its own request's rule assigns is read before
 -- the rule runs"; RefusalsReadWhereTheTransactionClosesTest.kt, "a sentence
 -- over a stored field the request's rule assigns is a guarantee, and the

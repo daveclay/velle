@@ -9,7 +9,7 @@
 -- account that opened with 10 is turned away, quoting "Account where balance
 -- < 0", and the withdrawal the rule recorded is not kept. A withdrawal of 10
 -- goes through.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 --
 -- Compare 73-after-handling-over-stored-field-refused.velle: the same sentence
 -- over a balance that a rule assigns does not validate.

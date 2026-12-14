@@ -322,7 +322,7 @@ makes the branch and the worktree and prints the directory.
   although the Reference does not admit it; `refused` means the compiler
   refuses it; `workaround` is what an author writes today instead.
 - **A probe that needs the runtime is a test**, such as
-  `compiler/src/test/kotlin/velle/LookupProbeTest.kt` for OQ74. The OQ cites
+  `compiler/src/test/kotlin/velle/runtime/LookupProbeTest.kt` for OQ74. The OQ cites
   the test by file and name. A claim with no checked-in artifact behind it
   is not a finding.
 - **State the premise before any example.** Dave on OQ74 (2026-11-08): a

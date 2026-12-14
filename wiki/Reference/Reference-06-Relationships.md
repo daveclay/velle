@@ -358,7 +358,7 @@ What the compiler checks:
 
 A part's `one` field may point at another new record in the same commit, in another branch of the act's closure. Nothing is written in Velle for it: the compiler reads from the `with` clause which fields can, and the committer names the other value in the act's input.
 
-"A plate design arrives with its conditions and its containers of wells, and every well names its condition," from the plate-layout spec in `compiler/src/test/kotlin/velle/ClosureTest.kt`:
+"A plate design arrives with its conditions and its containers of wells, and every well names its condition," from the plate-layout spec in `compiler/src/test/kotlin/velle/shapes/ClosureTest.kt`:
 
 ```
 act ExperimentDesign {

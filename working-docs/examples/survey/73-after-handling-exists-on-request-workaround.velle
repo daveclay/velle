@@ -7,7 +7,7 @@
 -- borrowing finds no loan out and goes through. The second is turned away,
 -- quoting "exists (tool.loans where returnedOn is none)". After the tool is
 -- returned, a borrowing goes through again.
--- (compiler/src/test/kotlin/velle/RefusalReadsAssignedFieldTest.kt, "a refusal
+-- (compiler/src/test/kotlin/velle/prohibitions/RefusalReadsAssignedFieldTest.kt, "a refusal
 -- that reads a field a rule assigns compiles, and turns away a borrowing while
 -- the tool is out", which holds this spec word for word)
 

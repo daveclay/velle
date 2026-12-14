@@ -10,7 +10,7 @@ The fulfilment team ships on business days only. The spec should say `Order wher
 
 ## Calling a function in a spec
 
-From `compiler/src/test/kotlin/velle/ExtensionFunctionTest.kt`:
+From `compiler/src/test/kotlin/velle/types/ExtensionFunctionTest.kt`:
 
 ```
 uses velle.test.isBusinessDay

@@ -12,7 +12,7 @@
 -- posting the balance is 3, and 5 is above 3. With the sentence written over
 -- Withdraw alone, "never (Withdraw where amount > account.balance)", the same
 -- withdrawal goes through.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
 act Account {
     owner: text

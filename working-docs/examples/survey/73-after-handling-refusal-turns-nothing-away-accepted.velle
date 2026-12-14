@@ -9,7 +9,7 @@
 -- says no prescription ever has less than nothing left, and the compiler has
 -- proven it. So the third sentence can never turn a fill away. The compiler
 -- has what it needs to see that, and says nothing.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
 act Prescription {
     drugName: text

@@ -35,7 +35,7 @@ To assign the same field on every member of a collection, see "Committing and as
 
 ### Writing the members a filter chooses
 
-A library asks to flag every loan of a member that fell due before a date the request names. From `compiler/src/test/kotlin/velle/FilteredAssignmentTest.kt`:
+A library asks to flag every loan of a member that fell due before a date the request names. From `compiler/src/test/kotlin/velle/rules/FilteredAssignmentTest.kt`:
 
 ```
 act Member { name: text }

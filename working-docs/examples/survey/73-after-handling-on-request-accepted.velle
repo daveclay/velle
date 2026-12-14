@@ -7,7 +7,7 @@
 -- withdrawal of 50 from an account holding 10 goes through and leaves -40. The
 -- next withdrawal, of any amount, is turned away, because that request finds
 -- the account already below zero.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
 act Account {
     owner: text

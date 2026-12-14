@@ -148,7 +148,7 @@ An act often carries values a person uses to say which record they mean: the key
 
 A field team surveys plots. Every plot has a key printed on its tag, such as PLOT-0417, and no two tags carry the same key. A surveyor's submission says which plot it is about by that key, and may ask for the plot's label to change. The office wants a submission naming a key no plot has refused, and every accepted submission tied to its plot.
 
-The spec, from `compiler/src/test/kotlin/velle/UniqueKeyTest.kt`:
+The spec, from `compiler/src/test/kotlin/velle/shapes/UniqueKeyTest.kt`:
 
 ```
 act Entry {
@@ -203,7 +203,7 @@ What the compiler checks, and what happens at run time:
 
 - The compiler rejects `(Entry for this.entryKey)`. The subject after `for` is a record, never a value ([checks.md, F2](checks#f2--type-checking)).
 - A rule that a request sets off may assign a field a `never` reads. The request that would leave a forbidden record is turned away ([checks.md, V10](checks#v10--never-obligations-and-spend-tracking)). A rule that renames an entry to a key another entry already has is turned away that way, with the refusal quoting the key. The arrival's stored reference is the spelling that survives a rename.
-- The compiler rejects `(Entry where key == this.entryKey)` where one record is expected when the filter names only part of a key, or when `entryKey` could be absent, since two absent values compare equal ([checks.md, V36](checks#v36--a-filter-over-a-key-is-one-record)). An optional `entryKey` is tested with `entryKey is some` in the refinement the rule is declared on, as the test "a refinement's is some makes the compared value present in the rule's body" in `compiler/src/test/kotlin/velle/UniqueKeyTest.kt` shows.
+- The compiler rejects `(Entry where key == this.entryKey)` where one record is expected when the filter names only part of a key, or when `entryKey` could be absent, since two absent values compare equal ([checks.md, V36](checks#v36--a-filter-over-a-key-is-one-record)). An optional `entryKey` is tested with `entryKey is some` in the refinement the rule is declared on, as the test "a refinement's is some makes the compared value present in the rule's body" in `compiler/src/test/kotlin/velle/shapes/UniqueKeyTest.kt` shows.
 - Without the `never`, a submission naming a key no entry has makes the filter absent. The firing fails, the commit is undone, and the committer is told ([§14](Reference-14-for)). The key and the `never` together keep both the duplicate and the missing entry out at the door.
 
 The office may want the refusal to say what the business wants, that every submission is tied to its plot. State that as the prohibition, and let the rule fire only when an entry has the key:
@@ -220,7 +220,7 @@ rule RecordArrival when (Unpaired where exists (Entry where key == this.entryKey
 - The rule's condition holds only when an entry has the key. For a key no entry has, the rule does not fire, the submission is still `Unpaired` when the commit ends, and the prohibition refuses it: `Submission refused: this Submission would be an Unpaired`.
 - Write both lines or neither. The condition without the `never` accepts a submission that names no entry and leaves it unpaired, with nobody told. The `never` without the condition is never heard, because the failed firing refuses the submission first.
 
-The test "a never on Unpaired with a guarded rule over a unique key" in `compiler/src/test/kotlin/velle/LookupProbeTest.kt` runs this spelling.
+The test "a never on Unpaired with a guarded rule over a unique key" in `compiler/src/test/kotlin/velle/runtime/LookupProbeTest.kt` runs this spelling.
 
 ## A wide domain: the two authors
 
