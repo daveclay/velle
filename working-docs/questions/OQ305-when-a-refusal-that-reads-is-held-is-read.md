@@ -178,7 +178,7 @@ For option B:
 - `compiler/src/main/kotlin/velle/ActDescription.kt`: an act gains a sentence for each refusal over it that reads `is held`, worded as holding once the request is handled.
 - `wiki/Normative/evaluation.md` ("The door's moment"), `wiki/Normative/checks.md` V10, V24, and V40, `wiki/Reference/Reference-21-never.md` ("A refusal that asks `is held` is read at the end of the transaction"), and `wiki/Reference/Reference-12-Assignment.md` ("Deleting a record that others point at"): the clause that the refusal moves only in a spec where a rule changes what it reads is removed.
 - `examples/moderation/moderation.velle`: the comment above `HandOverAndClose` loses "beside a rule that changes what holds a record".
-- `compiler/src/test/kotlin/velle/HeldRefusalMomentTest.kt` and `RefusalsReadWhereTheTransactionClosesTest.kt` ("a hand-over read before its rule runs is turned away, since the reference it hands over still holds the one who leaves"): the tests that hold the refusal at the request's own commit are turned round.
+- `compiler/src/test/kotlin/velle/prohibitions/HeldRefusalMomentTest.kt` and `RefusalsReadWhereTheTransactionClosesTest.kt` ("a hand-over read before its rule runs is turned away, since the reference it hands over still holds the one who leaves"): the tests that hold the refusal at the request's own commit are turned round.
 - `working-docs/examples/survey/24-held-refusal-moved-by-another-request-accepted.velle` and `24-held-refusals-forbid-every-request-accepted.velle` are deleted in the settling commit, and their README rows removed with `tools/work`.
 
 ### D2. What the compiler says about a rule that deletes a record and points a required reference at that record
@@ -242,7 +242,7 @@ For option A:
 - `compiler/src/main/kotlin/velle/validation/ReferentialCompletenessCheck.kt`: a rule that deletes a path and, in the same body, points a required reference at the same path is an error under V24, with the refusal form as with the condition form.
 - `compiler/src/test/resources/diagnostics/`: a spec for the new message, and `wiki/Normative/diagnostics.md` regenerated.
 - `wiki/Normative/checks.md` V24: the sentence "With the refusal form the same commit is accepted" gains the exception.
-- `compiler/src/test/kotlin/velle/HeldRecordTest.kt`: "a rule that points a new record at the record it deletes is refused on every request" becomes a test that the spec does not compile.
+- `compiler/src/test/kotlin/velle/shapes/HeldRecordTest.kt`: "a rule that points a new record at the record it deletes is refused on every request" becomes a test that the spec does not compile.
 - `working-docs/examples/survey/24-delete-and-point-at-one-rule-accepted.velle` and `24-delete-and-point-at-two-rules-refused.velle` are deleted in the settling commit, and their README rows removed with `tools/work`.
 - `working-docs/QUESTIONS.md`: OQ164 is settled by this, and is closed with `tools/work`.
 
