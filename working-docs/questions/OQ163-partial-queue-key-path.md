@@ -4,7 +4,7 @@
 
 **In plain terms:** before a transaction runs, the runtime tells the store which records it will work on, so two transactions on the same record take turns. To find a record it follows references from the act or the swept record. When a reference along the way is empty, an act names nothing for that route, but a scheduled or after-commit rule names the last record it got to. The two should probably agree.
 
-**See:** `evaluation.md` U3 (the serialization domain, path keys "by the row they evaluate to") · `compiler/src/main/kotlin/velle/QueueKeys.kt` (`ofAct`, `ofFiring`, `hopAlong`, `lastRowReached`) · `compiler/src/main/kotlin/velle/DomainKeys.kt` (the queue-key contract's reference implementation for acts: a `none` met mid-path "names no row") · `compiler/src/test/kotlin/velle/PartialKeyPathProbeTest.kt` (both behaviours pinned) · OQ40 and OQ42, settled (the derivation and its trust)
+**See:** `evaluation.md` U3 (the serialization domain, path keys "by the row they evaluate to") · `compiler/src/main/kotlin/velle/QueueKeys.kt` (`ofAct`, `ofFiring`, `hopAlong`, `lastRowReached`) · `compiler/src/main/kotlin/velle/DomainKeys.kt` (the queue-key contract's reference implementation for acts: a `none` met mid-path "names no row") · `compiler/src/test/kotlin/velle/runtime/PartialKeyPathProbeTest.kt` (both behaviours pinned) · OQ40 and OQ42, settled (the derivation and its trust)
 
 ---
 
@@ -54,7 +54,7 @@ Costs:
 #### Proposed changes
 
 - `compiler/src/main/kotlin/velle/QueueKeys.kt`: `ofFiring` follows each route with `hopAlong` and skips a route that returns null; `lastRowReached` is deleted.
-- `compiler/src/test/kotlin/velle/PartialKeyPathProbeTest.kt`: the firing test is renamed to "a firing whose key path meets an absent region keys only the invoice and the account", with the same expected keys, and the class comment loses "pin today's behaviour until OQ163 decides it".
+- `compiler/src/test/kotlin/velle/runtime/PartialKeyPathProbeTest.kt`: the firing test is renamed to "a firing whose key path meets an absent region keys only the invoice and the account", with the same expected keys, and the class comment loses "pin today's behaviour until OQ163 decides it".
 - `wiki/Normative/evaluation.md` U3: one sentence saying a route that reaches no record contributes no key, for an act and a firing alike.
 
 ## 3. The build
