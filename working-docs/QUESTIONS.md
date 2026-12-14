@@ -67,7 +67,7 @@ The current milestone is calibrating v0 against realistic specs. Nothing here bl
 
 ## Serialization domains and concurrency
 
-- **[OQ163](questions/OQ163-partial-queue-key-path.md)** — when a queue key's path stops at an absent reference, does a rule firing key the last record it reached, where an act keys nothing? · opened 2026-11-21 from the `Runtime.kt` refactor; both behaviours pinned in `PartialKeyPathProbeTest`; D1 awaits Dave; one work item
+- **[OQ163](questions/OQ163-partial-queue-key-path.md)** — (being discussed since 2026-12-14) when a queue key's path stops at an absent reference, does a rule firing key the last record it reached, where an act keys nothing? · opened 2026-11-21 from the `Runtime.kt` refactor; both behaviours pinned in `PartialKeyPathProbeTest`; D1 awaits Dave; one work item
 - **[OQ55](questions/OQ55-serialization-domain-precision.md)** — the widths realistic specs produce: forty-one A5 advisories on peptides, fifty-seven on pharmacy, nearly all a series read through an inferred inverse · the derivation is sound (OQ40, OQ42 settled) and the ruling stays advisory (`patterns.md`, "A wide domain: the two authors"); this is precision; five work items
 
 ## Describing and comparing a spec: `velle describe`, `velle compare`, the diagrams
