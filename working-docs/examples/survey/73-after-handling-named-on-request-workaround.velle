@@ -8,7 +8,7 @@
 -- The runtime: a withdrawal of 50 from an account holding 10 is turned away
 -- when it arrives, quoting "balanceAfterwards < 0", and ApplyWithdrawal does
 -- not run. A withdrawal of 10 goes through and leaves 0.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt)
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
 act Account {
     owner: text

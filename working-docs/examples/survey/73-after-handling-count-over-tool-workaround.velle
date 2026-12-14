@@ -7,7 +7,7 @@
 -- first borrowing leaves 1 loan out and goes through. The second would leave 2
 -- and is turned away, quoting "Tool where count(loans where returnedOn is
 -- none) > 1", and the loan its rule made is not kept.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt;
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt;
 -- the same spelling with returns kept as records is in
 -- RefusalReadsAssignedFieldTest.kt, "a constraint over the tool counts the
 -- request's own loan, so it too lends a tool once")

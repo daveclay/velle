@@ -105,7 +105,7 @@ A block holds creations, other blocks, and assignments through its own name (the
 
 Inside a `for each` block, an assignment through the block's own name writes one field of each element, and its value may read that element. Use it when each record gets a value worked out from that record, or when a filter chooses which records to write.
 
-"Each time a member asks to renew, count one more renewal on each of their late loans, and flag it," from `compiler/src/test/kotlin/velle/ForEachAssignmentTest.kt`:
+"Each time a member asks to renew, count one more renewal on each of their late loans, and flag it," from `compiler/src/test/kotlin/velle/rules/ForEachAssignmentTest.kt`:
 
 ```
 act Member { name: text }
@@ -133,7 +133,7 @@ rule Extend when Renew {
 - The filter and every value are read as the state stood before the rule wrote anything. A block over `(member.loans where not flagged)` that sets `loan.flagged = true` writes each unflagged loan once.
 - Every write lands in the request's own commit.
 
-A block inside another block may assign too, when each inner record belongs to one outer record. "Label every book with the name of its shelf," from `compiler/src/test/kotlin/velle/ForEachAssignmentTest.kt`:
+A block inside another block may assign too, when each inner record belongs to one outer record. "Label every book with the name of its shelf," from `compiler/src/test/kotlin/velle/rules/ForEachAssignmentTest.kt`:
 
 ```
 act Library { name: text }

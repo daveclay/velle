@@ -7,7 +7,7 @@
 -- has made the loan. The first borrowing finds 0 loans out and goes through.
 -- The second finds 1, which is not more than 1, and goes through too: the tool
 -- is lent twice. The third finds 2 and is turned away.
--- (compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt;
+-- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt;
 -- the same spelling with returns kept as records is in
 -- RefusalReadsAssignedFieldTest.kt, "a refusal that counts on the request's
 -- own loan being there lets a second borrowing through, since it is read

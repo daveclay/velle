@@ -56,7 +56,7 @@ Every message's text is pinned by `wiki/Normative/diagnostics.md`, which
 `<check>-<slug>.velle` and opening with `--` lines saying what it spells.
 A new or changed message gets its spec there, and the page is regenerated
 with `VELLE_UPDATE_DIAGNOSTICS=true ./gradlew :compiler:test --tests
-velle.DiagnosticCatalogTest`; the diff is the review.
+velle.diagnostics.DiagnosticCatalogTest`; the diff is the review.
 
 ## Checks
 

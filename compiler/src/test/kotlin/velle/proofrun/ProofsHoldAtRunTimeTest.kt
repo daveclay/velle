@@ -1,7 +1,7 @@
 package velle.proofrun
 
 import org.junit.jupiter.api.Tag
-import velle.ConstraintsKeptAtClose
+import velle.prohibitions.ConstraintsKeptAtClose
 import velle.Validator
 import java.nio.file.Files
 import java.nio.file.Path
@@ -28,7 +28,7 @@ class ProofsHoldAtRunTimeTest {
      * Two rules open a flag for one account under their own `not exists OpenDelinquencyFlag for this`, and one
      * commit takes the account into both conditions, so the account gets two open flags. V12 refuses
      * the read `(OpenDelinquencyFlag for account)`, since no prohibition says an account has at most one open
-     * flag (`compiler/src/test/kotlin/velle/SingularProofCreationGuardTest.kt`). It is run here all the same,
+     * flag (`compiler/src/test/kotlin/velle/conditions/SingularProofCreationGuardTest.kt`). It is run here all the same,
      * with the read taken as one record, so the check of a read that finds two has a break to find.
      */
     private val twoOpeningRules = """
@@ -74,7 +74,7 @@ class ProofsHoldAtRunTimeTest {
     /**
      * `Settle` fires only for an invoice paid more than its total, so a payment of exactly the total leaves the
      * invoice paid and unsettled with no rule to settle it. V10 refuses the payment rule
-     * (`compiler/src/test/kotlin/velle/ConstraintAtTransactionCloseTest.kt`). It is run here all the same, with the
+     * (`compiler/src/test/kotlin/velle/prohibitions/ConstraintAtTransactionCloseTest.kt`). It is run here all the same, with the
      * claim that the constraint refuses no act ([claimThatOverpaymentSettlingKeepsTheConstraint]), so the check of
      * an act a kept constraint refuses has a break to find.
      */

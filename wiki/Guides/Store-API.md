@@ -112,7 +112,7 @@ system.fetchTogether = FetchTogether(limit = 500, limitByShape = mapOf("StockLot
 - With `apis/spring` the same two are `velle.store.fetch-limit` and `velle.store.fetch-limit-by-shape.StockLot`.
 - The limit never changes what a read answers. A larger one makes fewer trips and may bring in records nobody reads; a smaller one makes more trips.
 
-This happens in a commit and a tick as it does in a read, and it is pinned by `compiler/src/test/kotlin/velle/WorkingSetTest.kt`.
+This happens in a commit and a tick as it does in a read, and it is pinned by `compiler/src/test/kotlin/velle/runtime/WorkingSetTest.kt`.
 
 ## What a store must do
 
