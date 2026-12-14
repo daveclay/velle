@@ -4,7 +4,7 @@
 
 **In plain terms:** Since OQ295 a sentence written on a request is read when the request arrives, before anything is done about the request. A product owner who wants "turn the withdrawal away if it would leave the account below zero" is talking about the account after the withdrawal. This OQ decides where that sentence is written, what happens when the compiler cannot prove it, and whether the compiler says anything to an author who writes it in the wrong place.
 
-**See:** Reference §21, "When a prohibition is checked" and "What the compiler checks" (the two moments, and the prescription example) · `evaluation.md`, "The door's moment" (the two moments stated by the shape named) · `checks.md` V10 (what the compiler takes to hold before a rule), V18 (a `never` over a request as an answer), V40 and V41 (what reads the sentences checked when a request arrives) · `patterns.md`, "Three answers to one request" (the advice an author gets today) · `compiler/src/main/kotlin/velle/validation/DoorSet.kt` (`findDoorNevers`, `holdsWhenFiringInsideATransaction`) and `NeverProofs.kt` (`assumedProhibitions`) · `compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt` on the branch `oq301` (runs every survey file of this OQ) · OQ295 in the settled table of `working-docs/QUESTIONS.md` (the decision whose costs these are) · OQ305 in `working-docs/QUESTIONS.md` (the `is held` refusals, which are not decided here) · OQ53 (validator precision, where a part of D2 may belong)
+**See:** Reference §21, "When a prohibition is checked" and "What the compiler checks" (the two moments, and the prescription example) · `evaluation.md`, "The door's moment" (the two moments stated by the shape named) · `checks.md` V10 (what the compiler takes to hold before a rule), V18 (a `never` over a request as an answer), V40 and V41 (what reads the sentences checked when a request arrives) · `patterns.md`, "Three answers to one request" (the advice an author gets today) · `compiler/src/main/kotlin/velle/validation/DoorSet.kt` (`findDoorNevers`, `holdsWhenFiringInsideATransaction`) and `NeverProofs.kt` (`assumedProhibitions`) · `compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt` on the branch `oq301` (runs every survey file of this OQ) · OQ295 in the settled table of `working-docs/QUESTIONS.md` (the decision whose costs these are) · OQ305 in `working-docs/QUESTIONS.md` (the `is held` refusals, which are not decided here) · OQ53 (validator precision, where a part of D2 may belong)
 
 ---
 
@@ -23,7 +23,7 @@ The first kind is settled. This OQ is about the second kind only.
 
 Checked on 2026-12-05 against the branch `oq301`, whose compiler source is the source of `main` at commit f6270fbd, with the jar built from committed source.
 
-Every survey file below is `working-docs/examples/survey/73-after-handling-<name>.velle`, and the table gives `<name>`. Every one is run by `compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt`, which reads the file itself. The survey files and the test are on the branch `oq301`, not yet on `main` (section 5).
+Every survey file below is `working-docs/examples/survey/73-after-handling-<name>.velle`, and the table gives `<name>`. Every one is run by `compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt`, which reads the file itself. The survey files and the test are on the branch `oq301`, not yet on `main` (section 5).
 
 | Survey file | What the file spells | What the compiler says | What the runtime does |
 |---|---|---|---|
@@ -230,7 +230,7 @@ For option A:
 - `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt` and `NeverProofs.kt`: when a rule is shown to break a guarantee only because a refusal over its request was not taken to hold, the message says so and names the rule that changes what the refusal reads. A new catalogued spec under `compiler/src/test/resources/diagnostics/`, and `wiki/Normative/diagnostics.md` regenerated.
 - `compiler/src/main/kotlin/velle/validation/DoorSet.kt`, `holdsWhenFiringInsideATransaction`: a rule the request cannot set off inside its transaction is not counted. The answer must name too many rules, never too few. This may be better opened as an OQ of its own under "Validator proofs", beside OQ53.
 - `wiki/Normative/checks.md` V10: the sentence "no other rule that fires inside a transaction does, a rule written over another request aside" follows the narrower test.
-- `compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt`: the test over `other-rule-refused` turns round to "compiles", and the test over `two-rules-of-one-request-refused` holds the new message.
+- `compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt`: the test over `other-rule-refused` turns round to "compiles", and the test over `two-rules-of-one-request-refused` holds the new message.
 
 For option B or C: `NeverObligationCheck.kt` stops adding the V10 error for a rule that fires inside a request's transaction (for C, only under the clause); Reference §21 and `checks.md` V10 say which sentences are proven and which are checked.
 
@@ -296,7 +296,7 @@ For option B:
 
 - A new advisory in `compiler/src/main/kotlin/velle/validation/`, with the next free number in `wiki/Normative/checks.md` (A11), its test, and its entry in the page.
 - `wiki/Reference/Reference-21-never.md`, "A refusal reads the books as the request finds them": one sentence saying the compiler advises on a refusal that the sentences about the books show is never met.
-- `compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt`: the test over `refusal-turns-nothing-away-accepted` holds the advisory's text.
+- `compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt`: the test over `refusal-turns-nothing-away-accepted` holds the advisory's text.
 
 **Decided:**
 
@@ -384,7 +384,7 @@ For the second half, option A:
 - `compiler/src/main/kotlin/velle/validation/NeverObligationCheck.kt`: the request's half asks no proof of the rules.
 - A new advisory, with its number and entry in `wiki/Normative/checks.md` and its test, drawn only when the two halves are read at different moments and the sentence reads something a rule changes.
 - `wiki/Reference/Reference-21-never.md` and `wiki/Reference/Reference-09-Composing-refinements.md`, "Sharing a field across shapes": one sentence each.
-- `compiler/src/test/kotlin/velle/SentenceAboutTheBooksAfterARequestTest.kt`: the two tests over the `request-and-record` survey files turn round.
+- `compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt`: the two tests over the `request-and-record` survey files turn round.
 
 **Decided:**
 
