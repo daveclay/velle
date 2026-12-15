@@ -80,11 +80,11 @@ class RegionStats {
     var buildNanos = 0L
     var zeroNanos = 0L
 
-    /** Adds the counters of [o] to these counters. The largest number of filters is the larger of the two. */
-    fun add(o: RegionStats) {
-        groups += o.groups; sideQuestions += o.sideQuestions; emptyRegions += o.emptyRegions; impliedEmptyRegions += o.impliedEmptyRegions
-        fallbacks += o.fallbacks; budgetHits += o.budgetHits; rowCapHits += o.rowCapHits; memberFacts += o.memberFacts; eliminationZeros += o.eliminationZeros; zeroTests += o.zeroTests; buildNanos += o.buildNanos; zeroNanos += o.zeroNanos
-        largestFilters = maxOf(largestFilters, o.largestFilters)
+    /** Adds the counters of [other] to these counters. The largest number of filters is the larger of the two. */
+    fun add(other: RegionStats) {
+        groups += other.groups; sideQuestions += other.sideQuestions; emptyRegions += other.emptyRegions; impliedEmptyRegions += other.impliedEmptyRegions
+        fallbacks += other.fallbacks; budgetHits += other.budgetHits; rowCapHits += other.rowCapHits; memberFacts += other.memberFacts; eliminationZeros += other.eliminationZeros; zeroTests += other.zeroTests; buildNanos += other.buildNanos; zeroNanos += other.zeroNanos
+        largestFilters = maxOf(largestFilters, other.largestFilters)
     }
 
     /** The counters in one line. A group is counted each time that the group is built, so the same group in two branches counts twice. */
@@ -103,12 +103,12 @@ internal class ZeroTest(val count: Atom, val sums: List<Atom>, val label: String
 
 /** The facts about regions for one branch. See the comment at the top of the file. */
 internal class Regions(
-    private val b: Branch,
+    private val branch: Branch,
     private val entries: List<Entry>,
     private val linearizer: Linearizer,
     private val isPresent: (Value) -> Boolean,
 ) {
-    private val bounds = b.bounds
+    private val bounds = branch.bounds
     private val stats = bounds?.stats ?: RegionStats()
 
     private class Group(val whole: Collection) {
@@ -116,197 +116,205 @@ internal class Regions(
         val entries = ArrayList<Entry>()
     }
 
-    private class Empty(val note: String, val prohibitions: List<Int>)
+    /** Why a region holds no record: the reason in words, and the numbers of the prohibitions that the reason rests on. */
+    private class EmptyRegion(val note: String, val prohibitions: List<Int>)
 
     fun addTo(facts: MutableList<Fact>, known: () -> List<Atom>, row: (Lin, Boolean, Int) -> Row): List<ZeroTest> {
         if (bounds == null) return emptyList()
         val atoms = known().filter { it.value is Count || (it.value as? Sum)?.field != null }
         if (atoms.isEmpty()) return emptyList()
         val groups = LinkedHashMap<Pair<Source, String>, Group>()
-        for (a in atoms) {
-            val resolved = b.resolveSource(collectionOf(a.value), create = false) ?: continue
-            groups.getOrPut(resolved.source to resolved.elementShape) { Group(resolved.copy(where = null)) }.atoms.add(a)
+        for (atom in atoms) {
+            val resolved = branch.resolveSource(collectionOf(atom.value), create = false) ?: continue
+            groups.getOrPut(resolved.source to resolved.elementShape) { Group(resolved.copy(where = null)) }.atoms.add(atom)
         }
-        for (e in entries) {
-            val c = when (val cond = e.cond) {
+        for (entry in entries) {
+            val limitedCollection = when (val cond = entry.cond) {
                 is AtLeast -> cond.collection
                 is AtMost -> cond.collection
                 else -> continue
             }
-            val resolved = b.resolveSource(c, create = false) ?: continue
-            groups[resolved.source to resolved.elementShape]?.entries?.add(e)
+            val resolved = branch.resolveSource(limitedCollection, create = false) ?: continue
+            groups[resolved.source to resolved.elementShape]?.entries?.add(entry)
         }
         val tests = ArrayList<ZeroTest>()
         var id = 0
-        val t0 = System.nanoTime()
-        for (g in groups.values) build(g, id++, facts, row, tests)
-        stats.buildNanos += System.nanoTime() - t0
+        val buildStart = System.nanoTime()
+        for (group in groups.values) build(group, id++, facts, row, tests)
+        stats.buildNanos += System.nanoTime() - buildStart
         return tests
     }
 
-    private fun collectionOf(v: Value): Collection = when (v) {
-        is Count -> v.collection
-        is Sum -> v.collection
+    private fun collectionOf(value: Value): Collection = when (value) {
+        is Count -> value.collection
+        is Sum -> value.collection
         else -> error("not a count or a sum")
     }
 
-    private fun filterOf(c: Collection): Condition? = c.where?.takeIf { it != Always }
+    private fun filterOf(collection: Collection): Condition? = collection.where?.takeIf { it != Always }
 
-    private fun partsOf(p: Condition): Set<Condition> = if (p is And) p.parts.toSet() else setOf(p)
+    private fun partsOf(filter: Condition): Set<Condition> = if (filter is And) filter.parts.toSet() else setOf(filter)
 
     // ── One group ───────────────────────────────────────────────────────────
 
-    private fun build(g: Group, id: Int, facts: MutableList<Fact>, row: (Lin, Boolean, Int) -> Row, tests: MutableList<ZeroTest>) {
+    private fun build(group: Group, id: Int, facts: MutableList<Fact>, row: (Lin, Boolean, Int) -> Row, tests: MutableList<ZeroTest>) {
         val bounds = bounds ?: return
-        val whole = g.whole
+        val whole = group.whole
         val shape = whole.elementShape
         val filters = LinkedHashMap<Condition, Int>()
-        for (a in g.atoms) filterOf(collectionOf(a.value))?.let { filters.putIfAbsent(it, filters.size) }
-        for (e in g.entries) {
-            val c = when (val cond = e.cond) { is AtLeast -> cond.collection; is AtMost -> cond.collection; else -> continue }
-            filterOf(c)?.let { filters.putIfAbsent(it, filters.size) }
+        for (atom in group.atoms) filterOf(collectionOf(atom.value))?.let { filters.putIfAbsent(it, filters.size) }
+        for (entry in group.entries) {
+            val limitedCollection = when (val cond = entry.cond) { is AtLeast -> cond.collection; is AtMost -> cond.collection; else -> continue }
+            filterOf(limitedCollection)?.let { filters.putIfAbsent(it, filters.size) }
         }
-        val list = filters.keys.toList()
-        val k = list.size
-        if (k == 0) return
-        val members = b.members(whole)
+        val orderedFilters = filters.keys.toList()
+        val filterCount = orderedFilters.size
+        if (filterCount == 0) return
+        val members = branch.members(whole)
         // One filtered atom alone says nothing about any other collection, unless the branch already holds records of the collection.
-        if (g.atoms.size + g.entries.size < 2 && members.isEmpty()) return
+        if (group.atoms.size + group.entries.size < 2 && members.isEmpty()) return
         stats.groups++
-        stats.largestFilters = maxOf(stats.largestFilters, k)
-        if (k > MAX_FILTERS) {
+        stats.largestFilters = maxOf(stats.largestFilters, filterCount)
+        if (filterCount > MAX_FILTERS) {
             stats.fallbacks++
-            fallback(g, facts, row)
+            fallback(group, facts, row)
             return
         }
 
         val wholeText = sayCollection(whole)
-        fun filterText(i: Int) = labelOf(whole, list[i])
-        val n = 1 shl k
-        fun meets(m: Int, i: Int) = (m shr i) and 1 == 1
-        fun masksInside(i: Int?) = (0 until n).filter { i == null || meets(it, i) }
-        fun describe(m: Int): String {
-            val parts = (0 until k).map { if (meets(m, it)) "meet ${filterText(it)}" else "do not meet ${filterText(it)}" }
+        fun filterText(filterIndex: Int) = labelOf(whole, orderedFilters[filterIndex])
+        val regionCount = 1 shl filterCount
+        fun meets(region: Int, filterIndex: Int) = (region shr filterIndex) and 1 == 1
+        fun regionsInside(filterIndex: Int?) = (0 until regionCount).filter { filterIndex == null || meets(it, filterIndex) }
+        fun describe(region: Int): String {
+            val parts = (0 until filterCount).map { if (meets(region, it)) "meet ${filterText(it)}" else "do not meet ${filterText(it)}" }
             return "records of $wholeText that ${parts.joinToString(" and ")}"
         }
-        val regionsText = if (k == 1) "the records that meet ${filterText(0)} and the records that do not"
-        else "the records that meet or fail each of the filters ${(0 until k).joinToString("; ") { filterText(it) }}"
+        val regionsText = if (filterCount == 1) "the records that meet ${filterText(0)} and the records that do not"
+        else "the records that meet or fail each of the filters ${(0 until filterCount).joinToString("; ") { filterText(it) }}"
 
-        fun term(a: Atom, c: Rational = Rational.ONE) = Lin(Kind.NUM, Rational.ZERO, if (c.isZero) emptyMap() else mapOf(a to c))
+        fun term(atom: Atom, coefficient: Rational = Rational.ONE) =
+            Lin(Kind.NUM, Rational.ZERO, if (coefficient.isZero) emptyMap() else mapOf(atom to coefficient))
         val zero = Lin(Kind.NUM, Rational.ZERO, emptyMap())
-        fun total(atoms: List<Atom>) = atoms.fold(zero) { acc, a -> acc + term(a) }
+        fun total(atoms: List<Atom>) = atoms.fold(zero) { runningTotal, atom -> runningTotal + term(atom) }
         fun fact(entry: Entry?, note: String?, prohibitions: List<Int> = emptyList(), rows: (Int) -> List<Row>) {
-            val i = facts.size
-            facts.add(Fact(entry, note, rows(i), prohibitions))
+            val factIndex = facts.size
+            facts.add(Fact(entry, note, rows(factIndex), prohibitions))
         }
 
         // Regions that the filters show to be empty, and regions that a side question shows to be empty.
-        val empty = arrayOfNulls<Empty>(n)
-        for ((f, fi) in filters) for ((g2, gi) in filters) {
-            if (fi == gi || !partsOf(f).containsAll(partsOf(g2))) continue
-            for (m in 0 until n) if (meets(m, fi) && !meets(m, gi) && empty[m] == null) {
-                empty[m] = Empty("every record that meets ${filterText(fi)} also meets ${filterText(gi)}, because the filter of the first holds every part of the filter of the second", emptyList())
+        val emptyRegions = arrayOfNulls<EmptyRegion>(regionCount)
+        for ((narrower, narrowerIndex) in filters) for ((wider, widerIndex) in filters) {
+            if (narrowerIndex == widerIndex || !partsOf(narrower).containsAll(partsOf(wider))) continue
+            for (region in 0 until regionCount) if (meets(region, narrowerIndex) && !meets(region, widerIndex) && emptyRegions[region] == null) {
+                emptyRegions[region] = EmptyRegion("every record that meets ${filterText(narrowerIndex)} also meets ${filterText(widerIndex)}, because the filter of the first holds every part of the filter of the second", emptyList())
                 stats.impliedEmptyRegions++
             }
         }
-        val readable = list.map { bounds.readable(whole.copy(where = it)) }
-        fun partsFor(m: Int): List<Condition> {
-            val out = LinkedHashSet<Condition>()
-            for (i in 0 until k) if (meets(m, i)) out.addAll(readable[i].positive) else readable[i].negation?.let { out.add(it) }
-            return out.sortedBy { it.toString() }
+        val readableFilters = orderedFilters.map { bounds.readable(whole.copy(where = it)) }
+        fun partsFor(region: Int): List<Condition> {
+            val regionParts = LinkedHashSet<Condition>()
+            for (filterIndex in 0 until filterCount) {
+                if (meets(region, filterIndex)) regionParts.addAll(readableFilters[filterIndex].positive)
+                else readableFilters[filterIndex].negation?.let { regionParts.add(it) }
+            }
+            return regionParts.sortedBy { it.toString() }
         }
-        for (m in 0 until n) {
-            if (empty[m] != null) continue
-            val parts = partsFor(m)
+        for (region in 0 until regionCount) {
+            if (emptyRegions[region] != null) continue
+            val parts = partsFor(region)
             if (parts.isEmpty()) continue
             val proof = bounds.regionEmpty(shape, parts) ?: continue
-            empty[m] = Empty("there are no ${describe(m)}, because no $shape can meet those parts${prohibitionText(proof)}", proof)
+            emptyRegions[region] = EmptyRegion("there are no ${describe(region)}, because no $shape can meet those parts${prohibitionText(proof)}", proof)
         }
 
         // A region that is empty has no unknown. The fact that the region is empty has no row of its own, and every row that would have
         // counted the region names the fact in its origin instead, so that an explanation of a clash that used the row names the fact.
-        val emptyFact = IntArray(n) { -1 }
-        for (m in 0 until n) {
-            val e = empty[m] ?: continue
-            emptyFact[m] = facts.size
-            facts.add(Fact(null, e.note, emptyList(), e.prohibitions))
+        val emptyFactIndex = IntArray(regionCount) { -1 }
+        for (region in 0 until regionCount) {
+            val emptyRegion = emptyRegions[region] ?: continue
+            emptyFactIndex[region] = facts.size
+            facts.add(Fact(null, emptyRegion.note, emptyList(), emptyRegion.prohibitions))
         }
-        fun emptyIn(masks: kotlin.collections.Collection<Int>): Set<Int> = masks.filter { emptyFact[it] >= 0 }.map { emptyFact[it] }.toSet()
-        fun rowOf(lin: Lin, i: Int, masks: kotlin.collections.Collection<Int>): Row {
-            val r = row(lin, false, i)
-            val extra = emptyIn(masks)
-            return if (extra.isEmpty()) r else Row(r.coefs, r.const, r.strict, r.origin + extra)
+        fun emptyFactsIn(regions: kotlin.collections.Collection<Int>): Set<Int> =
+            regions.filter { emptyFactIndex[it] >= 0 }.map { emptyFactIndex[it] }.toSet()
+        fun rowOf(lin: Lin, factIndex: Int, regions: kotlin.collections.Collection<Int>): Row {
+            val plainRow = row(lin, false, factIndex)
+            val emptyFacts = emptyFactsIn(regions)
+            return if (emptyFacts.isEmpty()) plainRow else Row(plainRow.coefs, plainRow.const, plainRow.strict, plainRow.origin + emptyFacts)
         }
 
         // The unknowns: one count per region, and one total per region for each summed field.
-        val fields = g.atoms.mapNotNull { (it.value as? Sum)?.field }.distinct()
-        val live = (0 until n).filter { empty[it] == null }
-        val counts = arrayOfNulls<Atom>(n)
-        for (m in live) counts[m] = Atom(Literal("region", "$id/$m"), Kind.NUM, whole = true, exact = false)
-        val totals = fields.associateWith { f ->
-            arrayOfNulls<Atom>(n).also { arr -> for (m in live) arr[m] = Atom(Literal("region", "$id/$m/$f"), Kind.NUM, whole = false, exact = false) }
+        val fields = group.atoms.mapNotNull { (it.value as? Sum)?.field }.distinct()
+        val liveRegions = (0 until regionCount).filter { emptyRegions[it] == null }
+        val regionCounts = arrayOfNulls<Atom>(regionCount)
+        for (region in liveRegions) regionCounts[region] = Atom(Literal("region", "$id/$region"), Kind.NUM, whole = true, exact = false)
+        val regionTotals = fields.associateWith { field ->
+            arrayOfNulls<Atom>(regionCount).also { totalsOfField ->
+                for (region in liveRegions) totalsOfField[region] = Atom(Literal("region", "$id/$region/$field"), Kind.NUM, whole = false, exact = false)
+            }
         }
 
         // Each region holds a number of records that is not negative.
-        fact(null, "the records of $wholeText fall into regions, $regionsText, and a region never holds a negative number of records") { i ->
-            live.map { row(term(counts[it]!!), false, i) }
+        fact(null, "the records of $wholeText fall into regions, $regionsText, and a region never holds a negative number of records") { factIndex ->
+            liveRegions.map { row(term(regionCounts[it]!!), false, factIndex) }
         }
 
         // Each count and sum is the total of the regions inside its filter.
-        for (a in g.atoms) {
-            val c = collectionOf(a.value)
-            val fi = filterOf(c)?.let { filters.getValue(it) }
-            val inside = masksInside(fi)
-            val vars = inside.filter { it in live }.map { if (a.value is Count) counts[it]!! else totals.getValue((a.value as Sum).field!!)[it]!! }
-            val where = if (fi == null) "all the regions of $wholeText" else "the regions of $wholeText that meet ${filterText(fi)}"
-            val equal = term(a) - total(vars)
-            fact(null, "${b.say(a.value)} is the total of $where") { i ->
-                listOf(rowOf(equal, i, inside), rowOf(-equal, i, inside))
+        for (atom in group.atoms) {
+            val filterIndex = filterOf(collectionOf(atom.value))?.let { filters.getValue(it) }
+            val insideRegions = regionsInside(filterIndex)
+            val regionUnknowns = insideRegions.filter { it in liveRegions }.map {
+                if (atom.value is Count) regionCounts[it]!! else regionTotals.getValue((atom.value as Sum).field!!)[it]!!
+            }
+            val whichRegions = if (filterIndex == null) "all the regions of $wholeText" else "the regions of $wholeText that meet ${filterText(filterIndex)}"
+            val equal = term(atom) - total(regionUnknowns)
+            fact(null, "${branch.say(atom.value)} is the total of $whichRegions") { factIndex ->
+                listOf(rowOf(equal, factIndex, insideRegions), rowOf(-equal, factIndex, insideRegions))
             }
         }
 
         // The counts that the branch limits with "at least" and "at most".
-        for (e in g.entries) {
-            val (limit, c, atLeast) = when (val cond = e.cond) {
+        for (entry in group.entries) {
+            val (limit, limitedCollection, atLeast) = when (val cond = entry.cond) {
                 is AtLeast -> Triple(cond.count, cond.collection, true)
                 is AtMost -> Triple(cond.count, cond.collection, false)
                 else -> continue
             }
             val bound = Lin(Kind.NUM, Rational.of(limit), emptyMap())
-            val inside = masksInside(filterOf(c)?.let { filters.getValue(it) })
-            val count = total(inside.filter { it in live }.map { counts[it]!! })
-            val which = if (filterOf(c) == null) "all the regions of $wholeText" else "the regions of $wholeText that meet ${filterText(filters.getValue(filterOf(c)!!))}"
-            fact(e, "the number of records that the condition limits is the total of $which") { i ->
-                listOf(rowOf(if (atLeast) count - bound else bound - count, i, inside))
+            val insideRegions = regionsInside(filterOf(limitedCollection)?.let { filters.getValue(it) })
+            val count = total(insideRegions.filter { it in liveRegions }.map { regionCounts[it]!! })
+            val whichRegions = if (filterOf(limitedCollection) == null) "all the regions of $wholeText"
+            else "the regions of $wholeText that meet ${filterText(filters.getValue(filterOf(limitedCollection)!!))}"
+            fact(entry, "the number of records that the condition limits is the total of $whichRegions") { factIndex ->
+                listOf(rowOf(if (atLeast) count - bound else bound - count, factIndex, insideRegions))
             }
         }
 
-        knownMembers(g, list, counts, live, emptyFact, regionsText, wholeText, facts, row)
+        knownMembers(group, orderedFilters, regionCounts, liveRegions, emptyFactIndex, regionsText, wholeText, facts, row)
 
         // Limits on each summed field inside each region that is not empty.
-        for (f in fields) {
-            for (m in live) {
-                val limits = bounds.regionSumBounds(shape, partsFor(m), f)
-                val s = totals.getValue(f)[m]!!
-                val r = counts[m]!!
-                if (limits != null) {
-                    limits.lower?.let { lim ->
-                        val reason = limitReason(limits, lim, lower = true)
-                        fact(null, "the total of $f over the ${describe(m)} is at least ${lim.value.toPlain()} for each record, because $reason", lim.prohibitions) { i ->
-                            listOf(row(term(s) - term(r, lim.value), false, i))
-                        }
-                    }
-                    limits.upper?.let { lim ->
-                        val reason = limitReason(limits, lim, lower = false)
-                        fact(null, "the total of $f over the ${describe(m)} is at most ${lim.value.toPlain()} for each record, because $reason", lim.prohibitions) { i ->
-                            listOf(row(term(r, lim.value) - term(s), false, i))
-                        }
+        for (field in fields) for (region in liveRegions) {
+            val limits = bounds.regionSumBounds(shape, partsFor(region), field)
+            val regionTotal = regionTotals.getValue(field)[region]!!
+            val regionRecords = regionCounts[region]!!
+            if (limits != null) {
+                limits.lower?.let { lowerLimit ->
+                    val reason = limitReason(limits, lowerLimit, lower = true)
+                    fact(null, "the total of $field over the ${describe(region)} is at least ${lowerLimit.value.toPlain()} for each record, because $reason", lowerLimit.prohibitions) { factIndex ->
+                        listOf(row(term(regionTotal) - term(regionRecords, lowerLimit.value), false, factIndex))
                     }
                 }
-                // Without a limit on both sides, a region with no records could still add up to something, so the elimination is asked.
-                if ((limits?.lower == null || limits.upper == null) && tests.size < MAX_ZERO_TESTS) {
-                    tests.add(ZeroTest(r, listOf(s), describe(m)))
+                limits.upper?.let { upperLimit ->
+                    val reason = limitReason(limits, upperLimit, lower = false)
+                    fact(null, "the total of $field over the ${describe(region)} is at most ${upperLimit.value.toPlain()} for each record, because $reason", upperLimit.prohibitions) { factIndex ->
+                        listOf(row(term(regionRecords, upperLimit.value) - term(regionTotal), false, factIndex))
+                    }
                 }
+            }
+            // Without a limit on both sides, a region with no records could still add up to something, so the elimination is asked.
+            if ((limits?.lower == null || limits.upper == null) && tests.size < MAX_ZERO_TESTS) {
+                tests.add(ZeroTest(regionRecords, listOf(regionTotal), describe(region)))
             }
         }
     }
@@ -325,85 +333,90 @@ internal class Regions(
      * the branch already hold. The function never splits the branch, so a filter that the branch leaves open allows both sides.
      */
     private fun knownMembers(
-        g: Group,
-        list: List<Condition>,
-        counts: Array<Atom?>,
-        live: List<Int>,
-        emptyFact: IntArray,
+        group: Group,
+        orderedFilters: List<Condition>,
+        regionCounts: Array<Atom?>,
+        liveRegions: List<Int>,
+        emptyFactIndex: IntArray,
         regionsText: String,
         wholeText: String,
         facts: MutableList<Fact>,
         row: (Lin, Boolean, Int) -> Row,
     ) {
-        val whole = g.whole
-        val members = b.members(whole)
+        val whole = group.whole
+        val members = branch.members(whole)
         if (members.isEmpty()) return
-        val n = counts.size
-        val allowed = HashMap<Int, Set<Int>>()
-        for (y in members) {
-            var mustMeet = 0
-            var mustFail = 0
-            for ((i, p) in list.withIndex()) {
-                val cond = b.instantiate(whole.copy(where = p), y) ?: continue
-                when (decide(y, cond)) {
-                    true -> mustMeet = mustMeet or (1 shl i)
-                    false -> mustFail = mustFail or (1 shl i)
-                    null -> {}
-                }
-            }
-            allowed[y] = (0 until n).filter { (it and mustMeet) == mustMeet && (it and mustFail) == 0 }.toSet()
-        }
+        val regionCount = regionCounts.size
+        val allowedRegions = HashMap<Int, Set<Int>>()
+        for (member in members) allowedRegions[member] = regionsAllowedFor(member, whole, orderedFilters, regionCount)
         // The sets to bound: the regions of each record, and the unions of two such sets.
-        val own = allowed.values.filter { it.isNotEmpty() }.toSet()
-        val candidates = LinkedHashSet<Set<Int>>(own)
-        for (x in own) for (y in own) if (candidates.size < MAX_MEMBER_SETS) candidates.add(x + y)
+        val ownRegionSets = allowedRegions.values.filter { it.isNotEmpty() }.toSet()
+        val candidates = LinkedHashSet<Set<Int>>(ownRegionSets)
+        for (firstSet in ownRegionSets) for (secondSet in ownRegionSets) if (candidates.size < MAX_MEMBER_SETS) candidates.add(firstSet + secondSet)
         val made = HashSet<Pair<Set<Int>, Int>>()
-        for (s in candidates) {
-            val inside = members.filter { allowed.getValue(it).isNotEmpty() && s.containsAll(allowed.getValue(it)) }
-            val chosen = ArrayList<Int>()
-            for (y in inside) if (chosen.all { b.isDistinct(it, y) }) chosen.add(y)
-            if (chosen.isEmpty() || !made.add(s to chosen.size)) continue
-            val names = chosen.joinToString(", ") { b.nodes.getValue(it).name }
-            val sum = s.filter { it in live }.fold(Lin(Kind.NUM, Rational.ZERO, emptyMap())) { acc, m -> acc + Lin(Kind.NUM, Rational.ZERO, mapOf(counts[m]!! to Rational.ONE)) }
-            val lin = sum - Lin(Kind.NUM, Rational.of(chosen.size.toLong()), emptyMap())
-            val i = facts.size
-            val r = row(lin, false, i)
-            val extra = s.filter { emptyFact[it] >= 0 }.map { emptyFact[it] }
-            val what = if (chosen.size == 1) "$names is a record of $wholeText" else "$names are different records of $wholeText"
+        for (regionSet in candidates) {
+            val membersInside = members.filter { allowedRegions.getValue(it).isNotEmpty() && regionSet.containsAll(allowedRegions.getValue(it)) }
+            val distinctMembers = ArrayList<Int>()
+            for (member in membersInside) if (distinctMembers.all { branch.isDistinct(it, member) }) distinctMembers.add(member)
+            if (distinctMembers.isEmpty() || !made.add(regionSet to distinctMembers.size)) continue
+            val names = distinctMembers.joinToString(", ") { branch.nodes.getValue(it).name }
+            val regionSum = regionSet.filter { it in liveRegions }.fold(Lin(Kind.NUM, Rational.ZERO, emptyMap())) { runningTotal, region ->
+                runningTotal + Lin(Kind.NUM, Rational.ZERO, mapOf(regionCounts[region]!! to Rational.ONE))
+            }
+            val lin = regionSum - Lin(Kind.NUM, Rational.of(distinctMembers.size.toLong()), emptyMap())
+            val factIndex = facts.size
+            val plainRow = row(lin, false, factIndex)
+            val emptyFacts = regionSet.filter { emptyFactIndex[it] >= 0 }.map { emptyFactIndex[it] }
+            val what = if (distinctMembers.size == 1) "$names is a record of $wholeText" else "$names are different records of $wholeText"
             facts.add(
                 Fact(
-                    chosen.firstNotNullOfOrNull { b.creatorOf(it) },
-                    "$what, so the regions that ${if (chosen.size == 1) "the record" else "the records"} can lie in hold at least ${chosen.size} ${if (chosen.size == 1) "record" else "records"}, where the regions are $regionsText",
-                    listOf(Row(r.coefs, r.const, r.strict, r.origin + extra)),
+                    distinctMembers.firstNotNullOfOrNull { branch.creatorOf(it) },
+                    "$what, so the regions that ${if (distinctMembers.size == 1) "the record" else "the records"} can lie in hold at least ${distinctMembers.size} ${if (distinctMembers.size == 1) "record" else "records"}, where the regions are $regionsText",
+                    listOf(Row(plainRow.coefs, plainRow.const, plainRow.strict, plainRow.origin + emptyFacts)),
                 ),
             )
             stats.memberFacts++
         }
     }
 
-    /** Whether the branch decides that [y] meets [c]: true, false, or null when the branch leaves the question open. */
-    private fun decide(y: Int, c: Condition): Boolean? = when (c) {
+    /** The regions that the record [member] can lie in: every combination of filters that agrees with what the branch decides about the record. */
+    private fun regionsAllowedFor(member: Int, whole: Collection, orderedFilters: List<Condition>, regionCount: Int): Set<Int> {
+        var mustMeet = 0
+        var mustFail = 0
+        for ((filterIndex, filter) in orderedFilters.withIndex()) {
+            val memberCondition = branch.instantiate(whole.copy(where = filter), member) ?: continue
+            when (decide(member, memberCondition)) {
+                true -> mustMeet = mustMeet or (1 shl filterIndex)
+                false -> mustFail = mustFail or (1 shl filterIndex)
+                null -> {}
+            }
+        }
+        return (0 until regionCount).filter { (it and mustMeet) == mustMeet && (it and mustFail) == 0 }.toSet()
+    }
+
+    /** Whether the branch decides that [member] meets [condition]: true, false, or null when the branch leaves the question open. */
+    private fun decide(member: Int, condition: Condition): Boolean? = when (condition) {
         Always -> true
         Never -> false
         is And -> {
-            val parts = c.parts.map { decide(y, it) }
+            val parts = condition.parts.map { decide(member, it) }
             if (parts.any { it == false }) false else if (parts.all { it == true }) true else null
         }
         is Or -> {
-            val parts = c.parts.map { decide(y, it) }
+            val parts = condition.parts.map { decide(member, it) }
             if (parts.any { it == true }) true else if (parts.all { it == false }) false else null
         }
-        is Not -> decide(y, c.inner)?.not()
+        is Not -> decide(member, condition.inner)?.not()
         is Compare ->
             // A value that is present compares with itself in a way that does not depend on the value.
-            if (c.left == c.right && isPresent(c.left)) c.op == CompareOp.EQ || c.op == CompareOp.LE || c.op == CompareOp.GE
-            else atomDecision(y, c)
-        else -> atomDecision(y, c)
+            if (condition.left == condition.right && isPresent(condition.left)) condition.op == CompareOp.EQ || condition.op == CompareOp.LE || condition.op == CompareOp.GE
+            else atomDecision(member, condition)
+        else -> atomDecision(member, condition)
     }
 
-    private fun atomDecision(y: Int, c: Condition): Boolean? = when {
-        b.holds(y, c) -> true
-        b.holds(y, negate(c)) -> false
+    private fun atomDecision(member: Int, condition: Condition): Boolean? = when {
+        branch.holds(member, condition) -> true
+        branch.holds(member, negate(condition)) -> false
         else -> null
     }
 
@@ -414,39 +427,38 @@ internal class Regions(
      * is part of the whole collection instead: `count(c where p) <= count(c)`, and `sum(c where p, f) <= sum(c, f)` when no record of c
      * has a negative `f` (or `>=` when no record has a positive `f`).
      */
-    private fun fallback(g: Group, facts: MutableList<Fact>, row: (Lin, Boolean, Int) -> Row) {
+    private fun fallback(group: Group, facts: MutableList<Fact>, row: (Lin, Boolean, Int) -> Row) {
         val bounds = bounds ?: return
         val done = HashSet<Value>()
-        for (a in g.atoms) {
-            val c = collectionOf(a.value)
-            if (filterOf(c) == null) continue
-            val v = a.value
-            val wholeValue: Value = when (v) {
-                is Count -> Count(g.whole)
-                is Sum -> Sum(g.whole, v.field)
+        for (atom in group.atoms) {
+            if (filterOf(collectionOf(atom.value)) == null) continue
+            val filteredValue = atom.value
+            val wholeValue: Value = when (filteredValue) {
+                is Count -> Count(group.whole)
+                is Sum -> Sum(group.whole, filteredValue.field)
                 else -> continue
             }
-            if (!done.add(v)) continue
+            if (!done.add(filteredValue)) continue
             val big = linearizer.lin(wholeValue) ?: continue
-            val small = linearizer.lin(v) ?: continue
-            val said = "${b.say(v)} <= ${b.say(wholeValue)}"
-            if (v is Count) {
-                var i = facts.size
-                facts.add(Fact(null, "a count is never negative", listOf(row(big, false, i))))
-                i = facts.size
-                facts.add(Fact(null, "$said, because every record in the filtered collection is in the whole collection", listOf(row(big - small, false, i))))
+            val small = linearizer.lin(filteredValue) ?: continue
+            val said = "${branch.say(filteredValue)} <= ${branch.say(wholeValue)}"
+            if (filteredValue is Count) {
+                var factIndex = facts.size
+                facts.add(Fact(null, "a count is never negative", listOf(row(big, false, factIndex))))
+                factIndex = facts.size
+                facts.add(Fact(null, "$said, because every record in the filtered collection is in the whole collection", listOf(row(big - small, false, factIndex))))
                 continue
             }
-            val sum = v as Sum
-            val limits = bounds.sumBounds(g.whole, sum.field ?: continue) ?: continue
+            val sum = filteredValue as Sum
+            val limits = bounds.sumBounds(group.whole, sum.field ?: continue) ?: continue
             val lower = limits.lower
             val upper = limits.upper
             if (lower != null && lower.value.signum() >= 0) {
-                val i = facts.size
-                facts.add(Fact(null, "$said, because every record in the whole collection adds nothing negative (${limitReason(limits, lower, lower = true)}) and the filtered collection is part of the whole collection", listOf(row(big - small, false, i)), lower.prohibitions))
+                val factIndex = facts.size
+                facts.add(Fact(null, "$said, because every record in the whole collection adds nothing negative (${limitReason(limits, lower, lower = true)}) and the filtered collection is part of the whole collection", listOf(row(big - small, false, factIndex)), lower.prohibitions))
             } else if (upper != null && upper.value.signum() <= 0) {
-                val i = facts.size
-                facts.add(Fact(null, "${b.say(wholeValue)} <= ${b.say(v)}, because every record in the whole collection adds nothing positive (${limitReason(limits, upper, lower = false)}) and the filtered collection is part of the whole collection", listOf(row(small - big, false, i)), upper.prohibitions))
+                val factIndex = facts.size
+                facts.add(Fact(null, "${branch.say(wholeValue)} <= ${branch.say(filteredValue)}, because every record in the whole collection adds nothing positive (${limitReason(limits, upper, lower = false)}) and the filtered collection is part of the whole collection", listOf(row(small - big, false, factIndex)), upper.prohibitions))
             }
         }
     }
@@ -454,14 +466,14 @@ internal class Regions(
     // ── Words ───────────────────────────────────────────────────────────────
 
     /** The filter in words: a refinement that the element is tested against is named, and any other part is printed. */
-    private fun labelOf(whole: Collection, p: Condition): String = when {
-        p is And -> p.parts.joinToString(" and ") { labelOf(whole, it) }
-        p is Defined && (p.record as? RecordValue)?.record is Element -> p.name
-        p is Not && p.inner is Defined && ((p.inner as Defined).record as? RecordValue)?.record is Element -> "not ${(p.inner as Defined).name}"
-        else -> sayCollection(whole.copy(where = p)).substringAfter(" where ").replace("#1.", "")
+    private fun labelOf(whole: Collection, filter: Condition): String = when {
+        filter is And -> filter.parts.joinToString(" and ") { labelOf(whole, it) }
+        filter is Defined && (filter.record as? RecordValue)?.record is Element -> filter.name
+        filter is Not && filter.inner is Defined && ((filter.inner as Defined).record as? RecordValue)?.record is Element -> "not ${(filter.inner as Defined).name}"
+        else -> sayCollection(whole.copy(where = filter)).substringAfter(" where ").replace("#1.", "")
     }
 
-    private fun sayCollection(c: Collection): String = b.say(Count(c)).removePrefix("count(").removeSuffix(")")
+    private fun sayCollection(collection: Collection): String = branch.say(Count(collection)).removePrefix("count(").removeSuffix(")")
 
     private companion object {
         /** The most different filters on one source that get regions. Above the cap, the group gets only the part-of-the-whole facts. */
