@@ -99,60 +99,60 @@ internal sealed interface Absence {
 }
 
 /** When the value is absent because a selection in the value matches nothing. */
-internal fun absenceOf(v: Value): Absence = when (v) {
-    is Latest -> Absence.When(normalize(Not(AtLeast(1, v.collection))))
-    is DerivedValue -> absenceOf(v.definition)
-    is Field -> when (val inner = absenceOf(v.of)) {
+internal fun absenceOf(value: Value): Absence = when (value) {
+    is Latest -> Absence.When(normalize(Not(AtLeast(1, value.collection))))
+    is DerivedValue -> absenceOf(value.definition)
+    is Field -> when (val inner = absenceOf(value.of)) {
         is Absence.Never -> Absence.Never
         is Absence.When -> inner
         is Absence.Unknown -> inner
     }
     is Conditional -> {
-        val a = absenceOf(v.then)
-        val b = absenceOf(v.otherwise)
+        val thenAbsence = absenceOf(value.then)
+        val otherwiseAbsence = absenceOf(value.otherwise)
         when {
-            a is Absence.Unknown -> a
-            b is Absence.Unknown -> b
-            a is Absence.Never && b is Absence.Never -> Absence.Never
+            thenAbsence is Absence.Unknown -> thenAbsence
+            otherwiseAbsence is Absence.Unknown -> otherwiseAbsence
+            thenAbsence is Absence.Never && otherwiseAbsence is Absence.Never -> Absence.Never
             else -> {
-                val whenThen = (a as? Absence.When)?.condition ?: velle.conditionsolver.conditions.Never
-                val whenElse = (b as? Absence.When)?.condition ?: velle.conditionsolver.conditions.Never
-                Absence.When(normalize(or(listOf(and(listOf(v.condition, whenThen)), and(listOf(Not(v.condition), whenElse))))))
+                val whenThen = (thenAbsence as? Absence.When)?.condition ?: velle.conditionsolver.conditions.Never
+                val whenElse = (otherwiseAbsence as? Absence.When)?.condition ?: velle.conditionsolver.conditions.Never
+                Absence.When(normalize(or(listOf(and(listOf(value.condition, whenThen)), and(listOf(Not(value.condition), whenElse))))))
             }
         }
     }
-    else -> if (readsSelection(v)) Absence.Unknown("the value combines a selection with other values, and the checker does not follow the absence through that form") else Absence.Never
+    else -> if (readsSelection(value)) Absence.Unknown("the value combines a selection with other values, and the checker does not follow the absence through that form") else Absence.Never
 }
 
-private fun readsSelection(v: Value): Boolean {
+private fun readsSelection(searchedValue: Value): Boolean {
     var found = false
     object : Rewriter() {
-        override fun value(v: Value): Value {
-            if (v is Latest) found = true
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (value is Latest) found = true
+            return super.value(value)
         }
-    }.value(v)
+    }.value(searchedValue)
     return found
 }
 
 /**
- * The value [v], which a field default reads about the record that the creation makes, with every field of that record replaced by the value that the creation block gives.
+ * The value [defaultValue], which a field default reads about the record that the creation makes, with every field of that record replaced by the value that the creation block gives.
  * The result is read about the record that the rule fires for. Returns null when the default reads the new record in another way (a field that the block does not give,
  * or the record itself), because then the default cannot be read before the record exists.
  */
-internal fun readInCreation(v: Value, createdShape: String, given: Map<String, Value>): Value? {
+internal fun readInCreation(defaultValue: Value, createdShape: String, given: Map<String, Value>): Value? {
     var bad = false
-    val out = try {
+    val rewritten = try {
         object : Rewriter() {
-            override fun value(v: Value): Value = when {
-                v is Field && v.of is RecordValue && v.of.record is Subject && v.of.record.shape == createdShape ->
-                    given[v.name] ?: run { bad = true; v }
-                v is RecordValue && v.record is Subject && v.record.shape == createdShape -> { bad = true; v }
-                else -> super.value(v)
+            override fun value(value: Value): Value = when {
+                value is Field && value.of is RecordValue && value.of.record is Subject && value.of.record.shape == createdShape ->
+                    given[value.name] ?: run { bad = true; value }
+                value is RecordValue && value.record is Subject && value.record.shape == createdShape -> { bad = true; value }
+                else -> super.value(value)
             }
-        }.value(v)
-    } catch (e: ClassCastException) {
+        }.value(defaultValue)
+    } catch (exception: ClassCastException) {
         return null
     }
-    return if (bad) null else out
+    return if (bad) null else rewritten
 }
