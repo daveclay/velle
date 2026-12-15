@@ -41,17 +41,17 @@ internal class Grounder(
     private val select: ((Latest) -> Value)? = null,
 ) : Rewriter() {
 
-    override fun value(v: Value): Value {
-        if (v is RecordValue) {
-            val r = v.record
-            if (r is Subject && subject != null) return RecordValue(subject)
-            if (r is Element) {
-                if (bound != null && r.up == depth - 1) return RecordValue(bound)
-                if (r.up >= depth && r.up - depth < env.size) return RecordValue(env[r.up - depth])
+    override fun value(value: Value): Value {
+        if (value is RecordValue) {
+            val record = value.record
+            if (record is Subject && subject != null) return RecordValue(subject)
+            if (record is Element) {
+                if (bound != null && record.up == depth - 1) return RecordValue(bound)
+                if (record.up >= depth && record.up - depth < env.size) return RecordValue(env[record.up - depth])
             }
-            return v
+            return value
         }
-        val rebuilt = super.value(v)
+        val rebuilt = super.value(value)
         if (select != null && rebuilt is Latest && depth == 0 && !hasFreeElement(rebuilt)) return select.invoke(rebuilt)
         if (follow != null && rebuilt is Field && !rebuilt.derived && holdsOneRecord(rebuilt.type)) {
             val of = rebuilt.of
@@ -64,8 +64,8 @@ internal class Grounder(
 
     private fun holdsOneRecord(type: VType) = type !is VType.Coll && type.instanceShape() != null
 
-    /** The condition of [c]'s `where`, rewritten at the right depth, or null when the collection has no `where`. */
-    fun whereOf(c: Collection): Condition? = collection(c).where
+    /** The condition of [collection]'s `where`, rewritten at the right depth, or null when the collection has no `where`. */
+    fun whereOf(collection: Collection): Condition? = this.collection(collection).where
 }
 
 /** Finds the first placeholder that a condition or value mentions, reading from left to right. */
@@ -73,19 +73,19 @@ internal class PlaceholderFinder : Rewriter() {
     var first: Placeholder? = null
         private set
 
-    override fun value(v: Value): Value {
-        if (first == null && v is RecordValue && v.record is Placeholder) first = v.record as Placeholder
-        return super.value(v)
+    override fun value(value: Value): Value {
+        if (first == null && value is RecordValue && value.record is Placeholder) first = value.record as Placeholder
+        return super.value(value)
     }
 }
 
-internal fun firstPlaceholder(c: Condition): Placeholder? = PlaceholderFinder().also { it.condition(c) }.first
-internal fun firstPlaceholder(v: Value): Placeholder? = PlaceholderFinder().also { it.value(v) }.first
+internal fun firstPlaceholder(condition: Condition): Placeholder? = PlaceholderFinder().also { it.condition(condition) }.first
+internal fun firstPlaceholder(value: Value): Placeholder? = PlaceholderFinder().also { it.value(value) }.first
 
 /** Replaces every placeholder named in [map] by another placeholder. The tableau uses this after it merges two nodes. */
 internal class Renamer(private val map: (Placeholder) -> Placeholder) : Rewriter() {
-    override fun value(v: Value): Value =
-        if (v is RecordValue && v.record is Placeholder) RecordValue(map(v.record as Placeholder)) else super.value(v)
+    override fun value(value: Value): Value =
+        if (value is RecordValue && value.record is Placeholder) RecordValue(map(value.record as Placeholder)) else super.value(value)
 }
 
 /**
@@ -93,30 +93,31 @@ internal class Renamer(private val map: (Placeholder) -> Placeholder) : Rewriter
  * unless the branch decided the link to be absent. The shape of the condition does not say which case applies, so a caller that
  * needs the answer asks the branch (see [Branch.isDecidedAbsent]).
  */
-internal fun mentionsRecordField(c: Condition): Boolean {
+internal fun mentionsRecordField(condition: Condition): Boolean {
     val finder = object : Rewriter() {
         var found = false
-        override fun value(v: Value): Value {
-            if (v is Field && holdsOneRecord(v)) found = true
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (value is Field && holdsOneRecord(value)) found = true
+            return super.value(value)
         }
     }
-    finder.condition(c)
+    finder.condition(condition)
     return finder.found
 }
 
 /** Whether a selection still reads an element of a collection that encloses the selection, which means that the selection is not yet about particular records. */
-internal fun hasFreeElement(l: Latest): Boolean {
+internal fun hasFreeElement(selection: Latest): Boolean {
     val finder = object : Rewriter() {
         var found = false
-        override fun element(e: Element): Element {
-            if (e.up >= depth) found = true
-            return e
+        override fun element(element: Element): Element {
+            if (element.up >= depth) found = true
+            return element
         }
     }
-    finder.value(l)
+    finder.value(selection)
     return finder.found
 }
 
 /** A derived value is the same value as its definition, so this function returns the definition, looking through nested derived values. */
-internal fun plainValue(v: Value): Value = if (v is velle.conditionsolver.conditions.DerivedValue) plainValue(v.definition) else v
+internal fun plainValue(value: Value): Value =
+    if (value is velle.conditionsolver.conditions.DerivedValue) plainValue(value.definition) else value

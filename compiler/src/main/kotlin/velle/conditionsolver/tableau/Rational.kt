@@ -10,12 +10,12 @@ import java.math.BigInteger
  */
 internal class Rational private constructor(val num: BigInteger, val den: BigInteger) : Comparable<Rational> {
 
-    operator fun plus(o: Rational) = of(num * o.den + o.num * den, den * o.den)
-    operator fun minus(o: Rational) = of(num * o.den - o.num * den, den * o.den)
-    operator fun times(o: Rational) = of(num * o.num, den * o.den)
-    operator fun div(o: Rational): Rational {
-        require(o.num.signum() != 0) { "division by zero" }
-        return of(num * o.den, den * o.num)
+    operator fun plus(other: Rational) = of(num * other.den + other.num * den, den * other.den)
+    operator fun minus(other: Rational) = of(num * other.den - other.num * den, den * other.den)
+    operator fun times(other: Rational) = of(num * other.num, den * other.den)
+    operator fun div(other: Rational): Rational {
+        require(other.num.signum() != 0) { "division by zero" }
+        return of(num * other.den, den * other.num)
     }
     operator fun unaryMinus() = Rational(num.negate(), den)
 
@@ -26,8 +26,8 @@ internal class Rational private constructor(val num: BigInteger, val den: BigInt
 
     /** The largest whole number that is not above this fraction. */
     fun floor(): BigInteger {
-        val (q, r) = num.divideAndRemainder(den)
-        return if (r.signum() < 0) q - BigInteger.ONE else q
+        val (quotient, remainder) = num.divideAndRemainder(den)
+        return if (remainder.signum() < 0) quotient - BigInteger.ONE else quotient
     }
 
     /** The smallest whole number that is not below this fraction. */
@@ -43,7 +43,9 @@ internal class Rational private constructor(val num: BigInteger, val den: BigInt
     fun toPlain(): String {
         if (isInteger) return num.toString()
         var rest = den
-        for (p in listOf(BigInteger.TWO, BigInteger.valueOf(5))) while (rest.mod(p).signum() == 0) rest /= p
+        for (primeFactor in listOf(BigInteger.TWO, BigInteger.valueOf(5))) {
+            while (rest.mod(primeFactor).signum() == 0) rest /= primeFactor
+        }
         if (rest != BigInteger.ONE) return "$num/$den"
         return BigDecimal(num).divide(BigDecimal(den)).stripTrailingZeros().toPlainString()
     }
@@ -52,19 +54,20 @@ internal class Rational private constructor(val num: BigInteger, val den: BigInt
         val ZERO = Rational(BigInteger.ZERO, BigInteger.ONE)
         val ONE = Rational(BigInteger.ONE, BigInteger.ONE)
 
-        fun of(n: BigInteger, d: BigInteger = BigInteger.ONE): Rational {
-            require(d.signum() != 0) { "zero denominator" }
-            if (n.signum() == 0) return ZERO
-            val g = n.gcd(d)
-            val sign = if (d.signum() < 0) BigInteger.ONE.negate() else BigInteger.ONE
-            return Rational(n / g * sign, d / g * sign)
+        fun of(numerator: BigInteger, denominator: BigInteger = BigInteger.ONE): Rational {
+            require(denominator.signum() != 0) { "zero denominator" }
+            if (numerator.signum() == 0) return ZERO
+            val commonDivisor = numerator.gcd(denominator)
+            val sign = if (denominator.signum() < 0) BigInteger.ONE.negate() else BigInteger.ONE
+            return Rational(numerator / commonDivisor * sign, denominator / commonDivisor * sign)
         }
 
-        fun of(n: Long) = of(BigInteger.valueOf(n))
+        fun of(wholeNumber: Long) = of(BigInteger.valueOf(wholeNumber))
 
-        fun of(n: Long, d: Long) = of(BigInteger.valueOf(n), BigInteger.valueOf(d))
+        fun of(numerator: Long, denominator: Long) = of(BigInteger.valueOf(numerator), BigInteger.valueOf(denominator))
 
-        fun of(d: BigDecimal): Rational =
-            if (d.scale() <= 0) of(d.toBigIntegerExact()) else of(d.unscaledValue(), BigInteger.TEN.pow(d.scale()))
+        fun of(decimal: BigDecimal): Rational =
+            if (decimal.scale() <= 0) of(decimal.toBigIntegerExact())
+            else of(decimal.unscaledValue(), BigInteger.TEN.pow(decimal.scale()))
     }
 }
