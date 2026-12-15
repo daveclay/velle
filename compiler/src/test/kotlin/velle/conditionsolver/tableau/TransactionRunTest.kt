@@ -17,24 +17,27 @@ import velle.Parser
  * as specs in the `examples` folder. The other cases use small specs written here.
  */
 class TransactionRunTest {
-    private fun n(v: Int) = ExNumber(BigDecimal(v), false)
-    private fun whole(v: Int) = ExNumber(BigDecimal(v), true)
-    private val clock = ExDateTime(BigDecimal("100.5")) to ExDate(BigDecimal(100))
+    private fun decimalNumber(value: Int) = ExNumber(BigDecimal(value), false)
+    private fun whole(value: Int) = ExNumber(BigDecimal(value), true)
+    /** The moment at which every run of this file happens. */
+    private data class ExampleClock(val now: ExDateTime, val today: ExDate)
 
-    private fun example(vararg records: ExampleRecord) = Example(records.toList(), now = clock.first, today = clock.second)
+    private val clock = ExampleClock(now = ExDateTime(BigDecimal("100.5")), today = ExDate(BigDecimal(100)))
+
+    private fun example(vararg records: ExampleRecord) = Example(records.toList(), now = clock.now, today = clock.today)
 
     private fun file(name: String) = Conditions(loadModel(File("src/test/resources/conditionsolver/examples/$name.velle")))
     private fun inline(spec: String) = Conditions(Model(Parser.parse(spec.trimIndent())))
 
-    private fun settled(r: TransactionResult) = assertIs<TransactionResult.Settled>(r, r.report())
-    private fun firings(r: TransactionResult) = r.firings.map { "${it.rule}#${it.record}@${it.depth}" }
+    private fun settled(result: TransactionResult) = assertIs<TransactionResult.Settled>(result, result.report())
+    private fun firings(result: TransactionResult) = result.firings.map { "${it.rule}#${it.record}@${it.depth}" }
 
     // ── Reference section 21: the invoice that ApplyPayment leaves paid and Settle settles ──
 
-    private val invoice = ExampleRecord(0, "Invoice", "the invoice", mapOf("total" to n(100), "paid" to n(0), "settled" to ExBool(false)))
+    private val invoice = ExampleRecord(0, "Invoice", "the invoice", mapOf("total" to decimalNumber(100), "paid" to decimalNumber(0), "settled" to ExBool(false)))
 
     private fun payment(amount: Int) = TransactionStart.Arrival(
-        listOf(ExampleRecord(1, "Payment", "the payment", mapOf("amount" to n(amount)), mapOf("invoice" to 0))),
+        listOf(ExampleRecord(1, "Payment", "the payment", mapOf("amount" to decimalNumber(amount)), mapOf("invoice" to 0))),
     )
 
     @Test
@@ -42,7 +45,7 @@ class TransactionRunTest {
         val result = settled(TransactionRun(file("invoice-settle")).run(example(invoice), payment(100)))
         assertEquals(listOf("ApplyPayment#1@1", "Settle#0@2"), firings(result))
         val after = result.state.record(0)!!
-        assertEquals(n(100), after.values["paid"])
+        assertEquals(decimalNumber(100), after.values["paid"])
         assertEquals(ExBool(true), after.values["settled"])
         assertTrue(result.broken.isEmpty(), result.report())
         // The payment is a kept act, so the payment stays in the state.
@@ -75,10 +78,10 @@ class TransactionRunTest {
 
     // ── Reference section 21: the deposit that restores service ──
 
-    private fun account(balance: Int) = ExampleRecord(0, "Account", "the account", mapOf("balance" to n(balance), "suspended" to ExBool(true)))
+    private fun account(balance: Int) = ExampleRecord(0, "Account", "the account", mapOf("balance" to decimalNumber(balance), "suspended" to ExBool(true)))
 
     private fun deposit(amount: Int) = TransactionStart.Arrival(
-        listOf(ExampleRecord(1, "Deposit", "the deposit", mapOf("amount" to n(amount)), mapOf("account" to 0))),
+        listOf(ExampleRecord(1, "Deposit", "the deposit", mapOf("amount" to decimalNumber(amount)), mapOf("account" to 0))),
     )
 
     @Test
@@ -86,7 +89,7 @@ class TransactionRunTest {
         val result = settled(TransactionRun(file("deposit-restores-service")).run(example(account(-20)), deposit(50)))
         assertEquals(listOf("ApplyDeposit#1@1", "RestoreService#0@2"), firings(result))
         val after = result.state.record(0)!!
-        assertEquals(n(30), after.values["balance"])
+        assertEquals(decimalNumber(30), after.values["balance"])
         assertEquals(ExBool(false), after.values["suspended"])
         assertTrue(result.broken.isEmpty())
     }
@@ -218,7 +221,7 @@ class TransactionRunTest {
     @Test
     fun `a field that the example leaves unset is reported as cannot run and not guessed`() {
         // The invoice has no `paid`, so the evaluator cannot read the invoice.
-        val bare = ExampleRecord(0, "Invoice", "the invoice", mapOf("total" to n(100), "settled" to ExBool(false)))
+        val bare = ExampleRecord(0, "Invoice", "the invoice", mapOf("total" to decimalNumber(100), "settled" to ExBool(false)))
         val result = TransactionRun(file("invoice-settle")).run(example(bare), payment(100))
         val stopped = assertIs<TransactionResult.CannotRun>(result, result.report())
         assertTrue("paid" in stopped.why, stopped.why)
@@ -226,7 +229,7 @@ class TransactionRunTest {
 
     @Test
     fun `an arriving record that reuses an id of the books cannot run`() {
-        val clash = TransactionStart.Arrival(listOf(ExampleRecord(0, "Payment", "the payment", mapOf("amount" to n(1)), mapOf("invoice" to 0))))
+        val clash = TransactionStart.Arrival(listOf(ExampleRecord(0, "Payment", "the payment", mapOf("amount" to decimalNumber(1)), mapOf("invoice" to 0))))
         assertIs<TransactionResult.CannotRun>(TransactionRun(file("invoice-settle")).run(example(invoice), clash))
     }
 

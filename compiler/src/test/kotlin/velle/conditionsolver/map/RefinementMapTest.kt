@@ -33,15 +33,15 @@ class RefinementMapTest {
 
     private fun mapOfFile(path: String) = RefinementMap.build(Conditions(loadModel(File(path))), File(path).nameWithoutExtension)
 
-    private fun pair(base: BaseMap, x: String, y: String): PairResult =
-        assertNotNull(base.pairs.firstOrNull { (it.refinementA == x && it.refinementB == y) || (it.refinementA == y && it.refinementB == x) }, "no pair for $x and $y")
+    private fun pair(base: BaseMap, firstRefinement: String, secondRefinement: String): PairResult =
+        assertNotNull(base.pairs.firstOrNull { (it.refinementA == firstRefinement && it.refinementB == secondRefinement) || (it.refinementA == secondRefinement && it.refinementB == firstRefinement) }, "no pair for $firstRefinement and $secondRefinement")
 
     /** The relationship, read as "[sub] is always a [sup]" when that is what the pair says. */
     private fun isAlways(base: BaseMap, sub: String, sup: String, strictly: Boolean): Boolean {
-        val p = pair(base, sub, sup)
-        val want = if (p.refinementA == sub) (if (strictly) Relationship.A_IN_B_STRICTLY else Relationship.A_IN_B_POSSIBLY_SAME)
+        val pairResult = pair(base, sub, sup)
+        val want = if (pairResult.refinementA == sub) (if (strictly) Relationship.A_IN_B_STRICTLY else Relationship.A_IN_B_POSSIBLY_SAME)
         else (if (strictly) Relationship.B_IN_A_STRICTLY else Relationship.B_IN_A_POSSIBLY_SAME)
-        return p.relationship == want
+        return pairResult.relationship == want
     }
 
     @Test
@@ -59,13 +59,13 @@ class RefinementMapTest {
     @Test
     fun `a pair with a derived value stays not settled and says which facts are known`() {
         val item = mapOf(itemSpec).bases.single { it.base == "Item" }
-        val p = pair(item, "Big", "Scaled")
-        assertEquals(Relationship.NOT_SETTLED, p.relationship)
-        println(p.description)
-        assertTrue("not settled" in p.description, p.description)
+        val pairResult = pair(item, "Big", "Scaled")
+        assertEquals(Relationship.NOT_SETTLED, pairResult.relationship)
+        println(pairResult.description)
+        assertTrue("not settled" in pairResult.description, pairResult.description)
         // The derived value is a product of two fields, which the linear reasoning cannot read, so the value is an unknown that no stored field relates to.
-        assertEquals(4, Regex("is not settled").findAll(p.description).count(), p.description)
-        assertTrue(listOf(p.both, p.aNotB, p.bNotA, p.neither).all { it.fact == Fact.NOT_SETTLED })
+        assertEquals(4, Regex("is not settled").findAll(pairResult.description).count(), pairResult.description)
+        assertTrue(listOf(pairResult.both, pairResult.aNotB, pairResult.bNotA, pairResult.neither).all { it.fact == Fact.NOT_SETTLED })
     }
 
     @Test
@@ -107,11 +107,11 @@ class RefinementMapTest {
             shape B = Item where amount > 100
             shape C = Item where amount > 10
         """.trimIndent()
-        val h = mapOf(spec).bases.single().hierarchy
-        assertTrue(h.hasEdge("A", "B"))
-        assertTrue(h.hasEdge("B", "C"))
-        assertFalse(h.hasEdge("A", "C"))
-        assertEquals(listOf("- C", "  - B", "    - A"), MapReport.hierarchyLines(h).map { it.trimEnd() }.map { it.replace(Regex("\\s*\\(.*\\)"), "") })
+        val hierarchy = mapOf(spec).bases.single().hierarchy
+        assertTrue(hierarchy.hasEdge("A", "B"))
+        assertTrue(hierarchy.hasEdge("B", "C"))
+        assertFalse(hierarchy.hasEdge("A", "C"))
+        assertEquals(listOf("- C", "  - B", "    - A"), MapReport.hierarchyLines(hierarchy).map { it.trimEnd() }.map { it.replace(Regex("\\s*\\(.*\\)"), "") })
     }
 
     @Test
@@ -128,7 +128,7 @@ class RefinementMapTest {
         val specs = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()
         assertTrue(specs.isNotEmpty())
         val maps = specs.map { mapOfFile(it.path) }
-        for (r in Relationship.entries) println("${r.label}: ${maps.sumOf { it.count(r) }}")
+        for (relationship in Relationship.entries) println("${relationship.label}: ${maps.sumOf { it.count(relationship) }}")
         val slowest = maps.maxBy { it.millis }
         println("slowest: ${slowest.spec}, ${slowest.millis} ms")
         assertTrue(slowest.millis < 60_000, "the slowest spec took ${slowest.millis} ms")

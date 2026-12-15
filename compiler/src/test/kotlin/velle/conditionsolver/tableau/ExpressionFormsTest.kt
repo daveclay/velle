@@ -19,11 +19,11 @@ class ExpressionFormsTest {
 
     /** The verdict for `shape Probe = <shape> where <predicate>` over [spec]. */
     private fun probe(spec: String, shape: String, predicate: String): Verdict {
-        val c = conditions("$spec\nshape Probe = $shape where $predicate")
-        return Tableau(c).canHold(shape, c.expanded(c.refinement("Probe")!!.condition))
+        val probeConditions = conditions("$spec\nshape Probe = $shape where $predicate")
+        return Tableau(probeConditions).canHold(shape, probeConditions.expanded(probeConditions.refinement("Probe")!!.condition))
     }
 
-    private fun show(v: Verdict) = v.lines().joinToString("\n")
+    private fun show(verdict: Verdict) = verdict.lines().joinToString("\n")
 
     // ── Unresolved parts never give Possible ────────────────────────────────
 
@@ -49,21 +49,21 @@ class ExpressionFormsTest {
         shape Paired = Gadget where count(tags as a, owner.tags as b where a.weight > 5 and a.weight < 3) > 0
     """.trimIndent()
 
-    private fun assertNotPossible(v: Verdict) {
-        assertTrue(v !is Verdict.Possible, "a branch that relies on an unresolved part must not be Possible:\n${show(v)}")
+    private fun assertNotPossible(verdict: Verdict) {
+        assertTrue(verdict !is Verdict.Possible, "a branch that relies on an unresolved part must not be Possible:\n${show(verdict)}")
     }
 
-    private fun assertBlockedByUnresolved(v: Verdict) {
-        val found = assertIs<Verdict.NoClashFound>(v, show(v))
-        assertTrue(found.blockers.isNotEmpty(), "the unresolved part should be listed as a blocker:\n${show(v)}")
-        assertTrue(found.opaque.any { "could not be read" in it }, "the blocker should say that a part could not be read:\n${show(v)}")
+    private fun assertBlockedByUnresolved(verdict: Verdict) {
+        val found = assertIs<Verdict.NoClashFound>(verdict, show(verdict))
+        assertTrue(found.blockers.isNotEmpty(), "the unresolved part should be listed as a blocker:\n${show(verdict)}")
+        assertTrue(found.opaque.any { "could not be read" in it }, "the blocker should say that a part could not be read:\n${show(verdict)}")
     }
 
     @Test
     fun `membership in a refinement whose definition is unresolved is not possible, only unsettled`() {
-        val v = probe(unresolvedSpec, "Gadget", "this is Paired")
-        assertNotPossible(v)
-        assertBlockedByUnresolved(v)
+        val verdict = probe(unresolvedSpec, "Gadget", "this is Paired")
+        assertNotPossible(verdict)
+        assertBlockedByUnresolved(verdict)
     }
 
     @Test
@@ -73,8 +73,8 @@ class ExpressionFormsTest {
 
     @Test
     fun `a refinement with an unresolved definition, together with a condition the real meaning would contradict`() {
-        val v = probe(unresolvedSpec, "Gadget", "this is Paired and size > 5")
-        assertBlockedByUnresolved(v)
+        val verdict = probe(unresolvedSpec, "Gadget", "this is Paired and size > 5")
+        assertBlockedByUnresolved(verdict)
     }
 
     @Test
@@ -111,7 +111,7 @@ class ExpressionFormsTest {
 
     private fun latestProbe(predicate: String) = probe(latestSpec, "Attempt", predicate)
 
-    private fun assertContradictory(v: Verdict) = assertIs<Verdict.Contradictory>(v, show(v))
+    private fun assertContradictory(verdict: Verdict) = assertIs<Verdict.Contradictory>(verdict, show(verdict))
 
     @Test
     fun `the latest of an empty collection is absent, so an ordered comparison on it fails`() {
@@ -144,8 +144,8 @@ class ExpressionFormsTest {
 
     @Test
     fun `a contradiction proved through latest, the latest is approved but every response is declined`() {
-        val v = latestProbe("latest(responses by respondedOn).outcome == \"approved\" and not exists (responses where outcome != \"declined\")")
-        println(assertContradictory(v).explanation)
+        val verdict = latestProbe("latest(responses by respondedOn).outcome == \"approved\" and not exists (responses where outcome != \"declined\")")
+        println(assertContradictory(verdict).explanation)
     }
 
     @Test
@@ -161,20 +161,20 @@ class ExpressionFormsTest {
 
     @Test
     fun `a possible answer through latest is checked by an example in which the latest wins without a tie`() {
-        val v = assertIs<Verdict.Possible>(latestProbe("exists (responses where outcome == \"declined\") and latest(responses by respondedOn).outcome == \"approved\""), "")
-        val example = assertNotNull(v.sketch.example, "the evaluator should have checked an example")
+        val possible = assertIs<Verdict.Possible>(latestProbe("exists (responses where outcome == \"declined\") and latest(responses by respondedOn).outcome == \"approved\""), "")
+        val example = assertNotNull(possible.sketch.example, "the evaluator should have checked an example")
         val responses = example.records.filter { it.shape == "Response" }
         assertTrue(responses.size >= 2, example.toString())
         val approved = responses.single { (it.values["outcome"] as ExText).text == "approved" }
-        val date = { r: ExampleRecord -> (r.values["respondedOn"] as ExDate).days }
+        val date = { response: ExampleRecord -> (response.values["respondedOn"] as ExDate).days }
         assertTrue(responses.filter { it !== approved }.all { date(it) < date(approved) }, "the approved response should be strictly the latest:\n$example")
         println(example)
     }
 
     @Test
     fun `the derived property that reads the latest can be used in a possible answer`() {
-        val v = assertIs<Verdict.Possible>(latestProbe("top > 3"), "")
-        assertNotNull(v.sketch.example)
+        val possible = assertIs<Verdict.Possible>(latestProbe("top > 3"), "")
+        assertNotNull(possible.sketch.example)
         // The property and a direct read of the same latest are one value.
         assertContradictory(latestProbe("top > 5 and latest(responses by respondedOn).score < 3"))
     }
@@ -267,8 +267,8 @@ class ExpressionFormsTest {
 
     @Test
     fun `an exists over two bindings is possible, and the example shares one ingredient`() {
-        val v = assertIs<Verdict.Possible>(rx(conflict), "")
-        val example = assertNotNull(v.sketch.example, "the evaluator should have checked an example")
+        val possible = assertIs<Verdict.Possible>(rx(conflict), "")
+        val example = assertNotNull(possible.sketch.example, "the evaluator should have checked an example")
         println(example)
         val drug = example.records.single { it.shape == "Drug" }
         val patient = example.records.single { it.shape == "Patient" }
@@ -291,8 +291,8 @@ class ExpressionFormsTest {
 
     @Test
     fun `a count over two bindings counts pairs and stays unresolved, with a reason`() {
-        val c = conditions("$pairSpec\nshape Probe = Rx where count(drug.ingredients as i, patient.allergies as a where i == a) > 0")
-        val reasons = c.refinement("Probe")!!.condition.unresolvedReasons()
+        val probeConditions = conditions("$pairSpec\nshape Probe = Rx where count(drug.ingredients as i, patient.allergies as a where i == a) > 0")
+        val reasons = probeConditions.refinement("Probe")!!.condition.unresolvedReasons()
         assertTrue(reasons.any { "several bindings" in it && "pairs" in it }, reasons.toString())
         assertTrue(probe(pairSpec, "Rx", "count(drug.ingredients as i, patient.allergies as a where i == a) > 0") !is Verdict.Possible)
     }

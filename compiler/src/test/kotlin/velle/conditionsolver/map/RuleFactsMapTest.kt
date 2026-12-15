@@ -29,8 +29,8 @@ class RuleFactsMapTest {
 
     private fun build(spec: String, useFacts: Boolean = true) = RefinementMap.build(Conditions(Model(Parser.parse(spec))), "test", useFacts = useFacts)
 
-    private fun pair(base: BaseMap, x: String, y: String) =
-        assertNotNull(base.pairs.firstOrNull { (it.refinementA == x && it.refinementB == y) || (it.refinementA == y && it.refinementB == x) }, "no pair for $x and $y")
+    private fun pair(base: BaseMap, firstRefinement: String, secondRefinement: String) =
+        assertNotNull(base.pairs.firstOrNull { (it.refinementA == firstRefinement && it.refinementB == secondRefinement) || (it.refinementA == secondRefinement && it.refinementB == firstRefinement) }, "no pair for $firstRefinement and $secondRefinement")
 
     @Test
     fun `a bound that the rules keep makes a pair of partly overlapping refinements never overlap`() {
@@ -39,19 +39,19 @@ class RuleFactsMapTest {
         assertEquals(FactKind.BOUND, bound.kind)
         assertTrue(bound.source.any { "AcceptOrder" in it }, bound.source.toString())
         val order = map.bases.single { it.base == "Order" }
-        val p = pair(order, "Cheap", "Odd")
+        val pairResult = pair(order, "Cheap", "Odd")
         // As written, a negative amount lies in both refinements.
-        assertEquals(Relationship.PARTLY_OVERLAP, p.relationship)
-        assertTrue(p.stronger)
-        assertEquals(Relationship.NEVER_OVERLAP, p.relationshipGivenRules)
-        val given = assertNotNull(p.givenRules)
+        assertEquals(Relationship.PARTLY_OVERLAP, pairResult.relationship)
+        assertTrue(pairResult.stronger)
+        assertEquals(Relationship.NEVER_OVERLAP, pairResult.relationshipGivenRules)
+        val given = assertNotNull(pairResult.givenRules)
         assertEquals(Fact.IMPOSSIBLE, given.both.fact)
         assertEquals(listOf(bound.id), given.facts)
         assertEquals(listOf(bound.id), given.both.facts)
         // The other answers stay as written.
-        assertEquals(p.aNotB, given.aNotB)
-        assertEquals(p.neither, given.neither)
-        assertEquals(listOf(p), order.stronger)
+        assertEquals(pairResult.aNotB, given.aNotB)
+        assertEquals(pairResult.neither, given.neither)
+        assertEquals(listOf(pairResult), order.stronger)
     }
 
     @Test
@@ -95,10 +95,10 @@ class RuleFactsMapTest {
         val off = build(ordersSpec, useFacts = false)
         assertEquals(false, off.usedFacts)
         assertTrue(off.facts.isEmpty())
-        assertTrue(off.bases.all { b -> b.pairs.all { it.givenRules == null } && b.emptyGivenRules.isEmpty() })
+        assertTrue(off.bases.all { baseMap -> baseMap.pairs.all { it.givenRules == null } && baseMap.emptyGivenRules.isEmpty() })
         assertTrue("## Facts that the rules keep" !in MapReport.markdown(off))
         // The answers as written do not change when the facts are on.
-        assertEquals(on.bases.map { b -> b.pairs.map { it.copy(givenRules = null) } }, off.bases.map { it.pairs })
+        assertEquals(on.bases.map { baseMap -> baseMap.pairs.map { it.copy(givenRules = null) } }, off.bases.map { it.pairs })
         assertEquals(on.bases.map { it.hierarchy }, off.bases.map { it.hierarchy })
     }
 
@@ -114,9 +114,9 @@ class RuleFactsMapTest {
             shape Cheap = Order where amount < 5
         """.trimIndent()
         val order = build(spec).bases.single { it.base == "Order" }
-        val p = pair(order, "Free", "Zero")
-        assertEquals(Relationship.SAME, p.relationshipGivenRules)
-        assertTrue(p.stronger)
+        val pairResult = pair(order, "Free", "Zero")
+        assertEquals(Relationship.SAME, pairResult.relationshipGivenRules)
+        assertTrue(pairResult.stronger)
         val diagram = MapReport.mermaid(order)
         // The solid edges stay as written, and the dashed edge adds the direction that only the rules give.
         assertTrue("Zero --> Free" in diagram, diagram)

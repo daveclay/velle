@@ -41,8 +41,8 @@ class ConditionsTest {
     @Test
     fun `three-level nesting from test velle resolves to nested AtLeast`() {
         val spec = File("src/test/resources/conditionsolver/test.velle").readText()
-        val c = Conditions(Model(Parser.parse(spec))).refinement("InvoiceWithApprovedRefund")!!.condition
-        val l1 = assertIs<AtLeast>(c)
+        val condition = Conditions(Model(Parser.parse(spec))).refinement("InvoiceWithApprovedRefund")!!.condition
+        val l1 = assertIs<AtLeast>(condition)
         val r1 = assertIs<Related>(l1.collection.source)
         assertEquals(Relationship("Payment", "invoice", "Invoice", Direction.BACKWARD, false), r1.relationship)
         assertEquals("Payment", l1.collection.elementShape)
@@ -76,17 +76,17 @@ class ConditionsTest {
 
     @Test
     fun `not exists equals a count of zero`() {
-        val a = probe("not exists Payment for this")
-        assertEquals(AtMost(0, payments()), a)
-        assertEquals(a, probe("count(payments) == 0"))
-        assertEquals(a, probe("payments is empty"))
+        val noPayment = probe("not exists Payment for this")
+        assertEquals(AtMost(0, payments()), noPayment)
+        assertEquals(noPayment, probe("count(payments) == 0"))
+        assertEquals(noPayment, probe("payments is empty"))
     }
 
     @Test
     fun `comparisons and negation`() {
-        val c = assertIs<And>(probe("total > 5 and total < 3"))
-        assertEquals(2, c.parts.size)
-        c.parts.forEach { assertIs<Compare>(it) }
+        val conjunction = assertIs<And>(probe("total > 5 and total < 3"))
+        assertEquals(2, conjunction.parts.size)
+        conjunction.parts.forEach { assertIs<Compare>(it) }
         val required = assertIs<Compare>(probe("not (total > 5)"))
         assertEquals(CompareOp.LE, required.op)
         val optional = probe("not (note > 5)")
@@ -95,20 +95,20 @@ class ConditionsTest {
 
     @Test
     fun `correlation keeps the extra filter`() {
-        val c = assertIs<AtLeast>(probe("exists (Payment where invoice == this and amount > 5)"))
-        val where = assertIs<Compare>(c.collection.where)
+        val atLeast = assertIs<AtLeast>(probe("exists (Payment where invoice == this and amount > 5)"))
+        val where = assertIs<Compare>(atLeast.collection.where)
         assertEquals(CompareOp.GT, where.op)
         val field = assertIs<Field>(where.left)
         assertEquals(RecordValue(Element(0, "Payment")), field.of)
-        assertIs<Related>(c.collection.source)
+        assertIs<Related>(atLeast.collection.source)
     }
 
     @Test
     fun `a refinement reference stays named`() {
         val cs = conditions("shape Big = Invoice where total > 100\nshape BigPaid = Big where count(payments) > 0")
-        val c = assertIs<And>(cs.refinement("BigPaid")!!.condition)
-        assertEquals(InRefinement(RecordValue(Subject("Invoice")), "Big"), c.parts[0])
-        assertEquals(AtLeast(1, payments()), c.parts[1])
+        val bigPaid = assertIs<And>(cs.refinement("BigPaid")!!.condition)
+        assertEquals(InRefinement(RecordValue(Subject("Invoice")), "Big"), bigPaid.parts[0])
+        assertEquals(AtLeast(1, payments()), bigPaid.parts[1])
     }
 
     @Test
@@ -140,16 +140,16 @@ class ConditionsTest {
         File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
             val model = try {
                 Model(Parser.parse(file.readText()))
-            } catch (e: Throwable) {
+            } catch (exception: Throwable) {
                 skipped++
-                println("SKIPPED ${file.path}: ${e.message?.lineSequence()?.firstOrNull()}")
+                println("SKIPPED ${file.path}: ${exception.message?.lineSequence()?.firstOrNull()}")
                 return@forEach
             }
             specs++
             val conditions = Conditions(model)
-            for (c in conditions.all) {
+            for (condition in conditions.all) {
                 total++
-                val why = c.unresolvedReasons()
+                val why = condition.unresolvedReasons()
                 unresolved += why.size
                 why.forEach { reasons.merge(it, 1, Int::plus) }
             }
@@ -188,14 +188,14 @@ class ConditionsTest {
         assertEquals(RecordValue(Subject("Waitlist")), from.of)
         assertEquals(InRefinement(RecordValue(Element(0, "Booking")), "StandingBooking"), unserved.collection.where)
 
-        val a = assertIs<AtLeast>(cs.refinement("A")!!.condition)
-        val b = assertIs<AtLeast>(cs.refinement("B")!!.condition)
-        assertEquals(3, a.count)
-        assertEquals(Relationship("DelinquencyFlag", "member", "Member", Direction.BACKWARD, false), (a.collection.source as Related).relationship)
-        assertEquals(a.collection.source, b.collection.source)
-        assertEquals(InRefinement(RecordValue(Element(0, "DelinquencyFlag")), "OpenDelinquencyFlag"), a.collection.where)
-        assertEquals(null, b.collection.where)
-        assertEquals(AtLeast(1, a.collection), cs.refinement("C")!!.condition)
+        val conditionOfA = assertIs<AtLeast>(cs.refinement("A")!!.condition)
+        val conditionOfB = assertIs<AtLeast>(cs.refinement("B")!!.condition)
+        assertEquals(3, conditionOfA.count)
+        assertEquals(Relationship("DelinquencyFlag", "member", "Member", Direction.BACKWARD, false), (conditionOfA.collection.source as Related).relationship)
+        assertEquals(conditionOfA.collection.source, conditionOfB.collection.source)
+        assertEquals(InRefinement(RecordValue(Element(0, "DelinquencyFlag")), "OpenDelinquencyFlag"), conditionOfA.collection.where)
+        assertEquals(null, conditionOfB.collection.where)
+        assertEquals(AtLeast(1, conditionOfA.collection), cs.refinement("C")!!.condition)
     }
 
     @Test
@@ -217,45 +217,45 @@ class ConditionsTest {
 
     @Test
     fun `refinement sources line up with the base shape spelling`() {
-        fun w(p: String) = conditions("shape P = Waitlist where $p", bookingSpec).refinement("P")!!.condition
-        val a = w("exists (StandingBooking where slot == this.slot)")
-        val b = w("exists (Booking where slot == this.slot and StandingBooking)")
-        val c = w("exists StandingBooking for this.slot")
-        assertEquals(a, b)
-        assertEquals(a, c)
-        val coll = assertIs<AtLeast>(a).collection
-        assertEquals("Booking", coll.elementShape)
-        assertEquals("Booking", (coll.source as Related).relationship.declaredOn)
+        fun waitlistCondition(predicate: String) = conditions("shape P = Waitlist where $predicate", bookingSpec).refinement("P")!!.condition
+        val refinementSpelling = waitlistCondition("exists (StandingBooking where slot == this.slot)")
+        val baseShapeSpelling = waitlistCondition("exists (Booking where slot == this.slot and StandingBooking)")
+        val forSpelling = waitlistCondition("exists StandingBooking for this.slot")
+        assertEquals(refinementSpelling, baseShapeSpelling)
+        assertEquals(refinementSpelling, forSpelling)
+        val collection = assertIs<AtLeast>(refinementSpelling).collection
+        assertEquals("Booking", collection.elementShape)
+        assertEquals("Booking", (collection.source as Related).relationship.declaredOn)
     }
 
     @Test
     fun `an uncorrelated refinement source uses AllOf of the base shape`() {
-        val c = assertIs<AtLeast>(conditions("shape P = Waitlist where exists (StandingBooking)", bookingSpec).refinement("P")!!.condition)
-        assertEquals(AllOf("Booking"), c.collection.source)
-        assertEquals(InRefinement(RecordValue(Element(0, "Booking")), "StandingBooking"), c.collection.where)
+        val atLeast = assertIs<AtLeast>(conditions("shape P = Waitlist where exists (StandingBooking)", bookingSpec).refinement("P")!!.condition)
+        assertEquals(AllOf("Booking"), atLeast.collection.source)
+        assertEquals(InRefinement(RecordValue(Element(0, "Booking")), "StandingBooking"), atLeast.collection.where)
     }
 
     @Test
     fun `a bare name on the other side is not an outer record`() {
         val spec = bookingSpec + "\nshape Q = Waitlist where exists (Booking where slot == lastSlot)"
-        val c = assertIs<AtLeast>(Conditions(Model(Parser.parse(spec))).refinement("Q")!!.condition)
-        assertIs<AllOf>(c.collection.source)
-        assertIs<Compare>(c.collection.where)
+        val atLeast = assertIs<AtLeast>(Conditions(Model(Parser.parse(spec))).refinement("Q")!!.condition)
+        assertIs<AllOf>(atLeast.collection.source)
+        assertIs<Compare>(atLeast.collection.where)
     }
 
     @Test
     fun `required booleans have one canonical form`() {
         val spec = "act Item { flag: boolean\n opt: boolean? }"
-        fun f(p: String) = Conditions(Model(Parser.parse("$spec\nshape P = Item where $p"))).refinement("P")!!.condition
-        val field = { (f("flag") as Compare).left }
+        fun itemCondition(predicate: String) = Conditions(Model(Parser.parse("$spec\nshape P = Item where $predicate"))).refinement("P")!!.condition
+        val field = { (itemCondition("flag") as Compare).left }
         val yes = Compare(CompareOp.EQ, field(), Literal("boolean", "true"))
         val no = Compare(CompareOp.EQ, field(), Literal("boolean", "false"))
-        assertEquals(yes, f("flag"))
-        assertEquals(yes, f("flag == true"))
-        assertEquals(yes, f("flag != false"))
-        assertEquals(no, f("not flag"))
-        assertEquals(no, f("flag == false"))
-        assertEquals(no, f("flag != true"))
-        assertIs<Not>(f("not opt"))
+        assertEquals(yes, itemCondition("flag"))
+        assertEquals(yes, itemCondition("flag == true"))
+        assertEquals(yes, itemCondition("flag != false"))
+        assertEquals(no, itemCondition("not flag"))
+        assertEquals(no, itemCondition("flag == false"))
+        assertEquals(no, itemCondition("flag != true"))
+        assertIs<Not>(itemCondition("not opt"))
     }
 }

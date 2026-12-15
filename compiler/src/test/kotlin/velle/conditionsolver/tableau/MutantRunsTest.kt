@@ -15,34 +15,37 @@ import kotlin.test.assertTrue
  * `TransactionRun` evaluator and never the tableau, so a run is evidence that is independent of the checker's answer.
  */
 class MutantRunsTest {
-    private fun n(v: Int) = ExNumber(BigDecimal(v), false)
-    private fun whole(v: Int) = ExNumber(BigDecimal(v), true)
-    private fun dt(days: Int) = ExDateTime(BigDecimal(days))
-    private val clock = ExDateTime(BigDecimal("100.5")) to ExDate(BigDecimal(100))
+    private fun decimalNumber(value: Int) = ExNumber(BigDecimal(value), false)
+    private fun whole(value: Int) = ExNumber(BigDecimal(value), true)
+    private fun dateTimeAt(days: Int) = ExDateTime(BigDecimal(days))
+    /** The moment at which every run of this file happens. */
+    private data class ExampleClock(val now: ExDateTime, val today: ExDate)
 
-    private fun books(vararg records: ExampleRecord) = Example(records.toList(), now = clock.first, today = clock.second)
+    private val clock = ExampleClock(now = ExDateTime(BigDecimal("100.5")), today = ExDate(BigDecimal(100)))
+
+    private fun books(vararg records: ExampleRecord) = Example(records.toList(), now = clock.now, today = clock.today)
 
     private fun original(example: String) = Conditions(loadModel(File("../examples/$example/$example.velle")), readHeld = true)
     private fun mutant(example: String, name: String) = Conditions(loadModel(File("src/test/resources/conditionsolver/mutants/$example/$name.velle")), readHeld = true)
 
     private fun arrive(vararg records: ExampleRecord) = TransactionStart.Arrival(records.toList())
 
-    private fun settled(r: TransactionResult) = assertIs<TransactionResult.Settled>(r, r.report())
+    private fun settled(result: TransactionResult) = assertIs<TransactionResult.Settled>(result, result.report())
 
-    private fun clean(r: TransactionResult) {
-        settled(r)
-        assertTrue((r as TransactionResult.Settled).broken.isEmpty(), r.report())
+    private fun clean(result: TransactionResult) {
+        settled(result)
+        assertTrue((result as TransactionResult.Settled).broken.isEmpty(), result.report())
     }
 
-    private fun brokenBy(r: TransactionResult, constraint: String) {
-        val s = settled(r)
-        assertTrue(s.broken.any { constraint in it.label }, "expected a broken constraint containing '$constraint':\n${r.report()}")
+    private fun brokenBy(result: TransactionResult, constraint: String) {
+        val settledResult = settled(result)
+        assertTrue(settledResult.broken.any { constraint in it.label }, "expected a broken constraint containing '$constraint':\n${result.report()}")
     }
 
     // ── bookings ──────────────────────────────────────────────────────────
 
-    private fun booking(id: Int, slot: Int) = ExampleRecord(id, "Booking", "a booking", mapOf("slot" to dt(slot), "bookedFor" to ExText("Ann"), "bookedOn" to dt(1)))
-    private fun bookNow(id: Int, slot: Int) = ExampleRecord(id, "BookNow", "the request", mapOf("slot" to dt(slot), "bookedFor" to ExText("Bob")))
+    private fun booking(id: Int, slot: Int) = ExampleRecord(id, "Booking", "a booking", mapOf("slot" to dateTimeAt(slot), "bookedFor" to ExText("Ann"), "bookedOn" to dateTimeAt(1)))
+    private fun bookNow(id: Int, slot: Int) = ExampleRecord(id, "BookNow", "the request", mapOf("slot" to dateTimeAt(slot), "bookedFor" to ExText("Bob")))
 
     @Test
     fun `bk-dropped-other-not-self - every booking is now forbidden, on empty books`() {
@@ -74,11 +77,11 @@ class MutantRunsTest {
         val evaluator = Evaluator(spec)
         val shape = state.record(actId)!!.shape
         var refused = false
-        for (p in spec.prohibitions) {
-            if (!spec.model.isOverRequestsOnly(p.decl)) continue
-            if (p.bases.singleOrNull() != shape) continue
-            val answer = evaluator.holds(state, actId, spec.expanded(p.condition))
-            assertTrue(answer != null, "the evaluator could not read ${p.written}: ${evaluator.why}")
+        for (prohibition in spec.prohibitions) {
+            if (!spec.model.isOverRequestsOnly(prohibition.decl)) continue
+            if (prohibition.bases.singleOrNull() != shape) continue
+            val answer = evaluator.holds(state, actId, spec.expanded(prohibition.condition))
+            assertTrue(answer != null, "the evaluator could not read ${prohibition.written}: ${evaluator.why}")
             if (answer) refused = true
         }
         return refused
@@ -97,9 +100,9 @@ class MutantRunsTest {
         val close = ExampleRecord(2, "CloseAccount", "the request", emptyMap(), mapOf("seller" to 0))
         assertTrue(doorRefuses(original("moderation"), withArrival(books, close), 2))
         assertTrue(!doorRefuses(mutant("moderation", "mod-close-refusal-dropped"), withArrival(books, close), 2))
-        val r = settled(TransactionRun(mutant("moderation", "mod-close-refusal-dropped")).run(books, arrive(close)))
-        assertEquals(listOf(0), r.deleted)
-        assertTrue(r.broken.any { "Payout.seller" in it.label }, r.report())
+        val fromMutant = settled(TransactionRun(mutant("moderation", "mod-close-refusal-dropped")).run(books, arrive(close)))
+        assertEquals(listOf(0), fromMutant.deleted)
+        assertTrue(fromMutant.broken.any { "Payout.seller" in it.label }, fromMutant.report())
         // A seller that no payout holds closes cleanly in the mutant.
         clean(TransactionRun(mutant("moderation", "mod-close-refusal-dropped")).run(books(seller0), arrive(close)))
     }
@@ -111,9 +114,9 @@ class MutantRunsTest {
         val books = books(departing, successor, payoutOf(2, 0))
         val handOver = ExampleRecord(3, "HandOverAndClose", "the request", emptyMap(), mapOf("payout" to 2, "departing" to 0, "successor" to 1))
         clean(TransactionRun(original("moderation")).run(books, arrive(handOver)))
-        val r = settled(TransactionRun(mutant("moderation", "mod-handover-write-dropped")).run(books, arrive(handOver)))
-        assertTrue(r.broken.any { "Payout.seller" in it.label }, r.report())
-        assertEquals(listOf(2), r.broken.single { "Payout.seller" in it.label }.records)
+        val fromMutant = settled(TransactionRun(mutant("moderation", "mod-handover-write-dropped")).run(books, arrive(handOver)))
+        assertTrue(fromMutant.broken.any { "Payout.seller" in it.label }, fromMutant.report())
+        assertEquals(listOf(2), fromMutant.broken.single { "Payout.seller" in it.label }.records)
     }
 
     @Test
@@ -134,25 +137,25 @@ class MutantRunsTest {
     private val admin1 = ExampleRecord(1, "Staff", "a staff member", mapOf("name" to ExText("Ada"), "email" to ExText("a@x"), "identityId" to ExText("i1"), "role" to ExText("admin")))
     private val staff2 = ExampleRecord(2, "Staff", "a staff member", mapOf("name" to ExText("Stu"), "email" to ExText("s@x"), "identityId" to ExText("i2"), "role" to ExText("staff")))
     private val assignment3 = ExampleRecord(3, "VendorAssignment", "an assignment", emptyMap(), mapOf("staff" to 2, "vendor" to 0))
-    private val product4 = ExampleRecord(4, "Product", "a product", mapOf("name" to ExText("Lamp"), "price" to n(20), "cost" to n(10)), mapOf("vendor" to 0))
+    private val product4 = ExampleRecord(4, "Product", "a product", mapOf("name" to ExText("Lamp"), "price" to decimalNumber(20), "cost" to decimalNumber(10)), mapOf("vendor" to 0))
 
     @Test
     fun `ven-refusal-moved-to-constraint - a price below cost is turned away at the door in the original and rolls back in the mutant`() {
         val books = books(vendor0, admin1, staff2, assignment3, product4)
-        val change = ExampleRecord(5, "ChangePrice", "the request", mapOf("price" to n(5)), mapOf("actor" to 2, "product" to 4))
+        val change = ExampleRecord(5, "ChangePrice", "the request", mapOf("price" to decimalNumber(5)), mapOf("actor" to 2, "product" to 4))
         assertTrue(doorRefuses(original("vendors"), withArrival(books, change), 5))
         assertTrue(!doorRefuses(mutant("vendors", "ven-refusal-moved-to-constraint"), withArrival(books, change), 5))
-        val r = TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(change))
-        brokenBy(r, "never (Product where price < cost)")
+        val fromMutant = TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(change))
+        brokenBy(fromMutant, "never (Product where price < cost)")
         // A price at or above cost ends allowed.
-        val fine = ExampleRecord(5, "ChangePrice", "the request", mapOf("price" to n(10)), mapOf("actor" to 2, "product" to 4))
+        val fine = ExampleRecord(5, "ChangePrice", "the request", mapOf("price" to decimalNumber(10)), mapOf("actor" to 2, "product" to 4))
         clean(TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(fine)))
     }
 
     @Test
     fun `ven-refusal-moved-to-constraint - a listing below cost is allowed by the original and rolls back in the mutant`() {
         val books = books(vendor0, admin1)
-        val list = ExampleRecord(2, "ListProduct", "the request", mapOf("name" to ExText("Lamp"), "price" to n(5), "cost" to n(10)), mapOf("actor" to 1, "vendor" to 0))
+        val list = ExampleRecord(2, "ListProduct", "the request", mapOf("name" to ExText("Lamp"), "price" to decimalNumber(5), "cost" to decimalNumber(10)), mapOf("actor" to 1, "vendor" to 0))
         clean(TransactionRun(original("vendors")).run(books, arrive(list)))
         brokenBy(TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(list)), "never (Product where price < cost)")
     }
@@ -170,10 +173,10 @@ class MutantRunsTest {
     fun `ph-reorder-refusal-offbyone - a reorder point of -1 is turned away by the original and ends forbidden in the mutant`() {
         val books = books(admin0, drug1)
         assertTrue(doorRefuses(original("pharmacy"), withArrival(books, setReorder(-1)), 2))
-        val m = mutant("pharmacy", "ph-reorder-refusal-offbyone")
-        assertTrue(!doorRefuses(m, withArrival(books, setReorder(-1)), 2))
-        brokenBy(TransactionRun(m).run(books, arrive(setReorder(-1))), "never (Drug where reorderPoint < 0)")
-        clean(TransactionRun(m).run(books, arrive(setReorder(3))))
+        val mutantSpec = mutant("pharmacy", "ph-reorder-refusal-offbyone")
+        assertTrue(!doorRefuses(mutantSpec, withArrival(books, setReorder(-1)), 2))
+        brokenBy(TransactionRun(mutantSpec).run(books, arrive(setReorder(-1))), "never (Drug where reorderPoint < 0)")
+        clean(TransactionRun(mutantSpec).run(books, arrive(setReorder(3))))
     }
 
     @Test
@@ -182,27 +185,27 @@ class MutantRunsTest {
         val original = original("pharmacy")
         assertTrue(!doorRefuses(original, withArrival(books, setReorder(0)), 2))
         clean(TransactionRun(original).run(books, arrive(setReorder(0))))
-        val m = mutant("pharmacy", "ph-reorder-write-minus-one")
-        assertTrue(!doorRefuses(m, withArrival(books, setReorder(0)), 2))
-        brokenBy(TransactionRun(m).run(books, arrive(setReorder(0))), "never (Drug where reorderPoint < 0)")
-        clean(TransactionRun(m).run(books, arrive(setReorder(3))))
+        val mutantSpec = mutant("pharmacy", "ph-reorder-write-minus-one")
+        assertTrue(!doorRefuses(mutantSpec, withArrival(books, setReorder(0)), 2))
+        brokenBy(TransactionRun(mutantSpec).run(books, arrive(setReorder(0))), "never (Drug where reorderPoint < 0)")
+        clean(TransactionRun(mutantSpec).run(books, arrive(setReorder(3))))
     }
 
     // ── membership ────────────────────────────────────────────────────────
 
-    private val plan0 = ExampleRecord(0, "Plan", "a plan", mapOf("name" to ExText("Basic"), "price" to n(10)))
+    private val plan0 = ExampleRecord(0, "Plan", "a plan", mapOf("name" to ExText("Basic"), "price" to decimalNumber(10)))
     private fun member(id: Int, balance: Int, referredBy: Int? = null) = ExampleRecord(
         id, "Member", "a member",
         mapOf(
-            "name" to ExText("Mia"), "signupEmail" to ExText("m@x"), "joinedOn" to dt(1), "lastChangedOn" to dt(1), "balance" to n(balance),
-            "lowestBalance" to n(minOf(balance, 0)), "visitCount" to whole(0), "suspended" to ExBool(false), "engagementScore" to n(0),
+            "name" to ExText("Mia"), "signupEmail" to ExText("m@x"), "joinedOn" to dateTimeAt(1), "lastChangedOn" to dateTimeAt(1), "balance" to decimalNumber(balance),
+            "lowestBalance" to decimalNumber(minOf(balance, 0)), "visitCount" to whole(0), "suspended" to ExBool(false), "engagementScore" to decimalNumber(0),
         ),
         mapOf("plan" to 0, "referredBy" to referredBy),
     )
     private fun charge(id: Int, member: Int, amount: Int) =
-        ExampleRecord(id, "Charge", "a charge", mapOf("amount" to n(amount), "reference" to ExText("r$id"), "requestedOn" to ExDate(BigDecimal(90))), mapOf("member" to member))
+        ExampleRecord(id, "Charge", "a charge", mapOf("amount" to decimalNumber(amount), "reference" to ExText("r$id"), "requestedOn" to ExDate(BigDecimal(90))), mapOf("member" to member))
     private fun deposit(id: Int, member: Int, amount: Int) =
-        ExampleRecord(id, "Deposit", "a deposit", mapOf("amount" to n(amount), "applied" to ExBool(false)), mapOf("member" to member))
+        ExampleRecord(id, "Deposit", "a deposit", mapOf("amount" to decimalNumber(amount), "applied" to ExBool(false)), mapOf("member" to member))
     private fun flag(id: Int, member: Int) = ExampleRecord(id, "DelinquencyFlag", "a flag", mapOf("flaggedOn" to ExDate(BigDecimal(90))), mapOf("member" to member))
 
     @Test
@@ -246,7 +249,7 @@ class MutantRunsTest {
         assertTrue(recovered.firings.any { it.rule == "CloseDelinquencyEpisode" }, recovered.report())
         assertTrue(recovered.broken.isEmpty(), recovered.report())
         // The next charge takes the member below zero again. The flag from the first episode is resolved, so the new flag is the only open one.
-        val next = Example(recovered.state.records + charge(10, 1, 20), now = clock.first, today = clock.second)
+        val next = Example(recovered.state.records + charge(10, 1, 20), now = clock.now, today = clock.today)
         val again = settled(TransactionRun(mutant).run(next, TransactionStart.Scheduled("ApplyCharge", 10)))
         assertTrue(again.firings.any { it.rule == "OpenDelinquencyEpisode" }, again.report())
         assertTrue(again.broken.isEmpty(), again.report())
@@ -261,18 +264,18 @@ class MutantRunsTest {
     fun `mem-selfreferral-widened - the member that AdmitMember would create is forbidden when the sign-up names a referrer`() {
         // The run of a whole sign-up cannot go on, because SendWelcome uses the compact `for` form. The test therefore builds the state that AdmitMember writes
         // and asks the evaluator whether constraint 1 holds for the new member.
-        val referred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = 1)), now = clock.first, today = clock.second)
-        val unreferred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = null)), now = clock.first, today = clock.second)
+        val referred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = 1)), now = clock.now, today = clock.today)
+        val unreferred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = null)), now = clock.now, today = clock.today)
         fun forbidden(spec: Conditions, example: Example): Boolean {
-            val p = spec.prohibitions.single { "SelfReferral" in it.written }
-            return Evaluator(spec).holds(example, 2, spec.expanded(p.condition))!!
+            val prohibition = spec.prohibitions.single { "SelfReferral" in it.written }
+            return Evaluator(spec).holds(example, 2, spec.expanded(prohibition.condition))!!
         }
-        val m = mutant("membership", "mem-selfreferral-widened")
-        assertTrue(forbidden(m, referred))
-        assertTrue(!forbidden(m, unreferred))
+        val mutantSpec = mutant("membership", "mem-selfreferral-widened")
+        assertTrue(forbidden(mutantSpec, referred))
+        assertTrue(!forbidden(mutantSpec, unreferred))
         assertTrue(!forbidden(original("membership"), referred))
         val signUp = ExampleRecord(5, "SignUp", "the request", mapOf("name" to ExText("Mia"), "signupEmail" to ExText("m@x")), mapOf("plan" to 0, "referredBy" to 1))
-        val cannot = assertIs<TransactionResult.CannotRun>(TransactionRun(m).run(books(plan0, member(1, 0)), arrive(signUp)))
+        val cannot = assertIs<TransactionResult.CannotRun>(TransactionRun(mutantSpec).run(books(plan0, member(1, 0)), arrive(signUp)))
         assertTrue("compact form `for`" in cannot.why, cannot.why)
     }
 
@@ -325,7 +328,7 @@ class MutantRunsTest {
         // An earlier fill took 8 of the 10 units, so the lot holds 2.
         val earlier = ExampleRecord(
             7, "Fill", "an earlier fill",
-            mapOf("quantity" to whole(8), "fillNumber" to whole(1), "unitPrice" to n(0), "filledOn" to ExDate(BigDecimal(95)), "filledAt" to dt(95)),
+            mapOf("quantity" to whole(8), "fillNumber" to whole(1), "unitPrice" to decimalNumber(0), "filledOn" to ExDate(BigDecimal(95)), "filledAt" to dateTimeAt(95)),
             mapOf("prescription" to 5, "lot" to 6, "filledBy" to 0),
         )
         return listOf(staff, drug, patient, prescriber, order, prescription, lot, earlier)
@@ -339,26 +342,26 @@ class MutantRunsTest {
 
     @Test
     fun `ph-fill-dispensable-received - a fill of 5 from a lot that holds 2 is recorded by the mutant and routed to the refusal by the original`() {
-        val books = Example(fillBooks(), now = clock.first, today = clock.second)
-        val m = settled(TransactionRun(mutant("pharmacy", "ph-fill-dispensable-received")).run(books, arrive(fillRequest(5))))
-        assertEquals(listOf("RecordFill"), m.firings.map { it.rule })
-        assertTrue(m.broken.any { "9: never (StockLot where onHand < 0)" in it.label }, m.report())
-        assertEquals(listOf(6), m.broken.single { "9: never" in it.label }.records)
+        val books = Example(fillBooks(), now = clock.now, today = clock.today)
+        val fromMutant = settled(TransactionRun(mutant("pharmacy", "ph-fill-dispensable-received")).run(books, arrive(fillRequest(5))))
+        assertEquals(listOf("RecordFill"), fromMutant.firings.map { it.rule })
+        assertTrue(fromMutant.broken.any { "9: never (StockLot where onHand < 0)" in it.label }, fromMutant.report())
+        assertEquals(listOf(6), fromMutant.broken.single { "9: never" in it.label }.records)
         // The original routes the same request to RefuseFill, so no Fill is recorded. The run stops there only because RefuseFill builds its reason from a text form that the run does not read.
-        val o = assertIs<TransactionResult.CannotRun>(TransactionRun(original("pharmacy")).run(books, arrive(fillRequest(5))))
-        assertEquals(listOf("RefuseFill"), o.firings.map { it.rule })
+        val fromOriginal = assertIs<TransactionResult.CannotRun>(TransactionRun(original("pharmacy")).run(books, arrive(fillRequest(5))))
+        assertEquals(listOf("RefuseFill"), fromOriginal.firings.map { it.rule })
         // A fill of 2 is allowed by both.
         clean(TransactionRun(mutant("pharmacy", "ph-fill-dispensable-received")).run(books, arrive(fillRequest(2))))
     }
 
     @Test
     fun `mem-flag-offbyone - the scheduled error for ApplyDeposit rests on a deposit that no rule can create`() {
-        val m = mutant("membership", "mem-flag-offbyone")
+        val mutantSpec = mutant("membership", "mem-flag-offbyone")
         // The checker's example for ApplyDeposit has a Deposit of -1. RecordDeposit copies the amount from MakeDeposit, and the door refuses amount <= 0.
-        val negative = ExampleRecord(9, "MakeDeposit", "the request", mapOf("amount" to n(-1)), mapOf("member" to 1))
-        assertTrue(doorRefuses(m, Example(listOf(plan0, member(1, 0), negative), now = clock.first, today = clock.second), 9))
+        val negative = ExampleRecord(9, "MakeDeposit", "the request", mapOf("amount" to decimalNumber(-1)), mapOf("member" to 1))
+        assertTrue(doorRefuses(mutantSpec, Example(listOf(plan0, member(1, 0), negative), now = clock.now, today = clock.today), 9))
         // A deposit that RecordDeposit can create (a positive amount) never takes a member below zero, so the run ends clean in the mutant too.
         val books = books(plan0, member(1, 0), deposit(2, 1, 3))
-        clean(TransactionRun(m).run(books, TransactionStart.Scheduled("ApplyDeposit", 2)))
+        clean(TransactionRun(mutantSpec).run(books, TransactionStart.Scheduled("ApplyDeposit", 2)))
     }
 }

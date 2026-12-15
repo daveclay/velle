@@ -39,10 +39,10 @@ class EqualityTest {
         return Tableau(conditions).canHold("Account", conditions.expanded(conditions.refinement("Probe")!!.condition))
     }
 
-    private fun explanation(v: Verdict): String = assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n")).explanation.joinToString(" ")
+    private fun explanation(verdict: Verdict): String = assertIs<Verdict.Contradictory>(verdict, verdict.lines().joinToString("\n")).explanation.joinToString(" ")
 
-    private fun example(v: Verdict): Example {
-        val possible = assertIs<Verdict.Possible>(v, v.lines().joinToString("\n"))
+    private fun example(verdict: Verdict): Example {
+        val possible = assertIs<Verdict.Possible>(verdict, verdict.lines().joinToString("\n"))
         assertNull(possible.sketch.unchecked, "the evaluator must confirm the example: ${possible.sketch.unchecked}")
         return assertNotNull(possible.sketch.example)
     }
@@ -53,7 +53,7 @@ class EqualityTest {
 
     @Test
     fun `a comparison of two literals is decided directly`() {
-        fun fold(op: CompareOp, l: Literal, r: Literal) = foldLiterals(Compare(op, l, r))
+        fun fold(op: CompareOp, left: Literal, right: Literal) = foldLiterals(Compare(op, left, right))
         val new = Literal("text", "new")
         val bad = Literal("text", "bad")
         assertEquals(false, fold(CompareOp.EQ, new, bad))
@@ -113,8 +113,8 @@ class EqualityTest {
     @Test
     fun `optional texts that nothing forces to be present are not linked`() {
         // Two absent values are equal, so d != e can hold by making both absent only when the other facts allow it; the tableau does not claim exactness.
-        val v = probe("d == e and d != e")
-        assertTrue(v !is Verdict.Possible, v.lines().joinToString("\n"))
+        val verdict = probe("d == e and d != e")
+        assertTrue(verdict !is Verdict.Possible, verdict.lines().joinToString("\n"))
     }
 
     @Test
@@ -147,36 +147,36 @@ class EqualityTest {
 
     @Test
     fun `an example picks the words that the disequalities leave`() {
-        val v = probe("level != \"low\" and level != \"mid\"")
-        assertEquals("high", (example(v).field("level") as ExText).text)
+        val verdict = probe("level != \"low\" and level != \"mid\"")
+        assertEquals("high", (example(verdict).field("level") as ExText).text)
     }
 
     @Test
     fun `two booleans that must differ, and both differ from true, cannot be, and the example of a possible case differs`() {
         assertIs<Verdict.Contradictory>(probe("flag != flip and flag == true and flip == true"))
-        val e = example(probe("flag != flip and flag == true"))
-        assertEquals(true, (e.field("flag") as ExBool).value)
-        assertEquals(false, (e.field("flip") as ExBool).value)
+        val foundExample = example(probe("flag != flip and flag == true"))
+        assertEquals(true, (foundExample.field("flag") as ExBool).value)
+        assertEquals(false, (foundExample.field("flip") as ExBool).value)
     }
 
     // ── An exact Possible whose example the evaluator confirms ──────────────
 
     @Test
     fun `equal fields share one text, a text with a literal gets the literal, and different classes get different texts`() {
-        val e = example(probe("a == b and b == \"new\" and c != a and c != \"bad\""))
-        val a = (e.field("a") as ExText).text
-        assertEquals("new", a)
-        assertEquals(a, (e.field("b") as ExText).text)
-        val c = (e.field("c") as ExText).text
-        assertTrue(c != a && c != "bad", c)
+        val foundExample = example(probe("a == b and b == \"new\" and c != a and c != \"bad\""))
+        val textOfA = (foundExample.field("a") as ExText).text
+        assertEquals("new", textOfA)
+        assertEquals(textOfA, (foundExample.field("b") as ExText).text)
+        val textOfC = (foundExample.field("c") as ExText).text
+        assertTrue(textOfC != textOfA && textOfC != "bad", textOfC)
     }
 
     // ── Two records that share a key ────────────────────────────────────────
 
     private fun refusals(source: String): List<RefusalFinding> {
         val found = Refusals(Conditions(Model(Parser.parse(source.trimIndent())), true)).run("test").findings
-        for (f in found) for (check in listOfNotNull(f.witnessCheck, f.complementCheck)) {
-            assertTrue(check.disagreements.isEmpty(), "${f.rule} against ${f.constraint}: ${check.disagreements}")
+        for (finding in found) for (check in listOfNotNull(finding.witnessCheck, finding.complementCheck)) {
+            assertTrue(check.disagreements.isEmpty(), "${finding.rule} against ${finding.constraint}: ${check.disagreements}")
         }
         return found
     }
@@ -195,12 +195,12 @@ class EqualityTest {
             """,
         ).filter { it.rule == "RecordHire" }
         assertEquals(2, found.size, found.toString())
-        for (f in found) {
-            assertEquals(RefusalKind.REFUSED_AT_END, f.kind, f.toString())
-            assertTrue(f.someFiringSucceeds)
-            assertNotNull(f.witness)
-            assertNotNull(f.witnessCheck)
-            assertEquals(CheckOutcome.Status.AGREED, f.witnessCheck!!.status, f.witnessCheck.toString())
+        for (finding in found) {
+            assertEquals(RefusalKind.REFUSED_AT_END, finding.kind, finding.toString())
+            assertTrue(finding.someFiringSucceeds)
+            assertNotNull(finding.witness)
+            assertNotNull(finding.witnessCheck)
+            assertEquals(CheckOutcome.Status.AGREED, finding.witnessCheck!!.status, finding.witnessCheck.toString())
         }
     }
 }

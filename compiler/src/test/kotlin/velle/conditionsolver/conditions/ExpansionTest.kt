@@ -18,36 +18,36 @@ class ExpansionTest {
     private fun expandedRefinement(cs: Conditions, name: String) = cs.expanded(cs.refinement(name)!!.condition)
 
     /** Every [Defined] and [DerivedValue] inside a condition, outermost first. */
-    private fun nodes(c: Condition): List<Any> = buildList { walk(c, this) }
-    private fun walk(c: Condition, out: MutableList<Any>) {
-        when (c) {
-            is And -> c.parts.forEach { walk(it, out) }
-            is Or -> c.parts.forEach { walk(it, out) }
-            is Not -> walk(c.inner, out)
-            is Compare -> { walk(c.left, out); walk(c.right, out) }
-            is Present -> walk(c.value, out)
-            is InRefinement -> walk(c.record, out)
-            is AtLeast -> walk(c.collection, out)
-            is AtMost -> walk(c.collection, out)
-            is Defined -> { out.add(c); walk(c.record, out); walk(c.definition, out) }
-            is DerivedHolds -> { out.add(c); walk(c.definition, out) }
+    private fun nodes(condition: Condition): List<Any> = buildList { walk(condition, this) }
+    private fun walk(condition: Condition, out: MutableList<Any>) {
+        when (condition) {
+            is And -> condition.parts.forEach { walk(it, out) }
+            is Or -> condition.parts.forEach { walk(it, out) }
+            is Not -> walk(condition.inner, out)
+            is Compare -> { walk(condition.left, out); walk(condition.right, out) }
+            is Present -> walk(condition.value, out)
+            is InRefinement -> walk(condition.record, out)
+            is AtLeast -> walk(condition.collection, out)
+            is AtMost -> walk(condition.collection, out)
+            is Defined -> { out.add(condition); walk(condition.record, out); walk(condition.definition, out) }
+            is DerivedHolds -> { out.add(condition); walk(condition.definition, out) }
             else -> {}
         }
     }
-    private fun walk(v: Value, out: MutableList<Any>) {
-        when (v) {
-            is Field -> walk(v.of, out)
-            is Count -> walk(v.collection, out)
-            is Sum -> walk(v.collection, out)
-            is Arithmetic -> { walk(v.left, out); walk(v.right, out) }
-            is Call -> v.args.forEach { walk(it, out) }
-            is DerivedValue -> { out.add(v); walk(v.definition, out) }
+    private fun walk(value: Value, out: MutableList<Any>) {
+        when (value) {
+            is Field -> walk(value.of, out)
+            is Count -> walk(value.collection, out)
+            is Sum -> walk(value.collection, out)
+            is Arithmetic -> { walk(value.left, out); walk(value.right, out) }
+            is Call -> value.args.forEach { walk(it, out) }
+            is DerivedValue -> { out.add(value); walk(value.definition, out) }
             else -> {}
         }
     }
-    private fun walk(c: Collection, out: MutableList<Any>) {
-        (c.source as? Related)?.let { walk(it.from, out) }
-        c.where?.let { walk(it, out) }
+    private fun walk(collection: Collection, out: MutableList<Any>) {
+        (collection.source as? Related)?.let { walk(it.from, out) }
+        collection.where?.let { walk(it, out) }
     }
 
     @Test
@@ -91,10 +91,10 @@ class ExpansionTest {
 
     @Test
     fun `a chain of refinements expands through every link`() {
-        val c = expandedRefinement(billing, "ActionableOverdue")
-        val names = nodes(c).filterIsInstance<Defined>().map { it.name }
+        val actionableOverdue = expandedRefinement(billing, "ActionableOverdue")
+        val names = nodes(actionableOverdue).filterIsInstance<Defined>().map { it.name }
         assertEquals(listOf("OverdueInvoice", "ArchivedInvoice"), names)
-        val and = assertIs<And>(c)
+        val and = assertIs<And>(actionableOverdue)
         assertIs<Defined>(and.parts[0])
         assertEquals(Not::class, and.parts[1]::class)
         assertEquals("ArchivedInvoice", assertIs<Defined>((and.parts[1] as Not).inner).name)
@@ -128,18 +128,18 @@ class ExpansionTest {
     @Test
     fun `the same set of records is equal in different hosts`() {
         val cs = conditions(sameSetSpec)
-        val a = cs.refinement("A")!!.condition
-        val b = assertIs<AtLeast>(cs.refinement("B")!!.condition)
-        val inner = assertIs<AtLeast>(b.collection.where)
+        val conditionOfA = cs.refinement("A")!!.condition
+        val conditionOfB = assertIs<AtLeast>(cs.refinement("B")!!.condition)
+        val inner = assertIs<AtLeast>(conditionOfB.collection.where)
         assertEquals(1, inner.count)
         // Only the `from` differs: it reads the invoice element of the outer collection instead of `this`.
         val from = assertIs<Related>(inner.collection.source).from
         assertEquals(RecordValue(Element(0, "Invoice")), from)
-        val a1 = assertIs<AtLeast>(a)
+        val a1 = assertIs<AtLeast>(conditionOfA)
         assertEquals(RecordValue(Subject("Invoice")), assertIs<Related>(a1.collection.source).from)
         assertEquals(a1.collection.where, inner.collection.where)
         val host = RecordValue(Element(0, "Invoice"))
-        assertEquals(inner, Expansion.Substituter(host).condition(a))
+        assertEquals(inner, Expansion.Substituter(host).condition(conditionOfA))
     }
 
     @Test
@@ -155,8 +155,8 @@ class ExpansionTest {
             shape X = Slot where exists (bookings where Recent)
             """.trimIndent(),
         )
-        val x = assertIs<AtLeast>(expandedRefinement(cs, "X"))
-        val defined = nodes(x).filterIsInstance<Defined>().single { it.name == "Recent" }
+        val conditionOfX = assertIs<AtLeast>(expandedRefinement(cs, "X"))
+        val defined = nodes(conditionOfX).filterIsInstance<Defined>().single { it.name == "Recent" }
         assertEquals(RecordValue(Element(0, "Booking")), defined.record)
         val cancellations = assertIs<AtMost>(defined.definition).collection
         // The correlated `from` is read outside the cancellations collection, so the index is not shifted.
@@ -212,9 +212,9 @@ class ExpansionTest {
             shape Loop = Invoice where total > 0 and not exists (Payment where invoice == this and invoice is Loop)
             """.trimIndent(),
         )
-        val c = expandedRefinement(cs, "Loop")
+        val loopCondition = expandedRefinement(cs, "Loop")
         // The first use of Loop expands once. The use of Loop inside that definition stays a name.
-        val defined = nodes(c).filterIsInstance<Defined>().single { it.name == "Loop" }
+        val defined = nodes(loopCondition).filterIsInstance<Defined>().single { it.name == "Loop" }
         assertTrue(nodes(defined.definition).filterIsInstance<Defined>().isEmpty())
         assertTrue(defined.definition.toString().contains("InRefinement(record=Field"))
     }
@@ -228,8 +228,8 @@ class ExpansionTest {
             shape Looped = Invoice where flagged
             """.trimIndent(),
         )
-        val c = expandedRefinement(cs, "Looped")
-        val found = nodes(c)
+        val loopedCondition = expandedRefinement(cs, "Looped")
+        val found = nodes(loopedCondition)
         assertTrue(found.any { it is DerivedHolds })
         assertTrue(found.filterIsInstance<Defined>().size <= 1)
     }
@@ -249,10 +249,10 @@ class ExpansionTest {
         var specs = 0
         var expanded = 0
         File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
-            val cs = try { Conditions(loadModel(file)) } catch (e: Throwable) { return@forEach }
+            val cs = try { Conditions(loadModel(file)) } catch (exception: Throwable) { return@forEach }
             specs++
-            for (c in cs.all) {
-                cs.expanded(c)
+            for (condition in cs.all) {
+                cs.expanded(condition)
                 expanded++
             }
         }

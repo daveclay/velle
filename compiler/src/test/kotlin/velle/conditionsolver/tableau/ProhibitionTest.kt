@@ -17,12 +17,12 @@ class ProhibitionTest {
 
     /** The verdict for the refinement [name] of [base] over [spec], under the setting [use]. */
     private fun verdict(spec: String, base: String, name: String, use: ProhibitionUse, nodeLimit: Int = 200): Verdict {
-        val c = conditions(spec)
-        return Tableau(c, nodeLimit = nodeLimit, prohibitionUse = use).canHold(base, c.expanded(c.refinement(name)!!.condition))
+        val specConditions = conditions(spec)
+        return Tableau(specConditions, nodeLimit = nodeLimit, prohibitionUse = use).canHold(base, specConditions.expanded(specConditions.refinement(name)!!.condition))
     }
 
-    private fun assertContradictory(v: Verdict) = assertIs<Verdict.Contradictory>(v, v.toString())
-    private fun assertNotContradictory(v: Verdict) = assertTrue(v !is Verdict.Contradictory, v.toString())
+    private fun assertContradictory(verdict: Verdict) = assertIs<Verdict.Contradictory>(verdict, verdict.toString())
+    private fun assertNotContradictory(verdict: Verdict) = assertTrue(verdict !is Verdict.Contradictory, verdict.toString())
 
     private val off = ProhibitionUse.OFF
     private val between = ProhibitionUse.BETWEEN_COMMITS
@@ -32,14 +32,14 @@ class ProhibitionTest {
 
     @Test
     fun `a never describes the forbidden records, and a requires describes the records that break the requirement`() {
-        val c = conditions(
+        val specConditions = conditions(
             """
             act Item { qty: integer }
             never (Item where qty < 0)
             Item requires qty >= 0
             """,
         )
-        val (never, requires) = c.prohibitions
+        val (never, requires) = specConditions.prohibitions
         assertEquals("never", never.keyword)
         assertEquals("requires", requires.keyword)
         // Both state the same forbidden configuration: an Item whose quantity is below zero.
@@ -48,14 +48,14 @@ class ProhibitionTest {
 
     @Test
     fun `a requirement on an optional value is broken when the value is absent`() {
-        val c = conditions(
+        val specConditions = conditions(
             """
             act Item { bonus: decimal? }
             Item requires bonus > 0
             """,
         )
         // The comparison bonus <= 0 is not the opposite of bonus > 0, because an absent bonus fails both; the forbidden form keeps the negation.
-        val forbidden = c.prohibitions.single().condition
+        val forbidden = specConditions.prohibitions.single().condition
         assertIs<Not>(forbidden)
         val shape = "shape NoBonus = Item where bonus is none"
         val spec = "act Item { bonus: decimal? }\nItem requires bonus > 0\n$shape"
@@ -65,17 +65,17 @@ class ProhibitionTest {
 
     @Test
     fun `the role gate in an act header is a requirement`() {
-        val c = conditions(
+        val specConditions = conditions(
             """
             act Person { role: text }
             shape Administrator = Person where role == "admin"
             act Renew by Administrator { note: text }
             """,
         )
-        val gate = c.prohibitions.single { it.decl.fromActorClause }
+        val gate = specConditions.prohibitions.single { it.decl.fromActorClause }
         assertEquals("requires", gate.keyword)
         assertEquals(setOf("Renew"), gate.bases)
-        val forbidden = assertIs<Not>(c.expanded(gate.condition))
+        val forbidden = assertIs<Not>(specConditions.expanded(gate.condition))
         assertTrue("Administrator" in forbidden.toString(), forbidden.toString())
     }
 
@@ -89,9 +89,9 @@ class ProhibitionTest {
             shape Negative = Item where qty < 0
         """
         assertNotContradictory(verdict(spec, "Item", "Negative", off))
-        val v = assertIs<Verdict.Contradictory>(verdict(spec, "Item", "Negative", between))
-        assertEquals(listOf(1), v.prohibitions)
-        assertTrue("prohibition 1" in v.explanation.joinToString(" "), v.explanation.toString())
+        val contradictory = assertIs<Verdict.Contradictory>(verdict(spec, "Item", "Negative", between))
+        assertEquals(listOf(1), contradictory.prohibitions)
+        assertTrue("prohibition 1" in contradictory.explanation.joinToString(" "), contradictory.explanation.toString())
         assertContradictory(verdict(spec, "Item", "Negative", all))
     }
 
@@ -183,16 +183,16 @@ class ProhibitionTest {
             never (Item where qty >= 0)
             shape Big = Item where qty > 100
         """
-        val c = conditions(spec)
-        assertIs<Verdict.Possible>(Tableau(c, prohibitionUse = off).canHold("Item", velle.conditionsolver.conditions.Always))
+        val specConditions = conditions(spec)
+        assertIs<Verdict.Possible>(Tableau(specConditions, prohibitionUse = off).canHold("Item", velle.conditionsolver.conditions.Always))
         for (use in listOf(between, all)) {
-            val v = assertIs<Verdict.Contradictory>(Tableau(c, prohibitionUse = use).canHold("Item", velle.conditionsolver.conditions.Always))
-            assertEquals(listOf(1, 2), v.prohibitions)
+            val contradictory = assertIs<Verdict.Contradictory>(Tableau(specConditions, prohibitionUse = use).canHold("Item", velle.conditionsolver.conditions.Always))
+            assertEquals(listOf(1, 2), contradictory.prohibitions)
         }
-        val map = RefinementMap.build(c, "spec", Tableau(c, prohibitionUse = all))
+        val map = RefinementMap.build(specConditions, "spec", Tableau(specConditions, prohibitionUse = all))
         assertEquals(listOf("Item"), map.emptyShapes.map { it.name })
         assertEquals(listOf("Big"), map.bases.single().empty.map { it.name })
-        assertTrue(RefinementMap.build(c, "spec", Tableau(c, prohibitionUse = off)).emptyShapes.isEmpty())
+        assertTrue(RefinementMap.build(specConditions, "spec", Tableau(specConditions, prohibitionUse = off)).emptyShapes.isEmpty())
     }
 
     @Test
@@ -202,10 +202,10 @@ class ProhibitionTest {
             never (Person where count(Person where parent == this) == 0)
             shape Anyone = Person where parent is none
         """
-        val c = conditions(spec)
-        val tableau = Tableau(c, nodeLimit = 10, prohibitionUse = all)
-        val v = tableau.canHold("Person", c.expanded(c.refinement("Anyone")!!.condition))
-        assertIs<Verdict.CouldNotTell>(v)
+        val specConditions = conditions(spec)
+        val tableau = Tableau(specConditions, nodeLimit = 10, prohibitionUse = all)
+        val anyoneVerdict = tableau.canHold("Person", specConditions.expanded(specConditions.refinement("Anyone")!!.condition))
+        assertIs<Verdict.CouldNotTell>(anyoneVerdict)
         assertTrue(tableau.stats.questionsThatHitTheNodeLimit >= 1)
         assertEquals(1, tableau.stats.couldNotTell)
         assertNotContradictory(verdict(spec, "Person", "Anyone", off, nodeLimit = 10))
@@ -345,7 +345,7 @@ class ProhibitionTest {
 
     @Test
     fun `the list of rule writes names assignments, creations, and deletions, with for each names resolved`() {
-        val c = conditions(
+        val specConditions = conditions(
             """
             act Customer { name: text }
             act Order { customer: one Customer
@@ -362,7 +362,7 @@ class ProhibitionTest {
             }
             """,
         )
-        val writes = RuleWrites(c.model)
+        val writes = RuleWrites(specConditions.model)
         assertTrue(writes.unresolved.isEmpty(), writes.unresolved.toString())
         assertEquals(listOf("status"), writes.assigns.map { it.field })
         assertTrue("Order" in writes.assigns.single().shapes)
