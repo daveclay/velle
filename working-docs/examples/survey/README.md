@@ -171,3 +171,4 @@ what to expect:
 | `77-undeletable-sweep-of-rejected-refused` | a sweep that deletes rejected listings beside an undeletable PublishedListing, safe because a rejected listing is always a draft | V27 refuses the sweep; the condition solver proves the sweep safe | OQ333 |
 | `78-required-field-empty-selection-accepted` | a rule fills a required reference with (OpenDelinquencyFlag for this) when no flag exists, so the firing fails | Velle compiles the spec with no message; the condition solver reports the empty selection | OQ333 |
 | `79-text-conditions-the-tableau-cannot-read-refused` | contradictory conditions on length, starts with, and contains | V39 refuses all three through the SMT solver; the tableau answers no clash found | OQ333 |
+| `80-number-functions-the-tableau-cannot-read-refused` | contradictory conditions on abs, max, and weeks | V39 refuses all three through the SMT solver; the tableau answers no clash found | OQ333 |
