@@ -20,22 +20,22 @@ import velle.conditionsolver.conditions.negate
  * negated afterwards, so `not (x < if c then a else b)` is the negation of the split form, which is right for absent values.
  */
 internal object Lowering {
-    fun lower(c: Condition): Condition = Lower().condition(c)
+    fun lower(condition: Condition): Condition = Lower().condition(condition)
 }
 
 private class Lower : Rewriter() {
-    override fun condition(c: Condition): Condition = when {
-        c is Compare || c is Present -> atom(c)
-        c is Not && (c.inner is Compare || c.inner is Present) -> {
-            val lowered = atom(c.inner)
-            if (lowered == c.inner) c else negate(lowered)
+    override fun condition(condition: Condition): Condition = when {
+        condition is Compare || condition is Present -> atom(condition)
+        condition is Not && (condition.inner is Compare || condition.inner is Present) -> {
+            val lowered = atom(condition.inner)
+            if (lowered == condition.inner) condition else negate(lowered)
         }
-        else -> super.condition(c)
+        else -> super.condition(condition)
     }
 
     /** The atom with the conditionals that it reads split into cases. The `where` of collections inside the atom is lowered at the depth where it is read. */
-    private fun atom(c: Condition): Condition {
-        val rebuilt = super.condition(c)
+    private fun atom(atomicCondition: Condition): Condition {
+        val rebuilt = super.condition(atomicCondition)
         val finder = Finder()
         finder.condition(rebuilt)
         val found = finder.first ?: return rebuilt
@@ -55,13 +55,13 @@ private class Lower : Rewriter() {
         var first: Conditional? = null
             private set
 
-        override fun value(v: Value): Value {
-            if (first == null && depth == 0 && v is Conditional) first = v
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (first == null && depth == 0 && value is Conditional) first = value
+            return super.value(value)
         }
     }
 
-    private class Replacer(private val target: Conditional, private val by: Value) : Rewriter() {
-        override fun value(v: Value): Value = if (depth == 0 && v == target) by else super.value(v)
+    private class Replacer(private val target: Conditional, private val replacement: Value) : Rewriter() {
+        override fun value(value: Value): Value = if (depth == 0 && value == target) replacement else super.value(value)
     }
 }

@@ -57,16 +57,16 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
     /** A prohibition that the tableau can read, with the shape or refinement S that the prohibition names. */
     private class Named(val number: Int, val label: String, val named: String, val base: String, val condition: Condition)
 
-    private val subjects: List<Named> = conditions.prohibitions.mapIndexedNotNull { i, p ->
-        val decl = p.decl
+    private val subjects: List<Named> = conditions.prohibitions.mapIndexedNotNull { index, prohibition ->
+        val decl = prohibition.decl
         if (model.isOverRequestsOnly(decl) || decl.fromActorClause || decl.keyDeclaration != null) return@mapIndexedNotNull null
         val named = (decl.target as? RefName)?.name ?: return@mapIndexedNotNull null
-        val base = p.bases.singleOrNull() ?: return@mapIndexedNotNull null
-        if (conditions.expanded(p.condition).unresolvedReasons().isNotEmpty()) return@mapIndexedNotNull null
+        val base = prohibition.bases.singleOrNull() ?: return@mapIndexedNotNull null
+        if (conditions.expanded(prohibition.condition).unresolvedReasons().isNotEmpty()) return@mapIndexedNotNull null
         // A shape that records arrive in from outside, or a transient act, is not a record that rests in the books.
         val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
         if (base in model.exposed || base in model.transients || base in arrivals) return@mapIndexedNotNull null
-        Named(i + 1, "${i + 1}: ${p.written}", named, base, p.condition)
+        Named(index + 1, "${index + 1}: ${prohibition.written}", named, base, prohibition.condition)
     }
 
     private val everyNumber = subjects.map { it.number }
@@ -88,8 +88,8 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
         return conditions.expanded(and(listOf(InRefinement(subject, named).takeIf { named != base } ?: Always, exists)))
     }
 
-    private fun contradictory(t: Tableau, base: String, condition: Condition): Boolean =
-        try { t.canHold(base, condition) is Verdict.Contradictory } catch (e: RuntimeException) { false }
+    private fun contradictory(tableau: Tableau, base: String, condition: Condition): Boolean =
+        try { tableau.canHold(base, condition) is Verdict.Contradictory } catch (exception: RuntimeException) { false }
 
     /** Whether the prohibitions numbered [only] (all of them when null) answer the question as "no record can meet the condition". */
     private fun answers(only: Set<Int>?, base: String, question: Condition): Boolean = contradictory(tableau(only), base, question)
@@ -102,47 +102,47 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
         val alone = (listOf(preferred) + subjects.filter { it !== preferred }).firstOrNull { answers(setOf(it.number), base, question) }
         if (alone != null) return listOf(alone.number)
         var kept = everyNumber.toSet()
-        for (n in everyNumber) if (answers(kept - n, base, question)) kept -= n
+        for (number in everyNumber) if (answers(kept - number, base, question)) kept -= number
         return if (answers(kept, base, question)) kept.sorted() else null
     }
 
     /** Whether the prohibition states its limit in plain words: it counts or asks for records of a shape, and reads no field of any record. */
     private fun statesLimitLiterally(number: Int): Boolean {
-        val condition = conditions.prohibitions[number - 1].condition
+        val prohibitionCondition = conditions.prohibitions[number - 1].condition
         var reads = false
         var counts = false
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is Field) reads = true
-                if (v is velle.conditionsolver.conditions.Count) counts = true
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Field) reads = true
+                if (value is velle.conditionsolver.conditions.Count) counts = true
+                return super.value(value)
             }
-            override fun condition(c: Condition): Condition {
-                if (c is AtLeast || c is velle.conditionsolver.conditions.AtMost) counts = true
-                return super.condition(c)
+            override fun condition(condition: Condition): Condition {
+                if (condition is AtLeast || condition is velle.conditionsolver.conditions.AtMost) counts = true
+                return super.condition(condition)
             }
-        }.condition(condition)
+        }.condition(prohibitionCondition)
         return counts && !reads
     }
 
     fun find(): List<ConstraintAllowance> {
         val tableau = tableau(null)
         val out = LinkedHashMap<Pair<String, AllowanceKind>, ConstraintAllowance>()
-        for (s in subjects.distinctBy { it.named }) {
-            val here = inside(s.named, s.base)
+        for (subject in subjects.distinctBy { it.named }) {
+            val here = inside(subject.named, subject.base)
             val kind = when {
-                contradictory(tableau, s.base, here) -> AllowanceKind.FORBIDS_EVERY
-                contradictory(tableau, s.base, twoRecords(s.named, s.base)) -> AllowanceKind.AT_MOST_ONE
+                contradictory(tableau, subject.base, here) -> AllowanceKind.FORBIDS_EVERY
+                contradictory(tableau, subject.base, twoRecords(subject.named, subject.base)) -> AllowanceKind.AT_MOST_ONE
                 else -> continue
             }
-            val question = if (kind == AllowanceKind.FORBIDS_EVERY) here else twoRecords(s.named, s.base)
-            val causes = causesOf(s.base, question, subjects.filter { it.named == s.named }.first()) ?: continue
+            val question = if (kind == AllowanceKind.FORBIDS_EVERY) here else twoRecords(subject.named, subject.base)
+            val causes = causesOf(subject.base, question, subjects.filter { it.named == subject.named }.first()) ?: continue
             if (causes.size == 1 && statesLimitLiterally(causes.single())) continue
             // `never S` says in plain words that no record of S may exist.
-            if (kind == AllowanceKind.FORBIDS_EVERY && causes.size == 1 && (conditions.prohibitions[causes.single() - 1].decl.target as? RefName)?.let { it.name == s.named && it.where == null } == true) continue
-            out.putIfAbsent(s.named to kind, ConstraintAllowance(s.named, kind, causes, causes.map { n -> subjects.first { it.number == n }.label }))
+            if (kind == AllowanceKind.FORBIDS_EVERY && causes.size == 1 && (conditions.prohibitions[causes.single() - 1].decl.target as? RefName)?.let { it.name == subject.named && it.where == null } == true) continue
+            out.putIfAbsent(subject.named to kind, ConstraintAllowance(subject.named, kind, causes, causes.map { cause -> subjects.first { it.number == cause }.label }))
         }
         // An answer that every spelling gives equally is reported once: a prohibition that forbids every record also leaves room for at most one, so only the first kind counts.
-        return out.values.filter { a -> a.kind == AllowanceKind.FORBIDS_EVERY || out[a.shape to AllowanceKind.FORBIDS_EVERY] == null }
+        return out.values.filter { allowance -> allowance.kind == AllowanceKind.FORBIDS_EVERY || out[allowance.shape to AllowanceKind.FORBIDS_EVERY] == null }
     }
 }

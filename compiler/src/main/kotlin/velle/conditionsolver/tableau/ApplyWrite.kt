@@ -38,24 +38,24 @@ object ApplyWrite {
         return Example(records, example.now, example.today, example.showClock)
     }
 
-    private fun assigned(r: ExampleRecord, w: Write.Assign): ExampleRecord {
-        val values = r.values.toMutableMap()
-        val links = r.links.toMutableMap()
-        val value = w.value
+    private fun assigned(record: ExampleRecord, assignment: Write.Assign): ExampleRecord {
+        val values = record.values.toMutableMap()
+        val links = record.links.toMutableMap()
+        val value = assignment.value
         when {
-            value is ExRecordRef -> { links[w.field] = value.id; values.remove(w.field) }
-            value == null && w.field in links -> links[w.field] = null
-            else -> { values[w.field] = value; links.remove(w.field) }
+            value is ExRecordRef -> { links[assignment.field] = value.id; values.remove(assignment.field) }
+            value == null && assignment.field in links -> links[assignment.field] = null
+            else -> { values[assignment.field] = value; links.remove(assignment.field) }
         }
-        return ExampleRecord(r.id, r.shape, r.label, values, links, r.many)
+        return ExampleRecord(record.id, record.shape, record.label, values, links, record.many)
     }
 
-    private fun created(id: Int, w: Write.Create): ExampleRecord {
+    private fun created(id: Int, creation: Write.Create): ExampleRecord {
         val values = linkedMapOf<String, ExValue?>()
         val links = linkedMapOf<String, Int?>()
-        for ((name, value) in w.values) {
+        for ((name, value) in creation.values) {
             if (value is ExRecordRef) links[name] = value.id else values[name] = value
         }
-        return ExampleRecord(id, w.shape, "created by the rule", values, links)
+        return ExampleRecord(id, creation.shape, "created by the rule", values, links)
     }
 }

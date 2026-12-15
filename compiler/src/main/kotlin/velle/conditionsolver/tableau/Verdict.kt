@@ -83,14 +83,14 @@ val Verdict.kind: String
 /** The verdict as lines of text: the kind first, then the explanation, the opaque atoms, or the sketch, indented. */
 fun Verdict.lines(): List<String> = buildList {
     add(kind)
-    when (val v = this@lines) {
-        is Verdict.Contradictory -> v.explanation.forEach { add("  $it") }
-        is Verdict.Possible -> v.sketch.toString().lines().forEach { add("  $it") }
+    when (val verdict = this@lines) {
+        is Verdict.Contradictory -> verdict.explanation.forEach { add("  $it") }
+        is Verdict.Possible -> verdict.sketch.toString().lines().forEach { add("  $it") }
         is Verdict.NoClashFound -> {
-            add("  not reasoned about: ${v.opaque.joinToString("; ")}")
-            v.closing?.let { add("  closing the collections did not give a checked example: $it") }
-            v.sketch.toString().lines().forEach { add("  $it") }
+            add("  not reasoned about: ${verdict.opaque.joinToString("; ")}")
+            verdict.closing?.let { add("  closing the collections did not give a checked example: $it") }
+            verdict.sketch.toString().lines().forEach { add("  $it") }
         }
-        is Verdict.CouldNotTell -> add("  ${v.why}")
+        is Verdict.CouldNotTell -> add("  ${verdict.why}")
     }
 }

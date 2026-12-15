@@ -22,19 +22,19 @@ import velle.conditionsolver.conditions.unresolvedReasons
  */
 internal class UnresolvedParts(private val conditions: Conditions) {
 
-    /** The reason why [c] relies on a part that could not be read, or null when every part of [c] was read. */
-    fun reasonIn(c: Condition): String? {
-        c.unresolvedReasons().firstOrNull()?.let { return "a part could not be read: $it" }
+    /** The reason why [condition] relies on a part that could not be read, or null when every part of [condition] was read. */
+    fun reasonIn(condition: Condition): String? {
+        condition.unresolvedReasons().firstOrNull()?.let { return "a part could not be read: $it" }
         val finder = Finder()
-        finder.condition(c)
+        finder.condition(condition)
         return finder.reason
     }
 
-    /** The reason why [v] relies on a part that could not be read, or null when every part of [v] was read. */
-    fun reasonIn(v: Value): String? {
-        v.unresolvedReasons().firstOrNull()?.let { return "a part could not be read: $it" }
+    /** The reason why [value] relies on a part that could not be read, or null when every part of [value] was read. */
+    fun reasonIn(value: Value): String? {
+        value.unresolvedReasons().firstOrNull()?.let { return "a part could not be read: $it" }
         val finder = Finder()
-        finder.value(v)
+        finder.value(value)
         return finder.reason
     }
 
@@ -42,25 +42,25 @@ internal class UnresolvedParts(private val conditions: Conditions) {
         var reason: String? = null
             private set
 
-        override fun condition(c: Condition): Condition {
-            if (reason == null && c is InRefinement) {
-                val inside = conditions.refinement(c.name)?.condition?.unresolvedReasons()?.firstOrNull()
-                if (inside != null) reason = "the definition of ${c.name} could not be read: $inside"
+        override fun condition(condition: Condition): Condition {
+            if (reason == null && condition is InRefinement) {
+                val inside = conditions.refinement(condition.name)?.condition?.unresolvedReasons()?.firstOrNull()
+                if (inside != null) reason = "the definition of ${condition.name} could not be read: $inside"
             }
-            return super.condition(c)
+            return super.condition(condition)
         }
 
-        override fun value(v: Value): Value {
-            if (reason == null && v is Field && v.derived) {
-                val owner = when (val of = v.of) { is RecordValue -> of.record.shape; is Field -> of.type.instanceShape(); else -> null }
-                val captured = conditions.model.membersOf(v.owner)[v.name]?.captured == true
+        override fun value(value: Value): Value {
+            if (reason == null && value is Field && value.derived) {
+                val owner = when (val of = value.of) { is RecordValue -> of.record.shape; is Field -> of.type.instanceShape(); else -> null }
+                val captured = conditions.model.membersOf(value.owner)[value.name]?.captured == true
                 if (!captured) {
-                    val definition = listOfNotNull(owner, v.owner).distinct().firstNotNullOfOrNull { conditions.derived(it, v.name) }
+                    val definition = listOfNotNull(owner, value.owner).distinct().firstNotNullOfOrNull { conditions.derived(it, value.name) }
                     val inside = definition?.let { it.value?.unresolvedReasons() ?: it.condition?.unresolvedReasons() }?.firstOrNull()
-                    if (inside != null) reason = "the derived property ${v.name} could not be read: $inside"
+                    if (inside != null) reason = "the derived property ${value.name} could not be read: $inside"
                 }
             }
-            return super.value(v)
+            return super.value(value)
         }
     }
 }
