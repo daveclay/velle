@@ -85,9 +85,9 @@ object Inventory {
             val blocking = linkedMapOf<Blocking, MutableList<BlockedQuestion>>()
             for ((label, answer, parts) in questions) {
                 if (answer.fact != Fact.NOT_SETTLED) continue
-                val found = sortedFacts(tableau.canAllHold(base.base, parts))
-                for ((category, found) in found) {
-                    blocking.getOrPut(category) { mutableListOf() } += BlockedQuestion(label, found.map { it.first }.distinct(), found.map { it.second }.toSet())
+                val factsByCategory = sortedFacts(tableau.canAllHold(base.base, parts))
+                for ((category, categoryFacts) in factsByCategory) {
+                    blocking.getOrPut(category) { mutableListOf() } += BlockedQuestion(label, categoryFacts.map { it.first }.distinct(), categoryFacts.map { it.second }.toSet())
                 }
             }
             out += BlockedPair(spec, base.base, pair.refinementA, pair.refinementB, textOf(conditions, pair.refinementA), textOf(conditions, pair.refinementB), blocking)
@@ -99,19 +99,19 @@ object Inventory {
         conditions.refinement(name)?.decl?.let { Printer.print(it) }?.replace(Regex("\\s+"), " ")?.trim() ?: name
 
     /** For each category that blocks the verdict, the sentences of the conditions in the category, each with the kind of condition. */
-    private fun sortedFacts(v: Verdict): Map<Blocking, List<Pair<String, String>>> {
+    private fun sortedFacts(verdict: Verdict): Map<Blocking, List<Pair<String, String>>> {
         val out = linkedMapOf<Blocking, MutableList<Pair<String, String>>>()
         fun add(tag: Tag, text: String) { out.getOrPut(tag.category) { mutableListOf() } += text to tag.detail }
-        when (v) {
+        when (verdict) {
             is Verdict.NoClashFound -> {
-                val collections = collectionsOf(v.branch)
-                for (blocker in v.blockers) for (tag in tagsOf(blocker, collections)) add(tag, blocker.said)
-                for (text in v.limitations) {
+                val collections = collectionsOf(verdict.branch)
+                for (blocker in verdict.blockers) for (tag in tagsOf(blocker, collections)) add(tag, blocker.said)
+                for (text in verdict.limitations) {
                     add(Tag(Blocking.OTHER, if ("whole-number" in text) "no whole-number witness" else if ("!=" in text) "too many != comparisons" else "no witness for the comparisons"), text)
                 }
                 if (out.isEmpty()) add(Tag(Blocking.OTHER, "no blocking condition was recorded"), "no blocking condition was recorded")
             }
-            is Verdict.CouldNotTell -> add(Tag(Blocking.OTHER, "the search hit a limit"), "the tableau could not tell: ${v.why}")
+            is Verdict.CouldNotTell -> add(Tag(Blocking.OTHER, "the search hit a limit"), "the tableau could not tell: ${verdict.why}")
             else -> {}
         }
         return out
@@ -135,29 +135,29 @@ object Inventory {
         }
     }
 
-    private fun compareTags(c: Compare, branchCollections: Set<Collection>): List<Tag> {
+    private fun compareTags(comparison: Compare, branchCollections: Set<Collection>): List<Tag> {
         val out = linkedSetOf<Tag>()
         val linearizer = Linearizer()
-        val l = linearizer.lin(c.left)
-        val r = linearizer.lin(c.right)
-        val sides = listOf(c.left, c.right)
-        if (l == null || r == null || l.kind != r.kind) {
+        val leftLinear = linearizer.lin(comparison.left)
+        val rightLinear = linearizer.lin(comparison.right)
+        val sides = listOf(comparison.left, comparison.right)
+        if (leftLinear == null || rightLinear == null || leftLinear.kind != rightLinear.kind) {
             // The reasoning could not read the comparison at all.
             when {
                 sides.any { isRecordOrText(it) } -> out += Tag(Blocking.RECORD_OR_TEXT_EQUALITY, "equality of records or texts")
-                sides.any { mentions(it) { v -> v is Now || v is Today } } -> out += Tag(Blocking.NOW_AND_TODAY, "a comparison with now or today that cannot be read")
-                sides.any { mentions(it) { v -> v is Call || v is UnresolvedValue } } -> out += Tag(Blocking.OTHER, "a function call or an unresolved value")
+                sides.any { mentions(it) { value -> value is Now || value is Today } } -> out += Tag(Blocking.NOW_AND_TODAY, "a comparison with now or today that cannot be read")
+                sides.any { mentions(it) { value -> value is Call || value is UnresolvedValue } } -> out += Tag(Blocking.OTHER, "a function call or an unresolved value")
                 sides.any { it is Literal && it.kind == "text" } && sides.any { it is Field } -> out += Tag(Blocking.OTHER, "a time of day compared with a text literal")
-                l != null && r != null -> out += Tag(Blocking.OTHER, "values of different kinds")
+                leftLinear != null && rightLinear != null -> out += Tag(Blocking.OTHER, "values of different kinds")
                 else -> out += Tag(Blocking.OTHER, "a value that the reasoning cannot read")
             }
             return out.toList()
         }
-        val atoms = (l.atoms + r.atoms).map { it.value }
+        val atoms = (leftLinear.atoms + rightLinear.atoms).map { it.value }
         val aggregates = atoms.filter { it is Sum || it is Count }
         if (aggregates.isNotEmpty()) {
-            val related = aggregates.any { agg ->
-                val mine = (agg as? Sum)?.collection ?: (agg as Count).collection
+            val related = aggregates.any { aggregate ->
+                val mine = (aggregate as? Sum)?.collection ?: (aggregate as Count).collection
                 branchCollections.any { it != mine && sameRecords(it, mine) }
             }
             out += if (related) Tag(Blocking.FILTERED_COLLECTIONS, "a count or sum next to another collection of the same records")
@@ -165,7 +165,7 @@ object Inventory {
         }
         if (atoms.any { it is Arithmetic }) out += Tag(Blocking.NONLINEAR, "a product, division, or remainder")
         if (atoms.any { it is DerivedValue || (it is Field && it.derived) }) {
-            val withClock = sides.any { mentions(it) { v -> v is Now || v is Today } }
+            val withClock = sides.any { mentions(it) { value -> value is Now || value is Today } }
             out += Tag(
                 Blocking.OTHER,
                 if (withClock) "a derived value that cannot be read (a conditional value), compared with now or today"
@@ -174,29 +174,30 @@ object Inventory {
         }
         if (out.isEmpty()) {
             // Every atom is exact, yet the comparison is not: an equality between values that might both be absent.
-            out += Tag(Blocking.OTHER, if (c.op == CompareOp.EQ || c.op == CompareOp.NE) "an equality between values that may both be absent" else "a comparison that is exact in every part but is not reasoned about exactly")
+            out += Tag(Blocking.OTHER, if (comparison.op == CompareOp.EQ || comparison.op == CompareOp.NE) "an equality between values that may both be absent" else "a comparison that is exact in every part but is not reasoned about exactly")
         }
         return out.toList()
     }
 
     /** Whether the two collections hold records of one shape that are related to the same record in the same way. */
-    private fun sameRecords(x: Collection, y: Collection): Boolean = x.source == y.source && x.elementShape == y.elementShape
+    private fun sameRecords(firstCollection: Collection, secondCollection: Collection): Boolean =
+        firstCollection.source == secondCollection.source && firstCollection.elementShape == secondCollection.elementShape
 
-    private fun isRecordOrText(v: Value): Boolean = when (v) {
+    private fun isRecordOrText(value: Value): Boolean = when (value) {
         is RecordValue -> true
         is Field -> {
-            val t = if (v.type is VType.Optional) (v.type as VType.Optional).inner else v.type
-            t is VType.Text || t.instanceShape() != null
+            val fieldType = if (value.type is VType.Optional) (value.type as VType.Optional).inner else value.type
+            fieldType is VType.Text || fieldType.instanceShape() != null
         }
-        is DerivedValue -> isRecordOrText(v.field)
+        is DerivedValue -> isRecordOrText(value.field)
         else -> false
     }
 
-    private fun mentions(v: Value, test: (Value) -> Boolean): Boolean = test(v) || when (v) {
-        is Field -> mentions(v.of, test)
-        is DerivedValue -> mentions(v.definition, test)
-        is Arithmetic -> mentions(v.left, test) || mentions(v.right, test)
-        is Call -> v.args.any { mentions(it, test) }
+    private fun mentions(value: Value, test: (Value) -> Boolean): Boolean = test(value) || when (value) {
+        is Field -> mentions(value.of, test)
+        is DerivedValue -> mentions(value.definition, test)
+        is Arithmetic -> mentions(value.left, test) || mentions(value.right, test)
+        is Call -> value.args.any { mentions(it, test) }
         else -> false
     }
 
@@ -204,16 +205,16 @@ object Inventory {
     private fun collectionsOf(conditions: List<Condition>): Set<Collection> {
         val found = linkedSetOf<Collection>()
         val reader = object : Rewriter() {
-            override fun condition(c: Condition): Condition {
-                if (c is AtLeast) found += c.collection
-                if (c is AtMost) found += c.collection
-                return super.condition(c)
+            override fun condition(condition: Condition): Condition {
+                if (condition is AtLeast) found += condition.collection
+                if (condition is AtMost) found += condition.collection
+                return super.condition(condition)
             }
 
-            override fun value(v: Value): Value {
-                if (v is Count) found += v.collection
-                if (v is Sum) found += v.collection
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Count) found += value.collection
+                if (value is Sum) found += value.collection
+                return super.value(value)
             }
         }
         conditions.forEach { reader.condition(it) }
@@ -233,7 +234,7 @@ object Inventory {
                 "so the counts in a row can add up to more than the number of pairs.",
         )
         appendLine()
-        for (c in Blocking.entries) appendLine("- ${c.letter}: ${c.title}.")
+        for (category in Blocking.entries) appendLine("- ${category.letter}: ${category.title}.")
         appendLine()
         appendLine("The column \"only\" counts the pairs for which the category is the only blocker, which are the pairs that a step on that category alone could settle, as far as the open questions go.")
         appendLine()
@@ -256,7 +257,7 @@ object Inventory {
         appendLine("| category | kind of condition | pairs |")
         appendLine("|---|---|---|")
         for (category in Blocking.entries) {
-            val kinds = pairs.flatMap { p -> p.blocking[category].orEmpty().flatMap { it.details }.distinct().map { it to p } }.groupBy({ it.first }, { it.second })
+            val kinds = pairs.flatMap { blockedPair -> blockedPair.blocking[category].orEmpty().flatMap { it.details }.distinct().map { it to blockedPair } }.groupBy({ it.first }, { it.second })
             for ((kind, rows) in kinds.entries.sortedByDescending { it.value.size }) appendLine("| ${category.letter} | $kind | ${rows.size} |")
         }
         appendLine()
@@ -267,12 +268,12 @@ object Inventory {
             appendLine()
             val chosen = examples(pairs, category)
             if (chosen.isEmpty()) appendLine("No pair is blocked by this category.\n")
-            for (p in chosen) {
-                appendLine("- Spec `${p.spec}`, base shape `${p.base}`, pair `${p.refinementA}` and `${p.refinementB}`.")
-                appendLine("  - ${p.aText}")
-                appendLine("  - ${p.bText}")
-                for (q in p.blocking.getValue(category).take(2)) {
-                    appendLine("  - Open question \"${q.question}\" is blocked by: ${q.facts.take(3).joinToString("; ") { shorten(it) }}")
+            for (blockedPair in chosen) {
+                appendLine("- Spec `${blockedPair.spec}`, base shape `${blockedPair.base}`, pair `${blockedPair.refinementA}` and `${blockedPair.refinementB}`.")
+                appendLine("  - ${blockedPair.aText}")
+                appendLine("  - ${blockedPair.bText}")
+                for (blockedQuestion in blockedPair.blocking.getValue(category).take(2)) {
+                    appendLine("  - Open question \"${blockedQuestion.question}\" is blocked by: ${blockedQuestion.facts.take(3).joinToString("; ") { shorten(it) }}")
                 }
             }
             appendLine()
@@ -281,12 +282,12 @@ object Inventory {
         appendLine()
         appendLine("| spec | pair | categories |")
         appendLine("|---|---|---|")
-        for (p in pairs) appendLine("| ${p.spec} | ${p.refinementA} / ${p.refinementB} | ${p.categories.map { it.letter }.sorted().joinToString(", ")} |")
+        for (blockedPair in pairs) appendLine("| ${blockedPair.spec} | ${blockedPair.refinementA} / ${blockedPair.refinementB} | ${blockedPair.categories.map { it.letter }.sorted().joinToString(", ")} |")
     }
 
     private fun counts(rows: List<BlockedPair>): String =
-        Blocking.entries.joinToString(" | ") { c -> rows.count { c in it.categories }.toString() } + " | " +
-            Blocking.entries.joinToString(" | ") { c -> rows.count { it.categories == setOf(c) }.toString() }
+        Blocking.entries.joinToString(" | ") { category -> rows.count { category in it.categories }.toString() } + " | " +
+            Blocking.entries.joinToString(" | ") { category -> rows.count { it.categories == setOf(category) }.toString() }
 
     /** Two pairs that [category] blocks, taken from different specs when possible and with the shortest texts first. */
     private fun examples(pairs: List<BlockedPair>, category: Blocking): List<BlockedPair> {

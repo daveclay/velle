@@ -37,9 +37,9 @@ internal class RuleFacts(
     }
 
     private fun tableauWith(ids: List<Int>): Tableau {
-        val b = bounds.filterIndexed { i, _ -> ProhibitionSet.BOUND_INDEX_BASE + i in ids }
-        val f = invariants.filterIndexed { i, _ -> ProhibitionSet.FACT_INDEX_BASE + i in ids }
-        return Tableau(conditions, prohibitionUse = use, provenBounds = b, provenFacts = f)
+        val keptBounds = bounds.filterIndexed { boundIndex, _ -> ProhibitionSet.BOUND_INDEX_BASE + boundIndex in ids }
+        val keptInvariants = invariants.filterIndexed { invariantIndex, _ -> ProhibitionSet.FACT_INDEX_BASE + invariantIndex in ids }
+        return Tableau(conditions, prohibitionUse = use, provenBounds = keptBounds, provenFacts = keptInvariants)
     }
 
     companion object {
@@ -51,15 +51,15 @@ internal class RuleFacts(
             val started = System.nanoTime()
             val found = try {
                 Refusals(Conditions(conditions.model, readHeld = true), witness = null).proveFacts()
-            } catch (e: RuntimeException) {
+            } catch (exception: RuntimeException) {
                 null
             }
             val bounds = found?.bounds?.proven.orEmpty()
             val invariants = found?.invariants?.proven.orEmpty()
-            val facts = bounds.mapIndexed { i, b ->
-                MapFact(ProhibitionSet.BOUND_INDEX_BASE + i, FactKind.BOUND, b.text, b.creators + b.writers)
-            } + invariants.mapIndexed { i, f ->
-                MapFact(ProhibitionSet.FACT_INDEX_BASE + i, FactKind.INVARIANT, f.text, f.reasons, f.everyCommit)
+            val facts = bounds.mapIndexed { boundIndex, bound ->
+                MapFact(ProhibitionSet.BOUND_INDEX_BASE + boundIndex, FactKind.BOUND, bound.text, bound.creators + bound.writers)
+            } + invariants.mapIndexed { invariantIndex, invariant ->
+                MapFact(ProhibitionSet.FACT_INDEX_BASE + invariantIndex, FactKind.INVARIANT, invariant.text, invariant.reasons, invariant.everyCommit)
             }
             val unproven = found?.invariants?.unproven?.size ?: 0
             val tableau = Tableau(conditions, prohibitionUse = use, provenBounds = bounds, provenFacts = invariants)
