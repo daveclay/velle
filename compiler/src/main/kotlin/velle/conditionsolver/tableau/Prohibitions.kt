@@ -24,6 +24,7 @@ import velle.conditionsolver.conditions.Not
 import velle.conditionsolver.conditions.Now
 import velle.conditionsolver.conditions.Or
 import velle.conditionsolver.conditions.Present
+import velle.conditionsolver.conditions.ResolvedProhibition
 import velle.conditionsolver.conditions.RecordValue
 import velle.conditionsolver.conditions.Subject
 import velle.conditionsolver.conditions.Sum
@@ -122,37 +123,55 @@ class ProhibitionSet(
         val movableList = mutableListOf<SkippedProhibition>()
         if (use != ProhibitionUse.OFF) {
             val movement = if (use == ProhibitionUse.BETWEEN_COMMITS) ProhibitionMovement(conditions.model, RuleWrites(conditions.model)) else null
-            conditions.prohibitions.forEachIndexed { i, p ->
-                val number = i + 1
-                if (number in excluded) return@forEachIndexed
-                val written = p.written
-                val expanded = conditions.expanded(p.condition)
-                val unresolved = expanded.unresolvedReasons()
-                val base = p.bases.singleOrNull()
-                when {
-                    base == null -> unreadableList += SkippedProhibition(number, written, "the prohibition has no single base shape")
-                    unresolved.isNotEmpty() -> unreadableList += SkippedProhibition(number, written, "the condition has an unresolved part: ${unresolved.first()}")
-                    else -> {
-                        val moved = movement?.reasonMoved(expanded)
-                        if (moved != null) movableList += SkippedProhibition(number, written, moved)
-                        else {
-                            val negated = negate(expanded)
-                            if (readsOptionalRecord(negated)) { hasChains = true; if (withoutChains) return@forEachIndexed }
-                            usableList += UsableProhibition(number, "$number: $written", base, negated)
-                        }
-                    }
-                }
+            conditions.prohibitions.forEachIndexed { index, prohibition ->
+                sortProhibition(conditions, index + 1, prohibition, movement, usableList, unreadableList, movableList)
             }
         }
-        bounds.forEachIndexed { i, b -> usableList += UsableProhibition(BOUND_INDEX_BASE + i, b.text, b.bound.shape, b.bound.holds(), "proven bound") }
+        bounds.forEachIndexed { index, provenBound ->
+            usableList += UsableProhibition(BOUND_INDEX_BASE + index, provenBound.text, provenBound.bound.shape, provenBound.bound.holds(), "proven bound")
+        }
         if (use != ProhibitionUse.OFF) {
-            invariants.forEachIndexed { i, f ->
-                if ((use == ProhibitionUse.ALL || f.everyCommit) && !(withoutChains && readsOptionalRecord(f.invariant.forbidden))) usableList += UsableProhibition(FACT_INDEX_BASE + i, f.text, f.invariant.base, negate(f.invariant.forbidden), "proven fact")
+            invariants.forEachIndexed { index, provenInvariant ->
+                if ((use == ProhibitionUse.ALL || provenInvariant.everyCommit) && !(withoutChains && readsOptionalRecord(provenInvariant.invariant.forbidden))) usableList += UsableProhibition(FACT_INDEX_BASE + index, provenInvariant.text, provenInvariant.invariant.base, negate(provenInvariant.invariant.forbidden), "proven fact")
             }
         }
         usable = usableList
         unreadable = unreadableList
         movable = movableList
+    }
+
+    /**
+     * Puts the prohibition numbered [number] into the list where the prohibition belongs: [usableList], [unreadableList], or [movableList].
+     * A prohibition in [excluded], and a prohibition that [withoutChains] leaves out, goes into no list.
+     */
+    private fun sortProhibition(
+        conditions: Conditions,
+        number: Int,
+        prohibition: ResolvedProhibition,
+        movement: ProhibitionMovement?,
+        usableList: MutableList<UsableProhibition>,
+        unreadableList: MutableList<SkippedProhibition>,
+        movableList: MutableList<SkippedProhibition>,
+    ) {
+        if (number in excluded) return
+        val written = prohibition.written
+        val expanded = conditions.expanded(prohibition.condition)
+        val unresolved = expanded.unresolvedReasons()
+        val base = prohibition.bases.singleOrNull()
+        when {
+            base == null -> unreadableList += SkippedProhibition(number, written, "the prohibition has no single base shape")
+            unresolved.isNotEmpty() -> unreadableList += SkippedProhibition(number, written, "the condition has an unresolved part: ${unresolved.first()}")
+            else -> {
+                val moved = movement?.reasonMoved(expanded)
+                if (moved != null) {
+                    movableList += SkippedProhibition(number, written, moved)
+                    return
+                }
+                val negated = negate(expanded)
+                if (readsOptionalRecord(negated)) { hasChains = true; if (withoutChains) return }
+                usableList += UsableProhibition(number, "$number: $written", base, negated)
+            }
+        }
     }
 
     companion object {
@@ -169,14 +188,14 @@ class ProhibitionSet(
 }
 
 /** Whether a condition reads a field that may be absent and that holds a record, which is the link that can lead the search into a chain of records. */
-private fun readsOptionalRecord(c: Condition): Boolean {
+private fun readsOptionalRecord(condition: Condition): Boolean {
     var found = false
     object : velle.conditionsolver.conditions.Rewriter() {
-        override fun value(v: Value): Value {
-            if (v is Field && v.type is velle.VType.Optional && v.type.instanceShape() != null) found = true
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (value is Field && value.type is velle.VType.Optional && value.type.instanceShape() != null) found = true
+            return super.value(value)
         }
-    }.condition(c)
+    }.condition(condition)
     return found
 }
 
@@ -195,43 +214,43 @@ private fun readsOptionalRecord(c: Condition): Boolean {
  * record is in a refinement (`drug is Controlled`), reads any collection or count or sum (whether the collection comes
  * from a relation or from every record of a shape), or has a part that is unresolved.
  */
-internal fun readsBeyondOwnFields(c: Condition): String? = when (c) {
+internal fun readsBeyondOwnFields(condition: Condition): String? = when (condition) {
     Always, Never -> null
-    is And -> c.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
-    is Or -> c.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
-    is Not -> readsBeyondOwnFields(c.inner)
-    is Compare -> readsBeyondOwnFields(c.left) ?: readsBeyondOwnFields(c.right)
-    is Present -> readsBeyondOwnFields(c.value)
-    is InRefinement -> ownRecord(c.record)?.let { "$it, to test whether the record is ${article(c.name)} ${c.name}" }
-    is Defined -> ownRecord(c.record)?.let { "$it, to test whether the record is ${article(c.name)} ${c.name}" } ?: readsBeyondOwnFields(c.definition)
-    is DerivedHolds -> ownField(c.field) ?: readsBeyondOwnFields(c.definition)
-    is AtLeast -> "the condition reads a collection of ${c.collection.elementShape} records"
-    is AtMost -> "the condition reads a collection of ${c.collection.elementShape} records"
+    is And -> condition.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
+    is Or -> condition.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
+    is Not -> readsBeyondOwnFields(condition.inner)
+    is Compare -> readsBeyondOwnFields(condition.left) ?: readsBeyondOwnFields(condition.right)
+    is Present -> readsBeyondOwnFields(condition.value)
+    is InRefinement -> ownRecord(condition.record)?.let { "$it, to test whether the record is ${article(condition.name)} ${condition.name}" }
+    is Defined -> ownRecord(condition.record)?.let { "$it, to test whether the record is ${article(condition.name)} ${condition.name}" } ?: readsBeyondOwnFields(condition.definition)
+    is DerivedHolds -> ownField(condition.field) ?: readsBeyondOwnFields(condition.definition)
+    is AtLeast -> "the condition reads a collection of ${condition.collection.elementShape} records"
+    is AtMost -> "the condition reads a collection of ${condition.collection.elementShape} records"
     is UnresolvedCondition -> "the condition has an unresolved part"
 }
 
-private fun readsBeyondOwnFields(v: Value): String? = when (v) {
-    is RecordValue -> ownRecord(v)
-    is Field -> ownField(v)
+private fun readsBeyondOwnFields(value: Value): String? = when (value) {
+    is RecordValue -> ownRecord(value)
+    is Field -> ownField(value)
     is Literal, Now, Today -> null
-    is Arithmetic -> readsBeyondOwnFields(v.left) ?: readsBeyondOwnFields(v.right)
-    is Call -> v.args.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
-    is DerivedValue -> ownField(v.field) ?: readsBeyondOwnFields(v.definition)
-    is Count -> "the condition counts a collection of ${v.collection.elementShape} records"
-    is Sum -> "the condition sums a collection of ${v.collection.elementShape} records"
+    is Arithmetic -> readsBeyondOwnFields(value.left) ?: readsBeyondOwnFields(value.right)
+    is Call -> value.args.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
+    is DerivedValue -> ownField(value.field) ?: readsBeyondOwnFields(value.definition)
+    is Count -> "the condition counts a collection of ${value.collection.elementShape} records"
+    is Sum -> "the condition sums a collection of ${value.collection.elementShape} records"
     is UnresolvedValue -> "the condition has an unresolved part"
-    is Latest -> "the condition selects a ${v.collection.elementShape} record with ${if (v.greatest) "latest" else "first"}"
-    is Conditional -> readsBeyondOwnFields(v.condition) ?: readsBeyondOwnFields(v.then) ?: readsBeyondOwnFields(v.otherwise)
+    is Latest -> "the condition selects a ${value.collection.elementShape} record with ${if (value.greatest) "latest" else "first"}"
+    is Conditional -> readsBeyondOwnFields(value.condition) ?: readsBeyondOwnFields(value.then) ?: readsBeyondOwnFields(value.otherwise)
 }
 
 /** Null when the field is read directly from the subject, otherwise the reason that the field belongs to another record. */
-private fun ownField(f: Field): String? =
-    if ((f.of as? RecordValue)?.record is Subject) null else "the condition reads ${say(f)}, a field of another record"
+private fun ownField(field: Field): String? =
+    if ((field.of as? RecordValue)?.record is Subject) null else "the condition reads ${say(field)}, a field of another record"
 
 /** Null when the value is the subject itself, otherwise the reason that the value is another record. */
-private fun ownRecord(v: Value): String? =
-    if ((v as? RecordValue)?.record is Subject) null else "the condition reads ${say(v)}, which is another record"
+private fun ownRecord(value: Value): String? =
+    if ((value as? RecordValue)?.record is Subject) null else "the condition reads ${say(value)}, which is another record"
 
-private fun say(v: Value) = ConditionPrinter.value(v)
+private fun say(value: Value) = ConditionPrinter.value(value)
 
 private fun article(word: String) = if (word.first().lowercaseChar() in "aeiou") "an" else "a"

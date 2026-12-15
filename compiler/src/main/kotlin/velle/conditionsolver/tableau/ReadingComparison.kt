@@ -76,15 +76,15 @@ data class ReadingComparisonResult(
  */
 object ReadingComparison {
     fun compare(conditions: Conditions, spec: String): ReadingComparisonResult {
-        val one = Tableau(conditions, absentMembership = AbsentMembership.NOT_IN_ANY)
-        val two = Tableau(conditions, absentMembership = AbsentMembership.FAILS_EITHER_WAY)
+        val notInAnyTableau = Tableau(conditions, absentMembership = AbsentMembership.NOT_IN_ANY)
+        val failsEitherWayTableau = Tableau(conditions, absentMembership = AbsentMembership.FAILS_EITHER_WAY)
         val findings = mutableListOf<ReadingFinding>()
         val unchecked = mutableListOf<UncheckedTest>()
         var declarations = 0
 
         fun visit(kind: DeclarationKind, name: String, bases: Set<String>, condition: Condition, written: String) {
             val base = bases.singleOrNull() ?: return
-            val tests = TestCollector().also { it.condition(condition) }
+            val tests = TestCollector().also { it.readCondition(condition) }
             val paths = tests.outside.distinct()
             val inside = tests.inside.distinct()
             if (paths.isEmpty() && inside.isEmpty()) return
@@ -94,13 +94,15 @@ object ReadingComparison {
                 val parts = listOf(expanded, Not(Present(path)))
                 findings += ReadingFinding(
                     spec, kind, name, base, written, ConditionPrinter.value(path),
-                    one.canAllHold(base, parts), two.canAllHold(base, parts),
+                    notInAnyTableau.canAllHold(base, parts), failsEitherWayTableau.canAllHold(base, parts),
                 )
             }
             for (test in inside) unchecked += UncheckedTest(spec, kind, name, test)
         }
-        for (r in conditions.refinements) visit(DeclarationKind.REFINEMENT, r.name, r.bases, r.condition, Printer.refExpr(r.decl.expr))
-        for (r in conditions.rules) visit(DeclarationKind.RULE, r.name, r.bases, r.condition, Printer.refExpr(r.decl.condition))
+        for (refinement in conditions.refinements) {
+            visit(DeclarationKind.REFINEMENT, refinement.name, refinement.bases, refinement.condition, Printer.refExpr(refinement.decl.expr))
+        }
+        for (rule in conditions.rules) visit(DeclarationKind.RULE, rule.name, rule.bases, rule.condition, Printer.refExpr(rule.decl.condition))
         return ReadingComparisonResult(spec, declarations, findings, unchecked)
     }
 }
@@ -117,69 +119,69 @@ private class TestCollector {
     /** The element shapes of the collections that enclose the place being read, innermost last. */
     private val shapes = ArrayList<String>()
 
-    fun condition(c: Condition) {
-        when (c) {
-            is And -> c.parts.forEach { condition(it) }
-            is Or -> c.parts.forEach { condition(it) }
-            is Not -> condition(c.inner)
-            is InRefinement -> test(c)
-            is AtLeast -> collection(c.collection)
-            is AtMost -> collection(c.collection)
-            is Compare -> { value(c.left); value(c.right) }
-            is Present -> value(c.value)
-            is Defined -> value(c.record)
-            is DerivedHolds -> value(c.field)
+    fun readCondition(condition: Condition) {
+        when (condition) {
+            is And -> condition.parts.forEach { readCondition(it) }
+            is Or -> condition.parts.forEach { readCondition(it) }
+            is Not -> readCondition(condition.inner)
+            is InRefinement -> readTest(condition)
+            is AtLeast -> readCollection(condition.collection)
+            is AtMost -> readCollection(condition.collection)
+            is Compare -> { readValue(condition.left); readValue(condition.right) }
+            is Present -> readValue(condition.value)
+            is Defined -> readValue(condition.record)
+            is DerivedHolds -> readValue(condition.field)
             else -> {}
         }
     }
 
-    private fun value(v: Value) {
-        when (v) {
-            is Count -> collection(v.collection)
-            is Sum -> collection(v.collection)
-            is Arithmetic -> { value(v.left); value(v.right) }
-            is Call -> v.args.forEach { value(it) }
-            is Field -> value(v.of)
-            is DerivedValue -> value(v.field)
+    private fun readValue(value: Value) {
+        when (value) {
+            is Count -> readCollection(value.collection)
+            is Sum -> readCollection(value.collection)
+            is Arithmetic -> { readValue(value.left); readValue(value.right) }
+            is Call -> value.args.forEach { readValue(it) }
+            is Field -> readValue(value.of)
+            is DerivedValue -> readValue(value.field)
             else -> {}
         }
     }
 
-    private fun collection(c: Collection) {
-        shapes.add(c.elementShape)
+    private fun readCollection(collection: Collection) {
+        shapes.add(collection.elementShape)
         try {
-            c.where?.let { condition(it) }
+            collection.where?.let { readCondition(it) }
         } finally {
             shapes.removeLast()
         }
     }
 
-    private fun test(c: InRefinement) {
-        val path = optionalPrefix(c.record) ?: return
-        val root = rootOf(c.record)
+    private fun readTest(test: InRefinement) {
+        val path = optionalPrefix(test.record) ?: return
+        val root = rootOf(test.record)
         if (shapes.isEmpty() && root is RecordValue && root.record is Subject) {
             outside.add(path)
         } else {
-            inside.add(elementText(c.record)?.let { "$it is ${c.name}" } ?: ConditionPrinter.inline(c))
+            inside.add(elementText(test.record)?.let { "$it is ${test.name}" } ?: ConditionPrinter.inline(test))
         }
     }
 
     /** The record's text, with each element reference named by the shape of the element that the reference points at. */
-    private fun elementText(v: Value): String? = when (v) {
-        is Field -> elementText(v.of)?.let { "$it.${v.name}" }
-        is RecordValue -> when (val r = v.record) {
+    private fun elementText(value: Value): String? = when (value) {
+        is Field -> elementText(value.of)?.let { "$it.${value.name}" }
+        is RecordValue -> when (val record = value.record) {
             is Subject -> "this"
-            is velle.conditionsolver.conditions.Element -> "a ${shapes.getOrNull(shapes.size - 1 - r.up) ?: r.shape} in the collection"
+            is velle.conditionsolver.conditions.Element -> "a ${shapes.getOrNull(shapes.size - 1 - record.up) ?: record.shape} in the collection"
             else -> null
         }
         else -> null
     }
 
-    private fun rootOf(v: Value): Value = if (v is Field) rootOf(v.of) else v
+    private fun rootOf(value: Value): Value = if (value is Field) rootOf(value.of) else value
 
-    /** The shortest prefix of the path [v] that ends at an optional record field, or null when the path has none. */
-    private fun optionalPrefix(v: Value): Field? {
-        val fields = generateSequence(v as? Field) { it.of as? Field }.toList().reversed()
+    /** The shortest prefix of the path [path] that ends at an optional record field, or null when the path has none. */
+    private fun optionalPrefix(path: Value): Field? {
+        val fields = generateSequence(path as? Field) { it.of as? Field }.toList().reversed()
         return fields.firstOrNull { isOptionalRecord(it) }
     }
 }

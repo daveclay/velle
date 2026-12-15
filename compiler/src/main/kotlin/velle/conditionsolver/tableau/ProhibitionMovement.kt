@@ -66,66 +66,66 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
         val collections = LinkedHashSet<CollectionRead>()
         var unknown: String? = null
 
-        fun condition(c: Condition) {
-            when (c) {
+        fun readCondition(condition: Condition) {
+            when (condition) {
                 Always, Never -> {}
-                is And -> c.parts.forEach { condition(it) }
-                is Or -> c.parts.forEach { condition(it) }
-                is Not -> condition(c.inner)
-                is Compare -> { value(c.left); value(c.right) }
-                is Present -> value(c.value)
+                is And -> condition.parts.forEach { readCondition(it) }
+                is Or -> condition.parts.forEach { readCondition(it) }
+                is Not -> readCondition(condition.inner)
+                is Compare -> { readValue(condition.left); readValue(condition.right) }
+                is Present -> readValue(condition.value)
                 is InRefinement -> {
-                    value(c.record)
+                    readValue(condition.record)
                     // A base shape has no definition to read: a record is of the shape or not, and no rule changes that.
-                    if (c.name !in model.shapes) unknown = unknown ?: "the condition tests membership of ${c.name}, whose definition was not expanded"
+                    if (condition.name !in model.shapes) unknown = unknown ?: "the condition tests membership of ${condition.name}, whose definition was not expanded"
                 }
-                is AtLeast -> collection(c.collection)
-                is AtMost -> collection(c.collection)
-                is Defined -> { value(c.record); condition(c.definition) }
-                is DerivedHolds -> { value(c.field.of); condition(c.definition) }
-                is UnresolvedCondition -> unknown = unknown ?: "the condition has an unresolved part: ${c.why}"
+                is AtLeast -> readCollection(condition.collection)
+                is AtMost -> readCollection(condition.collection)
+                is Defined -> { readValue(condition.record); readCondition(condition.definition) }
+                is DerivedHolds -> { readValue(condition.field.of); readCondition(condition.definition) }
+                is UnresolvedCondition -> unknown = unknown ?: "the condition has an unresolved part: ${condition.why}"
             }
         }
 
-        fun value(v: Value) {
-            when (v) {
+        fun readValue(value: Value) {
+            when (value) {
                 is RecordValue, is Literal, Now, Today -> {}
                 is Field -> {
-                    value(v.of)
-                    if (!v.derived) fields += FieldRead(v.owner, v.name, v.of !is RecordValue, (v.of as? RecordValue)?.record is velle.conditionsolver.conditions.Subject)
+                    readValue(value.of)
+                    if (!value.derived) fields += FieldRead(value.owner, value.name, value.of !is RecordValue, (value.of as? RecordValue)?.record is velle.conditionsolver.conditions.Subject)
                 }
-                is Arithmetic -> { value(v.left); value(v.right) }
-                is Call -> v.args.forEach { value(it) }
-                is DerivedValue -> { value(v.field.of); value(v.definition) }
-                is Count -> collection(v.collection)
+                is Arithmetic -> { readValue(value.left); readValue(value.right) }
+                is Call -> value.args.forEach { readValue(it) }
+                is DerivedValue -> { readValue(value.field.of); readValue(value.definition) }
+                is Count -> readCollection(value.collection)
                 is Sum -> {
-                    collection(v.collection)
-                    v.field?.let { fields += FieldRead(v.collection.elementShape, it, false) }
+                    readCollection(value.collection)
+                    value.field?.let { fields += FieldRead(value.collection.elementShape, it, false) }
                 }
                 is Latest -> {
-                    collection(v.collection)
-                    v.keys.forEach { fields += FieldRead(v.collection.elementShape, it, false) }
+                    readCollection(value.collection)
+                    value.keys.forEach { fields += FieldRead(value.collection.elementShape, it, false) }
                 }
-                is Conditional -> { condition(v.condition); value(v.then); value(v.otherwise) }
-                is UnresolvedValue -> unknown = unknown ?: "the condition has an unresolved part: ${v.why}"
+                is Conditional -> { readCondition(value.condition); readValue(value.then); readValue(value.otherwise) }
+                is UnresolvedValue -> unknown = unknown ?: "the condition has an unresolved part: ${value.why}"
             }
         }
 
-        fun collection(c: Collection) {
-            when (val s = c.source) {
-                is Related -> { value(s.from); collections += CollectionRead(c.elementShape, s.relationship) }
-                is AllOf -> collections += CollectionRead(c.elementShape, null)
-                is UnresolvedSource -> unknown = unknown ?: "the condition has an unresolved collection: ${s.why}"
+        fun readCollection(collection: Collection) {
+            when (val source = collection.source) {
+                is Related -> { readValue(source.from); collections += CollectionRead(collection.elementShape, source.relationship) }
+                is AllOf -> collections += CollectionRead(collection.elementShape, null)
+                is UnresolvedSource -> unknown = unknown ?: "the condition has an unresolved collection: ${source.why}"
             }
-            c.where?.let { condition(it) }
+            collection.where?.let { readCondition(it) }
         }
     }
 
     /** Two shape names are the same shape for this purpose when they are equal or share a base shape. */
-    private fun sameShape(a: String, bs: Set<String>): Boolean = a in bs || model.basesOf(a).any { it in bs }
+    private fun sameShape(shape: String, shapes: Set<String>): Boolean = shape in shapes || model.basesOf(shape).any { it in shapes }
 
     /** Whether the field is one that the language stores by itself, when any write to a record of the shape updates the field. */
-    private fun updatedByAnyWrite(f: FieldRead) = model.membersOf(f.owner)[f.name]?.timestamp == true
+    private fun updatedByAnyWrite(fieldRead: FieldRead) = model.membersOf(fieldRead.owner)[fieldRead.name]?.timestamp == true
 
     /**
      * One write of a rule that moves a prohibition. [written] is the text of the assignment (for an assignment), [shape] is the shape of the
@@ -151,58 +151,58 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
      * creates a record of [base] moves the prohibition too, because the new record has to meet the prohibition at the end of the transaction.
      */
     internal fun moves(expanded: Condition, base: String? = null): List<Move>? {
-        val reads = Reads().also { it.condition(expanded) }
+        val reads = Reads().also { it.readCondition(expanded) }
         if (reads.unknown != null) return null
-        val out = LinkedHashSet<Move>()
+        val moves = LinkedHashSet<Move>()
         for (rule in writes.unresolvedRules) {
-            out += Move(rule, Move.Kind.ASSIGN, "?", null, null, "the rule $rule has a write that the tableau cannot resolve", "the rule has a write that the tableau cannot resolve")
+            moves += Move(rule, Move.Kind.ASSIGN, "?", null, null, "the rule $rule has a write that the tableau cannot resolve", "the rule has a write that the tableau cannot resolve")
         }
-        for (f in reads.fields) {
-            for (a in writes.assigns) {
-                if (a.field == f.name && sameShape(f.owner, a.shapes)) {
-                    val why = if (f.onSubject) null else "the constraint reads the field ${f.owner}.${f.name} of a record that it reaches through another record or a collection"
-                    out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, and the prohibition reads the field ${f.owner}.${f.name}", why)
+        for (fieldRead in reads.fields) {
+            for (assignment in writes.assigns) {
+                if (assignment.field == fieldRead.name && sameShape(fieldRead.owner, assignment.shapes)) {
+                    val why = if (fieldRead.onSubject) null else "the constraint reads the field ${fieldRead.owner}.${fieldRead.name} of a record that it reaches through another record or a collection"
+                    moves += Move(assignment.rule, Move.Kind.ASSIGN, fieldRead.owner, assignment.field, assignment.written,
+                        "the rule ${assignment.rule} assigns ${assignment.written}, and the prohibition reads the field ${fieldRead.owner}.${fieldRead.name}", why)
                 }
-                if (updatedByAnyWrite(f) && sameShape(f.owner, a.shapes)) {
-                    out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, which updates the timestamp ${f.owner}.${f.name} that the prohibition reads",
-                        "the constraint reads the timestamp ${f.owner}.${f.name}, which every write to the record updates")
-                }
-            }
-        }
-        if (base != null) for (cr in writes.creates) if (sameShape(base, cr.shapes)) {
-            out += Move(cr.rule, Move.Kind.CREATE, cr.shape, null, null,
-                "the rule ${cr.rule} creates ${cr.shape} records, and the prohibition is about ${base} records")
-        }
-        for (c in reads.collections) {
-            val link = c.relationship
-            if (link != null) for (a in writes.assigns) {
-                if (a.field == link.field && sameShape(link.declaredOn, a.shapes)) {
-                    out += Move(a.rule, Move.Kind.ASSIGN, link.declaredOn, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, which changes the collection of ${c.elementShape} records that the prohibition reads",
-                        "the assignment changes which records the constraint's collection of ${c.elementShape} records holds")
+                if (updatedByAnyWrite(fieldRead) && sameShape(fieldRead.owner, assignment.shapes)) {
+                    moves += Move(assignment.rule, Move.Kind.ASSIGN, fieldRead.owner, assignment.field, assignment.written,
+                        "the rule ${assignment.rule} assigns ${assignment.written}, which updates the timestamp ${fieldRead.owner}.${fieldRead.name} that the prohibition reads",
+                        "the constraint reads the timestamp ${fieldRead.owner}.${fieldRead.name}, which every write to the record updates")
                 }
             }
-            for (cr in writes.creates) if (sameShape(c.elementShape, cr.shapes)) {
-                out += Move(cr.rule, Move.Kind.CREATE, cr.shape, null, null,
-                    "the rule ${cr.rule} creates ${cr.shape} records, which the prohibition reads as a collection of ${c.elementShape} records")
+        }
+        if (base != null) for (creation in writes.creates) if (sameShape(base, creation.shapes)) {
+            moves += Move(creation.rule, Move.Kind.CREATE, creation.shape, null, null,
+                "the rule ${creation.rule} creates ${creation.shape} records, and the prohibition is about ${base} records")
+        }
+        for (collectionRead in reads.collections) {
+            val link = collectionRead.relationship
+            if (link != null) for (assignment in writes.assigns) {
+                if (assignment.field == link.field && sameShape(link.declaredOn, assignment.shapes)) {
+                    moves += Move(assignment.rule, Move.Kind.ASSIGN, link.declaredOn, assignment.field, assignment.written,
+                        "the rule ${assignment.rule} assigns ${assignment.written}, which changes the collection of ${collectionRead.elementShape} records that the prohibition reads",
+                        "the assignment changes which records the constraint's collection of ${collectionRead.elementShape} records holds")
+                }
             }
-            for (d in writes.deletes) if (sameShape(c.elementShape, d.shapes)) {
-                out += Move(d.rule, Move.Kind.DELETE, d.shape, null, null,
-                    "the rule ${d.rule} deletes ${d.shape} records, which the prohibition reads as a collection of ${c.elementShape} records",
-                    "the rule deletes ${d.shape} records that the constraint reads as a collection")
+            for (creation in writes.creates) if (sameShape(collectionRead.elementShape, creation.shapes)) {
+                moves += Move(creation.rule, Move.Kind.CREATE, creation.shape, null, null,
+                    "the rule ${creation.rule} creates ${creation.shape} records, which the prohibition reads as a collection of ${collectionRead.elementShape} records")
+            }
+            for (deletion in writes.deletes) if (sameShape(collectionRead.elementShape, deletion.shapes)) {
+                moves += Move(deletion.rule, Move.Kind.DELETE, deletion.shape, null, null,
+                    "the rule ${deletion.rule} deletes ${deletion.shape} records, which the prohibition reads as a collection of ${collectionRead.elementShape} records",
+                    "the rule deletes ${deletion.shape} records that the constraint reads as a collection")
             }
         }
-        for (f in reads.fields) {
-            if (!f.reachedThrough) continue
-            for (d in writes.deletes) if (sameShape(f.owner, d.shapes)) {
-                out += Move(d.rule, Move.Kind.DELETE, d.shape, null, null,
-                    "the rule ${d.rule} deletes ${d.shape} records, and the prohibition reads the field ${f.owner}.${f.name} through a link to such a record",
-                    "the rule deletes ${d.shape} records that the constraint reads through a link")
+        for (fieldRead in reads.fields) {
+            if (!fieldRead.reachedThrough) continue
+            for (deletion in writes.deletes) if (sameShape(fieldRead.owner, deletion.shapes)) {
+                moves += Move(deletion.rule, Move.Kind.DELETE, deletion.shape, null, null,
+                    "the rule ${deletion.rule} deletes ${deletion.shape} records, and the prohibition reads the field ${fieldRead.owner}.${fieldRead.name} through a link to such a record",
+                    "the rule deletes ${deletion.shape} records that the constraint reads through a link")
             }
         }
-        return out.toList()
+        return moves.toList()
     }
 
     /**
@@ -211,37 +211,37 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
      */
     fun reasonMoved(expanded: Condition): String? {
         writes.unresolved.firstOrNull()?.let { return "$it, so no prohibition is known to stay fixed" }
-        val reads = Reads().also { it.condition(expanded) }
+        val reads = Reads().also { it.readCondition(expanded) }
         reads.unknown?.let { return "$it, so the prohibition may be moved by a rule" }
 
-        for (f in reads.fields) {
-            writes.assigns.firstOrNull { it.field == f.name && sameShape(f.owner, it.shapes) }?.let {
-                return "the rule ${it.rule} assigns ${it.written}, and the prohibition reads the field ${f.owner}.${f.name}"
+        for (fieldRead in reads.fields) {
+            writes.assigns.firstOrNull { it.field == fieldRead.name && sameShape(fieldRead.owner, it.shapes) }?.let {
+                return "the rule ${it.rule} assigns ${it.written}, and the prohibition reads the field ${fieldRead.owner}.${fieldRead.name}"
             }
-            if (updatedByAnyWrite(f)) {
-                writes.assigns.firstOrNull { sameShape(f.owner, it.shapes) }?.let {
-                    return "the rule ${it.rule} assigns ${it.written}, which updates the timestamp ${f.owner}.${f.name} that the prohibition reads"
+            if (updatedByAnyWrite(fieldRead)) {
+                writes.assigns.firstOrNull { sameShape(fieldRead.owner, it.shapes) }?.let {
+                    return "the rule ${it.rule} assigns ${it.written}, which updates the timestamp ${fieldRead.owner}.${fieldRead.name} that the prohibition reads"
                 }
             }
         }
-        for (c in reads.collections) {
-            val link = c.relationship
+        for (collectionRead in reads.collections) {
+            val link = collectionRead.relationship
             if (link != null) {
                 writes.assigns.firstOrNull { it.field == link.field && sameShape(link.declaredOn, it.shapes) }?.let {
-                    return "the rule ${it.rule} assigns ${it.written}, which changes the collection of ${c.elementShape} records that the prohibition reads"
+                    return "the rule ${it.rule} assigns ${it.written}, which changes the collection of ${collectionRead.elementShape} records that the prohibition reads"
                 }
             }
-            writes.creates.firstOrNull { sameShape(c.elementShape, it.shapes) }?.let {
-                return "the rule ${it.rule} creates ${it.shape} records, which the prohibition reads as a collection of ${c.elementShape} records"
+            writes.creates.firstOrNull { sameShape(collectionRead.elementShape, it.shapes) }?.let {
+                return "the rule ${it.rule} creates ${it.shape} records, which the prohibition reads as a collection of ${collectionRead.elementShape} records"
             }
-            writes.deletes.firstOrNull { sameShape(c.elementShape, it.shapes) }?.let {
-                return "the rule ${it.rule} deletes ${it.shape} records, which the prohibition reads as a collection of ${c.elementShape} records"
+            writes.deletes.firstOrNull { sameShape(collectionRead.elementShape, it.shapes) }?.let {
+                return "the rule ${it.rule} deletes ${it.shape} records, which the prohibition reads as a collection of ${collectionRead.elementShape} records"
             }
         }
-        for (f in reads.fields) {
-            if (!f.reachedThrough) continue
-            writes.deletes.firstOrNull { sameShape(f.owner, it.shapes) }?.let {
-                return "the rule ${it.rule} deletes ${it.shape} records, and the prohibition reads the field ${f.owner}.${f.name} through a link to such a record"
+        for (fieldRead in reads.fields) {
+            if (!fieldRead.reachedThrough) continue
+            writes.deletes.firstOrNull { sameShape(fieldRead.owner, it.shapes) }?.let {
+                return "the rule ${it.rule} deletes ${it.shape} records, and the prohibition reads the field ${fieldRead.owner}.${fieldRead.name} through a link to such a record"
             }
         }
         return null
