@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask Z3
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver from the separate project `velle-condition-solver` to replace the SMT solver. Needs Dave's decision: D1 is decided, and D3, D5, and D6 await him. D2 also awaits him, and its recommendation rests on the comparison report of stage 2 (§3). D4 points at OQ271. Stage 1, which moved the solver's code into the compiler and changed no check, was merged on 2026-12-15.
+**Status:** opened 2026-12-15, when Dave asked for the condition solver from the separate project `velle-condition-solver` to replace the SMT solver. Needs Dave's decision: D1 is decided, and D3, D4, D5, and D6 await him. D2 also awaits him, and its recommendation rests on the comparison report of stage 2 (§3). D4 also awaits him. Stage 1, which moved the solver's code into the compiler and changed no check, was merged on 2026-12-15.
 
 **In plain terms:** Velle checks a spec by asking a general-purpose logic engine, Z3, whether certain situations can happen. Dave built a second checker, the condition solver, that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new solver should take over, which new checks the solver brings, and what a check does when the solver cannot tell.
 
@@ -194,9 +194,36 @@ Recommendation for each, by the split in `compiler/CLAUDE.md` (an error when the
 
 - Written once D1 and D3 are decided.
 
-### D4. Which evaluation confirms an example
+### D4. The condition solver confirms its examples by running them through Velle's runtime, not through an evaluator of its own
 
-The validator replays an example from Z3 through the runtime (`Replay.kt`), and the solver confirms an example with an independent evaluator of its own. Which one confirms the solver's examples once the solver is in Velle? OQ271 already asks whether the replay runs on every compile. This decision moves to OQ271 when OQ271 is next discussed.
+Once the condition solver is Velle's checker, does the solver confirm each example and run each witness search through Velle's runtime, the code that runs a deployed system, in place of the evaluator that the solver project wrote for itself?
+
+Both checkers confirm an example before showing the example to the author, because a checker can be wrong about what a spec means. Each confirms with different code today:
+
+- **Velle's current validator, the one that asks Z3.** When Z3 gives an example, `Replay` in `compiler/src/main/kotlin/velle/translation/Replay.kt` puts the example's records into a running system and reads each condition with the runtime's own `eval`. The example is shown only when the runtime agrees. So the example is checked against what a deployed system would actually do.
+- **The condition solver.** The solver confirms an example with `Evaluator` in `compiler/src/main/kotlin/velle/conditionsolver/tableau/Evaluator.kt`, which the solver project wrote apart from Velle's runtime and apart from the tableau. The witness search (`tableau/WitnessSearch.kt`) and the check of each refusal (`tableau/RefusalCheck.kt`, `tableau/TransactionRun.kt`) run acts, rules, and ticks with that evaluator, and never with the runtime. The evaluator states its own rules for an absent value, which follow the tableau's rules, not the runtime's code.
+
+So, inside Velle, two pieces of code would say what a condition means: the runtime and the solver's evaluator. When the two differ, the solver could confirm an example, or a sequence of acts, that a deployed system would never produce.
+
+OQ271 asks a broader question: whether the validator confirms examples on every compile at all. This decision is only about which code confirms, when an example is confirmed.
+
+**Recommendation:** yes, the runtime. The solver's evaluator is kept only where the runtime cannot do the job, and each such place is listed in the build.
+
+**If we do it**
+- Pro: one piece of code says what a condition means, so an example that the compiler shows is one that a deployed system would produce.
+- Pro: about the code of `Evaluator.kt`, `TransactionRun.kt`, and the parts of `WitnessSearch.kt` that run acts leaves the compiler, and with them a second copy of Velle's evaluation rules that would have to follow every change to the runtime.
+- Con: the witness search tries thousands of states for one finding (4,396 for one mutant of the membership example), and the runtime may be much slower per state than the solver's evaluator. The time is unmeasured.
+- Con: the runtime refuses a record with a required field missing, so each example must be complete before the runtime reads the example. `Replay` already fills such fields.
+
+**If we don't**
+- Pro: the witness search keeps its speed, and the solver works as the solver project measured.
+- Con: a difference between the solver's evaluator and the runtime gives the author a wrong example or a wrong sequence of acts, with no check that catches the difference.
+- Con: every change to how the runtime evaluates must also be made in the solver's evaluator.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/conditionsolver/tableau/`: the example checks, the refusal checks, and the witness search run through the runtime, through `Replay` or a shared part of `Replay`. `Evaluator.kt` is removed, or kept only for the places the build lists.
+- A measurement of the witness search's time over the example specs, before and after, written into this section.
 
 ### D5. A failure the solver shows in one state of the books, but cannot reach by a sequence of acts, is a notice and not an error
 
