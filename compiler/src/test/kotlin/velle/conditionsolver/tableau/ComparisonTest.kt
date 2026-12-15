@@ -40,7 +40,7 @@ class ComparisonTest {
         return Tableau(conditions).canHold(shape, conditions.expanded(conditions.refinement("Probe")!!.condition))
     }
 
-    private fun explanation(v: Verdict): String = assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n")).explanation.joinToString(" ")
+    private fun explanation(verdict: Verdict): String = assertIs<Verdict.Contradictory>(verdict, verdict.lines().joinToString("\n")).explanation.joinToString(" ")
 
     @Test
     fun `an amount above 5 and below 3 clashes, and the explanation names both comparisons`() {

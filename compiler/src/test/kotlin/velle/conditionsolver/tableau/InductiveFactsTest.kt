@@ -183,8 +183,8 @@ class InductiveFactsTest {
         """
         fun trim(writer: String): RefusalFinding {
             val found = Refusals(conditions(spec.format(writer))).run("test")
-            for (f in found.findings) for (check in listOfNotNull(f.witnessCheck, f.complementCheck, f.runCheck, f.complementRunCheck)) {
-                assertTrue(check.disagreements.isEmpty(), "${f.rule}: ${check.disagreements}")
+            for (finding in found.findings) for (check in listOfNotNull(finding.witnessCheck, finding.complementCheck, finding.runCheck, finding.complementRunCheck)) {
+                assertTrue(check.disagreements.isEmpty(), "${finding.rule}: ${check.disagreements}")
             }
             return found.findings.single { it.rule == "Trim" }
         }

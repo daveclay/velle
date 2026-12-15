@@ -97,9 +97,9 @@ class ConstraintAllowancesTest {
 
     @Test
     fun `an advisory never changes the kind of a finding`() {
-        val r = Refusals(Conditions(loadModel(File("src/test/resources/conditionsolver/mutants/bookings/bk-slot-compare-flipped.velle")), readHeld = true), witness = null).run("test")
-        assertTrue(r.allowances.isNotEmpty())
+        val specRefusals = Refusals(Conditions(loadModel(File("src/test/resources/conditionsolver/mutants/bookings/bk-slot-compare-flipped.velle")), readHeld = true), witness = null).run("test")
+        assertTrue(specRefusals.allowances.isNotEmpty())
         // The finding for Book against constraint 1 is the same neutral finding as in the original spec.
-        assertEquals(RefusalKind.REFUSED_AT_END, r.findings.single { it.rule == "Book" && it.constraint.startsWith("1:") }.kind)
+        assertEquals(RefusalKind.REFUSED_AT_END, specRefusals.findings.single { it.rule == "Book" && it.constraint.startsWith("1:") }.kind)
     }
 }

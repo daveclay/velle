@@ -42,12 +42,12 @@ class RegionTest {
 
     private fun probe(predicate: String, extra: String = nonNegative): Verdict = tableauFor(extra, predicate).second
 
-    private fun contradictory(v: Verdict): Verdict.Contradictory = assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n"))
+    private fun contradictory(verdict: Verdict): Verdict.Contradictory = assertIs<Verdict.Contradictory>(verdict, verdict.lines().joinToString("\n"))
 
-    private fun explanation(v: Verdict): String = contradictory(v).explanation.joinToString(" ")
+    private fun explanation(verdict: Verdict): String = contradictory(verdict).explanation.joinToString(" ")
 
-    private fun assertPossible(v: Verdict) {
-        val possible = assertIs<Verdict.Possible>(v, v.lines().joinToString("\n"))
+    private fun assertPossible(verdict: Verdict) {
+        val possible = assertIs<Verdict.Possible>(verdict, verdict.lines().joinToString("\n"))
         assertNotNull(possible.sketch.example, "the verdict needs a checked example")
     }
 

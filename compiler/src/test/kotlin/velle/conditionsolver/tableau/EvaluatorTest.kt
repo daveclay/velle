@@ -58,15 +58,15 @@ class EvaluatorTest {
 
     /** The expanded condition of `shape Probe = Invoice where <predicate>`, or the named refinement of the spec. */
     private fun probe(predicate: String): Condition {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where $predicate")))
-        return c.expanded(c.refinement("Probe")!!.condition)
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where $predicate")))
+        return probeConditions.expanded(probeConditions.refinement("Probe")!!.condition)
     }
 
     private fun holds(example: Example, predicate: String, subject: Int = 0): Boolean? {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where $predicate")))
-        val e = Evaluator(c)
-        val answer = e.holds(example, subject, c.expanded(c.refinement("Probe")!!.condition))
-        if (answer == null) println("null for $predicate: ${e.why}")
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where $predicate")))
+        val probeEvaluator = Evaluator(probeConditions)
+        val answer = probeEvaluator.holds(example, subject, probeConditions.expanded(probeConditions.refinement("Probe")!!.condition))
+        if (answer == null) println("null for $predicate: ${probeEvaluator.why}")
         return answer
     }
 
@@ -154,20 +154,20 @@ class EvaluatorTest {
     @Test
     fun `a collection of every record of a shape reads the whole example`() {
         val spec2 = "$spec\nshape Crowded = Invoice where count(Invoice) > 1"
-        val c = Conditions(Model(Parser.parse(spec2)))
-        val crowded = c.expanded(c.refinement("Crowded")!!.condition)
-        val e = Evaluator(c)
-        assertEquals(false, e.holds(Example(listOf(invoice(0))), 0, crowded))
-        assertEquals(true, e.holds(Example(listOf(invoice(0), invoice(1))), 0, crowded))
+        val crowdedConditions = Conditions(Model(Parser.parse(spec2)))
+        val crowded = crowdedConditions.expanded(crowdedConditions.refinement("Crowded")!!.condition)
+        val crowdedEvaluator = Evaluator(crowdedConditions)
+        assertEquals(false, crowdedEvaluator.holds(Example(listOf(invoice(0))), 0, crowded))
+        assertEquals(true, crowdedEvaluator.holds(Example(listOf(invoice(0), invoice(1))), 0, crowded))
     }
 
     @Test
     fun `a field that the example leaves unset gives null, and so does an unknown function`() {
         val bare = Example(listOf(ExampleRecord(0, "Invoice", "an invoice", mapOf("customer" to ExText("c")))))
         assertNull(holds(bare, "limit > 1"))
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where limit > 1")))
-        val own = Evaluator(c)
-        assertNull(own.holds(bare, 0, c.expanded(c.refinement("Probe")!!.condition)))
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where limit > 1")))
+        val own = Evaluator(probeConditions)
+        assertNull(own.holds(bare, 0, probeConditions.expanded(probeConditions.refinement("Probe")!!.condition)))
         assertTrue("limit" in own.why.orEmpty(), own.why)
         assertNull(holds(one, "sqrt(limit) > 1"))
     }
@@ -189,23 +189,23 @@ class EvaluatorTest {
 
     @Test
     fun `whole numbers divide with a truncated result, and other numbers divide exactly`() {
-        val c = Example(listOf(invoice(0, "limit" to num("7"))))
-        assertEquals(true, holds(c, "limit / 2 == 3"))
-        val d = Example(listOf(invoice(0, "limit" to num("7.0"))))
-        assertEquals(true, holds(d, "limit / 2 == 3.5"))
+        val wholeLimitExample = Example(listOf(invoice(0, "limit" to num("7"))))
+        assertEquals(true, holds(wholeLimitExample, "limit / 2 == 3"))
+        val decimalLimitExample = Example(listOf(invoice(0, "limit" to num("7.0"))))
+        assertEquals(true, holds(decimalLimitExample, "limit / 2 == 3.5"))
     }
 
     @Test
     fun `an unresolved part gives null`() {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where customer contains \"x\"")))
-        val condition = c.expanded(c.refinement("Probe")!!.condition)
-        assertNull(Evaluator(c).holds(one, 0, condition))
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where customer contains \"x\"")))
+        val condition = probeConditions.expanded(probeConditions.refinement("Probe")!!.condition)
+        assertNull(Evaluator(probeConditions).holds(one, 0, condition))
     }
 
     @Test
     fun `checking an example means the question and every prohibition`() {
-        val c = Conditions(Model(Parser.parse("$spec\nnever (Payment where amount <= 0)")))
-        val closer = Closer(c, ProhibitionSet(c, ProhibitionUse.ALL), AbsentMembership.NOT_IN_ANY, 2000)
+        val conditionsWithProhibition = Conditions(Model(Parser.parse("$spec\nnever (Payment where amount <= 0)")))
+        val closer = Closer(conditionsWithProhibition, ProhibitionSet(conditionsWithProhibition, ProhibitionUse.ALL), AbsentMembership.NOT_IN_ANY, 2000)
         val good = Example(listOf(invoice(0), payment(1, 0, "3")))
         val bad = Example(listOf(invoice(0), payment(1, 0, "0")))
         val question = listOf(velle.conditionsolver.conditions.Always)

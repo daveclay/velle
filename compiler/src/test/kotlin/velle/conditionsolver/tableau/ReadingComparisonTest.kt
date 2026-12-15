@@ -42,9 +42,9 @@ class ReadingComparisonTest {
 
     @Test
     fun `an unassigned and unstaffed ticket depends on the reading`() {
-        val c = conditionsOf(tickets)
-        assertNotEquals(Verdict.Contradictory::class, verdict(c, "Ticket", "UnassignedAndUnstaffed", AbsentMembership.NOT_IN_ANY)::class)
-        val two = assertIs<Verdict.Contradictory>(verdict(c, "Ticket", "UnassignedAndUnstaffed", AbsentMembership.FAILS_EITHER_WAY))
+        val ticketConditions = conditionsOf(tickets)
+        assertNotEquals(Verdict.Contradictory::class, verdict(ticketConditions, "Ticket", "UnassignedAndUnstaffed", AbsentMembership.NOT_IN_ANY)::class)
+        val two = assertIs<Verdict.Contradictory>(verdict(ticketConditions, "Ticket", "UnassignedAndUnstaffed", AbsentMembership.FAILS_EITHER_WAY))
         val text = two.explanation.joinToString(" ")
         println("Explanation under reading 2: $text")
         assertTrue("reading 2" in text, text)
@@ -52,9 +52,9 @@ class ReadingComparisonTest {
 
     @Test
     fun `an unassigned and staffed ticket is contradictory under both readings`() {
-        val c = conditionsOf(tickets)
+        val ticketConditions = conditionsOf(tickets)
         for (reading in AbsentMembership.entries) {
-            assertIs<Verdict.Contradictory>(verdict(c, "Ticket", "UnassignedAndStaffed", reading))
+            assertIs<Verdict.Contradictory>(verdict(ticketConditions, "Ticket", "UnassignedAndStaffed", reading))
         }
     }
 
@@ -117,20 +117,20 @@ class ReadingComparisonTest {
             shape OnLeaveNotActive = Staff where onLeave and not (this is ActiveStaff)
             shape WorkingNotActive = Staff where not onLeave and not (this is ActiveStaff)
         """.trimIndent()
-        val c = conditionsOf(spec)
-        val negated = negate(c.refinement("ActiveStaff")!!.condition)
+        val staffConditions = conditionsOf(spec)
+        val negated = negate(staffConditions.refinement("ActiveStaff")!!.condition)
         val compare = assertIs<Compare>(negated)
         assertEquals(CompareOp.EQ, compare.op)
         assertEquals(Literal("boolean", "true"), compare.right)
-        assertNotEquals(Verdict.Contradictory::class, verdict(c, "Staff", "OnLeaveNotActive", AbsentMembership.NOT_IN_ANY)::class)
-        assertIs<Verdict.Contradictory>(verdict(c, "Staff", "WorkingNotActive", AbsentMembership.NOT_IN_ANY))
+        assertNotEquals(Verdict.Contradictory::class, verdict(staffConditions, "Staff", "OnLeaveNotActive", AbsentMembership.NOT_IN_ANY)::class)
+        assertIs<Verdict.Contradictory>(verdict(staffConditions, "Staff", "WorkingNotActive", AbsentMembership.NOT_IN_ANY))
     }
 
     @Test
     fun `the comparison over every example runs`() {
-        val results = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().mapNotNull {
-            try { ReadingComparison.compare(Conditions(loadModel(it)), it.name) } catch (e: java.io.IOException) { null } catch (e: RuntimeException) {
-                if (e.javaClass.name.startsWith("velle.conditionsolver")) throw e else null
+        val results = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().mapNotNull { specFile ->
+            try { ReadingComparison.compare(Conditions(loadModel(specFile)), specFile.name) } catch (exception: java.io.IOException) { null } catch (exception: RuntimeException) {
+                if (exception.javaClass.name.startsWith("velle.conditionsolver")) throw exception else null
             }
         }.toList()
         assertTrue(results.isNotEmpty())

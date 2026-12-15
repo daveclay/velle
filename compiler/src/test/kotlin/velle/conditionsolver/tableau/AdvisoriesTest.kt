@@ -71,9 +71,9 @@ class AdvisoriesTest {
             shape Item { qty: integer }
             never (Item where qty <= 0)
         """
-        val r = run(spec)
-        assertEquals(emptyList(), r.guaranteed)
-        assertEquals(emptyList(), r.notes)
+        val specRefusals = run(spec)
+        assertEquals(emptyList(), specRefusals.guaranteed)
+        assertEquals(emptyList(), specRefusals.notes)
     }
 
     @Test
@@ -119,10 +119,10 @@ class AdvisoriesTest {
             rule MakeItem when Make { Item from { qty: v } }
             rule Copy when Item { Item from { qty: qty } }
         """
-        val r = run(spec)
-        val copy = r.findings.single { it.rule == "Copy" }
+        val specRefusals = run(spec)
+        val copy = specRefusals.findings.single { it.rule == "Copy" }
         assertEquals(RefusalKind.SAFE, copy.kind, copy.toString())
-        assertEquals(emptyList(), r.guaranteed)
+        assertEquals(emptyList(), specRefusals.guaranteed)
     }
 
     @Test
@@ -175,8 +175,8 @@ class AdvisoriesTest {
     @Test
     fun `the refusal is not used as a fact about the act that it asks about`() {
         assertEquals(emptyList(), duplicated(resize.format("never (Resize where v < 0)", "(Resize where v > 10)", "")))
-        val r = run(resize.format("never (Resize where v < 0)", "(Resize where v > 10)", ""))
-        assertEquals(emptyList(), r.notes)
+        val specRefusals = run(resize.format("never (Resize where v < 0)", "(Resize where v > 10)", ""))
+        assertEquals(emptyList(), specRefusals.notes)
     }
 
     @Test

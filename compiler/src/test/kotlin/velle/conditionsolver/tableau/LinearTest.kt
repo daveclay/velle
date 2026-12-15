@@ -48,7 +48,7 @@ class LinearTest {
         return Tableau(conditions, closeCollections = false).canAllHold(shape, refinements.map { conditions.expanded(conditions.refinement(it)!!.condition) })
     }
 
-    private fun explanation(v: Verdict): String = assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n")).explanation.joinToString(" ")
+    private fun explanation(verdict: Verdict): String = assertIs<Verdict.Contradictory>(verdict, verdict.lines().joinToString("\n")).explanation.joinToString(" ")
 
     @Test
     fun `a derived balance links two refinements that each hold alone`() {
@@ -125,9 +125,9 @@ class LinearTest {
     @Test
     fun `a triangle with no whole-number point is not called possible`() {
         // The three rows have a rational solution and no whole-number solution, and no single row can be tightened further.
-        val v = probe("Amounts", "3 * x + 2 * y <= 3 and y >= 3 * x - 2 and 3 * x + y >= 2")
-        println(v.lines().joinToString("\n"))
-        assertTrue(v !is Verdict.Possible, v.kind)
+        val verdict = probe("Amounts", "3 * x + 2 * y <= 3 and y >= 3 * x - 2 and 3 * x + y >= 2")
+        println(verdict.lines().joinToString("\n"))
+        assertTrue(verdict !is Verdict.Possible, verdict.kind)
         // The same shape over decimals has solutions.
         assertIs<Verdict.Possible>(probe("Amounts", "3 * a + 2 * b <= 3 and b >= 3 * a - 2 and 3 * a + b >= 2"))
     }
@@ -141,9 +141,9 @@ class LinearTest {
 
     @Test
     fun `hitting the row limit gives CouldNotTell, never a false clash`() {
-        val v = probe("Amounts", "a < b and b < c and c < a + 10", rowCap = 1)
-        assertIs<Verdict.CouldNotTell>(v)
-        println(v.why)
+        val verdict = probe("Amounts", "a < b and b < c and c < a + 10", rowCap = 1)
+        assertIs<Verdict.CouldNotTell>(verdict)
+        println(verdict.why)
         assertIs<Verdict.Possible>(probe("Amounts", "a < b and b < c and c < a + 10"))
     }
 }

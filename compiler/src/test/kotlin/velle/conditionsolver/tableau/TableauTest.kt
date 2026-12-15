@@ -160,8 +160,8 @@ class TableauTest {
         val specs = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()
         assertTrue(specs.isNotEmpty())
         for (spec in specs) {
-            val conditions = try { load(spec.path) } catch (e: Exception) {
-                skipped.add("${spec.name}: ${e.message?.lineSequence()?.firstOrNull()}")
+            val conditions = try { load(spec.path) } catch (exception: Exception) {
+                skipped.add("${spec.name}: ${exception.message?.lineSequence()?.firstOrNull()}")
                 continue
             }
             val tableau = Tableau(conditions)

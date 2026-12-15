@@ -41,15 +41,15 @@ class RecordIdentityTest {
     private val conditions = Conditions(Model(Parser.parse(spec)))
 
     private fun probe(shape: String, predicate: String): Verdict {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = $shape where $predicate")))
-        return Tableau(c).canHold(shape, c.expanded(c.refinement("Probe")!!.condition))
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = $shape where $predicate")))
+        return Tableau(probeConditions).canHold(shape, probeConditions.expanded(probeConditions.refinement("Probe")!!.condition))
     }
 
-    private fun explanation(v: Verdict): String =
-        assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n")).explanation.joinToString(" ")
+    private fun explanation(verdict: Verdict): String =
+        assertIs<Verdict.Contradictory>(verdict, verdict.lines().joinToString("\n")).explanation.joinToString(" ")
 
-    private fun example(v: Verdict): Example {
-        val possible = assertIs<Verdict.Possible>(v, v.lines().joinToString("\n"))
+    private fun example(verdict: Verdict): Example {
+        val possible = assertIs<Verdict.Possible>(verdict, verdict.lines().joinToString("\n"))
         assertNull(possible.sketch.unchecked, "the evaluator must confirm the example: ${possible.sketch.unchecked}")
         return assertNotNull(possible.sketch.example)
     }
@@ -70,10 +70,10 @@ class RecordIdentityTest {
         explanation(probe("Purchase", "member == other.buddy and other.buddy == other and member != other"))
         explanation(probe("Member", "buddy == buddy.buddy and buddy.buddy == buddy.buddy.buddy and buddy != buddy.buddy.buddy"))
         // Without the disequality that closes the chain, the three references are one record, which is its own buddy.
-        val e = example(probe("Member", "buddy == buddy.buddy and buddy.buddy == buddy.buddy.buddy"))
-        assertEquals(2, e.records.size, e.toString())
-        val friend = e.records.last()
-        assertEquals(friend.id, friend.links["buddy"], e.toString())
+        val foundExample = example(probe("Member", "buddy == buddy.buddy and buddy.buddy == buddy.buddy.buddy"))
+        assertEquals(2, foundExample.records.size, foundExample.toString())
+        val friend = foundExample.records.last()
+        assertEquals(friend.id, friend.links["buddy"], foundExample.toString())
     }
 
     @Test
@@ -103,35 +103,35 @@ class RecordIdentityTest {
 
     @Test
     fun `a disequality holds on an absent record, so the link can be absent`() {
-        val e = example(probe("Purchase", "member.referrer is none and member.referrer != member"))
-        assertEquals(listOf(null), e.of("Member").map { it.links["referrer"] }, e.toString())
-        val v = probe("Purchase", "not member.referrer == member")
-        assertIs<Verdict.Possible>(v, v.lines().joinToString("\n"))
+        val foundExample = example(probe("Purchase", "member.referrer is none and member.referrer != member"))
+        assertEquals(listOf(null), foundExample.of("Member").map { it.links["referrer"] }, foundExample.toString())
+        val verdict = probe("Purchase", "not member.referrer == member")
+        assertIs<Verdict.Possible>(verdict, verdict.lines().joinToString("\n"))
     }
 
     @Test
     fun `two absent records are equal, so a disequality between them clashes and an equality holds`() {
         explanation(probe("Purchase", "member.referrer is none and other.referrer is none and member.referrer != other.referrer"))
         explanation(probe("Purchase", "member.referrer is none and other.referrer is none and not member.referrer == other.referrer"))
-        val v = probe("Purchase", "member.referrer is none and other.referrer is none and member.referrer == other.referrer")
-        assertIs<Verdict.Possible>(v, v.lines().joinToString("\n"))
+        val verdict = probe("Purchase", "member.referrer is none and other.referrer is none and member.referrer == other.referrer")
+        assertIs<Verdict.Possible>(verdict, verdict.lines().joinToString("\n"))
     }
 
     @Test
     fun `an optional record that is present can be the same record as another reference`() {
-        val e = example(probe("Member", "referrer is some and referrer == buddy"))
-        val subject = e.records.first()
-        assertEquals(subject.links["referrer"], subject.links["buddy"], e.toString())
-        assertEquals(2, e.records.size, e.toString())
+        val foundExample = example(probe("Member", "referrer is some and referrer == buddy"))
+        val subject = foundExample.records.first()
+        assertEquals(subject.links["referrer"], subject.links["buddy"], foundExample.toString())
+        assertEquals(2, foundExample.records.size, foundExample.toString())
     }
 
     // ── The decision of the branch about an optional link ───────────────────
 
     /** A branch about a Member, and the comparison that the predicate writes, with `this` replaced by the root node and no field followed. */
     private fun leftover(predicate: String): Triple<Branch, Compare, Field> {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Member where $predicate")))
-        val branch = Branch(c, 40, "Member", AbsentMembership.NOT_IN_ANY, ProhibitionSet(c, ProhibitionUse.ALL), null)
-        val compare = branch.ground(c.expanded(c.refinement("Probe")!!.condition), branch.root) as Compare
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Member where $predicate")))
+        val branch = Branch(probeConditions, 40, "Member", AbsentMembership.NOT_IN_ANY, ProhibitionSet(probeConditions, ProhibitionUse.ALL), null)
+        val compare = branch.ground(probeConditions.expanded(probeConditions.refinement("Probe")!!.condition), branch.root) as Compare
         var at: Value = compare.left
         while (at is Field && at.of is Field) at = at.of
         return Triple(branch, compare, at as Field)
@@ -196,23 +196,23 @@ class RecordIdentityTest {
 
     @Test
     fun `records that are forced equal are one record of the example`() {
-        val e = example(probe("Purchase", "member == other"))
-        val purchase = e.of("Purchase").single()
-        assertEquals(purchase.links["member"], purchase.links["other"], e.toString())
-        assertEquals(1, e.of("Member").size, e.toString())
+        val foundExample = example(probe("Purchase", "member == other"))
+        val purchase = foundExample.of("Purchase").single()
+        assertEquals(purchase.links["member"], purchase.links["other"], foundExample.toString())
+        assertEquals(1, foundExample.of("Member").size, foundExample.toString())
         // The negation of a disequality is an equality too.
-        val f = example(probe("Purchase", "not (member != other)"))
-        assertEquals(1, f.of("Member").size, f.toString())
+        val negatedExample = example(probe("Purchase", "not (member != other)"))
+        assertEquals(1, negatedExample.of("Member").size, negatedExample.toString())
     }
 
     @Test
     fun `records that are forced different are distinct records of the example`() {
-        val e = example(probe("Purchase", "member != other"))
-        val purchase = e.of("Purchase").single()
-        assertTrue(purchase.links["member"] != purchase.links["other"], e.toString())
-        assertEquals(2, e.of("Member").size, e.toString())
-        val f = example(probe("Purchase", "not member == other"))
-        assertEquals(2, f.of("Member").size, f.toString())
+        val foundExample = example(probe("Purchase", "member != other"))
+        val purchase = foundExample.of("Purchase").single()
+        assertTrue(purchase.links["member"] != purchase.links["other"], foundExample.toString())
+        assertEquals(2, foundExample.of("Member").size, foundExample.toString())
+        val negatedExample = example(probe("Purchase", "not member == other"))
+        assertEquals(2, negatedExample.of("Member").size, negatedExample.toString())
     }
 
     // ── The independent evaluator ───────────────────────────────────────────
@@ -221,9 +221,9 @@ class RecordIdentityTest {
         ExampleRecord(id, "Member", "a member", mapOf("name" to ExText("m$id")), mapOf("referrer" to referrer, "buddy" to buddy, "drug" to 5))
 
     private fun holds(example: Example, condition: String): Boolean? {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Member where $condition")))
-        val expanded: Condition = c.expanded(c.refinement("Probe")!!.condition)
-        return Evaluator(c).holds(example, 0, expanded)
+        val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Member where $condition")))
+        val expanded: Condition = probeConditions.expanded(probeConditions.refinement("Probe")!!.condition)
+        return Evaluator(probeConditions).holds(example, 0, expanded)
     }
 
     @Test
