@@ -1,0 +1,71 @@
+-- Parking permits with an off-by-one at the quota boundary (case 9: a subtle bug in a multi-rule spec).
+--
+-- What the spec models: a permit has a quota of entries. Each entry counts one
+-- use. The books say that a permit that has used its full quota must be
+-- suspended, and that a suspended permit has used its whole quota. A rule
+-- suspends a permit that is over quota. Buying more entries (a reset) sets the use
+-- count back to zero, and a rule reinstates a permit that has room again.
+--
+-- The flaw: the refinement OverQuota says `used > quota`, but the prohibition says
+-- `used >= quota and not suspended`. An entry that takes a permit exactly to its
+-- quota leaves the permit forbidden, and Suspend does not fire for it. That entry
+-- is turned away at the end of the transaction. This is the same off-by-one as the
+-- narrowed PaidUnsettled in Reference section 21.
+--
+-- What the checker SHOULD report:
+--   rule CountEntry, constraint
+--   `never (Permit where (used >= quota) and (not suspended))`:
+--   REFUSED_AT_END (neutral). Some entries are fine (used + 1 < quota) and the
+--   entry that reaches exactly the quota is refused at the end. The rule is a
+--   normal rule, so it is not an error. The refused input depends on the books
+--   (the permit's current count), so the default report may hide it, and
+--   `--all-inputs` shows it. That the default report hides it is worth noting.
+--   rule ApplyReset, constraint
+--   `never (Permit where (used < quota) and suspended)`: SAFE, because Reinstate
+--   fires in the same transaction for a suspended permit and clears the flag.
+--   rules Suspend, Reinstate: SAFE (Suspend only fires over quota, and Reinstate
+--   only fires under quota).
+--   The entry refusal `never (Entry where permit.suspended)` is a door refusal.
+
+act Permit {
+    holder: text
+    quota: integer
+    used: integer initially 0
+    suspended: boolean initially false
+}
+
+act Entry {
+    permit: one Permit
+}
+
+act Reset {
+    permit: one Permit
+}
+
+-- a permit needs a quota of at least one entry
+never (Permit where quota < 1)
+-- a permit that has used its whole quota is suspended
+never (Permit where used >= quota and not suspended)
+-- a permit with room left is not suspended
+never (Permit where used < quota and suspended)
+-- a suspended permit lets nobody in
+never (Entry where permit.suspended)
+
+shape OverQuota = Permit where used > quota and not suspended
+shape Reinstatable = Permit where used < quota and suspended
+
+rule CountEntry when Entry {
+    permit.used = permit.used + 1
+}
+
+rule Suspend when OverQuota {
+    suspended = true
+}
+
+rule ApplyReset when Reset {
+    permit.used = 0
+}
+
+rule Reinstate when Reinstatable {
+    suspended = false
+}

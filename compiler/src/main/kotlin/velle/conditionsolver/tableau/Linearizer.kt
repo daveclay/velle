@@ -1,0 +1,163 @@
+package velle.conditionsolver.tableau
+
+import velle.conditionsolver.conditions.Arithmetic
+import velle.conditionsolver.conditions.Count
+import velle.conditionsolver.conditions.DerivedValue
+import velle.conditionsolver.conditions.Field
+import velle.conditionsolver.conditions.Literal
+import velle.conditionsolver.conditions.Now
+import velle.conditionsolver.conditions.RecordValue
+import velle.conditionsolver.conditions.Sum
+import velle.conditionsolver.conditions.Today
+import velle.conditionsolver.conditions.Value
+import java.math.BigDecimal
+import velle.VType
+
+/** The family of values that a comparison puts in order. Values of different kinds are never mixed. */
+internal enum class Kind { NUM, DATE, DATETIME, TIME, DURATION }
+
+internal fun kindOf(t: VType): Kind? = when (val inner = if (t is VType.Optional) t.inner else t) {
+    is VType.Num -> Kind.NUM
+    // An amount of money is ordered and summable, and a number constant is a valid amount, so the amount is read as a decimal number.
+    is VType.Ext -> if (inner.qualifiedName.substringAfterLast('.') == "Money") Kind.NUM else null
+    VType.DateT -> Kind.DATE
+    VType.DateTimeT -> Kind.DATETIME
+    VType.TimeT -> Kind.TIME
+    VType.DurationT -> Kind.DURATION
+    else -> null
+}
+
+private fun isIntegerType(t: VType): Boolean {
+    val inner = if (t is VType.Optional) t.inner else t
+    return inner is VType.Num && (inner.name == "integer" || inner.name == "long")
+}
+
+/**
+ * A value that the linear reasoning treats as one unknown: a stored field, a count, a sum, `now`, `today`, or a value
+ * whose inside the reasoning cannot read, such as a product of two fields. [whole] says that the value is certainly a
+ * whole number. [exact] says that the tableau knows everything that matters about the unknown, which is true for a stored
+ * field and for `now` and `today`. A count, a sum, a product, and a derived value that could not be expanded depend on
+ * other facts that the tableau does not follow, so they are not exact.
+ */
+internal class Atom(val value: Value, val kind: Kind, val whole: Boolean, val exact: Boolean)
+
+/**
+ * A value written as `const + sum(coefficient * unknown)`. Dates and date-times are counted in days, and durations are counted in days too,
+ * so that `issued + 30 days` is the unknown `issued` plus the constant 30.
+ */
+internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rational>) {
+    val isConstant: Boolean get() = terms.isEmpty()
+
+    operator fun plus(o: Lin) = combine(o, Rational.ONE)
+    operator fun minus(o: Lin) = combine(o, -Rational.ONE)
+
+    private fun combine(o: Lin, sign: Rational): Lin {
+        val t = LinkedHashMap(terms)
+        for ((a, c) in o.terms) {
+            val sum = (t[a] ?: Rational.ZERO) + c * sign
+            if (sum.isZero) t.remove(a) else t[a] = sum
+        }
+        return Lin(kind, const + o.const * sign, t)
+    }
+
+    operator fun unaryMinus() = scaled(-Rational.ONE)
+
+    fun withKind(k: Kind) = Lin(k, const, terms)
+
+    fun scaled(f: Rational): Lin =
+        if (f.isZero) Lin(kind, Rational.ZERO, emptyMap()) else Lin(kind, const * f, terms.mapValues { it.value * f })
+
+    /** Whether the whole expression is certainly a whole number. */
+    val isWhole: Boolean get() = const.isInteger && terms.all { (a, c) -> a.whole && c.isInteger }
+
+    val atoms: Set<Atom> get() = terms.keys
+}
+
+/** Turns a [Value] into a [Lin]. The same unknown always becomes the same [Atom], because atoms are looked up by value. */
+internal class Linearizer {
+    private val atoms = HashMap<Value, Atom>()
+
+    private fun atom(v: Value, kind: Kind, whole: Boolean, exact: Boolean): Lin {
+        val a = atoms.getOrPut(v) { Atom(v, kind, whole, exact) }
+        return Lin(kind, Rational.ZERO, mapOf(a to Rational.ONE))
+    }
+
+    private fun constant(kind: Kind, n: Rational) = Lin(kind, n, emptyMap())
+
+    /** Reads [v], or returns null when the value is not one that the reasoning can order. */
+    fun lin(v: Value): Lin? = when (v) {
+        is Literal -> literal(v)
+        is Field -> kindOf(v.type)?.let { atom(v, it, isIntegerType(v.type) || it == Kind.DATE, isStoredScalar(v)) }
+        is DerivedValue -> derived(v)
+        is Count -> atom(v, Kind.NUM, whole = true, exact = false)
+        is Sum -> atom(v, Kind.NUM, whole = false, exact = false)
+        Now -> atom(v, Kind.DATETIME, whole = false, exact = true)
+        Today -> atom(v, Kind.DATE, whole = true, exact = true)
+        is Arithmetic -> arithmetic(v)
+        else -> null
+    }
+
+    private fun literal(v: Literal): Lin? = when (v.kind) {
+        "integer", "decimal" -> runCatching { Rational.of(BigDecimal(v.text)) }.getOrNull()?.let { constant(Kind.NUM, it) }
+        "duration" -> {
+            val (amount, unit) = v.text.split(" ")
+            // Every duration is counted in days, so that a unit shorter than a day is a fraction.
+            val days = when (unit) {
+                "seconds" -> Rational.of(1, 86400)
+                "minutes" -> Rational.of(1, 1440)
+                "hours" -> Rational.of(1, 24)
+                "days" -> Rational.ONE
+                "weeks" -> Rational.of(7)
+                else -> null
+            }
+            days?.let { constant(Kind.DURATION, Rational.of(amount.toLong()) * it) }
+        }
+        else -> null
+    }
+
+    /** A derived value is replaced by its definition. When the definition cannot be read, the derived value stays one unknown. */
+    private fun derived(v: DerivedValue): Lin? {
+        val kind = kindOf(v.field.type)
+        val definition = lin(v.definition)
+        if (definition != null && (kind == null || kind == definition.kind)) return definition
+        return kind?.let { atom(v, it, isIntegerType(v.field.type), exact = false) }
+    }
+
+    private fun arithmetic(v: Arithmetic): Lin? {
+        val l = lin(v.left) ?: return null
+        val r = lin(v.right) ?: return null
+        return when (v.op) {
+            "+" -> when {
+                l.kind == r.kind && (l.kind == Kind.NUM || l.kind == Kind.DURATION) -> l + r
+                r.kind == Kind.DURATION && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> l + r
+                l.kind == Kind.DURATION && (r.kind == Kind.DATE || r.kind == Kind.DATETIME) -> (l + r).withKind(r.kind)
+                else -> null
+            }
+            "-" -> when {
+                l.kind == r.kind && (l.kind == Kind.NUM || l.kind == Kind.DURATION) -> l - r
+                l.kind == r.kind && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> (l - r).withKind(Kind.DURATION)
+                r.kind == Kind.DURATION && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> l - r
+                else -> null
+            }
+            "*" -> when {
+                l.isConstant && l.kind == Kind.NUM && r.kind != Kind.DATE && r.kind != Kind.DATETIME && r.kind != Kind.TIME -> r.scaled(l.const)
+                r.isConstant && r.kind == Kind.NUM && l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME -> l.scaled(r.const)
+                l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = l.isWhole && r.isWhole, exact = false)
+                else -> null
+            }
+            // Dividing a whole number may drop the remainder, so only a value that is not a whole number divides exactly.
+            "/" -> when {
+                r.isConstant && r.kind == Kind.NUM && !r.const.isZero && !l.isWhole && l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME ->
+                    l.scaled(Rational.ONE / r.const)
+                l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = false, exact = false)
+                else -> null
+            }
+            "%" -> if (l.kind == Kind.NUM && r.kind == Kind.NUM) atom(v, Kind.NUM, whole = l.isWhole && r.isWhole, exact = false) else null
+            else -> null
+        }
+    }
+}
+
+/** A field that the record stores itself, holding one plain value. */
+internal fun isStoredScalar(v: Value): Boolean =
+    v is Field && !v.derived && v.of is RecordValue && v.type.let { it !is VType.Coll && it.instanceShape() == null }

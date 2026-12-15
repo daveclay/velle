@@ -1,0 +1,30 @@
+-- Parts orders: a workshop orders parts in bulk, and each order line records the
+-- quantity and the price of one part. This spec is an example for the refusals
+-- report of this project.
+--
+-- Intended finding (a door refusal with a gap over a combined condition): the
+-- door refuses a quantity of zero or less, but the stored line also needs
+-- the quantity plus the freight to stay within 500 units of load. A request with
+-- a quantity above the load limit passes the door and is refused when the
+-- transaction ends. The condition combines two fields of the act.
+
+transient act OrderParts {
+    part: text
+    quantity: integer
+    freight: integer
+}
+
+never (OrderParts where quantity <= 0)
+
+shape OrderLine {
+    part: text
+    quantity: integer
+    freight: integer
+}
+
+-- A line may carry at most 500 units of load.
+never (OrderLine where quantity + freight > 500)
+
+rule PlaceLine when OrderParts {
+    OrderLine from { part: part, quantity: quantity, freight: freight }
+}

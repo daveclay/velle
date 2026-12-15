@@ -1,0 +1,24 @@
+-- Seat claims: a hall gives each seat number to one guest. This spec is a control
+-- example for the refusals report of this project.
+--
+-- Intended finding: none by default. The door refuses a seat number of zero or
+-- less, and the key on Seat refuses a second claim of the same number. The second
+-- claim is refused when the transaction ends, because the answer depends on the
+-- seats that the books already hold. No door check on the input alone can decide
+-- the answer, so the report lists the case only with `--all-inputs`.
+
+transient act ClaimSeat {
+    guest: text
+    seat: integer
+}
+
+never (ClaimSeat where seat <= 0)
+
+shape Seat {
+    guest: text
+    number: integer unique
+}
+
+rule TakeSeat when ClaimSeat {
+    Seat from { guest: guest, number: seat }
+}

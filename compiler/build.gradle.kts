@@ -188,3 +188,28 @@ tasks.register("skill") {
     description = "Build the whole skill folder: the jar, and the best practices page copied from the wiki"
     dependsOn("skillJar", copyBestPractices)
 }
+
+// ── The condition solver's report commands ───────────────────────────────────
+
+// The type libraries the report commands run with. The billing example's amounts are `Money`, and
+// without the finance library the Model reads every `Money` field as a type it does not know.
+// `:extensions:finance` depends on this project, so the library is reached through a configuration
+// of its own that nothing here compiles against, as the skill's libraries are.
+val conditionSolverLibraries: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    conditionSolverLibraries(project(":extensions:finance"))
+}
+
+// Run as `./gradlew :compiler:conditionSolver --args="--refusals examples/billing/billing.velle"`.
+// The working directory is the root of the repository, so a path in the arguments is read from there.
+// velle/conditionsolver/README.md lists the commands.
+tasks.register<JavaExec>("conditionSolver") {
+    description = "Run the condition solver's report commands (velle.conditionsolver.MainKt) over the Velle examples or one spec"
+    mainClass.set("velle.conditionsolver.MainKt")
+    classpath = sourceSets.main.get().runtimeClasspath + conditionSolverLibraries
+    workingDir = rootProject.projectDir
+}
