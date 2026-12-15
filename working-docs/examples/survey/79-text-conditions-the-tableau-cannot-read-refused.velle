@@ -1,0 +1,11 @@
+-- Contradictory conditions over texts (OQ333, D2). The validator refuses each refinement with V39, because the SMT solver
+-- reads 'starts with' and 'contains' as operations on text, and reads both 'length(code)' as the same unknown number.
+-- The condition solver's tableau answers NoClashFound for all three (./gradlew :compiler:conditionSolver --args="--check <file>").
+
+shape Coupon {
+    code: text
+    label: text
+}
+shape Odd = Coupon where length(code) > 3 and length(code) < 2
+shape Prefix = Coupon where code starts with "AB" and code starts with "XY"
+shape Holds = Coupon where code contains "AB" and not (code contains "A")

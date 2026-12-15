@@ -1,0 +1,14 @@
+-- Contradictory conditions over number functions (OQ333, D2). The validator refuses AbsOdd, MaxOdd, and WeeksOdd with V39
+-- through the SMT solver. The condition solver's tableau answers NoClashFound for those three and Contradictory only for
+-- EndsOdd, a plain comparison (./gradlew :compiler:conditionSolver --args="--check <file>").
+
+shape Account {
+    balance: decimal
+    limit: decimal
+    openedOn: Date
+    closedOn: Date
+}
+shape AbsOdd = Account where abs(balance) < 0
+shape MaxOdd = Account where max(balance, limit) < balance
+shape WeeksOdd = Account where weeks(closedOn - openedOn) > 2 and closedOn - openedOn < 7 days
+shape EndsOdd = Account where balance > 3 and balance < 2
