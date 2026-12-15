@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask Z3
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver from the separate project `velle-condition-solver` to replace the SMT solver. Needs Dave's decision: D1 and D3 await him now. D2 also awaits him, and its recommendation rests on the comparison report of stage 2 (§3). D4 points at OQ271. Stage 1, which moves the solver's code into the compiler and changes no check, is being built as the task `condition-solver-module`.
+**Status:** opened 2026-12-15, when Dave asked for the condition solver from the separate project `velle-condition-solver` to replace the SMT solver. Needs Dave's decision: D1 is decided, and D3, D5, and D6 await him. D2 also awaits him, and its recommendation rests on the comparison report of stage 2 (§3). D4 points at OQ271. Stage 1, which moved the solver's code into the compiler and changed no check, was merged on 2026-12-15.
 
 **In plain terms:** Velle checks a spec by asking a general-purpose logic engine, Z3, whether certain situations can happen. Dave built a second checker, the condition solver, that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new solver should take over, which new checks the solver brings, and what a check does when the solver cannot tell.
 
@@ -65,7 +65,7 @@ Velle refuses the spec today, with V27: "rule 'SweepRejected' deletes a 'Listing
 
 ## 2. What to decide
 
-### D1. A check refuses a spec only when the solver shows a sequence of acts that reaches the failure
+### D1. A check refuses a spec only when the solver shows a sequence of acts that reaches the failure · Decided 2026-12-15
 
 Does a check that asks the solver refuse a spec only when the solver finds a witness, and say "could not tell" in an advisory otherwise, in place of today's principle that a proof that cannot be completed is an error?
 
@@ -141,6 +141,8 @@ Under D1, a spec where the solver can neither prove the delete safe nor find a w
 - A new advisory in `checks.md` for "the compiler could not tell", which absorbs A12 and A13, or one advisory per check.
 - The diagnostics catalogue gains a spec per new message, and the specs of today's refusals that the solver proves safe move to compiler tests that assert the spec compiles.
 
+**Decided:** where the solver cannot prove a spec valid, the compiler does not fail. The compiler gives a notice that does not fail the compile, says that the compiler could not check, and names the conditions that the compiler could not check where it can. `checks.md` changes to allow a spec that cannot be proved (Dave, 2026-12-15). Dave's reasoning: the rule of the condition solver project, that a false alarm is worse than "not checked", was specific to building that solver. The rule protected an author who wrote a spec that a human can read as valid, and whom a failure would stop from running the spec only because the proving mechanism is limited. For Velle, the goal is to tell the author as much as possible about whether the spec is valid. Where the compiler could not tell, the author can choose to run the spec or to restructure the spec. The principle that replaces "Fail-closed" is therefore not "an error has a witness". What counts as an error when the solver finds an example but no sequence of acts is D5, and what kind of message the notice is, is D6.
+
 ### D2. The tableau answers every question the checks put to Z3
 
 Does the tableau answer every question that a check asks Z3 today, including the questions that have no counterpart in the solver yet (V2, V4, V7, and the questions of V38 about a rule's body), so that Z3 leaves the build?
@@ -195,6 +197,58 @@ Recommendation for each, by the split in `compiler/CLAUDE.md` (an error when the
 ### D4. Which evaluation confirms an example
 
 The validator replays an example from Z3 through the runtime (`Replay.kt`), and the solver confirms an example with an independent evaluator of its own. Which one confirms the solver's examples once the solver is in Velle? OQ271 already asks whether the replay runs on every compile. This decision moves to OQ271 when OQ271 is next discussed.
+
+### D5. A failure the solver shows in one state of the books, but cannot reach by a sequence of acts, is a notice and not an error
+
+When the solver finds a state of the books in which a rule breaks a prohibition or a gate, and the witness search finds no sequence of acts and ticks from empty books that reaches that state within its limits (12 steps and 10 seconds by default), does the compiler report an error, or a notice that the compiler could not check, which shows the state?
+
+A failure that the solver proves without any state of the books stays an error under every answer. `shape Odd = Coupon where length(code) > 3 and length(code) < 2` is one: the condition can never hold, so nothing needs to be reached.
+
+The question matters because a state of the books can meet every shape and every prohibition and still never occur, since no act and no rule produces the state. The solver's own measurement on 2026-12-12 (`working-docs/condition-solver/notes/open-work.md`, "The witness rule is in place") showed both cases among 8 findings that the tableau called errors. Six had a witness. Two had none: one was a false alarm, in the mutant `compiler/src/test/resources/conditionsolver/mutants/membership/mem-open-guard-dropped.velle`, and the other was true only because no booking could ever be saved, in `mutants/bookings/bk-dropped-other-not-self.velle`.
+
+**Recommendation:** a notice. The notice shows the state, says that the compiler found no sequence of acts that reaches the state within its limits, and names the limit. This follows D1: the compiler does not fail where the compiler cannot tell, and the author decides.
+
+**If we do it**
+- Pro: no false alarm of the kind in `mem-open-guard-dropped` fails a compile.
+- Pro: every error shows a sequence of acts the author can follow from empty books.
+- Con: a real failure whose sequence is longer than the search's limits compiles, with a notice. Such sequences exist: for the pharmacy rule `RecordPickup`, the search finds no sequence within 14 steps and 60 seconds, because the sequence needs 12 or more transactions and forms the search cannot run yet (the same notes, "Pharmacy witness"). That finding is a request refused at the end of the transaction, not an error, so the case shows the limit and not a lost error.
+
+**If we don't**
+- Pro: every failure the solver can show in some state is an error, whether or not the state can be reached.
+- Con: a spec with a false alarm cannot run, which D1 rules out for a proof that the compiler cannot complete.
+
+#### Proposed changes
+
+- `wiki/Normative/checks.md`: each check that reports a failure in a state of the books says that the failure is an error when a sequence of acts reaches the state, and a notice otherwise.
+
+### D6. "Could not check" is a third kind of message, beside errors and advisories, that no spelling silences
+
+Is the notice of D1 a third kind of message, printed apart from the errors and the advisories, which no spelling silences, or is it an advisory?
+
+Velle has two kinds of message today. An error is for a statement whose meaning the spec leaves undefined, and fails the compile. An advisory is for a statement whose meaning is defined but which the author may not have intended, and an explicit spelling silences the advisory (`compiler/CLAUDE.md`, "Errors and advisories"). A notice that the compiler could not check fits neither kind. The statement's meaning is defined, and nothing suggests that the author did not intend the statement. Only the compiler's proof is missing. A12 and A13 are such notices today, filed as advisories.
+
+The notice names what the compiler could not check, where the solver can say so:
+- the parts of a condition the solver does not read, such as a `matches` on a text or a call to a registered function;
+- the facts the solver kept but could not reason about exactly, such as a product of two values;
+- the limit the solver reached, such as its limit on branches or the witness search's limit on steps.
+
+**Recommendation:** a third kind, named "not checked", printed after the errors and the advisories, and not silenced by any spelling. A12 and A13 move into the new kind.
+
+**If we do it**
+- Pro: the author sees at once which messages ask for a change of the spec (the advisories) and which only report the compiler's limits (the notices).
+- Pro: an author who chooses to run the spec does not have to write anything to silence the notice.
+- Con: a notice reappears at every compile until the solver learns to check the case or the author restructures the spec.
+- Con: a third kind of message is new to every tool that reads the compiler's output, such as the skill and `velle try`.
+
+**If we don't** (the notice is an advisory)
+- Pro: Velle keeps two kinds of message.
+- Con: an advisory needs a spelling that silences the advisory, and a notice has none, since nothing in the spec is wrong. The rule of `compiler/CLAUDE.md` for advisories would have an exception.
+
+#### Proposed changes
+
+- `wiki/Normative/checks.md`: a section for the notices, with A12 and A13 moved into the section under new labels.
+- `compiler/CLAUDE.md`, "Errors and advisories": the third kind and what the third kind is for.
+- The compiler's output, the skill under `skills/`, and `velle try` print the notices apart from the errors and the advisories.
 
 ## 3. The stages
 
