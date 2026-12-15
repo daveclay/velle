@@ -164,22 +164,30 @@ class TableauTest {
                 skipped.add("${spec.name}: ${exception.message?.lineSequence()?.firstOrNull()}")
                 continue
             }
-            val tableau = Tableau(conditions)
-            val items = conditions.refinements.map { Triple("refinement ${it.name}", it.bases, it.condition) } +
-                conditions.rules.map { Triple("rule ${it.name}", it.bases, it.condition) }
-            for ((label, bases, condition) in items) {
-                val shape = bases.firstOrNull() ?: continue
-                val verdict = tableau.canHold(shape, conditions.expanded(condition))
-                counts.merge(verdict.kind, 1, Int::plus)
-                if (verdict is Verdict.Contradictory) {
-                    contradictions.add("${spec.name} $label\n" + verdict.explanation.joinToString("\n") { "    $it" })
-                }
-            }
+            sweepOneSpec(conditions, spec.name, counts, contradictions)
         }
         println("Sweep over ${specs.size} specs: $counts")
         if (skipped.isNotEmpty()) println("Specs that did not load: $skipped")
         contradictions.forEach { println("CONTRADICTORY: $it") }
         // A spec under velle/examples is expected to have no contradictory refinement or rule, so a Contradictory verdict is a bug in the reasoner.
         assertTrue(contradictions.isEmpty(), contradictions.joinToString("\n"))
+    }
+
+    /**
+     * Asks the tableau about every refinement and every rule of one spec. Each verdict adds one to [counts] under the kind of the verdict,
+     * and each contradictory verdict adds a line to [contradictions] that names the spec, the refinement or rule, and the explanation.
+     */
+    private fun sweepOneSpec(conditions: Conditions, specName: String, counts: MutableMap<String, Int>, contradictions: MutableList<String>) {
+        val tableau = Tableau(conditions)
+        val items = conditions.refinements.map { Triple("refinement ${it.name}", it.bases, it.condition) } +
+            conditions.rules.map { Triple("rule ${it.name}", it.bases, it.condition) }
+        for ((label, bases, condition) in items) {
+            val shape = bases.firstOrNull() ?: continue
+            val verdict = tableau.canHold(shape, conditions.expanded(condition))
+            counts.merge(verdict.kind, 1, Int::plus)
+            if (verdict is Verdict.Contradictory) {
+                contradictions.add("$specName $label\n" + verdict.explanation.joinToString("\n") { "    $it" })
+            }
+        }
     }
 }
