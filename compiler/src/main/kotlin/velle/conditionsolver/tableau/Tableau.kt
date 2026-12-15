@@ -240,18 +240,18 @@ private class Search(
     /** The numbers of the prohibitions that were named in the clash of any branch that closed. */
     private val usedProhibitions = sortedSetOf<Int>()
 
-    /** Remembers the clash that closed the branch [b], and the prohibitions that the clash and the branch name. */
-    private fun clashed(c: Clash, b: Branch) {
-        lastClash = c
-        usedProhibitions.addAll(b.involved)
-        for (sentence in c.sentences) {
-            for (m in PROHIBITION_NUMBER.findAll(sentence)) usedProhibitions.add(m.groupValues[1].toInt())
+    /** Remembers the clash that closed the branch [branch], and the prohibitions that the clash and the branch name. */
+    private fun clashed(clash: Clash, branch: Branch) {
+        lastClash = clash
+        usedProhibitions.addAll(branch.involved)
+        for (sentence in clash.sentences) {
+            for (match in PROHIBITION_NUMBER.findAll(sentence)) usedProhibitions.add(match.groupValues[1].toInt())
         }
     }
 
-    private fun limited(l: LimitReached) {
-        limit = l.message
-        if (l.rowCap) rowCapClosedBranches++ else limitClosedBranches++
+    private fun limited(reached: LimitReached) {
+        limit = reached.message
+        if (reached.rowCap) rowCapClosedBranches++ else limitClosedBranches++
     }
 
     // ── The closing step ────────────────────────────────────────────────────
@@ -316,12 +316,12 @@ private class Search(
         val lowered = parts.map { Lowering.lower(it) }
         val start = Branch(conditions, nodeLimit, subjectShape, reading, prohibitions, bounds)
         try {
-            explore(start) { b ->
-                lowered.forEachIndexed { i, part -> b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1) }
+            explore(start) { branch ->
+                lowered.forEachIndexed { partIndex, part -> branch.add(branch.root.id, branch.ground(part, branch.root), "part ${partIndex + 1}", emptyList(), partIndex + 1) }
             }
-        } catch (g: GiveUp) {
-            cutWhy = g.message ?: "the search gave up"
-        } catch (s: StopClosing) {
+        } catch (giveUp: GiveUp) {
+            cutWhy = giveUp.message ?: "the search gave up"
+        } catch (stopped: StopClosing) {
             cutWhy = "a limit of the closing step was reached"
         }
         limit?.let { cutWhy = cutWhy ?: it }
@@ -329,33 +329,30 @@ private class Search(
         return OpenBranches(list, cutWhy == null, cutWhy)
     }
 
-    /** Records the finished branch [b] as one case. Returns null, so that the search goes on with the other alternatives. */
-    private fun collectOne(b: Branch): Branch? {
+    /** Records the finished branch [branch] as one case. Returns null, so that the search goes on with the other alternatives. */
+    private fun collectOne(branch: Branch): Branch? {
         val list = collected!!
         closedBranch = null
         closedExample = null
-        val found = settle(b)
+        val found = settle(branch)
         if (found != null) {
-            val example: Example?
-            var note: String? = null
-            if (found === closedBranch) example = closedExample
-            else {
-                val open = findings(found).opaque
-                if (open.isNotEmpty()) { example = null; note = "the branch holds ${open.first()}" }
-                else {
-                    val source = if (exampleSource === found) exampleBranch else found
-                    val checker = closer
-                    if (source == null || checker == null) { example = null; note = "no example could be built" }
-                    else when (val outcome = checker.exactExample(source, parts)) {
-                        is ClosingOutcome.Closed -> example = outcome.example
-                        is ClosingOutcome.Failed -> { example = null; note = "${outcome.kind.label}: ${outcome.why}" }
-                    }
-                }
-            }
-            list += OpenBranch(found, example, note)
+            list += if (found === closedBranch) OpenBranch(found, closedExample, null) else checkedCase(found)
             if (list.size >= collectCap) throw GiveUp("more than $collectCap cases")
         }
         return null
+    }
+
+    /** The finished branch [found] as one case, with the example that the evaluator accepted for the branch, or with the reason that no example was built. */
+    private fun checkedCase(found: Branch): OpenBranch {
+        val open = findings(found).opaque
+        if (open.isNotEmpty()) return OpenBranch(found, null, "the branch holds ${open.first()}")
+        val source = if (exampleSource === found) exampleBranch else found
+        val checker = closer
+        if (source == null || checker == null) return OpenBranch(found, null, "no example could be built")
+        return when (val outcome = checker.exactExample(source, parts)) {
+            is ClosingOutcome.Closed -> OpenBranch(found, outcome.example, null)
+            is ClosingOutcome.Failed -> OpenBranch(found, null, "${outcome.kind.label}: ${outcome.why}")
+        }
     }
 
     private fun closingNote(): String {
@@ -367,14 +364,14 @@ private class Search(
     private fun runOnce(subjectShape: String, parts: List<Condition>): Verdict {
         val start = Branch(conditions, nodeLimit, subjectShape, reading, prohibitions, bounds)
         val found = try {
-            explore(start) { b ->
-                parts.forEachIndexed { i, part ->
-                    b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1)
+            explore(start) { branch ->
+                parts.forEachIndexed { partIndex, part ->
+                    branch.add(branch.root.id, branch.ground(part, branch.root), "part ${partIndex + 1}", emptyList(), partIndex + 1)
                 }
             }
-        } catch (g: GiveUp) {
-            return fallback() ?: Verdict.CouldNotTell(g.message ?: "gave up")
-        } catch (s: StopClosing) {
+        } catch (giveUp: GiveUp) {
+            return fallback() ?: Verdict.CouldNotTell(giveUp.message ?: "gave up")
+        } catch (stopped: StopClosing) {
             return fallback()!!
         }
         if (found != null) return if (found === closedBranch) Verdict.Possible(found.sketch().copy(example = closedExample)) else finish(found)
@@ -416,44 +413,44 @@ private class Search(
     private data object Failed : Step
 
     /**
-     * Applies [action] to a copy of [b]. A clash or the node limit closes the copy, and the function remembers the
+     * Applies [action] to a copy of [branch]. A clash or the node limit closes the copy, and the function remembers the
      * reason. When the action reads an optional record field that the branch has not yet decided, the result says which field.
      */
-    private fun tryStep(b: Branch, action: (Branch) -> Unit): Step {
-        val copy = b.copy()
+    private fun tryStep(branch: Branch, action: (Branch) -> Unit): Step {
+        val copy = branch.copy()
         return try {
             action(copy)
             Done(copy)
-        } catch (n: NeedsPresence) {
-            Needs(n.field, copy)
-        } catch (c: Clash) {
-            clashed(c, copy)
+        } catch (needsPresence: NeedsPresence) {
+            Needs(needsPresence.field, copy)
+        } catch (clash: Clash) {
+            clashed(clash, copy)
             Failed
-        } catch (l: LimitReached) {
-            limited(l)
+        } catch (reached: LimitReached) {
+            limited(reached)
             Failed
         }
     }
 
     /**
-     * Splits [b] into the case where the optional field is present and the case where the field is absent, and runs
+     * Splits [branch] into the case where the optional field is present and the case where the field is absent, and runs
      * [next] on each case in turn. Returns the first finished branch. The branch to split is the copy in which the rule
      * stopped, because the rule may have made the node that owns the field. Every rule is written so that the rule can
      * be run again on that copy and carry on where the rule stopped.
      */
-    private fun split(b: Branch, field: Value, next: (Branch) -> Branch?): Branch? {
+    private fun split(branch: Branch, field: Value, next: (Branch) -> Branch?): Branch? {
         // With prohibitions in use, an optional link that the prohibitions keep reading (a referrer, for example) can lead to a
         // chain of new records, so the absent case goes first and the chain is explored only when the absent case clashes.
         val order = if (prohibitions.usable.isEmpty()) listOf(true, false) else listOf(false, true)
         for (present in order) {
-            val case = b.copy()
+            val case = branch.copy()
             try {
                 case.decide(field, present)
-            } catch (c: Clash) {
-                clashed(c, case)
+            } catch (clash: Clash) {
+                clashed(clash, case)
                 continue
-            } catch (l: LimitReached) {
-                limited(l)
+            } catch (reached: LimitReached) {
+                limited(reached)
                 continue
             }
             next(case)?.let { return it }
@@ -461,8 +458,8 @@ private class Search(
         return null
     }
 
-    /** Applies [action] to [b], splitting on optional fields as needed, and searches on from each result. */
-    private fun explore(b: Branch, action: (Branch) -> Unit): Branch? = when (val step = tryStep(b, action)) {
+    /** Applies [action] to [branch], splitting on optional fields as needed, and searches on from each result. */
+    private fun explore(branch: Branch, action: (Branch) -> Unit): Branch? = when (val step = tryStep(branch, action)) {
         is Done -> search(step.branch)
         is Needs -> split(step.branch, step.field) { explore(it, action) }
         Failed -> null
@@ -471,85 +468,84 @@ private class Search(
     /** Applies rules to [start] until a branch is finished or closed. Returns the finished branch, or null when every alternative clashes. */
     private fun search(start: Branch): Branch? {
         if (++branches > maxBranches) throw GiveUp("more than $maxBranches branches were tried")
-        var b = start
+        var branch = start
         while (true) {
             // Every node that a prohibition is about receives the negated prohibition, including nodes made since the last round.
             if (prohibitions.usable.isNotEmpty()) {
                 var added = false
-                val apply = { c: Branch -> added = c.applyProhibitions() }
-                when (val step = tryStep(b, apply)) {
-                    is Done -> { b = step.branch; if (added) continue }
+                val apply = { branchCopy: Branch -> added = branchCopy.applyProhibitions() }
+                when (val step = tryStep(branch, apply)) {
+                    is Done -> { branch = step.branch; if (added) continue }
                     is Needs -> return split(step.branch, step.field) { explore(it, apply) }
                     Failed -> return null
                 }
             }
             // Two records that an equality says are one record are made one node, which lets every fact about either record meet the other.
-            val same = b.entries().firstNotNullOfOrNull { (_, e) -> sameRecordNodes(e.cond) }
+            val same = branch.entries().firstNotNullOfOrNull { (_, entry) -> sameRecordNodes(entry.cond) }
             if (same != null) {
-                when (val step = tryStep(b) { c -> c.merge(same.first.id, same.second.id) }) {
-                    is Done -> { b = step.branch; continue }
-                    is Needs -> return split(step.branch, step.field) { explore(it) { c -> c.merge(same.first.id, same.second.id) } }
+                when (val step = tryStep(branch) { branchCopy -> branchCopy.merge(same.first.id, same.second.id) }) {
+                    is Done -> { branch = step.branch; continue }
+                    is Needs -> return split(step.branch, step.field) { explore(it) { branchCopy -> branchCopy.merge(same.first.id, same.second.id) } }
                     Failed -> return null
                 }
             }
             // Rules that have no alternatives, in the order that the entries were added.
-            val next = b.entries().firstOrNull { (node, e) -> !b.isDone(e) && runsWithoutChoice(b, node, e.cond) }
+            val next = branch.entries().firstOrNull { (node, entry) -> !branch.isDone(entry) && runsWithoutChoice(branch, node, entry.cond) }
             if (next != null) {
-                val (node, e) = next
-                val action = { c: Branch -> c.markDone(e); apply(c, node, e) }
-                when (val step = tryStep(b, action)) {
-                    is Done -> b = step.branch
+                val (node, entry) = next
+                val action = { branchCopy: Branch -> branchCopy.markDone(entry); apply(branchCopy, node, entry) }
+                when (val step = tryStep(branch, action)) {
+                    is Done -> branch = step.branch
                     is Needs -> return split(step.branch, step.field) { explore(it, action) }
                     Failed -> return null
                 }
                 continue
             }
             var changed = false
-            val zero = { c: Branch -> changed = applyAtMostZero(c) }
-            when (val step = tryStep(b, zero)) {
-                is Done -> { b = step.branch; if (changed) continue }
+            val zero = { branchCopy: Branch -> changed = applyAtMostZero(branchCopy) }
+            when (val step = tryStep(branch, zero)) {
+                is Done -> { branch = step.branch; if (changed) continue }
                 is Needs -> return split(step.branch, step.field) { explore(it, zero) }
                 Failed -> return null
             }
             // When prohibitions are in use, a node can lead to endless new nodes (a Member with an optional referrer, for example).
             // Comparisons that already clash stay in a clash however the branch grows, so the branch is closed here, before the
             // rules with alternatives open further branches. Without prohibitions the check waits until the branch is saturated.
-            if (prohibitions.usable.isNotEmpty()) {
-                try {
-                    ValueAnalysis(b, rowCap).check()
-                } catch (c: Clash) {
-                    clashed(c, b)
-                    return null
-                } catch (l: LimitReached) {
-                    limited(l)
-                    return null
-                }
-            }
+            if (prohibitions.usable.isNotEmpty() && closedByComparisons(branch)) return null
             // Rules with alternatives.
             var choice: List<Alternative>? = null
-            when (val step = tryStep(b) { c -> choice = orChoice(c) ?: atMostChoice(c) }) {
-                is Done -> b = step.branch
+            when (val step = tryStep(branch) { branchCopy -> choice = orChoice(branchCopy) ?: atMostChoice(branchCopy) }) {
+                is Done -> branch = step.branch
                 is Needs -> return split(step.branch, step.field) { search(it) }
                 Failed -> return null
             }
             // A rule above can make a node as a side effect, and a node made that late has not yet received the prohibitions.
-            if (choice == null && prohibitions.usable.isNotEmpty() && b.hasUnappliedProhibitions()) continue
+            if (choice == null && prohibitions.usable.isNotEmpty() && branch.hasUnappliedProhibitions()) continue
             val alternatives = choice ?: run {
                 // The branch is saturated. Before the branch counts as finished, the comparisons in the branch must be able to hold together.
-                try {
-                    ValueAnalysis(b, rowCap).check()
-                } catch (c: Clash) {
-                    clashed(c, b)
-                    return null
-                } catch (l: LimitReached) {
-                    limited(l)
-                    return null
-                }
-                return if (collected != null) collectOne(b) else settle(b)
+                if (closedByComparisons(branch)) return null
+                return if (collected != null) collectOne(branch) else settle(branch)
             }
-            for (alternative in alternatives) explore(b, alternative)?.let { return it }
+            for (alternative in alternatives) explore(branch, alternative)?.let { return it }
             return null
         }
+    }
+
+    /**
+     * Whether the comparisons in [branch] cannot hold together, or need more inequalities than the row limit allows. Either way the
+     * branch is closed, and the function remembers the reason.
+     */
+    private fun closedByComparisons(branch: Branch): Boolean {
+        try {
+            ValueAnalysis(branch, rowCap).check()
+        } catch (clash: Clash) {
+            clashed(clash, branch)
+            return true
+        } catch (reached: LimitReached) {
+            limited(reached)
+            return true
+        }
+        return false
     }
 
     /**
@@ -558,37 +554,37 @@ private class Search(
      * a checked example finishes the branch. When no example can be built, the search remembers the first such branch, keeps looking at the
      * other branches for one that closes, and falls back to the remembered branch at the end.
      */
-    private fun settle(b: Branch): Branch? {
-        val closer = closer ?: return b
-        if (!b.closing) {
-            val exact = findings(b).opaque.isEmpty()
-            if (exact || (closer.readCollections(b).isEmpty() && !closer.comparesRecords(b))) {
-                if (exact && (b.hasUnmaterializedPresence() || b.hasLooseOrder())) prepareExample(b)
-                return b
+    private fun settle(branch: Branch): Branch? {
+        val closer = closer ?: return branch
+        if (!branch.closing) {
+            val exact = findings(branch).opaque.isEmpty()
+            if (exact || (closer.readCollections(branch).isEmpty() && !closer.comparesRecords(branch))) {
+                if (exact && (branch.hasUnmaterializedPresence() || branch.hasLooseOrder())) prepareExample(branch)
+                return branch
             }
-            b.closing = true
+            branch.closing = true
         }
-        if (firstFinished == null) firstFinished = b
+        if (firstFinished == null) firstFinished = branch
         if (++closingBranches > MAX_CLOSING_BRANCHES) { capHit = true; throw StopClosing() }
-        when (val step = closer.nextStep(b)) {
+        when (val step = closer.nextStep(branch)) {
             is ClosingStep.Decide -> {
                 for (option in step.options) {
-                    explore(b) { c -> c.add(step.node, option, "closing the collections", emptyList()); Unit }?.let { return it }
+                    explore(branch) { branchCopy -> branchCopy.add(step.node, option, "closing the collections", emptyList()); Unit }?.let { return it }
                 }
                 return null
             }
-            ClosingStep.Materialize -> return explore(b) { c -> c.materializePresence() }
-            ClosingStep.Order -> return explore(b) { c -> c.addStrictOrders() }
-            is ClosingStep.Merge -> return explore(b) { c -> c.merge(step.firstNode, step.secondNode) }
-            is ClosingStep.Reach -> return explore(b) { c -> closer.apply(c, step) }
+            ClosingStep.Materialize -> return explore(branch) { branchCopy -> branchCopy.materializePresence() }
+            ClosingStep.Order -> return explore(branch) { branchCopy -> branchCopy.addStrictOrders() }
+            is ClosingStep.Merge -> return explore(branch) { branchCopy -> branchCopy.merge(step.firstNode, step.secondNode) }
+            is ClosingStep.Reach -> return explore(branch) { branchCopy -> closer.apply(branchCopy, step) }
             null -> {}
         }
         if (++attempts > MAX_ATTEMPTS) { capHit = true; throw StopClosing() }
-        when (val outcome = closer.close(b, parts)) {
+        when (val outcome = closer.close(branch, parts)) {
             is ClosingOutcome.Closed -> {
                 closedExample = outcome.example
-                closedBranch = b
-                return b
+                closedBranch = branch
+                return branch
             }
             is ClosingOutcome.Failed -> {
                 lastFailure = outcome
@@ -596,15 +592,22 @@ private class Search(
                 // A part that the evaluator cannot read, or a value that cannot be chosen, is the same in every branch, so another branch cannot help.
                 if (outcome.kind == ClosingFailure.UNEVALUABLE && ("unresolved" in outcome.why || "was not resolved" in outcome.why || "not implemented" in outcome.why || "could not be expanded" in outcome.why)) throw StopClosing()
                 if (outcome.kind == ClosingFailure.INFEASIBLE || outcome.kind == ClosingFailure.NO_WITNESS) deepenable = true
-                if (b.extraMembers < extraCap) {
-                    if (b.nodes.size >= CLOSING_NODE_CAP) { capHit = true; return null }
-                    for ((i, coll) in closer.memberAdditions(b)) {
-                        explore(b) { c -> c.addMember(coll); c.lastExtraIndex = i }?.let { return it }
-                    }
-                }
-                return null
+                return growWithExtraMembers(branch, closer)
             }
         }
+    }
+
+    /**
+     * Tries the branch again with one more member in each collection that the closing step may grow, while the pass still allows
+     * another member. Returns the first finished branch, or null when no added member helps.
+     */
+    private fun growWithExtraMembers(branch: Branch, closer: Closer): Branch? {
+        if (branch.extraMembers >= extraCap) return null
+        if (branch.nodes.size >= CLOSING_NODE_CAP) { capHit = true; return null }
+        for ((collectionIndex, coll) in closer.memberAdditions(branch)) {
+            explore(branch) { branchCopy -> branchCopy.addMember(coll); branchCopy.lastExtraIndex = collectionIndex }?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -612,30 +615,31 @@ private class Search(
      * stays as it is, and the example needs the record, so the search makes the record in a copy of the branch, lets the rules saturate the copy,
      * and keeps the finished copy for the example. A copy that clashes means that the verdict does not survive a real record behind the link.
      */
-    private fun prepareExample(b: Branch) {
-        val grown = explore(b) { c -> c.materializePresence(); c.addStrictOrders() } ?: explore(b) { c -> c.materializePresence() }
-        exampleSource = b
+    private fun prepareExample(branch: Branch) {
+        val grown = explore(branch) { branchCopy -> branchCopy.materializePresence(); branchCopy.addStrictOrders() }
+            ?: explore(branch) { branchCopy -> branchCopy.materializePresence() }
+        exampleSource = branch
         exampleBranch = grown
     }
 
-    private fun runsWithoutChoice(b: Branch, node: Int, c: Condition): Boolean = when {
-        c is And || c is Defined || c is DerivedHolds || c is AtLeast -> true
-        c is Not && (c.inner is Defined || c.inner is DerivedHolds) -> true
-        c is Or -> c.parts.any { b.holds(node, it) }
+    private fun runsWithoutChoice(branch: Branch, node: Int, condition: Condition): Boolean = when {
+        condition is And || condition is Defined || condition is DerivedHolds || condition is AtLeast -> true
+        condition is Not && (condition.inner is Defined || condition.inner is DerivedHolds) -> true
+        condition is Or -> condition.parts.any { branch.holds(node, it) }
         else -> false
     }
 
-    private fun apply(b: Branch, node: Int, e: Entry) {
-        when (val c = e.cond) {
-            is And -> c.parts.forEach { b.add(node, it, "and", listOf(e)) }
-            is Defined -> defined(b, node, e, c.record, c.name, c.definition, holds = true)
-            is DerivedHolds -> derivedHolds(b, node, e, c, holds = true)
-            is Not -> when (val inner = c.inner) {
-                is Defined -> defined(b, node, e, inner.record, inner.name, inner.definition, holds = false)
-                is DerivedHolds -> derivedHolds(b, node, e, inner, holds = false)
+    private fun apply(branch: Branch, node: Int, entry: Entry) {
+        when (val condition = entry.cond) {
+            is And -> condition.parts.forEach { branch.add(node, it, "and", listOf(entry)) }
+            is Defined -> defined(branch, node, entry, condition.record, condition.name, condition.definition, holds = true)
+            is DerivedHolds -> derivedHolds(branch, node, entry, condition, holds = true)
+            is Not -> when (val inner = condition.inner) {
+                is Defined -> defined(branch, node, entry, inner.record, inner.name, inner.definition, holds = false)
+                is DerivedHolds -> derivedHolds(branch, node, entry, inner, holds = false)
                 else -> {}
             }
-            is AtLeast -> atLeast(b, node, e, c)
+            is AtLeast -> atLeast(branch, node, entry, condition)
             else -> {} // An Or that one of its own parts already satisfies needs no work.
         }
     }
@@ -647,24 +651,24 @@ private class Search(
      * tableau adds the fact "the record is in the refinement" and the definition to the record's label. When the
      * record is not in the refinement, the tableau adds the opposite fact and the negation of the definition.
      */
-    private fun defined(b: Branch, node: Int, e: Entry, record: velle.conditionsolver.conditions.Value, name: String, definition: Condition, holds: Boolean) {
-        val named = b.canonicalValue(record, create = true)
-        if (b.isAbsentRecord(named)) {
+    private fun defined(branch: Branch, node: Int, entry: Entry, record: velle.conditionsolver.conditions.Value, name: String, definition: Condition, holds: Boolean) {
+        val named = branch.canonicalValue(record, create = true)
+        if (branch.isAbsentRecord(named)) {
             // A requirement to be in a refinement clashes for an absent record. A requirement not to be in one is met
             // under reading 1 and clashes under reading 2.
             val article = if (name.first() in "AEIOUaeiou") "an" else "a"
-            if (holds) throw b.absentClash("must be $article $name", named, e)
-            if (b.failsEitherWay) throw b.absentClash("must not be $article $name", named, e)
+            if (holds) throw branch.absentClash("must be $article $name", named, entry)
+            if (branch.failsEitherWay) throw branch.absentClash("must not be $article $name", named, entry)
             return
         }
         val at = (named as? RecordValue)?.record?.let { (it as? Placeholder)?.id } ?: node
         val atom = InRefinement(named, name)
         if (holds) {
-            b.add(at, atom, "the name $name", listOf(e))
-            b.add(at, definition, "the definition of $name", listOf(e))
+            branch.add(at, atom, "the name $name", listOf(entry))
+            branch.add(at, definition, "the definition of $name", listOf(entry))
         } else {
-            b.add(at, Not(atom), "the name $name", listOf(e))
-            b.add(at, negate(definition), "the negation of the definition of $name", listOf(e))
+            branch.add(at, Not(atom), "the name $name", listOf(entry))
+            branch.add(at, negate(definition), "the negation of the definition of $name", listOf(entry))
         }
     }
 
@@ -672,20 +676,20 @@ private class Search(
      * Rule for a boolean derived property. The tableau stores the property as a comparison with `true` (or with
      * `false` when the property does not hold), and adds the definition (or the negation of the definition).
      */
-    private fun derivedHolds(b: Branch, node: Int, e: Entry, c: DerivedHolds, holds: Boolean) {
-        val field = c.field.name
-        val owner = b.canonicalValue(c.field.of, create = true)
-        if (b.isAbsentRecord(owner)) {
+    private fun derivedHolds(branch: Branch, node: Int, entry: Entry, property: DerivedHolds, holds: Boolean) {
+        val field = property.field.name
+        val owner = branch.canonicalValue(property.field.of, create = true)
+        if (branch.isAbsentRecord(owner)) {
             // The property of an absent record has no value, so the property cannot hold. That the property is false
             // is not certain either, so the tableau keeps the comparison as an atom that it does not reason about.
-            if (holds) throw b.absentClash("must have the property $field", owner, e)
-            if (b.failsEitherWay) throw b.absentClash("must not have the property $field", owner, e)
-            b.add(node, Compare(CompareOp.EQ, c.field, Literal("boolean", "false")), "the derived property $field", listOf(e))
+            if (holds) throw branch.absentClash("must have the property $field", owner, entry)
+            if (branch.failsEitherWay) throw branch.absentClash("must not have the property $field", owner, entry)
+            branch.add(node, Compare(CompareOp.EQ, property.field, Literal("boolean", "false")), "the derived property $field", listOf(entry))
             return
         }
-        val atom = Compare(CompareOp.EQ, c.field, Literal("boolean", holds.toString()))
-        b.add(node, atom, "the derived property $field", listOf(e))
-        b.add(node, if (holds) c.definition else negate(c.definition), "the ${if (holds) "" else "negation of the "}definition of $field", listOf(e))
+        val atom = Compare(CompareOp.EQ, property.field, Literal("boolean", holds.toString()))
+        branch.add(node, atom, "the derived property $field", listOf(entry))
+        branch.add(node, if (holds) property.definition else negate(property.definition), "the ${if (holds) "" else "negation of the "}definition of $field", listOf(entry))
     }
 
     /**
@@ -693,32 +697,32 @@ private class Search(
      * be different already exist, nothing happens. Otherwise the tableau creates n new nodes, marks them as
      * different from each other, links each one into the collection, and gives each one the `where`.
      */
-    private fun atLeast(b: Branch, node: Int, e: Entry, c: AtLeast) {
-        val coll = b.resolveSource(c.collection, create = true) ?: run {
-            if (b.isAbsentSource(c.collection)) {
-                val from = (c.collection.source as Related).from
-                throw b.absentClash("must have at least ${c.count} ${c.collection.elementShape} records related to it", b.canonicalValue(from, create = false), e)
+    private fun atLeast(branch: Branch, node: Int, entry: Entry, requirement: AtLeast) {
+        val coll = branch.resolveSource(requirement.collection, create = true) ?: run {
+            if (branch.isAbsentSource(requirement.collection)) {
+                val from = (requirement.collection.source as Related).from
+                throw branch.absentClash("must have at least ${requirement.count} ${requirement.collection.elementShape} records related to it", branch.canonicalValue(from, create = false), entry)
             }
             return
         }
-        if (c.count > nodeLimit) throw LimitReached("a condition needs ${c.count} records, more than the limit of $nodeLimit nodes")
-        val n = c.count.toInt()
+        if (requirement.count > nodeLimit) throw LimitReached("a condition needs ${requirement.count} records, more than the limit of $nodeLimit nodes")
+        val requiredCount = requirement.count.toInt()
         // When the rule is run again after a case split, the nodes that the first run made are used again.
-        val fresh = b.madeFor(e) ?: run {
-            val meeting = b.members(coll).filter { b.meets(coll, it) }
-            if (b.hasDistinctSet(meeting, n)) return
-            val owner = ownerOf(b, coll)
-            val described = if (owner != null) "${coll.elementShape} of ${b.nameOf(owner)}" else coll.elementShape
-            val made = (1..n).map { b.newNode(coll.elementShape, described, e) }
-            for (y in made) b.link(coll, y)
-            for (i in made.indices) for (j in i + 1 until made.size) b.markDistinct(made[i], made[j])
-            b.recordMade(e, made)
+        val fresh = branch.madeFor(entry) ?: run {
+            val meeting = branch.members(coll).filter { branch.meets(coll, it) }
+            if (branch.hasDistinctSet(meeting, requiredCount)) return
+            val owner = ownerOf(branch, coll)
+            val described = if (owner != null) "${coll.elementShape} of ${branch.nameOf(owner)}" else coll.elementShape
+            val made = (1..requiredCount).map { branch.newNode(coll.elementShape, described, entry) }
+            for (member in made) branch.link(coll, member)
+            for (firstIndex in made.indices) for (secondIndex in firstIndex + 1 until made.size) branch.markDistinct(made[firstIndex], made[secondIndex])
+            branch.recordMade(entry, made)
             made
         }
-        for (y in fresh) b.instantiate(coll, y)?.let { b.add(y, it, "at least", listOf(e)) }
+        for (member in fresh) branch.instantiate(coll, member)?.let { branch.add(member, it, "at least", listOf(entry)) }
     }
 
-    private fun ownerOf(b: Branch, coll: Collection): Placeholder? =
+    private fun ownerOf(branch: Branch, coll: Collection): Placeholder? =
         ((coll.source as? Related)?.from as? RecordValue)?.record as? Placeholder
 
     /**
@@ -727,42 +731,42 @@ private class Search(
      * The tableau runs the rule again after every change, so a node that joins the collection later is also caught.
      * Returns true when the rule changed a label.
      */
-    private fun applyAtMostZero(b: Branch): Boolean {
+    private fun applyAtMostZero(branch: Branch): Boolean {
         var changed = false
-        for ((_, e) in b.entries()) {
-            val c = e.cond as? AtMost ?: continue
-            if (c.count != 0L) continue
-            val coll = b.resolveSource(c.collection, create = true) ?: continue
-            for (y in b.members(coll)) {
-                val where = b.instantiate(coll, y)
+        for ((_, entry) in branch.entries()) {
+            val atMost = entry.cond as? AtMost ?: continue
+            if (atMost.count != 0L) continue
+            val coll = branch.resolveSource(atMost.collection, create = true) ?: continue
+            for (member in branch.members(coll)) {
+                val where = branch.instantiate(coll, member)
                 if (where == null) {
-                    val made = b.creatorOf(y)
-                    throw b.clash(
-                        "${noneOf(b, coll)}${b.tail(e)}, but ${b.nodes.getValue(y).name} is required${made?.let { b.tail(it) } ?: ""}.",
+                    val made = branch.creatorOf(member)
+                    throw branch.clash(
+                        "${noneOf(branch, coll)}${branch.tail(entry)}, but ${branch.nodes.getValue(member).name} is required${made?.let { branch.tail(it) } ?: ""}.",
                     )
                 }
-                if (b.add(y, negate(where), "at most 0", listOf(e))) changed = true
+                if (branch.add(member, negate(where), "at most 0", listOf(entry))) changed = true
             }
         }
         return changed
     }
 
-    private fun noneOf(b: Branch, coll: Collection): String {
-        val owner = ownerOf(b, coll)
+    private fun noneOf(branch: Branch, coll: Collection): String {
+        val owner = ownerOf(branch, coll)
         val what = coll.elementShape
-        return if (owner != null) "${b.nameOf(owner)} must have no $what records related to it" else "no $what may exist"
+        return if (owner != null) "${branch.nameOf(owner)} must have no $what records related to it" else "no $what may exist"
     }
 
     // ── Rules with a choice ─────────────────────────────────────────────────
 
     /** Rule for "any of": the tableau tries each part in turn, one branch for each part. */
-    private fun orChoice(b: Branch): List<Alternative>? {
-        val (node, e) = b.entries().firstOrNull { (_, e) -> e.cond is Or && !b.isDone(e) } ?: return null
-        val or = e.cond as Or
+    private fun orChoice(branch: Branch): List<Alternative>? {
+        val (node, entry) = branch.entries().firstOrNull { (_, candidate) -> candidate.cond is Or && !branch.isDone(candidate) } ?: return null
+        val or = entry.cond as Or
         return or.parts.map { part ->
             { next: Branch ->
-                next.markDone(e)
-                next.add(node, part, "or", listOf(e))
+                next.markDone(entry)
+                next.add(node, part, "or", listOf(entry))
                 Unit
             }
         }
@@ -774,36 +778,38 @@ private class Search(
      * meet the `where`, there is a clash if n + 1 of them are known to be different records. Otherwise the tableau
      * tries merging two nodes that are not known to be different, one branch for each such pair.
      */
-    private fun atMostChoice(b: Branch): List<Alternative>? {
-        for ((_, e) in b.entries()) {
-            val c = e.cond as? AtMost ?: continue
-            if (c.count == 0L) continue
-            val coll = b.resolveSource(c.collection, create = true) ?: continue
-            val members = b.members(coll)
-            for (y in members) {
-                val where = b.instantiate(coll, y) ?: continue
+    private fun atMostChoice(branch: Branch): List<Alternative>? {
+        for ((_, entry) in branch.entries()) {
+            val atMost = entry.cond as? AtMost ?: continue
+            if (atMost.count == 0L) continue
+            val coll = branch.resolveSource(atMost.collection, create = true) ?: continue
+            val members = branch.members(coll)
+            for (member in members) {
+                val where = branch.instantiate(coll, member) ?: continue
                 val not = negate(where)
-                if (!b.holds(y, where) && !b.holds(y, not)) {
+                if (!branch.holds(member, where) && !branch.holds(member, not)) {
                     return listOf(
-                        { next: Branch -> next.add(y, where, "at most", listOf(e)); Unit },
-                        { next: Branch -> next.add(y, not, "at most", listOf(e)); Unit },
+                        { next: Branch -> next.add(member, where, "at most", listOf(entry)); Unit },
+                        { next: Branch -> next.add(member, not, "at most", listOf(entry)); Unit },
                     )
                 }
             }
-            val meeting = members.filter { b.meets(coll, it) }
-            if (meeting.size <= c.count) continue
-            val n = c.count.toInt()
-            if (b.hasDistinctSet(meeting, n + 1)) {
-                val names = meeting.joinToString(", ") { b.nodes.getValue(it).name }
-                throw b.clash(
-                    "At most $n ${coll.elementShape} records may be related${ownerOf(b, coll)?.let { " to ${b.nameOf(it)}" } ?: ""}${b.tail(e)}, " +
+            val meeting = members.filter { branch.meets(coll, it) }
+            if (meeting.size <= atMost.count) continue
+            val allowed = atMost.count.toInt()
+            if (branch.hasDistinctSet(meeting, allowed + 1)) {
+                val names = meeting.joinToString(", ") { branch.nodes.getValue(it).name }
+                throw branch.clash(
+                    "At most $allowed ${coll.elementShape} records may be related${ownerOf(branch, coll)?.let { " to ${branch.nameOf(it)}" } ?: ""}${branch.tail(entry)}, " +
                         "but these are different records that all meet the condition: $names.",
                 )
             }
             val pairs = buildList {
-                for (i in meeting.indices) for (j in i + 1 until meeting.size) if (!b.isDistinct(meeting[i], meeting[j])) add(meeting[i] to meeting[j])
+                for (firstIndex in meeting.indices) for (secondIndex in firstIndex + 1 until meeting.size) {
+                    if (!branch.isDistinct(meeting[firstIndex], meeting[secondIndex])) add(meeting[firstIndex] to meeting[secondIndex])
+                }
             }
-            return pairs.map { (p, q) -> { next: Branch -> next.noteInvolved(e); next.merge(p, q) } }
+            return pairs.map { (firstNode, secondNode) -> { next: Branch -> next.noteInvolved(entry); next.merge(firstNode, secondNode) } }
         }
         return null
     }
@@ -815,25 +821,25 @@ private class Search(
         val opaque: List<String> = (blockers.map { it.said } + limitations).distinct()
     }
 
-    private fun findings(b: Branch): Findings {
-        val values = ValueAnalysis(b, rowCap)
-        val everything = b.entries().map { it.second.cond }
-        val blockers = everything.filter { isOpaque(b, values, it) }.map { c ->
-            val why = if (isAtom(c)) unresolved.reasonIn(c) else null
-            Blocker(c, if (why == null) b.say(c) else "${b.say(c)} (${why})")
+    private fun findings(branch: Branch): Findings {
+        val values = ValueAnalysis(branch, rowCap)
+        val everything = branch.entries().map { it.second.cond }
+        val blockers = everything.filter { isOpaque(branch, values, it) }.map { condition ->
+            val why = if (isAtom(condition)) unresolved.reasonIn(condition) else null
+            Blocker(condition, if (why == null) branch.say(condition) else "${branch.say(condition)} (${why})")
         }
         return Findings(everything, blockers, values.limitations())
     }
 
-    private fun finish(b: Branch, closing: String? = null): Verdict {
-        val found = findings(b)
-        val sketch = b.sketch()
+    private fun finish(branch: Branch, closing: String? = null): Verdict {
+        val found = findings(branch)
+        val sketch = branch.sketch()
         if (found.opaque.isNotEmpty()) return Verdict.NoClashFound(sketch, found.opaque, found.blockers, found.everything, found.limitations, closing)
         // A branch with no count or sum is shown possible by the tableau alone. The example only checks the verdict, and the evaluator
         // disagreeing is reported in the statistics.
         val checker = closer ?: return Verdict.Possible(sketch)
         exactChecked = true
-        val source = if (exampleSource === b) exampleBranch else b
+        val source = if (exampleSource === branch) exampleBranch else branch
         val outcome = if (source == null) {
             ClosingOutcome.Failed(ClosingFailure.REJECTED, "a record behind an optional link that is present cannot meet the rules")
         } else checker.exactExample(source, parts)
@@ -853,31 +859,31 @@ private class Search(
      * read the source of the collection. A comparison under a `not` stays opaque, because the tableau adds no
      * edges for a negated comparison.
      */
-    private fun isOpaque(b: Branch, values: ValueAnalysis, c: Condition): Boolean = when {
+    private fun isOpaque(branch: Branch, values: ValueAnalysis, condition: Condition): Boolean = when {
         // A collection held by an absent record is empty, so the collection rule is met and is not opaque.
-        c is AtLeast -> b.resolveSource(c.collection, create = false) == null && !b.isAbsentSource(c.collection)
-        c is AtMost -> b.resolveSource(c.collection, create = false) == null && !b.isAbsentSource(c.collection)
-        !isAtom(c) -> false
-        presenceOf(c) != null -> false
-        c is Compare && c.op == CompareOp.EQ && c.left == c.right -> false
+        condition is AtLeast -> branch.resolveSource(condition.collection, create = false) == null && !branch.isAbsentSource(condition.collection)
+        condition is AtMost -> branch.resolveSource(condition.collection, create = false) == null && !branch.isAbsentSource(condition.collection)
+        !isAtom(condition) -> false
+        presenceOf(condition) != null -> false
+        condition is Compare && condition.op == CompareOp.EQ && condition.left == condition.right -> false
         // A part whose meaning the resolver could not read says nothing exact, however the part looks (a bare refinement name, or a test of a boolean).
-        unresolved.reasonIn(c) != null -> true
+        unresolved.reasonIn(condition) != null -> true
         // Two records compared by identity are a node or an absent record each, which the equality reasoning reads exactly.
-        values.equalities.readsIdentity(c) -> false
-        mentionsRecordField(c) -> true
+        values.equalities.readsIdentity(condition) -> false
+        mentionsRecordField(condition) -> true
         else -> {
-            val atom = if (c is Not) c.inner else c
+            val atom = if (condition is Not) condition.inner else condition
             when (atom) {
                 is InRefinement -> false
                 is Present -> !values.isExactPresence(atom.value)
-                is Compare -> !(isBooleanTest(atom) || (if (c is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))
+                is Compare -> !(isBooleanTest(atom) || (if (condition is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))
                 else -> true
             }
         }
     }
 
-    private fun isBooleanTest(c: Compare) =
-        (c.left as? Literal)?.kind == "boolean" || (c.right as? Literal)?.kind == "boolean"
+    private fun isBooleanTest(comparison: Compare) =
+        (comparison.left as? Literal)?.kind == "boolean" || (comparison.right as? Literal)?.kind == "boolean"
 
     companion object {
         const val MAX_BRANCHES = 5000
