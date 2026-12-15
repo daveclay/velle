@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask Z3
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver from the separate project `velle-condition-solver` to replace the SMT solver. Needs Dave's decision: D1 is decided, and D3, D4, D5, and D6 await him. D2 also awaits him, and its recommendation rests on the comparison report of stage 2 (§3). D4 also awaits him. Stage 1, which moved the solver's code into the compiler and changed no check, was merged on 2026-12-15.
+**Status:** opened 2026-12-15, when Dave asked for the condition solver from the separate project `velle-condition-solver` to replace the SMT solver. Needs Dave's decision: D1 is decided, and D3, D4, D5, and D6 await him. D2 also awaits him, and its recommendation rests on the comparison report of stage 2 (§3). Stage 1, which moved the solver's code into the compiler and changed no check, was merged on 2026-12-15.
 
 **In plain terms:** Velle checks a spec by asking a general-purpose logic engine, Z3, whether certain situations can happen. Dave built a second checker, the condition solver, that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new solver should take over, which new checks the solver brings, and what a check does when the solver cannot tell.
 
