@@ -1,5 +1,6 @@
 package velle.conditionsolver.map
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.loadModel
 import java.io.File
@@ -123,6 +124,7 @@ class RefinementMapTest {
         assertTrue("Item has 8 refinements (1 of them empty)." in text, text)
     }
 
+    @Tag("slow")
     @Test
     fun `mapping every example spec runs and reports the totals`() {
         val specs = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()

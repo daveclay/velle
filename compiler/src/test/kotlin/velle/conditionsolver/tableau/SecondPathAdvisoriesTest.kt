@@ -1,5 +1,6 @@
 package velle.conditionsolver.tableau
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.loadModel
 import java.io.File
@@ -56,6 +57,7 @@ class SecondPathAdvisoriesTest {
         assertEquals(emptyList(), result.dropped)
     }
 
+    @Tag("slow")
     @Test
     fun `a trigger that already looks at the records of the created shape keeps the rule quiet`() {
         // One open flag at a time (membership) and a budget of three attempts (payments): the author has written the guard in terms of the records that exist.
@@ -150,6 +152,7 @@ class SecondPathAdvisoriesTest {
         assertEquals(emptyList(), result.dropped)
     }
 
+    @Tag("slow")
     @Test
     fun `a refusal that no other act can get around has no witness and stays quiet`() {
         val spec = """

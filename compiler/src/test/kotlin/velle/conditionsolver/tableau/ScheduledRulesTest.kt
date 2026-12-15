@@ -1,5 +1,6 @@
 package velle.conditionsolver.tableau
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -178,6 +179,7 @@ class ScheduledRulesTest {
         assertTrue("Penalize" in finding.reason, finding.reason)
     }
 
+    @Tag("slow")
     @Test
     fun `an error whose concrete run reaches the depth bound is not confirmed, so the witness rule makes it could not tell, and the finding is not hidden`() {
         // The tableau suspects a scheduled error, but every run of the firing is cut short at the depth bound (TurnOn and TurnOff set each other off), so the witness

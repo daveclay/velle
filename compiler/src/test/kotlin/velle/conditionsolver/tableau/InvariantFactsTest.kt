@@ -1,5 +1,6 @@
 package velle.conditionsolver.tableau
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.loadModel
 import java.io.File
@@ -56,6 +57,7 @@ class InvariantFactsTest {
         assertTrue(result.gates.single { it.rule == "SweepRejected" }.answer != GateAnswer.SAFE)
     }
 
+    @Tag("slow")
     @Test
     fun `an error with a witness stays an error`() {
         val conditions = file("src/test/resources/conditionsolver/mutants/membership/mem-flag-offbyone.velle")

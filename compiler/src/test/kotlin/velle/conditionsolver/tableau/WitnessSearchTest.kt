@@ -1,5 +1,6 @@
 package velle.conditionsolver.tableau
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.loadModel
 import java.io.File
@@ -44,6 +45,7 @@ class WitnessSearchTest {
         assertTrue(found.steps.last().state.records.any { it.shape == "Listing" && it.values["isDraft"] == ExBool(false) }, words)
     }
 
+    @Tag("slow")
     @Test
     fun `the sweep of the mutant of the moderation example is reached the same way`() {
         val spec = file("src/test/resources/conditionsolver/mutants/moderation/mod-sweep-all-listings.velle")
@@ -169,6 +171,7 @@ class WitnessSearchTest {
         assertTrue(findings.none { it.kind == RefusalKind.SCHEDULED_ERROR || it.kind == RefusalKind.ERROR || it.kind == RefusalKind.COULD_NOT_TELL }, findings.map { "${it.rule} ${it.kind}" }.toString())
     }
 
+    @Tag("slow")
     @Test
     fun `the witness rule - a real scheduled error keeps the kind`() {
         val findings = ruledFindingsOf(file("src/test/resources/conditionsolver/mutants/membership/mem-flag-offbyone.velle"), "mem-flag-offbyone")

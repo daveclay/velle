@@ -1,5 +1,6 @@
 package velle.conditionsolver.tableau
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.loadModel
 import java.io.File
@@ -187,6 +188,7 @@ class ClosedCollectionTest {
         assertTrue(heavy.sumOf { it.number("weight") } > java.math.BigDecimal(10), foundExample.toString())
     }
 
+    @Tag("slow")
     @Test
     fun `the evaluator accepts every example that the tableau builds for the example specs`() {
         val disagreements = ArrayList<String>()

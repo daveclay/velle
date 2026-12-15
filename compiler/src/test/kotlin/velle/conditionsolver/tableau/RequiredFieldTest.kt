@@ -1,5 +1,6 @@
 package velle.conditionsolver.tableau
 
+import org.junit.jupiter.api.Tag
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.loadModel
 import java.io.File
@@ -40,6 +41,7 @@ class RequiredFieldTest {
         assertTrue(noFacts.fills.single { it.rule == "CloseDelinquencyEpisode" }.answer != FillAnswer.SAFE)
     }
 
+    @Tag("slow")
     @Test
     fun `the mutant with the trigger of Open narrowed is caught, with a witness`() {
         val result = witnessed(file("src/test/resources/conditionsolver/mutants/membership/mem-open-trigger-narrowed.velle"), "mutant", 15_000)
