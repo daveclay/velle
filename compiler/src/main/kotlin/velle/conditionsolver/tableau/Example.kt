@@ -92,9 +92,16 @@ class Example(
     /** Whether the display names the clock. An example shows the clock only when the clock mattered to the values. */
     val showClock: Boolean = true,
 ) {
-    private val byId = records.associateBy { it.id }
+    /** The records of an example, found by id. */
+    private class RecordsById(records: List<ExampleRecord>) {
+        private val recordById = records.associateBy { it.id }
 
-    fun record(id: Int): ExampleRecord? = byId[id]
+        fun recordWith(id: Int): ExampleRecord? = recordById[id]
+    }
+
+    private val recordsById = RecordsById(records)
+
+    fun record(id: Int): ExampleRecord? = recordsById.recordWith(id)
 
     override fun toString(): String =
         (records.map { it.toString() } + if (showClock) listOfNotNull(today?.let { "today = $it" }, now?.let { "now = $it" }) else emptyList())
