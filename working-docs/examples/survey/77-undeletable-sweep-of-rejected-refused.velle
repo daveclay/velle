@@ -1,0 +1,65 @@
+-- A sweep that deletes rejected listings, beside a refinement of published listings that is undeletable (OQ333).
+-- Velle refuses the spec with V27 today. The condition solver proves the sweep safe, because the rules keep
+-- the fact that a rejected listing is always a draft. Copied from velle-condition-solver at a8b530a,
+-- examples/listing-rejected-sweep.velle.
+--
+-- Listings that are rejected and swept: a valid spec that must not get an error.
+--
+-- The spec is valid. The rule SweepRejected deletes every rejected listing, and a listing that
+-- is published is `undeletable`. If the trigger of the sweep is read alone, a rejected listing can
+-- also be published (isDraft false and rejected true), so the sweep looks as if it could delete a
+-- published listing. That state never occurs, because a rejected listing is always a draft:
+--   - only a draft can be rejected, since the refusal over Reject turns away a listing that is
+--     not a draft, and a listing starts as a draft;
+--   - a rejected listing cannot be published, since the refusal over Publish turns away a
+--     listing that is rejected.
+-- Once a listing is rejected, isDraft stays true, so the sweep never meets a member of
+-- PublishedListing. The fact ties two fields of one record together (rejected implies isDraft).
+-- No constraint states the fact, and the tableau reads only the trigger and the refinement, so the
+-- tableau alone cannot prove the sweep safe. The checker therefore proves the fact by induction
+-- over transactions (see "Facts proven from the rules" in the report): empty books meet the fact,
+-- and every rule and every act keeps the fact, given the refusals over Reject and Publish.
+--
+-- Expected result: the write against the undeletable refinement is safe.
+
+shape Listing {
+    title: text
+    isDraft: boolean initially true
+    rejected: boolean initially false
+}
+
+shape PublishedListing = Listing where not isDraft {
+    undeletable
+}
+
+transient act OpenListing {
+    title: text
+}
+
+rule ApplyOpen when OpenListing {
+    Listing from { title: title }
+}
+
+transient act Reject {
+    listing: one Listing
+}
+
+never (Reject where not listing.isDraft)
+
+rule ApplyReject when Reject {
+    listing.rejected = true
+}
+
+transient act Publish {
+    listing: one Listing
+}
+
+never (Publish where listing.rejected)
+
+rule ApplyPublish when Publish {
+    listing.isDraft = false
+}
+
+rule SweepRejected when (Listing where rejected) {
+    delete this
+}
