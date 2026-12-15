@@ -48,101 +48,115 @@ data class RefusedCases(
     val why: String? = null,
 )
 
+/** The shortest path from the record that starts the rule to each node that a path reaches, found by the id of the node. */
+private class ShortestPaths(private val pathByNode: Map<Int, String> = emptyMap()) {
+    /** The shortest path to [node], or null when no path reaches the node. */
+    fun pathTo(node: Int): String? = pathByNode[node]
+}
+
 /** Turns the branches of a question into the text of cases. */
 internal class CaseDescriber(private val conditions: Conditions) {
     private val model = conditions.model
 
     /** The numbers of the parts of the question from which an entry of the branch descends. */
-    private fun roots(e: Entry, seen: MutableSet<Int> = HashSet()): Set<Int> {
-        if (!seen.add(e.seq)) return emptySet()
-        e.part?.let { return setOf(it) }
-        return e.causes.flatMap { roots(it, seen) }.toSet()
+    private fun roots(entry: Entry, seen: MutableSet<Int> = HashSet()): Set<Int> {
+        if (!seen.add(entry.seq)) return emptySet()
+        entry.part?.let { return setOf(it) }
+        return entry.causes.flatMap { roots(it, seen) }.toSet()
     }
 
-    private fun mentioned(c: Condition): Set<Int> {
+    private fun mentioned(condition: Condition): Set<Int> {
         val found = LinkedHashSet<Int>()
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is RecordValue && v.record is Placeholder) found += (v.record as Placeholder).id
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is RecordValue && value.record is Placeholder) found += (value.record as Placeholder).id
+                return super.value(value)
             }
-        }.condition(c)
+        }.condition(condition)
         return found
     }
 
     /** The refinement of the node that the branch shows to hold, with the facts that the definition of the refinement implies. Null when the branch shows none. */
-    private fun refinementOf(b: Branch, node: Int): Pair<String, Set<Condition>>? {
-        val shape = b.nodes.getValue(node).shape
+    private fun refinementOf(branch: Branch, node: Int): Pair<String, Set<Condition>>? {
+        val shape = branch.nodes.getValue(node).shape
         val base = model.basesOf(shape).singleOrNull() ?: shape
         var best: Pair<String, Set<Condition>>? = null
         for (name in model.refinements.keys) {
             if (model.basesOf(name).singleOrNull() != base || name == shape) continue
             val definition = try {
-                val expanded = conditions.expanded(InRefinement(RecordValue(b.placeholder(node)), name))
+                val expanded = conditions.expanded(InRefinement(RecordValue(branch.placeholder(node)), name))
                 Lowering.lower((expanded as? Defined)?.definition ?: expanded)
-            } catch (e: RuntimeException) { continue }
+            } catch (exception: RuntimeException) { continue }
             val parts = if (definition is And) definition.parts else listOf(definition)
-            if (parts.isEmpty() || !b.holds(node, definition)) continue
+            if (parts.isEmpty() || !branch.holds(node, definition)) continue
             if (best == null || parts.size > best.second.size) best = name to parts.toSet()
         }
         return best
     }
 
 
-    /**
-     * One case, as the clauses that describe it, or null when the branch shows nothing about the written state. [relevant] holds the numbers of the parts of the question
-     * that say what the rule writes. A branch whose clauses are all dropped gives an empty list.
-     */
-    private var shortest: Map<Int, String> = emptyMap()
+    /** The shortest path to each node of the branch that [describe] last described. */
+    private var shortestPaths = ShortestPaths()
 
     /** The name that a case uses for a node: the shortest path from the record that starts the rule, or the name that the branch gave. */
-    private fun nameOf(b: Branch, id: Int): String = shortest[b.placeholder(id).id] ?: b.nameOf(b.placeholder(id))
+    private fun nameOf(branch: Branch, id: Int): String = shortestPaths.pathTo(branch.placeholder(id).id) ?: branch.nameOf(branch.placeholder(id))
 
-    fun describe(b: Branch, relevant: Set<Int>): List<String> {
-        val live = b.nodes.keys.toList()
-        // The paths from the record that starts the rule to each node that the rule can reach through links (this.departing, this.fill.filledBy). Two paths to one node say that the
-        // two fields lead to the same record.
+    /**
+     * The paths from the record that starts the rule to each node that the rule can reach through links (this.departing, this.fill.filledBy). Two paths to one node say that the
+     * two fields lead to the same record.
+     */
+    private fun pathsFromRuleRecord(branch: Branch): HashMap<Int, MutableList<String>> {
         val aliases = HashMap<Int, MutableList<String>>()
         aliases[0] = mutableListOf("this")
         repeat(6) {
-            for ((key, target) in b.edges) for (a in aliases[key.first].orEmpty().toList()) {
-                val path = "$a.${key.second}"
+            for ((key, target) in branch.edges) for (ownerPath in aliases[key.first].orEmpty().toList()) {
+                val path = "$ownerPath.${key.second}"
                 val list = aliases.getOrPut(target) { mutableListOf() }
                 if (path !in list && list.size < 6 && path.length < 80) list += path
             }
         }
-        shortest = aliases.mapValues { (_, l) -> l.minWithOrNull(compareBy({ it.length }, { it }))!! }
-        fun best(id: Int) = aliases[id]?.minWithOrNull(compareBy({ it.length }, { it })) ?: b.nodes.getValue(id).name
+        return aliases
+    }
+
+    /**
+     * One case, as the clauses that describe it, or null when the branch shows nothing about the written state. [relevant] holds the numbers of the parts of the question
+     * that say what the rule writes. A branch whose clauses are all dropped gives an empty list.
+     */
+    fun describe(branch: Branch, relevant: Set<Int>): List<String> {
+        val live = branch.nodes.keys.toList()
+        val aliases = pathsFromRuleRecord(branch)
+        shortestPaths = ShortestPaths(aliases.mapValues { (_, paths) -> paths.minWithOrNull(compareBy({ it.length }, { it }))!! })
+        fun best(id: Int) = aliases[id]?.minWithOrNull(compareBy({ it.length }, { it })) ?: branch.nodes.getValue(id).name
         fun nameFor(id: Int, marked: Int?) = if (id == marked) "\u0001" else best(id)
 
         // Which existential nodes belong to the case: the nodes that a relevant part made, and the nodes that a relevant fact mentions.
-        val facts = b.entries().filter { (_, e) -> roots(e).any { it in relevant } }
+        val facts = branch.entries().filter { (_, entry) -> roots(entry).any { it in relevant } }
         // A node that a path from the rule's record reaches is named by the path. Every other node is a record that the case says exists.
         val existential = live.filter { it != 0 && aliases[it].isNullOrEmpty() }
         // The records that a relevant equality made one record: every comparison of a record with itself is what is left of such an equality after the merge.
-        val identical = facts.mapNotNull { (_, e) ->
-            val c = e.cond
-            if (c is Compare && c.op == CompareOp.EQ && c.left == c.right && isRecordNode(c.left)) ((c.left as RecordValue).record as Placeholder).id else null
+        val identical = facts.mapNotNull { (_, entry) ->
+            val condition = entry.cond
+            if (condition is Compare && condition.op == CompareOp.EQ && condition.left == condition.right && isRecordNode(condition.left)) ((condition.left as RecordValue).record as Placeholder).id else null
         }.toSet()
         val inCase = LinkedHashSet<Int>()
-        for (id in existential) if (b.creatorOf(id)?.let { c -> roots(c).any { it in relevant } } == true) inCase += id
+        for (id in existential) if (branch.creatorOf(id)?.let { creator -> roots(creator).any { it in relevant } } == true) inCase += id
         // A fact that is a leaf of the definition of a refinement is implied by the name of the refinement.
         val refinements = HashMap<Int, Pair<String, Set<Condition>>>()
-        for (id in live) refinementOf(b, id)?.let { refinements[id] = it }
+        for (id in live) refinementOf(branch, id)?.let { refinements[id] = it }
         val implied = refinements.values.flatMap { it.second }.toSet()
 
         class Fact(val cond: Condition, val owner: Int)
         val leaves = mutableListOf<Fact>()
-        for ((node, e) in facts) {
-            val c = e.cond
-            if (c is And || c is Or || c is AtLeast || c is Defined || c is DerivedHolds) continue
-            if (c in implied) continue
-            if (c is Compare && c.left == c.right) continue
-            if (c is Compare && c.op == CompareOp.EQ && isRecordNode(c.left) && isRecordNode(c.right)) continue
-            if (c is Present && (c.value as? Field)?.let { f -> isLinked(b, f) } == true) continue
-            if (c is AtMost && (c.count != 0L || c.collection.where != null)) continue
-            if (c is Not && (c.inner is Defined)) continue
-            leaves += Fact(c, node)
+        for ((node, entry) in facts) {
+            val condition = entry.cond
+            if (condition is And || condition is Or || condition is AtLeast || condition is Defined || condition is DerivedHolds) continue
+            if (condition in implied) continue
+            if (condition is Compare && condition.left == condition.right) continue
+            if (condition is Compare && condition.op == CompareOp.EQ && isRecordNode(condition.left) && isRecordNode(condition.right)) continue
+            if (condition is Present && (condition.value as? Field)?.let { field -> isLinked(branch, field) } == true) continue
+            if (condition is AtMost && (condition.count != 0L || condition.collection.where != null)) continue
+            if (condition is Not && (condition.inner is Defined)) continue
+            leaves += Fact(condition, node)
         }
         val ordered = leaves.distinctBy { it.cond }
         val dropped = weaker(ordered.map { it.cond })
@@ -151,19 +165,19 @@ internal class CaseDescriber(private val conditions: Conditions) {
         val general = mutableListOf<String>()
         val perNode = LinkedHashMap<Int, MutableList<String>>()
         val others = LinkedHashMap<Int, MutableList<String>>()
-        for (f in kept) {
-            val ids = mentioned(f.cond).map { b.placeholder(it).id }.filter { it in existential }
+        for (fact in kept) {
+            val ids = mentioned(fact.cond).map { branch.placeholder(it).id }.filter { it in existential }
             val home = ids.maxOrNull()
             if (home != null) inCase += home
-            val text = render(b, f.cond, home) ?: continue
+            val text = render(branch, fact.cond, home) ?: continue
             if (home == null) general += text else perNode.getOrPut(home) { mutableListOf() } += text
         }
 
         // Links of a record that the case says exists: a field that leads to a record other than a fresh one.
-        for ((key, target) in b.edges) {
+        for ((key, target) in branch.edges) {
             val (owner, field) = key
             if (owner !in existential || owner !in inCase) continue
-            if (target in existential && b.nodes[target]?.name == "${b.nodes.getValue(owner).name}.$field") continue
+            if (target in existential && branch.nodes[target]?.name == "${branch.nodes.getValue(owner).name}.$field") continue
             perNode.getOrPut(owner) { mutableListOf() } += "has ${nameFor(target, null)} as its $field"
         }
         // Two paths that lead to one record, when a relevant equality said so.
@@ -175,69 +189,69 @@ internal class CaseDescriber(private val conditions: Conditions) {
         val clauses = mutableListOf<String>()
         clauses += general.distinct()
         for (id in inCase) {
-            val kind = refinements[id]?.first ?: b.nodes.getValue(id).shape
+            val kind = refinements[id]?.first ?: branch.nodes.getValue(id).shape
             val items = (perNode[id].orEmpty() + others[id].orEmpty()).distinct().sortedBy { it.startsWith("is a different record") }
             clauses += if (items.isEmpty()) "there is an existing $kind" else "an existing $kind ${joined(items)}"
         }
         return clauses
     }
 
-    private fun isRecordNode(v: Value) = v is RecordValue && v.record is Placeholder
+    private fun isRecordNode(value: Value) = value is RecordValue && value.record is Placeholder
 
     /** Whether the branch has a link behind the field, which already says that an optional field holds a record. */
-    private fun isLinked(b: Branch, f: Field): Boolean {
-        val owner = (f.of as? RecordValue)?.record as? Placeholder ?: return false
-        return b.edges.containsKey(b.placeholder(owner.id).id to f.name)
+    private fun isLinked(branch: Branch, field: Field): Boolean {
+        val owner = (field.of as? RecordValue)?.record as? Placeholder ?: return false
+        return branch.edges.containsKey(branch.placeholder(owner.id).id to field.name)
     }
 
     /**
      * The text of one fact. A fact about [home] (the existing record that the clause is about) is a verb phrase that follows "an existing Shape", such as "has a slot at or below this.slot".
      * A fact about the whole case ([home] is null) is a full sentence. Null for a fact that has no useful text.
      */
-    private fun render(b: Branch, c0: Condition, home: Int?): String? {
-        val c = oriented(b, c0, home)
-        val names = { p: Placeholder -> if (p.id == home) "\u0001" else nameOf(b, p.id) }
-        fun isHome(v: Value) = home != null && isRecordNode(v) && ((v as RecordValue).record as Placeholder).id == home
-        fun homeField(v: Value): String? = (v as? Field)?.takeIf { isHome(it.of) && !it.derived }?.name
-        if (c is Compare && c.op == CompareOp.NE && home != null && isRecordNode(c.left) && isHome(c.left)) {
-            return "is a different record from ${phrase(c.right, names)}"
+    private fun render(branch: Branch, readCondition: Condition, home: Int?): String? {
+        val condition = oriented(branch, readCondition, home)
+        val names = { placeholder: Placeholder -> if (placeholder.id == home) "\u0001" else nameOf(branch, placeholder.id) }
+        fun isHome(value: Value) = home != null && isRecordNode(value) && ((value as RecordValue).record as Placeholder).id == home
+        fun homeField(value: Value): String? = (value as? Field)?.takeIf { isHome(it.of) && !it.derived }?.name
+        if (condition is Compare && condition.op == CompareOp.NE && home != null && isRecordNode(condition.left) && isHome(condition.left)) {
+            return "is a different record from ${phrase(condition.right, names)}"
         }
-        if (c is Compare && c.op == CompareOp.NE && home != null && isRecordNode(c.right) && isHome(c.right)) {
-            return "is a different record from ${phrase(c.left, names)}"
+        if (condition is Compare && condition.op == CompareOp.NE && home != null && isRecordNode(condition.right) && isHome(condition.right)) {
+            return "is a different record from ${phrase(condition.left, names)}"
         }
         if (home == null) {
             return when {
-                c is Not && c.inner is InRefinement -> "${phrase((c.inner as InRefinement).record, names)} is not ${article((c.inner as InRefinement).name)}"
-                c is Not && c.inner is Present -> "${phrase((c.inner as Present).value, names)} is none"
-                c is AtMost -> noRecords(c, names)
-                c is Compare -> "${phrase(c.left, names)} ${verbOf(c.op)} ${phrase(c.right, names)}"
-                else -> ConditionPrinter.inline(c, names)
+                condition is Not && condition.inner is InRefinement -> "${phrase((condition.inner as InRefinement).record, names)} is not ${article((condition.inner as InRefinement).name)}"
+                condition is Not && condition.inner is Present -> "${phrase((condition.inner as Present).value, names)} is none"
+                condition is AtMost -> noRecords(condition, names)
+                condition is Compare -> "${phrase(condition.left, names)} ${verbOf(condition.op)} ${phrase(condition.right, names)}"
+                else -> ConditionPrinter.inline(condition, names)
             }
         }
         val text = when {
-            c is Compare && homeField(c.left) != null && !mentionedIn(c.right).contains(home) ->
-                "has ${article(homeField(c.left)!!)} ${wordsOf(c.op)} ${phrase(c.right, names)}"
-            c is Not && c.inner is InRefinement && isHome((c.inner as InRefinement).record) -> "is not ${article((c.inner as InRefinement).name)}"
-            c is Not && c.inner is Present && homeField((c.inner as Present).value) != null -> "has no ${homeField((c.inner as Present).value)}"
-            c is AtMost && c.count == 0L && (c.collection.source as? velle.conditionsolver.conditions.Related)?.let { isHome(it.from) } == true -> {
-                val source = c.collection.source as velle.conditionsolver.conditions.Related
-                if (source.relationship.direction == velle.conditionsolver.conditions.Direction.BACKWARD) "is not the ${source.relationship.field} of any ${c.collection.elementShape}"
+            condition is Compare && homeField(condition.left) != null && !mentionedIn(condition.right).contains(home) ->
+                "has ${article(homeField(condition.left)!!)} ${wordsOf(condition.op)} ${phrase(condition.right, names)}"
+            condition is Not && condition.inner is InRefinement && isHome((condition.inner as InRefinement).record) -> "is not ${article((condition.inner as InRefinement).name)}"
+            condition is Not && condition.inner is Present && homeField((condition.inner as Present).value) != null -> "has no ${homeField((condition.inner as Present).value)}"
+            condition is AtMost && condition.count == 0L && (condition.collection.source as? velle.conditionsolver.conditions.Related)?.let { isHome(it.from) } == true -> {
+                val source = condition.collection.source as velle.conditionsolver.conditions.Related
+                if (source.relationship.direction == velle.conditionsolver.conditions.Direction.BACKWARD) "is not the ${source.relationship.field} of any ${condition.collection.elementShape}"
                 else "has no ${source.relationship.field}"
             }
             else -> {
-                val whole = if (c is AtMost) noRecords(c, names) else if (c is Compare) "${phrase(c.left, names)} ${verbOf(c.op)} ${phrase(c.right, names)}" else ConditionPrinter.inline(c, names)
+                val whole = if (condition is AtMost) noRecords(condition, names) else if (condition is Compare) "${phrase(condition.left, names)} ${verbOf(condition.op)} ${phrase(condition.right, names)}" else ConditionPrinter.inline(condition, names)
                 "is such that ${whole.replace("\u0001.", "its ").replace("\u0001", "it")}"
             }
         }
         return text.replace("\u0001.", "its ").replace("\u0001", "it")
     }
 
-    private fun noRecords(c: AtMost, names: (Placeholder) -> String): String {
-        val source = c.collection.source
+    private fun noRecords(atMost: AtMost, names: (Placeholder) -> String): String {
+        val source = atMost.collection.source
         return if (source is velle.conditionsolver.conditions.Related && source.relationship.direction == velle.conditionsolver.conditions.Direction.BACKWARD)
-            "no ${c.collection.elementShape} has ${ConditionPrinter.value(source.from, names)} as its ${source.relationship.field}"
-        else if (source is velle.conditionsolver.conditions.Related) "${ConditionPrinter.value(source.from, names)} holds no ${c.collection.elementShape} in ${source.relationship.field}"
-        else "there is no ${c.collection.elementShape}"
+            "no ${atMost.collection.elementShape} has ${ConditionPrinter.value(source.from, names)} as its ${source.relationship.field}"
+        else if (source is velle.conditionsolver.conditions.Related) "${ConditionPrinter.value(source.from, names)} holds no ${atMost.collection.elementShape} in ${source.relationship.field}"
+        else "there is no ${atMost.collection.elementShape}"
     }
 
     /** The verb that joins two sides of a comparison: "this.price is below this.cost". */
@@ -273,81 +287,81 @@ internal class CaseDescriber(private val conditions: Conditions) {
      * A value in words. A count of the records that point at a record reads "the number of Fill records whose prescription is this.prescription and whose fillNumber is at or below this.fillNumber",
      * and a sum with a number reads "one more than ...". Every other value keeps the text of the condition printer.
      */
-    private fun phrase(v: Value, names: (Placeholder) -> String): String {
-        if (v is Arithmetic && (v.op == "+" || v.op == "-")) {
-            fun whole(x: Value) = (x as? Literal)?.takeIf { it.kind == "integer" }?.text?.toLongOrNull()
-            fun count(n: Long) = when (n) { 1L -> "one"; 2L -> "two"; else -> n.toString() }
-            val right = whole(v.right)
-            val left = whole(v.left)
-            if (right != null && left == null) return "${count(right)} ${if (v.op == "+") "more" else "less"} than ${phrase(v.left, names)}"
-            if (v.op == "+" && left != null && right == null) return "${count(left)} more than ${phrase(v.right, names)}"
+    private fun phrase(value: Value, names: (Placeholder) -> String): String {
+        if (value is Arithmetic && (value.op == "+" || value.op == "-")) {
+            fun whole(operand: Value) = (operand as? Literal)?.takeIf { it.kind == "integer" }?.text?.toLongOrNull()
+            fun count(number: Long) = when (number) { 1L -> "one"; 2L -> "two"; else -> number.toString() }
+            val right = whole(value.right)
+            val left = whole(value.left)
+            if (right != null && left == null) return "${count(right)} ${if (value.op == "+") "more" else "less"} than ${phrase(value.left, names)}"
+            if (value.op == "+" && left != null && right == null) return "${count(left)} more than ${phrase(value.right, names)}"
         }
-        if (v is Count) {
-            val c = v.collection
-            val source = c.source as? velle.conditionsolver.conditions.Related
+        if (value is Count) {
+            val collection = value.collection
+            val source = collection.source as? velle.conditionsolver.conditions.Related
             if (source != null && source.relationship.direction == velle.conditionsolver.conditions.Direction.BACKWARD) {
-                val where = c.where
+                val where = collection.where
                 val parts = if (where == null) emptyList() else if (where is And) where.parts else listOf(where)
                 val tests = parts.map { elementTest(it, names) }
                 if (tests.all { it != null }) {
                     val from = ConditionPrinter.value(source.from, names)
                     val all = listOf("whose ${source.relationship.field} is $from") + tests.map { "whose $it" }
-                    return "the number of ${c.elementShape} records ${all.joinToString(" and ")}"
+                    return "the number of ${collection.elementShape} records ${all.joinToString(" and ")}"
                 }
             }
         }
-        return ConditionPrinter.value(v, names)
+        return ConditionPrinter.value(value, names)
     }
 
     /** A comparison of a field of the collection element with another value, as "fillNumber is at or below this.fillNumber". Null for any other condition. */
-    private fun elementTest(c: Condition, names: (Placeholder) -> String): String? {
-        if (c !is Compare) return null
-        val field = c.left as? Field ?: return null
+    private fun elementTest(condition: Condition, names: (Placeholder) -> String): String? {
+        if (condition !is Compare) return null
+        val field = condition.left as? Field ?: return null
         if (field.of !is RecordValue || (field.of as RecordValue).record !is velle.conditionsolver.conditions.Element || field.derived) return null
-        if ((c.right as? Field)?.of?.let { it is RecordValue && it.record is velle.conditionsolver.conditions.Element } == true) return null
-        return "${field.name} ${verbOf(c.op)} ${phrase(c.right, names)}"
+        if ((condition.right as? Field)?.of?.let { it is RecordValue && it.record is velle.conditionsolver.conditions.Element } == true) return null
+        return "${field.name} ${verbOf(condition.op)} ${phrase(condition.right, names)}"
     }
 
     /**
      * The comparison written the same way whichever side the tableau read first: the record that the clause is about goes to the left, and a comparison between two other things
      * puts the side with the smaller text first. A comparison with an order (`<=`) keeps its meaning when the sides swap and the operator is mirrored.
      */
-    private fun oriented(b: Branch, c: Condition, home: Int?): Condition {
-        if (c !is Compare) return c
-        fun text(v: Value) = ConditionPrinter.value(v) { p -> nameOf(b, p.id) }
+    private fun oriented(branch: Branch, condition: Condition, home: Int?): Condition {
+        if (condition !is Compare) return condition
+        fun text(value: Value) = ConditionPrinter.value(value) { placeholder -> nameOf(branch, placeholder.id) }
         val swap = if (home != null) {
-            val left = mentionedIn(c.left).contains(home)
-            val right = mentionedIn(c.right).contains(home)
+            val left = mentionedIn(condition.left).contains(home)
+            val right = mentionedIn(condition.right).contains(home)
             right && !left
-        } else c.op in listOf(CompareOp.EQ, CompareOp.NE) && text(c.left) > text(c.right)
-        return if (swap) Compare(c.op.mirrored(), c.right, c.left) else c
+        } else condition.op in listOf(CompareOp.EQ, CompareOp.NE) && text(condition.left) > text(condition.right)
+        return if (swap) Compare(condition.op.mirrored(), condition.right, condition.left) else condition
     }
 
-    private fun mentionedIn(v: Value): Set<Int> = mentioned(Compare(CompareOp.EQ, v, v))
+    private fun mentionedIn(value: Value): Set<Int> = mentioned(Compare(CompareOp.EQ, value, value))
 
     /** The comparisons of a field with a number that another comparison of the same field already implies. */
     private fun weaker(conds: List<Condition>): Set<Condition> {
-        class Bound(val c: Compare, val left: Value, val op: CompareOp, val n: BigDecimal)
-        val bounds = conds.mapNotNull { c ->
-            if (c !is Compare) return@mapNotNull null
-            val right = (c.right as? Literal)?.takeIf { it.kind == "integer" || it.kind == "decimal" }?.text?.toBigDecimalOrNull()
-            if (right != null) Bound(c, c.left, c.op, right) else null
+        class Bound(val comparison: Compare, val left: Value, val op: CompareOp, val number: BigDecimal)
+        val bounds = conds.mapNotNull { condition ->
+            if (condition !is Compare) return@mapNotNull null
+            val right = (condition.right as? Literal)?.takeIf { it.kind == "integer" || it.kind == "decimal" }?.text?.toBigDecimalOrNull()
+            if (right != null) Bound(condition, condition.left, condition.op, right) else null
         }
         val out = mutableSetOf<Condition>()
-        for (a in bounds) for (b in bounds) {
-            if (a === b || a.left != b.left) continue
-            // a implies b when every value that meets a meets b.
-            val implies = when (a.op) {
-                CompareOp.GT -> (b.op == CompareOp.GT && a.n >= b.n) || (b.op == CompareOp.GE && a.n >= b.n - BigDecimal.ZERO) || (b.op == CompareOp.NE && a.n >= b.n)
-                CompareOp.GE -> (b.op == CompareOp.GE && a.n >= b.n) || (b.op == CompareOp.GT && a.n > b.n)
-                CompareOp.LT -> (b.op == CompareOp.LT && a.n <= b.n) || (b.op == CompareOp.LE && a.n <= b.n) || (b.op == CompareOp.NE && a.n <= b.n)
-                CompareOp.LE -> (b.op == CompareOp.LE && a.n <= b.n) || (b.op == CompareOp.LT && a.n < b.n)
+        for (bound in bounds) for (otherBound in bounds) {
+            if (bound === otherBound || bound.left != otherBound.left) continue
+            // The bound implies the other bound when every value that meets the bound meets the other bound.
+            val implies = when (bound.op) {
+                CompareOp.GT -> (otherBound.op == CompareOp.GT && bound.number >= otherBound.number) || (otherBound.op == CompareOp.GE && bound.number >= otherBound.number - BigDecimal.ZERO) || (otherBound.op == CompareOp.NE && bound.number >= otherBound.number)
+                CompareOp.GE -> (otherBound.op == CompareOp.GE && bound.number >= otherBound.number) || (otherBound.op == CompareOp.GT && bound.number > otherBound.number)
+                CompareOp.LT -> (otherBound.op == CompareOp.LT && bound.number <= otherBound.number) || (otherBound.op == CompareOp.LE && bound.number <= otherBound.number) || (otherBound.op == CompareOp.NE && bound.number <= otherBound.number)
+                CompareOp.LE -> (otherBound.op == CompareOp.LE && bound.number <= otherBound.number) || (otherBound.op == CompareOp.LT && bound.number < otherBound.number)
                 CompareOp.EQ -> false
                 CompareOp.NE -> false
             }
             // The two comparisons imply each other only when they are equal, and then the first one stays.
-            val mutual = a.op == b.op && a.n == b.n
-            if (implies && (!mutual || bounds.indexOf(a) > bounds.indexOf(b))) out += b.c
+            val mutual = bound.op == otherBound.op && bound.number == otherBound.number
+            if (implies && (!mutual || bounds.indexOf(bound) > bounds.indexOf(otherBound))) out += otherBound.comparison
         }
         return out
     }
