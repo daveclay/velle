@@ -15,8 +15,8 @@ data class SettingRun(val use: ProhibitionUse, val map: SpecMap)
  */
 data class PairChange(
     val base: String,
-    val a: String,
-    val b: String,
+    val refinementA: String,
+    val refinementB: String,
     val labels: Map<ProhibitionUse, String>,
     val prohibitions: List<Int>,
     val evidence: List<String>,
@@ -70,7 +70,7 @@ object ProhibitionComparison {
     }
 
     private fun pairOf(base: BaseMap?, a: String, b: String): PairResult? =
-        base?.pairs?.firstOrNull { it.a == a && it.b == b }
+        base?.pairs?.firstOrNull { it.refinementA == a && it.refinementB == b }
 
     private fun labelOf(base: BaseMap?, a: String, b: String): String {
         if (base == null) return "not mapped"

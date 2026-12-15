@@ -131,7 +131,7 @@ class ExpansionTest {
         val a = cs.refinement("A")!!.condition
         val b = assertIs<AtLeast>(cs.refinement("B")!!.condition)
         val inner = assertIs<AtLeast>(b.collection.where)
-        assertEquals(1, inner.n)
+        assertEquals(1, inner.count)
         // Only the `from` differs: it reads the invoice element of the outer collection instead of `this`.
         val from = assertIs<Related>(inner.collection.source).from
         assertEquals(RecordValue(Element(0, "Invoice")), from)

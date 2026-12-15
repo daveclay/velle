@@ -58,8 +58,8 @@ data class Present(val value: Value) : Condition
 
 /** The record is a member of the named refinement (`x is Overdue`, or a bare `Overdue`). */
 data class InRefinement(val record: Value, val name: String) : Condition
-data class AtLeast(val n: Long, val collection: Collection) : Condition
-data class AtMost(val n: Long, val collection: Collection) : Condition
+data class AtLeast(val count: Long, val collection: Collection) : Condition
+data class AtMost(val count: Long, val collection: Collection) : Condition
 
 /** The record is in the refinement [name], whose definition, re-anchored on [record], is [definition]. */
 data class Defined(val record: Value, val name: String, val definition: Condition) : Condition

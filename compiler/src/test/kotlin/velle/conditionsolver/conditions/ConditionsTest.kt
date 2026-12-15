@@ -190,7 +190,7 @@ class ConditionsTest {
 
         val a = assertIs<AtLeast>(cs.refinement("A")!!.condition)
         val b = assertIs<AtLeast>(cs.refinement("B")!!.condition)
-        assertEquals(3, a.n)
+        assertEquals(3, a.count)
         assertEquals(Relationship("DelinquencyFlag", "member", "Member", Direction.BACKWARD, false), (a.collection.source as Related).relationship)
         assertEquals(a.collection.source, b.collection.source)
         assertEquals(InRefinement(RecordValue(Element(0, "DelinquencyFlag")), "OpenDelinquencyFlag"), a.collection.where)

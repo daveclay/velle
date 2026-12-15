@@ -129,8 +129,8 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             if (v is Latest) selected(v, ctx).isNotEmpty() else value(v, ctx) != null
         }
         is InRefinement -> inRefinement(c, ctx)
-        is AtLeast -> members(c.collection, ctx).size >= c.n
-        is AtMost -> members(c.collection, ctx).size <= c.n
+        is AtLeast -> members(c.collection, ctx).size >= c.count
+        is AtMost -> members(c.collection, ctx).size <= c.count
         is Defined -> if (value(c.record, ctx) == null) false else cond(c.definition, ctx)
         is DerivedHolds -> if (value(c.field.of, ctx) == null) false else cond(c.definition, ctx)
         is UnresolvedCondition -> throw Cannot("a part was not resolved: ${c.written} (${c.why})")

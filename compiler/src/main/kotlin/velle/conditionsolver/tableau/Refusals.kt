@@ -959,12 +959,12 @@ class Refusals(
 
         override fun condition(c: Condition): Condition = when (c) {
             is AtLeast -> when {
-                emptyBecauseNew(c.collection) -> if (c.n <= 0) Always else Never
+                emptyBecauseNew(c.collection) -> if (c.count <= 0) Always else Never
                 touches(c.collection) -> {
                     val matches = newMatches(c.collection)
                     val grown = collection(c.collection)
-                    if (deltaOnly) and(listOf(matches, atLeast(c.n - 1, grown)))
-                    else or(listOf(AtLeast(c.n, grown), and(listOf(matches, atLeast(c.n - 1, grown)))))
+                    if (deltaOnly) and(listOf(matches, atLeast(c.count - 1, grown)))
+                    else or(listOf(AtLeast(c.count, grown), and(listOf(matches, atLeast(c.count - 1, grown)))))
                 }
                 else -> super.condition(c)
             }
@@ -974,7 +974,7 @@ class Refusals(
                     val matches = newMatches(c.collection)
                     val grown = collection(c.collection)
                     if (deltaOnly) Never
-                    else and(listOf(AtMost(c.n, grown), or(listOf(normalize(Not(matches)), atMost(c.n - 1, grown)))))
+                    else and(listOf(AtMost(c.count, grown), or(listOf(normalize(Not(matches)), atMost(c.count - 1, grown)))))
                 }
                 else -> super.condition(c)
             }

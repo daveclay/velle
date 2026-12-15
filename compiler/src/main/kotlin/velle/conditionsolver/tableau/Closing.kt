@@ -72,8 +72,8 @@ internal sealed interface ClosingStep {
     /** Make the record that an optional link, decided to be present, leads to. */
     data object Materialize : ClosingStep
 
-    /** Treat the nodes [a] and [b] as one record, because the branch says that the two records are equal. */
-    class Merge(val a: Int, val b: Int) : ClosingStep
+    /** Treat the nodes [firstNode] and [secondNode] as one record, because the branch says that the two records are equal. */
+    class Merge(val firstNode: Int, val secondNode: Int) : ClosingStep
 
     /** Put every other member of a selection's collection strictly behind the selected record, so that the example has no tie. */
     data object Order : ClosingStep

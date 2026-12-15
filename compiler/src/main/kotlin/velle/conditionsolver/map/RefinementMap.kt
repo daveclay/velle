@@ -71,13 +71,13 @@ enum class Relationship(val label: String) {
 }
 
 /**
- * The four answers for the pair {[a], [b]}, the relationship that the answers prove, and a sentence that
+ * The four answers for the pair {[refinementA], [refinementB]}, the relationship that the answers prove, and a sentence that
  * describes the relationship. [both] asks for a record in A and B, [aNotB] for a record in A and outside B,
  * [bNotA] for the reverse, and [neither] for a record outside both.
  */
 data class PairResult(
-    val a: String,
-    val b: String,
+    val refinementA: String,
+    val refinementB: String,
     val both: Answer,
     val aNotB: Answer,
     val bNotA: Answer,
@@ -340,7 +340,7 @@ object RefinementMap {
                 }
             }
         }
-        val given = pairs.filter { it.a !in goneGiven && it.b !in goneGiven }.map { p -> p.givenRules?.let { p.copy(relationship = it.relationship, description = it.description) } ?: p }
+        val given = pairs.filter { it.refinementA !in goneGiven && it.refinementB !in goneGiven }.map { p -> p.givenRules?.let { p.copy(relationship = it.relationship, description = it.description) } ?: p }
         val hierarchyGiven = if (pairs.none { it.stronger } && emptyGiven.isEmpty()) null else buildHierarchy(live - goneGiven, given)
         val hierarchy = buildHierarchy(live, pairs)
         return BaseMap(base, live, empty, pairs, hierarchy, emptyGiven, hierarchyGiven ?: hierarchy)
@@ -431,7 +431,7 @@ object RefinementMap {
         // Group the refinements that are proven to be the same records.
         val group = names.associateWithTo(linkedMapOf()) { it }.toMutableMap()
         fun find(x: String): String { var r = x; while (group.getValue(r) != r) r = group.getValue(r); return r }
-        for (p in pairs.filter { it.relationship == Relationship.SAME }) group[find(p.b)] = find(p.a)
+        for (p in pairs.filter { it.relationship == Relationship.SAME }) group[find(p.refinementB)] = find(p.refinementA)
         val entries = names.groupBy { find(it) }.values.map { HierarchyEntry(it) }
         val rep = entries.flatMap { e -> e.members.map { it to e.representative } }.toMap()
 
@@ -439,8 +439,8 @@ object RefinementMap {
         val edges = linkedMapOf<String, MutableSet<String>>()
         for (p in pairs) {
             val (sub, sup) = when (p.relationship) {
-                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> p.a to p.b
-                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> p.b to p.a
+                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> p.refinementA to p.refinementB
+                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> p.refinementB to p.refinementA
                 else -> continue
             }
             val s = rep.getValue(sub)

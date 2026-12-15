@@ -579,7 +579,7 @@ private class Search(
             }
             ClosingStep.Materialize -> return explore(b) { c -> c.materializePresence() }
             ClosingStep.Order -> return explore(b) { c -> c.addStrictOrders() }
-            is ClosingStep.Merge -> return explore(b) { c -> c.merge(step.a, step.b) }
+            is ClosingStep.Merge -> return explore(b) { c -> c.merge(step.firstNode, step.secondNode) }
             is ClosingStep.Reach -> return explore(b) { c -> closer.apply(c, step) }
             null -> {}
         }
@@ -697,12 +697,12 @@ private class Search(
         val coll = b.resolveSource(c.collection, create = true) ?: run {
             if (b.isAbsentSource(c.collection)) {
                 val from = (c.collection.source as Related).from
-                throw b.absentClash("must have at least ${c.n} ${c.collection.elementShape} records related to it", b.canonicalValue(from, create = false), e)
+                throw b.absentClash("must have at least ${c.count} ${c.collection.elementShape} records related to it", b.canonicalValue(from, create = false), e)
             }
             return
         }
-        if (c.n > nodeLimit) throw LimitReached("a condition needs ${c.n} records, more than the limit of $nodeLimit nodes")
-        val n = c.n.toInt()
+        if (c.count > nodeLimit) throw LimitReached("a condition needs ${c.count} records, more than the limit of $nodeLimit nodes")
+        val n = c.count.toInt()
         // When the rule is run again after a case split, the nodes that the first run made are used again.
         val fresh = b.madeFor(e) ?: run {
             val meeting = b.members(coll).filter { b.meets(coll, it) }
@@ -731,7 +731,7 @@ private class Search(
         var changed = false
         for ((_, e) in b.entries()) {
             val c = e.cond as? AtMost ?: continue
-            if (c.n != 0L) continue
+            if (c.count != 0L) continue
             val coll = b.resolveSource(c.collection, create = true) ?: continue
             for (y in b.members(coll)) {
                 val where = b.instantiate(coll, y)
@@ -777,7 +777,7 @@ private class Search(
     private fun atMostChoice(b: Branch): List<Alternative>? {
         for ((_, e) in b.entries()) {
             val c = e.cond as? AtMost ?: continue
-            if (c.n == 0L) continue
+            if (c.count == 0L) continue
             val coll = b.resolveSource(c.collection, create = true) ?: continue
             val members = b.members(coll)
             for (y in members) {
@@ -791,8 +791,8 @@ private class Search(
                 }
             }
             val meeting = members.filter { b.meets(coll, it) }
-            if (meeting.size <= c.n) continue
-            val n = c.n.toInt()
+            if (meeting.size <= c.count) continue
+            val n = c.count.toInt()
             if (b.hasDistinctSet(meeting, n + 1)) {
                 val names = meeting.joinToString(", ") { b.nodes.getValue(it).name }
                 throw b.clash(

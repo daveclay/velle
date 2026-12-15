@@ -134,8 +134,8 @@ internal open class Rewriter {
         is Compare -> Compare(c.op, value(c.left), value(c.right))
         is Present -> Present(value(c.value))
         is InRefinement -> InRefinement(value(c.record), c.name)
-        is AtLeast -> AtLeast(c.n, collection(c.collection))
-        is AtMost -> AtMost(c.n, collection(c.collection))
+        is AtLeast -> AtLeast(c.count, collection(c.collection))
+        is AtMost -> AtMost(c.count, collection(c.collection))
         is Defined -> Defined(value(c.record), c.name, condition(c.definition))
         is DerivedHolds -> DerivedHolds(value(c.field) as Field, condition(c.definition))
     }

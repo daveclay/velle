@@ -53,11 +53,11 @@ internal fun nnf(c: Condition, negate: Boolean): Condition = when (c) {
     is Or -> if (negate) and(c.parts.map { nnf(it, true) }) else or(c.parts.map { nnf(it, false) })
     is AtLeast -> {
         val coll = normalize(c.collection)
-        if (negate) atMost(c.n - 1, coll) else AtLeast(c.n, coll)
+        if (negate) atMost(c.count - 1, coll) else AtLeast(c.count, coll)
     }
     is AtMost -> {
         val coll = normalize(c.collection)
-        if (negate) atLeast(c.n + 1, coll) else AtMost(c.n, coll)
+        if (negate) atLeast(c.count + 1, coll) else AtMost(c.count, coll)
     }
     is Compare -> {
         val flat = booleanForm(Compare(c.op, normalize(c.left), normalize(c.right)))

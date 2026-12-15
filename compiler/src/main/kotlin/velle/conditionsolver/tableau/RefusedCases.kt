@@ -140,7 +140,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
             if (c is Compare && c.left == c.right) continue
             if (c is Compare && c.op == CompareOp.EQ && isRecordNode(c.left) && isRecordNode(c.right)) continue
             if (c is Present && (c.value as? Field)?.let { f -> isLinked(b, f) } == true) continue
-            if (c is AtMost && (c.n != 0L || c.collection.where != null)) continue
+            if (c is AtMost && (c.count != 0L || c.collection.where != null)) continue
             if (c is Not && (c.inner is Defined)) continue
             leaves += Fact(c, node)
         }
@@ -219,7 +219,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
                 "has ${article(homeField(c.left)!!)} ${wordsOf(c.op)} ${phrase(c.right, names)}"
             c is Not && c.inner is InRefinement && isHome((c.inner as InRefinement).record) -> "is not ${article((c.inner as InRefinement).name)}"
             c is Not && c.inner is Present && homeField((c.inner as Present).value) != null -> "has no ${homeField((c.inner as Present).value)}"
-            c is AtMost && c.n == 0L && (c.collection.source as? velle.conditionsolver.conditions.Related)?.let { isHome(it.from) } == true -> {
+            c is AtMost && c.count == 0L && (c.collection.source as? velle.conditionsolver.conditions.Related)?.let { isHome(it.from) } == true -> {
                 val source = c.collection.source as velle.conditionsolver.conditions.Related
                 if (source.relationship.direction == velle.conditionsolver.conditions.Direction.BACKWARD) "is not the ${source.relationship.field} of any ${c.collection.elementShape}"
                 else "has no ${source.relationship.field}"

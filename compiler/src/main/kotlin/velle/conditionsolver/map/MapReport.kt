@@ -12,7 +12,7 @@ object MapReport {
         if (b.neverOverlaps > 0) parts += pairs(b.neverOverlaps, "never overlaps", "never overlap") + " without covering every record"
         if (b.same > 0) parts += pairs(b.same, "is", "are") + " the same records"
         val alwaysRefinements = b.pairs.filter { it.relationship.isAlways }.map {
-            if (it.relationship == Relationship.A_IN_B_STRICTLY || it.relationship == Relationship.A_IN_B_POSSIBLY_SAME) it.a else it.b
+            if (it.relationship == Relationship.A_IN_B_STRICTLY || it.relationship == Relationship.A_IN_B_POSSIBLY_SAME) it.refinementA else it.refinementB
         }.distinct().size
         if (alwaysRefinements > 0) parts += "${plural(alwaysRefinements, "refinement")} ${if (alwaysRefinements == 1) "is" else "are"} always ${if (alwaysRefinements == 1) "a case" else "cases"} of another"
         if (b.partly > 0) parts += pairs(b.partly, "partly overlaps", "partly overlap")
@@ -43,9 +43,9 @@ object MapReport {
     /** The evidence of a pair: every proven fact with the tableau's explanation, and every shown fact with a sketch summary. */
     fun evidence(p: PairResult): String {
         val items = listOf(
-            "${p.a} and ${p.b} together" to p.both,
-            "${p.a} outside ${p.b}" to p.aNotB,
-            "${p.b} outside ${p.a}" to p.bNotA,
+            "${p.refinementA} and ${p.refinementB} together" to p.both,
+            "${p.refinementA} outside ${p.refinementB}" to p.aNotB,
+            "${p.refinementB} outside ${p.refinementA}" to p.bNotA,
             "outside both" to p.neither,
         )
         val lines = items.map { (what, ans) ->
@@ -75,8 +75,8 @@ object MapReport {
         // A disjoint pair of entries is drawn once. A pair is left out when the disjointness of two ancestors already implies it.
         val disjoint = linkedMapOf<Pair<String, String>, Relationship>()
         for (p in b.pairs.filter { it.relationship.isDisjoint }) {
-            val x = h.entryOf(p.a)!!.representative
-            val y = h.entryOf(p.b)!!.representative
+            val x = h.entryOf(p.refinementA)!!.representative
+            val y = h.entryOf(p.refinementB)!!.representative
             val key = if (x <= y) x to y else y to x
             if (disjoint[key] != Relationship.SPLIT) disjoint[key] = p.relationship
         }
@@ -106,9 +106,9 @@ object MapReport {
         val out = linkedSetOf<Triple<String, String, String>>()
         for (p in b.pairs) {
             val g = p.givenRules ?: continue
-            if (p.a in gone || p.b in gone) continue
-            val x = b.hierarchy.entryOf(p.a)!!.representative
-            val y = b.hierarchy.entryOf(p.b)!!.representative
+            if (p.refinementA in gone || p.refinementB in gone) continue
+            val x = b.hierarchy.entryOf(p.refinementA)!!.representative
+            val y = b.hierarchy.entryOf(p.refinementB)!!.representative
             if (x == y) continue
             val aInB = p.relationship == Relationship.A_IN_B_STRICTLY || p.relationship == Relationship.A_IN_B_POSSIBLY_SAME
             val bInA = p.relationship == Relationship.B_IN_A_STRICTLY || p.relationship == Relationship.B_IN_A_POSSIBLY_SAME
@@ -131,9 +131,9 @@ object MapReport {
     private fun changeSentence(m: SpecMap, p: PairResult): String {
         val g = p.givenRules!!
         val items = listOf(
-            Triple("${p.a} and ${p.b} together", p.both, g.both),
-            Triple("${p.a} outside ${p.b}", p.aNotB, g.aNotB),
-            Triple("${p.b} outside ${p.a}", p.bNotA, g.bNotA),
+            Triple("${p.refinementA} and ${p.refinementB} together", p.both, g.both),
+            Triple("${p.refinementA} outside ${p.refinementB}", p.aNotB, g.aNotB),
+            Triple("${p.refinementB} outside ${p.refinementA}", p.bNotA, g.bNotA),
             Triple("outside both", p.neither, g.neither),
         )
         return items.filter { it.second != it.third }.joinToString("<br>") { (what, was, now) ->
@@ -168,7 +168,7 @@ object MapReport {
         if (all.isNotEmpty()) {
             add("| base | A | B | as written | given the rules | what changed, and the facts that made the difference |")
             add("|---|---|---|---|---|---|")
-            for ((b, p) in all) add("| ${b.base} | ${p.a} | ${p.b} | ${p.relationship.label} | ${p.givenRules!!.relationship.label} | ${changeSentence(m, p)} |")
+            for ((b, p) in all) add("| ${b.base} | ${p.refinementA} | ${p.refinementB} | ${p.relationship.label} | ${p.givenRules!!.relationship.label} | ${changeSentence(m, p)} |")
         }
         if (gone.isNotEmpty()) {
             add("")
@@ -208,7 +208,7 @@ object MapReport {
             if (b.pairs.isEmpty()) appendLine("There are no pairs to compare.") else {
                 appendLine("| A | B | relationship | evidence |")
                 appendLine("|---|---|---|---|")
-                for (p in b.pairs) appendLine("| ${p.a} | ${p.b} | ${cell(p.description)}${if (p.stronger) " **Stronger given the rules: ${p.givenRules!!.relationship.label}.**" else ""} | ${evidence(p)} |")
+                for (p in b.pairs) appendLine("| ${p.refinementA} | ${p.refinementB} | ${cell(p.description)}${if (p.stronger) " **Stronger given the rules: ${p.givenRules!!.relationship.label}.**" else ""} | ${evidence(p)} |")
             }
             appendLine()
             appendLine("### Diagram")
@@ -253,7 +253,7 @@ object MapReport {
             appendLine()
             appendLine("${b.base}: ${paragraph(b)}")
             hierarchyLines(b.hierarchy).forEach { appendLine("  $it") }
-            for (p in b.pairs) appendLine("  ${p.a} / ${p.b}: ${p.relationship.label}" + if (p.stronger) " (given the rules: ${p.givenRules!!.relationship.label})" else "")
+            for (p in b.pairs) appendLine("  ${p.refinementA} / ${p.refinementB}: ${p.relationship.label}" + if (p.stronger) " (given the rules: ${p.givenRules!!.relationship.label})" else "")
             for (e in b.emptyGivenRules) appendLine("  empty given the rules: ${e.name}")
             for (e in b.empty) appendLine("  empty: ${e.name}")
         }

@@ -71,7 +71,7 @@ object ProhibitionReport {
             appendLine("|---|---|---|---|---|---|---|---|---|")
             for (c in r.changes) {
                 appendLine(
-                    "| ${c.base} | ${c.a} | ${c.b} | ${cell(c.labels.getValue(OFF))} | ${cell(c.labels.getValue(BETWEEN))} | ${cell(c.labels.getValue(ALL))} | ${c.effect} | " +
+                    "| ${c.base} | ${c.refinementA} | ${c.refinementB} | ${cell(c.labels.getValue(OFF))} | ${cell(c.labels.getValue(BETWEEN))} | ${cell(c.labels.getValue(ALL))} | ${c.effect} | " +
                         "${c.prohibitions.joinToString(", ")} | ${c.evidence.joinToString("<br>") { cell(it) }} |",
                 )
             }
