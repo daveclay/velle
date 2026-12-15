@@ -48,75 +48,75 @@ object ProhibitionComparison {
         val runs = ProhibitionUse.entries.map { use ->
             SettingRun(use, RefinementMap.build(conditions, spec, Tableau(conditions, prohibitionUse = use), useFacts = false))
         }
-        val written = conditions.prohibitions.mapIndexed { i, p -> "${i + 1}: ${p.written}" }
+        val written = conditions.prohibitions.mapIndexed { prohibitionIndex, prohibition -> "${prohibitionIndex + 1}: ${prohibition.written}" }
         return ProhibitionComparisonResult(spec, written, runs, changes(runs))
     }
 
     private fun changes(runs: List<SettingRun>): List<PairChange> {
-        val bases = runs.flatMap { r -> r.map.bases.map { it.base } }.distinct()
+        val bases = runs.flatMap { run -> run.map.bases.map { it.base } }.distinct()
         val out = mutableListOf<PairChange>()
         for (base in bases) {
-            val perSetting = runs.associate { it.use to it.map.bases.firstOrNull { b -> b.base == base } }
-            val names = perSetting.values.filterNotNull().flatMap { it.refinements + it.empty.map { e -> e.name } }.distinct()
-            for (i in names.indices) for (j in i + 1 until names.size) {
-                val a = names[i]
-                val b = names[j]
-                val labels = runs.associate { it.use to labelOf(perSetting.getValue(it.use), a, b) }
+            val perSetting = runs.associate { it.use to it.map.bases.firstOrNull { baseMap -> baseMap.base == base } }
+            val names = perSetting.values.filterNotNull().flatMap { it.refinements + it.empty.map { emptyRefinement -> emptyRefinement.name } }.distinct()
+            for (firstIndex in names.indices) for (secondIndex in firstIndex + 1 until names.size) {
+                val refinementA = names[firstIndex]
+                val refinementB = names[secondIndex]
+                val labels = runs.associate { it.use to labelOf(perSetting.getValue(it.use), refinementA, refinementB) }
                 if (labels.values.toSet().size < 2) continue
-                out += describe(base, a, b, labels, runs.associate { it.use to perSetting.getValue(it.use) })
+                out += describe(base, refinementA, refinementB, labels, runs.associate { it.use to perSetting.getValue(it.use) })
             }
         }
         return out
     }
 
-    private fun pairOf(base: BaseMap?, a: String, b: String): PairResult? =
-        base?.pairs?.firstOrNull { it.refinementA == a && it.refinementB == b }
+    private fun pairOf(base: BaseMap?, refinementA: String, refinementB: String): PairResult? =
+        base?.pairs?.firstOrNull { it.refinementA == refinementA && it.refinementB == refinementB }
 
-    private fun labelOf(base: BaseMap?, a: String, b: String): String {
+    private fun labelOf(base: BaseMap?, refinementA: String, refinementB: String): String {
         if (base == null) return "not mapped"
-        if (base.empty.any { it.name == a || it.name == b }) return EMPTY
-        return pairOf(base, a, b)?.relationship?.label ?: "not mapped"
+        if (base.empty.any { it.name == refinementA || it.name == refinementB }) return EMPTY
+        return pairOf(base, refinementA, refinementB)?.relationship?.label ?: "not mapped"
     }
 
-    private fun describe(base: String, a: String, b: String, labels: Map<ProhibitionUse, String>, bases: Map<ProhibitionUse, BaseMap?>): PairChange {
+    private fun describe(base: String, refinementA: String, refinementB: String, labels: Map<ProhibitionUse, String>, bases: Map<ProhibitionUse, BaseMap?>): PairChange {
         val uses = ProhibitionUse.entries
         val evidence = mutableListOf<String>()
         val numbers = sortedSetOf<Int>()
         var gained = false
         var lost = false
         // Compare each setting with the one before it, and say what changed at each step.
-        for (k in 1 until uses.size) {
-            val before = uses[k - 1]
-            val now = uses[k]
+        for (settingIndex in 1 until uses.size) {
+            val before = uses[settingIndex - 1]
+            val now = uses[settingIndex]
             if (labels[before] == labels[now]) continue
-            val empties = bases[now]?.empty?.filter { it.name == a || it.name == b }.orEmpty()
+            val empties = bases[now]?.empty?.filter { it.name == refinementA || it.name == refinementB }.orEmpty()
             if (labels[now] == EMPTY && labels[before] != EMPTY) {
-                for (e in empties) {
-                    evidence += "${now.word}: ${e.name} is empty, because ${terse(e.explanation)}"
-                    numbers += e.prohibitions
+                for (emptyRefinement in empties) {
+                    evidence += "${now.word}: ${emptyRefinement.name} is empty, because ${terse(emptyRefinement.explanation)}"
+                    numbers += emptyRefinement.prohibitions
                     gained = true
                 }
                 continue
             }
-            val old = pairOf(bases[before], a, b)
-            val new = pairOf(bases[now], a, b)
-            if (new == null) continue
-            for ((what, x, y) in listOf(
-                Triple("$a and $b together", old?.both, new.both),
-                Triple("$a outside $b", old?.aNotB, new.aNotB),
-                Triple("$b outside $a", old?.bNotA, new.bNotA),
-                Triple("outside both", old?.neither, new.neither),
+            val pairBefore = pairOf(bases[before], refinementA, refinementB)
+            val pairNow = pairOf(bases[now], refinementA, refinementB)
+            if (pairNow == null) continue
+            for ((what, answerBefore, answerNow) in listOf(
+                Triple("$refinementA and $refinementB together", pairBefore?.both, pairNow.both),
+                Triple("$refinementA outside $refinementB", pairBefore?.aNotB, pairNow.aNotB),
+                Triple("$refinementB outside $refinementA", pairBefore?.bNotA, pairNow.bNotA),
+                Triple("outside both", pairBefore?.neither, pairNow.neither),
             )) {
-                if (x?.fact == y.fact) continue
-                val word = when (y.fact) {
+                if (answerBefore?.fact == answerNow.fact) continue
+                val word = when (answerNow.fact) {
                     Fact.IMPOSSIBLE -> "now proven impossible"
                     Fact.SHOWN -> "now shown possible"
                     Fact.NOT_SETTLED -> "now not settled"
                 }
-                evidence += "${now.word}: $what, $word: ${terse(y.evidence)}"
-                numbers += y.prohibitions
-                if (y.fact == Fact.IMPOSSIBLE) gained = true
-                if (y.fact == Fact.NOT_SETTLED) lost = true
+                evidence += "${now.word}: $what, $word: ${terse(answerNow.evidence)}"
+                numbers += answerNow.prohibitions
+                if (answerNow.fact == Fact.IMPOSSIBLE) gained = true
+                if (answerNow.fact == Fact.NOT_SETTLED) lost = true
             }
         }
         val effect = when {
@@ -125,7 +125,7 @@ object ProhibitionComparison {
             lost -> "certainty lost"
             else -> "other"
         }
-        return PairChange(base, a, b, labels, numbers.toList(), evidence, effect)
+        return PairChange(base, refinementA, refinementB, labels, numbers.toList(), evidence, effect)
     }
 
     /**
