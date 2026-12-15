@@ -205,7 +205,14 @@ The validator replays an example from Z3 through the runtime (`Replay.kt`), and 
 
 ## 4. Work items
 
-- [ ] Build stage 2, the comparison of the two engines, once stage 1 is merged.
+- [x] Build stage 1, the move of the solver into the compiler (merged on 2026-12-15 as 106d149e).
+- [ ] Build stage 2, the comparison of the two engines.
+- [ ] Remove the private function `chainOf` and its cache in `compiler/src/main/kotlin/velle/conditionsolver/tableau/Refusals.kt`, which nothing calls.
+- [ ] Correct the KDoc of `describe` in `tableau/RefusedCases.kt`, which says the function returns null, and stop `CaseDescriber` from keeping the shortest paths between calls, which makes `nameOf` depend on the branch described last.
+- [ ] Remove the discarded lookup `info0` in `CollectionBounds.find` in `tableau/CollectionFacts.kt`, and the subtraction of zero in `RefusedCases.weaker`.
+- [ ] Make `crossCheck` in `CrossCheckCommand.kt` report a spec that does not load, as the other report commands do.
+- [ ] Finish the cleanup to the Kotlin rules that stage 1 left: the deep blocks that return or reassign outer values in `Refusals.kt`, `WitnessSearch.kt`, `FourierMotzkin.kt`, `RefusalCheck.kt`, `UnrefusedPaths.kt`, and `CollectionFacts.kt`, and the `Pair`, `Triple`, and `Map` values in signatures that are not private in `Branch.kt`, `Closing.kt`, and five other files.
+- [ ] Move the specs that the report commands read out of `compiler/src/test/resources/conditionsolver/`, since code under `main` reads them there, or decide that the report commands are a test tool.
 - [ ] Write D2's proposed changes from the comparison.
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from the solver's `TODO.md` (now `working-docs/condition-solver/TODO.md`, once stage 1 is merged), which Dave left undecided on 2026-12-09.
 - [ ] Open an OQ for the refinement map as part of `velle describe` or the diagrams, if D3 agrees.
