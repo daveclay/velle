@@ -12,8 +12,8 @@ class RefusalsTest {
     /** Every spec in this file also serves as a check of the examples: the evaluator must never disagree with an example that a finding keeps. */
     private fun findings(spec: String, readHeld: Boolean = true): List<RefusalFinding> {
         val found = Refusals(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld)).run("test").findings
-        for (f in found) for (check in listOfNotNull(f.witnessCheck, f.complementCheck, f.runCheck, f.complementRunCheck)) {
-            assertTrue(check.disagreements.isEmpty(), "${f.rule} against ${f.constraint}: ${check.disagreements}")
+        for (finding in found) for (check in listOfNotNull(finding.witnessCheck, finding.complementCheck, finding.runCheck, finding.complementRunCheck)) {
+            assertTrue(check.disagreements.isEmpty(), "${finding.rule} against ${finding.constraint}: ${check.disagreements}")
         }
         return found
     }
@@ -29,7 +29,7 @@ class RefusalsTest {
 
     @Test
     fun `a rule that copies a field the act does not bound refuses some inputs when the transaction ends`() {
-        val f = only(
+        val finding = only(
             """
             transient act Reserve { slot: integer }
             shape Hold { slot: integer }
@@ -38,9 +38,9 @@ class RefusalsTest {
             """,
             "MakeHold", RefusalKind.REFUSED_AT_END,
         )
-        assertNotNull(f.witness)
-        assertTrue(f.someFiringSucceeds)
-        assertTrue("error" !in f.reason && "never succeed" !in f.reason, f.reason)
+        assertNotNull(finding.witness)
+        assertTrue(finding.someFiringSucceeds)
+        assertTrue("error" !in finding.reason && "never succeed" !in finding.reason, finding.reason)
     }
 
     // ── (b) The act refuses the same bound, so the rule is safe ─────────────────────────────────────────
@@ -104,7 +104,7 @@ class RefusalsTest {
 
     @Test
     fun `a rule whose every firing is refused is safe when a consequence always changes the state back`() {
-        val f = only(
+        val finding = only(
             """
             transient act Reserve { slot: integer }
             shape Hold { slot: integer }
@@ -116,7 +116,7 @@ class RefusalsTest {
             "MakeHold", RefusalKind.SAFE,
         )
         // Clamp fires for the Hold record that MakeHold creates, and the tree follows that firing.
-        assertTrue("Clamp" in f.reason, f.reason)
+        assertTrue("Clamp" in finding.reason, finding.reason)
     }
 
     @Test
@@ -140,7 +140,7 @@ class RefusalsTest {
 
     @Test
     fun `a rule that always sets a field to a forbidden value is an error`() {
-        val f = only(
+        val finding = only(
             """
             transient act Touch { item: one Item }
             shape Item { f: integer }
@@ -149,7 +149,7 @@ class RefusalsTest {
             """,
             "Zero", RefusalKind.ERROR,
         )
-        assertTrue("never succeed" in f.reason, f.reason)
+        assertTrue("never succeed" in finding.reason, finding.reason)
     }
 
     @Test
@@ -195,8 +195,8 @@ class RefusalsTest {
 
     @Test
     fun `deleting a record that a required reference holds is refused at the end for the sellers that are held`() {
-        val f = only(sellers.format(""), "ApplyClose", RefusalKind.REFUSED_AT_END)
-        assertTrue("Payout.seller" in f.constraint, f.constraint)
+        val finding = only(sellers.format(""), "ApplyClose", RefusalKind.REFUSED_AT_END)
+        assertTrue("Payout.seller" in finding.constraint, finding.constraint)
     }
 
     @Test
@@ -244,7 +244,7 @@ class RefusalsTest {
 
     @Test
     fun `a constraint that selects from the created shape gives could not tell with a reason`() {
-        val f = only(
+        val finding = only(
             """
             shape Account { name: text }
             shape Line { account: one Account
@@ -256,12 +256,12 @@ class RefusalsTest {
             """,
             "Apply", RefusalKind.COULD_NOT_TELL,
         )
-        assertTrue("selects" in f.reason, f.reason)
+        assertTrue("selects" in finding.reason, finding.reason)
     }
 
     @Test
     fun `a write inside a for each block gives could not tell`() {
-        val f = only(
+        val finding = only(
             """
             shape Account { name: text }
             shape Line { account: one Account
@@ -274,14 +274,14 @@ class RefusalsTest {
             """,
             "Apply", RefusalKind.COULD_NOT_TELL,
         )
-        assertTrue("for each" in f.reason, f.reason)
+        assertTrue("for each" in finding.reason, finding.reason)
     }
 
     // ── Writes that cannot hurt ─────────────────────────────────────────────────────────────────────────
 
     @Test
     fun `creating records that a constraint needs to be absent is safe without asking`() {
-        val f = findings(
+        val finding = findings(
             """
             shape Hold { slot: integer }
             shape Release { hold: one Hold }
@@ -291,6 +291,6 @@ class RefusalsTest {
             rule ApplyLet when Let { Release from { hold: hold } }
             """,
         ).single()
-        assertEquals(RefusalKind.SAFE, f.kind)
+        assertEquals(RefusalKind.SAFE, finding.kind)
     }
 }

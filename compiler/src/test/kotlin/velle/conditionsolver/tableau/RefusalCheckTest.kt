@@ -54,7 +54,7 @@ class RefusalCheckTest {
         today = ExDate(BigDecimal(100)),
     )
 
-    private fun steps(o: CheckOutcome) = o.disagreements.map { it.step }
+    private fun steps(outcome: CheckOutcome) = outcome.disagreements.map { it.step }
 
     @Test
     fun `a witness that passes every step is agreed`() {
@@ -110,15 +110,15 @@ class RefusalCheckTest {
 
     @Test
     fun `the finding for a creation keeps a witness and a complement witness that the evaluator agrees with`() {
-        val f = findings(spec).single { it.kind == RefusalKind.REFUSED_AT_END }
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.witnessCheck).status)
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.complementCheck).status)
-        assertNotNull(f.complementWitness)
+        val finding = findings(spec).single { it.kind == RefusalKind.REFUSED_AT_END }
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.witnessCheck).status)
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.complementCheck).status)
+        assertNotNull(finding.complementWitness)
     }
 
     @Test
     fun `the finding for an assignment is checked after the assignment is applied`() {
-        val f = findings(
+        val finding = findings(
             """
             transient act Resize { item: one Item
                                    qty: integer }
@@ -127,13 +127,13 @@ class RefusalCheckTest {
             rule Apply when Resize { item.qty = qty }
             """,
         ).single { it.kind == RefusalKind.REFUSED_AT_END }
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.witnessCheck).status)
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.complementCheck).status)
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.witnessCheck).status)
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.complementCheck).status)
     }
 
     @Test
     fun `the finding for a deletion that leaves a record pointing at the deleted one is checked, and the example holds the record that the rule writes`() {
-        val f = findings(
+        val finding = findings(
             """
             shape Seller { name: text }
             shape Payout { seller: one Seller }
@@ -146,15 +146,15 @@ class RefusalCheckTest {
             }
             """,
         ).single { it.kind == RefusalKind.REFUSED_AT_END }
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.witnessCheck).status)
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.complementCheck).status)
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.witnessCheck).status)
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.complementCheck).status)
         // Without a payout in the example, the rule would have nothing to move, so the question must build one.
-        assertTrue("Payout" in f.witness!!, f.witness)
+        assertTrue("Payout" in finding.witness!!, finding.witness)
     }
 
     @Test
     fun `a rule that always rolls back keeps a witness that the evaluator agrees with, and keeps no complement witness`() {
-        val f = findings(
+        val finding = findings(
             """
             transient act Reserve { slot: integer }
             shape Hold { slot: integer }
@@ -162,7 +162,7 @@ class RefusalCheckTest {
             rule MakeHold when Reserve { Hold from { slot: 1 } }
             """,
         ).single { it.kind == RefusalKind.ERROR }
-        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(f.witnessCheck).status)
-        assertEquals(null, f.complementCheck)
+        assertEquals(CheckOutcome.Status.AGREED, assertNotNull(finding.witnessCheck).status)
+        assertEquals(null, finding.complementCheck)
     }
 }

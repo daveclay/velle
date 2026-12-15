@@ -16,9 +16,9 @@ import velle.Parser
 class CascadeTest {
     private fun findings(spec: String): List<RefusalFinding> {
         val found = Refusals(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true)).run("test").findings
-        for (f in found) {
-            for (check in listOfNotNull(f.witnessCheck, f.complementCheck, f.runCheck, f.complementRunCheck)) {
-                assertTrue(check.disagreements.isEmpty(), "${f.rule} against ${f.constraint}: ${check.disagreements}")
+        for (finding in found) {
+            for (check in listOfNotNull(finding.witnessCheck, finding.complementCheck, finding.runCheck, finding.complementRunCheck)) {
+                assertTrue(check.disagreements.isEmpty(), "${finding.rule} against ${finding.constraint}: ${check.disagreements}")
             }
         }
         return found
@@ -44,7 +44,7 @@ class CascadeTest {
 
     @Test
     fun `a consequence that changes the state back on every path makes the rule safe`() {
-        val f = only(
+        val finding = only(
             header + """
             never (Account where balance < 0 and not flagged)
             rule Fee when Charge { account.balance = account.balance - 10 }
@@ -52,12 +52,12 @@ class CascadeTest {
             """,
             "Fee", RefusalKind.SAFE,
         )
-        assertTrue("Flag" in f.reason, f.reason)
+        assertTrue("Flag" in finding.reason, finding.reason)
     }
 
     @Test
     fun `a consequence that changes the state back only sometimes leaves the rule refused at the end for some inputs`() {
-        val f = only(
+        val finding = only(
             header + """
             never (Account where balance < 0 and not flagged)
             rule Fee when Charge { account.balance = account.balance - 10 }
@@ -65,12 +65,12 @@ class CascadeTest {
             """,
             "Fee", RefusalKind.REFUSED_AT_END,
         )
-        assertEquals(Attention.DEPENDS_ON_BOOKS, f.attention)
-        assertNotNull(f.witnessExample)
-        assertNotNull(f.complementWitness)
+        assertEquals(Attention.DEPENDS_ON_BOOKS, finding.attention)
+        assertNotNull(finding.witnessExample)
+        assertNotNull(finding.complementWitness)
         // Both examples are run through the whole transaction, and the run agrees with the claim about each.
-        assertEquals(CheckOutcome.Status.AGREED, f.runCheck?.status, f.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
-        assertEquals(CheckOutcome.Status.AGREED, f.complementRunCheck?.status, f.complementRunCheck?.let { "${it.disagreements} ${it.unchecked}" })
+        assertEquals(CheckOutcome.Status.AGREED, finding.runCheck?.status, finding.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
+        assertEquals(CheckOutcome.Status.AGREED, finding.complementRunCheck?.status, finding.complementRunCheck?.let { "${it.disagreements} ${it.unchecked}" })
     }
 
     private val neverRepaired = header + """
@@ -85,20 +85,20 @@ class CascadeTest {
 
     @Test
     fun `a consequence that never changes the state back leaves the rule an error, and the run confirms the example`() {
-        val f = only(neverRepaired, "Fee", RefusalKind.ERROR)
-        assertEquals(CheckOutcome.Status.AGREED, f.runCheck?.status, f.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
-        assertTrue("Fee for #0" in f.runReport!!, f.runReport)
-        assertTrue("broken constraints:" in f.runReport!!, f.runReport)
+        val finding = only(neverRepaired, "Fee", RefusalKind.ERROR)
+        assertEquals(CheckOutcome.Status.AGREED, finding.runCheck?.status, finding.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
+        assertTrue("Fee for #0" in finding.runReport!!, finding.runReport)
+        assertTrue("broken constraints:" in finding.runReport!!, finding.runReport)
     }
 
     @Test
     fun `a rule that may still be waiting in the same transaction turns the error into could not tell and is named`() {
-        val f = only(
+        val finding = only(
             neverRepaired + "rule Heal when Charge { account.noted = true }",
             "Fee", RefusalKind.SAFE,
         )
         // Heal is set off by the arrival of the same Charge, so the tree models the firing as a sibling instead of leaving the rule as a rule that may be waiting.
-        assertTrue("Heal" in f.reason, f.reason)
+        assertTrue("Heal" in finding.reason, finding.reason)
     }
 
     @Test
@@ -120,7 +120,7 @@ class CascadeTest {
     fun `a rule behind after commit with no schedule is an error even when another rule could change the state back`() {
         // The witness rule needs a firing that some act can bring about, so the spec has an act that makes an account active. The act sets Reset off inside its
         // transaction, and Fee runs afterwards in a transaction of its own, which Reset cannot repair.
-        val f = only(
+        val finding = only(
             active + """
             transient act Open { account: one Account }
             rule Activate when Open { account.active = true }
@@ -128,18 +128,18 @@ class CascadeTest {
             """,
             "Fee", RefusalKind.ERROR,
         )
-        assertEquals(CheckOutcome.Status.AGREED, f.runCheck?.status, f.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
+        assertEquals(CheckOutcome.Status.AGREED, finding.runCheck?.status, finding.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
     }
 
     @Test
     fun `the same rule on commit is only could not tell, because the other rule may still be waiting`() {
-        val f = only(active + "rule Fee when Active { balance = -1 }", "Fee", RefusalKind.COULD_NOT_TELL)
-        assertTrue("Reset" in f.reason, f.reason)
+        val finding = only(active + "rule Fee when Active { balance = -1 }", "Fee", RefusalKind.COULD_NOT_TELL)
+        assertTrue("Reset" in finding.reason, finding.reason)
     }
 
     @Test
     fun `a rule that creates a record that the constraint does not read leaves the answer as it was`() {
-        val f = only(
+        val finding = only(
             """
             transient act Charge { account: one Account }
             shape Account { balance: integer
@@ -152,12 +152,12 @@ class CascadeTest {
             """,
             "Fee", RefusalKind.REFUSED_AT_END,
         )
-        assertNotNull(f.witnessExample)
+        assertNotNull(finding.witnessExample)
     }
 
     @Test
     fun `a consequence whose trigger reads the written field through a link can refire for another record, so the path is cut`() {
-        val f = only(
+        val finding = only(
             """
             transient act Charge { node: one Node }
             shape Node { f: boolean
@@ -171,6 +171,6 @@ class CascadeTest {
             "Hit", RefusalKind.REFUSED_AT_END,
         )
         // Spread may also fire for a child of the node, but that firing writes only the child, so the path where the node itself stays forbidden remains a real path.
-        assertNotNull(f.witnessExample)
+        assertNotNull(finding.witnessExample)
     }
 }

@@ -16,9 +16,9 @@ import velle.Parser
 class ArrivingRecordTest {
     private fun findings(spec: String): List<RefusalFinding> {
         val found = Refusals(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true)).run("test").findings
-        for (f in found) {
-            for (check in listOfNotNull(f.witnessCheck, f.complementCheck, f.runCheck, f.complementRunCheck)) {
-                assertTrue(check.disagreements.isEmpty(), "${f.rule} against ${f.constraint}: ${check.disagreements}")
+        for (finding in found) {
+            for (check in listOfNotNull(finding.witnessCheck, finding.complementCheck, finding.runCheck, finding.complementRunCheck)) {
+                assertTrue(check.disagreements.isEmpty(), "${finding.rule} against ${finding.constraint}: ${check.disagreements}")
             }
         }
         return found
@@ -33,7 +33,7 @@ class ArrivingRecordTest {
 
     @Test
     fun `a rule on an arriving act that reads the records pointing at the act can never find a stored receipt`() {
-        val f = only(
+        val finding = only(
             """
             act Claim { amount: integer }
             act Receipt { claim: one Claim }
@@ -43,8 +43,8 @@ class ArrivingRecordTest {
             """,
             "Reimburse", RefusalKind.ERROR,
         )
-        assertNotNull(f.witnessExample)
-        assertEquals(CheckOutcome.Status.AGREED, f.runCheck?.status, f.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
+        assertNotNull(finding.witnessExample)
+        assertEquals(CheckOutcome.Status.AGREED, finding.runCheck?.status, finding.runCheck?.let { "${it.disagreements} ${it.unchecked}" })
     }
 
     @Test
@@ -64,7 +64,7 @@ class ArrivingRecordTest {
     @Test
     fun `a consequence in the cascade of the arrival reads the same fact, and the ancestor that created the record still counts`() {
         // Approve runs before Reimburse in the same transaction and creates the Approval that the trigger of Reimburse reads, so Approval must stay possible.
-        val f = only(
+        val finding = only(
             """
             act Claim { amount: integer }
             act Receipt { claim: one Claim }
@@ -77,13 +77,13 @@ class ArrivingRecordTest {
             """,
             "Reimburse", RefusalKind.ERROR,
         )
-        assertTrue(f.witnessExample.toString().contains("Approval"), f.witnessExample.toString())
+        assertTrue(finding.witnessExample.toString().contains("Approval"), finding.witnessExample.toString())
     }
 
     @Test
     fun `an inline part that arrives with the act does count`() {
         // A line arrives with the order, so some firing finds a line and ends in an accepted state.
-        val f = only(
+        val finding = only(
             """
             act Order { customer: text } with lines
             shape Line { order: one Order
@@ -94,14 +94,14 @@ class ArrivingRecordTest {
             """,
             "Ship", RefusalKind.REFUSED_AT_END,
         )
-        assertNotNull(f.complementWitness)
-        assertTrue(f.complementCheck?.disagreements.orEmpty().isEmpty())
+        assertNotNull(finding.complementWitness)
+        assertTrue(finding.complementCheck?.disagreements.orEmpty().isEmpty())
     }
 
     @Test
     fun `a rule whose subject may be a stored record gets no such fact`() {
         // Mark sets the flag on a claim that an Approval act names, so a claim stored long ago can enter the trigger of Reimburse, and a stored receipt can exist.
-        val f = only(
+        val finding = only(
             """
             act Claim { amount: integer
                         approved: boolean }
@@ -115,7 +115,7 @@ class ArrivingRecordTest {
             """,
             "Reimburse", RefusalKind.REFUSED_AT_END,
         )
-        assertNotNull(f.complementWitness)
+        assertNotNull(finding.complementWitness)
     }
 
     @Test

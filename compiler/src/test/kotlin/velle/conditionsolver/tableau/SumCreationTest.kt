@@ -30,26 +30,26 @@ class SumCreationTest {
 
     @Test
     fun `a fill that the request allows only when the lot holds enough cannot take the lot below zero`() {
-        val f = answer(original("pharmacy"), "RecordFill", "9:")
-        assertEquals(RefusalKind.SAFE, f.kind, f.toString())
+        val finding = answer(original("pharmacy"), "RecordFill", "9:")
+        assertEquals(RefusalKind.SAFE, finding.kind, finding.toString())
     }
 
     @Test
     fun `a count sets the balance to what was counted, so the adjustment cannot take the lot below zero`() {
-        val f = answer(original("pharmacy"), "AdjustCount", "9:")
-        assertEquals(RefusalKind.SAFE, f.kind, f.toString())
+        val finding = answer(original("pharmacy"), "AdjustCount", "9:")
+        assertEquals(RefusalKind.SAFE, finding.kind, finding.toString())
     }
 
     @Test
     fun `the mutant that compares the fill with what was received leaves some fills refused at the end, and a witness shows one`() {
         val search = WitnessBounds(maxSteps = 12, millis = 60_000)
-        val f = answer(mutant("pharmacy", "ph-fill-dispensable-received"), "RecordFill", "9:", search) { it.rule == "RecordFill" && it.constraint.startsWith("9:") }
-        assertEquals(RefusalKind.REFUSED_AT_END, f.kind, f.toString())
+        val finding = answer(mutant("pharmacy", "ph-fill-dispensable-received"), "RecordFill", "9:", search) { it.rule == "RecordFill" && it.constraint.startsWith("9:") }
+        assertEquals(RefusalKind.REFUSED_AT_END, finding.kind, finding.toString())
         // The example shows an earlier fill that the lot already gave out, and the evaluator accepted the example.
-        assertNotNull(f.witnessExample)
-        assertEquals(emptyList(), f.witnessCheck?.disagreements)
-        val w = assertIs<WitnessResult.Found>(f.witnessSearch, f.witnessSearch.toString())
-        assertTrue(w.finalRun.contains("9: never (StockLot where onHand < 0)"), w.finalRun)
+        assertNotNull(finding.witnessExample)
+        assertEquals(emptyList(), finding.witnessCheck?.disagreements)
+        val witness = assertIs<WitnessResult.Found>(finding.witnessSearch, finding.witnessSearch.toString())
+        assertTrue(witness.finalRun.contains("9: never (StockLot where onHand < 0)"), witness.finalRun)
     }
 
     // ── Small specs ─────────────────────────────────────────────────────────
@@ -118,29 +118,29 @@ class SumCreationTest {
 
     @Test
     fun `a rule that rewrites the summed field stays could not tell, and the reason names the write`() {
-        val f = small(
+        val finding = small(
             """
             never (Buy where amount > wallet.left)
             rule Pay when Buy { Charge from { wallet: wallet, amount: amount } }
             rule Cap when (Charge where amount > 100) { amount = 100 }
             """,
         ).single { it.rule == "Pay" }
-        assertEquals(RefusalKind.COULD_NOT_TELL, f.kind, f.toString())
-        assertTrue("amount" in f.reason, f.reason)
-        assertNull(f.witness)
+        assertEquals(RefusalKind.COULD_NOT_TELL, finding.kind, finding.toString())
+        assertTrue("amount" in finding.reason, finding.reason)
+        assertNull(finding.witness)
     }
 
     @Test
     fun `a rule that deletes a record of the summed collection stays could not tell`() {
-        val f = small(
+        val finding = small(
             """
             never (Buy where amount > wallet.left)
             rule Pay when Buy { Charge from { wallet: wallet, amount: amount } }
             rule Prune when (Charge where amount == 0) { delete this }
             """,
         ).single { it.rule == "Pay" }
-        assertEquals(RefusalKind.COULD_NOT_TELL, f.kind, f.toString())
-        assertTrue("delete" in f.reason || "Prune" in f.reason, f.reason)
+        assertEquals(RefusalKind.COULD_NOT_TELL, finding.kind, finding.toString())
+        assertTrue("delete" in finding.reason || "Prune" in finding.reason, finding.reason)
     }
 
     @Test

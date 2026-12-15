@@ -40,9 +40,9 @@ class SumTest {
             .canHold("Invoice", conditions.expanded(conditions.refinement("Probe")!!.condition))
     }
 
-    private fun explanation(v: Verdict): String = assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n")).explanation.joinToString(" ")
+    private fun explanation(verdict: Verdict): String = assertIs<Verdict.Contradictory>(verdict, verdict.lines().joinToString("\n")).explanation.joinToString(" ")
 
-    private fun assertNoClash(v: Verdict) = assertIs<Verdict.NoClashFound>(v, v.lines().joinToString("\n"))
+    private fun assertNoClash(verdict: Verdict) = assertIs<Verdict.NoClashFound>(verdict, verdict.lines().joinToString("\n"))
 
     @Test
     fun `positive amounts from a prohibition keep a sum from going below zero`() {
@@ -100,8 +100,8 @@ class SumTest {
 
     @Test
     fun `a part of the filter gives the limit even with prohibitions off`() {
-        val v = probe("", "sum(payments where amount > 0, amount) < 0", ProhibitionUse.OFF)
-        val text = explanation(v)
+        val verdict = probe("", "sum(payments where amount > 0, amount) < 0", ProhibitionUse.OFF)
+        val text = explanation(verdict)
         println(text)
         assertTrue("from the filter of the collection" in text, text)
         // A filter that does not bound the amount gives nothing.
@@ -161,9 +161,9 @@ class SumTest {
         """.trimIndent()
         val conditions = Conditions(Model(Parser.parse("$base\n$spec\nshape Probe = Invoice where sum(payments, amount) < 0")))
         val tableau = Tableau(conditions, closeCollections = false)
-        val v = tableau.canHold("Invoice", conditions.expanded(conditions.refinement("Probe")!!.condition))
+        val verdict = tableau.canHold("Invoice", conditions.expanded(conditions.refinement("Probe")!!.condition))
         // The lower limit of a payment would need the limit of the refunds, which is given up, so no fact about the payments exists.
-        assertNoClash(v)
+        assertNoClash(verdict)
         assertTrue(tableau.stats.sideQuestions > 0)
         assertEquals(0, tableau.stats.couldNotTell)
     }

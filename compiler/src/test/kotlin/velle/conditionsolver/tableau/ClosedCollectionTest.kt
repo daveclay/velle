@@ -46,8 +46,8 @@ class ClosedCollectionTest {
 
     private fun probe(extra: String, predicate: String, spec: String = base): Verdict = tableauFor(extra, predicate, spec).second
 
-    private fun example(v: Verdict): Example {
-        val possible = assertIs<Verdict.Possible>(v, v.lines().joinToString("\n"))
+    private fun example(verdict: Verdict): Example {
+        val possible = assertIs<Verdict.Possible>(verdict, verdict.lines().joinToString("\n"))
         println(possible.sketch)
         return assertNotNull(possible.sketch.example)
     }
@@ -58,10 +58,10 @@ class ClosedCollectionTest {
 
     @Test
     fun `a paid invoice has one line item and one payment`() {
-        val e = example(probe(positive, "total > 0 and balance <= 0"))
-        assertEquals(1, e.of("Item").size)
-        assertEquals(1, e.of("Payment").size)
-        assertTrue(e.of("Payment").single().number("amount") >= e.of("Item").single().number("price"))
+        val foundExample = example(probe(positive, "total > 0 and balance <= 0"))
+        assertEquals(1, foundExample.of("Item").size)
+        assertEquals(1, foundExample.of("Payment").size)
+        assertTrue(foundExample.of("Payment").single().number("amount") >= foundExample.of("Item").single().number("price"))
     }
 
     @Test
@@ -69,19 +69,19 @@ class ClosedCollectionTest {
         val billing = Conditions(loadModel(File("../examples/billing/billing.velle")))
         val tableau = Tableau(billing)
         val verdict = tableau.canHold("Invoice", billing.expanded(billing.refinement("PaidInvoice")!!.condition))
-        val e = example(verdict)
-        assertEquals(1, e.of("LineItem").size)
-        assertEquals(1, e.of("Payment").size)
-        val item = e.of("LineItem").single()
+        val foundExample = example(verdict)
+        assertEquals(1, foundExample.of("LineItem").size)
+        assertEquals(1, foundExample.of("Payment").size)
+        val item = foundExample.of("LineItem").single()
         // The amount of a line item is its price times its quantity, and the example respects that product.
-        assertEquals(item.number("price") * item.number("quantity"), e.of("Payment").single().number("amount").max(item.number("price") * item.number("quantity")))
+        assertEquals(item.number("price") * item.number("quantity"), foundExample.of("Payment").single().number("amount").max(item.number("price") * item.number("quantity")))
         assertEquals(1, tableau.stats.closingSucceeded)
     }
 
     @Test
     fun `two payments that add up to seven`() {
-        val e = example(probe(positive, "count(payments) == 2 and sum(payments, amount) == 7"))
-        val payments = e.of("Payment")
+        val foundExample = example(probe(positive, "count(payments) == 2 and sum(payments, amount) == 7"))
+        val payments = foundExample.of("Payment")
         assertEquals(2, payments.size)
         assertEquals(java.math.BigDecimal(7), payments.sumOf { it.number("amount") }.stripTrailingZeros().let { java.math.BigDecimal(it.toPlainString()) })
         assertTrue(payments.all { it.number("amount").signum() > 0 })
@@ -90,8 +90,8 @@ class ClosedCollectionTest {
     @Test
     fun `two payments that add up to seven, with whole amounts`() {
         val spec = base.replace("amount: decimal\n  code", "amount: integer\n  code")
-        val e = example(probe(positive, "count(payments) == 2 and sum(payments, amount) == 7", spec))
-        val amounts = e.of("Payment").map { it.number("amount") }
+        val foundExample = example(probe(positive, "count(payments) == 2 and sum(payments, amount) == 7", spec))
+        val amounts = foundExample.of("Payment").map { it.number("amount") }
         assertEquals(2, amounts.size)
         assertEquals(7, amounts.sumOf { it.toInt() })
         assertTrue(amounts.all { it.signum() > 0 && it.scale() <= 0 })
@@ -107,8 +107,8 @@ class ClosedCollectionTest {
 
     @Test
     fun `one approved payment among two is possible`() {
-        val e = example(probe(positive, "count(payments where approved) == 1 and count(payments) == 2"))
-        val payments = e.of("Payment")
+        val foundExample = example(probe(positive, "count(payments where approved) == 1 and count(payments) == 2"))
+        val payments = foundExample.of("Payment")
         assertEquals(2, payments.size)
         assertEquals(1, payments.count { it.values["approved"] == ExBool(true) })
     }
@@ -116,8 +116,8 @@ class ClosedCollectionTest {
     @Test
     fun `a closed example respects a prohibition that reads every record of a shape`() {
         val unique = "$positive\nnever (Payment where exists (Payment as other where other.code == this.code and other != this))"
-        val e = example(probe(unique, "count(payments) == 3 and sum(payments, amount) == 6"))
-        val codes = e.of("Payment").map { it.number("code") }
+        val foundExample = example(probe(unique, "count(payments) == 3 and sum(payments, amount) == 6"))
+        val codes = foundExample.of("Payment").map { it.number("code") }
         assertEquals(3, codes.size)
         assertEquals(3, codes.toSet().size, "the codes must differ: $codes")
     }
@@ -125,8 +125,8 @@ class ClosedCollectionTest {
     @Test
     fun `members are added when the sketch has none`() {
         val (tableau, verdict) = tableauFor(positive, "sum(payments, amount) > 0")
-        val e = example(verdict)
-        assertEquals(1, e.of("Payment").size)
+        val foundExample = example(verdict)
+        assertEquals(1, foundExample.of("Payment").size)
         assertEquals(1, tableau.stats.membersAdded)
     }
 
@@ -182,9 +182,9 @@ class ClosedCollectionTest {
         """.trimIndent()
         val conditions = Conditions(Model(Parser.parse(spec)))
         val verdict = Tableau(conditions).canHold("Order", conditions.expanded(conditions.refinement("Heavy")!!.condition))
-        val e = example(verdict)
-        val heavy = e.of("Shipment").filter { s -> e.of("Parcel").count { it.links["shipment"] == s.id } == 2 }
-        assertTrue(heavy.sumOf { it.number("weight") } > java.math.BigDecimal(10), e.toString())
+        val foundExample = example(verdict)
+        val heavy = foundExample.of("Shipment").filter { shipment -> foundExample.of("Parcel").count { it.links["shipment"] == shipment.id } == 2 }
+        assertTrue(heavy.sumOf { it.number("weight") } > java.math.BigDecimal(10), foundExample.toString())
     }
 
     @Test
@@ -192,7 +192,7 @@ class ClosedCollectionTest {
         val disagreements = ArrayList<String>()
         var checked = 0
         for (spec in File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted()) {
-            val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) { continue }
+            val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) { continue }
             val tableau = Tableau(conditions)
             velle.conditionsolver.map.RefinementMap.build(conditions, spec.nameWithoutExtension, tableau)
             checked += tableau.stats.exactChecked
