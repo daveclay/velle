@@ -37,7 +37,7 @@ The checks that ask the SMT solver, grouped by the kind of question:
 | Group | Checks | What the check asks the SMT solver |
 |---|---|---|
 | Can these conditions hold together, or do they cover every record | V9 (two rules writing one field), V18 (every request answered), V23 and V28 (deletes), V24 and V25 (references and guards that a delete breaks), V5 (writes to a `frozen` field), V27 (deletes of an `undeletable` record), V39 (a condition no record meets), V40 (an act every request of which is forbidden), and the state-flow diagrams (`StateFlowGen.kt`) | One question over the conditions of one record. |
-| What a rule's body does to the rule's own condition | V2, V4, and V7 (a rule that fires again must take its record out of its condition), V38 and A13 (two creating rules under a limit of one record) | One question over the state before the body and the state after the body. |
+| What a rule's body does to the rule's own condition | V2 and V4 (a rule that fires again must take its record out of its condition); V8, V16, and A4, which ask the same question of a rule to learn whether the rule has a guard; V38 and A13 (two creating rules under a limit of one record) | One question over the state before the body and the state after the body. |
 | What a rule does to a prohibition | V10, V26, V29, and A12 (a rule that writes, deletes, or fires without a request, against a `never`), V41 (a rule that cannot fire without breaking a prohibition) | One question over the transaction a rule fires in, and the state the transaction closes in. |
 
 `checks.md` opens with the principle "Fail-closed": where a proof cannot be completed, the validator rejects the spec. V2, V5, V9, V10, V23, V24, V25, V27, and V28 follow that principle. V39, V40, and V41 report only a definite answer, and draw nothing when the SMT solver cannot tell. A12 and A13 turn "the SMT solver cannot tell" into an advisory.
@@ -63,7 +63,7 @@ In the solver project, Dave set a rule on 2026-12-12: a finding of the condition
 | V5, V27 | The refusal analysis's check of writes that an `undeletable` or `frozen` refinement forbids | The same question, and the condition solver proves more (§2.4). |
 | V10, V26, V29, A12, V41 | The refusal analysis | A close question. The refusal analysis also tells a refusal over a transient act apart from a constraint over a kept shape. |
 | V38, A13 | The condition solver's advisory "a rule that can create a second record for the same member" | A different question about the same failure. |
-| V2, V4, V7 | None | The condition solver has the parts that such a question needs (`ApplyWrite.kt`, `TransactionRun.kt`), and asks no such question. |
+| V2, V4, V8, V16, A4 | None | The condition solver has the parts that such a question needs (`ApplyWrite.kt`, `TransactionRun.kt`), and asks no such question. |
 
 What the condition solver finds that no check finds:
 
@@ -161,7 +161,7 @@ Under D1, a spec for which the condition solver can neither prove the delete saf
 
 ### D2. The condition solver answers every question that the checks ask the SMT solver, so that the SMT solver leaves Velle
 
-Does the condition solver answer every question that a check asks the SMT solver today, including the questions that no part of the condition solver asks yet (V2, V4, V7, and the questions of V38 about a rule's body), so that the SMT solver, JavaSMT, and Z3's native libraries leave the build?
+Does the condition solver answer every question that a check asks the SMT solver today, including the questions that no part of the condition solver asks yet (the guard question of V2, V4, V8, V16, and A4, and the question of V38 about a rule's body), so that the SMT solver, JavaSMT, and Z3's native libraries leave the build?
 
 The recommendation waits on the comparison of stage 2 (§4). The comparison asks the SMT solver and the condition solver the same questions over every example spec, every survey spec, and every spec of the diagnostics catalogue. The comparison then lists each question that one of the two settles and the other does not. Two gaps are known before the comparison:
 
@@ -169,7 +169,7 @@ The recommendation waits on the comparison of stage 2 (§4). The comparison asks
   - `working-docs/examples/survey/79-text-conditions-the-tableau-cannot-read-refused.velle`: `starts with` and `contains`, which the SMT solver reads as operations on text, and `length(code) > 3 and length(code) < 2`. The SMT solver does not read a text's length either. The SMT solver treats both mentions of `length(code)` as the same unknown number, so the two comparisons contradict each other. The tableau keeps both comparisons as facts that the tableau does not reason about, and never compares them.
   - `working-docs/examples/survey/80-number-functions-the-tableau-cannot-read-refused.velle`: `abs`, `max`, and `weeks`, which the SMT solver works out and the tableau does not read.
   The comparison of stage 2 looks for the rest of such forms.
-- No part of the condition solver asks the questions of V2, V4, and V7. Each question must be written new, on the condition solver's model of a rule's writes (`ApplyWrite.kt`).
+- No part of the condition solver asks the guard question of V2 and V4, which V8, V16, and A4 also ask, or the question of V38 about what a rule's body does to another rule's condition. Each question must be written new, on the condition solver's model of a rule's writes (`ApplyWrite.kt`).
 
 **Recommendation, pending the comparison:** yes. Each question that the SMT solver settles and the condition solver does not is either taught to the condition solver before the SMT solver leaves, or listed here as a loss that Dave accepts.
 
@@ -178,7 +178,7 @@ The recommendation waits on the comparison of stage 2 (§4). The comparison asks
 - Pro: Z3's native libraries leave the build. Those libraries are about 130 MB of the compiler's jar before compression, and the whole jar is 58 MB compressed.
 - Pro: an answer no longer depends on the SMT solver's step limit or on how a condition is written in Z3's terms.
 - Con: the validator stops reasoning about the content of a text until the tableau learns to.
-- Con: the questions of V2, V4, and V7 are new code, with no tests yet.
+- Con: the guard question and the question of V38 are new code, with no tests yet.
 
 **If we don't**
 - Pro: the SMT solver stays, as a second engine for the questions that the condition solver does not settle.
