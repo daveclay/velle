@@ -165,7 +165,10 @@ Does the condition solver answer every question that a check asks the SMT solver
 
 The recommendation waits on the comparison of stage 2 (§4). The comparison asks the SMT solver and the condition solver the same questions over every example spec, every survey spec, and every spec of the diagnostics catalogue. The comparison then lists each question that one of the two settles and the other does not. Two gaps are known before the comparison:
 
-- The tableau does not read the content of a text: `contains`, `matches`, and `length`. The SMT solver reads a text as a sequence of characters. The validator today refuses `shape Odd = Coupon where length(code) > 3 and length(code) < 2` with V39, because the SMT solver finds that no text has both lengths. The condition solver's README says that the tableau cannot settle such a condition. The comparison of stage 2 pins this case.
+- The tableau does not read several forms that the SMT solver reads. Two survey specs on the branch `oq333` show the forms, and the validator refuses every refinement in both with V39, while the tableau answers "no clash found":
+  - `working-docs/examples/survey/79-text-conditions-the-tableau-cannot-read-refused.velle`: `starts with` and `contains`, which the SMT solver reads as operations on text, and `length(code) > 3 and length(code) < 2`. The SMT solver does not read a text's length either. The SMT solver treats both mentions of `length(code)` as the same unknown number, so the two comparisons contradict each other. The tableau keeps both comparisons as facts that the tableau does not reason about, and never compares them.
+  - `working-docs/examples/survey/80-number-functions-the-tableau-cannot-read-refused.velle`: `abs`, `max`, and `weeks`, which the SMT solver works out and the tableau does not read.
+  The comparison of stage 2 looks for the rest of such forms.
 - No part of the condition solver asks the questions of V2, V4, and V7. Each question must be written new, on the condition solver's model of a rule's writes (`ApplyWrite.kt`).
 
 **Recommendation, pending the comparison:** yes. Each question that the SMT solver settles and the condition solver does not is either taught to the condition solver before the SMT solver leaves, or listed here as a loss that Dave accepts.
