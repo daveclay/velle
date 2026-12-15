@@ -38,7 +38,7 @@ internal class TickRunner(private val system: VelleSystem) {
         // tick in place and the next tick covers the gap (Reference §17)
         persistTick(schedule)
         workingSet.beginSnapshot() // the firings are over: a read after the tick starts from the store
-        val report = TickReport(schedule, system.now, outcome.firings, outcome.failures)
+        val report = TickReport(schedule, system.effectiveNow, outcome.firings, outcome.failures)
         announce(report, outcome.rejected)
         return report
     }
@@ -115,7 +115,7 @@ internal class TickRunner(private val system: VelleSystem) {
         val tickUnit = system.store.openWriteUnit()
         try {
             tickUnit.serialize(setOf(AdmissionKey.Schedule(schedule)))
-            system.store.tickMemory.persistTick(schedule, system.now)
+            system.store.tickMemory.persistTick(schedule, system.effectiveNow)
         } catch (failure: Exception) {
             system.store.endUnit(Outcome.Failed(failure))
             throw failure

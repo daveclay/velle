@@ -69,7 +69,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
         // `on update` timestamps advance at every commit writing a stored field
         for (id in wroteStored) {
             val instance = workingSet.instances[id] ?: continue
-            model.updateTimestampsOf(instance.shape).forEach { timestamp -> setField(instance, timestamp.name, Value.VDateTime(system.now), transaction) }
+            model.updateTimestampsOf(instance.shape).forEach { timestamp -> setField(instance, timestamp.name, Value.VDateTime(system.effectiveNow), transaction) }
         }
         return createdIds
     }
@@ -170,7 +170,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
         // `initially` reads the records that existed before this one (Reference §5)
         workingSet.byShape.getOrPut(creation.shape) { mutableListOf() }.add(id)
         for (timestamp in decl.members.filterIsInstance<TimestampProp>())
-            instance.fields[timestamp.name] = Value.VDateTime(system.now) // create and update both start here
+            instance.fields[timestamp.name] = Value.VDateTime(system.effectiveNow) // create and update both start here
         return id
     }
 
