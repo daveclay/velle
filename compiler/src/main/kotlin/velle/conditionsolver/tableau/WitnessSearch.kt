@@ -76,8 +76,8 @@ class WitnessTarget(val describe: String, val hit: (before: Example, kind: StepK
         ) = WitnessTarget(
             "the rule $rule fires and " + (if (field == null) "deletes" else "writes $field of") + " a record while the record is a member of $refinement",
         ) { _, _, result ->
-            result.writes.any { e ->
-                e.rule == rule && e.field == field && e.before.record(e.record)?.shape?.let(shapeOk) == true && isMember(e.before, e.record, refinement) == true
+            result.writes.any { write ->
+                write.rule == rule && write.field == field && write.before.record(write.record)?.shape?.let(shapeOk) == true && isMember(write.before, write.record, refinement) == true
             }
         }
 
@@ -119,7 +119,7 @@ sealed interface WitnessResult {
          */
         fun proofLines(): List<String> {
             val lines = mutableListOf<String>()
-            steps.forEachIndexed { i, s -> lines += "${i + 1}. ${s.text}" }
+            steps.forEachIndexed { index, step -> lines += "${index + 1}. ${step.text}" }
             lines += "${steps.size + 1}. ${finalStep}"
             val run = finalRun.lines()
             val broken = run.indexOfFirst { it.trim() == "broken constraints:" }
@@ -146,22 +146,22 @@ fun WitnessResult.summary(): String = when (this) {
 
 fun WitnessResult.report(): String = buildString {
     appendLine(summary() + " in $millis ms")
-    when (val r = this@report) {
+    when (val result = this@report) {
         is WitnessResult.Found -> {
-            r.steps.forEachIndexed { i, s ->
-                appendLine("step ${i + 1}: ${s.text}")
+            result.steps.forEachIndexed { index, step ->
+                appendLine("step ${index + 1}: ${step.text}")
             }
-            appendLine("step ${r.steps.size + 1} (the start of the finding): ${r.finalStep}")
+            appendLine("step ${result.steps.size + 1} (the start of the finding): ${result.finalStep}")
             appendLine("books before the last step:")
-            r.before.toString().lines().filter { it.isNotEmpty() }.forEach { appendLine("  $it") }
+            result.before.toString().lines().filter { it.isNotEmpty() }.forEach { appendLine("  $it") }
             appendLine("the last transaction:")
-            r.finalRun.lines().forEach { appendLine("  $it") }
+            result.finalRun.lines().forEach { appendLine("  $it") }
         }
         is WitnessResult.NoWitness -> {
-            appendLine("states expanded: ${r.states}")
-            if (r.unknown.isNotEmpty()) {
-                appendLine("branches that ended as unknown: ${r.unknown.values.sum()}")
-                r.unknown.entries.sortedByDescending { it.value }.take(5).forEach { appendLine("  ${it.value} x ${it.key}") }
+            appendLine("states expanded: ${result.states}")
+            if (result.unknown.isNotEmpty()) {
+                appendLine("branches that ended as unknown: ${result.unknown.values.sum()}")
+                result.unknown.entries.sortedByDescending { it.value }.take(5).forEach { appendLine("  ${it.value} x ${it.key}") }
             }
         }
         is WitnessResult.CannotSearch -> {}
@@ -173,9 +173,9 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private val evaluator = Evaluator(conditions)
     private val runner = TransactionRun(conditions, depthBound = bounds.cascadeDepth, releaseOptionalReferences = true, readCompactFor = true)
 
-    private fun sameShape(a: String, b: String): Boolean {
-        val named = setOf(b) + model.basesOf(b)
-        return a in named || model.basesOf(a).any { it in named }
+    private fun sameShape(shape: String, otherShape: String): Boolean {
+        val named = setOf(otherShape) + model.basesOf(otherShape)
+        return shape in named || model.basesOf(shape).any { it in named }
     }
 
     // ── What the spec says: constants, creators, schedules ──────────────────
@@ -184,9 +184,25 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private val specNumbers: List<BigDecimal>
     private val specWords: List<String>
 
-    /** For each rule, the shapes that the body creates and the fields that the body writes. */
-    private val ruleCreates = HashMap<String, Set<String>>()
-    private val ruleWrites = HashMap<String, Set<String>>()
+    /** For each rule, the shapes that the body of the rule creates and the fields that the body writes. */
+    private class RuleBodyEffects {
+        private val createdShapesByRule = HashMap<String, Set<String>>()
+        private val writtenFieldsByRule = HashMap<String, Set<String>>()
+
+        fun keep(rule: String, createdShapes: Set<String>, writtenFields: Set<String>) {
+            createdShapesByRule[rule] = createdShapes
+            writtenFieldsByRule[rule] = writtenFields
+        }
+
+        fun shapesCreatedBy(rule: String): Set<String> = createdShapesByRule[rule].orEmpty()
+
+        fun fieldsWrittenBy(rule: String): Set<String> = writtenFieldsByRule[rule].orEmpty()
+
+        /** Every shape that some rule creates, once for each rule that creates the shape. */
+        val everyCreatedShape: List<String> get() = createdShapesByRule.values.flatten()
+    }
+
+    private val ruleEffects = RuleBodyEffects()
 
     init {
         val text = model.decls.joinToString("\n") { runCatching { Printer.print(it) }.getOrDefault("") }
@@ -204,18 +220,17 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 }
             }
             walk(rule.body)
-            ruleCreates[rule.name] = created
-            ruleWrites[rule.name] = written
+            ruleEffects.keep(rule.name, created, written)
         }
     }
 
     /** The shapes that some rule creates, with the shapes of their bases. */
-    private val createdByRules: Set<String> = ruleCreates.values.flatten().flatMap { setOf(it) + model.basesOf(it) }.toSet()
+    private val createdByRules: Set<String> = ruleEffects.everyCreatedShape.flatMap { setOf(it) + model.basesOf(it) }.toSet()
 
     /** The shapes that arrive as parts of some act. */
     private val partShapes: Set<String> by lazy {
         model.closures.values.flatMap { edges ->
-            fun parts(e: velle.ClosureEdge): List<String> = listOf(e.partShape) + model.basesOf(e.partShape) + e.children.flatMap(::parts)
+            fun parts(edge: velle.ClosureEdge): List<String> = listOf(edge.partShape) + model.basesOf(edge.partShape) + edge.children.flatMap(::parts)
             edges.flatMap(::parts)
         }.toSet()
     }
@@ -234,9 +249,17 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     /** The shapes that the act creates and the fields that the rules written by the act write, followed through the rules that the created shapes set off. */
     private class Reach(val shapes: Set<String>, val fields: Set<String>)
 
-    private val reaches = HashMap<String, Reach>()
+    /** The reach of each act, worked out once. */
+    private class KeptReaches {
+        private val reachByAct = HashMap<String, Reach>()
 
-    private fun reachOf(act: String): Reach = reaches.getOrPut(act) {
+        /** The reach kept for [act], or the one [computing] gives, which is then kept. */
+        fun reachOf(act: String, computing: () -> Reach): Reach = reachByAct.getOrPut(act, computing)
+    }
+
+    private val reaches = KeptReaches()
+
+    private fun reachOf(act: String): Reach = reaches.reachOf(act) {
         val shapes = linkedSetOf(act)
         val fields = linkedSetOf<String>()
         model.membersOf(act).values.filter { it.stored }.forEach { fields += it.name }
@@ -247,8 +270,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             for (rule in conditions.rules) {
                 val fires = rule.bases.any { base -> shapes.any { sameShape(it, base) } }
                 if (!fires) continue
-                for (s in ruleCreates[rule.name].orEmpty()) if (shapes.add(s)) grew = true
-                for (f in ruleWrites[rule.name].orEmpty()) if (fields.add(f)) grew = true
+                for (createdShape in ruleEffects.shapesCreatedBy(rule.name)) if (shapes.add(createdShape)) grew = true
+                for (writtenField in ruleEffects.fieldsWrittenBy(rule.name)) if (fields.add(writtenField)) grew = true
             }
         }
         Reach(shapes, fields)
@@ -286,26 +309,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private val bootstraps: List<Bootstrap> by lazy {
         val candidates = linkedSetOf<String>()
-        for (act in acts) model.actorOf(act)?.let { a -> candidates += model.basesOf(a.shape).filter { it in model.shapes && it !in model.exposed } }
-        // The shapes that a tick reaches without any act: rules that name a schedule, and the rules that the created shapes set off.
-        val free = linkedSetOf<String>()
-        run {
-            var grew = true
-            var rounds = 0
-            val fired = mutableSetOf<String>()
-            while (grew && rounds++ < 8) {
-                grew = false
-                for (rule in conditions.rules) {
-                    if (rule.name in fired) continue
-                    val byTick = rule.decl.triggers.any { it != "commit" }
-                    val byFree = rule.bases.any { b -> free.any { sameShape(it, b) } }
-                    if (!byTick && !byFree) continue
-                    fired += rule.name
-                    grew = true
-                    for (c in ruleCreates[rule.name].orEmpty()) { free += c; free += model.basesOf(c) }
-                }
-            }
-        }
+        for (act in acts) model.actorOf(act)?.let { actor -> candidates += model.basesOf(actor.shape).filter { it in model.shapes && it !in model.exposed } }
+        val free = shapesReachedWithoutAnAct()
         candidates.mapNotNull { shape ->
             if (shape !in createdByRules || free.any { sameShape(it, shape) }) return@mapNotNull null
             val gates = linkedSetOf<String>()
@@ -320,9 +325,30 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         }
     }
 
+    /** The shapes that a tick reaches without any act: rules that name a schedule, and the rules that the created shapes set off. */
+    private fun shapesReachedWithoutAnAct(): Set<String> {
+        val free = linkedSetOf<String>()
+        var grew = true
+        var rounds = 0
+        val fired = mutableSetOf<String>()
+        while (grew && rounds++ < 8) {
+            grew = false
+            for (rule in conditions.rules) {
+                if (rule.name in fired) continue
+                val byTick = rule.decl.triggers.any { it != "commit" }
+                val byFree = rule.bases.any { base -> free.any { sameShape(it, base) } }
+                if (!byTick && !byFree) continue
+                fired += rule.name
+                grew = true
+                for (createdShape in ruleEffects.shapesCreatedBy(rule.name)) { free += createdShape; free += model.basesOf(createdShape) }
+            }
+        }
+        return free
+    }
+
     /** Whether [record] is inside one of the gates of [bootstrap]: a record of a gate that is a plain shape or a union counts as inside. */
     private fun insideGate(books: Example, record: ExampleRecord, bootstrap: Bootstrap): Boolean =
-        bootstrap.gates.any { g -> isMemberOfRefinement(books, record, g) != false && (sameShape(record.shape, g) || model.typeAccepts(g, record.shape)) }
+        bootstrap.gates.any { gate -> isMemberOfRefinement(books, record, gate) != false && (sameShape(record.shape, gate) || model.typeAccepts(gate, record.shape)) }
 
     // ── The guide ───────────────────────────────────────────────────────────
 
@@ -347,15 +373,15 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         guide ?: return books.records.size.toDouble() * 0.01
         val used = mutableSetOf<Int>()
         var total = 0.0
-        for (g in guide.records) {
+        for (guideRecord in guide.records) {
             var best = 0.0
             var bestId = -1
-            for (r in books.records) {
-                if (r.id in used || !sameShape(r.shape, g.shape)) continue
-                val fields = g.values.keys
-                val same = fields.count { f -> r.values.containsKey(f) && r.values[f] == g.values[f] }
-                val s = (1.0 + same) / (1.0 + fields.size)
-                if (s > best) { best = s; bestId = r.id }
+            for (record in books.records) {
+                if (record.id in used || !sameShape(record.shape, guideRecord.shape)) continue
+                val fields = guideRecord.values.keys
+                val same = fields.count { field -> record.values.containsKey(field) && record.values[field] == guideRecord.values[field] }
+                val share = (1.0 + same) / (1.0 + fields.size)
+                if (share > best) { best = share; bestId = record.id }
             }
             if (bestId >= 0) { used += bestId; total += best }
         }
@@ -368,7 +394,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private class FieldChoices(val name: String, val choices: List<Choice>)
 
-    private fun num(v: Int, whole: Boolean) = ExNumber(BigDecimal(v), whole)
+    private fun num(number: Int, whole: Boolean) = ExNumber(BigDecimal(number), whole)
 
     private fun clockOf(books: Example) = (books.now ?: ExDateTime(BigDecimal("20000.5"))) to (books.today ?: ExDate(BigDecimal(20000)))
 
@@ -388,7 +414,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         fun numbers(whole: Boolean): List<ExValue?> {
             val base = listOf(1, 0, 2, -1, 5, 10).map { num(it, whole) }
             val consts = specNumbers.flatMap { listOf(it, it.add(BigDecimal.ONE), it.subtract(BigDecimal.ONE)) }.map { ExNumber(it, whole && it.stripTrailingZeros().scale() <= 0) }
-            val fromGuide = guideNumbers(guide).map { v -> (v as ExNumber).let { ExNumber(it.value, whole) } }
+            val fromGuide = guideNumbers(guide).map { guideNumber -> (guideNumber as ExNumber).let { ExNumber(it.value, whole) } }
             return fromGuide + base + consts
         }
         when (type) {
@@ -413,16 +439,40 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         return out.distinctBy { it?.toString() + (it as? ExNumber)?.whole }
     }
 
+    /** The shapes that the search can never build, each with the first reason found. */
+    private class UnbuildableShapes {
+        private val reasonByShape = linkedMapOf<String, String>()
+
+        fun clear() = reasonByShape.clear()
+
+        /** Keeps [reason] for [shape], unless a reason for [shape] is kept already. */
+        fun keepFirstReason(shape: String, reason: String) {
+            reasonByShape.putIfAbsent(shape, reason)
+        }
+
+        /** The reasons, in the order the shapes were first found. */
+        val reasons: List<String> get() = reasonByShape.values.toList()
+
+        /** The reason for the first shape that [matches] accepts, or null. */
+        fun reasonForFirst(matches: (String) -> Boolean): String? = reasonByShape.entries.firstOrNull { matches(it.key) }?.value
+    }
+
+    private val unbuildable = UnbuildableShapes()
+
+    /** The value that the `initially` expression [initially] gives a new record of [shape] in [books], or null when the evaluator cannot work the value out. */
+    private fun initialValue(initially: velle.Expr, shape: String, books: Example): ExValue? = runCatching {
+        val writtenInitial = conditions.writtenValue(initially, shape)
+        val temp = Example(books.records, books.now ?: clockOf(books).first, books.today ?: clockOf(books).second)
+        evaluator.valueOf(Example(temp.records + ExampleRecord(-1, shape, "temp", emptyMap()), temp.now, temp.today), -1, writtenInitial)
+    }.getOrNull()
+
     /**
      * The choices for every field of a record of [shape]. Null, with [why] filled in, when a required field has no choice (a link with no record to point at,
      * or a field of a type that the search cannot fill).
      */
-    /** The shapes that the search can never build, with the reason. */
-    private val unbuildable = linkedMapOf<String, String>()
-
     private fun fieldChoices(shape: String, books: Example, guide: Guide?, cap: Int, why: MutableList<String>, pending: Set<String> = emptySet()): List<FieldChoices>? {
         val members = runCatching { model.membersOf(shape) }.getOrNull() ?: run { why += "the shape $shape has no members"; return null }
-        val declared = members.values.associate { it.name to model.shapes[it.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { p -> p.name == it.name } }
+        val declared = members.values.associate { member -> member.name to model.shapes[member.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { storedProp -> storedProp.name == member.name } }
         val out = mutableListOf<FieldChoices>()
         for (info in members.values) {
             if (info.inverse != null || info.type is VType.Coll || info.type is VType.CollS || info.type == VType.Id) continue
@@ -439,8 +489,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 var targets = books.records.filter { sameShape(it.shape, linkShape) || model.typeAccepts(linkShape, it.shape) }
                 // The actor of an act: the books hold the people who may commit the act, and the act names one of them (see `actorCandidates`).
                 if (info.actor) targets = targets.filter { isMemberOfRefinement(books, it, linkShape) != false }
-                    .sortedWith(compareByDescending<ExampleRecord> { t -> if (guideTarget != null && sameShape(t.shape, guideTarget.shape)) guideTarget.values.count { (k, v) -> t.values[k] == v } else 0 }.thenByDescending { it.id })
-                for (t in targets.take(if (info.actor) 4 else 3)) choices += Choice(link = t.id, isLink = true)
+                    .sortedWith(compareByDescending<ExampleRecord> { candidate -> if (guideTarget != null && sameShape(candidate.shape, guideTarget.shape)) guideTarget.values.count { (fieldName, value) -> candidate.values[fieldName] == value } else 0 }.thenByDescending { it.id })
+                for (target in targets.take(if (info.actor) 4 else 3)) choices += Choice(link = target.id, isLink = true)
                 // `? initially required` (Reference section 12, "Deletion"): "required at creation; absent once the seller is deleted". A record that arrives
                 // names the record, and only a deletion makes the field absent later.
                 if (optional && declared[info.name]?.initiallyRequired != true) choices += Choice(link = null, isLink = true)
@@ -449,17 +499,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                     return null
                 }
             } else {
-                val initial = declared[info.name]?.initially?.let { init ->
-                    runCatching {
-                        val v = conditions.writtenValue(init, shape)
-                        val temp = Example(books.records, books.now ?: clockOf(books).first, books.today ?: clockOf(books).second)
-                        evaluator.valueOf(Example(temp.records + ExampleRecord(-1, shape, "temp", emptyMap()), temp.now, temp.today), -1, v)
-                    }.getOrNull()
-                }
-                val pool = scalarPool(inner, shape, info.name, initial, books, guide) ?: run { why += "the field ${info.name} of $shape has a type that the search cannot fill"; unbuildable.putIfAbsent(shape, "the field ${info.name} of $shape has a type that the search cannot fill"); return null }
+                val initial = declared[info.name]?.initially?.let { initially -> initialValue(initially, shape, books) }
+                val pool = scalarPool(inner, shape, info.name, initial, books, guide) ?: run { why += "the field ${info.name} of $shape has a type that the search cannot fill"; unbuildable.keepFirstReason(shape, "the field ${info.name} of $shape has a type that the search cannot fill"); return null }
                 val own = guideValues(guide, shape, info.name)
-                val ordered = if (optional && null !in own) pool.take(1) + listOf(null) + pool.drop(1) else if (optional) pool else pool
-                for (v in ordered.take(cap)) choices += Choice(value = v)
+                val ordered = if (optional && null !in own) pool.take(1) + listOf(null) + pool.drop(1) else pool
+                for (value in ordered.take(cap)) choices += Choice(value = value)
             }
             out += FieldChoices(info.name, choices)
         }
@@ -472,16 +516,16 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         if (fields.isEmpty()) return listOf(emptyList())
         val maxRank = fields.sumOf { it.choices.size - 1 }
         for (level in 0..maxRank) {
-            fun rec(i: Int, left: Int, picked: List<Choice>) {
+            fun pickFrom(fieldIndex: Int, rankLeft: Int, picked: List<Choice>) {
                 if (results.size >= limit) return
-                if (i == fields.size) { if (left == 0) results += picked; return }
-                val rest = fields.drop(i + 1).sumOf { it.choices.size - 1 }
-                for (k in 0 until fields[i].choices.size) {
-                    if (k > left || left - k > rest) continue
-                    rec(i + 1, left - k, picked + fields[i].choices[k])
+                if (fieldIndex == fields.size) { if (rankLeft == 0) results += picked; return }
+                val rest = fields.drop(fieldIndex + 1).sumOf { it.choices.size - 1 }
+                for (choiceRank in 0 until fields[fieldIndex].choices.size) {
+                    if (choiceRank > rankLeft || rankLeft - choiceRank > rest) continue
+                    pickFrom(fieldIndex + 1, rankLeft - choiceRank, picked + fields[fieldIndex].choices[choiceRank])
                 }
             }
-            rec(0, level, emptyList())
+            pickFrom(0, level, emptyList())
             if (results.size >= limit) break
         }
         return results
@@ -490,11 +534,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private fun recordOf(id: Int, shape: String, label: String, fields: List<FieldChoices>, picked: List<Choice>, books: Example, extraLinks: Map<String, Int> = emptyMap()): ExampleRecord {
         val values = linkedMapOf<String, ExValue?>()
         val links = linkedMapOf<String, Int?>()
-        fields.forEachIndexed { i, f ->
-            val c = picked[i]
-            if (c.isLink) links[f.name] = c.link else values[f.name] = c.value
+        fields.forEachIndexed { fieldIndex, field ->
+            val choice = picked[fieldIndex]
+            if (choice.isLink) links[field.name] = choice.link else values[field.name] = choice.value
         }
-        extraLinks.forEach { (k, v) -> links[k] = v }
+        extraLinks.forEach { (fieldName, linkedId) -> links[fieldName] = linkedId }
         // A timestamp is set at creation as `now`.
         for (info in runCatching { model.membersOf(shape) }.getOrNull().orEmpty().values) {
             if (info.timestamp) values[info.name] = books.now ?: clockOf(books).first
@@ -512,9 +556,9 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private class TickMove(val schedule: String, val now: ExDateTime?, val today: ExDate?, override val text: String) : Move
     private class SeedMove(val record: ExampleRecord, override val text: String) : Move
 
-    private fun describe(r: ExampleRecord) = buildString {
-        append(r.shape).append(" #").append(r.id).append(" {")
-        append((r.values.entries.map { "${it.key}=${it.value ?: "none"}" } + r.links.entries.map { "${it.key}=${it.value?.let { v -> "#$v" } ?: "none"}" }).joinToString(", "))
+    private fun describe(record: ExampleRecord) = buildString {
+        append(record.shape).append(" #").append(record.id).append(" {")
+        append((record.values.entries.map { "${it.key}=${it.value ?: "none"}" } + record.links.entries.map { "${it.key}=${it.value?.let { linkedId -> "#$linkedId" } ?: "none"}" }).joinToString(", "))
         append("}")
     }
 
@@ -536,16 +580,16 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 val partRecords = mutableListOf<ExampleRecord>()
                 if (variantWithParts) {
                     fun parts(edges: List<velle.ClosureEdge>, owner: Int, ownerShape: String) {
-                        for (e in edges) {
-                            val partShape = e.partShape
-                            val partChoices = fieldChoices(partShape, books, guide, 3, why, pending = setOfNotNull(e.backRef.ifEmpty { null })) ?: continue
+                        for (edge in edges) {
+                            val partShape = edge.partShape
+                            val partChoices = fieldChoices(partShape, books, guide, 3, why, pending = setOfNotNull(edge.backRef.ifEmpty { null })) ?: continue
                             val choice = combinations(partChoices, 1).firstOrNull() ?: continue
                             val partId = next++
-                            val links = if (e.byValue || e.backRef.isEmpty()) emptyMap() else mapOf(e.backRef to owner)
-                            val rec = recordOf(partId, partShape, "a $partShape of the $ownerShape", partChoices, choice, books, links)
-                            if (e.byValue) extra[e.prop] = partId else partRecords += rec
-                            if (e.byValue) partRecords += rec
-                            parts(e.children, partId, partShape)
+                            val links = if (edge.byValue || edge.backRef.isEmpty()) emptyMap() else mapOf(edge.backRef to owner)
+                            val partRecord = recordOf(partId, partShape, "a $partShape of the $ownerShape", partChoices, choice, books, links)
+                            if (edge.byValue) extra[edge.prop] = partId else partRecords += partRecord
+                            if (edge.byValue) partRecords += partRecord
+                            parts(edge.children, partId, partShape)
                         }
                     }
                     parts(closure, id, act)
@@ -565,8 +609,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         // A bootstrap seed is filtered after the fields are chosen, so the search looks at more combinations than it keeps.
         val pool = if (keep === ANY) limit else limit * 12
         return combinations(fields, pool).map { picked ->
-            val rec = recordOf(freshId(books), shape, "a seeded $shape", fields, picked, books)
-            SeedMove(rec, "seed ${describe(rec)}")
+            val seededRecord = recordOf(freshId(books), shape, "a seeded $shape", fields, picked, books)
+            SeedMove(seededRecord, "seed ${describe(seededRecord)}")
         }.filter { keep(it.record) }.take(limit)
     }
 
@@ -576,9 +620,9 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         val (now, today) = clockOf(books)
         val moves = mutableListOf(TickMove(schedule, null, null, "tick $schedule at the current clock"))
         val later = mutableListOf<Pair<ExDateTime, ExDate>>()
-        guide?.now?.let { g -> guide.today?.let { t -> if (g.days > now.days) later += g to t } }
+        guide?.now?.let { guideNow -> guide.today?.let { guideToday -> if (guideNow.days > now.days) later += guideNow to guideToday } }
         later += ExDateTime(now.days.setScale(0, java.math.RoundingMode.FLOOR).add(BigDecimal(31)).add(BigDecimal("0.5"))) to ExDate(today.days.add(BigDecimal(31)))
-        for ((n, t) in later.distinctBy { it.second }) moves += TickMove(schedule, n, t, "move the clock to $t, then tick $schedule")
+        for ((laterNow, laterToday) in later.distinctBy { it.second }) moves += TickMove(schedule, laterNow, laterToday, "move the clock to $laterToday, then tick $schedule")
         return moves
     }
 
@@ -593,15 +637,15 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private fun doorRefusal(books: Example, records: List<ExampleRecord>): String? {
         val withArrival = Example(books.records + records, books.now, books.today, books.showClock)
-        for (p in conditions.prohibitions) {
-            if (!model.isOverRequestsOnly(p.decl)) continue
-            val expanded = conditions.expanded(p.condition)
-            for (r in records) {
-                if (p.bases.none { sameShape(r.shape, it) }) continue
-                when (evaluator.holds(withArrival, r.id, expanded)) {
-                    true -> return "the door refuses the act: ${p.written}"
+        for (prohibition in conditions.prohibitions) {
+            if (!model.isOverRequestsOnly(prohibition.decl)) continue
+            val expanded = conditions.expanded(prohibition.condition)
+            for (record in records) {
+                if (prohibition.bases.none { sameShape(record.shape, it) }) continue
+                when (evaluator.holds(withArrival, record.id, expanded)) {
+                    true -> return "the door refuses the act: ${prohibition.written}"
                     false -> {}
-                    null -> return "?" + (evaluator.why ?: "the door check could not be decided for ${p.written}")
+                    null -> return "?" + (evaluator.why ?: "the door check could not be decided for ${prohibition.written}")
                 }
             }
         }
@@ -642,23 +686,23 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             var ran = 0
             while (work.isNotEmpty()) {
                 if (ran++ >= 25) return Outcome.Unknown("more than 25 firings behind after commit")
-                val f = work.removeFirst()
-                val member = runner.isMember(state, f.rule, f.record)
+                val firing = work.removeFirst()
+                val member = runner.isMember(state, firing.rule, firing.record)
                 when (member) {
-                    null -> return Outcome.Unknown("the condition of the queued rule ${f.rule} for #${f.record}: ${runner.membershipWhy}")
+                    null -> return Outcome.Unknown("the condition of the queued rule ${firing.rule} for #${firing.record}: ${runner.membershipWhy}")
                     false -> continue
                     true -> {}
                 }
-                val result = runner.run(state, TransactionStart.Direct(f.rule, f.record))
+                val result = runner.run(state, TransactionStart.Direct(firing.rule, firing.record))
                 when (result) {
                     is TransactionResult.CutShort -> return Outcome.Unknown("the run was cut short: ${result.why}")
                     is TransactionResult.CannotRun -> return Outcome.Unknown("the run cannot go on: ${result.why}")
                     is TransactionResult.Settled -> {
                         settledRuns++
-                        if (target.hit(state, StepKind.AFTER_COMMIT, result)) return Outcome.Hit(StepKind.AFTER_COMMIT, state, result, "after commit: ${f.rule} for #${f.record}", log.toString())
+                        if (target.hit(state, StepKind.AFTER_COMMIT, result)) return Outcome.Hit(StepKind.AFTER_COMMIT, state, result, "after commit: ${firing.rule} for #${firing.record}", log.toString())
                         if (result.broken.isEmpty()) {
                             state = result.state
-                            log.append("; after commit ${f.rule} for #${f.record}")
+                            log.append("; after commit ${firing.rule} for #${firing.record}")
                             work.addAll(result.queued)
                         }
                     }
@@ -718,11 +762,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                             changed = true
                             log.append(if (log.isEmpty()) "" else "; ").append("$rule for #$id")
                             if (result.queued.isNotEmpty()) {
-                                val q = afterCommit(state, result.queued, log)
-                                when (q) {
-                                    is Outcome.Hit -> return q
-                                    is Outcome.Moved -> state = q.books
-                                    is Outcome.Unknown -> return q
+                                val afterCommitOutcome = afterCommit(state, result.queued, log)
+                                when (afterCommitOutcome) {
+                                    is Outcome.Hit -> return afterCommitOutcome
+                                    is Outcome.Moved -> state = afterCommitOutcome.books
+                                    is Outcome.Unknown -> return afterCommitOutcome
                                     Outcome.Unchanged -> {}
                                 }
                             }
@@ -739,7 +783,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private class Node(val books: Example, val steps: List<WitnessStep>, val score: Double)
 
     private fun fingerprint(books: Example): String =
-        books.records.sortedBy { it.id }.joinToString("|") { r -> "${r.shape}:${r.values.entries.joinToString(",") { "${it.key}=${it.value}" }}:${r.links}:${r.many}" } +
+        books.records.sortedBy { it.id }.joinToString("|") { record -> "${record.shape}:${record.values.entries.joinToString(",") { "${it.key}=${it.value}" }}:${record.links}:${record.many}" } +
             "@${books.today}${books.now}"
 
     /**
@@ -753,7 +797,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         val session = Session(target)
         unbuildable.clear()
         session.targetRule = targetRule
-        val startClock = (guide?.now?.let { n -> guide.today?.let { t -> ExDateTime(n.days.subtract(BigDecimal(40))) to ExDate(t.days.subtract(BigDecimal(40))) } })
+        val startClock = (guide?.now?.let { guideNow -> guide.today?.let { guideToday -> ExDateTime(guideNow.days.subtract(BigDecimal(40))) to ExDate(guideToday.days.subtract(BigDecimal(40))) } })
             ?: (ExDateTime(BigDecimal("20000.5")) to ExDate(BigDecimal(20000)))
         val root = Example(emptyList(), startClock.first, startClock.second, showClock = true)
         val queue = PriorityQueue<Node>(compareByDescending<Node> { it.score }.thenBy { it.steps.size })
@@ -776,24 +820,24 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             anyMove = true
             for (move in moves) {
                 if (elapsed() > bounds.millis) { stoppedBy = "the time limit of ${bounds.millis / 1000} seconds"; break }
-                when (val out = session.runMove(node.books, move)) {
-                    is Outcome.Hit -> return WitnessResult.Found(node.steps, when (out.kind) { StepKind.ACT, StepKind.SEED -> move.text; StepKind.TICK -> "${move.text}: ${out.what}"; StepKind.AFTER_COMMIT -> "${move.text}, then ${out.what}" }, out.result.report(), out.before, elapsed())
+                when (val outcome = session.runMove(node.books, move)) {
+                    is Outcome.Hit -> return WitnessResult.Found(node.steps, when (outcome.kind) { StepKind.ACT, StepKind.SEED -> move.text; StepKind.TICK -> "${move.text}: ${outcome.what}"; StepKind.AFTER_COMMIT -> "${move.text}, then ${outcome.what}" }, outcome.result.report(), outcome.before, elapsed())
                     is Outcome.Moved -> {
-                        if (!seen.add(fingerprint(out.books))) continue
-                        val step = WitnessStep("${move.text} (${out.log})", out.books)
-                        queue.add(Node(out.books, node.steps + step, score(out.books, guide)))
+                        if (!seen.add(fingerprint(outcome.books))) continue
+                        val step = WitnessStep("${move.text} (${outcome.log})", outcome.books)
+                        queue.add(Node(outcome.books, node.steps + step, score(outcome.books, guide)))
                     }
                     Outcome.Unchanged -> {}
-                    is Outcome.Unknown -> session.noteUnknown(out.why)
+                    is Outcome.Unknown -> session.noteUnknown(outcome.why)
                 }
             }
             if (stoppedBy != null) break
         }
         val millis = elapsed()
-        unbuildable.forEach { (_, reason) -> session.noteUnknown(reason) }
+        unbuildable.reasons.forEach { reason -> session.noteUnknown(reason) }
         val ruleBases = conditions.rules.firstOrNull { it.name == targetRule }?.bases.orEmpty()
-        unbuildable.entries.firstOrNull { (shape, _) -> ruleBases.any { sameShape(shape, it) } }?.let {
-            return WitnessResult.CannotSearch("the start of the finding cannot be built: ${it.value}", millis)
+        unbuildable.reasonForFirst { shape -> ruleBases.any { sameShape(shape, it) } }?.let { reason ->
+            return WitnessResult.CannotSearch("the start of the finding cannot be built: $reason", millis)
         }
         session.blockedOnTarget?.let { return WitnessResult.CannotSearch("a rule on the way to the target cannot be run: $it", millis) }
         if (!anyMove && stoppedBy == null) return WitnessResult.CannotSearch("no act, tick, or seed can be built from empty books", millis)
@@ -807,24 +851,24 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private fun movesFor(books: Example, guide: Guide?, depth: Int): List<Move> {
         val moves = mutableListOf<Move>()
         val why = mutableListOf<String>()
-        val missing = guide?.records.orEmpty().filter { g -> books.records.none { r -> sameShape(r.shape, g.shape) && g.values.all { (k, v) -> r.values[k] == v } } }
+        val missing = guide?.records.orEmpty().filter { guideRecord -> books.records.none { record -> sameShape(record.shape, guideRecord.shape) && guideRecord.values.all { (fieldName, value) -> record.values[fieldName] == value } } }
         fun relevance(shape: String): Int {
             val reach = reachOf(shape)
-            return missing.count { g -> reach.shapes.any { sameShape(it, g.shape) } || g.values.keys.any { it in reach.fields } }
+            return missing.count { guideRecord -> reach.shapes.any { sameShape(it, guideRecord.shape) } || guideRecord.values.keys.any { it in reach.fields } }
         }
         val actOrder = acts.sortedByDescending { relevance(it) }
         for (act in actOrder) {
             val limit = if (guide == null || relevance(act) > 0) bounds.relevantCandidates else bounds.otherCandidates
             moves += actMoves(act, books, guide, limit, why)
         }
-        for (shape in seedShapes.sortedByDescending { s -> missing.count { sameShape(it.shape, s) } }) {
+        for (shape in seedShapes.sortedByDescending { seedShape -> missing.count { sameShape(it.shape, seedShape) } }) {
             val wanted = missing.any { sameShape(it.shape, shape) }
             moves += seedMoves(shape, books, guide, if (wanted || guide == null) 8 else 2, why)
         }
         // The first actor of a shape that only actors of the same shape can create comes from outside the spec (see `Bootstrap`).
-        for (b in bootstraps) {
-            if (books.records.any { insideGate(books, it, b) }) continue
-            moves += seedMoves(b.shape, books, guide, 4, why) { r -> insideGate(Example(books.records + r, books.now, books.today, books.showClock), r, b) }
+        for (bootstrap in bootstraps) {
+            if (books.records.any { insideGate(books, it, bootstrap) }) continue
+            moves += seedMoves(bootstrap.shape, books, guide, 4, why) { seededRecord -> insideGate(Example(books.records + seededRecord, books.now, books.today, books.showClock), seededRecord, bootstrap) }
         }
         for (schedule in schedules) moves += tickMoves(schedule, books, guide)
         return moves
