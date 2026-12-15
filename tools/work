@@ -41,7 +41,7 @@ MAIN_DIR=$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p'
 # The main checkout may be on any branch, so the copy is read from main
 # itself into the script's state directory and run from there.
 if [ -z "${WORK_NO_REEXEC:-}" ]; then
-  COPY_OF_MAIN_DIR="$(cd "$(git -C "$MAIN_DIR" rev-parse --git-common-dir)" && pwd)/work"
+  COPY_OF_MAIN_DIR="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/work"
   COPY_OF_MAIN="$COPY_OF_MAIN_DIR/work-as-main-has-it"
   if git -C "$MAIN_DIR" cat-file -e main:tools/work 2>/dev/null \
     && ! git -C "$MAIN_DIR" show main:tools/work | cmp -s - "$0"; then
