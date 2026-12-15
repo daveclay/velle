@@ -201,12 +201,12 @@ class TransactionRun(
         for (rule in conditions.rules) {
             if (schedule !in rule.decl.triggers) continue
             if (rule.decl.trigger.exit) { unsupported += "the rule ${rule.name} names the schedule $schedule in the exit form"; continue }
-            for (r in books.records) {
-                if (!aboutShape(rule, r.shape)) continue
-                when (isMember(books, rule.name, r.id)) {
-                    true -> firings += rule.name to r.id
+            for (record in books.records) {
+                if (!aboutShape(rule, record.shape)) continue
+                when (isMember(books, rule.name, record.id)) {
+                    true -> firings += rule.name to record.id
                     false -> {}
-                    null -> unsupported += "the condition of ${rule.name} for record #${r.id}: ${membership.why ?: "the evaluator could not decide"}"
+                    null -> unsupported += "the condition of ${rule.name} for record #${record.id}: ${membership.why ?: "the evaluator could not decide"}"
                 }
             }
         }
@@ -216,9 +216,9 @@ class TransactionRun(
     /** The answer of [scheduledFirings]. */
     data class ScheduledFirings(val firings: List<Pair<String, Int>>, val unsupported: List<String>)
 
-    private fun sameShape(a: String, b: String): Boolean {
-        val named = setOf(b) + model.basesOf(b)
-        return a in named || model.basesOf(a).any { it in named }
+    private fun sameShape(shape: String, otherShape: String): Boolean {
+        val named = setOf(otherShape) + model.basesOf(otherShape)
+        return shape in named || model.basesOf(shape).any { it in named }
     }
 
     private fun aboutShape(rule: ResolvedRule, shape: String) = rule.bases.any { sameShape(shape, it) }
@@ -237,7 +237,7 @@ class TransactionRun(
         private val failedFirings = mutableListOf<FailedFiring>()
 
         /** The records that the run has deleted, with the shape that each had, in the order of deletion. */
-        private val deleted = linkedMapOf<Int, String>()
+        private val deleted = DeletedRecords()
 
         /** The ids of the transient arrival, which take part only in the commit of the arrival. */
         private var frozen: Set<Int> = emptySet()
@@ -245,7 +245,7 @@ class TransactionRun(
         /** One more than the highest id that the run has seen, so that a created record never takes the id of a deleted record. */
         private var nextId = highestId(books) + 1
 
-        private val plans = HashMap<String, List<PlannedWrite>>()
+        private val plans = PlansByRule()
 
         fun go(start: TransactionStart): TransactionResult = try {
             when (start) {
@@ -254,10 +254,10 @@ class TransactionRun(
                 is TransactionStart.Arrival -> arrival(start)
             }
             settle()
-        } catch (c: Cannot) {
-            TransactionResult.CannotRun(firings.toList(), queued.toList(), c.message ?: "the run cannot go on")
-        } catch (b: Bound) {
-            TransactionResult.CutShort(firings.toList(), queued.toList(), b.message ?: "the run reached a bound")
+        } catch (cannot: Cannot) {
+            TransactionResult.CannotRun(firings.toList(), queued.toList(), cannot.message ?: "the run cannot go on")
+        } catch (bound: Bound) {
+            TransactionResult.CutShort(firings.toList(), queued.toList(), bound.message ?: "the run reached a bound")
         }
 
         private fun highestId(example: Example) = example.records.maxOfOrNull { it.id } ?: -1
@@ -315,25 +315,25 @@ class TransactionRun(
             val before = state
             val writes = try {
                 checker.resolve(before, planOf(rule), id)
-            } catch (u: RefusalChecker.Undecided) {
-                throw Cannot("the body of ${rule.name} for record #$id: ${u.message}")
+            } catch (undecided: RefusalChecker.Undecided) {
+                throw Cannot("the body of ${rule.name} for record #$id: ${undecided.message}")
             }
-            for (w in writes) when (w) {
-                is Write.Create -> w.absentRequired.forEach { failedFirings += FailedFiring(rule.name, id, w.shape, it) }
-                is Write.Assign -> if (w.absentRequired) failedFirings += FailedFiring(rule.name, id, before.record(w.record)?.shape ?: "?", w.field)
+            for (write in writes) when (write) {
+                is Write.Create -> write.absentRequired.forEach { failedFirings += FailedFiring(rule.name, id, write.shape, it) }
+                is Write.Assign -> if (write.absentRequired) failedFirings += FailedFiring(rule.name, id, before.record(write.record)?.shape ?: "?", write.field)
                 is Write.Delete -> {}
             }
             val deletes = writes.filterIsInstance<Write.Delete>().map { it.record }
-            for (w in writes) when (w) {
-                is Write.Assign -> writeEvents += WriteEvent(rule.name, w.record, w.field, before)
-                is Write.Delete -> writeEvents += WriteEvent(rule.name, w.record, null, before)
+            for (write in writes) when (write) {
+                is Write.Assign -> writeEvents += WriteEvent(rule.name, write.record, write.field, before)
+                is Write.Delete -> writeEvents += WriteEvent(rule.name, write.record, null, before)
                 is Write.Create -> {}
             }
             val others = writes.filter { it !is Write.Delete }
             nextId = maxOf(nextId, highestId(state) + 1)
             state = ApplyWrite.apply(state, others, nextId)
             nextId = maxOf(nextId, highestId(state) + 1)
-            for (d in deletes) this.deleted.putIfAbsent(d, before.record(d)?.shape ?: "?")
+            for (deletedId in deletes) this.deleted.remember(deletedId, before.record(deletedId)?.shape ?: "?")
             if (releaseOptionalReferences && deletes.isNotEmpty()) state = release(state, deletes.toSet(), before)
             process(before, deletes.toSet(), inherited, depth)
             // The commit closes: a deleted record leaves the state.
@@ -342,10 +342,13 @@ class TransactionRun(
 
         /** Lets go of the optional references that point at a record of [gone]. A required reference keeps the pointer, so that the end check can find it. */
         private fun release(example: Example, gone: Set<Int>, before: Example): Example {
-            val records = example.records.map { r ->
-                val letGo = r.links.filter { (field, target) -> target in gone && !isHolding(r.shape, field, target!!, before) }.keys
-                if (letGo.isEmpty()) r
-                else ExampleRecord(r.id, r.shape, r.label, r.values, r.links.mapValues { (f, t) -> if (f in letGo) null else t }, r.many)
+            val records = example.records.map { record ->
+                val letGo = record.links.filter { (field, target) -> target in gone && !isHolding(record.shape, field, target!!, before) }.keys
+                if (letGo.isEmpty()) record
+                else ExampleRecord(
+                    record.id, record.shape, record.label, record.values,
+                    record.links.mapValues { (field, target) -> if (field in letGo) null else target }, record.many,
+                )
             }
             return Example(records, example.now, example.today, example.showClock)
         }
@@ -353,7 +356,7 @@ class TransactionRun(
         /** Whether the field [field] of a record of [shape] is a required reference that holds the deleted record [target]. */
         private fun isHolding(shape: String, field: String, target: Int, before: Example): Boolean {
             val targetShape = before.record(target)?.shape ?: return false
-            return model.holdingFields(targetShape).any { h -> sameShape(shape, h.shape) && h.field == field }
+            return model.holdingFields(targetShape).any { holding -> sameShape(shape, holding.shape) && holding.field == field }
         }
 
         // ── Which rules fire for a commit ───────────────────────────────────
@@ -363,36 +366,49 @@ class TransactionRun(
             for (rule in conditions.rules) {
                 val toRun = firesOnCommit(rule)
                 if (!toRun && !firesAfterCommit(rule)) continue
-                val ids = mutableListOf<Int>()
-                val trigger = rule.decl.trigger
                 fun candidate(id: Int) = id !in inherited && id !in deleted && !(depth > 0 && id in frozen)
-                if (!trigger.exit) {
-                    for (r in after.records) {
-                        if (!aboutShape(rule, r.shape) || !candidate(r.id)) continue
-                        if (!member(after, r.id, rule)) continue
-                        if (before.record(r.id) != null && member(before, r.id, rule)) continue
-                        ids += r.id
-                    }
-                } else {
-                    if (trigger.onPredicateExit) {
-                        for (r in before.records) {
-                            if (!aboutShape(rule, r.shape) || !candidate(r.id) || after.record(r.id) == null) continue
-                            if (member(before, r.id, rule) && !member(after, r.id, rule)) ids += r.id
-                        }
-                    }
-                    if (trigger.onDeletion) {
-                        for (id in deleted.sorted()) {
-                            val r = before.record(id) ?: continue
-                            if (aboutShape(rule, r.shape) && member(before, id, rule)) ids += id
-                        }
-                    }
-                }
+                val ids = if (!rule.decl.trigger.exit) enteringIds(rule, before, after, ::candidate)
+                    else leavingIds(rule, before, after, deleted, ::candidate)
                 for (id in ids) {
                     if (toRun) out += rule to id
                     else queued += Firing(rule.name, id, after.record(id)?.shape ?: before.record(id)?.shape ?: "?", depth + 1)
                 }
             }
             return out
+        }
+
+        /** The records of [after] that the commit from [before] to [after] brings into the condition of [rule], among the records that [candidate] accepts. */
+        private fun enteringIds(rule: ResolvedRule, before: Example, after: Example, candidate: (Int) -> Boolean): List<Int> {
+            val ids = mutableListOf<Int>()
+            for (record in after.records) {
+                if (!aboutShape(rule, record.shape) || !candidate(record.id)) continue
+                if (!member(after, record.id, rule)) continue
+                if (before.record(record.id) != null && member(before, record.id, rule)) continue
+                ids += record.id
+            }
+            return ids
+        }
+
+        /**
+         * The records of [before] that leave the condition of [rule] in the commit from [before] to [after], among the records that [candidate] accepts,
+         * followed by the records of [deleted] that were in the condition, each as the trigger of the rule asks.
+         */
+        private fun leavingIds(rule: ResolvedRule, before: Example, after: Example, deleted: Set<Int>, candidate: (Int) -> Boolean): List<Int> {
+            val ids = mutableListOf<Int>()
+            val trigger = rule.decl.trigger
+            if (trigger.onPredicateExit) {
+                for (record in before.records) {
+                    if (!aboutShape(rule, record.shape) || !candidate(record.id) || after.record(record.id) == null) continue
+                    if (member(before, record.id, rule) && !member(after, record.id, rule)) ids += record.id
+                }
+            }
+            if (trigger.onDeletion) {
+                for (id in deleted.sorted()) {
+                    val record = before.record(id) ?: continue
+                    if (aboutShape(rule, record.shape) && member(before, id, rule)) ids += id
+                }
+            }
+            return ids
         }
 
         /** Whether the record [id] of [example] belongs to the condition of [rule]. The answer is false for a record that is not in the example or has another shape. */
@@ -406,17 +422,17 @@ class TransactionRun(
 
         // ── The body of a rule, as planned writes ───────────────────────────
 
-        private fun planOf(rule: ResolvedRule): List<PlannedWrite> = plans.getOrPut(rule.name) {
+        private fun planOf(rule: ResolvedRule): List<PlannedWrite> = plans.planFor(rule.name) {
             val subject = rule.bases.singleOrNull() ?: throw Cannot("the rule ${rule.name} has no single base shape, so the run cannot tell what the rule writes")
             val refinedAs = (rule.decl.condition as? RefName)?.name?.takeIf { it in model.refinements }
             fun value(expr: velle.Expr): Value {
-                val v = try {
+                val writtenValue = try {
                     conditions.writtenValue(expr, subject, refinedAs)
-                } catch (e: RuntimeException) {
-                    throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which the run cannot resolve: ${e.message}")
+                } catch (exception: RuntimeException) {
+                    throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which the run cannot resolve: ${exception.message}")
                 }
-                v.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which is not resolved: $it") }
-                return v
+                writtenValue.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which is not resolved: $it") }
+                return writtenValue
             }
             rule.decl.body.mapNotNull { item ->
                 when (item) {
@@ -427,24 +443,27 @@ class TransactionRun(
                         val field = if (item.target.segs.isEmpty()) item.target.root else item.target.segs.last().name
                         PlannedWrite.Assign(value(prefix), field, value(item.value))
                     }
-                    is Creation -> {
-                        if (item.forExpr != null && !readCompactFor) throw Cannot("the rule ${rule.name} creates a ${item.shape} with the compact form `for`, which the run does not read")
-                        if (item.alias != null) throw Cannot("the rule ${rule.name} names the ${item.shape} that the rule creates with `as`, which the run does not read")
-                        val given = item.fields.associate { it.name to value(it.value) }.toMutableMap()
-                        if (item.forExpr != null) {
-                            val path = item.forExpr as? PathExpr ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for something that is not a path")
-                            val targetShape = if (path.root == "this" && path.segs.isEmpty()) subject else runCatching { model.pathElementShape(path, subject) }.getOrNull()
-                                ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for ${Printer.expr(path)}, whose shape the run cannot tell")
-                            val fields = model.typeMatchedFields(item.shape, targetShape).filter { it !in given }
-                            val field = fields.singleOrNull() ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for a $targetShape, and ${fields.size} fields of the ${item.shape} take a $targetShape")
-                            given[field] = value(path)
-                        }
-                        PlannedWrite.Create(item.shape, given)
-                    }
+                    is Creation -> plannedCreation(rule, subject, item, ::value)
                     is DeleteStmt -> PlannedWrite.Delete(value(item.target))
                     is ForEach -> throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
                 }
             }
+        }
+
+        /** The planned write for [creation] in the body of [rule], whose base shape is [subject]. [value] reads an expression of the body. */
+        private fun plannedCreation(rule: ResolvedRule, subject: String, creation: Creation, value: (velle.Expr) -> Value): PlannedWrite {
+            if (creation.forExpr != null && !readCompactFor) throw Cannot("the rule ${rule.name} creates a ${creation.shape} with the compact form `for`, which the run does not read")
+            if (creation.alias != null) throw Cannot("the rule ${rule.name} names the ${creation.shape} that the rule creates with `as`, which the run does not read")
+            val given = creation.fields.associate { it.name to value(it.value) }.toMutableMap()
+            if (creation.forExpr != null) {
+                val path = creation.forExpr as? PathExpr ?: throw Cannot("the rule ${rule.name} creates a ${creation.shape} for something that is not a path")
+                val targetShape = if (path.root == "this" && path.segs.isEmpty()) subject else runCatching { model.pathElementShape(path, subject) }.getOrNull()
+                    ?: throw Cannot("the rule ${rule.name} creates a ${creation.shape} for ${Printer.expr(path)}, whose shape the run cannot tell")
+                val fields = model.typeMatchedFields(creation.shape, targetShape).filter { it !in given }
+                val field = fields.singleOrNull() ?: throw Cannot("the rule ${rule.name} creates a ${creation.shape} for a $targetShape, and ${fields.size} fields of the ${creation.shape} take a $targetShape")
+                given[field] = value(path)
+            }
+            return PlannedWrite.Create(creation.shape, given)
         }
 
         // ── The end of the transaction ──────────────────────────────────────
@@ -452,27 +471,27 @@ class TransactionRun(
         private fun settle(): TransactionResult {
             val broken = mutableListOf<BrokenConstraint>()
             val unreadable = mutableListOf<String>()
-            conditions.prohibitions.forEachIndexed { i, p ->
-                if (model.isOverRequestsOnly(p.decl)) return@forEachIndexed
-                val label = "${i + 1}: ${p.written}"
-                val base = p.bases.singleOrNull()
-                val expanded = conditions.expanded(p.condition)
+            conditions.prohibitions.forEachIndexed { index, prohibition ->
+                if (model.isOverRequestsOnly(prohibition.decl)) return@forEachIndexed
+                val label = "${index + 1}: ${prohibition.written}"
+                val base = prohibition.bases.singleOrNull()
+                val expanded = conditions.expanded(prohibition.condition)
                 val unresolved = expanded.unresolvedReasons()
                 if (base == null) { unreadable += "the constraint $label has no single base shape"; return@forEachIndexed }
                 if (unresolved.isNotEmpty()) { unreadable += "the constraint $label has an unresolved part: ${unresolved.first()}"; return@forEachIndexed }
                 val breakers = mutableListOf<Int>()
-                for (r in state.records) {
-                    if (!sameShape(r.shape, base)) continue
-                    when (evaluator.holds(state, r.id, expanded)) {
-                        true -> breakers += r.id
+                for (record in state.records) {
+                    if (!sameShape(record.shape, base)) continue
+                    when (evaluator.holds(state, record.id, expanded)) {
+                        true -> breakers += record.id
                         false -> {}
-                        null -> unreadable += "the constraint $label for record #${r.id}: ${evaluator.why ?: "the evaluator could not decide"}"
+                        null -> unreadable += "the constraint $label for record #${record.id}: ${evaluator.why ?: "the evaluator could not decide"}"
                     }
                 }
                 if (breakers.isNotEmpty()) broken += BrokenConstraint(label, breakers)
             }
             if (unreadable.isNotEmpty()) throw Cannot(unreadable.joinToString("; "))
-            for ((id, shape) in deleted) {
+            for ((id, shape) in deleted.records) {
                 for (holder in model.holdingFields(shape)) {
                     val holders = state.records.filter { sameShape(it.shape, holder.shape) && it.links[holder.field] == id }
                     if (holders.isNotEmpty()) {
@@ -480,8 +499,35 @@ class TransactionRun(
                     }
                 }
             }
-            for (f in failedFirings) broken += BrokenConstraint(f.label, listOf(f.record))
-            return TransactionResult.Settled(firings.toList(), queued.toList(), state, deleted.keys.toList(), broken, writeEvents.toList(), failedFirings.toList())
+            for (failedFiring in failedFirings) broken += BrokenConstraint(failedFiring.label, listOf(failedFiring.record))
+            return TransactionResult.Settled(firings.toList(), queued.toList(), state, deleted.ids, broken, writeEvents.toList(), failedFirings.toList())
         }
     }
+}
+
+/** A record that a transaction run deleted, with the shape that the record had. */
+private data class DeletedRecord(val id: Int, val shape: String)
+
+/** The records that a transaction run has deleted, in the order of deletion. A record that is deleted twice keeps the shape of the first deletion. */
+private class DeletedRecords {
+    private val shapeById = linkedMapOf<Int, String>()
+
+    /** Keeps the deletion of the record [id] of [shape], unless the record was deleted before. */
+    fun remember(id: Int, shape: String) {
+        shapeById.putIfAbsent(id, shape)
+    }
+
+    /** The ids of the deleted records, in the order of deletion. */
+    val ids: List<Int> get() = shapeById.keys.toList()
+
+    /** The deleted records, in the order of deletion. */
+    val records: List<DeletedRecord> get() = shapeById.map { (id, shape) -> DeletedRecord(id, shape) }
+}
+
+/** The planned writes of each rule that a run has read, made the first time that the rule fires. */
+private class PlansByRule {
+    private val planByRule = HashMap<String, List<PlannedWrite>>()
+
+    /** The plan already made for [ruleName], or the plan that [makePlan] makes, which is then kept. */
+    fun planFor(ruleName: String, makePlan: () -> List<PlannedWrite>): List<PlannedWrite> = planByRule.getOrPut(ruleName, makePlan)
 }
