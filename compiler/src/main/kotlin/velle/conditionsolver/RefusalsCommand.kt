@@ -36,10 +36,10 @@ fun findRefusals(specPath: String?, allInputs: Boolean = false, witness: Witness
         val result = try {
             // The condition layer reads `is held` here, because a deletion is refused while a required reference holds the record.
             // Without `--all-inputs` the report lists only the inputs that the door could catch, so only those get a search for the report.
-            Refusals(Conditions(loadModel(spec), readHeld = true), witness, searchRefused = { f -> allInputs || f.attention == Attention.DOOR_GAP || f.attention == Attention.MISSING_DOOR_CHECK }, cascadeDepth = cascadeDepth)
+            Refusals(Conditions(loadModel(spec), readHeld = true), witness, searchRefused = { finding -> allInputs || finding.attention == Attention.DOOR_GAP || finding.attention == Attention.MISSING_DOOR_CHECK }, cascadeDepth = cascadeDepth)
                 .also { it.advisories = true }.run(spec.nameWithoutExtension)
-        } catch (e: Exception) {
-            notLoaded += "${spec.path}: ${e.message?.lineSequence()?.firstOrNull()}"
+        } catch (exception: Exception) {
+            notLoaded += "${spec.path}: ${exception.message?.lineSequence()?.firstOrNull()}"
             continue
         }
         results += result

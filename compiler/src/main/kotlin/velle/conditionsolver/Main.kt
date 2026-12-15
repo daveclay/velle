@@ -39,78 +39,81 @@ fun main(arguments: Array<String>) {
     val expand = "--expand" in arguments
     val check = "--check" in arguments
     val flagAt = arguments.indexOf("--prohibitions")
-    val use = if (flagAt < 0) ProhibitionUse.ALL else {
-        val word = arguments.getOrNull(flagAt + 1)
-        ProhibitionUse.of(word.orEmpty()) ?: run {
-            System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
-            return
-        }
-    }
+    val use = if (flagAt < 0) ProhibitionUse.ALL else prohibitionUseAfterFlag(arguments, flagAt) ?: return
     // The word after --prohibitions is the value of the flag, not the path of a spec.
     val valueFlags = listOf("--witness-seconds", "--witness-steps", "--cascade-depth").map { arguments.indexOf(it) }.filter { it >= 0 }.map { it + 1 }
-    val positional = arguments.filterIndexed { i, a -> !a.startsWith("--") && !(flagAt >= 0 && i == flagAt + 1) && i !in valueFlags }
+    val positional = arguments.filterIndexed { position, argument -> !argument.startsWith("--") && !(flagAt >= 0 && position == flagAt + 1) && position !in valueFlags }
     val depthAt = arguments.indexOf("--cascade-depth")
     val cascadeDepth = if (depthAt < 0) velle.conditionsolver.tableau.DEFAULT_CASCADE_DEPTH else arguments.getOrNull(depthAt + 1)?.toIntOrNull() ?: 0
     if (cascadeDepth < 1) {
         System.err.println("--cascade-depth needs a whole number of at least 1 (got ${arguments.getOrNull(depthAt + 1) ?: "nothing"}).")
         return
     }
-    if ("--map" in arguments) {
-        mapRefinements(positional.firstOrNull(), use)
-        return
-    }
     val secondsAt = arguments.indexOf("--witness-seconds")
     val seconds = if (secondsAt < 0) 10L else arguments.getOrNull(secondsAt + 1)?.toLongOrNull() ?: 10L
     val stepsAt = arguments.indexOf("--witness-steps")
     val steps = if (stepsAt < 0) 12 else arguments.getOrNull(stepsAt + 1)?.toIntOrNull() ?: 12
-    if ("--witness" in arguments && "--refusals" in arguments) {
-        findWitnesses(positional.firstOrNull(), seconds, steps, cascadeDepth)
-        return
-    }
-    if ("--cross-check" in arguments && "--refusals" in arguments) {
-        crossCheckRefusals(positional.firstOrNull())
-        return
-    }
-    if ("--cross-check" in arguments) {
-        crossCheck(positional.firstOrNull())
-        return
-    }
-    if ("--inventory" in arguments) {
-        inventoryUnsettled(positional.firstOrNull())
-        return
-    }
-    if ("--compare-readings" in arguments) {
-        compareReadings(positional.firstOrNull())
-        return
-    }
-    if ("--refusals" in arguments) {
-        val bounds = if ("--no-witness" in arguments) null else velle.conditionsolver.tableau.WitnessBounds(maxSteps = steps, millis = seconds * 1000, cascadeDepth = cascadeDepth)
-        findRefusals(positional.firstOrNull(), "--all-inputs" in arguments, bounds, cascadeDepth)
-        return
-    }
-    if ("--compare-prohibitions" in arguments) {
-        compareProhibitions(positional.firstOrNull())
-        return
-    }
+    val limits = WitnessLimits(seconds, steps, cascadeDepth)
+    if (runReportCommand(arguments, positional.firstOrNull(), use, limits)) return
     val specPath = positional.firstOrNull() ?: ReportFolders.SAMPLE_SPEC
     val conditions = Conditions(loadModel(File(specPath)))
     if (check) {
         check(conditions, specPath, use)
         return
     }
-    fun show(c: Condition) = ConditionPrinter.print(if (expand) conditions.expanded(c) else c, 1)
+    printConditions(conditions, specPath, expand)
+}
+
+/** The setting of `--prohibitions` from the word after the flag at [flagAt], or null, with a message, when the word is not a setting. */
+private fun prohibitionUseAfterFlag(arguments: Array<String>, flagAt: Int): ProhibitionUse? {
+    val word = arguments.getOrNull(flagAt + 1)
+    return ProhibitionUse.of(word.orEmpty()) ?: run {
+        System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
+        null
+    }
+}
+
+/** The limits of the witness search that the command line sets: the time in seconds, the number of steps, and the depth of a cascade. */
+private data class WitnessLimits(val seconds: Long, val steps: Int, val cascadeDepth: Int)
+
+/**
+ * Runs the report command that the flags in [arguments] choose, on the spec at [specPath] or on the examples when [specPath] is null.
+ * Returns false when no flag chooses a report command, so that the caller prints or checks the conditions of one spec instead.
+ */
+private fun runReportCommand(arguments: Array<String>, specPath: String?, use: ProhibitionUse, limits: WitnessLimits): Boolean {
+    when {
+        "--map" in arguments -> mapRefinements(specPath, use)
+        "--witness" in arguments && "--refusals" in arguments -> findWitnesses(specPath, limits.seconds, limits.steps, limits.cascadeDepth)
+        "--cross-check" in arguments && "--refusals" in arguments -> crossCheckRefusals(specPath)
+        "--cross-check" in arguments -> crossCheck(specPath)
+        "--inventory" in arguments -> inventoryUnsettled(specPath)
+        "--compare-readings" in arguments -> compareReadings(specPath)
+        "--refusals" in arguments -> {
+            val bounds = if ("--no-witness" in arguments) null
+            else velle.conditionsolver.tableau.WitnessBounds(maxSteps = limits.steps, millis = limits.seconds * 1000, cascadeDepth = limits.cascadeDepth)
+            findRefusals(specPath, "--all-inputs" in arguments, bounds, limits.cascadeDepth)
+        }
+        "--compare-prohibitions" in arguments -> compareProhibitions(specPath)
+        else -> return false
+    }
+    return true
+}
+
+/** Prints every resolved condition of the spec, each after its names are replaced by their definitions when [expand] is set. */
+private fun printConditions(conditions: Conditions, specPath: String, expand: Boolean) {
+    fun show(condition: Condition) = ConditionPrinter.print(if (expand) conditions.expanded(condition) else condition, 1)
     println("${if (expand) "Expanded" else "Resolved"} conditions of $specPath")
-    for (r in conditions.refinements) {
-        println("\nrefinement ${r.name}, over ${r.bases.joinToString()}")
-        println(show(r.condition))
+    for (refinement in conditions.refinements) {
+        println("\nrefinement ${refinement.name}, over ${refinement.bases.joinToString()}")
+        println(show(refinement.condition))
     }
-    for (r in conditions.rules) {
-        println("\nrule ${r.name}, over ${r.bases.joinToString()}")
-        println(show(r.condition))
+    for (rule in conditions.rules) {
+        println("\nrule ${rule.name}, over ${rule.bases.joinToString()}")
+        println(show(rule.condition))
     }
-    for (p in conditions.prohibitions) {
-        println("\n${p.keyword}: ${p.written}, over ${p.bases.joinToString()}")
-        println(show(p.condition))
+    for (prohibition in conditions.prohibitions) {
+        println("\n${prohibition.keyword}: ${prohibition.written}, over ${prohibition.bases.joinToString()}")
+        println(show(prohibition.condition))
     }
 }
 
@@ -126,8 +129,8 @@ private fun check(conditions: Conditions, specPath: String, use: ProhibitionUse)
             return
         }
         val verdict = tableau.canHold(shape, conditions.expanded(condition))
-        verdict.lines().forEachIndexed { i, line -> println(if (i == 0) "  $line" else line) }
+        verdict.lines().forEachIndexed { lineIndex, line -> println(if (lineIndex == 0) "  $line" else line) }
     }
-    for (r in conditions.refinements) report("refinement", r.name, r.bases, r.condition)
-    for (r in conditions.rules) report("rule", r.name, r.bases, r.condition)
+    for (refinement in conditions.refinements) report("refinement", refinement.name, refinement.bases, refinement.condition)
+    for (rule in conditions.rules) report("rule", rule.name, rule.bases, rule.condition)
 }

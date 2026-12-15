@@ -21,8 +21,8 @@ fun compareProhibitions(specPath: String?) {
     val notLoaded = mutableListOf<String>()
     File(REPORTS).mkdirs()
     for (spec in specs) {
-        val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) {
-            notLoaded += "${spec.path}: ${e.message?.lineSequence()?.firstOrNull()}"
+        val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) {
+            notLoaded += "${spec.path}: ${exception.message?.lineSequence()?.firstOrNull()}"
             continue
         }
         val result = ProhibitionComparison.compare(conditions, spec.nameWithoutExtension)

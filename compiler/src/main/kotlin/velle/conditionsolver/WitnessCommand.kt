@@ -38,20 +38,20 @@ fun findWitnesses(path: String?, seconds: Long, maxSteps: Int, cascadeDepth: Int
     val errors = mutableListOf<WitnessRow>()
     val refused = mutableListOf<WitnessRow>()
     for (spec in witnessSpecs(path)) {
-        val conditions = try { Conditions(loadModel(spec), readHeld = true) } catch (e: Exception) { println("${spec.path}: did not load"); continue }
+        val conditions = try { Conditions(loadModel(spec), readHeld = true) } catch (exception: Exception) { println("${spec.path}: did not load"); continue }
         val name = spec.nameWithoutExtension
-        val result = try { Refusals(conditions, witness = null, cascadeDepth = cascadeDepth).run(name) } catch (e: Exception) { println("$name: the checker stopped: ${e.message}"); continue }
+        val result = try { Refusals(conditions, witness = null, cascadeDepth = cascadeDepth).run(name) } catch (exception: Exception) { println("$name: the checker stopped: ${exception.message}"); continue }
         val search = WitnessSearch(conditions, WitnessBounds(maxSteps = maxSteps, millis = seconds * 1000, cascadeDepth = cascadeDepth))
-        for (f in result.findings) {
-            if (f.kind != RefusalKind.ERROR && f.kind != RefusalKind.SCHEDULED_ERROR && f.kind != RefusalKind.REFUSED_AT_END) continue
-            val decl = conditions.model.rules[f.rule]
+        for (finding in result.findings) {
+            if (finding.kind != RefusalKind.ERROR && finding.kind != RefusalKind.SCHEDULED_ERROR && finding.kind != RefusalKind.REFUSED_AT_END) continue
+            val decl = conditions.model.rules[finding.rule]
             val scheduled = decl != null && decl.triggers.any { it != "commit" }
-            val target = WitnessTarget.forFinding(f.rule, f.constraint, scheduled)
-            val r = search.search(target, f.witnessExample, scheduled, f.rule)
-            val row = WitnessRow(name, f, r)
-            (if (f.kind == RefusalKind.REFUSED_AT_END) refused else errors) += row
-            println("${f.kind.name} | $name | ${f.rule} | ${f.constraint} | ${r.summary()} | ${r.millis} ms")
-            r.report().lines().drop(1).forEach { println("    $it") }
+            val target = WitnessTarget.forFinding(finding.rule, finding.constraint, scheduled)
+            val searchResult = search.search(target, finding.witnessExample, scheduled, finding.rule)
+            val row = WitnessRow(name, finding, searchResult)
+            (if (finding.kind == RefusalKind.REFUSED_AT_END) refused else errors) += row
+            println("${finding.kind.name} | $name | ${finding.rule} | ${finding.constraint} | ${searchResult.summary()} | ${searchResult.millis} ms")
+            searchResult.report().lines().drop(1).forEach { println("    $it") }
         }
     }
     fun totals(label: String, rows: List<WitnessRow>) {

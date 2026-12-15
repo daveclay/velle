@@ -21,7 +21,7 @@ fun inventoryUnsettled(specPath: String?) {
     val all = mutableListOf<BlockedPair>()
     val names = mutableListOf<String>()
     for (spec in specs) {
-        val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) { continue }
+        val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) { continue }
         val tableau = Tableau(conditions, prohibitionUse = ProhibitionUse.ALL)
         val map = RefinementMap.build(conditions, spec.nameWithoutExtension, tableau, useFacts = false)
         names += map.spec

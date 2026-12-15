@@ -26,8 +26,8 @@ fun mapRefinements(specPath: String?, use: ProhibitionUse = ProhibitionUse.ALL) 
     val regionTotals = RegionStats()
     File(REPORTS).mkdirs()
     for (spec in specs) {
-        val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) {
-            notLoaded += "${spec.path}: ${e.message?.lineSequence()?.firstOrNull()}"
+        val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) {
+            notLoaded += "${spec.path}: ${exception.message?.lineSequence()?.firstOrNull()}"
             continue
         }
         val tableau = Tableau(conditions, prohibitionUse = use)
@@ -44,7 +44,7 @@ fun mapRefinements(specPath: String?, use: ProhibitionUse = ProhibitionUse.ALL) 
         println("Wrote $REPORTS/map-index.md.")
     }
     println("Time per spec:")
-    for (m in maps) println("  ${m.spec}: ${m.millis} ms")
+    for (specMap in maps) println("  ${specMap.spec}: ${specMap.millis} ms")
     println("Regions per spec:")
     regionLines.forEach { println(it) }
     println("Regions, over every spec: ${regionTotals.line()}")
