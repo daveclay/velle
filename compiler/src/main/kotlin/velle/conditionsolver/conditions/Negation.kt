@@ -9,15 +9,15 @@ import velle.VType
  */
 
 /**
- * The condition that holds exactly when [c] does not hold. The negation is pushed inward, so the
+ * The condition that holds exactly when [condition] does not hold. The negation is pushed inward, so the
  * result has a [Not] only around a part that cannot be negated further: a presence test, a refinement
  * name, a comparison that may involve a missing value, a [Defined], a [DerivedHolds], or an
  * unresolved part.
  */
-fun negate(c: Condition): Condition = nnf(c, true)
+fun negate(condition: Condition): Condition = nnf(condition, true)
 
-internal fun atLeast(n: Long, c: Collection): Condition = if (n <= 0) Always else AtLeast(n, c)
-internal fun atMost(n: Long, c: Collection): Condition = if (n < 0) Never else AtMost(n, c)
+internal fun atLeast(count: Long, collection: Collection): Condition = if (count <= 0) Always else AtLeast(count, collection)
+internal fun atMost(count: Long, collection: Collection): Condition = if (count < 0) Never else AtMost(count, collection)
 
 // ── Smart constructors ──────────────────────────────────────────────────
 
@@ -43,24 +43,24 @@ internal fun or(parts: List<Condition>): Condition {
 
 // ── Negation normal form ────────────────────────────────────────────────
 
-internal fun normalize(c: Condition): Condition = nnf(c, false)
+internal fun normalize(condition: Condition): Condition = nnf(condition, false)
 
-internal fun nnf(c: Condition, negate: Boolean): Condition = when (c) {
+internal fun nnf(condition: Condition, negate: Boolean): Condition = when (condition) {
     Always -> if (negate) Never else Always
     Never -> if (negate) Always else Never
-    is Not -> nnf(c.inner, !negate)
-    is And -> if (negate) or(c.parts.map { nnf(it, true) }) else and(c.parts.map { nnf(it, false) })
-    is Or -> if (negate) and(c.parts.map { nnf(it, true) }) else or(c.parts.map { nnf(it, false) })
+    is Not -> nnf(condition.inner, !negate)
+    is And -> if (negate) or(condition.parts.map { nnf(it, true) }) else and(condition.parts.map { nnf(it, false) })
+    is Or -> if (negate) and(condition.parts.map { nnf(it, true) }) else or(condition.parts.map { nnf(it, false) })
     is AtLeast -> {
-        val coll = normalize(c.collection)
-        if (negate) atMost(c.count - 1, coll) else AtLeast(c.count, coll)
+        val normalizedCollection = normalize(condition.collection)
+        if (negate) atMost(condition.count - 1, normalizedCollection) else AtLeast(condition.count, normalizedCollection)
     }
     is AtMost -> {
-        val coll = normalize(c.collection)
-        if (negate) atLeast(c.count + 1, coll) else AtMost(c.count, coll)
+        val normalizedCollection = normalize(condition.collection)
+        if (negate) atLeast(condition.count + 1, normalizedCollection) else AtMost(condition.count, normalizedCollection)
     }
     is Compare -> {
-        val flat = booleanForm(Compare(c.op, normalize(c.left), normalize(c.right)))
+        val flat = booleanForm(Compare(condition.op, normalize(condition.left), normalize(condition.right)))
         val folded = foldLiterals(flat)
         when {
             // A comparison of two written values has the same answer in every state, so the answer replaces the comparison.
@@ -71,56 +71,56 @@ internal fun nnf(c: Condition, negate: Boolean): Condition = when (c) {
             else -> Not(flat)
         }
     }
-    is Present -> if (negate) Not(Present(normalize(c.value))) else Present(normalize(c.value))
-    is InRefinement -> if (negate) Not(InRefinement(normalize(c.record), c.name)) else InRefinement(normalize(c.record), c.name)
-    is UnresolvedCondition -> if (negate) Not(c) else c
+    is Present -> if (negate) Not(Present(normalize(condition.value))) else Present(normalize(condition.value))
+    is InRefinement -> if (negate) Not(InRefinement(normalize(condition.record), condition.name)) else InRefinement(normalize(condition.record), condition.name)
+    is UnresolvedCondition -> if (negate) Not(condition) else condition
     // Expansion runs after resolution, so these never reach the normalizer; they are kept whole.
-    is Defined, is DerivedHolds -> if (negate) Not(c) else c
+    is Defined, is DerivedHolds -> if (negate) Not(condition) else condition
 }
 
-internal fun isRequiredBoolean(v: Value) = v is Field && v.type == VType.Bool && !mayBeAbsent(v)
-internal fun isBooleanLiteral(v: Value) = v is Literal && v.kind == "boolean"
+internal fun isRequiredBoolean(value: Value) = value is Field && value.type == VType.Bool && !mayBeAbsent(value)
+internal fun isBooleanLiteral(value: Value) = value is Literal && value.kind == "boolean"
 internal fun Compare.isBooleanForm() = op == CompareOp.EQ && isRequiredBoolean(left) && isBooleanLiteral(right)
-internal fun flipped(l: Literal) = Literal("boolean", (l.text != "true").toString())
+internal fun flipped(literal: Literal) = Literal("boolean", (literal.text != "true").toString())
 
 /** Writes a test of a required boolean field against `true` or `false` as `field == literal`. */
-internal fun booleanForm(c: Compare): Compare {
-    if (c.op != CompareOp.EQ && c.op != CompareOp.NE) return c
-    val (field, lit) = when {
-        isRequiredBoolean(c.left) && isBooleanLiteral(c.right) -> c.left to c.right as Literal
-        isRequiredBoolean(c.right) && isBooleanLiteral(c.left) -> c.right to c.left as Literal
-        else -> return c
+internal fun booleanForm(comparison: Compare): Compare {
+    if (comparison.op != CompareOp.EQ && comparison.op != CompareOp.NE) return comparison
+    val (field, literal) = when {
+        isRequiredBoolean(comparison.left) && isBooleanLiteral(comparison.right) -> comparison.left to comparison.right as Literal
+        isRequiredBoolean(comparison.right) && isBooleanLiteral(comparison.left) -> comparison.right to comparison.left as Literal
+        else -> return comparison
     }
-    return Compare(CompareOp.EQ, field, if (c.op == CompareOp.EQ) lit else flipped(lit))
+    return Compare(CompareOp.EQ, field, if (comparison.op == CompareOp.EQ) literal else flipped(literal))
 }
 
-internal fun normalize(c: Collection): Collection =
-    c.copy(where = c.where?.let { nnf(it, false) }?.takeUnless { it == Always })
+internal fun normalize(collection: Collection): Collection =
+    collection.copy(where = collection.where?.let { nnf(it, false) }?.takeUnless { it == Always })
 
-internal fun normalizeValue(v: Value): Value = normalize(v)
+internal fun normalizeValue(value: Value): Value = normalize(value)
 
-internal fun normalize(v: Value): Value = when (v) {
-    is Count -> Count(normalize(v.collection))
-    is Sum -> Sum(normalize(v.collection), v.field)
-    is Arithmetic -> Arithmetic(v.op, normalize(v.left), normalize(v.right))
-    is Call -> Call(v.name, v.args.map { normalize(it) })
-    is Field -> v.copy(of = normalize(v.of))
-    is DerivedValue -> v
-    is Latest -> Latest(normalize(v.collection), v.keys, v.greatest)
-    is Conditional -> Conditional(nnf(v.condition, false), normalize(v.then), normalize(v.otherwise))
-    else -> v
+internal fun normalize(value: Value): Value = when (value) {
+    is Count -> Count(normalize(value.collection))
+    is Sum -> Sum(normalize(value.collection), value.field)
+    is Arithmetic -> Arithmetic(value.op, normalize(value.left), normalize(value.right))
+    is Call -> Call(value.name, value.args.map { normalize(it) })
+    is Field -> value.copy(of = normalize(value.of))
+    is DerivedValue -> value
+    is Latest -> Latest(normalize(value.collection), value.keys, value.greatest)
+    is Conditional -> Conditional(nnf(value.condition, false), normalize(value.then), normalize(value.otherwise))
+    else -> value
 }
 
 /** Whether the value can be missing: an optional field, a path through one, or `none`. */
-internal fun mayBeAbsent(v: Value): Boolean = when (v) {
-    is Field -> v.type is VType.Optional || mayBeAbsent(v.of)
-    is Literal -> v.kind == "none"
-    is Arithmetic -> mayBeAbsent(v.left) || mayBeAbsent(v.right)
-    is Call -> v.args.any { mayBeAbsent(it) }
+internal fun mayBeAbsent(value: Value): Boolean = when (value) {
+    is Field -> value.type is VType.Optional || mayBeAbsent(value.of)
+    is Literal -> value.kind == "none"
+    is Arithmetic -> mayBeAbsent(value.left) || mayBeAbsent(value.right)
+    is Call -> value.args.any { mayBeAbsent(it) }
     is UnresolvedValue -> true
-    is DerivedValue -> mayBeAbsent(v.field)
+    is DerivedValue -> mayBeAbsent(value.field)
     is Latest -> true
-    is Conditional -> mayBeAbsent(v.then) || mayBeAbsent(v.otherwise)
+    is Conditional -> mayBeAbsent(value.then) || mayBeAbsent(value.otherwise)
     is RecordValue, is Count, is Sum, Now, Today -> false
 }
 
@@ -131,12 +131,12 @@ internal fun mayBeAbsent(v: Value): Boolean = when (v) {
  * logic says that `==` holds between two absent values and fails between an absent and a present one, that `!=` holds exactly
  * when `==` does not, and that an ordered comparison holds only when both sides are present.
  */
-internal fun foldLiterals(c: Compare): Boolean? {
-    val l = c.left as? Literal ?: return null
-    val r = c.right as? Literal ?: return null
-    if (l.kind == "none" || r.kind == "none") {
-        val same = l.kind == r.kind
-        return when (c.op) {
+internal fun foldLiterals(comparison: Compare): Boolean? {
+    val left = comparison.left as? Literal ?: return null
+    val right = comparison.right as? Literal ?: return null
+    if (left.kind == "none" || right.kind == "none") {
+        val same = left.kind == right.kind
+        return when (comparison.op) {
             CompareOp.EQ -> same
             CompareOp.NE -> !same
             else -> false
@@ -144,18 +144,18 @@ internal fun foldLiterals(c: Compare): Boolean? {
     }
     val numeric = setOf("integer", "decimal")
     val order: Int = when {
-        l.kind in numeric && r.kind in numeric ->
-            runCatching { java.math.BigDecimal(l.text).compareTo(java.math.BigDecimal(r.text)) }.getOrNull() ?: return null
-        l.kind == "duration" && r.kind == "duration" -> {
-            val a = durationSeconds(l.text) ?: return null
-            val b = durationSeconds(r.text) ?: return null
-            a.compareTo(b)
+        left.kind in numeric && right.kind in numeric ->
+            runCatching { java.math.BigDecimal(left.text).compareTo(java.math.BigDecimal(right.text)) }.getOrNull() ?: return null
+        left.kind == "duration" && right.kind == "duration" -> {
+            val leftSeconds = durationSeconds(left.text) ?: return null
+            val rightSeconds = durationSeconds(right.text) ?: return null
+            leftSeconds.compareTo(rightSeconds)
         }
-        (l.kind == "text" && r.kind == "text") || (l.kind == "boolean" && r.kind == "boolean") ->
-            if (c.op == CompareOp.EQ || c.op == CompareOp.NE) (if (l.text == r.text) 0 else 1) else return null
+        (left.kind == "text" && right.kind == "text") || (left.kind == "boolean" && right.kind == "boolean") ->
+            if (comparison.op == CompareOp.EQ || comparison.op == CompareOp.NE) (if (left.text == right.text) 0 else 1) else return null
         else -> return null
     }
-    return when (c.op) {
+    return when (comparison.op) {
         CompareOp.EQ -> order == 0
         CompareOp.NE -> order != 0
         CompareOp.LT -> order < 0

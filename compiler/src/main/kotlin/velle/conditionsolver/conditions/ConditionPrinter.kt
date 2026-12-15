@@ -13,11 +13,11 @@ object ConditionPrinter {
         Session(names).print(condition, depth)
 
     /** The condition on a single line. */
-    fun inline(c: Condition, names: (Placeholder) -> String = ::defaultName): String = Session(names).inline(c)
+    fun inline(condition: Condition, names: (Placeholder) -> String = ::defaultName): String = Session(names).inline(condition)
 
-    fun value(v: Value, names: (Placeholder) -> String = ::defaultName): String = Session(names).value(v)
+    fun value(value: Value, names: (Placeholder) -> String = ::defaultName): String = Session(names).value(value)
 
-    private fun defaultName(p: Placeholder) = "${p.shape}#${p.id}"
+    private fun defaultName(placeholder: Placeholder) = "${placeholder.shape}#${placeholder.id}"
 }
 
 /**
@@ -32,32 +32,32 @@ private class Session(private val names: (Placeholder) -> String) {
     fun print(condition: Condition, depth: Int): String =
         buildString { lines(condition, depth, this) }.trimEnd()
 
-    private fun lines(c: Condition, depth: Int, out: StringBuilder) {
+    private fun lines(condition: Condition, depth: Int, out: StringBuilder) {
         val pad = step.repeat(depth)
-        when (c) {
-            is And -> { out.append(pad).append("all of\n"); c.parts.forEach { lines(it, depth + 1, out) } }
-            is Or -> { out.append(pad).append("any of\n"); c.parts.forEach { lines(it, depth + 1, out) } }
-            is Not -> { out.append(pad).append("not\n"); lines(c.inner, depth + 1, out) }
+        when (condition) {
+            is And -> { out.append(pad).append("all of\n"); condition.parts.forEach { lines(it, depth + 1, out) } }
+            is Or -> { out.append(pad).append("any of\n"); condition.parts.forEach { lines(it, depth + 1, out) } }
+            is Not -> { out.append(pad).append("not\n"); lines(condition.inner, depth + 1, out) }
             is Defined -> {
-                out.append(pad).append(value(c.record)).append(" is ").append(c.name).append(", which means:\n")
-                lines(c.definition, depth + 1, out)
+                out.append(pad).append(value(condition.record)).append(" is ").append(condition.name).append(", which means:\n")
+                lines(condition.definition, depth + 1, out)
             }
             is DerivedHolds -> {
-                out.append(pad).append(value(c.field)).append(" holds, which means:\n")
-                lines(c.definition, depth + 1, out)
+                out.append(pad).append(value(condition.field)).append(" holds, which means:\n")
+                lines(condition.definition, depth + 1, out)
             }
-            is AtLeast -> collectionLines("at least ${c.count} of", c.collection, depth, out)
-            is AtMost -> collectionLines("at most ${c.count} of", c.collection, depth, out)
-            else -> out.append(pad).append(inline(c)).append('\n')
+            is AtLeast -> collectionLines("at least ${condition.count} of", condition.collection, depth, out)
+            is AtMost -> collectionLines("at most ${condition.count} of", condition.collection, depth, out)
+            else -> out.append(pad).append(inline(condition)).append('\n')
         }
     }
 
-    private fun collectionLines(label: String, c: Collection, depth: Int, out: StringBuilder) {
+    private fun collectionLines(label: String, collection: Collection, depth: Int, out: StringBuilder) {
         val pad = step.repeat(depth)
-        entering(c) { head ->
+        entering(collection) { head ->
             out.append(pad).append(label).append(' ').append(head)
-            if (c.where == null) out.append('\n')
-            else { out.append(", where\n"); lines(c.where, depth + 1, out) }
+            if (collection.where == null) out.append('\n')
+            else { out.append(", where\n"); lines(collection.where, depth + 1, out) }
         }
     }
 
@@ -66,72 +66,72 @@ private class Session(private val names: (Placeholder) -> String) {
      * and passes the text that introduces the collection to [body]. The `from` of the collection is
      * printed before the label is pushed, because the `from` is read outside the collection.
      */
-    private fun <T> entering(c: Collection, body: (String) -> T): T {
-        val from = (c.source as? Related)?.let { value(it.from) }
+    private fun <T> entering(collection: Collection, body: (String) -> T): T {
+        val from = (collection.source as? Related)?.let { value(it.from) }
         val label = "#${++printed}"
         stack.add(label)
         try {
-            return body(collectionHead(c, label, from))
+            return body(collectionHead(collection, label, from))
         } finally {
             stack.removeAt(stack.lastIndex)
         }
     }
 
     /** The condition on a single line. */
-    fun inline(c: Condition): String = when (c) {
+    fun inline(condition: Condition): String = when (condition) {
         Always -> "always"
         Never -> "never"
-        is And -> c.parts.joinToString(" and ", "(", ")") { inline(it) }
-        is Or -> c.parts.joinToString(" or ", "(", ")") { inline(it) }
-        is Not -> "not ${inline(c.inner)}"
-        is Compare -> "${value(c.left)} ${c.op.symbol} ${value(c.right)}"
-        is Present -> "${value(c.value)} is some"
-        is InRefinement -> "${value(c.record)} is ${c.name}"
-        is Defined -> "${value(c.record)} is ${c.name} (which means: ${inline(c.definition)})"
-        is DerivedHolds -> "${value(c.field)} holds (which means: ${inline(c.definition)})"
-        is AtLeast -> "at least ${c.count} of ${collectionInline(c.collection)}"
-        is AtMost -> "at most ${c.count} of ${collectionInline(c.collection)}"
-        is UnresolvedCondition -> "UNRESOLVED [${c.written}] (${c.why})"
+        is And -> condition.parts.joinToString(" and ", "(", ")") { inline(it) }
+        is Or -> condition.parts.joinToString(" or ", "(", ")") { inline(it) }
+        is Not -> "not ${inline(condition.inner)}"
+        is Compare -> "${value(condition.left)} ${condition.op.symbol} ${value(condition.right)}"
+        is Present -> "${value(condition.value)} is some"
+        is InRefinement -> "${value(condition.record)} is ${condition.name}"
+        is Defined -> "${value(condition.record)} is ${condition.name} (which means: ${inline(condition.definition)})"
+        is DerivedHolds -> "${value(condition.field)} holds (which means: ${inline(condition.definition)})"
+        is AtLeast -> "at least ${condition.count} of ${collectionInline(condition.collection)}"
+        is AtMost -> "at most ${condition.count} of ${collectionInline(condition.collection)}"
+        is UnresolvedCondition -> "UNRESOLVED [${condition.written}] (${condition.why})"
     }
 
-    fun value(v: Value): String = when (v) {
-        is RecordValue -> record(v.record)
+    fun value(value: Value): String = when (value) {
+        is RecordValue -> record(value.record)
         is Field -> {
-            val owner = value(v.of)
+            val owner = value(value.of)
             // A name that holds spaces, such as "a Payment of this", needs brackets before a field name.
-            "${if (v.of is RecordValue && ' ' in owner) "($owner)" else owner}.${v.name}${if (v.derived) " (derived)" else ""}"
+            "${if (value.of is RecordValue && ' ' in owner) "($owner)" else owner}.${value.name}${if (value.derived) " (derived)" else ""}"
         }
-        is DerivedValue -> "${value(v.field.of)}.${v.field.name} (= ${value(v.definition)})"
-        is Literal -> if (v.kind == "text") "\"${v.text}\"" else v.text
-        is Count -> "count(${collectionInline(v.collection)})"
-        is Sum -> "sum(${collectionInline(v.collection)}${v.field?.let { ", $it" } ?: ""})"
-        is Arithmetic -> "(${value(v.left)} ${v.op} ${value(v.right)})"
-        is Call -> "${v.name}(${v.args.joinToString(", ") { value(it) }})"
-        is Latest -> "${if (v.greatest) "latest" else "first"}(${collectionInline(v.collection)} by ${v.keys.joinToString(", ")})"
-        is Conditional -> "(if ${inline(v.condition)} then ${value(v.then)} else ${value(v.otherwise)})"
+        is DerivedValue -> "${value(value.field.of)}.${value.field.name} (= ${value(value.definition)})"
+        is Literal -> if (value.kind == "text") "\"${value.text}\"" else value.text
+        is Count -> "count(${collectionInline(value.collection)})"
+        is Sum -> "sum(${collectionInline(value.collection)}${value.field?.let { ", $it" } ?: ""})"
+        is Arithmetic -> "(${value(value.left)} ${value.op} ${value(value.right)})"
+        is Call -> "${value.name}(${value.args.joinToString(", ") { value(it) }})"
+        is Latest -> "${if (value.greatest) "latest" else "first"}(${collectionInline(value.collection)} by ${value.keys.joinToString(", ")})"
+        is Conditional -> "(if ${inline(value.condition)} then ${value(value.then)} else ${value(value.otherwise)})"
         Now -> "now"
         Today -> "today"
-        is UnresolvedValue -> "UNRESOLVED [${v.written}] (${v.why})"
+        is UnresolvedValue -> "UNRESOLVED [${value.written}] (${value.why})"
     }
 
-    private fun record(r: RecordRef): String = when (r) {
+    private fun record(record: RecordRef): String = when (record) {
         is Subject -> "this"
         // An index that reaches past every collection entered means the part was printed without its host.
-        is Placeholder -> names(r)
-        is Element -> stack.getOrNull(stack.size - 1 - r.up) ?: "^${r.up}"
+        is Placeholder -> names(record)
+        is Element -> stack.getOrNull(stack.size - 1 - record.up) ?: "^${record.up}"
     }
 
-    private fun collectionHead(c: Collection, label: String, from: String?): String = when (val s = c.source) {
+    private fun collectionHead(collection: Collection, label: String, from: String?): String = when (val source = collection.source) {
         is Related -> {
-            val r = s.relationship
-            val how = if (r.direction == Direction.BACKWARD) "related to $from by ${r.declaredOn}.${r.field}"
-            else "held by $from in ${r.declaredOn}.${r.field}"
-            "$label ${c.elementShape} $how"
+            val relationship = source.relationship
+            val how = if (relationship.direction == Direction.BACKWARD) "related to $from by ${relationship.declaredOn}.${relationship.field}"
+            else "held by $from in ${relationship.declaredOn}.${relationship.field}"
+            "$label ${collection.elementShape} $how"
         }
-        is AllOf -> "$label every ${s.shape}"
-        is UnresolvedSource -> "UNRESOLVED [${s.written}] (${s.why})"
+        is AllOf -> "$label every ${source.shape}"
+        is UnresolvedSource -> "UNRESOLVED [${source.written}] (${source.why})"
     }
 
-    private fun collectionInline(c: Collection): String =
-        entering(c) { head -> head + (c.where?.let { " where ${inline(it)}" } ?: "") }
+    private fun collectionInline(collection: Collection): String =
+        entering(collection) { head -> head + (collection.where?.let { " where ${inline(it)}" } ?: "") }
 }
