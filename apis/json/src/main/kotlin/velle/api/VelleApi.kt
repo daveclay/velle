@@ -242,12 +242,12 @@ class VelleApi(val system: VelleSystem, private val clock: Clock? = Clock.system
     fun tick(schedule: String): Map<String, Any?> {
         if (schedule !in schedules) throw ApiException.notFound("no schedule '$schedule'; this system has ${schedules}")
         return scope {
-            val rejections = try {
-                system.tick(schedule); emptyList()
-            } catch (e: TickRejected) {
-                e.rejections.map(wire::rejection)
+            try {
+                val report = system.tick(schedule)
+                linkedMapOf("schedule" to schedule, "at" to report.at.toString(), "rejections" to emptyList<Any>())
+            } catch (rejected: TickRejected) {
+                linkedMapOf("schedule" to schedule, "at" to rejected.at.toString(), "rejections" to rejected.rejections.map(wire::rejection))
             }
-            linkedMapOf("schedule" to schedule, "at" to system.now.toString(), "rejections" to rejections)
         }
     }
 
