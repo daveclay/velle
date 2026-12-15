@@ -123,96 +123,103 @@ class InvariantFacts(
     fun candidates(failed: List<FailedConstraint>, gates: List<FailedGate>, fills: List<FailedFill> = emptyList()): List<Invariant> {
         val out = linkedMapOf<Pair<String, Condition>, Invariant>()
         fun add(base: String, forbidden: Condition, text: String) {
-            val c = normalize(forbidden)
-            if (c.unresolvedReasons().isNotEmpty() || readsClock(c)) return
-            out.putIfAbsent(base to c, Invariant(base, c, text))
+            val normalized = normalize(forbidden)
+            if (normalized.unresolvedReasons().isNotEmpty() || readsClock(normalized)) return
+            out.putIfAbsent(base to normalized, Invariant(base, normalized, text))
         }
-        for (g in gates) {
-            if (g.triggers.isEmpty()) continue
-            val triggerText = g.triggers.joinToString(" and ") { ConditionPrinter.inline(it) }
-            add(g.base, and(g.triggers + g.member), "never (${g.base} where $triggerText and this is ${g.refinement})")
+        for (gate in gates) {
+            if (gate.triggers.isEmpty()) continue
+            val triggerText = gate.triggers.joinToString(" and ") { ConditionPrinter.inline(it) }
+            add(gate.base, and(gate.triggers + gate.member), "never (${gate.base} where $triggerText and this is ${gate.refinement})")
         }
-        for (f in failed) {
-            val s = f.base
-            val rules = conditions.rules.filter { it.name in f.relevantRules && it.bases == setOf(s) }
-            val names = linkedSetOf<String>()
-            val reader = object : Rewriter() {
-                override fun condition(c: Condition): Condition {
-                    if (c is InRefinement) names += c.name
-                    if (c is Defined) names += c.name
-                    return super.condition(c)
-                }
-            }
-            reader.condition(f.unexpanded)
-            for (r in rules) reader.condition(r.condition)
-            val refinements = names.filter { conditions.refinement(it)?.bases == setOf(s) }
-            val terms = linkedSetOf<Collection>()
-            val top = TopCollections()
-            top.condition(f.expanded)
-            for (r in rules) top.condition(conditions.expanded(r.condition))
-            terms += top.found.filter { mentionsSubject(it, s) }
-            for (r in refinements) {
-                val member = conditions.expanded(InRefinement(RecordValue(Subject(s)), r))
-                for (t in terms) {
-                    val exists = AtLeast(1, t)
-                    val written = ConditionPrinter.inline(exists)
-                    add(s, and(listOf(member, Not(exists))), "never ($s where this is $r and not ($written))")
-                    add(s, and(listOf(Not(member), exists)), "never ($s where this is not $r and $written)")
-                }
-            }
-        }
+        for (failedConstraint in failed) addRefinementCandidates(failedConstraint, ::add)
         // A fact that a failed constraint already names keeps the text of that candidate. The candidates for the fills come first, so that the limit on their number does not drop them.
         val named = linkedMapOf<Pair<String, Condition>, Invariant>()
-        for (f in fills) {
-            val c = normalize(f.forbidden)
-            if (c.unresolvedReasons().isNotEmpty() || readsClock(c)) continue
-            named.putIfAbsent(f.base to c, out[f.base to c] ?: Invariant(f.base, c, f.text))
+        for (fill in fills) {
+            val normalized = normalize(fill.forbidden)
+            if (normalized.unresolvedReasons().isNotEmpty() || readsClock(normalized)) continue
+            named.putIfAbsent(fill.base to normalized, out[fill.base to normalized] ?: Invariant(fill.base, normalized, fill.text))
         }
         for ((key, invariant) in out) named.putIfAbsent(key, invariant)
         return named.values.take(maxCandidates)
+    }
+
+    /**
+     * Passes to [add] the two candidates for every pair of a refinement and a collection that [failedConstraint] gives, in the order
+     * that [candidates] describes: the refinements of the shape that the constraint and the triggers of its rules name, and the
+     * collections that they read about `this`.
+     */
+    private fun addRefinementCandidates(failedConstraint: FailedConstraint, add: (String, Condition, String) -> Unit) {
+        val shape = failedConstraint.base
+        val rules = conditions.rules.filter { it.name in failedConstraint.relevantRules && it.bases == setOf(shape) }
+        val names = linkedSetOf<String>()
+        val reader = object : Rewriter() {
+            override fun condition(condition: Condition): Condition {
+                if (condition is InRefinement) names += condition.name
+                if (condition is Defined) names += condition.name
+                return super.condition(condition)
+            }
+        }
+        reader.condition(failedConstraint.unexpanded)
+        for (rule in rules) reader.condition(rule.condition)
+        val refinements = names.filter { conditions.refinement(it)?.bases == setOf(shape) }
+        val terms = linkedSetOf<Collection>()
+        val top = TopCollections()
+        top.condition(failedConstraint.expanded)
+        for (rule in rules) top.condition(conditions.expanded(rule.condition))
+        terms += top.found.filter { mentionsSubject(it, shape) }
+        for (refinement in refinements) {
+            val member = conditions.expanded(InRefinement(RecordValue(Subject(shape)), refinement))
+            for (collection in terms) {
+                val exists = AtLeast(1, collection)
+                val written = ConditionPrinter.inline(exists)
+                add(shape, and(listOf(member, Not(exists))), "never ($shape where this is $refinement and not ($written))")
+                add(shape, and(listOf(Not(member), exists)), "never ($shape where this is not $refinement and $written)")
+            }
+        }
     }
 
     /** The collections that sit directly in a condition, not inside another collection. */
     private class TopCollections : Rewriter() {
         val found = linkedSetOf<Collection>()
 
-        override fun condition(c: Condition): Condition {
+        override fun condition(condition: Condition): Condition {
             if (depth == 0) {
-                if (c is AtLeast) found += c.collection
-                if (c is AtMost) found += c.collection
+                if (condition is AtLeast) found += condition.collection
+                if (condition is AtMost) found += condition.collection
             }
-            return super.condition(c)
+            return super.condition(condition)
         }
 
-        override fun value(v: Value): Value {
+        override fun value(value: Value): Value {
             if (depth == 0) {
-                if (v is Count) found += v.collection
-                if (v is Sum) found += v.collection
-                if (v is Latest) found += v.collection
+                if (value is Count) found += value.collection
+                if (value is Sum) found += value.collection
+                if (value is Latest) found += value.collection
             }
-            return super.value(v)
+            return super.value(value)
         }
     }
 
-    private fun mentionsSubject(c: Collection, shape: String): Boolean {
+    private fun mentionsSubject(collection: Collection, shape: String): Boolean {
         var found = false
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is RecordValue && v.record is Subject && v.record.shape == shape) found = true
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is RecordValue && value.record is Subject && value.record.shape == shape) found = true
+                return super.value(value)
             }
-        }.value(Count(c))
+        }.value(Count(collection))
         return found
     }
 
-    private fun readsClock(c: Condition): Boolean {
+    private fun readsClock(condition: Condition): Boolean {
         var found = false
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v == Now || v == Today) found = true
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value == Now || value == Today) found = true
+                return super.value(value)
             }
-        }.condition(c)
+        }.condition(condition)
         return found
     }
 
@@ -261,7 +268,7 @@ class InvariantFacts(
             val assumed = alive.map { ProvenInvariant(it, it in commit, rounds, emptyList()) }
             val answers = host(commit, assumed).commitStep()
             val dropped = commit.filter { answers[it] != null }
-            commitReasons += dropped.associateWith { answers.getValue(it)!! }
+            commitReasons.record(dropped.associateWith { answers.getValue(it)!! })
             if (dropped.isEmpty()) break
             commit = commit - dropped.toSet()
         }
@@ -270,9 +277,22 @@ class InvariantFacts(
         return ProvenInvariants(proven, unproven, elapsed(), stoppedBy)
     }
 
-    private val commitReasons = linkedMapOf<Invariant, String>()
+    private val commitReasons = ReasonsBrokenBetweenCommits()
 
-    private fun reasonOf(i: Invariant, everyCommit: Boolean): String =
+    private fun reasonOf(invariant: Invariant, everyCommit: Boolean): String =
         if (everyCommit) "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration, and the single commit of every rule that moves what the fact reads keeps the fact, so the fact holds between commits too."
-        else "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration. ${commitReasons[i]?.let { "The fact can be broken between commits, because $it" } ?: ""}".trim()
+        else "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration. ${commitReasons.reasonFor(invariant)?.let { "The fact can be broken between commits, because $it" } ?: ""}".trim()
+}
+
+/** For each fact that a single commit can break, the reason that the stronger step over single commits gave. */
+private class ReasonsBrokenBetweenCommits {
+    private val reasonByInvariant = linkedMapOf<Invariant, String>()
+
+    /** Keeps every reason in [reasons], replacing an earlier reason for the same fact. */
+    fun record(reasons: Map<Invariant, String>) {
+        reasonByInvariant += reasons
+    }
+
+    /** The reason kept for [invariant], or null when no single commit was found to break the fact. */
+    fun reasonFor(invariant: Invariant): String? = reasonByInvariant[invariant]
 }
