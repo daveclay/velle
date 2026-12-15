@@ -1,0 +1,50 @@
+-- Subscriptions with an optional automatic top-up (case 2: a fix that works only sometimes).
+--
+-- What the spec models: the same renewal as subscription-overdraw. In addition,
+-- an account may opt in to an automatic top-up: when a charge takes the balance
+-- below zero, a rule adds the customer's chosen top-up amount.
+--
+-- The flaw: the top-up fixes the state only for accounts that opted in, and only
+-- when the chosen amount is big enough. An account that did not opt in, or one
+-- whose top-up is too small, still ends the renewal past its credit limit.
+--
+-- What the checker SHOULD report:
+--   rule Renew, constraint `never (Account where balance + creditLimit < 0)`,
+--   kind SCHEDULED_ERROR. Some firing (no opt-in, or a small top-up) ends
+--   forbidden, and the strict test needs only one.
+--   rule TopUp, same constraint: not an error. TopUp only raises the balance
+--   (top-ups are positive), so SAFE is the best answer. REFUSED_AT_END would be
+--   tolerable, because TopUp can start from the deep state a charge left. An
+--   ERROR for TopUp would be wrong.
+--   The remaining constraints are not moved by either rule.
+
+act Account {
+    owner: text
+    balance: integer initially 0
+    creditLimit: integer initially 0
+    autoTopUp: boolean initially false
+    topUpAmount: integer initially 0
+}
+
+act Subscription {
+    account: one Account
+    price: integer
+    paidThrough: Date
+}
+
+never (Account where balance + creditLimit < 0)
+never (Account where creditLimit < 0)
+never (Account where topUpAmount < 0)
+never (Subscription where price <= 0)
+
+shape DueSubscription = Subscription where paidThrough <= today
+shape LowBalance = Account where balance < 0 and autoTopUp
+
+rule Renew when DueSubscription on Nightly {
+    account.balance = account.balance - price
+    this.paidThrough = today + 30 days
+}
+
+rule TopUp when LowBalance {
+    balance = balance + topUpAmount
+}

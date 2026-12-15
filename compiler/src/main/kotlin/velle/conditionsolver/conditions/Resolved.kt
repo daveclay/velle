@@ -1,0 +1,156 @@
+package velle.conditionsolver.conditions
+
+import velle.VType
+
+/*
+ * Resolved conditions: the result of looking up every name in a Velle condition exactly once and
+ * storing the answer. Two spellings of the same idea resolve to objects that are equal.
+ */
+
+/** A record that a condition talks about. */
+sealed interface RecordRef {
+    val shape: String
+}
+
+/** The record that the refinement, rule, or prohibition is defined over (`this`). */
+data class Subject(override val shape: String) : RecordRef
+
+/**
+ * One element of a collection, named by how far away the collection is from the place that reads
+ * the element. This is a relative index, also called a de Bruijn index.
+ *
+ * Start at the place where the element is read, and count the collections that enclose that place,
+ * from the inside outward. [up] is 0 for the innermost enclosing collection, 1 for the collection
+ * around that one, and so on. A reference to `this` is not counted, because [Subject] has no index.
+ *
+ * Because the number depends only on the nesting around the reading place, and never on where the
+ * whole condition sits inside a larger condition, the same sub-structure gets the same elements in
+ * every host. One detail matters for [Related.from]: the records are related to something that
+ * exists before the collection binds its own element, so the index in `from` is counted from the
+ * scope outside the collection, not from inside the collection's `where`.
+ *
+ * Example: in `exists (payments where exists (refunds))`, the inner collection is read inside the
+ * `where` of the payments collection. Its `from` is `Element(0, "Payment")`. Inside the inner
+ * `where`, `Element(0, "Refund")` is the refund and `Element(1, "Payment")` is the payment.
+ */
+data class Element(val up: Int, override val shape: String) : RecordRef
+
+/**
+ * A stand-in record that only the tableau creates. A placeholder has no field values: the tableau
+ * uses the placeholder to say "some record of this shape" and never to pick a real record.
+ */
+data class Placeholder(val id: Int, override val shape: String) : RecordRef
+
+sealed interface Condition
+data object Always : Condition
+data object Never : Condition
+
+/** Every part holds. The parts are flattened, so none of them is an [And]. */
+data class And(val parts: List<Condition>) : Condition
+
+/** At least one part holds. The parts are flattened, so none of them is an [Or]. */
+data class Or(val parts: List<Condition>) : Condition
+data class Not(val inner: Condition) : Condition
+data class Compare(val op: CompareOp, val left: Value, val right: Value) : Condition
+
+/** The value is present (`x is some`). `x is none` is `Not(Present(x))`. */
+data class Present(val value: Value) : Condition
+
+/** The record is a member of the named refinement (`x is Overdue`, or a bare `Overdue`). */
+data class InRefinement(val record: Value, val name: String) : Condition
+data class AtLeast(val count: Long, val collection: Collection) : Condition
+data class AtMost(val count: Long, val collection: Collection) : Condition
+
+/** The record is in the refinement [name], whose definition, re-anchored on [record], is [definition]. */
+data class Defined(val record: Value, val name: String, val definition: Condition) : Condition
+
+/** A boolean derived property that holds, with its definition re-anchored. */
+data class DerivedHolds(val field: Field, val definition: Condition) : Condition
+
+/** A part of the condition that this layer cannot resolve, kept with its original text. */
+data class UnresolvedCondition(val written: String, val why: String) : Condition
+
+enum class CompareOp(val symbol: String) {
+    EQ("=="), NE("!="), LT("<"), LE("<="), GT(">"), GE(">=");
+
+    /** The operator that holds exactly when this operator does not, for values that are present. */
+    fun negated(): CompareOp = when (this) {
+        EQ -> NE; NE -> EQ; LT -> GE; GE -> LT; LE -> GT; GT -> LE
+    }
+
+    /** The operator to use when the two sides swap places. */
+    fun mirrored(): CompareOp = when (this) {
+        EQ -> EQ; NE -> NE; LT -> GT; GT -> LT; LE -> GE; GE -> LE
+    }
+
+    companion object {
+        fun of(symbol: String): CompareOp? = entries.firstOrNull { it.symbol == symbol }
+    }
+}
+
+sealed interface Value
+
+/** A whole record, such as `this` or a collection element. */
+data class RecordValue(val record: RecordRef) : Value
+
+/** A field read from a record value. [owner] is the shape that the member belongs to. */
+data class Field(val of: Value, val owner: String, val name: String, val type: VType, val derived: Boolean) : Value
+
+/** The derived property [field], whose definition, re-anchored on the record the field is read from, is [definition]. */
+data class DerivedValue(val field: Field, val definition: Value) : Value
+
+/** A literal such as an integer, decimal, text, boolean, none, duration, or empty. */
+data class Literal(val kind: String, val text: String) : Value
+data class Count(val collection: Collection) : Value
+data class Sum(val collection: Collection, val field: String?) : Value
+data class Arithmetic(val op: String, val left: Value, val right: Value) : Value
+data class Call(val name: String, val args: List<Value>) : Value
+
+/**
+ * `latest(C by f1, f2)`, or `first(C by f1, f2)` when [greatest] is false: the record of [collection] with the greatest (or least)
+ * ordering keys, compared by the first key, then by the second to break a tie, and so on. The value stands for a record, and
+ * the value is absent when the collection is empty. The selection is deterministic: two reads of the same selection over the same
+ * collection give the same record. The Reference does not say which of several tied records wins, so a reasoner may assume only that
+ * the record is a member of the collection and that no member has a greater key.
+ */
+data class Latest(val collection: Collection, val keys: List<String>, val greatest: Boolean) : Value
+
+/** `if condition then then else otherwise` used as a value: the value of [then] when the condition holds, and the value of [otherwise] when the condition does not hold. */
+data class Conditional(val condition: Condition, val then: Value, val otherwise: Value) : Value
+data object Now : Value
+data object Today : Value
+data class UnresolvedValue(val written: String, val why: String) : Value
+
+enum class Direction { FORWARD, BACKWARD }
+
+/**
+ * A relationship between two shapes, named by the field that declares the link.
+ * For BACKWARD, [declaredOn] holds the field that points at [target]; the related records are of
+ * [declaredOn]. For FORWARD, [declaredOn] holds a `many` field whose records are of [target].
+ * Example: `payments` on an Invoice is `Relationship("Payment", "invoice", "Invoice", BACKWARD, false)`.
+ */
+data class Relationship(
+    val declaredOn: String,
+    val field: String,
+    val target: String,
+    val direction: Direction,
+    val many: Boolean,
+) {
+    /** The shape of the records that the relationship leads to. */
+    val elementShape: String get() = if (direction == Direction.BACKWARD) declaredOn else target
+}
+
+/**
+ * A set of records of shape [elementShape]. While the [where] condition is read, each record in turn
+ * is the element of this collection, which the where condition names as `Element(0, elementShape)`.
+ */
+data class Collection(val source: Source, val elementShape: String, val where: Condition?)
+
+sealed interface Source
+
+/** The records related to [from] through [relationship]. */
+data class Related(val from: Value, val relationship: Relationship) : Source
+
+/** Every record of a shape, with no link to any other record. */
+data class AllOf(val shape: String) : Source
+data class UnresolvedSource(val written: String, val why: String) : Source

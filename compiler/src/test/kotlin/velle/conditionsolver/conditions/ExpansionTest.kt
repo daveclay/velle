@@ -1,0 +1,262 @@
+package velle.conditionsolver.conditions
+
+import velle.conditionsolver.loadModel
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import velle.Model
+import velle.Parser
+
+class ExpansionTest {
+    private fun load(path: String) = Conditions(loadModel(File("../examples/$path")))
+    private val billing by lazy { load("billing/billing.velle") }
+    private val bookings by lazy { load("bookings/bookings.velle") }
+
+    private fun expandedRefinement(cs: Conditions, name: String) = cs.expanded(cs.refinement(name)!!.condition)
+
+    /** Every [Defined] and [DerivedValue] inside a condition, outermost first. */
+    private fun nodes(condition: Condition): List<Any> = buildList { walk(condition, this) }
+    private fun walk(condition: Condition, out: MutableList<Any>) {
+        when (condition) {
+            is And -> condition.parts.forEach { walk(it, out) }
+            is Or -> condition.parts.forEach { walk(it, out) }
+            is Not -> walk(condition.inner, out)
+            is Compare -> { walk(condition.left, out); walk(condition.right, out) }
+            is Present -> walk(condition.value, out)
+            is InRefinement -> walk(condition.record, out)
+            is AtLeast -> walk(condition.collection, out)
+            is AtMost -> walk(condition.collection, out)
+            is Defined -> { out.add(condition); walk(condition.record, out); walk(condition.definition, out) }
+            is DerivedHolds -> { out.add(condition); walk(condition.definition, out) }
+            else -> {}
+        }
+    }
+    private fun walk(value: Value, out: MutableList<Any>) {
+        when (value) {
+            is Field -> walk(value.of, out)
+            is Count -> walk(value.collection, out)
+            is Sum -> walk(value.collection, out)
+            is Arithmetic -> { walk(value.left, out); walk(value.right, out) }
+            is Call -> value.args.forEach { walk(it, out) }
+            is DerivedValue -> { out.add(value); walk(value.definition, out) }
+            else -> {}
+        }
+    }
+    private fun walk(collection: Collection, out: MutableList<Any>) {
+        (collection.source as? Related)?.let { walk(it.from, out) }
+        collection.where?.let { walk(it, out) }
+    }
+
+    @Test
+    fun `billing refused and applicable due changes share one Defined`() {
+        val dueChange = Subject("ChangeDueDate")
+        val invoice = billing.model.membersOf("ChangeDueDate").getValue("invoice")
+        val field = Field(RecordValue(dueChange), "ChangeDueDate", "invoice", invoice.type, false)
+        val issuances = Collection(
+            Related(field, Relationship("Issuance", "invoice", "Invoice", Direction.BACKWARD, false)),
+            "Issuance",
+            null,
+        )
+        val expected = Defined(field, "IssuedInvoice", AtLeast(1, issuances))
+        assertEquals(expected, expandedRefinement(billing, "RefusedDueChange"))
+        val applicable = assertIs<Not>(expandedRefinement(billing, "ApplicableDueChange"))
+        assertEquals(expected, applicable.inner)
+        assertEquals(Not(expected), applicable)
+    }
+
+    @Test
+    fun `bookings re-anchors a definition on a collection element`() {
+        val unserved = expandedRefinement(bookings, "Unserved")
+        val defined = nodes(unserved).filterIsInstance<Defined>().single { it.name == "StandingBooking" }
+        val cancellations = Collection(
+            Related(
+                RecordValue(Element(0, "Booking")),
+                Relationship("Cancellation", "booking", "Booking", Direction.BACKWARD, false),
+            ),
+            "Cancellation",
+            null,
+        )
+        assertEquals(
+            Defined(RecordValue(Element(0, "Booking")), "StandingBooking", AtMost(0, cancellations)),
+            defined,
+        )
+        // The Defined sits inside the where of the collection of bookings.
+        val outer = assertIs<AtMost>(unserved)
+        assertEquals("Booking", outer.collection.elementShape)
+        assertTrue(nodes(outer.collection.where!!).contains(defined))
+    }
+
+    @Test
+    fun `a chain of refinements expands through every link`() {
+        val actionableOverdue = expandedRefinement(billing, "ActionableOverdue")
+        val names = nodes(actionableOverdue).filterIsInstance<Defined>().map { it.name }
+        assertEquals(listOf("OverdueInvoice", "ArchivedInvoice"), names)
+        val and = assertIs<And>(actionableOverdue)
+        assertIs<Defined>(and.parts[0])
+        assertEquals(Not::class, and.parts[1]::class)
+        assertEquals("ArchivedInvoice", assertIs<Defined>((and.parts[1] as Not).inner).name)
+        // The rule that names ActionableOverdue reaches the whole chain.
+        val rule = billing.rules.single { it.name == "RemindOverdue" }
+        val ruleNames = nodes(billing.expanded(rule.condition)).filterIsInstance<Defined>().map { it.name }
+        assertEquals(listOf("ActionableOverdue", "OverdueInvoice", "ArchivedInvoice"), ruleNames)
+    }
+
+    @Test
+    fun `balance expands to equal derived values in two refinements`() {
+        fun balances(name: String) = nodes(expandedRefinement(billing, name)).filterIsInstance<DerivedValue>()
+            .filter { it.field.name == "balance" }
+        val paid = balances("PaidInvoice").single()
+        val overdue = balances("OverdueInvoice").single()
+        // The two hosts place the balance at different positions, yet the relative indices agree.
+        assertEquals(paid, overdue)
+        // The definition reads total, which is itself a derived property.
+        assertTrue(nodes(Compare(CompareOp.EQ, paid, paid)).filterIsInstance<DerivedValue>().any { it.field.name == "total" })
+    }
+
+    private val sameSetSpec = """
+        act Customer { name: text }
+        act Invoice { customer: one Customer }
+        act Payment { invoice: one Invoice
+          amount: decimal }
+        shape A = Invoice where count(payments where amount > 5) > 0
+        shape B = Customer where exists (invoices where count(payments where amount > 5) > 0)
+    """.trimIndent()
+
+    @Test
+    fun `the same set of records is equal in different hosts`() {
+        val cs = conditions(sameSetSpec)
+        val conditionOfA = cs.refinement("A")!!.condition
+        val conditionOfB = assertIs<AtLeast>(cs.refinement("B")!!.condition)
+        val inner = assertIs<AtLeast>(conditionOfB.collection.where)
+        assertEquals(1, inner.count)
+        // Only the `from` differs: it reads the invoice element of the outer collection instead of `this`.
+        val from = assertIs<Related>(inner.collection.source).from
+        assertEquals(RecordValue(Element(0, "Invoice")), from)
+        val a1 = assertIs<AtLeast>(conditionOfA)
+        assertEquals(RecordValue(Subject("Invoice")), assertIs<Related>(a1.collection.source).from)
+        assertEquals(a1.collection.where, inner.collection.where)
+        val host = RecordValue(Element(0, "Invoice"))
+        assertEquals(inner, Expansion.Substituter(host).condition(conditionOfA))
+    }
+
+    @Test
+    fun `substitution shifts the record under the collections of a definition`() {
+        val cs = conditions(
+            """
+            act Slot { name: text }
+            act Booking { slot: one Slot
+              createdOn: timestamp on create }
+            act Cancellation { booking: one Booking
+              requestedOn: timestamp on create }
+            shape Recent = Booking where not exists (Cancellation where booking == this and requestedOn > this.createdOn)
+            shape X = Slot where exists (bookings where Recent)
+            """.trimIndent(),
+        )
+        val conditionOfX = assertIs<AtLeast>(expandedRefinement(cs, "X"))
+        val defined = nodes(conditionOfX).filterIsInstance<Defined>().single { it.name == "Recent" }
+        assertEquals(RecordValue(Element(0, "Booking")), defined.record)
+        val cancellations = assertIs<AtMost>(defined.definition).collection
+        // The correlated `from` is read outside the cancellations collection, so the index is not shifted.
+        assertEquals(RecordValue(Element(0, "Booking")), assertIs<Related>(cancellations.source).from)
+        // The `this.createdOn` is read inside the cancellations collection, so the index is shifted by one.
+        val compare = assertIs<Compare>(cancellations.where)
+        val created = assertIs<Field>(compare.right)
+        assertEquals("createdOn", created.name)
+        assertEquals(RecordValue(Element(1, "Booking")), created.of)
+        // The cancellation's own field still reads the innermost element.
+        assertEquals(RecordValue(Element(0, "Cancellation")), assertIs<Field>(compare.left).of)
+    }
+
+    @Test
+    fun `a captured derived property stays a field`() {
+        val cs = conditions(
+            """
+            act Invoice { total: decimal }
+            shape Archived = Invoice where total > 0 {
+              captured sealedTotal: decimal = total
+            }
+            shape Big = Archived where sealedTotal > 5
+            """.trimIndent(),
+        )
+        val fields = nodes(cs.expanded(cs.refinement("Big")!!.condition))
+        assertTrue(fields.none { it is DerivedValue })
+        assertTrue(fields.any { it is Defined })
+    }
+
+    @Test
+    fun `a boolean derived property becomes DerivedHolds`() {
+        val cs = conditions(
+            """
+            act Invoice { total: decimal
+              large: boolean = total > 100 }
+            shape Flagged = Invoice where large
+            shape Plain = Invoice where not large
+            """.trimIndent(),
+        )
+        val holds = assertIs<DerivedHolds>(expandedRefinement(cs, "Flagged"))
+        assertIs<Compare>(holds.definition)
+        assertEquals(Not(holds), expandedRefinement(cs, "Plain"))
+    }
+
+    private fun conditions(spec: String) = Conditions(Model(Parser.parse(spec)))
+
+    @Test
+    fun `a refinement that refers to itself ends and stays unexpanded inside`() {
+        val cs = conditions(
+            """
+            act Invoice { total: decimal }
+            act Payment { invoice: one Invoice }
+            shape Loop = Invoice where total > 0 and not exists (Payment where invoice == this and invoice is Loop)
+            """.trimIndent(),
+        )
+        val loopCondition = expandedRefinement(cs, "Loop")
+        // The first use of Loop expands once. The use of Loop inside that definition stays a name.
+        val defined = nodes(loopCondition).filterIsInstance<Defined>().single { it.name == "Loop" }
+        assertTrue(nodes(defined.definition).filterIsInstance<Defined>().isEmpty())
+        assertTrue(defined.definition.toString().contains("InRefinement(record=Field"))
+    }
+
+    @Test
+    fun `a cycle through a derived property ends`() {
+        val cs = conditions(
+            """
+            act Invoice { total: decimal
+              flagged: boolean = this is Looped }
+            shape Looped = Invoice where flagged
+            """.trimIndent(),
+        )
+        val loopedCondition = expandedRefinement(cs, "Looped")
+        val found = nodes(loopedCondition)
+        assertTrue(found.any { it is DerivedHolds })
+        assertTrue(found.filterIsInstance<Defined>().size <= 1)
+    }
+
+    @Test
+    fun `the depth limit leaves deeper names unexpanded`() {
+        val cs = billing
+        val shallow = Expansion(cs, maxDepth = 1).expand(cs.rules.single { it.name == "RemindOverdue" }.condition)
+        val names = nodes(shallow).filterIsInstance<Defined>().map { it.name }
+        assertEquals(listOf("ActionableOverdue"), names)
+        assertTrue(shallow.toString().contains("InRefinement(record=RecordValue(record=Subject(shape=Invoice)), name=OverdueInvoice)"))
+        assertEquals(emptyList(), nodes(Expansion(cs, maxDepth = 0).expand(cs.rules.single { it.name == "RemindOverdue" }.condition)))
+    }
+
+    @Test
+    fun `every example spec expands every condition`() {
+        var specs = 0
+        var expanded = 0
+        File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
+            val cs = try { Conditions(loadModel(file)) } catch (exception: Throwable) { return@forEach }
+            specs++
+            for (condition in cs.all) {
+                cs.expanded(condition)
+                expanded++
+            }
+        }
+        println("expanded $expanded conditions in $specs specs")
+        assertTrue(specs > 5)
+    }
+}

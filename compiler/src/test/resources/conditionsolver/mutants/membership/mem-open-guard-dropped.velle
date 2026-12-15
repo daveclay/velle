@@ -1,0 +1,443 @@
+-- MUTANT (written before the checker was run on it; the expectation below is not to be edited).
+-- What changed: the guard conjunct 'not exists OpenDelinquencyFlag for this' is dropped from the trigger of OpenDelinquencyEpisode.
+-- Original line: when (Delinquent where not exists OpenDelinquencyFlag for this) {
+-- New line: when Delinquent {
+-- Expected effect: harmless: in every state that the rules can produce, a member holds an open flag only while the member is Delinquent, because CloseDelinquencyEpisode resolves the flag in the same transaction in which the member leaves Delinquent. A member who enters Delinquent therefore never has an open flag already, and the dropped guard never changes a firing. A hand-made book with a non-delinquent member who holds an open flag would break constraint 4, but no rule can produce that book.
+
+-- Membership: a streaming-service membership system — the second Velle spec.
+-- Complements billing.velle by exercising what it doesn't: optional fields and
+-- narrowing (`is some`, `?.`), an optional self-relationship, or-composition and
+-- refinement-of-refinement chains, the ledger pattern with latest(...), the
+-- flag-witness guard, min/lowercase, `tolerates duplication`, `initially today`,
+-- `timestamp on update`, count over shape-name and inferred collections, `as`
+-- bindings with a reach-back, a sibling join, bare `frozen`, an act-sourced
+-- capture read at exit, the reconciliation latch pair, episodes as data with
+-- the refinement-subject singular query (`(OpenDelinquencyFlag for this)`),
+-- `as` on a creation, the compact `for` creation form, `tolerates loss`, mixed
+-- `on commit, <tick>` triggers, and a pure-classification refinement (rung 1).
+--
+-- Comment convention (as in billing.velle): plain comments tell the business
+-- story; `velle:` comments note the language machinery on show.
+
+-- ── Plans and members ────────────────────────────────────────────────────────
+
+-- A streaming service: members subscribe to a priced plan, may have been
+-- referred by another member, and carry a balance that deposits top up and
+-- renewal charges draw down. The email on file is whatever they gave us most
+-- recently, normalized to lowercase.
+-- velle: optional self-relationship, `timestamp on update`, a derived property
+-- reading the email-change ledger below. The sign-up is the input; the member
+-- record is what the service keeps, its bookkeeping fields system-maintained
+-- on the rule-created record (V21).
+act Plan {
+    name: text
+    price: decimal
+}
+
+transient act SignUp {
+    name: text
+    signupEmail: text
+    plan: one Plan
+    referredBy: one Member?
+}
+
+shape Member {
+    name: text
+    signupEmail: text
+    plan: one Plan
+    referredBy: one Member?
+    joinedOn: timestamp on create
+    lastChangedOn: timestamp on update
+    balance: decimal initially 0
+    lowestBalance: decimal initially 0
+    visitCount: long initially 0 tolerates duplication
+    suspended: boolean initially false
+    engagementScore: double initially 0
+    totalDeposited: decimal = sum(deposits, amount)
+    email: text = if exists EmailChange for this then
+                  lowercase(latest(EmailChange for this by changedOn).newEmail)
+                  else lowercase(signupEmail)
+}
+
+rule AdmitMember when SignUp {
+    Member from { name: name, signupEmail: signupEmail, plan: plan, referredBy: referredBy }
+}
+
+-- Nobody gets referral credit for referring themselves.
+-- velle: a named-refinement `never` — a stated fact about the data, held at
+-- every transaction's close
+shape SelfReferral = Member where referredBy is some and referredBy == this
+never SelfReferral
+
+-- Every new member is welcomed the moment they join.
+-- velle: the compact `for` creation form
+shape WelcomeNote {
+    member: one Member
+    sentOn: DateTime
+}
+
+rule SendWelcome when Member {
+    WelcomeNote for this sentOn: now
+}
+
+-- ── Email changes ────────────────────────────────────────────────────────────
+
+-- Members change their email over time, and the history matters — old
+-- addresses explain old notifications. Nothing is edited: every change is
+-- kept, and the current email is simply the newest one.
+-- velle: the ledger pattern — ordered by the ledger shape's sole creation
+-- timestamp, derived `email` above selects the latest; the change request is
+-- the input, the ledger entry the durable trace
+transient act ChangeEmail {
+    member: one Member
+    newEmail: text
+}
+
+shape EmailChange {
+    member: one Member
+    newEmail: text
+    changedOn: timestamp on create
+}
+
+rule RecordEmailChange when ChangeEmail {
+    EmailChange from { member: member, newEmail: newEmail }
+}
+
+-- ── Visits ───────────────────────────────────────────────────────────────────
+
+-- Every visit bumps the member's visit counter. The counter feeds
+-- recommendations, so a rare double-count is a shrug, not an incident.
+act Visit {
+    member: one Member
+    minutes: integer
+}
+
+never (Visit where minutes <= 0)
+
+-- velle: unguarded self-referential fold on a backstopped cadence — the
+-- duplication hazard is real and signed on the field (`tolerates duplication`,
+-- Reference §19)
+rule CountVisit when Visit on commit, Hourly {
+    member.visitCount = member.visitCount + 1
+}
+
+-- Each visit also pings the analytics pipeline. If a ping goes missing,
+-- nobody minds.
+-- velle: previews the external-effect escape — the ping may be dropped
+-- (`tolerates loss`; Reference §11, "forced boundaries")
+shape AnalyticsPing {
+    visit: one Visit
+    pingedOn: DateTime
+}
+
+rule PingAnalytics when Visit tolerates loss {
+    AnalyticsPing from { visit: this, pingedOn: now }
+}
+
+-- ── Deposits ─────────────────────────────────────────────────────────────────
+
+-- Members top up their balance with deposits. A deposit must land on the
+-- balance exactly once — promptly, and even if the system crashes mid-way.
+-- velle: the flag-witness guard, `after commit` with an hourly backstop; the
+-- `applied` flag is system-maintained, so it lives on the rule-created record
+transient act MakeDeposit {
+    member: one Member
+    amount: decimal
+}
+
+never (MakeDeposit where amount <= 0)
+
+shape Deposit {
+    member: one Member
+    amount: decimal
+    applied: boolean initially false
+}
+
+rule RecordDeposit when MakeDeposit {
+    Deposit from { member: member, amount: amount }
+}
+
+shape UnappliedDeposit = Deposit where not applied
+
+rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
+    member.balance = member.balance + amount
+    this.applied = true
+}
+
+-- ── Renewal charges ──────────────────────────────────────────────────────────
+
+-- Active members are charged their plan price monthly — never more than one
+-- charge per 30 days, and suspended members are not charged at all. The
+-- charge is recorded first, then applied to the balance exactly once, so a
+-- crash can never lose track of money in flight.
+-- velle: intent before effect; a time-windowed guard on the tick; the
+-- evidence-witness guard on the apply
+shape Charge {
+    member: one Member
+    amount: decimal
+    reference: text initially randomUUID
+    requestedOn: Date initially today
+}
+
+shape ActiveMember = Member where not suspended
+
+rule RenewMembership
+    when (ActiveMember where
+          not exists (Charge where member == this and requestedOn > today - 30 days))
+    on Monthly {
+    Charge from { member: this, amount: plan.price }
+}
+
+shape ChargeApplication {
+    charge: one Charge
+    appliedOn: DateTime
+}
+
+shape UnappliedCharge = Charge where not exists ChargeApplication for this
+
+rule ApplyCharge when UnappliedCharge after commit, Hourly {
+    member.balance = member.balance - amount
+    ChargeApplication from { charge: this, appliedOn: now }
+}
+
+-- ── Delinquency ──────────────────────────────────────────────────────────────
+
+-- A member whose balance has gone negative is delinquent.
+shape Delinquent = Member where balance < 0
+
+-- Deeply negative accounts are worth reporting on — but nothing acts on the
+-- classification, so it is just a question the data can answer.
+-- velle: rung 1, pure classification — no rule, no machinery
+shape DeepDelinquent = Member where balance < -100
+
+-- We track the worst balance each member has ever hit.
+-- velle: a fold accepted as written (min): duplication- and order-insensitive, no guard owed
+rule TrackLowestBalance when Delinquent {
+    this.lowestBalance = min(this.lowestBalance, this.balance)
+}
+
+-- Delinquent members lose service overnight, and get it back the night after
+-- they recover. A dip that opens and closes within the same day never
+-- matters.
+-- velle: rung 2, the reconciliation latch pair — idempotent nightly sweeps,
+-- transient blips deliberately unobserved
+rule SuspendDelinquents when (Delinquent where not suspended) on Nightly {
+    this.suspended = true
+}
+
+rule RestoreService when (Member where suspended and balance >= 0) on Nightly {
+    this.suspended = false
+}
+
+-- Each stretch of delinquency is an episode with a beginning and an end, so
+-- the business can ask "how many times has this member gone delinquent, and
+-- for how long?" Going delinquent opens a flag; recovering closes it.
+-- velle: rung 3, episodes as data — the flag/resolution pair makes each
+-- episode a queryable fact
+shape DelinquencyFlag {
+    member: one Member
+    flaggedOn: Date
+}
+
+shape DelinquencyResolution {
+    flag: one DelinquencyFlag
+    resolvedOn: Date
+}
+
+shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+
+rule OpenDelinquencyEpisode
+    when Delinquent {
+    DelinquencyFlag from { member: this, flaggedOn: today }
+}
+
+-- A member has at most one open flag at a time.
+-- velle: a constraint (Reference §21), held at the end of every transaction;
+-- it is what lets the rule below read the member's open flag as one record
+never (Member where count(OpenDelinquencyFlag where member == this) > 1)
+
+-- velle: `(OpenDelinquencyFlag for this)` reads the one open flag of the
+-- member (singular_references.md); the compiler accepts it because the
+-- prohibition above says there is at most one
+rule CloseDelinquencyEpisode when leaving Delinquent {
+    DelinquencyResolution from {
+        flag: (OpenDelinquencyFlag for this)
+        resolvedOn: today
+    }
+}
+
+-- A third episode makes a member chronic: open an account review — once,
+-- ever — and write the audit entry that names the review it opened.
+-- velle: count over a shape-name collection, `as` naming a created record so
+-- a second creation in the same body can point at it (Reference §14), a note
+-- made from the member's own values (Reference §5, "Text made from other
+-- values"), and a mixed commit-plus-tick trigger
+shape ChronicDelinquent = Member where count(DelinquencyFlag where member == this) >= 3
+
+shape AuditEntry {
+    member: one Member
+    review: one AccountReview
+    note: text
+    loggedOn: DateTime
+}
+
+shape AccountReview {
+    member: one Member
+    openedOn: DateTime
+}
+
+rule OpenAccountReview
+    when (ChronicDelinquent where not exists (AccountReview where member == this))
+    on commit, Daily {
+    AccountReview from { member: this, openedOn: now } as review
+    AuditEntry from { member: this, review: review, note: "account review opened for ${name}", loggedOn: now }
+}
+
+-- ── Nightly engagement snapshot ──────────────────────────────────────────────
+
+-- Each night, every member's engagement score is refreshed from their visit
+-- history — a stable overnight figure dashboards can quote all day.
+-- velle: the recompute rung — a snapshot, deliberately stable between ticks
+rule ScoreEngagement when Member on Nightly {
+    this.engagementScore = count(visits)
+}
+
+-- ── Support desk: agents and tickets ─────────────────────────────────────────
+
+-- Members raise support tickets, worked by agents. A ticket may sit
+-- unassigned; its contact address falls back to the shared desk until an
+-- agent picks it up. Priority is one of low, normal, high.
+-- velle: optional to-one narrowing — `?.` propagation and `is some`-licensed `.`
+act Agent {
+    name: text
+    email: text
+}
+
+Priority is one of "low", "normal", "high"
+
+transient act RaiseTicket {
+    member: one Member
+    subject: text
+    due: Date
+    priority: Priority
+    assignee: one Agent?
+}
+
+shape Ticket {
+    member: one Member
+    subject: text
+    due: Date
+    priority: Priority
+    assignee: one Agent?
+    openedOn: timestamp on create
+    assigneeEmail: text? = assignee?.email
+    contact: text = if assignee is some then assignee.email else "support@velle.example"
+}
+
+rule FileTicket when RaiseTicket {
+    Ticket from { member: member, subject: subject, due: due, priority: priority, assignee: assignee }
+}
+
+-- ── Closing freezes the whole ticket ─────────────────────────────────────────
+
+-- A closed ticket is settled history: nothing on it may change. Reopening it
+-- notifies whoever closed it — with a suggestion to take it back — since they
+-- had the context.
+-- velle: bare `frozen`, act-sourced captures, and the capture's last reader
+-- at `when leaving`. The close request is the input; the closure is the
+-- durable trace, carrying the commit-stamped `closedOn`.
+transient act CloseTicket {
+    ticket: one Ticket
+    closedBy: one Agent
+}
+
+shape TicketClosure {
+    ticket: one Ticket
+    closedBy: one Agent
+    closedOn: timestamp on create
+}
+
+rule RecordTicketClosure when CloseTicket {
+    TicketClosure from { ticket: ticket, closedBy: closedBy }
+}
+
+act ReopenTicket {
+    ticket: one Ticket
+}
+
+shape ClosedTicket = Ticket where
+    exists TicketClosure for this and not exists ReopenTicket for this {
+    frozen
+    captured closedOn: Date = today
+    captured closedBy: one Agent = latest(TicketClosure for this by closedOn).closedBy
+}
+
+shape ReopenNotice {
+    ticket: one Ticket
+    reassignTo: one Agent
+    noticedOn: DateTime
+}
+
+rule NoticeReopen when leaving ClosedTicket {
+    ReopenNotice from { ticket: this, reassignTo: closedBy, noticedOn: now }
+}
+
+-- Assigning an agent to a closed ticket is refused at the door: the caller is
+-- told, and nothing is kept — not the request, and no refusal record either.
+-- Pure validation. (Contrast billing's due-date change, where the refusal IS
+-- a business record: which to keep is a product decision, made per act.)
+-- velle: a `never` over a `transient` act — the boundary refusal is the
+-- response, and it counts as an answer for V18's every-request-gets-a-response
+-- proof: the rule takes `ticket is not ClosedTicket`, the `never` takes its
+-- complement
+transient act AssignTicket {
+    ticket: one Ticket
+    agent: one Agent
+}
+
+never (AssignTicket where ticket is ClosedTicket)
+
+shape ApplicableAssignment = AssignTicket where ticket is not ClosedTicket
+
+rule ApplyAssignment when ApplicableAssignment {
+    ticket.assignee = agent
+}
+
+-- ── Attention traits ─────────────────────────────────────────────────────────
+
+-- What deserves attention: a ticket that is overdue or high-priority. If it
+-- is also sitting unassigned, it is urgent — and urgent tickets escalate
+-- daily, though no ticket escalates more than once every two days.
+-- velle: small trait-style refinements composed with and/or
+shape OpenTicket     = Ticket where this is not ClosedTicket
+shape OverdueTicket  = OpenTicket where due < today
+shape HighPriority   = Ticket where priority == "high"
+shape Unassigned     = Ticket where assignee is none
+shape NeedsAttention = OverdueTicket or HighPriority
+shape UrgentQueue    = NeedsAttention and Unassigned
+
+shape Escalation {
+    ticket: one Ticket
+    raisedOn: Date
+}
+
+rule EscalateUrgent
+    when (UrgentQueue where
+          not exists (Escalation where ticket == this and raisedOn > today - 2 days))
+    on Daily {
+    Escalation from { ticket: this, raisedOn: today }
+}
+
+-- ── Cross-collection classifications ─────────────────────────────────────────
+
+-- A member disputing a charge is spotted when one of their tickets quotes one
+-- of their charges' reference numbers in its subject.
+-- velle: a sibling join — two collections correlated against each other
+shape MemberWithDisputedCharge = Member where
+    exists (tickets as tix, charges as ch where tix.subject == ch.reference)
+
+-- A member let down twice: a ticket that was escalated only after its own due
+-- date had already passed.
+-- velle: an `as` reach-back — the inner filter reads the middle level's field
+shape LateEscalatedMember = Member where
+    exists (tickets as tix where count(escalations where raisedOn > tix.due) >= 1)

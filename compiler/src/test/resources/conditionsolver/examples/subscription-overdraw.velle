@@ -1,0 +1,43 @@
+-- Monthly subscriptions that charge a prepaid account (case 1: strict-test error).
+--
+-- What the spec models: a customer has an account with a balance and a credit
+-- limit. Each subscription is renewed by a nightly rule, which charges the price
+-- to the account and pushes the paid-through date out by 30 days. The books
+-- forbid an account that is further below zero than its credit limit.
+--
+-- The flaw: nothing keeps the charge inside the credit limit. An account at
+-- balance -90 with a limit of 100 and a subscription priced at 20 is charged to
+-- -110. The renewal fires at a tick with nobody waiting for the answer, so the
+-- transaction is rolled back at every tick until someone fixes the account.
+--
+-- What the checker SHOULD report:
+--   rule Renew, constraint `never (Account where balance + creditLimit < 0)`,
+--   kind SCHEDULED_ERROR (one firing can end in a forbidden state). No rule
+--   changes the balance back, so there is no way out of the strict test.
+--   The other constraints (positive price, non-negative limit) are not moved by
+--   Renew and should be SAFE or not listed.
+
+act Account {
+    owner: text
+    balance: integer initially 0
+    creditLimit: integer initially 0
+}
+
+act Subscription {
+    account: one Account
+    price: integer
+    paidThrough: Date
+}
+
+-- an account may not be further below zero than its credit limit allows
+never (Account where balance + creditLimit < 0)
+never (Account where creditLimit < 0)
+never (Subscription where price <= 0)
+
+-- a subscription whose paid period has run out
+shape DueSubscription = Subscription where paidThrough <= today
+
+rule Renew when DueSubscription on Nightly {
+    account.balance = account.balance - price
+    this.paidThrough = today + 30 days
+}

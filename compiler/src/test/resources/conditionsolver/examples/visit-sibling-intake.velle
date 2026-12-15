@@ -1,0 +1,39 @@
+-- A clinic visit whose forbidden state is repaired by a sibling rule (case 5).
+--
+-- What the spec models: when a visit is booked, one rule assigns a room and a
+-- second rule opens an intake form. Both rules fire from the same commit, so
+-- they are siblings. The books forbid a visit that has a room and no intake form.
+--
+-- There is no flaw. AssignRoom alone leaves a room with no form, but the sibling
+-- OpenIntake always adds the form in the same transaction, and a constraint is
+-- read only where the transaction settles. The two rules write different shapes,
+-- so the order between them does not matter.
+--
+-- What the checker SHOULD report (by the decided rules):
+--   rule AssignRoom, constraint
+--   `never (Visit where (exists Room for this) and (not exists IntakeForm for this))`:
+--   SAFE, because the sibling OpenIntake always creates the form.
+--   rule OpenIntake: SAFE.
+--
+-- What the first version will probably say, separately from what is correct:
+--   COULD_NOT_TELL for AssignRoom, naming OpenIntake as a rule that might be
+--   waiting and touches the constraint. A report of ERROR for AssignRoom would
+--   be a false alarm: the checker would have ignored the sibling.
+
+act Visit {
+    patient: text
+    reason: text
+}
+
+shape Room { visit: one Visit }
+shape IntakeForm { visit: one Visit }
+
+rule AssignRoom when Visit {
+    Room from { visit: this }
+}
+
+rule OpenIntake when Visit {
+    IntakeForm from { visit: this }
+}
+
+never (Visit where exists Room for this and not exists IntakeForm for this)

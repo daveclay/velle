@@ -1,0 +1,29 @@
+-- Loan requests: a lender takes requests over the counter and opens a loan for
+-- each request. This spec is an example for the refusals report of this project.
+--
+-- Intended finding (a door refusal with a gap): the door refuses a request for
+-- an amount of zero or less, so the author checked the amount at the door. The
+-- stored loan, however, needs an amount of at least 100. A request for an amount
+-- from 1 to 99 passes the door, sets off OpenLoan, and is refused when the
+-- transaction ends. The door check and the constraint cover different values.
+-- The report shows this case by default, with the condition and the range.
+
+transient act RequestLoan {
+    applicant: text
+    amount: integer
+}
+
+never (RequestLoan where amount <= 0)
+
+shape Loan {
+    applicant: text
+    amount: integer
+    openedOn: timestamp on create
+}
+
+-- The lender does not open a loan for less than 100.
+never (Loan where amount < 100)
+
+rule OpenLoan when RequestLoan {
+    Loan from { applicant: applicant, amount: amount }
+}

@@ -1,0 +1,54 @@
+-- A running maximum that never goes below zero, used by a nightly rule (case 8: a false-alarm candidate).
+--
+-- What the spec models: a site has a meter. Each reading raises the meter's peak
+-- to the largest value seen, with a running maximum. The peak starts at 0 and
+-- only grows, so the peak is never negative. Every night, a rule trims the
+-- meter's allowance down to the peak. The books forbid a negative allowance.
+--
+-- There is no flaw in the real system. The only rule that writes the peak is the
+-- running maximum, and the only way to create a meter is the Install rule, which
+-- starts the peak at 0. So no reachable state has a negative peak, and Trim can
+-- never write a negative allowance. No `never` states the bound on the peak.
+--
+-- What the checker SHOULD report: rule Trim, constraint
+-- `never (Meter where allowance < 0)`: SAFE.
+--
+-- What this checker may do: it judges the books as written plus the prohibitions,
+-- and the books do not say that the peak is non-negative. A state with peak -5,
+-- allowance 100 and no trim satisfies every prohibition, and Trim would write
+-- allowance -5. A SCHEDULED_ERROR here is the false alarm that this spec
+-- is written to look for. The author's remedy, `never (Meter where peak < 0)`,
+-- is not part of the spec on purpose.
+
+act Site {
+    name: text
+}
+
+shape Meter {
+    site: one Site
+    peak: integer initially 0
+    allowance: integer initially 100
+    trimmed: boolean initially false
+}
+
+act Reading {
+    meter: one Meter
+    value: integer
+}
+
+never (Meter where allowance < 0)
+
+rule Install when Site {
+    Meter from { site: this }
+}
+
+rule RaisePeak when Reading {
+    meter.peak = max(meter.peak, value)
+}
+
+shape Untrimmed = Meter where allowance > peak and not trimmed
+
+rule Trim when Untrimmed on Nightly {
+    this.allowance = peak
+    this.trimmed = true
+}

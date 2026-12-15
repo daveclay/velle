@@ -1,0 +1,51 @@
+-- Overdraft protection that repairs a withdrawal through two levels of consequences (case 6).
+--
+-- What the spec models: a withdrawal lowers the balance. When the balance goes
+-- below zero, the account is overdrawn, and a rule opens an overdraft loan for
+-- the shortfall. The loan's own rule then sets the balance back to zero. The
+-- books forbid an account with a negative balance.
+--
+-- The chain is: ApplyWithdrawal sets off OpenOverdraft, OpenOverdraft creates a
+-- loan, and the loan sets off CoverShortfall, which changes the state back.
+--
+-- There is no flaw. The transaction settles with the balance at zero.
+--
+-- What the checker SHOULD report:
+--   rule ApplyWithdrawal, constraint `never (Account where balance < 0)`: SAFE.
+--   The fix needs two levels of consequences, and no firing of ApplyWithdrawal
+--   settles in a forbidden state.
+--   rules OpenOverdraft and CoverShortfall: SAFE (OpenOverdraft does not touch the
+--   balance, and CoverShortfall writes zero).
+--   A report of ERROR or REFUSED_AT_END for ApplyWithdrawal would be wrong; a
+--   COULD_NOT_TELL would mean the checker did not follow two levels.
+
+act Account {
+    owner: text
+    balance: integer initially 0
+}
+
+act Withdrawal {
+    account: one Account
+    amount: integer
+}
+
+shape OverdraftLoan {
+    account: one Account
+    principal: integer
+}
+
+shape Overdrawn = Account where balance < 0
+
+never (Account where balance < 0)
+
+rule ApplyWithdrawal when Withdrawal {
+    account.balance = account.balance - amount
+}
+
+rule OpenOverdraft when Overdrawn {
+    OverdraftLoan from { account: this, principal: 0 - balance }
+}
+
+rule CoverShortfall when OverdraftLoan {
+    account.balance = 0
+}

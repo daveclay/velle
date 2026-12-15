@@ -1,0 +1,27 @@
+-- A deposit that restores service to a suspended account.
+-- This spec is written from the prose of Reference section 21 (../velle/wiki/Reference/Reference-21-never.md), "When a prohibition is checked":
+-- a $50 deposit arrives for a suspended account at -$20. At the deposit's commit the account briefly has a non-negative balance and is still suspended.
+-- The rule that restores service fires as a consequence inside the same transaction and clears the flag, so the transaction ends clean.
+
+shape Account {
+    balance: decimal
+    suspended: boolean
+}
+
+act Deposit {
+    account: one Account
+    amount: decimal
+}
+
+-- an account in good standing is never suspended
+never (Account where balance >= 0 and suspended)
+
+shape SuspendedInGoodStanding = Account where balance >= 0 and suspended
+
+rule ApplyDeposit when Deposit {
+    account.balance = account.balance + amount
+}
+
+rule RestoreService when SuspendedInGoodStanding {
+    suspended = false
+}

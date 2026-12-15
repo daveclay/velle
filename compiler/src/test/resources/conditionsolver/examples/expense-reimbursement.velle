@@ -1,0 +1,44 @@
+-- Expense claims that are reimbursed with no receipt (case 4: a rule that can never succeed).
+--
+-- What the spec models: this is the shape of Reference section 21 (Approve, Ship
+-- and Payment) in a new domain. An employee files a claim. A rule approves every
+-- claim, and a second rule reimburses every approved claim. The books forbid a
+-- reimbursed claim that has no receipt.
+--
+-- The flaw: a Receipt names its claim, so no receipt can exist when the claim is
+-- committed. Approve and Reimburse both run inside the claim's transaction, and
+-- the transaction ends with a reimbursement and no receipt, every time. Every
+-- claim would be turned away.
+--
+-- What the checker SHOULD report:
+--   rule Reimburse, constraint
+--   `never (Claim where (exists Reimbursement for this) and (not exists Receipt for this))`,
+--   kind ERROR: every firing ends forbidden, and no rule changes the state back.
+--   rule Approve does not write a Reimbursement itself, but every firing of Approve
+--   also ends forbidden through its consequence Reimburse. A checker that follows
+--   consequences may report ERROR for Approve as well, which is correct. Not
+--   listing Approve is acceptable. SAFE for Approve would be wrong.
+
+act Claim {
+    employee: text
+    amount: integer
+}
+
+act Receipt {
+    claim: one Claim
+}
+
+shape Approval { claim: one Claim }
+shape Reimbursement { claim: one Claim }
+
+shape ApprovedClaim = Claim where exists Approval for this
+
+rule Approve when Claim {
+    Approval from { claim: this }
+}
+
+rule Reimburse when ApprovedClaim {
+    Reimbursement from { claim: this }
+}
+
+never (Claim where exists Reimbursement for this and not exists Receipt for this)
