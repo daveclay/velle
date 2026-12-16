@@ -92,7 +92,7 @@ graph TD
 
 ## Facts that the rules keep
 
-The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 2 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
+The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 3 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
 
 - bound `Customer.largestPayment >= 0` (id 1000000).
   - rule AdmitCustomer creates Customer with the starting value 0, which never breaks the bound

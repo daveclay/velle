@@ -111,6 +111,9 @@ internal class Branch private constructor(
     private val presence = HashMap<Pair<Int, String>, Boolean>()
     private val presenceEntry = HashMap<Pair<Int, String>, Entry>()
 
+    /** The unit calls (see [UnitCalls]) whose defining fact this branch holds, written as the branch reads them. */
+    val unitFacts = HashSet<Value>()
+
     /**
      * The selections (`latest(...)`) that the branch has decided. A selection is named by its collection and keys, with every record
      * in the collection written as a node, so two reads of the same selection over the same collection give the same key and lead to one
@@ -177,6 +180,7 @@ internal class Branch private constructor(
         c.latests.putAll(latests)
         c.strictOrdersAdded = strictOrdersAdded
         c.done.addAll(done)
+        c.unitFacts.addAll(unitFacts)
         c.creator.putAll(creator)
         c.mergedInto.putAll(mergedInto)
         c.nameCounts.putAll(nameCounts)
@@ -376,6 +380,8 @@ internal class Branch private constructor(
 
     /** Whether the label shows that node [y] meets the `where` of [coll]. */
     fun meets(coll: Collection, y: Int): Boolean = instantiate(coll, y)?.let { holds(y, it) } ?: true
+
+    fun groundValue(v: Value, subject: Placeholder): Value = Grounder(subject = subject).value(v)
 
     fun ground(c: Condition, subject: Placeholder): Condition =
         Grounder(subject = subject).condition(c)

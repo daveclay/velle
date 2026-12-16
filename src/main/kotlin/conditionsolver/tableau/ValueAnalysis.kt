@@ -67,7 +67,7 @@ internal class ValueAnalysis(
     private val entries = b.entries().map { it.second }
     private val compares = entries.filter { it.cond is Compare }
     private val absents = entries.filter { (it.cond as? Not)?.inner is Present }
-    private val linearizer = Linearizer()
+    private val linearizer = Linearizer(b.unitFacts)
 
     /** The reasoning about equality between texts, words, and booleans, which the linear reasoning does not read. See Equalities.kt. */
     val equalities: EqualityReasoning by lazy { EqualityReasoning(b, entries, ::isPresent) }
@@ -508,7 +508,10 @@ internal class ValueAnalysis(
     /** Whether the tableau reasons exactly about "the value is present" or "the value is absent". */
     fun isExactPresence(v: Value): Boolean = isStoredScalar(v)
 
-    private fun readsCall(c: Compare) = plainValue(c.left) is Call || plainValue(c.right) is Call
+    private fun readsCall(c: Compare) = readsUnknownCall(plainValue(c.left)) || readsUnknownCall(plainValue(c.right))
+
+    /** Whether [v] is a call that the tableau does not know exactly. A unit call that the branch holds the fact of is known. */
+    fun readsUnknownCall(v: Value) = v is Call && v !in b.unitFacts
 
     private fun isBoolean(v: Value) = v is Literal && v.kind == "boolean"
 

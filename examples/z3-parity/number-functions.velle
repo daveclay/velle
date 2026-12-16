@@ -1,6 +1,7 @@
 -- Contradictory conditions over number functions (OQ333, D2). The validator refuses AbsOdd, MaxOdd, and WeeksOdd with V39
 -- through the SMT solver. The condition solver's tableau answers NoClashFound for those three and Contradictory only for
 -- EndsOdd, a plain comparison (./gradlew :compiler:conditionSolver --args="--check <file>").
+-- Since 2026-12-16 the condition solver answers Contradictory for WeeksOdd as well, because it reads the unit functions exactly.
 
 shape Account {
     balance: decimal

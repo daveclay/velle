@@ -75,7 +75,10 @@ internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rat
 }
 
 /** Turns a [Value] into a [Lin]. The same unknown always becomes the same [Atom], because atoms are looked up by value. */
-internal class Linearizer {
+internal class Linearizer(
+    /** The unit calls that the branch holds the defining fact of. See [UnitCalls]. */
+    private val unitFacts: Set<Value> = emptySet(),
+) {
     private val atoms = HashMap<Value, Atom>()
 
     private fun atom(v: Value, kind: Kind, whole: Boolean, exact: Boolean): Lin {
@@ -104,12 +107,14 @@ internal class Linearizer {
      * one atom. The reasoning does not know what the function does, so the atom is not exact. The atom is a whole number only when the
      * result is an integer type and every number that the call takes is a whole number as well, because a function such as `max` has
      * the type of its first argument and may still give the value of another argument. A call with no type stays unread.
+     * A unit function such as `weeks` always gives a whole number, and the call is exact when the branch holds the fact that defines the call.
      */
     private fun call(v: Call): Lin? {
         val type = v.type ?: return null
         val kind = kindOf(type) ?: return null
         val wholeArguments = v.args.all { a -> lin(a)?.takeIf { it.kind == Kind.NUM }?.isWhole ?: true }
-        return atom(v, kind, whole = kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = false)
+        val unit = UnitCalls.isUnit(v)
+        return atom(v, kind, whole = unit || kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = unit && v in unitFacts)
     }
 
     private fun literal(v: Literal): Lin? = when (v.kind) {
@@ -157,6 +162,9 @@ internal class Linearizer {
             "*" -> when {
                 l.isConstant && l.kind == Kind.NUM && r.kind != Kind.DATE && r.kind != Kind.DATETIME && r.kind != Kind.TIME -> r.scaled(l.const)
                 r.isConstant && r.kind == Kind.NUM && l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME -> l.scaled(r.const)
+                // A number times a duration written in the condition is that many durations, as in the facts of UnitCalls.
+                l.kind == Kind.NUM && r.isConstant && r.kind == Kind.DURATION -> l.scaled(r.const).withKind(Kind.DURATION)
+                r.kind == Kind.NUM && l.isConstant && l.kind == Kind.DURATION -> r.scaled(l.const).withKind(Kind.DURATION)
                 l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = l.isWhole && r.isWhole, exact = false)
                 else -> null
             }

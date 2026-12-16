@@ -2,7 +2,7 @@
 
 The map took 45 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
-Closing: 25 questions tried to close collections, 25 ended in a checked example, 0 did not, 26 members were added, 0 stopped at a cap, 18 ms.
+Closing: 25 questions tried to close collections, 25 ended in a checked example, 0 did not, 26 members were added, 0 stopped at a cap, 16 ms.
 
 ## Invoice
 
@@ -92,7 +92,7 @@ graph TD
 
 ## Facts that the rules keep
 
-The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 4 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
+The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 3 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
 
 - bound `Customer.largestPayment >= 0` (id 1000000).
   - rule AdmitCustomer creates Customer with the starting value 0, which never breaks the bound

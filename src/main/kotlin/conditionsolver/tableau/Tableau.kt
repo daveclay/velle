@@ -318,7 +318,7 @@ private class Search(
         val start = Branch(conditions, nodeLimit, subjectShape, reading, prohibitions, bounds)
         try {
             explore(start) { b ->
-                lowered.forEachIndexed { i, part -> b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1) }
+                addParts(b, lowered)
             }
         } catch (g: GiveUp) {
             cutWhy = g.message ?: "the search gave up"
@@ -328,6 +328,18 @@ private class Search(
         limit?.let { cutWhy = cutWhy ?: it }
         if (capHit) cutWhy = cutWhy ?: "a limit of the closing step was reached"
         return OpenBranches(list, cutWhy == null, cutWhy)
+    }
+
+    /**
+     * Adds the parts of the question to [b], and then the fact that defines each unit call (`weeks`, `daysStarted`, and the others) that the parts read
+     * outside a collection's `where`. The facts are parts of their own, so a `not` in the question never reaches them. See [UnitCalls].
+     */
+    private fun addParts(b: Branch, parts: List<Condition>) {
+        parts.forEachIndexed { i, part -> b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1) }
+        for ((call, fact) in UnitCalls.factsFor(parts)) {
+            b.add(b.root.id, b.ground(fact, b.root), "the meaning of ${call.name}", emptyList())
+            b.unitFacts.add(b.groundValue(call, b.root))
+        }
     }
 
     /** Records the finished branch [b] as one case. Returns null, so that the search goes on with the other alternatives. */
@@ -369,9 +381,7 @@ private class Search(
         val start = Branch(conditions, nodeLimit, subjectShape, reading, prohibitions, bounds)
         val found = try {
             explore(start) { b ->
-                parts.forEachIndexed { i, part ->
-                    b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1)
-                }
+                addParts(b, parts)
             }
         } catch (g: GiveUp) {
             return fallback() ?: Verdict.CouldNotTell(g.message ?: "gave up")
@@ -872,7 +882,7 @@ private class Search(
                 is InRefinement -> false
                 is Present -> !values.isExactPresence(atom.value)
                 // A comparison that reads a call is never exact, even when the other side is a boolean literal.
-                is Compare -> plainValue(atom.left) is Call || plainValue(atom.right) is Call ||
+                is Compare -> values.readsUnknownCall(plainValue(atom.left)) || values.readsUnknownCall(plainValue(atom.right)) ||
                     !(isBooleanTest(atom) || (if (c is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))
                 else -> true
             }

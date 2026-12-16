@@ -512,7 +512,8 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             Instant.ofEpochSecond(whole.toLong(), seconds.subtract(whole).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
         }
         is ExTime -> LocalTime.ofNanoOfDay(v.days.multiply(SECONDS_PER_DAY).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
-        is ExDuration -> Duration.ofSeconds(wholeOf(v.days.multiply(SECONDS_PER_DAY), "a duration in seconds"))
+        // A duration is held in days, and a part of a day such as 2 hours and a half is a division that the decimal arithmetic rounds in its last digits, so the seconds are rounded away from that noise.
+        is ExDuration -> Duration.ofSeconds(wholeOf(v.days.multiply(SECONDS_PER_DAY).let { s -> s.setScale(0, RoundingMode.HALF_UP).takeIf { (s - it).abs() < DURATION_NOISE } ?: s }, "a duration in seconds"))
         is ExRecordRef, is ExMany -> throw Cannot("$v cannot be given to a function")
     }
 
@@ -677,6 +678,8 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
 
     private companion object {
         val SECONDS_PER_DAY = BigDecimal(86400)
+        /** The most that a duration in seconds may differ from a whole number of seconds and still be read as that number. */
+        val DURATION_NOISE = BigDecimal("1e-15")
         const val MAX_DEPTH = 24
     }
 }
