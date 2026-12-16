@@ -132,8 +132,8 @@ class ClosedCollectionTest {
 
     @Test
     fun `the evaluator can reject an example that the solver proposed`() {
-        // The solver does not read a call to max, so the call is not part of the solution. The evaluator computes the call.
-        val verdict = probe(positive, "count(payments) >= 1 and max(total, 5) == 3")
+        // The solver does not read a call to number, so the call is not part of the solution. The evaluator computes the call.
+        val verdict = probe(positive, "count(payments) >= 1 and sum(payments, amount) > 0 and number(customer) > 3")
         val noClash = assertIs<Verdict.NoClashFound>(verdict, verdict.lines().joinToString("\n"))
         val why = noClash.closing.orEmpty()
         println(why)

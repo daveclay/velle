@@ -1,8 +1,8 @@
 # Refinement map: pharmacy
 
-The map took 2577 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 2469 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
-Closing: 320 questions tried to close collections, 262 ended in a checked example, 58 did not, 12 members were added, 6 stopped at a cap, 679 ms. Failures: 6 x a limit of the closing step was reached, 43 x the closed collections cannot meet the comparisons, 9 x the evaluator could not decide something about the example.
+Closing: 320 questions tried to close collections, 262 ended in a checked example, 58 did not, 12 members were added, 6 stopped at a cap, 654 ms. Failures: 6 x a limit of the closing step was reached, 43 x the closed collections cannot meet the comparisons, 9 x the evaluator could not decide something about the example.
 
 ## Staff
 
@@ -556,7 +556,7 @@ graph TD
 
 ## Facts that the rules keep
 
-The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 1094 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
+The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 1044 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
 
 - bound `Drug.schedule >= 0` (id 1000000).
   - the act Drug: the prohibitions about Drug give schedule >= 0

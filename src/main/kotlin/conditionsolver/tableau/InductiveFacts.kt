@@ -1,10 +1,8 @@
 package conditionsolver.tableau
 
-import conditionsolver.conditions.Call
 import conditionsolver.conditions.Compare
 import conditionsolver.conditions.CompareOp
 import conditionsolver.conditions.Condition
-import conditionsolver.conditions.Conditional
 import conditionsolver.conditions.Conditions
 import conditionsolver.conditions.Field
 import conditionsolver.conditions.Literal
@@ -108,7 +106,6 @@ class InductiveFacts(
 ) {
     private val model: Model = conditions.model
     private val writes = RuleWrites(model)
-    private val maxMin = SplitMaxMin()
 
     /** A statement of a rule body, with whether the statement sits inside a `for each` block. */
     private class Statement<T>(val item: T, val inLoop: Boolean)
@@ -296,8 +293,8 @@ class InductiveFacts(
 
     // ── One proof ───────────────────────────────────────────────────────────
 
-    private fun violated(value: Value, b: Bound): Condition = maxMin.condition(normalize(Not(Compare(b.side.op, value, b.constant))))
-    private fun kept(value: Value, b: Bound): Condition = maxMin.condition(normalize(Compare(b.side.op, value, b.constant)))
+    private fun violated(value: Value, b: Bound): Condition = normalize(Not(Compare(b.side.op, value, b.constant)))
+    private fun kept(value: Value, b: Bound): Condition = normalize(Compare(b.side.op, value, b.constant))
 
     private fun prove(b: Bound, pass: Int): ProvenBound {
         val creators = mutableListOf<String>()
@@ -379,15 +376,5 @@ class InductiveFacts(
             }
         }.value(v)
         return found
-    }
-
-    /** Writes `max(a, b)` and `min(a, b)` as conditional values, which the tableau splits into cases. */
-    private class SplitMaxMin : Rewriter() {
-        override fun value(v: Value): Value {
-            val r = super.value(v)
-            if (r !is Call || r.args.size < 2 || (r.name != "max" && r.name != "min")) return r
-            val op = if (r.name == "max") CompareOp.GE else CompareOp.LE
-            return r.args.reduce { a, b -> Conditional(Compare(op, a, b), a, b) }
-        }
     }
 }

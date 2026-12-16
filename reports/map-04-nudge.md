@@ -1,8 +1,8 @@
 # Refinement map: 04-nudge
 
-The map took 36 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 38 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
-Closing: 25 questions tried to close collections, 25 ended in a checked example, 0 did not, 26 members were added, 0 stopped at a cap, 13 ms.
+Closing: 25 questions tried to close collections, 25 ended in a checked example, 0 did not, 26 members were added, 0 stopped at a cap, 14 ms.
 
 ## Invoice
 

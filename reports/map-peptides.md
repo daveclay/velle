@@ -1,8 +1,8 @@
 # Refinement map: peptides
 
-The map took 632 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 626 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
-Closing: 102 questions tried to close collections, 102 ended in a checked example, 0 did not, 11 members were added, 0 stopped at a cap, 255 ms.
+Closing: 102 questions tried to close collections, 102 ended in a checked example, 0 did not, 11 members were added, 0 stopped at a cap, 267 ms.
 
 ## Assay
 
@@ -494,7 +494,7 @@ graph TD
 
 ## Facts that the rules keep
 
-The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 59 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
+The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 53 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
 
 - bound `AssayReading.inhibitionPercent >= 0` (id 1000000).
   - the act AssayReading: the prohibitions about AssayReading give inhibitionPercent >= 0

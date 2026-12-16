@@ -1,8 +1,8 @@
 # Refinement map: payments
 
-The map took 985 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 1018 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
-Closing: 172 questions tried to close collections, 172 ended in a checked example, 0 did not, 0 members were added, 0 stopped at a cap, 231 ms.
+Closing: 172 questions tried to close collections, 172 ended in a checked example, 0 did not, 0 members were added, 0 stopped at a cap, 212 ms.
 
 ## Order
 

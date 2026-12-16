@@ -33,6 +33,7 @@ class EvaluatorCallsTest {
           tierText: text
           balance: decimal
           limit: decimal
+          extra: decimal?
         }
     """.trimIndent()
 
@@ -68,6 +69,15 @@ class EvaluatorCallsTest {
         assertEquals(true, holds("max(balance, limit) == 7"))
         assertEquals(true, holds("min(balance, limit) == -4"))
         assertEquals(true, holds("max(0, balance) == 0"))
+    }
+
+    @Test
+    fun `abs of a negative duration, and max with an absent argument, match the runtime`() {
+        // The span from the later date to the earlier date is minus 20 days.
+        assertEquals(true, holds("abs(opened - closed) == 20 days"))
+        assertEquals(true, holds("max(balance, extra) is none", "extra" to null))
+        assertEquals(false, holds("max(balance, extra) > -100", "extra" to null))
+        assertEquals(true, holds("max(balance, extra) == 9", "extra" to ExNumber(BigDecimal("9"), true)))
     }
 
     @Test
