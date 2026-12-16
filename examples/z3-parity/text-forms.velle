@@ -1,6 +1,7 @@
 -- Text forms for the gaps in notes/z3-parity.md (Gap 2). Velle's validator (V39, through Z3) refuses BlankAndAB, JoinedOdd,
 -- JoinedStarts, EndsOdd, MatchesOdd, LikeOdd, and NumReadOdd. Z3 does not refuse BlankAndContains or LowerOdd, although no
 -- record can meet either. On 2026-12-15 the tableau answered Contradictory for MatchesOdd and LikeOdd only.
+-- Since 2026-12-16 the condition solver answers Contradictory for BlankAndAB, BlankAndContains, JoinedOdd, JoinedStarts, and EndsOdd (TextRequirements.kt); LowerOdd stays NoClashFound.
 
 shape Coupon {
     code: text

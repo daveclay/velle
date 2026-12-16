@@ -100,9 +100,9 @@ private class Session(private val names: (Placeholder) -> String) {
      */
     private fun textTest(c: Compare): String? {
         val call = c.left as? Call ?: return null
-        val operator = call.textOperator ?: return null
+        if (call.textOperator == null && !call.isBlankTest) return null
         val literal = (c.right as? Literal)?.takeIf { it.kind == "boolean" && (c.op == CompareOp.EQ || c.op == CompareOp.NE) } ?: return null
-        val said = "${value(call.args[0])} $operator ${value(call.args[1])}"
+        val said = value(call)
         val holds = (c.op == CompareOp.EQ) == (literal.text == "true")
         return if (holds) said else "not ($said)"
     }
@@ -119,7 +119,12 @@ private class Session(private val names: (Placeholder) -> String) {
         is Count -> "count(${collectionInline(v.collection)})"
         is Sum -> "sum(${collectionInline(v.collection)}${v.field?.let { ", $it" } ?: ""})"
         is Arithmetic -> "(${value(v.left)} ${v.op} ${value(v.right)})"
-        is Call -> v.textOperator?.let { "${value(v.args[0])} $it ${value(v.args[1])}" } ?: "${v.name}(${v.args.joinToString(", ") { value(it) }})"
+        is Call -> when {
+            v.textOperator != null -> "${value(v.args[0])} ${v.textOperator} ${value(v.args[1])}"
+            v.isBlankTest -> "${value(v.args[0])} is blank"
+            v.isJoin -> "\"" + v.args.joinToString("") { if (it is Literal && it.kind == "text") it.text else "\${" + value(it) + "}" } + "\""
+            else -> "${v.name}(${v.args.joinToString(", ") { value(it) }})"
+        }
         is Latest -> "${if (v.greatest) "latest" else "first"}(${collectionInline(v.collection)} by ${v.keys.joinToString(", ")})"
         is Conditional -> "(if ${inline(v.condition)} then ${value(v.then)} else ${value(v.otherwise)})"
         Now -> "now"

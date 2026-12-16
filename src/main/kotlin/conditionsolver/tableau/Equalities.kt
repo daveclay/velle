@@ -67,6 +67,9 @@ internal fun sameRecordNodes(c: Condition): Pair<Placeholder, Placeholder>? {
 private sealed interface Conflict {
     val facts: List<EqualityFact>
 
+    /** The text tests that the reason rests on, besides the equalities in [facts]. */
+    val tests: List<Entry> get() = emptyList()
+
     /** Two different literals would be the same value. */
     class Literals(override val facts: List<EqualityFact>, val a: Value, val b: Value) : Conflict
 
@@ -78,6 +81,9 @@ private sealed interface Conflict {
 
     /** More classes must differ from each other than the type has words. */
     class TooFewWords(override val facts: List<EqualityFact>, val words: List<String>, val boolean: Boolean) : Conflict
+
+    /** The pieces that one text must have or must not have clash (see TextRequirements.kt). */
+    class Pieces(override val facts: List<EqualityFact>, override val tests: List<Entry>, val reason: String) : Conflict
 
     /** The equalities make a record and an absent value the same value. */
     class PresentAndAbsent(override val facts: List<EqualityFact>, val record: Value, val absent: Value) : Conflict
@@ -110,6 +116,9 @@ internal class EqualityReasoning(
     private val isPresent: (Value) -> Boolean,
 ) {
     private val facts: List<EqualityFact> = entries.mapNotNull { factOf(it) }
+
+    /** The tests of a text against a literal piece, which the pieces of a text are kept from (see TextRequirements.kt). */
+    private val textTests: List<TextTest> = entries.mapNotNull { TextRequirements.read(it, ::termOf) }
 
     private val result: EqualityResult by lazy { solve() }
 
@@ -321,6 +330,17 @@ internal class EqualityReasoning(
             val literal = literalOf[rep] ?: continue
             if (literal.text !in words) return Conflict.NotAWord(path(field, literal), literal, words) to null
         }
+        // The pieces that a text must have or must not have, from the tests of the text and from the texts that are the same text.
+        val testsOf = textTests.groupBy { find(it.subject) }
+        val joined = classes.filter { (_, members) -> members.any { it is Call && it.isJoin } }.keys
+        for (rep in testsOf.keys + joined) {
+            val tests = testsOf[rep].orEmpty()
+            val members = classes[rep] ?: listOf(tests.first().subject)
+            val literal = literalOf[rep] ?: (tests.firstOrNull()?.subject as? Literal)
+            val clash = TextRequirements.clashOf(tests, members, literal) { b.say(it) } ?: continue
+            val chain = given.filter { it.equal && find(it.left) == rep }
+            return Conflict.Pieces(chain, clash.tests, clash.reason) to null
+        }
         // A disequality between two terms of one class.
         val unequal = given.filter { !it.equal && (it.hard || soft) }
         for (f in unequal) {
@@ -436,8 +456,10 @@ internal class EqualityReasoning(
     // ── Explaining a clash ──────────────────────────────────────────────────
 
     private fun sentence(c: Conflict): String {
-        val said = names(c.facts.map { it.entry }.distinct().map { "${b.say(it.cond)}${b.tail(it)}" })
+        val shown = (c.facts.map { it.entry } + c.tests).distinct()
+        val said = names(shown.map { "${b.say(it.cond)}${b.tail(it)}" })
         val because = when (c) {
+            is Conflict.Pieces -> c.reason
             is Conflict.Literals -> "the comparisons would make ${b.say(c.a)} and ${b.say(c.b)} the same value, and they are different values"
             is Conflict.Same -> "the equalities make ${b.say(c.a)} and ${b.say(c.b)} the same value, and a != needs its two sides to differ"
             is Conflict.NotAWord -> "${b.say(c.literal)} is not one of the words of the type of the field (${c.words.joinToString(", ") { "\"$it\"" }})"
@@ -448,7 +470,7 @@ internal class EqualityReasoning(
                 if (c.boolean) "the values that must differ from each other are more than the two values that a boolean has"
                 else "the values that must differ from each other are more than the ${c.words.size} words of the type (${c.words.joinToString(", ") { "\"$it\"" }})"
         }
-        return if (c.facts.size == 1) "$said cannot hold, because $because." else "$said cannot hold together, because $because."
+        return if (shown.size == 1) "$said cannot hold, because $because." else "$said cannot hold together, because $because."
     }
 
     private fun names(parts: List<String>): String = when (parts.size) {

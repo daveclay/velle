@@ -436,6 +436,23 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      */
     private fun call(c: Call, ctx: Ctx): ExValue? {
         c.textOperator?.let { return textTest(it, c, ctx) }
+        if (c.isBlankTest) return when (val x = value(c.args[0], ctx)) {
+            null -> null
+            is ExText -> ExBool(x.text.isBlank())
+            else -> throw Cannot("a test of blankness on something that is not a text: ${ConditionPrinter.value(c)}")
+        }
+        if (c.isJoin) {
+            // The runtime makes the text absent when any piece is absent, and otherwise puts the pieces together. Only text pieces are read.
+            val out = StringBuilder()
+            for (part in c.args) {
+                when (val x = value(part, ctx)) {
+                    null -> return null
+                    is ExText -> out.append(x.text)
+                    else -> throw Cannot("a piece that is not a text cannot be put into a text: ${ConditionPrinter.value(c)}")
+                }
+            }
+            return ExText(out.toString())
+        }
         val args = c.args.map { value(it, ctx) }
         if (args.any { it == null }) return null
         val given = args.map { it!! }

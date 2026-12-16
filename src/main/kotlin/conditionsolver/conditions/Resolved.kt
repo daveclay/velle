@@ -125,9 +125,21 @@ data class Arithmetic(val op: String, val left: Value, val right: Value) : Value
  * the test as false, which is the same as a call that is absent.
  */
 data class Call(val name: String, val args: List<Value>, val type: VType?, val mayBeAbsentWithArguments: Boolean) : Value {
-    /** The text operator that this call stands for (`starts with`), or null when the call is a call of a function. */
-    val textOperator: String? get() = name.removePrefix(OPERATOR_PREFIX).takeIf { name.startsWith(OPERATOR_PREFIX) }
+    /** The text operator that this call stands for (`starts with`), or null when the call is a call of a function or another form that the resolver writes as a call. */
+    val textOperator: String? get() = name.removePrefix(OPERATOR_PREFIX).takeIf { name.startsWith(OPERATOR_PREFIX) && it in TEXT_TESTS }
+
+    /** Whether the call stands for a text written with pieces, such as `"${prefix}-1"`. The arguments are the runs and the pieces in order, and a run is a text literal. */
+    val isJoin: Boolean get() = name == JOIN_NAME
+
+    /** Whether the call stands for the test "this text is blank", which is true for a text that holds nothing but whitespace. The call has one argument. */
+    val isBlankTest: Boolean get() = name == BLANK_NAME
 }
+
+/** The name of the call that stands for a text written with pieces. The name holds a space, so no function can have the name. */
+internal const val JOIN_NAME = "operator join"
+
+/** The name of the call that stands for the test that a text is blank. */
+internal const val BLANK_NAME = "operator is blank"
 
 /** The start of the name of a call that stands for a text test. No function name holds a space, so no function can have such a name. */
 internal const val OPERATOR_PREFIX = "operator "

@@ -14,6 +14,7 @@ import velle.ExistsExpr
 import velle.FunCall
 import velle.FunctionResolver
 import velle.IntLit
+import velle.Interpolation
 import velle.IsExpr
 import velle.MemberInfo
 import velle.Model
@@ -30,6 +31,8 @@ import velle.RefOr
 import velle.SetExpr
 import velle.ShapeForSource
 import velle.SingularFor
+import velle.TextPiece
+import velle.TextRun
 import velle.TextLit
 import velle.TodayLit
 import velle.UnaryMinus
@@ -226,8 +229,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     private fun comparison(e: Binary, scope: Scope): Condition {
         if (e.op in TEXT_TESTS) return textTest(e, scope)
         val op = CompareOp.of(e.op) ?: return unresolved(e, "operator '${e.op}' is not handled")
-        val left = value(e.left, scope)
-        val right = value(e.right, scope)
+        val left = joinedBesideText(e.left, e.right, scope)
+        val right = joinedBesideText(e.right, e.left, scope)
         // A comparison with the literal `none` is a test of presence: the runtime makes `x == none` true exactly when `x` is absent.
         // An ordered comparison with `none` is left as written, because the runtime makes an ordered comparison with an absent side false.
         if (op == CompareOp.EQ || op == CompareOp.NE) {
@@ -254,10 +257,38 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * which is membership. When an operand was not resolved (a pattern written with pieces, or a collection of records), the whole test stays unresolved.
      */
     private fun textTest(e: Binary, scope: Scope): Condition {
-        val left = value(e.left, scope)
-        val right = value(e.right, scope)
+        // A literal with pieces beside `matches` or `like` is a pattern, and stays unresolved. Beside the other tests, the literal is the joined text.
+        val patternOperand = e.op == "matches" || e.op == "like"
+        val left = if (e.left is Interpolation) joined(e.left as Interpolation, scope) else value(e.left, scope)
+        val right = if (e.right is Interpolation && !patternOperand) joined(e.right as Interpolation, scope) else value(e.right, scope)
         (listOf(left, right).firstOrNull { it is UnresolvedValue } as? UnresolvedValue)?.let { return unresolved(e, "operator '${e.op}' on a part that is not resolved: ${it.why}") }
         return Compare(CompareOp.EQ, Call("operator ${e.op}", listOf(left, right), VType.Bool, false), Literal("boolean", "true"))
+    }
+
+    /**
+     * A text written with pieces, such as `"${prefix}-1"`, as one text value: a call that holds the runs (text literals) and the pieces in order.
+     * The runtime makes the text absent when any piece is absent, and otherwise puts the pieces together, which is how a call reads its arguments.
+     * Returns an unresolved value when a piece is not resolved.
+     */
+    private fun joined(e: Interpolation, scope: Scope): Value {
+        val parts = e.parts.map { part ->
+            when (part) {
+                is TextRun -> Literal("text", part.text)
+                is TextPiece -> value(part.expr, scope)
+            }
+        }
+        parts.firstOrNull { it is UnresolvedValue }?.let { return it }
+        return Call(JOIN_NAME, parts, VType.Text, false)
+    }
+
+    /**
+     * The value of [e] beside [other] in a comparison. A literal with pieces is read as a joined text only when the other side is a text, because
+     * a literal with pieces beside a value of a declared type (a `Regex`) is read as a pattern by the runtime.
+     */
+    private fun joinedBesideText(e: Expr, other: Expr, scope: Scope): Value {
+        if (e !is Interpolation) return value(e, scope)
+        val otherType = if (other is Interpolation) VType.Text else typeOf(value(other, scope))?.let { if (it is VType.Optional) it.inner else it }
+        return if (otherType == VType.Text) joined(e, scope) else value(e, scope)
     }
 
     private fun Value.isInteger() = this is Literal && kind == "integer" && text.toLongOrNull() != null
@@ -299,7 +330,19 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
                 else -> null
             }
             val isValue = subject is PathExpr && path(subject, scope) is PathValue
+            val subjectValue = if (subject is PathExpr && isValue) (path(subject, scope) as PathValue).value else null
+            val subjectType = subjectValue?.let { typeOf(it) }?.let { if (it is VType.Optional) it.inner else it }
             when {
+                // The runtime reads `x is empty` on a text as true when the text is absent or holds nothing but whitespace.
+                subjectValue != null && subjectType == VType.Text -> {
+                    val blank = Compare(CompareOp.EQ, Call(BLANK_NAME, listOf(subjectValue), VType.Bool, false), Literal("boolean", "true"))
+                    // A text that cannot be absent needs no case for absence.
+                    val canBeAbsent = mayBeAbsent(subjectValue)
+                    when {
+                        e.kind == "empty" -> if (canBeAbsent) or(listOf(Not(Present(subjectValue)), blank)) else blank
+                        else -> if (canBeAbsent) and(listOf(Present(subjectValue), Not(blank))) else Not(blank)
+                    }
+                }
                 ce == null || isValue -> unresolved(e, "emptiness of something that is not a collection of records")
                 e.kind == "empty" -> atMost(0, existenceCollection(ce, scope))
                 else -> atLeast(1, existenceCollection(ce, scope))
