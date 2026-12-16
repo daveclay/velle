@@ -1,6 +1,8 @@
 # The gaps that keep the condition solver from replacing Z3
 
-This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan. Nothing in the plans is built yet.
+This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
+
+**Status (2026-12-16): in progress.** Steps 1 to 5 of the order below are done, and step 6 is under review. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
@@ -119,11 +121,11 @@ The comparison in Velle asked for an early list. Each item was checked on a spec
 
 Each step is one narrow commit, so that Velle's copy can take each commit on its own. Each commit regenerates every report and lists every verdict that changed, since a changed verdict may be a new false alarm.
 
-1. Call result types in the resolver (no verdict change).
-2. Calls and boolean forms as unknowns, and the evaluator through Velle's functions (Gap 1).
-3. `x == none`, `x != none`, and `in` with `none`.
-4. `abs`, `max`, and `min` as conditionals, with `SplitMaxMin` moved into `Lowering`.
-5. The whole units.
+1. Call result types in the resolver (no verdict change). Done in 63c0f8d.
+2. Calls and boolean forms as unknowns, and the evaluator through Velle's functions (Gap 1). Done in b27c116.
+3. `x == none`, `x != none`, and `in` with `none`. Done in a1a2583.
+4. `abs`, `max`, and `min` as conditionals, with `SplitMaxMin` moved into `Lowering`. Done in 14897c8.
+5. The whole units. Done in 15ef7b3.
 6. The text requirements: the operators, joined texts, and `is empty` on a text.
 7. The reader of a word type.
 8. The sign of a product.
@@ -131,6 +133,15 @@ Each step is one narrow commit, so that Velle's copy can take each commit on its
 10. `BodyEffects.kt` moved out of `Refusals.kt` (no verdict change).
 11. The wider effects of a body, then `guardOf` with the ported tests.
 12. `takesOwnRecordInto` with the ported tests.
+
+## Follow-ups found during the work
+
+These items came up while the steps were built. Each one stays here until the work is done or the project owner drops the item.
+
+1. **Tests that never ran.** JUnit 5 skips a test method that returns a value, and a test written as `fun name() = assertIs<...>(...)` returns one. Because of that, most tests in `NoneComparisonTest` (step 3) and `ExtremeCallsTest` (step 4), and one test in `UnitCallsTest` (step 5), never ran. A fix that makes the tests return nothing is ready. With the fix, every Contradictory expectation passes, and two tests in `ExtremeCallsTest` fail, as item 2 explains. The fix is committed on its own after step 6.
+2. **A negated comparison with a side that may be absent.** `Negation.kt` (the `Compare` case, near line 71) leaves `not (a >= b)` as it is when either side may be absent, and the tableau does not reason about that form. The answer then falls back to NoClashFound, which is safe but not precise. Two tests in `ExtremeCallsTest` show the gap: `max(balance, extra) > 0 and extra is some and balance < 0`, and `not (max(balance, extra) > 0) and extra is none`, where `extra` is optional. Both should be Possible. Until the gap is fixed, the two tests expect NoClashFound and carry a comment that points here, so the tests fail as soon as the answer changes. The planned fix rewrites `not (a >= b)` as "a is absent, or b is absent, or a < b". The rewrite touches every negated comparison over an optional value, so the rewrite needs its own step and its own measurement of the reports.
+3. **An absent required field.** `code is none` on a required text field comes back Possible, and so does `code is none and code == "AB"`. The equality loop in `ValueAnalysis` skips `markPresent` for a value that is present because of its type. Step 6 avoids the problem for `is empty` by leaving out the absent case for a required field, but the cause remains.
+4. **Whole seconds in a duration.** The linear reasoning does not know that a duration holds whole seconds, so `s > 90 seconds and s < 91 seconds` can come back Possible. The evaluator then marks the example as unchecked. The gap predates step 5, and is related to the gap about date-time differences in Gap 2.
 
 ## Open questions for the project owner
 
