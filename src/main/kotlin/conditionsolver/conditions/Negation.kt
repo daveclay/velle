@@ -103,7 +103,7 @@ internal fun normalize(v: Value): Value = when (v) {
     is Count -> Count(normalize(v.collection))
     is Sum -> Sum(normalize(v.collection), v.field)
     is Arithmetic -> Arithmetic(v.op, normalize(v.left), normalize(v.right))
-    is Call -> Call(v.name, v.args.map { normalize(it) })
+    is Call -> v.copy(args = v.args.map { normalize(it) })
     is Field -> v.copy(of = normalize(v.of))
     is DerivedValue -> v
     is Latest -> Latest(normalize(v.collection), v.keys, v.greatest)

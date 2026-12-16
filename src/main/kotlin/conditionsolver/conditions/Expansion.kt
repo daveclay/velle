@@ -146,7 +146,7 @@ internal open class Rewriter {
         is Count -> Count(collection(v.collection))
         is Sum -> Sum(collection(v.collection), v.field)
         is Arithmetic -> Arithmetic(v.op, value(v.left), value(v.right))
-        is Call -> Call(v.name, v.args.map { value(it) })
+        is Call -> v.copy(args = v.args.map { value(it) })
         is DerivedValue -> DerivedValue(value(v.field) as Field, value(v.definition))
         is Latest -> Latest(collection(v.collection), v.keys, v.greatest)
         is Conditional -> Conditional(condition(v.condition), value(v.then), value(v.otherwise))

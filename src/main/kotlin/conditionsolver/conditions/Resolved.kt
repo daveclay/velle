@@ -104,7 +104,19 @@ data class Literal(val kind: String, val text: String) : Value
 data class Count(val collection: Collection) : Value
 data class Sum(val collection: Collection, val field: String?) : Value
 data class Arithmetic(val op: String, val left: Value, val right: Value) : Value
-data class Call(val name: String, val args: List<Value>) : Value
+
+/**
+ * A call of the function [name] on [args].
+ *
+ * [type] is the type of the result without any optional wrapper, as the model's function resolver works it out from the types of
+ * the arguments. The type is null when no function of that name exists, or when no signature of the function accepts the arguments,
+ * or when the resolver could not work out the type of an argument and the result depends on that type.
+ *
+ * [mayBeAbsentWithArguments] is true when the matched signature says that the result can be absent even though every argument is
+ * present. The readers of text, such as `number(text)`, are examples. The flag is false when no signature matched. A result is also
+ * absent when an argument is absent, and the flag does not describe that case.
+ */
+data class Call(val name: String, val args: List<Value>, val type: VType?, val mayBeAbsentWithArguments: Boolean) : Value
 
 /**
  * `latest(C by f1, f2)`, or `first(C by f1, f2)` when [greatest] is false: the record of [collection] with the greatest (or least)

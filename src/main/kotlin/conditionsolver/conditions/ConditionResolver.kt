@@ -12,6 +12,7 @@ import velle.EmptyLit
 import velle.Expr
 import velle.ExistsExpr
 import velle.FunCall
+import velle.FunctionResolver
 import velle.IntLit
 import velle.IsExpr
 import velle.MemberInfo
@@ -283,7 +284,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         is Binary ->
             if (e.op in setOf("+", "-", "*", "/", "%")) Arithmetic(e.op, value(e.left, scope), value(e.right, scope))
             else unresolvedValue(e, "operator '${e.op}' in value position")
-        is FunCall -> Call(e.name, e.args.map { value(it, scope) })
+        is FunCall -> call(e, scope)
         is IfExpr -> Conditional(condition(e.condition, scope), value(e.thenExpr, scope), value(e.elseExpr, scope))
         is Access -> access(e, scope)
         // `(Shape for expr)` reads the one record of the shape that points at the record. The reader may assume only that the value is a member of the collection of such records.
@@ -307,6 +308,61 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             }
         }
         else -> unresolvedValue(e, "expression form not handled as a value")
+    }
+
+    /**
+     * A call of a function. The model's function resolver picks the signature that fits the types of the arguments, and the
+     * signature gives the type of the result. When the function is unknown, or no signature fits, the call keeps a null type.
+     */
+    private fun call(e: FunCall, scope: Scope): Value {
+        val args = e.args.map { value(it, scope) }
+        val function = model.functionScope[e.name] ?: return Call(e.name, args, null, false)
+        val resolverArgs = e.args.indices.map { FunctionResolver.Arg(typeOf(args[it]), FunctionResolver.isConstant(e.args[it])) }
+        val outcome = model.functionResolver.resolve(function, Printer.expr(e), resolverArgs) { Printer.expr(e.args[it]) }
+        val ok = outcome as? FunctionResolver.Outcome.Ok ?: return Call(e.name, args, null, false)
+        val result = (ok.result as? VType.Optional)?.inner ?: ok.result
+        return Call(e.name, args, result.takeIf { it != VType.Unknown }, ok.signature.optionalResult)
+    }
+
+    /**
+     * The type of a resolved value, as far as the type is clear from the value alone, and null otherwise. A value that may be
+     * absent gets an optional type, so that the function resolver sees the same types that Velle's own type checker sees.
+     */
+    private fun typeOf(v: Value): VType? = when (v) {
+        is Field -> v.type
+        is Literal -> when (v.kind) {
+            "integer" -> VType.Num("integer")
+            "decimal" -> VType.Num("decimal")
+            "text" -> VType.Text
+            "boolean" -> VType.Bool
+            "duration" -> VType.DurationT
+            else -> null
+        }
+        Now -> VType.DateTimeT
+        Today -> VType.DateT
+        is Count -> VType.Num("integer")
+        is DerivedValue -> v.field.type
+        is Call -> v.type?.let { if (v.mayBeAbsentWithArguments) VType.Optional(it) else it }
+        is Arithmetic -> arithmeticTypeOf(v)
+        else -> null
+    }
+
+    /** The type of arithmetic on two values whose types are clear: numbers give a decimal, and dates and durations follow Velle's rules. */
+    private fun arithmeticTypeOf(v: Arithmetic): VType? {
+        val leftRead = typeOf(v.left)
+        val rightRead = typeOf(v.right)
+        val left = (leftRead as? VType.Optional)?.inner ?: leftRead
+        val right = (rightRead as? VType.Optional)?.inner ?: rightRead
+        val plusOrMinus = v.op == "+" || v.op == "-"
+        val result = when {
+            left is VType.Num && right is VType.Num -> VType.Num("decimal")
+            plusOrMinus && (left == VType.DateT || left == VType.DateTimeT) && right == VType.DurationT -> left
+            plusOrMinus && left == VType.DurationT && right == VType.DurationT -> VType.DurationT
+            v.op == "-" && left == VType.DateT && right == VType.DateT -> VType.DurationT
+            v.op == "-" && left == VType.DateTimeT && right == VType.DateTimeT -> VType.DurationT
+            else -> null
+        } ?: return null
+        return if (leftRead is VType.Optional || rightRead is VType.Optional) VType.Optional(result) else result
     }
 
     /** `latest(...)` or `first(...)`: the record of the collection with the greatest or the least ordering keys. */
