@@ -116,7 +116,8 @@ internal fun mayBeAbsent(v: Value): Boolean = when (v) {
     is Field -> v.type is VType.Optional || mayBeAbsent(v.of)
     is Literal -> v.kind == "none"
     is Arithmetic -> mayBeAbsent(v.left) || mayBeAbsent(v.right)
-    is Call -> v.args.any { mayBeAbsent(it) }
+    // The runtime makes a call absent when an argument is absent, and the matched signature may also make the result absent.
+    is Call -> v.mayBeAbsentWithArguments || v.args.any { mayBeAbsent(it) }
     is UnresolvedValue -> true
     is DerivedValue -> mayBeAbsent(v.field)
     is Latest -> true

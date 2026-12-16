@@ -1,6 +1,7 @@
 package conditionsolver.tableau
 
 import conditionsolver.conditions.Arithmetic
+import conditionsolver.conditions.Call
 import conditionsolver.conditions.Count
 import conditionsolver.conditions.DerivedValue
 import conditionsolver.conditions.Field
@@ -94,7 +95,21 @@ internal class Linearizer {
         Now -> atom(v, Kind.DATETIME, whole = false, exact = true)
         Today -> atom(v, Kind.DATE, whole = true, exact = true)
         is Arithmetic -> arithmetic(v)
+        is Call -> call(v)
         else -> null
+    }
+
+    /**
+     * A call of a function is one unknown, because a function is a pure function of its arguments: two calls with equal arguments are
+     * one atom. The reasoning does not know what the function does, so the atom is not exact. The atom is a whole number only when the
+     * result is an integer type and every number that the call takes is a whole number as well, because a function such as `max` has
+     * the type of its first argument and may still give the value of another argument. A call with no type stays unread.
+     */
+    private fun call(v: Call): Lin? {
+        val type = v.type ?: return null
+        val kind = kindOf(type) ?: return null
+        val wholeArguments = v.args.all { a -> lin(a)?.takeIf { it.kind == Kind.NUM }?.isWhole ?: true }
+        return atom(v, kind, whole = kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = false)
     }
 
     private fun literal(v: Literal): Lin? = when (v.kind) {

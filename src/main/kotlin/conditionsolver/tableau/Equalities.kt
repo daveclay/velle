@@ -1,5 +1,6 @@
 package conditionsolver.tableau
 
+import conditionsolver.conditions.Call
 import conditionsolver.conditions.Compare
 import conditionsolver.conditions.CompareOp
 import conditionsolver.conditions.Field
@@ -120,6 +121,8 @@ internal class EqualityReasoning(
         return when {
             p is Literal && (p.kind == "text" || p.kind == "boolean") -> p
             p is Field && isStoredScalar(p) && kindOf(p.type) == null && scalarKind(p.type) != null -> p
+            // A call is one unknown value of its own, because a function gives one result for one list of arguments.
+            p is Call && p.type.let { it != null && kindOf(it) == null && scalarKind(it) != null } -> p
             p is RecordValue && p.record is Placeholder -> p
             p is Field && holdsOneRecord(p) && rootsInNode(p) && b.isDecidedAbsent(p) -> p
             else -> null
@@ -143,6 +146,7 @@ internal class EqualityReasoning(
         is Literal -> if (t.kind == "boolean") TermKind.BOOLEAN else TermKind.TEXTUAL
         is RecordValue -> TermKind.RECORD
         is Field -> if (holdsOneRecord(t)) TermKind.RECORD else scalarKind(t.type) ?: TermKind.TEXTUAL
+        is Call -> t.type?.let { scalarKind(it) } ?: TermKind.TEXTUAL
         else -> TermKind.TEXTUAL
     }
 
@@ -191,6 +195,8 @@ internal class EqualityReasoning(
         if (kindOfTerm(l) != kindOfTerm(r)) return null
         // Every record term is a node or a decided absent record, so the comparison is exact whichever way the comparison is written.
         if (kindOfTerm(l) == TermKind.RECORD) return true
+        // The tableau does not know what a function does, so a comparison that reads a call is never exact.
+        if (l is Call || r is Call) return false
         val left = isPresent(c.left)
         val right = isPresent(c.right)
         if (negated) return left && right
@@ -305,10 +311,11 @@ internal class EqualityReasoning(
         // A literal that is not a word of the enumeration that the class belongs to.
         val domainOf = HashMap<Value, List<String>>()
         for ((rep, members) in classes) {
-            val field = members.filterIsInstance<Field>().firstOrNull() ?: continue
-            val words = when (scalarKind(field.type)) {
+            val field = members.firstOrNull { it is Field || (it is Call && it.type != null) } ?: continue
+            val type = (field as? Field)?.type ?: (field as Call).type!!
+            val words = when (scalarKind(type)) {
                 TermKind.BOOLEAN -> listOf("false", "true")
-                else -> b.wordsOf(field.type)
+                else -> b.wordsOf(type)
             } ?: continue
             domainOf[rep] = words
             val literal = literalOf[rep] ?: continue
@@ -349,7 +356,9 @@ internal class EqualityReasoning(
         if (!assign(0)) {
             if (gaveUp) return null to null
             val size = variables.firstOrNull()?.let { domainOf.getValue(it) } ?: emptyList()
-            val boolean = variables.all { r -> classes.getValue(r).any { it is Field && scalarKind(it.type) == TermKind.BOOLEAN } }
+            val boolean = variables.all { r ->
+                classes.getValue(r).any { (it is Field && scalarKind(it.type) == TermKind.BOOLEAN) || (it is Call && it.type?.let { t -> scalarKind(t) } == TermKind.BOOLEAN) }
+            }
             return Conflict.TooFewWords(given, size, boolean) to null
         }
         val words = LinkedHashMap<Value, String>()

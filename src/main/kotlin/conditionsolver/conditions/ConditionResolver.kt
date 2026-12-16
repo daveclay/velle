@@ -179,7 +179,20 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             val test = condition(e.condition, scope)
             or(listOf(and(listOf(test, condition(e.thenExpr, scope))), and(listOf(Not(test), condition(e.elseExpr, scope)))))
         }
+        is FunCall -> callCondition(e, scope)
         else -> unresolved(e, "expression form not handled as a condition")
+    }
+
+    /**
+     * A call of a function that gives a boolean, used as a condition (`where isValid(code)`). The condition holds when the call gives
+     * `true`, so the call is read as `call == true`, and an absent result does not hold. A call with another type, or with an argument
+     * that was not resolved, stays unresolved.
+     */
+    private fun callCondition(e: FunCall, scope: Scope): Condition {
+        val call = call(e, scope) as Call
+        call.args.filterIsInstance<UnresolvedValue>().firstOrNull()?.let { return unresolved(e, it.why) }
+        if (call.type != VType.Bool) return unresolved(e, "a call of a function that does not give a boolean, used as a condition")
+        return Compare(CompareOp.EQ, call, Literal("boolean", "true"))
     }
 
     private fun pathCondition(e: PathExpr, scope: Scope): Condition {
@@ -203,6 +216,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     }
 
     private fun comparison(e: Binary, scope: Scope): Condition {
+        if (e.op in TEXT_TESTS) return textTest(e, scope)
         val op = CompareOp.of(e.op) ?: return unresolved(e, "operator '${e.op}' is not handled")
         val left = value(e.left, scope)
         val right = value(e.right, scope)
@@ -213,6 +227,19 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             countOnRight -> countCompare(op.mirrored(), (right as Count).collection, (left as Literal).text.toLong())
             else -> Compare(op, left, right)
         }
+    }
+
+    /**
+     * A text test (`contains`, `starts with`, `ends with`, `matches`, `like`). The test is a pure boolean function of its two operands, so the
+     * test is one unknown, written as `Compare(EQ, Call("operator <op>", [left, right], Bool, false), true)`. The runtime reads the test as false
+     * when an operand is absent, which is how the comparison reads a call that is absent. The same call serves `contains` on a `many` of values,
+     * which is membership. When an operand was not resolved (a pattern written with pieces, or a collection of records), the whole test stays unresolved.
+     */
+    private fun textTest(e: Binary, scope: Scope): Condition {
+        val left = value(e.left, scope)
+        val right = value(e.right, scope)
+        (listOf(left, right).firstOrNull { it is UnresolvedValue } as? UnresolvedValue)?.let { return unresolved(e, "operator '${e.op}' on a part that is not resolved: ${it.why}") }
+        return Compare(CompareOp.EQ, Call("operator ${e.op}", listOf(left, right), VType.Bool, false), Literal("boolean", "true"))
     }
 
     private fun Value.isInteger() = this is Literal && kind == "integer" && text.toLongOrNull() != null

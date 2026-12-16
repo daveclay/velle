@@ -83,8 +83,8 @@ private class Session(private val names: (Placeholder) -> String) {
         Never -> "never"
         is And -> c.parts.joinToString(" and ", "(", ")") { inline(it) }
         is Or -> c.parts.joinToString(" or ", "(", ")") { inline(it) }
-        is Not -> "not ${inline(c.inner)}"
-        is Compare -> "${value(c.left)} ${c.op.symbol} ${value(c.right)}"
+        is Not -> if (c.inner is Compare && textTest(c.inner) != null) "not (${inline(c.inner)})" else "not ${inline(c.inner)}"
+        is Compare -> textTest(c) ?: "${value(c.left)} ${c.op.symbol} ${value(c.right)}"
         is Present -> "${value(c.value)} is some"
         is InRefinement -> "${value(c.record)} is ${c.name}"
         is Defined -> "${value(c.record)} is ${c.name} (which means: ${inline(c.definition)})"
@@ -92,6 +92,19 @@ private class Session(private val names: (Placeholder) -> String) {
         is AtLeast -> "at least ${c.n} of ${collectionInline(c.collection)}"
         is AtMost -> "at most ${c.n} of ${collectionInline(c.collection)}"
         is UnresolvedCondition -> "UNRESOLVED [${c.written}] (${c.why})"
+    }
+
+    /**
+     * A comparison of a text test with `true` or `false`, written as the test: `code starts with "AB"`, or `not (code starts with "AB")`.
+     * Returns null for any other comparison.
+     */
+    private fun textTest(c: Compare): String? {
+        val call = c.left as? Call ?: return null
+        val operator = call.textOperator ?: return null
+        val literal = (c.right as? Literal)?.takeIf { it.kind == "boolean" && (c.op == CompareOp.EQ || c.op == CompareOp.NE) } ?: return null
+        val said = "${value(call.args[0])} $operator ${value(call.args[1])}"
+        val holds = (c.op == CompareOp.EQ) == (literal.text == "true")
+        return if (holds) said else "not ($said)"
     }
 
     fun value(v: Value): String = when (v) {
@@ -106,7 +119,7 @@ private class Session(private val names: (Placeholder) -> String) {
         is Count -> "count(${collectionInline(v.collection)})"
         is Sum -> "sum(${collectionInline(v.collection)}${v.field?.let { ", $it" } ?: ""})"
         is Arithmetic -> "(${value(v.left)} ${v.op} ${value(v.right)})"
-        is Call -> "${v.name}(${v.args.joinToString(", ") { value(it) }})"
+        is Call -> v.textOperator?.let { "${value(v.args[0])} $it ${value(v.args[1])}" } ?: "${v.name}(${v.args.joinToString(", ") { value(it) }})"
         is Latest -> "${if (v.greatest) "latest" else "first"}(${collectionInline(v.collection)} by ${v.keys.joinToString(", ")})"
         is Conditional -> "(if ${inline(v.condition)} then ${value(v.then)} else ${value(v.otherwise)})"
         Now -> "now"

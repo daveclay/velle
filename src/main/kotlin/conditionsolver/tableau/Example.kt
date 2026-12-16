@@ -54,6 +54,11 @@ data class ExDuration(val days: BigDecimal) : ExValue {
     override fun toString(): String = "${days.stripTrailingZeros().toPlainString()} days"
 }
 
+/** The values of a `many` field of plain values, such as the words of `tags: many text`. The order does not matter. */
+data class ExMany(val items: List<ExValue>) : ExValue {
+    override fun toString(): String = items.joinToString(", ", "[", "]")
+}
+
 /** A reference to the record of the example with the given [id]. */
 data class ExRecordRef(val id: Int) : ExValue {
     override fun toString(): String = "#$id"

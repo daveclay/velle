@@ -4,6 +4,7 @@ import conditionsolver.conditions.AllOf
 import conditionsolver.conditions.And
 import conditionsolver.conditions.AtLeast
 import conditionsolver.conditions.AtMost
+import conditionsolver.conditions.Call
 import conditionsolver.conditions.Collection
 import conditionsolver.conditions.Compare
 import conditionsolver.conditions.ConditionPrinter
@@ -870,7 +871,9 @@ private class Search(
             when (atom) {
                 is InRefinement -> false
                 is Present -> !values.isExactPresence(atom.value)
-                is Compare -> !(isBooleanTest(atom) || (if (c is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))
+                // A comparison that reads a call is never exact, even when the other side is a boolean literal.
+                is Compare -> plainValue(atom.left) is Call || plainValue(atom.right) is Call ||
+                    !(isBooleanTest(atom) || (if (c is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))
                 else -> true
             }
         }

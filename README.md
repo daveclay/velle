@@ -286,9 +286,51 @@ the literal, a class of an enumeration gets a word that differs from the words o
 When the classes could be given different words only if an optional value that is not certainly present is present, the branch is not called exact, and the
 verdict stays `NoClashFound`. The evaluator confirms the example, and `--cross-check` reports no disagreement.
 
-**What is left out.** The reasoning does not look inside a text: `contains`, `matches`, `startsWith`, `length`, and a function that makes a text are
-not terms. An identical call that appears with its opposite in one branch already clashes through the general rule that a condition and its opposite
-cannot both hold. The order of two texts is not read, and records are compared by merging nodes, not by this reasoning.
+**What is left out.** The reasoning does not look inside a text: the next section says how a function call and a text test such as
+`contains` are read, and the answer is that each is one unknown value whose inside the reasoning does not read. The order of two texts is not read, and
+records are compared by merging nodes, not by this reasoning.
+
+### Function calls and text tests are one unknown each
+
+The tableau does not know what any function does. A call such as `length(code)`, `number(code)`, `lowercase(code)`, or `weeks(closed - opened)` is
+therefore one unknown value, and the tableau keeps only the one fact that Velle promises about every function: a function is a pure function of its
+arguments (`velle/ext/VelleFunction.kt`), so two calls with the same name and the same arguments give the same value. The calls are looked up by their
+resolved value, as a product of two fields is, and the lookup happens after the branch has merged the nodes that are one record. Two mentions of
+`length(first.code)` and `length(second.code)` are therefore one unknown when the branch knows that `first` and `second` are one record. This reading is
+stronger than the reading of the SMT solver in Velle, which keys the unknown by the written form and does not follow that two records are one.
+
+**Where the unknown goes.** A call whose result is a number, an amount of money, a date, a date-time, a time of day, or a duration becomes an atom of the linear
+reasoning, so `length(code) > 3 and length(code) < 2` clashes and `number(code) > 3 and number(code) < 2` clashes. The atom counts as a whole number
+only when the type of the result is `integer` or `long` and every number that the call takes is a whole number as well. A call whose result is a text, a
+boolean, a word of a declared type, or another value without an order becomes a term of the equality reasoning, so `tier(t) == "gold"` and
+`tier(t) == "silver"` clash, and so does a word that is not one of the words of the type.
+
+**A verdict that rests on a call is never `Possible`.** The tableau does not know that `lowercase` gives a lowercase text, so `lowercase(code) == "A"` is
+not settled: the verdict is `NoClashFound`, as in Velle's SMT reading. Every comparison that reads a call is reported as not reasoned about exactly, in the
+linear reasoning (the atom is not exact), in the equality reasoning (`exactness` answers no for a call), and in the check that treats a comparison with
+a boolean literal as exact (`Tableau.isOpaque` skips that shortcut for a call).
+
+**Presence.** The runtime makes the result of a call absent when any argument is absent, and otherwise runs the function. A function may also give an absent
+result for present arguments: the readers of a text (`number`, `date`, the reader of a word type) do so, and so does any signature that says
+`optionalResult`. The tableau follows the same rules. A call may be absent when an argument may be absent or when the matched signature may give an absent
+result (`mayBeAbsent` in `Negation.kt`). When a branch knows that a call is present, the branch knows that every argument is present too, so
+`length(note) > 3 and note is none` clashes.
+
+**Text tests.** The five text tests `contains`, `starts with`, `ends with`, `matches`, and `like` are pure boolean functions of their two operands. The
+resolver writes each test as `Compare(EQ, Call("operator <op>", [left, right], Bool), true)`. The name of the call starts with `operator ` and holds a space, so no Velle
+function can have the name. The runtime reads the test as false when an operand is absent, which is the reading of a call that is absent in a comparison with `true`.
+A test and its negation therefore clash when both operands are certainly present, and `not (note matches "x") and note is none` does not clash, because an
+absent `note` makes the test false and the negation true. A boolean function used directly as a condition (`where isValid(code)`) is read in the same way. A
+test whose operand the resolver cannot read stays unresolved, as before: a pattern written with pieces (`"^${prefix}-${p}$"`), and `contains` on a `many` of
+plain values, which the resolver does not read yet. The printer writes the call back as the test, such as `code starts with "AB"`.
+
+**The evaluator.** The evaluator that checks examples runs a call through Velle's own function, so that the two cannot disagree. The evaluator looks up the
+function in the model's function scope, matches the signature with the model's function resolver as the runtime does, turns the values of the example into the
+Kotlin values that the signature takes, runs the body of the signature, and turns the result back. An absent argument gives an absent result without running
+the body. A function that needs the zone of the system, a value of an extension type other than `Money` and the words of a declared type, a record, or a
+collection makes the evaluator say that the evaluator cannot decide. The text tests follow `textOperator` in Velle's evaluator: the tests are exact and
+case-sensitive, `matches` needs a match of the whole text, `like` uses `%`, `_`, and the backslash, and `contains` on a `many` of values is membership. The
+rules of `like` are a copy of Velle's private `likePattern`, because Velle does not make the function public.
 
 ### Facts about counts and sums
 

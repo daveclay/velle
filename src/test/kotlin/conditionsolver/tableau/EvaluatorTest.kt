@@ -197,7 +197,7 @@ class EvaluatorTest {
 
     @Test
     fun `an unresolved part gives null`() {
-        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where customer contains \"x\"")))
+        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where customer matches \"^\${customer}\$\"")))
         val condition = c.expanded(c.refinement("Probe")!!.condition)
         assertNull(Evaluator(c).holds(one, 0, condition))
     }

@@ -115,8 +115,25 @@ data class Arithmetic(val op: String, val left: Value, val right: Value) : Value
  * [mayBeAbsentWithArguments] is true when the matched signature says that the result can be absent even though every argument is
  * present. The readers of text, such as `number(text)`, are examples. The flag is false when no signature matched. A result is also
  * absent when an argument is absent, and the flag does not describe that case.
+ *
+ * A call is one unknown value, because a Velle function is a pure function of its arguments: two calls with the same name and the same
+ * arguments give the same value.
+ *
+ * The resolver also writes a text test (`contains`, `starts with`, `ends with`, `matches`, `like`) as a call of type boolean, with the
+ * name `operator ` followed by the operator, such as `operator starts with`, and the two operands as arguments. The name holds a space,
+ * so no Velle function can have the name. The test is then read as `Compare(EQ, call, true)`. An absent operand makes the runtime read
+ * the test as false, which is the same as a call that is absent.
  */
-data class Call(val name: String, val args: List<Value>, val type: VType?, val mayBeAbsentWithArguments: Boolean) : Value
+data class Call(val name: String, val args: List<Value>, val type: VType?, val mayBeAbsentWithArguments: Boolean) : Value {
+    /** The text operator that this call stands for (`starts with`), or null when the call is a call of a function. */
+    val textOperator: String? get() = name.removePrefix(OPERATOR_PREFIX).takeIf { name.startsWith(OPERATOR_PREFIX) }
+}
+
+/** The start of the name of a call that stands for a text test. No function name holds a space, so no function can have such a name. */
+internal const val OPERATOR_PREFIX = "operator "
+
+/** The text tests that the resolver reads as calls. */
+internal val TEXT_TESTS = setOf("contains", "starts with", "ends with", "matches", "like")
 
 /**
  * `latest(C by f1, f2)`, or `first(C by f1, f2)` when [greatest] is false: the record of [collection] with the greatest (or least)

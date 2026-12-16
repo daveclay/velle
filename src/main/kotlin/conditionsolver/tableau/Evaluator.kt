@@ -39,10 +39,24 @@ import conditionsolver.conditions.UnresolvedSource
 import conditionsolver.conditions.UnresolvedValue
 import conditionsolver.conditions.Value
 import conditionsolver.conditions.unresolvedReasons
+import conditionsolver.conditions.ConditionPrinter
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import java.math.MathContext
 import java.time.LocalTime
+import velle.EnumType
+import velle.FunctionResolver
+import velle.LiteralRead
 import velle.VType
+import velle.ext.FunctionContext
+import velle.ext.Returns
+import velle.ext.Typed
+import velle.canonicalAny
+import velle.equalAny
+import velle.readLiteral
 
 /**
  * Decides whether a condition holds for a record of a finite [Example]. The evaluator computes every count, sum, and
@@ -413,18 +427,191 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         }
     }
 
+    /**
+     * The value of a call. A text test is worked out as the runtime works it out. Any other call goes through Velle's own function:
+     * the function is looked up in the model's function scope, the signature is matched by the model's function resolver, the values
+     * are turned into the Kotlin values that the signature's body takes, and the result is turned back. The evaluator therefore cannot
+     * disagree with the runtime about what a function does. As in the runtime, an absent argument makes the call absent, and the body
+     * is not run.
+     */
     private fun call(c: Call, ctx: Ctx): ExValue? {
+        c.textOperator?.let { return textTest(it, c, ctx) }
         val args = c.args.map { value(it, ctx) }
-        return when (c.name) {
-            "max", "min" -> {
-                if (args.isEmpty() || args.any { it == null }) return null
-                val pick = args.reduce { a, b -> if ((order(a!!, b!!) >= 0) == (c.name == "max")) a else b }
-                pick
-            }
-            "lowercase" -> (args.singleOrNull() as? ExText)?.let { ExText(it.text.lowercase()) } ?: if (args.singleOrNull() == null) null else throw Cannot("lowercase needs a text")
-            "length" -> (args.singleOrNull() as? ExText)?.let { ExNumber(BigDecimal(it.text.length), true) } ?: if (args.singleOrNull() == null) null else throw Cannot("length needs a text")
-            else -> throw Cannot("the function ${c.name} is not implemented by the evaluator")
+        if (args.any { it == null }) return null
+        val given = args.map { it!! }
+        val model = conditions.model
+        val function = model.functionScope[c.name] ?: throw Cannot("the function ${c.name} is unknown")
+        val written = ConditionPrinter.value(c)
+        val resolverArgs = c.args.indices.map { FunctionResolver.Arg(argumentType(c.args[it], given[it]), isConstantValue(c.args[it])) }
+        val ok = when (val r = model.functionResolver.resolve(function, written, resolverArgs) { ConditionPrinter.value(c.args[it]) }) {
+            is FunctionResolver.Outcome.Ok -> r
+            is FunctionResolver.Outcome.NoMatch -> throw Cannot(r.reasons.firstOrNull()?.message ?: "$written matches no signature")
         }
+        val typed = given.indices.map { i -> typedArgument(c.args[i], given[i], ok.argTypes[i], written) }
+        val raw = try {
+            ok.signature.apply(FunctionContext.COMPILE_TIME, typed)
+        } catch (e: Exception) {
+            throw Cannot("the function ${c.name} could not be run without a running system (${e.message ?: e.javaClass.simpleName})")
+        }
+        val wholeAnswer = ok.signature.result is Returns.SameAs && given.all { it is ExNumber && it.whole }
+        return resultOf(raw, ok.result, wholeAnswer)
+    }
+
+    private fun isConstantValue(v: Value): Boolean = v is Literal && (v.kind == "integer" || v.kind == "decimal" || v.kind == "text")
+
+    /** The type that the function resolver sees for an argument: the runtime reads every number as a decimal, and a word of a declared type as that type. */
+    private fun argumentType(v: Value, given: ExValue): VType {
+        val declared = when (val p = plainValue(v)) {
+            is Field -> p.type
+            is Call -> p.type
+            else -> null
+        }?.let { if (it is VType.Optional) it.inner else it }
+        if (declared is VType.Ext) {
+            // A word of a declared type is its text, and an amount of money is a number that the type reads. No other extension type is read.
+            if (conditions.model.registry.typeFor(declared) !is EnumType && kindOf(declared) != Kind.NUM)
+                throw Cannot("a value of the type ${declared.qualifiedName} cannot be given to a function by the evaluator")
+            return declared
+        }
+        if (declared == VType.UuidT || declared == VType.BytesT) throw Cannot("a value of the type ${declared} cannot be given to a function by the evaluator")
+        return when (given) {
+            is ExNumber -> VType.Num("decimal")
+            is ExText -> VType.Text
+            is ExBool -> VType.Bool
+            is ExDate -> VType.DateT
+            is ExDateTime -> VType.DateTimeT
+            is ExTime -> VType.TimeT
+            is ExDuration -> VType.DurationT
+            is ExRecordRef, is ExMany -> throw Cannot("a function that takes a record or a collection cannot be run by the evaluator")
+        }
+    }
+
+    /** One argument as the body of the signature takes it: the registered type and the Kotlin value of that type. */
+    private fun typedArgument(source: Value, given: ExValue, type: VType?, written: String): Typed {
+        val registry = conditions.model.registry
+        if (type == null || type is VType.CollS) throw Cannot("$written takes a collection, which the evaluator cannot give to a function")
+        val kind = registry.typeFor(type) ?: throw Cannot("$written: no type for the argument ${ConditionPrinter.value(source)}")
+        val builtin = kind.namespace == "velle" && registry.builtins[kind.name] === kind
+        // A constant beside a value of a declared type reads as that type, through the reader of the type (as in the runtime). An amount
+        // of money, which the example holds as a number, is read the same way.
+        if (!builtin && (given is ExNumber || (given is ExText && isConstantValue(source)))) {
+            val read = if (given is ExNumber) kind.readLiteral(given.value, null) else kind.readLiteral(null, (given as ExText).text)
+            return Typed(kind, (read as? LiteralRead.Ok)?.value ?: throw Cannot("$written: ${ConditionPrinter.value(source)} cannot be read as ${kind.name}"))
+        }
+        return Typed(kind, rawOf(given))
+    }
+
+    /** A value as the Kotlin value that a function body takes. */
+    private fun rawOf(v: ExValue): Any = when (v) {
+        is ExNumber -> v.value
+        is ExText -> v.text
+        is ExBool -> v.value
+        is ExDate -> LocalDate.ofEpochDay(wholeOf(v.days, "a date"))
+        is ExDateTime -> {
+            val seconds = v.days.multiply(SECONDS_PER_DAY)
+            val whole = seconds.setScale(0, RoundingMode.FLOOR)
+            Instant.ofEpochSecond(whole.toLong(), seconds.subtract(whole).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
+        }
+        is ExTime -> LocalTime.ofNanoOfDay(v.days.multiply(SECONDS_PER_DAY).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
+        is ExDuration -> Duration.ofSeconds(wholeOf(v.days.multiply(SECONDS_PER_DAY), "a duration in seconds"))
+        is ExRecordRef, is ExMany -> throw Cannot("$v cannot be given to a function")
+    }
+
+    private fun wholeOf(n: BigDecimal, what: String): Long = try {
+        n.setScale(0, RoundingMode.UNNECESSARY).longValueExact()
+    } catch (e: ArithmeticException) {
+        throw Cannot("$what has a fraction or is too large: ${n.stripTrailingZeros().toPlainString()}")
+    }
+
+    /** The result of a function body as a value. A body gives null for an absent result. */
+    private fun resultOf(raw: Any?, type: VType, whole: Boolean): ExValue? {
+        if (raw == null) return null
+        val bare = if (type is VType.Optional) type.inner else type
+        val registry = conditions.model.registry
+        val kind = registry.typeFor(bare)
+        if (kind != null && !(kind.namespace == "velle" && registry.builtins[kind.name] === kind)) {
+            if (kind is EnumType && raw is String) return ExText(raw)
+            // An amount of money is held as a number: the type's own text for the amount is a number, and reading the number back gives the same amount.
+            if (kindOf(bare) == Kind.NUM) {
+                val number = runCatching { BigDecimal(kind.canonicalAny(raw)) }.getOrNull()
+                val back = number?.let { (kind.readLiteral(it, null) as? LiteralRead.Ok)?.value }
+                if (number != null && back != null && kind.equalAny(back, raw)) return ExNumber(number, false)
+            }
+            throw Cannot("a result of the type ${kind.name} cannot be read by the evaluator")
+        }
+        val integerType = bare is VType.Num && (bare.name == "integer" || bare.name == "long")
+        return when (raw) {
+            is BigDecimal -> ExNumber(raw, integerType || whole)
+            is Int -> ExNumber(BigDecimal(raw), true)
+            is Long -> ExNumber(BigDecimal(raw), true)
+            is String -> ExText(raw)
+            is Boolean -> ExBool(raw)
+            is LocalDate -> ExDate(BigDecimal(raw.toEpochDay()))
+            is Instant -> ExDateTime(BigDecimal(raw.epochSecond).add(BigDecimal(raw.nano).movePointLeft(9)).divide(SECONDS_PER_DAY, MathContext.DECIMAL128))
+            is Duration ->
+                if (raw.nano != 0) throw Cannot("a function gave a duration with a part of a second")
+                else ExDuration(BigDecimal(raw.seconds).divide(SECONDS_PER_DAY, MathContext.DECIMAL128))
+            is LocalTime -> ExTime(BigDecimal(raw.toNanoOfDay()).movePointLeft(9).divide(SECONDS_PER_DAY, MathContext.DECIMAL128))
+            else -> throw Cannot("a function gave $raw, which the evaluator cannot read")
+        }
+    }
+
+    /**
+     * A text test, worked out as the runtime works it out (`textOperator` in Velle's evaluator). The tests are exact and case-sensitive.
+     * An absent operand makes the test false. `contains` on a `many` of values is membership, under the equality of the evaluator. `matches` reads
+     * the right side as a Java regular expression that must match the whole text. `like` uses `%` for any run of characters, `_` for any one
+     * character, and `\` to escape either of them or itself.
+     */
+    private fun textTest(op: String, c: Call, ctx: Ctx): ExBool {
+        val left = value(c.args[0], ctx)
+        val right = value(c.args[1], ctx)
+        if (op == "contains" && left is ExMany) return ExBool(right != null && left.items.any { sameValue(it, right) })
+        val subject = (left as? ExText)?.text
+        val pattern = (right as? ExText)?.text
+        if (subject == null || pattern == null) {
+            if (left != null && right != null) throw Cannot("'$op' on something that is not a text: ${ConditionPrinter.value(c)}")
+            return ExBool(false)
+        }
+        // A word of a declared type is not a text for the runtime, which refuses the test.
+        if (c.args.any { (plainValue(it) as? Field)?.type?.let { t -> (if (t is VType.Optional) t.inner else t) is VType.Ext } == true })
+            throw Cannot("'$op' on a value of a declared type: ${ConditionPrinter.value(c)}")
+        return ExBool(when (op) {
+            "contains" -> subject.contains(pattern)
+            "starts with" -> subject.startsWith(pattern)
+            "ends with" -> subject.endsWith(pattern)
+            "matches" -> try { Regex(pattern).matches(subject) } catch (e: java.util.regex.PatternSyntaxException) { throw Cannot("the pattern \"$pattern\" is not a regular expression") }
+            "like" -> likePattern(pattern).matches(subject)
+            else -> throw Cannot("the text test $op is not handled")
+        })
+    }
+
+    /** Whether two present values are equal for the membership test: numbers by value, and any other value by what it holds. */
+    private fun sameValue(a: ExValue, b: ExValue): Boolean = when {
+        a is ExNumber && b is ExNumber -> a.value.compareTo(b.value) == 0
+        a is ExDate && b is ExDate -> a.days.compareTo(b.days) == 0
+        a is ExDateTime && b is ExDateTime -> a.days.compareTo(b.days) == 0
+        a is ExTime && b is ExTime -> a.days.compareTo(b.days) == 0
+        a is ExDuration && b is ExDuration -> a.days.compareTo(b.days) == 0
+        else -> a == b
+    }
+
+    /**
+     * The pattern of `like` as a regular expression. This is a copy of `likePattern` in Velle's evaluator, which is private: `%` is any run
+     * of characters (the empty run too), `_` is any one character, a backslash escapes the next character, and every other character is literal.
+     */
+    private fun likePattern(p: String): Regex {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < p.length) {
+            val ch = p[i]
+            when {
+                ch == '\\' && i + 1 < p.length -> { sb.append(Regex.escape(p[i + 1].toString())); i++ }
+                ch == '%' -> sb.append(".*")
+                ch == '_' -> sb.append(".")
+                else -> sb.append(Regex.escape(ch.toString()))
+            }
+            i++
+        }
+        return Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL)
     }
 
     // ── Collections ─────────────────────────────────────────────────────────
@@ -489,6 +676,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     }
 
     private companion object {
+        val SECONDS_PER_DAY = BigDecimal(86400)
         const val MAX_DEPTH = 24
     }
 }

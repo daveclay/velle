@@ -3,6 +3,7 @@ package conditionsolver.tableau
 import conditionsolver.conditions.Arithmetic
 import conditionsolver.conditions.AtLeast
 import conditionsolver.conditions.AtMost
+import conditionsolver.conditions.Call
 import conditionsolver.conditions.Compare
 import conditionsolver.conditions.CompareOp
 import conditionsolver.conditions.Condition
@@ -100,6 +101,8 @@ internal class ValueAnalysis(
         knownPresent[v] = why
         // An arithmetic result is present only when every operand is present, and a derived value only when its definition is.
         if (v is Arithmetic) { markPresent(v.left, why); markPresent(v.right, why) }
+        // A call is present only when every argument is present.
+        if (v is Call) v.args.forEach { markPresent(it, why) }
         if (v is DerivedValue) markPresent(v.definition, why)
     }
 
@@ -474,6 +477,8 @@ internal class ValueAnalysis(
      * the records of the collection) could still make the branch impossible, so the comparison is not exact.
      */
     fun isExactCompare(c: Compare): Boolean {
+        // The tableau does not know what a function does, so a comparison that reads a call is never exact.
+        if (readsCall(c)) return false
         // Texts, words of an enumeration, and booleans are compared by the equality reasoning.
         equalities.exactness(c, negated = false)?.let { return it }
         if (isBoolean(c.left) || isBoolean(c.right)) return true
@@ -498,10 +503,12 @@ internal class ValueAnalysis(
     }
 
     /** Whether the equality reasoning reads the comparison [c] that sits under a `not` exactly, which holds when both sides are certainly present. */
-    fun isExactNegatedCompare(c: Compare): Boolean = equalities.exactness(c, negated = true) == true
+    fun isExactNegatedCompare(c: Compare): Boolean = !readsCall(c) && equalities.exactness(c, negated = true) == true
 
     /** Whether the tableau reasons exactly about "the value is present" or "the value is absent". */
     fun isExactPresence(v: Value): Boolean = isStoredScalar(v)
+
+    private fun readsCall(c: Compare) = plainValue(c.left) is Call || plainValue(c.right) is Call
 
     private fun isBoolean(v: Value) = v is Literal && v.kind == "boolean"
 
