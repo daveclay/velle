@@ -208,18 +208,36 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         }
     }
 
+    /**
+     * `x in [a, b]`. The runtime makes the test false whenever `x` is absent, even when the list holds `none`, so the test is read as
+     * "`x` is present and `x` equals one of the items that are not the literal `none`". An empty list, or a list of only `none`, gives `Never`.
+     * `not (x in [...])` is the negation of that reading, which holds when `x` is absent or differs from every item.
+     */
     private fun membership(e: Binary, scope: Scope, negated: Boolean): Condition {
         val list = e.right as? velle.ListLit ?: return unresolved(e, "'in' with something other than a list")
         val left = value(e.left, scope)
-        val parts = list.items.map { Compare(if (negated) CompareOp.NE else CompareOp.EQ, left, value(it, scope)) }
-        return if (negated) and(parts) else or(parts)
+        val items = list.items.map { value(it, scope) }.filterNot { it.isNone() }
+        val holds = and(listOf(Present(left), or(items.map { Compare(CompareOp.EQ, left, it) })))
+        return if (negated) Not(holds) else holds
     }
+
+    private fun Value.isNone() = this is Literal && kind == "none"
 
     private fun comparison(e: Binary, scope: Scope): Condition {
         if (e.op in TEXT_TESTS) return textTest(e, scope)
         val op = CompareOp.of(e.op) ?: return unresolved(e, "operator '${e.op}' is not handled")
         val left = value(e.left, scope)
         val right = value(e.right, scope)
+        // A comparison with the literal `none` is a test of presence: the runtime makes `x == none` true exactly when `x` is absent.
+        // An ordered comparison with `none` is left as written, because the runtime makes an ordered comparison with an absent side false.
+        if (op == CompareOp.EQ || op == CompareOp.NE) {
+            val equal = op == CompareOp.EQ
+            when {
+                left.isNone() && right.isNone() -> return if (equal) Always else Never
+                right.isNone() -> return if (equal) Not(Present(left)) else Present(left)
+                left.isNone() -> return if (equal) Not(Present(right)) else Present(right)
+            }
+        }
         val countOnLeft = left is Count && right.isInteger()
         val countOnRight = right is Count && left.isInteger()
         return when {

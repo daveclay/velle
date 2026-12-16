@@ -123,8 +123,11 @@ class ConditionsTest {
 
     @Test
     fun `membership lists and unresolved parts`() {
-        assertIs<Or>(probe("total in [1, 2]"))
-        assertIs<And>(probe("total not in [1, 2]"))
+        // A membership test also requires the value to be present, because the runtime makes the test false for an absent value.
+        val member = assertIs<And>(probe("total in [1, 2]"))
+        assertIs<Present>(member.parts[0])
+        assertIs<Or>(member.parts[1])
+        assertIs<Or>(probe("total not in [1, 2]")) // absent, or different from every item
         // `latest(...)` was unresolved when this test was written. The resolver reads the selection now, so only a part that is still unread counts here.
         assertTrue(probe("latest(payments by amount).amount > 1").unresolvedReasons().isEmpty())
         assertTrue(probe("count(payments as p, payments as q where p == q) > 0").unresolvedReasons().isNotEmpty())

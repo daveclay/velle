@@ -267,6 +267,8 @@ comparison to a branch, because a substitution (a rule that writes a literal int
 are compared by value, durations by length, and two texts or two booleans only for equality. A `none` follows the two-valued logic of Velle: `==` holds
 between two absent values and fails between an absent value and a present one, and `!=` holds exactly when `==` does not.
 
+**Comparisons with `none`.** The resolver reads a comparison with the written value `none` as a test of presence: `x == none` becomes "`x` is absent", and `x != none` becomes "`x` is present", with `none` on either side. The comparison `none == none` always holds, and `none != none` never holds. A membership test `x in [a, b]` holds only when `x` is present and equals one of the items, because the runtime makes the test false for an absent `x`, even when the list holds `none`. The list items that are `none` are therefore dropped, and a list with no other item never holds. The test `not (x in [...])` is the opposite, so the test holds when `x` is absent or differs from every item. An ordered comparison with `none` is left as written, and the runtime makes such a comparison false.
+
 **Terms and classes.** A term is a stored text field, a stored field of an enumerated type (`Role is one of "pharmacist", ...`), a stored boolean
 field, or a text or boolean literal. For each branch, an equality joins two terms into one class (a union-find), and a disequality is kept in a list.
 The same rules about absent values apply as in the linear reasoning: an equality links its sides only when one side is certainly present (and then

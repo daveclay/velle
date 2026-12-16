@@ -12,7 +12,7 @@ The refinement map of the spec was built three times: with prohibitions off, wit
 | questions | 186 | 187 | 187 |
 | questions that hit the node limit | 0 | 0 | 0 |
 | questions the tableau could not tell | 0 | 0 | 0 |
-| time in ms | 34 | 25 | 29 |
+| time in ms | 41 | 26 | 35 |
 
 Of the pairs that change, 6 gain a proof and 0 lose certainty: a pair "loses certainty" when a prohibition adds a fact that the tableau does not reason about exactly, so that an answer that was shown possible is now only "no clash found".
 
