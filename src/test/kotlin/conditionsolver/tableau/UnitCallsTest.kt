@@ -94,8 +94,8 @@ class UnitCallsTest {
     fun `a call over a span that is absent is absent`() = assertContradictory("lastAt == none and weeks(lastAt - startedAt) == 1")
 
     @Test
-    fun `an optional date that is absent leaves the call absent without a clash`() =
-        assertIs<Verdict.Possible>(probe("lastAt == none and weeks(closedOn - openedOn) > 2"))
+    fun `an optional date that is absent leaves the call absent without a clash`() {
+        assertIs<Verdict.Possible>(probe("lastAt == none and weeks(closedOn - openedOn) > 2")) }
 
     @Test
     fun `a call over a collection stays an unknown`() {

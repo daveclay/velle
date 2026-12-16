@@ -31,31 +31,31 @@ class NoneComparisonTest {
     }
 
     @Test
-    fun `equal to none clashes with some`() = assertIs<Verdict.Contradictory>(verdict("note == none and note is some"))
+    fun `equal to none clashes with some`() { assertIs<Verdict.Contradictory>(verdict("note == none and note is some")) }
 
     @Test
-    fun `not equal to none clashes with none`() = assertIs<Verdict.Contradictory>(verdict("note != none and note is none"))
+    fun `not equal to none clashes with none`() { assertIs<Verdict.Contradictory>(verdict("note != none and note is none")) }
 
     @Test
-    fun `equal to none alone is possible`() = assertIs<Verdict.Possible>(verdict("note == none"))
+    fun `equal to none alone is possible`() { assertIs<Verdict.Possible>(verdict("note == none")) }
 
     @Test
-    fun `none on the left reads the same`() = assertIs<Verdict.Contradictory>(verdict("none == note and note is some"))
+    fun `none on the left reads the same`() { assertIs<Verdict.Contradictory>(verdict("none == note and note is some")) }
 
     @Test
-    fun `membership with none is false for an absent value`() =
-        assertIs<Verdict.Contradictory>(verdict("note in [\"a\", none] and note is none"))
+    fun `membership with none is false for an absent value`() {
+        assertIs<Verdict.Contradictory>(verdict("note in [\"a\", none] and note is none")) }
 
     @Test
-    fun `negated membership with none holds for an absent value`() =
-        assertIs<Verdict.Possible>(verdict("not (note in [\"a\", none]) and note is none"))
+    fun `negated membership with none holds for an absent value`() {
+        assertIs<Verdict.Possible>(verdict("not (note in [\"a\", none]) and note is none")) }
 
     @Test
-    fun `membership with none still excludes other texts`() =
-        assertIs<Verdict.Contradictory>(verdict("note in [\"a\", none] and note == \"b\""))
+    fun `membership with none still excludes other texts`() {
+        assertIs<Verdict.Contradictory>(verdict("note in [\"a\", none] and note == \"b\"")) }
 
     @Test
-    fun `membership with only none never holds`() = assertIs<Verdict.Contradictory>(verdict("note in [none]"))
+    fun `membership with only none never holds`() { assertIs<Verdict.Contradictory>(verdict("note in [none]")) }
 
     @Test
     fun `the evaluator matches the runtime`() {
