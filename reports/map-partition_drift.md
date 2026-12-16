@@ -1,6 +1,6 @@
 # Refinement map: partition_drift
 
-The map took 7 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 4 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
 ## Note
 

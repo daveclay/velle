@@ -21,7 +21,7 @@ A constraint is a `never` or a `requires` over a kept shape, and the constraint 
 | required fields given an empty selection: could not tell | 0 |
 | required fields given an empty selection: safe | 0 |
 
-The tableau took 76 ms. The witness searches added 0 ms (at most 12 steps and 10 seconds for each search).
+The tableau took 6 ms. The witness searches added 0 ms (at most 12 steps and 10 seconds for each search).
 
 The witness rule: an error or a scheduled error stays an error only when a sequence of transactions from empty books, run by the concrete run, reaches a state from which the finding ends forbidden. The sequence is the witness, and the sections below show the witness as the proof. A finding without a witness becomes "could not tell", with the reason that stopped the search. No finding of this spec was turned into "could not tell" in this way.
 
@@ -77,8 +77,8 @@ For each pair below, the tableau showed that the written state never meets the f
 
 Each bound below holds for every record of the shape in every state that the acts and the rules can produce, between the commits of a transaction too, although no prohibition states the bound. The proof is by induction: every way that a record of the shape comes to exist gives the field a value within the bound, and every write to the field keeps the bound when the old value meets the bound. A write that keeps the bound is asked with the trigger of the rule and the state that the rule reads. The questions above use each bound as a fact about the records involved, in the same way as a prohibition, and an example of the report meets every bound that the question used. A bound that is proven late may rest on a bound that is proven earlier.
 
-- **Purchase.amount >= 0**
-  - Creator: the act Purchase: the prohibitions about Purchase give amount >= 0.
+- **Purchase.amount > 0**
+  - Creator: the act Purchase: the prohibitions about Purchase give amount > 0.
   - Writer: no rule writes Purchase.amount.
 
 ## Facts proven from the rules
