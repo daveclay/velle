@@ -1,5 +1,7 @@
 # Mutation scorecard
 
+**Status: done.** This measurement started the discussion whose hub is notes/open-work.md, and every gap that the measurement found is settled there.
+
 ## Method
 
 The scorecard measures `--refusals` on bugs that the checker was not shaped for. Six Velle example specs were copied (membership, pharmacy, moderation, bookings, loyalty, vendors), and each copy received one realistic change, which makes 21 mutants under `mutants/<example>/<name>.velle`. The checker found each baseline in under 1.2 seconds, so no spec was skipped for time. Before the checker ran on a mutant, the mutant file received a header comment that states the changed line, the new line, and the expected effect ("breaks" with a scenario, or "harmless" with a reason). Those headers were not edited afterwards, and no correction was needed.

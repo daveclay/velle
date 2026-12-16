@@ -1,5 +1,7 @@
 # Open work after the mutation test
 
+**Status: done.** Every numbered item below is done, built, or recorded for Velle. The note stays as the record of the decisions.
+
 The mutation test (notes/mutation-scorecard.md) found the gaps listed here. Each item says what was found, what was recommended, and what was decided. An item stays here until the work is done or dropped.
 
 This note is the hub of a discussion with the project owner that began on 2026-12-12 and is being taken in parts. The notes that belong to the same discussion are notes/mutation-scorecard.md, which started the discussion, notes/witness-measurement.md, which measures how many errors can be shown reachable from empty books, and notes/spec-diff-use-case.md, which records the use case of comparing two versions of a spec.

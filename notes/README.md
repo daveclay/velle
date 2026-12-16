@@ -1,0 +1,38 @@
+# Notes
+
+This folder holds the design notes, measurements, and discussions behind the condition solver. Each note starts with a status line, and this index repeats the status so that the state of the work can be seen in one place. When a note changes status, both the note and this index change.
+
+The statuses mean the following:
+
+- **In progress:** the work is still being done. A hub note in progress lists what is left.
+- **Done:** the work that the note describes is built or decided. The note stays as the record of why.
+- **Answered:** the note asked a question, and the answer is in the note.
+- **Parked:** the note records an idea that nobody is building now.
+- **Reference:** the note is a copy or a source, and does not change.
+
+A discussion with the project owner has one hub note. The hub lists the other notes of the discussion and the items that are still open.
+
+## The discussion about replacing Z3 (began 2026-12-15)
+
+| note | status | what the note holds |
+|---|---|---|
+| [z3-parity.md](z3-parity.md) | in progress (hub) | The gaps that keep the condition solver from replacing Velle's SMT solver, a plan for each gap, the order of the work, and the follow-ups found during the work. |
+| [z3-parity-brief.md](z3-parity-brief.md) | reference | A copy of the brief that listed the gaps. |
+
+## The discussion after the mutation test (2026-12-12 to 2026-12-14)
+
+| note | status | what the note holds |
+|---|---|---|
+| [open-work.md](open-work.md) | done (hub) | The gaps that the mutation test found, and what was decided and built for each gap. |
+| [mutation-scorecard.md](mutation-scorecard.md) | done | The measurement of `--refusals` on 21 specs with one realistic bug each. |
+| [witness-measurement.md](witness-measurement.md) | done | What would happen if every error needed a witness from empty books. |
+| [spec-diff-use-case.md](spec-diff-use-case.md) | parked | The use case of comparing two versions of a spec. |
+
+## Earlier design notes
+
+| note | status | what the note holds |
+|---|---|---|
+| [rules-as-facts.md](rules-as-facts.md) | done | The facts that hold because of how the rules write, and the decisions that still frame newer work. |
+| [cascade.md](cascade.md) | done | The design for judging a rule by the state that the rule's whole transaction settles to. |
+| [question-frozen-tidy.md](question-frozen-tidy.md) | answered | Whether a rule that reacts to the commit that freezes a field may still write the field. |
+| [filtered-collections.md](filtered-collections.md) | done | How the reasoner relates a filtered collection and an unfiltered collection over the same records. |

@@ -1,5 +1,7 @@
 # Facts that come from rules
 
+**Status: done.** The facts that the rules keep were built, and every question in the section "Questions to decide" was decided. The decisions still frame newer work, so the note is also a reference.
+
 The refinement map answers the question "which records do the shapes and the prohibitions allow?" In a running Velle app, records do not appear from nowhere. A record is submitted with an act, or a rule creates the record, and afterwards only rules change the record's fields. So some facts hold in every state that the app can reach, although no prohibition states them. This note explores those facts: what kinds there are, how the reasoner could prove them, what they would change, and what they reveal about the specs. The note ends with two questions to decide.
 
 The evidence comes from a survey of the 16 main example specs (the billing variants are left out). The survey's raw tables are in the scratchpad and are not part of the repository.

@@ -1,5 +1,7 @@
 # Following the cascade
 
+**Status: done.** The design below was built: the concrete run, the strict test for rules on a schedule, and the followed cascade. The README describes the result, and the flag `--cascade-depth` sets how far a cascade is followed. The note's opening words, "Nothing here is built yet", were true when the note was written on 2026-12-11.
+
 This note designs the next step of `--refusals`: judging a rule by the state its whole transaction settles to, and not by the state its own write leaves. The note is a proposal for review. Nothing here is built yet.
 
 ## What is already decided

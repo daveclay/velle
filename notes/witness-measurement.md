@@ -1,5 +1,7 @@
 # Witness measurement
 
+**Status: done.** The witness rule that the measurement led to is in place (see notes/open-work.md).
+
 This note measures what would happen if an error needed a witness. A witness is a sequence of transactions, starting from empty books, that concrete runs show reaching a state from which the start of the finding ends forbidden. Nothing about the findings changed: no kind, no report, and no existing test expectation. The measurement came from the new command `./gradlew run --args="--refusals --witness [path]"`, with the limits `--witness-seconds` (default 10) and `--witness-steps` (default 8). The sweep ran on 2026-12-12.
 
 ## Method

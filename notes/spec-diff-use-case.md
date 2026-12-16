@@ -1,5 +1,7 @@
 # A use case for comparing two versions of a spec
 
+**Status: parked.** The use case is recorded so that the use case is not lost. Nothing here is being built.
+
 This note belongs to the discussion after the mutation test, whose hub is notes/open-work.md (item 5). The project owner asked on 2026-12-14 for this note so that the use case is not lost. Nothing here is being built now.
 
 ## The problem

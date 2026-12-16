@@ -1,5 +1,7 @@
 # Filtered and unfiltered collections over the same records
 
+**Status: done.** The regions that relate filtered and unfiltered collections were built on 2026-12-09, and the README describes them.
+
 This note explores step 2: how the reasoner should relate two collections that hold the same kind of records but apply different filters, such as `count(fills where ConsumingFill)` and `count(fills)`. The note starts from the 19 refinement pairs that the inventory (`reports/unsettled-inventory.md`) put in that category, and from a scan of every example spec for the pattern.
 
 ## What actually blocks the 19 pairs

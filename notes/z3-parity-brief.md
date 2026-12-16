@@ -1,5 +1,7 @@
 # Brief: close the gaps that keep the condition solver from replacing the SMT solver
 
+**Status: reference.** The brief is a copy and does not change. The work on the brief is tracked in notes/z3-parity.md.
+
 *Copied on 2026-12-15 from the brief that came with the comparison of Velle's validation with this project. The discussion and the plans are in notes/z3-parity.md.*
 
 ## Why this work exists

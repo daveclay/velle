@@ -1,5 +1,7 @@
 # Question: may a rule that reacts to the commit that freezes a field still write that field?
 
+**Status: answered (2026-12-13).** The section "Answer" gives Velle's rule, and the solver follows the rule.
+
 ## Background
 
 Reference §8, "Frozen fields", says:
