@@ -56,10 +56,11 @@ class CallTypeTest {
     fun `number reader may be absent`() = check("number(code) > 1", VType.Num("decimal"), true)
 
     @Test
-    fun `word reader gives the word type and may be absent`() {
-        val call = call("tier(tierText) == \"gold\"")
-        assertEquals(true, call.mayBeAbsentWithArguments)
-        assertEquals(VType.Ext("spec.Tier"), call.type)
+    fun `word reader is read as a conditional value over the text`() {
+        val condition = Conditions(Model(Parser.parse("$base\nshape Probe = Account where tier(tierText) == \"gold\""))).refinement("Probe")!!.condition
+        val compare = assertIs<Compare>(condition)
+        val reading = assertIs<Conditional>(compare.left)
+        assertEquals(Literal("none", "none"), reading.otherwise)
     }
 
     @Test

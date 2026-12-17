@@ -127,6 +127,8 @@ private class Lower : Rewriter() {
             leftAbsent && rightAbsent -> if (equal) Always else Never
             else -> {
                 val other = if (leftAbsent) c.right else c.left
+                // A literal written in the spec is always present, so it never equals an absent value.
+                if (other is Literal && other.kind != "none") return if (equal) Never else Always
                 if (equal) Not(Present(other)) else Present(other)
             }
         }

@@ -11,6 +11,7 @@ import velle.DurationLit
 import velle.EmptyLit
 import velle.Expr
 import velle.ExistsExpr
+import velle.EnumReader
 import velle.FunCall
 import velle.FunctionResolver
 import velle.IntLit
@@ -409,7 +410,22 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         val outcome = model.functionResolver.resolve(function, Printer.expr(e), resolverArgs) { Printer.expr(e.args[it]) }
         val ok = outcome as? FunctionResolver.Outcome.Ok ?: return Call(e.name, args, null, false)
         val result = (ok.result as? VType.Optional)?.inner ?: ok.result
+        if (function is EnumReader && args.size == 1 && args.single() !is UnresolvedValue) return wordReading(function, args.single())
         return Call(e.name, args, result.takeIf { it != VType.Unknown }, ok.signature.optionalResult)
+    }
+
+    /**
+     * A call of the reading function of a type declared by its words (`tier(t)` for `Tier is one of "gold", "silver"`). The runtime gives
+     * the text when the text is exactly one of the words, and gives nothing otherwise, so the call is written as
+     * `if t in ["gold", "silver"] then t else none`. The test is false when `t` is absent, so the result is then absent too. The value
+     * of the conditional is the text itself, and the comparisons that read the value compare texts with words, which the equality reasoning
+     * already treats as one kind. The reader is found by the function that Velle resolved, and the words come from the model's declared types.
+     */
+    private fun wordReading(reader: EnumReader, text: Value): Value {
+        val words = model.enums.values.firstOrNull { EnumReader.readerName(it.name) == reader.name }?.words
+            ?: return Call(reader.name, listOf(text), null, true)
+        val test = and(listOf(Present(text), or(words.map { Compare(CompareOp.EQ, text, Literal("text", it)) })))
+        return Conditional(test, text, Literal("none", "none"))
     }
 
     /**
