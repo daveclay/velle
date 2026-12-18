@@ -144,7 +144,7 @@ internal open class Rewriter {
         is RecordValue -> if (v.record is Element) RecordValue(element(v.record)) else v
         is Field -> v.copy(of = value(v.of))
         is Count -> Count(collection(v.collection))
-        is Sum -> Sum(collection(v.collection), v.field)
+        is Sum -> v.copy(collection = collection(v.collection))
         is Arithmetic -> Arithmetic(v.op, value(v.left), value(v.right))
         is Call -> v.copy(args = v.args.map { value(it) })
         is DerivedValue -> DerivedValue(value(v.field) as Field, value(v.definition))

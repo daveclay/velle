@@ -378,7 +378,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     private fun arithmetic(a: Arithmetic, ctx: Ctx): ExValue? {
         val l = value(a.left, ctx) ?: return null
         val r = value(a.right, ctx) ?: return null
-        if (l is ExNumber && r is ExNumber) return numeric(a.op, l, r)
+        if (l is ExNumber && r is ExNumber) return if (a.op == "*") product(a, l, r) else numeric(a.op, l, r)
         return when (a.op) {
             "+" -> when {
                 l is ExDate && r is ExDuration -> ExDate(l.days + r.days)
@@ -405,6 +405,24 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             "/" -> throw Cannot("$l / $r cannot be divided")
             else -> throw Cannot("$l ${a.op} $r is not handled")
         }
+    }
+
+    /**
+     * A product of two numbers. Money times a decimal rounds to the cent, half to even, as `Money.times` does, so the evaluator rounds when
+     * exactly one side is money. The evaluator reads the type of each side from the resolved value, not from the number, because an
+     * [ExNumber] does not say whether the number is an amount of money, and a flag on [ExNumber] would have to be carried through every
+     * place that makes one. When a side's type cannot be told and the exact product has more than two decimal places, the product could be
+     * either, so the evaluation stops instead of guessing.
+     */
+    private fun product(a: Arithmetic, l: ExNumber, r: ExNumber): ExNumber {
+        val exact = numeric("*", l, r)
+        val left = moneyOf(a.left)
+        val right = moneyOf(a.right)
+        if ((left == true && right == false) || (left == false && right == true)) return ExNumber(roundToCent(exact.value), false)
+        if ((left == null || right == null) && exact.value.stripTrailingZeros().scale() > 2) {
+            throw Cannot("the product ${ConditionPrinter.value(a)} may be money, which rounds to the cent, and the evaluator cannot tell")
+        }
+        return exact
     }
 
     private fun numeric(op: String, l: ExNumber, r: ExNumber): ExNumber {

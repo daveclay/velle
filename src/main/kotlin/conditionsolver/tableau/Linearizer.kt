@@ -160,6 +160,12 @@ internal class Linearizer(
                 else -> null
             }
             "*" -> when {
+                // Money times a decimal is rounded to the cent at run time, so the product is exact only when the constant is a whole number
+                // (cents times a whole number is whole cents). Money times any other constant, and a side that may be money, is one unknown that
+                // is not exact. A side that is certainly not money (a decimal field, a count) is read as before.
+                l.isConstant && l.kind == Kind.NUM && !l.const.isInteger && r.kind == Kind.NUM && mayBeMoney(v.right) ||
+                    r.isConstant && r.kind == Kind.NUM && !r.const.isInteger && l.kind == Kind.NUM && mayBeMoney(v.left) ->
+                    atom(v, Kind.NUM, whole = false, exact = false)
                 l.isConstant && l.kind == Kind.NUM && r.kind != Kind.DATE && r.kind != Kind.DATETIME && r.kind != Kind.TIME -> r.scaled(l.const)
                 r.isConstant && r.kind == Kind.NUM && l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME -> l.scaled(r.const)
                 // A number times a duration written in the condition is that many durations, as in the facts of UnitCalls.

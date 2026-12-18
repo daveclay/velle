@@ -102,7 +102,11 @@ data class DerivedValue(val field: Field, val definition: Value) : Value
 /** A literal such as an integer, decimal, text, boolean, none, duration, or empty. */
 data class Literal(val kind: String, val text: String) : Value
 data class Count(val collection: Collection) : Value
-data class Sum(val collection: Collection, val field: String?) : Value
+/**
+ * The sum of [field] over [collection]. [money] says whether the summed field is an amount of money: true for money, false for any
+ * other type, and null when the resolver could not tell. The linear reasoning needs the answer, because money times a decimal rounds to the cent.
+ */
+data class Sum(val collection: Collection, val field: String?, val money: Boolean? = null) : Value
 data class Arithmetic(val op: String, val left: Value, val right: Value) : Value
 
 /**
@@ -195,3 +199,9 @@ data class Related(val from: Value, val relationship: Relationship) : Source
 /** Every record of a shape, with no link to any other record. */
 data class AllOf(val shape: String) : Source
 data class UnresolvedSource(val written: String, val why: String) : Source
+
+/** Whether [t], or the type inside an optional [t], is Velle's extension type `Money`. */
+fun moneyType(t: VType): Boolean {
+    val inner = if (t is VType.Optional) t.inner else t
+    return inner is VType.Ext && inner.qualifiedName.substringAfterLast('.') == "Money"
+}

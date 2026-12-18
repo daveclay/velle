@@ -423,7 +423,7 @@ internal class Regions(
             val v = a.value
             val wholeValue: Value = when (v) {
                 is Count -> Count(g.whole)
-                is Sum -> Sum(g.whole, v.field)
+                is Sum -> v.copy(collection = g.whole)
                 else -> continue
             }
             if (!done.add(v)) continue

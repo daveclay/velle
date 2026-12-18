@@ -925,7 +925,7 @@ class Refusals(
             if (info.type is VType.Optional) throw Unsupported("The constraint sums $name of ${v.collection.elementShape} records, and $name may be absent in the new record")
             if (readsCreatedShape(v.collection.where)) throw Unsupported("The filter of the summed ${v.collection.elementShape} records reads ${made.shape} records, which the rule adds")
             val added = fieldOf(fieldNamed(made.shape, name))
-            return Arithmetic("+", Sum(collection(v.collection), name), Conditional(newMatches(v.collection), added, zero))
+            return Arithmetic("+", v.copy(collection = collection(v.collection), field = name), Conditional(newMatches(v.collection), added, zero))
         }
 
         private fun readsCreatedShape(c: Condition?): Boolean {

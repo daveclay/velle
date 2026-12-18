@@ -384,7 +384,10 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         }
         is AggCall -> when (e.name) {
             "count" -> Count(collection(e.collection, scope))
-            "sum" -> Sum(collection(e.collection, scope), e.field)
+            "sum" -> collection(e.collection, scope).let { c ->
+                val type = e.field?.let { f -> members(c.elementShape)?.get(f)?.type }
+                Sum(c, e.field, type?.let { moneyType(it) })
+            }
             "latest", "first" -> selection(e, scope)
             else -> unresolvedValue(e, "'${e.name}' is not handled yet")
         }
