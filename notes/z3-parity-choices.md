@@ -1,6 +1,6 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1 to 3. Item 4 is decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the four items that were left, and gives a recommendation for each.
+**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1, 2, 3, and 5. Item 4 is decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
@@ -181,3 +181,39 @@ Some cases close without a short list of reasons, and then the combined sentence
 **Prior work.** Java's `java.time` and Kotlin's `kotlinx-datetime` both refuse to compare a date with an instant. Each type can be compared only with its own type, and the program must name a zone to move from one type to the other: `LocalDate.ofInstant(now, zone)` or `instant.toLocalDateTime(zone).date` turns an instant into a date, and `date.atStartOfDay(zone)` or `date.atStartOfDayIn(zone)` turns a date into the instant at which the date begins. Velle follows the same rule, because Velle refuses `placedOn < placedAt`. PostgreSQL does compare a `date` with a `timestamptz`: the database reads the date as midnight in the session's zone. That is the single-zone reading that this decision takes.
 
 **The tableau assumes UTC (decided on 2026-12-18).** In a zone with daylight saving time, the day on which the clocks change lasts 23 or 25 hours, while the tableau reads `today + 1 day` as 24 hours. That difference is not the tableau's concern. The tableau proves what holds under a clear model of time, and the model is UTC, where every day lasts 24 hours. The Velle runtime must then behave as the proof assumes, and when an author compares dates, the spec must say enough for the comparison to mean one thing. Both are work for Velle's runtime and syntax, not for the tableau. The tableau does not refuse or weaken a condition because the condition might read differently on a day when the clocks change. The README should say that the tableau reads every date and date-time in UTC.
+
+## 5. A loop through created records that never ends (follow-up 9)
+
+**What happens today.** Velle's V16 draws a graph from each rule to the conditions that the rule's body can make true. The graph may have a cycle only if some rule on the cycle "provably takes its record out of its own condition", which is V2's question. That answer says that the same record cannot fire the rule twice. The answer says nothing about a new record that the body creates. When the cycle runs through a creation, every firing makes a fresh record that fires the rule again, and the loop never ends.
+
+**Example.** The spec is `examples/z3-parity/endless-follow-up.velle`.
+
+```velle
+act Task {
+    title: text
+    done: boolean initially false
+    previous: one Task?
+}
+shape OpenTask = Task where not done
+rule FollowUp when OpenTask {
+    done = true
+    Task from { title: title, previous: this }
+}
+```
+
+`FollowUp` closes its task, so the rule is guarded. The body also creates a new task, and the new task is open, so `FollowUp` fires for the new task, which creates another task, and so on. On 2026-12-18:
+
+- Velle's validator accepted the spec, with only an advisory about contention (A5).
+- At runtime, Velle stops after 500 nested commits, throws `VelleRuntimeError`, and rolls back the whole transaction. So no task can ever be created.
+- Here, `guardOf("FollowUp")` answers Guarded, and that answer is right for the question that `guardOf` asks. `--refusals` reports nothing, because the spec has no prohibition.
+- A transaction run here from one arriving task is cut short: "the firing of FollowUp for #5 would be commit 5 of the cascade, and the bound is 4 commits".
+
+The Velle agent also found the opposite case. Velle refuses a loop of Reply and ReReply that the data stops after one round, because V16 does not follow field values.
+
+**What this project could add.** The tableau can answer the question that V16 is missing. The new question would be: "can a record that this rule's body creates be in this condition after the commit?" The question would sit beside `guardOf` and `takesOwnRecordInto`, and would answer "proven cannot", "can", with an example, or "could not tell". With that answer, a sound V16 would say that a rule breaks a cycle only if the rule is guarded, and no record that the rule creates can enter a condition on the cycle. For FollowUp, the answer would be "can", with the new task as the example. For the Reply and ReReply loop, the answer could be "proven cannot", if the created reply's fields keep it out of the condition, and so the spec that Velle refuses today would be accepted.
+
+A run can also prove that a loop never ends, not just that the loop might not end. If one round of the loop leaves the new record in the same situation as the first record, the same round repeats forever. In FollowUp, the new task has the same title and is open, as the first task was. Such a repeat is a certain error, so this project's rule of reporting an error only when the error is certain is kept.
+
+**The choice.** The graph of rules and the V16 rule itself belong to Velle, and this project does not change Velle. This project would add only the question, as a typed API, together with the run that confirms an example.
+
+**Recommendation.** Build the question about created records first, with FollowUp and a ping-pong pair as tests, and measure the question on Velle's example specs. Then decide whether to add the check that a round repeats, which would turn a "can" into a proof that the loop never ends.
