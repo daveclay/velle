@@ -167,6 +167,12 @@ class TransactionRun(
      * [TransactionResult.CannotRun], so the run never guesses what a block that runs would do. The default is false, and the run then stops at every block.
      */
     private val runEmptyLoops: Boolean = false,
+    /**
+     * When true, the run reads a creation that the body names with `as`, and a later creation that takes the name as the whole value of a field. The run gives each
+     * created record the id that the landing of the writes will give, and the field then points at the record. The default is false, and the run then stops at a
+     * named creation.
+     */
+    private val runNamedCreations: Boolean = false,
 ) {
     private val model = conditions.model
     private val checker = RefusalChecker(conditions, reading)
@@ -257,6 +263,9 @@ class TransactionRun(
         /** For each rule, the conditions that say each outer `for each` block runs no times for the subject: the first source has no element, or the range is backwards. */
         private val emptyLoops = HashMap<String, List<Condition>>()
 
+        /** For each rule with named creations, the fields that hold a name: the position of the creation in the plan, the field, and the position of the creation that the name stands for. */
+        private val nameLinks = HashMap<String, List<Triple<Int, String, Int>>>()
+
         fun go(start: TransactionStart): TransactionResult = try {
             when (start) {
                 is TransactionStart.Scheduled -> startWith(start.rule, start.record, "a tick re-checks only entry rules, so a firing of")
@@ -332,11 +341,12 @@ class TransactionRun(
                     }
                 }
             }
-            val writes = try {
+            val writes0 = try {
                 checker.resolve(before, planOf(rule), id)
             } catch (u: RefusalChecker.Undecided) {
                 throw Cannot("the body of ${rule.name} for record #$id: ${u.message}")
             }
+            val writes = pointNamesAtCreations(rule, writes0)
             for (w in writes) when (w) {
                 is Write.Create -> w.absentRequired.forEach { failedFirings += FailedFiring(rule.name, id, w.shape, it) }
                 is Write.Assign -> if (w.absentRequired) failedFirings += FailedFiring(rule.name, id, before.record(w.record)?.shape ?: "?", w.field)
@@ -425,6 +435,23 @@ class TransactionRun(
 
         // ── The body of a rule, as planned writes ───────────────────────────
 
+        /**
+         * Fills in the fields that hold a name of a named creation. The writes land in order, and each creation takes the next free id, so the id of the k-th creation is
+         * the first free id plus k. The first free id is the one that the landing of this commit uses (see the call of [ApplyWrite.apply] in [fire]).
+         */
+        private fun pointNamesAtCreations(rule: ResolvedRule, writes: List<Write>): List<Write> {
+            val links = nameLinks[rule.name].orEmpty()
+            if (links.isEmpty()) return writes
+            val first = maxOf(nextId, highestId(state) + 1)
+            val ordinal = HashMap<Int, Int>()
+            writes.forEachIndexed { i, w -> if (w is Write.Create) ordinal[i] = ordinal.size }
+            return writes.mapIndexed { i, w ->
+                val mine = links.filter { it.first == i }
+                if (w !is Write.Create || mine.isEmpty()) w
+                else Write.Create(w.shape, w.values + mine.associate { (_, field, target) -> field to ExRecordRef(first + ordinal.getValue(target)) }, w.absentRequired)
+            }
+        }
+
         private fun emptyLoopsOf(rule: ResolvedRule): List<Condition> = emptyLoops.getOrPut(rule.name) {
             val subject = rule.bases.singleOrNull() ?: throw Cannot("the rule ${rule.name} has no single base shape, so the run cannot tell what the rule writes")
             rule.decl.body.filterIsInstance<ForEach>().map { block ->
@@ -451,19 +478,28 @@ class TransactionRun(
                 v.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which is not resolved: $it") }
                 return v
             }
-            rule.decl.body.mapNotNull { item ->
+            // The position in the plan of each creation that the body names, so that a later creation can point at the record that the creation makes.
+            val positionOfName = HashMap<String, Int>()
+            val links = mutableListOf<Triple<Int, String, String>>()
+            val plan = mutableListOf<PlannedWrite>()
+            for (item in rule.decl.body) {
                 when (item) {
-                    ThenMarker -> null
+                    ThenMarker -> {}
                     is Assignment -> {
                         if (item.filter != null) throw Cannot("the rule ${rule.name} assigns through a filtered left side, so the rule writes many records")
                         val prefix = if (item.target.segs.isEmpty()) PathExpr("this") else PathExpr(item.target.root, item.target.segs.dropLast(1))
                         val field = if (item.target.segs.isEmpty()) item.target.root else item.target.segs.last().name
-                        PlannedWrite.Assign(value(prefix), field, value(item.value))
+                        plan += PlannedWrite.Assign(value(prefix), field, value(item.value))
                     }
                     is Creation -> {
                         if (item.forExpr != null && !readCompactFor) throw Cannot("the rule ${rule.name} creates a ${item.shape} with the compact form `for`, which the run does not read")
-                        if (item.alias != null) throw Cannot("the rule ${rule.name} names the ${item.shape} that the rule creates with `as`, which the run does not read")
-                        val given = item.fields.associate { it.name to value(it.value) }.toMutableMap()
+                        if (item.alias != null && !runNamedCreations) throw Cannot("the rule ${rule.name} names the ${item.shape} that the rule creates with `as`, which the run does not read")
+                        val given = linkedMapOf<String, Value>()
+                        for (f in item.fields) {
+                            val v = f.value
+                            val named = runNamedCreations && v is PathExpr && v.segs.isEmpty() && v.root in bodyNames(rule)
+                            if (named) links += Triple(plan.size, f.name, (v as PathExpr).root) else given[f.name] = value(v)
+                        }
                         if (item.forExpr != null) {
                             val path = item.forExpr as? PathExpr ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for something that is not a path")
                             val targetShape = if (path.root == "this" && path.segs.isEmpty()) subject else runCatching { model.pathElementShape(path, subject) }.getOrNull()
@@ -472,15 +508,21 @@ class TransactionRun(
                             val field = fields.singleOrNull() ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for a $targetShape, and ${fields.size} fields of the ${item.shape} take a $targetShape")
                             given[field] = value(path)
                         }
-                        PlannedWrite.Create(item.shape, given)
+                        item.alias?.let { positionOfName[it] = plan.size }
+                        plan += PlannedWrite.Create(item.shape, given)
                     }
-                    is DeleteStmt -> PlannedWrite.Delete(value(item.target))
-                    is ForEach ->
-                        if (runEmptyLoops) null
-                        else throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
+                    is DeleteStmt -> plan += PlannedWrite.Delete(value(item.target))
+                    is ForEach -> if (!runEmptyLoops) throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
                 }
             }
+            nameLinks[rule.name] = links.map { (at, field, name) ->
+                Triple(at, field, positionOfName[name] ?: throw Cannot("the rule ${rule.name} reads the name $name, which no creation of the body binds"))
+            }
+            plan
         }
+
+        /** The `as` names that the creations of the body bind outside every block, in the order of the body. */
+        private fun bodyNames(rule: ResolvedRule): List<String> = rule.decl.body.filterIsInstance<Creation>().mapNotNull { it.alias }
 
         // ── The end of the transaction ──────────────────────────────────────
 

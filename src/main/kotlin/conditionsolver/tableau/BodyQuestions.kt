@@ -153,7 +153,7 @@ class BodyQuestions(private val conditions: Conditions) {
         if (q.decl.body.any { it is ForEach }) return guardOfBaseWithBlocks(q, trigger, tableau)
         val record = RecordValue(Subject(q.subject))
         val cand = Existing(record)
-        val commit = effects.effectsOf(q, cand, effects.emptyState)
+        val commit = effects.effectsOf(q, cand, effects.emptyState, followNames = true, opaqueCreatedFields = true)
         val state = commit.applyTo(effects.emptyState)
         val before = Expansion.Substituter(record).condition(trigger)
         val after = effects.lower(state, before)
@@ -178,7 +178,7 @@ class BodyQuestions(private val conditions: Conditions) {
      */
     private fun guardOfBaseWithBlocks(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
         val record = RecordValue(Subject(q.subject))
-        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = true)
+        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = true, followNames = true, opaqueCreatedFields = true)
         val state = commit.applyTo(effects.emptyState)
         val before = Expansion.Substituter(record).condition(trigger)
         val after = effects.lower(state, before)
@@ -227,7 +227,7 @@ class BodyQuestions(private val conditions: Conditions) {
     private fun confirm(q: GuardRule, trigger: Condition, sketch: Sketch): GuardAnswer {
         val example = sketch.example ?: return GuardAnswer.CouldNotTell("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true).run(example, TransactionStart.Direct(q.name, 0))
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true).run(example, TransactionStart.Direct(q.name, 0))
         } catch (e: RuntimeException) {
             return GuardAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${e.message}")
         }

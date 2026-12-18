@@ -471,6 +471,107 @@ class GuardOfTest {
         assertIs<GuardAnswer.NotGuarded>(answer, answer.toString())
     }
 
+    // ── A creation that the body names with `as` ──
+
+    private val named = """
+        act Member {
+            name: text
+        }
+        shape AccountReview {
+            member: one Member
+        }
+        shape AuditEntry {
+            member: one Member
+            review: one AccountReview
+        }
+        shape Flag {
+            member: one Member
+        }
+    """
+
+    @Test
+    fun `16 a named creation that a later creation points at is followed, and the guard is the named record`() {
+        assertGuarded(
+            named + """
+            shape Unreviewed = Member where not exists (AccountReview where member == this)
+            rule OpenReview when Unreviewed after commit, Hourly {
+                AccountReview from { member: this } as review
+                AuditEntry from { member: this, review: review }
+            }
+            """,
+            "OpenReview",
+        )
+    }
+
+    @Test
+    fun `16b the later creation that holds the name can be the guard, because the condition reads only its other field`() {
+        assertGuarded(
+            named + """
+            shape Unaudited = Member where not exists (AuditEntry where member == this)
+            rule OpenReview when Unaudited after commit, Hourly {
+                AuditEntry from { member: this, review: review }
+                AccountReview from { member: this } as review
+            }
+            """,
+            "OpenReview",
+        )
+    }
+
+    @Test
+    fun `16c a body that names a record but leaves the condition alone is not a guard, and the run confirms the example`() {
+        val answer = notGuarded(
+            named + """
+            shape Unflagged = Member where not exists (Flag where member == this)
+            rule OpenReview when Unflagged after commit, Hourly {
+                AccountReview from { member: this } as review
+                AuditEntry from { member: this, review: review }
+            }
+            """,
+            "OpenReview",
+        )
+        assertEquals("Member", answer.base)
+    }
+
+    @Test
+    fun `16e a created field that the checker cannot read is harmless when the condition does not read the field`() {
+        assertGuarded(
+            """
+            act Member {
+                name: text
+            }
+            shape AccountReview {
+                member: one Member
+            }
+            shape AuditEntry {
+                member: one Member
+                review: one AccountReview
+                note: text
+            }
+            shape Unreviewed = Member where not exists (AccountReview where member == this)
+            rule OpenReview when Unreviewed after commit, Hourly {
+                AccountReview from { member: this } as review
+                AuditEntry from { member: this, review: review, note: "review opened for ${'$'}{name}" }
+            }
+            """,
+            "OpenReview",
+        )
+    }
+
+    @Test
+    fun `16d a condition that reads the field that holds the name cannot be settled, and the answer is could not tell`() {
+        val answer = guard(
+            named + """
+            shape Unaudited = Member where not exists (AuditEntry where member == this and review is some)
+            rule OpenReview when Unaudited after commit, Hourly {
+                AccountReview from { member: this } as review
+                AuditEntry from { member: this, review: review }
+            }
+            """,
+            "OpenReview",
+        )
+        assertIs<GuardAnswer.CouldNotTell>(answer, answer.toString())
+    }
+
     // ── The default about prohibitions ──
 
     private val topUp = """

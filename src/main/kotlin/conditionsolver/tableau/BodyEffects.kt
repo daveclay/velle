@@ -33,6 +33,7 @@ import conditionsolver.conditions.Related
 import conditionsolver.conditions.Rewriter
 import conditionsolver.conditions.Subject
 import conditionsolver.conditions.Sum
+import conditionsolver.conditions.UnresolvedValue
 import conditionsolver.conditions.Value
 import conditionsolver.conditions.and
 import conditionsolver.conditions.atLeast
@@ -561,15 +562,24 @@ internal class BodyEffects(private val conditions: Conditions, private val write
      *
      * With [skipLoops] set, the statements that sit inside a `for each` block are left out of the commit, and the other statements are read as before. The caller then owns
      * the question of what the blocks do. Only the guard question sets the option, so the refusal checks still stop at a block.
+     *
+     * With [followNames] set, a creation may carry an `as` name, and a field of a creation may take such a name as the whole value. The field then holds an
+     * [conditionsolver.conditions.UnresolvedValue] that stands for the record that the named creation makes, so that a condition that reads the field reaches the
+     * tableau as a part it reasons about only as an opaque one, and a condition that does not read the field is not affected. Only the guard question sets the option.
+     *
+     * With [opaqueCreatedFields] set, a field of a creation whose value the checker cannot read (a text with `${...}` in it, for example) holds an
+     * [conditionsolver.conditions.UnresolvedValue] in place of the value. A condition that reads such a field stops the question with the reason, and a condition that does not
+     * read the field is not affected, because the value of a created field matters only to a part that reads the field. An assignment is not treated this way. Only the guard
+     * question sets the option.
      */
-    fun effectsOf(q: BodyRule, cand: Candidate, state: StateMap, skipLoops: Boolean = false): Commit {
+    fun effectsOf(q: BodyRule, cand: Candidate, state: StateMap, skipLoops: Boolean = false, followNames: Boolean = false, opaqueCreatedFields: Boolean = false): Commit {
         val sq = q.subject ?: throw Unsupported("the rule ${q.name} has no single base shape")
         if (q.name in writes.unresolvedRules) throw Unsupported("the rule ${q.name} has a write that the tableau cannot resolve")
         if (q.decl.body.any { it == ThenMarker }) throw Unsupported("the rule ${q.name} orders its writes with then")
         val assignStatements = q.body.assigns.filter { !skipLoops || !it.inLoop }
         val createStatements = q.body.creates.filter { !skipLoops || !it.inLoop }
         if (q.body.deletes.any { !skipLoops || !it.inLoop }) throw Unsupported("the rule ${q.name} deletes records")
-        if (assignStatements.any { it.inLoop || it.item.filter != null } || createStatements.any { it.inLoop || it.item.forExpr != null || it.item.alias != null }) {
+        if (assignStatements.any { it.inLoop || it.item.filter != null } || createStatements.any { it.inLoop || it.item.forExpr != null || (it.item.alias != null && !followNames) }) {
             throw Unsupported("the rule ${q.name} writes inside a for each block, through a filtered left side, or names a created record with as")
         }
         fun low(v: Value): Value = when (cand) {
@@ -600,7 +610,15 @@ internal class BodyEffects(private val conditions: Conditions, private val write
         for (s in createStatements) {
             val cr = s.item
             val values = linkedMapOf<String, Value>()
-            for (f in cr.fields) values[f.name] = low(q.value(f.value))
+            for (f in cr.fields) {
+                val given = f.value
+                val named = followNames && given is PathExpr && given.segs.isEmpty() && createStatements.any { it.item.alias == given.root }
+                values[f.name] = when {
+                    named -> UnresolvedValue(given.root, "the record that the body creates and names ${given.root}")
+                    opaqueCreatedFields -> try { low(q.value(given)) } catch (e: Unsupported) { UnresolvedValue(Printer.expr(given), e.message ?: "the value is not read") }
+                    else -> low(q.value(given))
+                }
+            }
             creations += Made(Created(cr.shape, values), q)
             planned += PlannedWrite.Create(cr.shape, values)
         }
