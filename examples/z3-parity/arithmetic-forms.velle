@@ -1,6 +1,7 @@
 -- Products, quotients, and remainders, for Gap 2 of notes/z3-parity.md. Velle's validator (V39) refuses NegProduct, SquareNeg,
 -- and SameProduct, and does not refuse RemOdd or DivOdd, because Z3 leaves `/` and `%` unread. On 2026-12-15 the tableau
--- answered Contradictory for SameProduct only.
+-- answered Contradictory for SameProduct only. Since 2026-12-17, NegProduct and SquareNeg are Contradictory in the condition solver too,
+-- because of the sign fact for a product (ProductSigns).
 
 shape Line {
     quantity: integer

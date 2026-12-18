@@ -112,9 +112,22 @@ class Tableau(
      */
     fun canAllHold(subjectShape: String, parts: List<Condition>): Verdict {
         bounds?.beginQuestion()
-        val search = Search(conditions, nodeLimit, absentMembership, prohibitions, rowCap, bounds, closer, unresolved, branchBudget.takeIf { it > 0 } ?: Search.MAX_BRANCHES)
         val started = System.nanoTime()
-        var verdict = search.run(subjectShape, parts)
+        // The background facts (the unit calls and the signs of products) can make a clash read as a clash with a fact, which hides the real reason. So a
+        // question that reads such a call or product is asked first without the facts, and a Contradictory answer without them is the answer: dropping facts
+        // only weakens the question, so the answer holds with the facts too. Any other answer is replaced by the answer with the facts.
+        var search = Search(conditions, nodeLimit, absentMembership, prohibitions, rowCap, bounds, closer, unresolved, branchBudget.takeIf { it > 0 } ?: Search.MAX_BRANCHES, withFacts = false)
+        var first: Verdict? = null
+        if (Search.readsFacts(parts)) {
+            first = search.run(subjectShape, parts)
+            if (first !is Verdict.Contradictory) bounds?.beginQuestion()
+        }
+        var verdict: Verdict
+        if (first is Verdict.Contradictory) verdict = first
+        else {
+            search = Search(conditions, nodeLimit, absentMembership, prohibitions, rowCap, bounds, closer, unresolved, branchBudget.takeIf { it > 0 } ?: Search.MAX_BRANCHES)
+            verdict = search.run(subjectShape, parts)
+        }
         // A question that ran out of nodes or branches may be settled by the prohibitions that lead to no chain of records. Only a clash counts: the smaller set of facts never shows a possible state.
         if (verdict is Verdict.CouldNotTell) unchained?.let { reduced ->
             bounds?.beginQuestion()
@@ -220,6 +233,8 @@ private class Search(
     /** Finds the parts of a condition that the resolver could not read. */
     private val unresolved: UnresolvedParts,
     private val maxBranches: Int = MAX_BRANCHES,
+    /** Whether the question gets the background facts of [UnitCalls] and [ProductSigns]. */
+    private val withFacts: Boolean = true,
 ) {
     private var lastClash: Clash? = null
     private var limit: String? = null
@@ -332,13 +347,17 @@ private class Search(
 
     /**
      * Adds the parts of the question to [b], and then the fact that defines each unit call (`weeks`, `daysStarted`, and the others) that the parts read
-     * outside a collection's `where`. The facts are parts of their own, so a `not` in the question never reaches them. See [UnitCalls].
+     * outside a collection's `where`, and the sign fact of each of the first few products. The facts are parts of their own, so a `not` in the question never reaches them. See [UnitCalls] and [ProductSigns].
      */
     private fun addParts(b: Branch, parts: List<Condition>) {
         parts.forEachIndexed { i, part -> b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1) }
+        if (!withFacts) return
         for ((call, fact) in UnitCalls.factsFor(parts)) {
             b.add(b.root.id, b.ground(fact, b.root), "the meaning of ${call.name}", emptyList())
             b.unitFacts.add(b.groundValue(call, b.root))
+        }
+        for ((_, fact) in ProductSigns.factsFor(parts)) {
+            b.add(b.root.id, b.ground(fact, b.root), "the sign of a product", emptyList())
         }
     }
 
@@ -894,6 +913,12 @@ private class Search(
 
     companion object {
         const val MAX_BRANCHES = 5000
+
+        /** Whether the parts read a unit call or a product that gets a background fact. */
+        fun readsFacts(parts: List<Condition>): Boolean {
+            val lowered = parts.map { Lowering.lower(it) }
+            return UnitCalls.factsFor(lowered).isNotEmpty() || ProductSigns.factsFor(lowered).isNotEmpty()
+        }
 
         /** The most members that the closing step adds to collections for one question. */
         const val MAX_EXTRA_MEMBERS = 3

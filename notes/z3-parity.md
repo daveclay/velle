@@ -2,7 +2,7 @@
 
 This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
 
-**Status (2026-12-16): in progress.** Steps 1 to 7 of the order below are done, and so is follow-up 3. Step 8 is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
+**Status (2026-12-16): in progress.** Steps 1 to 8 of the order below are done, and so is follow-up 3. Step 9 is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
@@ -128,7 +128,7 @@ Each step is one narrow commit, so that Velle's copy can take each commit on its
 5. The whole units. Done in 15ef7b3.
 6. The text requirements: the operators, joined texts, and `is empty` on a text. Done in b950dd1.
 7. The reader of a word type. Done in the commit "Read the reader of a word type as the text when the text is one of the words".
-8. The sign of a product.
+8. The sign of a product. Done in the commit "Know the sign of a product from the signs of its factors". The plan's four cases overlapped at zero and could not settle `SquareNeg`, so the fact uses five cases that do not overlap.
 9. Division as a decimal in the evaluator and the linear reasoning.
 10. `BodyEffects.kt` moved out of `Refusals.kt` (no verdict change).
 11. The wider effects of a body, then `guardOf` with the ported tests.
@@ -142,6 +142,8 @@ These items came up while the steps were built. Each one stays here until the wo
 2. **A negated comparison with a side that may be absent.** `Negation.kt` (the `Compare` case, near line 71) leaves `not (a >= b)` as it is when either side may be absent, and the tableau does not reason about that form. The answer then falls back to NoClashFound, which is safe but not precise. Two tests in `ExtremeCallsTest` show the gap: `max(balance, extra) > 0 and extra is some and balance < 0`, and `not (max(balance, extra) > 0) and extra is none`, where `extra` is optional. Both should be Possible. Until the gap is fixed, the two tests expect NoClashFound and carry a comment that points here, so the tests fail as soon as the answer changes. The planned fix rewrites `not (a >= b)` as "a is absent, or b is absent, or a < b". The rewrite touches every negated comparison over an optional value, so the rewrite needs its own step and its own measurement of the reports.
 3. **An absent required field (gave wrong answers). Done in the commit "Close a branch that needs a required value to be absent".** The reasoning now closes a branch at once when a value must be absent and the value's type does not allow an absent value. No verdict in the reports changed. The problem was: On a required text field, `code == none` comes back Possible, and so does `code == none and code == "gold"`, with an example that contradicts itself. A required field is never absent, so both answers are wrong. A wrong Possible can show a state that no record reaches, which could become a false alarm. On a required number field, `n == none and n > 3` is correctly Contradictory, so the cause is in the reasoning about texts and words: the equality loop in `ValueAnalysis` skips `markPresent` for a value that is present because of its type. Step 6 avoided the problem for `is empty`, and step 7's tests use optional fields to avoid the problem.
 4. **Whole seconds in a duration.** The linear reasoning does not know that a duration holds whole seconds, so `s > 90 seconds and s < 91 seconds` can come back Possible. The evaluator then marks the example as unchecked. The gap predates step 5, and is related to the gap about date-time differences in Gap 2.
+
+5. **An explanation that rests on a fact with several cases.** When a verdict needs a fact that splits into cases (the sign of a product, or the meaning of a unit call), the explanation shows only the case that the tableau closed last. `NegProduct` reads "`(quantity * price) < 0` and `(quantity * price) == 0` cannot hold together", although the real reason is that both factors are at least zero, so that every case clashes with "below zero". Every such sentence is true, but none tells the whole story. Any `or` that a spec writes is explained the same way, so the weakness predates step 8. A fix would gather the reasons from every case, and belongs in the code that writes explanations. Step 8 already asks a question without the facts first, so a clash that needs no fact keeps its plain explanation.
 
 ## Open questions for the project owner
 
