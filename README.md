@@ -966,7 +966,46 @@ A body that deletes the rule's own record with `delete this`, outside every `for
 and the other statements of the body do not matter. A `delete this` inside a block does not count, because the block may run zero times (Velle's compiler reads the body the same way).
 
 Today the effects of a body stop at these statements, and `guardOf` then answers `CouldNotTell` with the reason: a delete of another record, a write
-through a link that may lead back to the record, a creation with `for`, and a body with `then`. The body
-of `OpenAccountReview` in Velle's membership example is one such case. A body that sets the new record to a choice such as `if note == "x" then this else none` also
+through a link that may lead back to the record, a creation with `for`, a filtered left side, and a body with `then`. A body that sets the new record to a choice such as `if note == "x" then this else none` also
 gives `CouldNotTell`, because the tableau reasons about a comparison with such a choice only as an opaque part. The tests in
 `src/test/kotlin/conditionsolver/tableau/GuardOfTest.kt` pin each of these answers, so that a test fails when the effect is added.
+
+## The question of Velle's check V38
+
+Velle's check V38 (rules keep a limit of one record) asks, of a rule that runs between the choice of a creating rule and the creation, whether the body of the rule can take
+the rule's own record into the condition of the creating rule. The class `BodyQuestions` answers the question with
+`BodyQuestions(conditions).takesOwnRecordInto(ruleName, condition, chosenWith = null, assumed = AssumedProhibitions.None)`. The arguments `condition` and `chosenWith` are
+conditions as a rule writes them (`velle.RefExpr`), so that Velle's check can pass `entered.rule.condition` and `creatingRule.rule.condition`.
+
+### What the question asks
+
+The record was in the condition of the rule and outside `condition` before the body, the body committed, the record was not deleted, and the record is in `condition`
+after the body. With `chosenWith` given, the record was also in that condition before the body. The function asks once for each base shape that the condition of the rule
+and `condition` share, and reads the body as the guard question does: a `for each` block (an empty source, and a source with elements), a creation named with `as`, and a
+created field that the checker cannot read. Both questions run on the same code (`staysIn` in `BodyQuestions.kt`).
+
+### The answers
+
+`takesOwnRecordInto` returns a `TakingInAnswer`.
+
+- `ProvenCannot` means that no record can be taken in. Five cases give the answer before the tableau runs or without a search: `chosenWith` is `condition` (the record cannot
+  be inside and outside one condition), `condition` is the rule's own condition (the same contradiction), the two conditions share no base shape, the body deletes the rule's own
+  record with `delete this` outside every block (the record is gone), and the tableau shows a clash.
+- `CanTakeIn(example, base)` means that a record can be taken in, with an example that the concrete run confirms: the run of the rule on the example (`TransactionRun`, with
+  `stopAfterFirstCommit`) leaves the record in `condition` after the commit of the rule, and the record was not deleted. The run stops after the first commit because the question
+  is about that commit, and a rule that the commit sets off may write the record again (in Velle's `OpenClearedEpisode` example, the creating rule would add the flag at once, and
+  the record would then be outside the condition again).
+- `CouldNotTell(reason)` is every other case: the tableau stopped or found no clash but built no example, the run did not confirm the example, the rule fires when a record
+  leaves its condition (the question does not apply, where Velle's check reports an error), or the body has a form that the effects do not follow yet. Velle's check turns this
+  answer into the advisory A13, and turns a possible answer that no run confirmed into the same advisory, not an error.
+
+Where Velle's solver answers "not proven" for any satisfying assignment, this question answers `CanTakeIn` only with a confirmed example. Of the questions that Velle's example specs
+let the check ask, no answer says `CanTakeIn` where Velle proves that the record cannot be taken in. In five questions of the pharmacy example, about a body that only creates a
+`Notice` or a log record and the condition `Uncollected`, Velle answers "not proven" and this question answers `ProvenCannot`, because the body writes no field that the condition
+reads. The tests are in `src/test/kotlin/conditionsolver/tableau/TakesOwnRecordIntoTest.kt`, and port tests 17, 18, and 19 of Velle's `RulesKeepOneRecordLimitTest`.
+
+### What is not followed yet
+
+The question follows the same forms as the guard question, so a body with a write through a link that may lead back to the record (`partner.balance = -1`, where the partner may be
+the record itself), a creation with `for`, a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. A `for each` block that may run and writes a
+field that `condition` reads also gives `CouldNotTell`, where Velle's test 14 (`CreditEveryLargeDebtor`) answers "proven" without a chosen rule. The tests of the class pin each of these answers.

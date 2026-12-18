@@ -173,6 +173,12 @@ class TransactionRun(
      * named creation.
      */
     private val runNamedCreations: Boolean = false,
+    /**
+     * When true, the run stops after the commit of the first firing: the rules that the commit sets off do not fire, and the state of the result is the state right after
+     * that commit. The default is false, and the run then follows the whole cascade. A question about what one body does to its record (does the record enter a condition
+     * at that commit?) needs the state at the commit, because a rule that the commit sets off may write the record again.
+     */
+    private val stopAfterFirstCommit: Boolean = false,
 ) {
     private val model = conditions.model
     private val checker = RefusalChecker(conditions, reading)
@@ -318,6 +324,7 @@ class TransactionRun(
          * holds the records that earlier commits of the cascade deleted, which no longer belong to any state. [depth] is the depth of the commit.
          */
         private fun process(before: Example, deleted: Set<Int>, inherited: Set<Int>, depth: Int) {
+            if (stopAfterFirstCommit) return
             val setOff = firingsOf(before, state, deleted, inherited, depth)
             val nowGone = inherited + deleted
             for ((rule, id) in setOff) fire(rule, id, depth + 1, nowGone)

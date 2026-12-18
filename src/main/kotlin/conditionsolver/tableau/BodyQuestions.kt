@@ -3,6 +3,7 @@ package conditionsolver.tableau
 import conditionsolver.conditions.Condition
 import conditionsolver.conditions.Conditions
 import conditionsolver.conditions.Expansion
+import conditionsolver.conditions.Not
 import conditionsolver.conditions.RecordValue
 import conditionsolver.conditions.Subject
 import conditionsolver.conditions.Value
@@ -68,6 +69,21 @@ sealed interface GuardAnswer {
     data class CouldNotTell(val reason: String) : GuardAnswer
 }
 
+/** The answer to "can the body of a rule take the record that the rule fires for into another condition?". */
+sealed interface TakingInAnswer {
+    /** No record that the rule fires for, and that is outside the other condition before the body, is inside the other condition after the body (or the body deletes the record, or the conditions share no shape). */
+    data object ProvenCannot : TakingInAnswer
+
+    /**
+     * A record exists that the rule fires for, that is outside the other condition before the body, and that is inside after the body. [example] is a finite example, and a
+     * concrete run of the rule on the example, with the independent evaluator, confirmed the answer. [base] is the base shape of the record.
+     */
+    data class CanTakeIn(val example: Example, val base: String) : TakingInAnswer
+
+    /** The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. */
+    data class CouldNotTell(val reason: String) : TakingInAnswer
+}
+
 /**
  * Questions about what the body of a rule does to the record that the rule fires for. The questions read the body as [BodyEffects] does, so a body that the effects
  * cannot follow gives the answer "could not tell" and never a wrong answer.
@@ -130,6 +146,59 @@ class BodyQuestions(private val conditions: Conditions) {
         return GuardAnswer.Guarded
     }
 
+
+    /**
+     * Can firing the rule named [rule] take the record that the rule fires for into [condition]? The question is the one of Velle's check V38: the record was in the rule's
+     * condition and outside [condition] before the body, the body committed, the record was not deleted, and the record is in [condition] afterwards. With [chosenWith]
+     * given, the record was also in that condition before the body (the rule runs at one commit with a rule that has that condition).
+     *
+     * [condition] and [chosenWith] are conditions as a rule writes them, such as `rule.condition` of the rule that creates the limited record. The function asks once for
+     * each base shape that the rule's condition and [condition] share, and answers [TakingInAnswer.ProvenCannot] only when every base is proven. The order of the checks:
+     *
+     * 1. [chosenWith] is [condition]: the record cannot be both inside and outside one condition, so the answer is [TakingInAnswer.ProvenCannot].
+     * 2. The rule fires when a record leaves its condition: [TakingInAnswer.CouldNotTell], because the question is about a record in the rule's condition before the body.
+     * 3. [condition] is the rule's own condition: the same contradiction, [TakingInAnswer.ProvenCannot].
+     * 4. The conditions share no base shape: a record has one shape, so [TakingInAnswer.ProvenCannot]. Velle's solver answers the same.
+     * 5. The body deletes the rule's own record (`delete this`, outside every `for each` block): the record is gone, so [TakingInAnswer.ProvenCannot].
+     * 6. The tableau is asked. A contradiction is [TakingInAnswer.ProvenCannot]. A possible answer is [TakingInAnswer.CanTakeIn] only when a concrete run of the rule
+     *    on the example confirms that the record is inside [condition] afterwards and was not deleted. Every other case is [TakingInAnswer.CouldNotTell].
+     *
+     * The body is read as in [guardOf], including a `for each` block (an empty source, and a source with elements), a creation named with `as`, and a created field that
+     * the checker cannot read. By default no prohibition is assumed in the state before the body, as in [guardOf]. Pass [assumed] to assume the prohibitions.
+     */
+    fun takesOwnRecordInto(rule: String, condition: velle.RefExpr, chosenWith: velle.RefExpr? = null, assumed: AssumedProhibitions = AssumedProhibitions.None): TakingInAnswer {
+        val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
+        if (chosenWith != null && chosenWith == condition) return TakingInAnswer.ProvenCannot
+        if (resolved.decl.trigger.exit) {
+            return TakingInAnswer.CouldNotTell("the rule fires when a record leaves its condition, and the question is about a record that is in the condition of the rule before the body")
+        }
+        if (condition == resolved.decl.condition) return TakingInAnswer.ProvenCannot
+        val shared = resolved.bases.filter { it in conditions.basesOf(condition) }.sorted()
+        if (shared.isEmpty()) return TakingInAnswer.ProvenCannot
+        val trigger = conditions.expanded(resolved.condition)
+        val entered = conditions.expanded(conditions.resolve(condition))
+        val chosen = chosenWith?.let { conditions.expanded(conditions.resolve(it)) }
+        for (part in listOfNotNull(trigger, entered, chosen)) {
+            part.unresolvedReasons().firstOrNull()?.let { return TakingInAnswer.CouldNotTell("a condition of the question has a part that the checker cannot read: $it") }
+        }
+        val tableau = tableauFor(assumed) ?: return TakingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        for (base in shared) {
+            val q = GuardRule(rule, base, resolved.decl, resolved.decl.condition)
+            val answer = try {
+                if (deletesItsOwnRecord(q)) TakingInAnswer.ProvenCannot
+                else when (val settled = staysIn(q, listOfNotNull(trigger, Not(entered), chosen), entered, tableau, atTheCommit = true)) {
+                    Settled.Excluded -> TakingInAnswer.ProvenCannot
+                    is Settled.Stays -> TakingInAnswer.CanTakeIn(settled.example, base)
+                    is Settled.Unknown -> TakingInAnswer.CouldNotTell(settled.reason)
+                }
+            } catch (e: Unsupported) {
+                TakingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}")
+            }
+            if (answer !is TakingInAnswer.ProvenCannot) return answer
+        }
+        return TakingInAnswer.ProvenCannot
+    }
+
     private fun tableauFor(assumed: AssumedProhibitions): Tableau? = when (assumed) {
         AssumedProhibitions.None -> Tableau(conditions, prohibitionUse = ProhibitionUse.OFF)
         AssumedProhibitions.All -> Tableau(conditions, prohibitionUse = ProhibitionUse.ALL)
@@ -150,53 +219,62 @@ class BodyQuestions(private val conditions: Conditions) {
     private fun guardOfBase(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
         // A record that the body deletes cannot meet the condition again, whatever else the body does, so the question needs no state after the body.
         if (deletesItsOwnRecord(q)) return GuardAnswer.Guarded
-        if (q.decl.body.any { it is ForEach }) return guardOfBaseWithBlocks(q, trigger, tableau)
-        val record = RecordValue(Subject(q.subject))
-        val cand = Existing(record)
-        val commit = effects.effectsOf(q, cand, effects.emptyState, followNames = true, opaqueCreatedFields = true)
-        val state = commit.applyTo(effects.emptyState)
-        val before = Expansion.Substituter(record).condition(trigger)
-        val after = effects.lower(state, before)
-        return when (val verdict = tableau.canAllHold(q.subject, listOf(trigger, after))) {
-            is Verdict.Contradictory -> GuardAnswer.Guarded
-            is Verdict.Possible -> confirm(q, trigger, verdict.sketch)
-            is Verdict.NoClashFound -> GuardAnswer.CouldNotTell("the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}")
-            is Verdict.CouldNotTell -> GuardAnswer.CouldNotTell("the tableau stopped: ${verdict.why}")
+        return when (val settled = staysIn(q, listOf(trigger), trigger, tableau)) {
+            Settled.Excluded -> GuardAnswer.Guarded
+            is Settled.Stays -> GuardAnswer.NotGuarded(settled.example, q.subject)
+            is Settled.Unknown -> GuardAnswer.CouldNotTell(settled.reason)
         }
     }
 
+    /** The answer of the question "can a record that meets every part of [before] meet [target] after the body?", for the one base shape of the rule [GuardRule.subject]. */
+    private sealed interface Settled {
+        /** No record can: the tableau shows a clash, with the body read as far as the checker follows the body. */
+        data object Excluded : Settled
+
+        /** A record can, and a concrete run of the rule on [example] confirms it. */
+        class Stays(val example: Example) : Settled
+
+        /** The checker cannot say, for the reason [reason]. */
+        class Unknown(val reason: String) : Settled
+    }
+
     /**
-     * The question for a rule whose body has `for each` blocks. A block runs once for each element of its source, so the question splits in two cases.
+     * Asks the tableau whether a record that meets every condition of [before] (each about the record of the rule, in the state before the body) can meet [target] in the
+     * state after the body, and the record is not deleted. This is the one question under both [guardOf] (where [before] is the condition of the rule, and [target] is the
+     * same condition; the run that confirms follows the whole cascade) and [takesOwnRecordInto] (where [before] holds the condition of the rule and the opposite of another condition, and [target] is the other condition).
      *
-     * In the first case every outer block has an empty source and does nothing, so the state after the body is the state that the statements outside the blocks leave.
-     * The tableau is asked with the empty sources as extra facts, and a possible answer is confirmed by a run that skips the blocks ([TransactionRun] with `runEmptyLoops`).
-     * A record found there stays in the condition, and the answer is [GuardAnswer.NotGuarded].
-     *
-     * In the second case some block runs, and the checker does not follow what the block writes. The checker can still answer when the condition reads nothing that the
-     * blocks write or create, because then the blocks do not change the condition, and the statements outside the blocks decide. When the condition reads something that a
-     * block writes, creates, or deletes, the second case has no answer, and a clash in the first case alone shows nothing.
+     * A body with `for each` blocks splits the question in two cases. In the first case every outer block has an empty source and does nothing, so the state after the body
+     * is the state that the statements outside the blocks leave. The tableau is asked with the empty sources as extra facts, and a possible answer is confirmed by a run
+     * that skips the blocks ([TransactionRun] with `runEmptyLoops`). In the second case some block runs, and the checker does not follow what the block writes. The checker
+     * can still answer when [target] reads nothing that the blocks write or create, because then the blocks do not change [target], and the statements outside the blocks
+     * decide. When [target] reads something that a block writes, creates, or deletes, the second case has no answer, and a clash in the first case alone shows nothing.
      */
-    private fun guardOfBaseWithBlocks(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
+    private fun staysIn(q: GuardRule, before: List<Condition>, target: Condition, tableau: Tableau, atTheCommit: Boolean = false): Settled {
         val record = RecordValue(Subject(q.subject))
-        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = true, followNames = true, opaqueCreatedFields = true)
+        val blocks = q.decl.body.any { it is ForEach }
+        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true)
         val state = commit.applyTo(effects.emptyState)
-        val before = Expansion.Substituter(record).condition(trigger)
-        val after = effects.lower(state, before)
-        val conflict = blocksWriteWhatTheConditionReads(q, trigger)
-        if (conflict == null) {
-            // The blocks cannot change the condition, so the statements outside the blocks decide for every number of runs.
-            if (tableau.canAllHold(q.subject, listOf(trigger, after)) is Verdict.Contradictory) return GuardAnswer.Guarded
+        val after = effects.lower(state, Expansion.Substituter(record).condition(target))
+        val conflict = if (blocks) blocksWriteWhatTheConditionReads(q, target) else null
+        if (!blocks || conflict == null) {
+            // With no block, the state after the body is known. With blocks that cannot change the target, the statements outside the blocks decide for every number of runs.
+            val verdict = tableau.canAllHold(q.subject, before + after)
+            if (verdict is Verdict.Contradictory) return Settled.Excluded
+            if (!blocks) return settled(verdict, q, before, target, "the tableau found no record, which should have settled the question", atTheCommit)
         }
         val empty = q.decl.body.filterIsInstance<ForEach>().map { block ->
             val expr = emptyBlockExpr(block) ?: throw Unsupported("a `for each` block has a first source that the checker cannot test for emptiness")
             q.conditionOf(expr)
         }
-        return when (val verdict = tableau.canAllHold(q.subject, listOf(trigger, after) + empty)) {
-            is Verdict.Possible -> confirm(q, trigger, verdict.sketch)
-            is Verdict.Contradictory -> GuardAnswer.CouldNotTell(conflict?.let { "the body has a `for each` block that may run, and $it" } ?: "the tableau found no record that stays when the blocks run no times, and the checker does not follow a block that runs")
-            is Verdict.NoClashFound -> GuardAnswer.CouldNotTell("the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}")
-            is Verdict.CouldNotTell -> GuardAnswer.CouldNotTell("the tableau stopped: ${verdict.why}")
-        }
+        val ifBlocksRun = conflict?.let { "the body has a `for each` block that may run, and $it" } ?: "the tableau found no record that stays when the blocks run no times, and the checker does not follow a block that runs"
+        return settled(tableau.canAllHold(q.subject, before + after + empty), q, before, target, ifBlocksRun, atTheCommit)
+    }
+
+    private fun settled(verdict: Verdict, q: GuardRule, before: List<Condition>, target: Condition, whenContradictory: String, atTheCommit: Boolean): Settled = when (verdict) {
+        is Verdict.Possible -> confirm(q, before, target, verdict.sketch, atTheCommit)
+        is Verdict.Contradictory -> Settled.Unknown(whenContradictory)
+        is Verdict.NoClashFound -> Settled.Unknown("the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}")
+        is Verdict.CouldNotTell -> Settled.Unknown("the tableau stopped: ${verdict.why}")
     }
 
     /**
@@ -223,23 +301,29 @@ class BodyQuestions(private val conditions: Conditions) {
         return if (names) "the condition names a refinement of a record that a block may change" else null
     }
 
-    /** Fires the rule on the example with the independent run, and asks the evaluator whether the condition still holds for the record afterwards. */
-    private fun confirm(q: GuardRule, trigger: Condition, sketch: Sketch): GuardAnswer {
-        val example = sketch.example ?: return GuardAnswer.CouldNotTell("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
+    /**
+     * Fires the rule on the example with the independent run, and asks the evaluator two things: that every condition of [before] holds for the record in the example
+     * (a disagreement means the example is not what the tableau claimed), and that [target] holds for the record after the run.
+     */
+    private fun confirm(q: GuardRule, before: List<Condition>, target: Condition, sketch: Sketch, atTheCommit: Boolean): Settled {
+        val example = sketch.example ?: return Settled.Unknown("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
+        for (c in before) {
+            if (evaluator.holds(example, 0, c) == false) return Settled.Unknown("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
+        }
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true).run(example, TransactionStart.Direct(q.name, 0))
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, stopAfterFirstCommit = atTheCommit).run(example, TransactionStart.Direct(q.name, 0))
         } catch (e: RuntimeException) {
-            return GuardAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${e.message}")
+            return Settled.Unknown("the run of the rule on the example stopped with an error: ${e.message}")
         }
         return when (result) {
-            is TransactionResult.CutShort -> GuardAnswer.CouldNotTell("the run of the rule on the example was cut short: ${result.why}")
-            is TransactionResult.CannotRun -> GuardAnswer.CouldNotTell("the run of the rule on the example cannot go on: ${result.why}")
+            is TransactionResult.CutShort -> Settled.Unknown("the run of the rule on the example was cut short: ${result.why}")
+            is TransactionResult.CannotRun -> Settled.Unknown("the run of the rule on the example cannot go on: ${result.why}")
             is TransactionResult.Settled -> when {
-                0 in result.deleted -> GuardAnswer.CouldNotTell("the run of the rule on the example deleted the record, which the question did not expect")
-                else -> when (evaluator.holds(result.state, 0, trigger)) {
-                    true -> GuardAnswer.NotGuarded(example, q.subject)
-                    false -> GuardAnswer.CouldNotTell("the run of the rule on the example leaves the record outside the condition, so the example does not confirm the tableau")
-                    null -> GuardAnswer.CouldNotTell("the evaluator cannot decide the condition after the run: ${evaluator.why ?: "no reason given"}")
+                0 in result.deleted -> Settled.Unknown("the run of the rule on the example deleted the record, which the question did not expect")
+                else -> when (evaluator.holds(result.state, 0, target)) {
+                    true -> Settled.Stays(example)
+                    false -> Settled.Unknown("the run of the rule on the example leaves the record outside the condition, so the example does not confirm the tableau")
+                    null -> Settled.Unknown("the evaluator cannot decide the condition after the run: ${evaluator.why ?: "no reason given"}")
                 }
             }
         }

@@ -109,6 +109,12 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
     fun writtenCondition(expr: velle.Expr, subjectShape: String): Condition =
         expansion.expand(resolver.resolveExpr(expr, subjectShape))
 
+    /** The base shapes of the records that the condition [expr] holds, as for a rule. */
+    fun basesOf(expr: RefExpr): Set<String> = resolver.basesOf(expr)
+
+    /** The condition [expr], resolved as the condition of a rule is. The result is not expanded. */
+    fun resolve(expr: RefExpr): Condition = resolver.resolve(expr)
+
     fun refinement(name: String): ResolvedRefinement? = refinements.firstOrNull { it.name == name }
 }
 
