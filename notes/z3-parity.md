@@ -2,7 +2,7 @@
 
 This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
 
-**Status (2026-12-16): in progress.** Steps 1 to 10 of the order below are done, and so are follow-ups 3 and 6. Step 11 is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
+**Status (2026-12-16): in progress.** Steps 1 to 10 and step 11a of the order below are done, and so are follow-ups 3 and 6. Step 11b is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
@@ -145,7 +145,7 @@ Each step is one narrow commit, so that Velle's copy can take each commit on its
 8. The sign of a product. Done in the commit "Know the sign of a product from the signs of its factors". The plan's four cases overlapped at zero and could not settle `SquareNeg`, so the fact uses five cases that do not overlap.
 9. Division as a decimal in the evaluator and the linear reasoning. Done in the commit "Divide as a decimal with 16 digits, as the runtime does". `HalfOdd` and `DivOdd` are Contradictory.
 10. `BodyEffects.kt` moved out of `Refusals.kt` (no verdict change). Done in the commit "Move the effects of a rule body out of Refusals.kt into BodyEffects.kt". The moved code reaches a rule through the new interface `BodyRule`, which `Refusals.RuleContext` implements.
-11. The wider effects of a body, then `guardOf` with the ported tests.
+11. The guard question, in two commits. 11a: `guardOf` on the body effects of step 10, with the 14 ported tests of GuardProofTest and tests of the prohibitions parameter. Done in the commit "Ask whether a rule's body takes its record out of the rule's condition". Of the 26 rules in Velle's example specs that V2 asks about, 25 are guarded and `OpenAccountReview` (membership) is "could not tell", which matches Velle with no false alarm. Ported tests 3 (`delete this`), 8, and 15 (`for each`) answer "could not tell" for now. 11b: the wider effects of a body, which the refusal checks also use, so 11b is measured on its own.
 12. `takesOwnRecordInto` with the ported tests.
 
 ## Follow-ups found during the work
@@ -160,6 +160,8 @@ These items came up while the steps were built. Each one stays here until the wo
 5. **An explanation that rests on a fact with several cases.** When a verdict needs a fact that splits into cases (the sign of a product, or the meaning of a unit call), the explanation shows only the case that the tableau closed last. `NegProduct` reads "`(quantity * price) < 0` and `(quantity * price) == 0` cannot hold together", although the real reason is that both factors are at least zero, so that every case clashes with "below zero". Every such sentence is true, but none tells the whole story. Any `or` that a spec writes is explained the same way, so the weakness predates step 8. A fix would gather the reasons from every case, and belongs in the code that writes explanations. Step 8 already asks a question without the facts first, so a clash that needs no fact keeps its plain explanation.
 
 6. **Rounding that the reasoning does not see (could give a wrong Contradictory). Money done in the commit "Read money times a decimal as rounded to the cent".** The reasoning now reads money times a constant that is not whole as an unknown that is not exact, and the evaluator rounds such a product to the cent, half to even. Of the example specs, only Velle's billing spec uses Money, and the spec multiplies no money by a decimal, so no report changed. The problem was: Velle's Money type has no `/`, and money times a decimal rounds to the cent, half to even (`velle/finance/Money.kt`, line 21). The tableau and the evaluator read money as an exact decimal, so `price * 0.5 * 2 != price` comes back Contradictory, although a price of 0.01 makes the condition hold at runtime (0.005 rounds to 0.00). A fix reads money times a constant that is not whole as an unknown that is not exact, and makes the evaluator round to the cent as the runtime does. A smaller limit: the runtime divides with 16 significant digits, so even `x / 2` rounds when `x` has about 15 or more significant digits. The code and the README state that limit.
+
+7. **A created record whose field is a conditional record (GuardProofTest test 8).** A body that creates a record with a field such as `if note == "x" then this else none` reaches the tableau as a comparison that the tableau treats as opaque, so `guardOf` answers "could not tell" where Velle answers "not guarded" with an example. The cause is not a missing effect, so step 11b alone does not settle the test. A plan is needed.
 
 ## Open questions for the project owner
 

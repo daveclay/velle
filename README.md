@@ -896,3 +896,53 @@ Several example specs (billing, for one) use the extension type `Money`, which V
 its own, `velle:finance`. Without the library on the classpath, the Model reads every `Money` field as an unknown type, and the tableau
 cannot read the stored amounts. `build.gradle.kts` therefore adds `runtimeOnly("velle:finance")`. The library holds the type and no checking code.
 
+
+## The guard question
+
+A rule that fires after a commit or on a schedule runs again for the same record unless the body of the rule changes something that the condition reads. Velle's
+compiler calls the change a guard (check V2). The class `BodyQuestions` answers the question "does the body take the record out of the rule's own condition?"
+with `BodyQuestions(conditions).guardOf(ruleName)`.
+
+### What the question asks
+
+For each base shape of the rule's condition, the function asks the tableau whether one record can meet all of these at once: the condition held for the record
+before the body, the body committed, the record was not deleted, and the condition holds for the record after the body. Every statement of the body reads the state
+before the body, as the runtime does, so `ready = true` followed by `marked = ready` stores the old value of `ready`. The function builds the state after the body
+with the same code that the refusal analysis uses (`BodyEffects.kt`), so a body that the refusal analysis cannot follow cannot be followed here either.
+
+### The three answers
+
+`guardOf` returns a `GuardAnswer`.
+
+- `Guarded` means that every base shape is guarded: the tableau shows that the condition cannot hold after the body.
+- `NotGuarded(example, base)` means that a record can stay in the condition. The answer needs an example that the checker has confirmed: the independent run of
+  the rule (`TransactionRun`, started with `TransactionStart.Direct`) fires the rule on the example, and the evaluator finds the condition still true for the record
+  after the transaction. `base` is the base shape of the record in the example.
+- `CouldNotTell(reason)` is every other case: the tableau stopped, found no clash but built no checked example, the run did not confirm the example, the rule fires when
+  a record leaves its condition (so the question does not apply), or the body has a statement that the effects do not follow yet. The reason names what could not be followed.
+
+A rule is a false alarm only when the answer is `NotGuarded`. A caller that wants to report an error should do that for `NotGuarded` alone, and report `CouldNotTell`
+as a notice at most.
+
+### The default about prohibitions
+
+By default the question assumes no prohibition, as Velle's compiler does: the record before the body may be one that a `never` forbids. In a spec with
+`never (Account where balance < -50)` and a rule `TopUp` that adds 50 to an overdrawn balance, the default answer is `NotGuarded`, with an example of a balance of -51,
+because a balance of -51 is still below zero after the body adds 50. A scheduled rule reads settled books, in which no such record exists,
+so the example is a record that the books never hold. To ask the question for settled books, pass the prohibitions to assume:
+
+```kotlin
+BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.All)           // every prohibition the tableau can read
+BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.Only(setOf(1)))  // the prohibitions with these numbers, counted from 1
+```
+
+With the prohibitions passed, the record before the body also meets them, and `TopUp` is `Guarded`. Whether Velle's text for V2 should assume the prohibitions is a
+question for the Velle side (see `notes/z3-parity.md`).
+
+### What is not followed yet
+
+Today the effects of a body stop at these statements, and `guardOf` then answers `CouldNotTell` with the reason: `delete this`, a delete of another record, a write
+through a link that may lead back to the record, a `for each` block, a creation with `for`, a created record that has an `as` name, and a body with `then`. The body
+of `OpenAccountReview` in Velle's membership example is one such case. A body that sets the new record to a choice such as `if note == "x" then this else none` also
+gives `CouldNotTell`, because the tableau reasons about a comparison with such a choice only as an opaque part. The tests in
+`src/test/kotlin/conditionsolver/tableau/GuardOfTest.kt` pin each of these answers, so that a test fails when the effect is added.

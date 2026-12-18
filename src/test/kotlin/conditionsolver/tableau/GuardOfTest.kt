@@ -1,0 +1,361 @@
+package conditionsolver.tableau
+
+import conditionsolver.conditions.Conditions
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import velle.Model
+import velle.Parser
+
+/**
+ * The guard question, `BodyQuestions.guardOf`, on the specs of Velle's GuardProofTest (the compiler's check V2). Each test names the number that the test has in
+ * GuardProofTest. Test 13 there checks the runtime and has no counterpart here.
+ *
+ * Where the body effects of today cannot follow a body, the test expects the honest answer of today, CouldNotTell, and names what Velle expects and which effect
+ * the next step adds. Each such test fails when the effect is added, so that the test is then rewritten to Velle's answer.
+ */
+class GuardOfTest {
+    private fun guard(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): GuardAnswer =
+        BodyQuestions(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true)).guardOf(rule, assumed)
+
+    private fun assertGuarded(spec: String, rule: String) {
+        assertEquals(GuardAnswer.Guarded, guard(spec, rule), rule)
+    }
+
+    private fun notGuarded(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): GuardAnswer.NotGuarded {
+        val answer = guard(spec, rule, assumed)
+        assertIs<GuardAnswer.NotGuarded>(answer, answer.toString())
+        return answer
+    }
+
+    private fun couldNotTell(spec: String, rule: String, mentions: String): GuardAnswer.CouldNotTell {
+        val answer = guard(spec, rule)
+        assertIs<GuardAnswer.CouldNotTell>(answer, answer.toString())
+        assertTrue(mentions in answer.reason, answer.reason)
+        return answer
+    }
+
+    // ── Guards (tests 1 to 7 and 11 of GuardProofTest) ──
+
+    @Test
+    fun `1 a flag the body sets to true is a guard`() {
+        assertGuarded(
+            """
+            act Account {
+                note: text
+            }
+            act Deposit {
+                account: one Account
+                applied: boolean initially false
+            }
+            shape UnappliedDeposit = Deposit where not applied
+            rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
+                account.note = "deposit applied"
+                this.applied = true
+            }
+            """,
+            "ApplyDeposit",
+        )
+    }
+
+    @Test
+    fun `2 a record the body creates for this is a guard`() {
+        assertGuarded(
+            """
+            act Receipt {
+                total: decimal
+            }
+            shape ReceiptEmail {
+                receipt: one Receipt
+            }
+            shape UnemailedReceipt = Receipt where not exists ReceiptEmail for this
+            rule EmailReceipt when UnemailedReceipt after commit, Hourly {
+                ReceiptEmail from { receipt: this }
+            }
+            """,
+            "EmailReceipt",
+        )
+    }
+
+    /**
+     * Test 3. Velle expects Guarded: deleting the record is a guard. Today's effects stop at a delete ("the rule deletes records"), so the answer is CouldNotTell.
+     * The next step adds `delete this` as a guard, and this test then expects Guarded.
+     */
+    @Test
+    fun `3 deleting the record is a guard in Velle, and could not be told today`() {
+        couldNotTell(
+            """
+            act Draft {
+                body: text
+                abandoned: boolean
+            }
+            shape AbandonedDraft = Draft where abandoned and not (body is empty)
+            rule SweepDraft when AbandonedDraft after commit, Hourly {
+                delete this
+            }
+            """,
+            "SweepDraft", "deletes records",
+        )
+    }
+
+    @Test
+    fun `4 a field absent until the body sets it is a guard`() {
+        assertGuarded(
+            """
+            act Account {
+                note: text
+            }
+            act Deposit {
+                account: one Account
+                appliedOn: DateTime?
+            }
+            shape UnappliedDeposit = Deposit where appliedOn is none
+            rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
+                account.note = "deposit applied"
+                this.appliedOn = now
+            }
+            """,
+            "ApplyDeposit",
+        )
+    }
+
+    @Test
+    fun `5 a refinement over an inverse collection the body adds to is a guard`() {
+        assertGuarded(
+            """
+            act StockLot {
+                code: text
+                recalled: boolean
+            }
+            act Quarantine {
+                lot: one StockLot
+                reason: text
+            }
+            shape RecalledLot = StockLot where recalled
+            shape QuarantinedLot = StockLot where quarantines is not empty
+            rule QuarantineRecalled when (RecalledLot where this is not QuarantinedLot) {
+                Quarantine from { lot: this, reason: "recalled" }
+            }
+            """,
+            "QuarantineRecalled",
+        )
+    }
+
+    @Test
+    fun `6 a time window the created record falls in is a guard`() {
+        assertGuarded(
+            """
+            act Invoice {
+                due: Date
+            }
+            shape Reminder {
+                invoice: one Invoice
+                sentOn: Date
+            }
+            shape OverdueInvoice = Invoice where due < today
+            rule RemindOverdue
+                when (OverdueInvoice where not exists (Reminder where invoice == this and sentOn > today - 3 days))
+                on Daily {
+                Reminder from { invoice: this, sentOn: today }
+            }
+            """,
+            "RemindOverdue",
+        )
+    }
+
+    /** A condition over a shape several shapes take with `is` holds records of each taker; the question is asked once for each taker. */
+    private fun asks(noticeFor: String) = """
+        shape Ask {
+            note: text
+        }
+        shape Build is Ask {}
+        shape Removal is Ask {}
+        shape Notice {
+            about: one Ask?
+        }
+        shape Unnoticed = Ask where not exists (Notice where about == this)
+        act Report {
+            build: one Build
+        }
+        rule TellOwner when Unnoticed on Hourly {
+            Notice from { about: $noticeFor }
+        }
+    """
+
+    @Test
+    fun `7 a guard over a shape several shapes take is proven for each of them`() {
+        assertGuarded(asks("this"), "TellOwner")
+    }
+
+    // ── Bodies that do not leave their condition (tests 8, 9, 10, 12, 14, 15) ──
+
+    /**
+     * Test 8. Velle expects NotGuarded, with an example that names a Build. Today the answer is CouldNotTell, and the cause is not one of the effects that the note
+     * lists: the creation gives `about` the value `if note == "x" then this else none`, a choice between a record and an absent value, and the tableau finds no clash
+     * but reasons about a comparison with such a choice only as an opaque part, so no checked example comes out. The gap is in the reasoning about a conditional
+     * record value inside a collection filter. When the tableau reads such a value, this test expects NotGuarded.
+     */
+    @Test
+    fun `8 a body that makes the record for another shape is refused in Velle, and could not be told today`() {
+        couldNotTell(asks("(if note == \"x\" then this else none)"), "TellOwner", "no clash")
+    }
+
+    private fun remind(doneValue: String) = """
+        act Task {
+            title: text
+            urgent: boolean
+            done: boolean initially false
+        }
+        shape OpenTask = Task where not done
+        shape Reminder {
+            task: one Task
+        }
+        rule Remind when OpenTask after commit, Daily {
+            done = $doneValue
+            Reminder from { task: this }
+        }
+    """
+
+    @Test
+    fun `9 setting the flag back to false is refused with the record that stays`() {
+        val answer = notGuarded(remind("false"), "Remind")
+        assertTrue("done=false" in answer.example.toString(), answer.example.toString())
+    }
+
+    @Test
+    fun `10 setting the flag to a value that may be false is refused with the record that stays`() {
+        val answer = notGuarded(remind("urgent"), "Remind")
+        assertTrue("urgent=false" in answer.example.toString() && "done=false" in answer.example.toString(), answer.example.toString())
+    }
+
+    @Test
+    fun `11 setting the flag to true is a guard`() {
+        assertGuarded(remind("true"), "Remind")
+    }
+
+    /** Every statement of a body reads the state before the body, so `marked = ready` stores the `ready` that the record had before `ready = true`. */
+    @Test
+    fun `12 a statement reads the state before the body, not what an earlier statement wrote`() {
+        val answer = notGuarded(
+            """
+            shape Job {
+                ready: boolean
+                marked: boolean
+            }
+            shape UnmarkedJob = Job where not marked
+            rule Mark when UnmarkedJob on Daily {
+                ready = true
+                marked = ready
+            }
+            """,
+            "Mark",
+        )
+        assertTrue("ready=false" in answer.example.toString(), answer.example.toString())
+    }
+
+    // Test 13 of GuardProofTest checks that the runtime stores the value read before the body. The test has no counterpart here.
+
+    @Test
+    fun `14 a body that creates a record its guard does not wait for is refused`() {
+        notGuarded(
+            """
+            act Deposit {
+                amount: decimal
+                applied: boolean initially false
+            }
+            shape UnappliedDeposit = Deposit where not applied
+            shape Application {
+                deposit: one Deposit
+            }
+            rule Apply when UnappliedDeposit on Hourly {
+                Application from { deposit: this }
+            }
+            """,
+            "Apply",
+        )
+    }
+
+    /**
+     * Test 15. Velle expects NotGuarded, with an order whose loop runs no times. Today's effects do not follow a `for each` block, so the answer is CouldNotTell.
+     * The next step adds `for each` as two cases (an empty collection, where the loop does nothing, and a collection that is not empty), and the concrete run
+     * learns to run a loop over an empty collection. This test then expects NotGuarded.
+     */
+    @Test
+    fun `15 a creation inside a for each is refused in Velle, and could not be told today`() {
+        couldNotTell(
+            """
+            act Order {
+                total: decimal
+            }
+            act Line {
+                order: one Order
+                sku: text
+            }
+            shape Shipment {
+                order: one Order
+                line: one Line
+            }
+            shape UnshippedOrder = Order where not exists Shipment for this
+            rule Ship when UnshippedOrder on Hourly {
+                for each line in lines {
+                    Shipment from { order: this, line: line }
+                }
+            }
+            """,
+            "Ship", "for each",
+        )
+    }
+
+    // ── The default about prohibitions ──
+
+    private val topUp = """
+        shape Account {
+            balance: decimal
+            paused: boolean
+        }
+        never (Account where balance < -50)
+        shape Overdrawn = Account where balance < 0 and not paused
+        rule TopUp when Overdrawn on Daily {
+            balance = balance + 50
+        }
+    """
+
+    @Test
+    fun `16 the top up rule is not guarded when no prohibition is assumed, with an example that the never forbids`() {
+        val answer = notGuarded(topUp, "TopUp")
+        assertTrue("balance=-" in answer.example.toString(), answer.example.toString())
+    }
+
+    @Test
+    fun `17 the top up rule is guarded when every prohibition is assumed`() {
+        assertEquals(GuardAnswer.Guarded, guard(topUp, "TopUp", AssumedProhibitions.All))
+    }
+
+    @Test
+    fun `18 the top up rule is guarded when the one prohibition is named by its number`() {
+        assertEquals(GuardAnswer.Guarded, guard(topUp, "TopUp", AssumedProhibitions.Only(setOf(1))))
+    }
+
+    @Test
+    fun `19 naming a prohibition that the spec does not declare is could not tell`() {
+        assertIs<GuardAnswer.CouldNotTell>(guard(topUp, "TopUp", AssumedProhibitions.Only(setOf(2))))
+    }
+
+    @Test
+    fun `20 a rule that fires when a record leaves its condition is could not tell`() {
+        val answer = guard(
+            """
+            shape Account {
+                balance: decimal
+            }
+            shape Overdrawn = Account where balance < 0
+            rule Notify when leaving Overdrawn on Daily {
+                balance = 0
+            }
+            """,
+            "Notify",
+        )
+        assertIs<GuardAnswer.CouldNotTell>(answer)
+    }
+}
