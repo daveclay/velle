@@ -172,6 +172,47 @@ The background facts already got the full treatment. Before follow-up 5, `NegPro
 
 Some cases close without a short list of reasons, and then the combined sentence would have to give up, or fall back to the current form. A fix would change many explanations across the example specs at once.
 
+**The project owner's view (2026-12-18).** The current sentence is not wrong. The sentence is accurate, and the sentence leaves out one side of the `or`. If the author removes `quantity < 3`, the checker reports the other side on the next run. That costs the author a second pass, but the author did write two conditions that clash. The reason to name every case is to spare the author that second pass. Of the candidates, "this.quantity > 5 cannot hold with either this.quantity < 2 or this.quantity < 3" reads best for this example, but may not read well for a more complex condition. "None of the cases can hold: ..." is wordy, but may hold up better. The owner asked for an example that stresses the second form.
+
+**A stress example for "None of the cases can hold".** In the spec below, the `or` has four cases, and each case closes for a different kind of reason: the sign of a product, two texts, two dates, and a sum.
+
+```velle
+act Order {
+    quantity: integer
+    price: decimal
+    discount: decimal
+    status: text
+    placedOn: Date
+    shipBy: Date
+}
+shape Whole = Order where quantity > 5 and price >= 0 and discount <= price and shipBy >= placedOn
+    and (quantity * price < 0
+         or (status == "open" and status == "closed")
+         or (quantity < 3 and discount > 0)
+         or (shipBy < placedOn - 2 days or price + quantity < 0))
+```
+
+Today, `--check` names only the case that closed last:
+
+> this.quantity > 5 (from part 1), this.price >= 0 (from part 1), and (this.price + this.quantity) < 0 (from part 1) cannot hold together.
+
+Each case was also checked on its own, as a refinement of its own, and the sentences below are the ones that `--check` gave for the cases, joined by hand in the second form:
+
+> None of the cases can hold:
+> - (this.quantity * this.price) < 0: this.quantity > 5, this.price >= 0, and (this.quantity * this.price) < 0 cannot hold together, because the sign of a product follows from the signs of its factors.
+> - this.status == "open" and this.status == "closed": this.status == "open" must hold, and this.status == "closed" must hold, but one value cannot be both.
+> - this.quantity < 3 and this.discount > 0: this.quantity > 5 and this.quantity < 3 cannot both hold, because together they need this.quantity to be above 5 and below 3.
+> - this.shipBy < (this.placedOn - 2 days): this.shipBy >= this.placedOn and this.shipBy < (this.placedOn - 2 days) cannot hold together.
+> - (this.price + this.quantity) < 0: this.quantity > 5, this.price >= 0, and (this.price + this.quantity) < 0 cannot hold together.
+
+What the example shows:
+
+- **The second form holds up.** Each line stands alone, and a reader can fix the cases one at a time. The form needs a label for each case, which is the part of the `or` that the case took. A list reads better than one long sentence with semicolons.
+- **The first form breaks.** No single part clashes with every case. The status case does not involve `quantity` at all, and the date case clashes with `shipBy >= placedOn`, not with `quantity > 5`. So "X cannot hold with either A or B" has no X to name.
+- **Shared parts repeat.** `quantity > 5` and `price >= 0` appear in three of the five lines. A shorter form could name the shared parts once, but the shared parts differ from case to case, so the saving is small.
+- **A nested `or` gives a fourth case two lines.** The last case is itself an `or`, so the list has five lines for four cases. A deeper nesting would need indentation or a flat list. A flat list is simpler, and the label of each line says which choice the line covers.
+- **The number of cases depends on the tableau's order.** In `quantity > 5 and price >= 0 and (quantity < 2 or price < 0) and (quantity < 3 or price < -1)`, the tableau closes both cases of the first `or` before the tableau splits the second `or`. So the list would have two lines, not four. The list then follows the tableau's search, not the way the author wrote the condition. The explanation stays true, but two specs that differ only in the order of their parts could list different cases.
+
 **Recommendation.** Decide whether the current sentences mislead in practice. If they do, pick a wording, and I will show it against the real explanations of the example specs before any code changes.
 
 ## 4. Does the tie between `today` and `now` assume UTC? (open question 2) — decided
