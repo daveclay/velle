@@ -105,6 +105,10 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
     fun writtenValue(expr: velle.Expr, subjectShape: String, refinedAs: String? = null): Value =
         expansion.expandValue(resolver.resolveValueExpr(expr, subjectShape, refinedAs))
 
+    /** The condition that a rule body reads, such as the test that a `for each` block runs no times, resolved with the record that the rule is about as `this`, and expanded. */
+    fun writtenCondition(expr: velle.Expr, subjectShape: String): Condition =
+        expansion.expand(resolver.resolveExpr(expr, subjectShape))
+
     fun refinement(name: String): ResolvedRefinement? = refinements.firstOrNull { it.name == name }
 }
 

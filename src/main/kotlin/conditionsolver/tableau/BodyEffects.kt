@@ -558,13 +558,18 @@ internal class BodyEffects(private val conditions: Conditions, private val write
     /**
      * What the firing of the rule [q] for the record [cand] writes, with every value read in [state], the state before the commit, and lowered to the state before the
      * first commit. The body must be a plain list of assignments and creations: a `for each` block, a deletion, a `then`, and a creation that is named with `as` are not followed.
+     *
+     * With [skipLoops] set, the statements that sit inside a `for each` block are left out of the commit, and the other statements are read as before. The caller then owns
+     * the question of what the blocks do. Only the guard question sets the option, so the refusal checks still stop at a block.
      */
-    fun effectsOf(q: BodyRule, cand: Candidate, state: StateMap): Commit {
+    fun effectsOf(q: BodyRule, cand: Candidate, state: StateMap, skipLoops: Boolean = false): Commit {
         val sq = q.subject ?: throw Unsupported("the rule ${q.name} has no single base shape")
         if (q.name in writes.unresolvedRules) throw Unsupported("the rule ${q.name} has a write that the tableau cannot resolve")
         if (q.decl.body.any { it == ThenMarker }) throw Unsupported("the rule ${q.name} orders its writes with then")
-        if (q.body.deletes.isNotEmpty()) throw Unsupported("the rule ${q.name} deletes records")
-        if (q.body.assigns.any { it.inLoop || it.item.filter != null } || q.body.creates.any { it.inLoop || it.item.forExpr != null || it.item.alias != null }) {
+        val assignStatements = q.body.assigns.filter { !skipLoops || !it.inLoop }
+        val createStatements = q.body.creates.filter { !skipLoops || !it.inLoop }
+        if (q.body.deletes.any { !skipLoops || !it.inLoop }) throw Unsupported("the rule ${q.name} deletes records")
+        if (assignStatements.any { it.inLoop || it.item.filter != null } || createStatements.any { it.inLoop || it.item.forExpr != null || it.item.alias != null }) {
             throw Unsupported("the rule ${q.name} writes inside a for each block, through a filtered left side, or names a created record with as")
         }
         fun low(v: Value): Value = when (cand) {
@@ -575,7 +580,7 @@ internal class BodyEffects(private val conditions: Conditions, private val write
         val updates = mutableListOf<NewUpdate>()
         val creations = mutableListOf<Made>()
         val planned = mutableListOf<PlannedWrite>()
-        for (s in q.body.assigns) {
+        for (s in assignStatements) {
             val a = s.item
             val (prefix, field) = splitTarget(a)
             val rhs = low(q.value(a.value))
@@ -592,7 +597,7 @@ internal class BodyEffects(private val conditions: Conditions, private val write
             assigns += AssignEntry(target, shape, field, rhs, text)
             planned += PlannedWrite.Assign(target, field, rhs)
         }
-        for (s in q.body.creates) {
+        for (s in createStatements) {
             val cr = s.item
             val values = linkedMapOf<String, Value>()
             for (f in cr.fields) values[f.name] = low(q.value(f.value))

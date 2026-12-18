@@ -7,13 +7,39 @@ import conditionsolver.conditions.RecordValue
 import conditionsolver.conditions.Subject
 import conditionsolver.conditions.Value
 import conditionsolver.conditions.unresolvedReasons
+import conditionsolver.conditions.Compare
+import conditionsolver.conditions.CompareOp
+import velle.AggCall
+import velle.Binary
+import velle.Binding
+import velle.CollectionExpr
+import velle.ForEach
+import velle.IntLit
+import velle.LoopSource
+import velle.PathExpr
 import velle.RefName
 import velle.RuleDecl
+import velle.SetExpr
 
 /*
  * BodyQuestions.kt holds the questions that a rule body raises about the record that the rule fires for. The first question is [BodyQuestions.guardOf]: after the body has
  * run, can the record still meet the condition that set the rule off? A rule that fires again and again for the same record is a rule that has no guard.
  */
+
+/**
+ * The test that says a `for each` block runs no times: the first source has no element (`count(source) == 0`), or the range of the first source is backwards (`from > to`).
+ * A later source may use the name of an earlier one, and the block runs once for each combination, so an empty first source is enough. The answer is null for a source that
+ * the function cannot turn into such a test.
+ */
+internal fun emptyBlockExpr(block: ForEach): velle.Expr? = when (val source = block.bindings.firstOrNull()?.source) {
+    is LoopSource.Over -> when (val e = source.expr) {
+        is PathExpr -> Binary("==", AggCall("count", CollectionExpr(listOf(Binding(e)))), IntLit(0))
+        is SetExpr -> Binary("==", AggCall("count", e.collection), IntLit(0))
+        else -> null
+    }
+    is LoopSource.Range -> Binary(">", source.from, source.to)
+    null -> null
+}
 
 /** Which prohibitions (`never` declarations and requirements) a question may assume to hold in the state before the body. */
 sealed interface AssumedProhibitions {
@@ -57,6 +83,13 @@ class BodyQuestions(private val conditions: Conditions) {
      */
     private inner class GuardRule(override val name: String, override val subject: String, override val decl: RuleDecl, condition: velle.RefExpr) : BodyRule {
         override val body = bodyOf(decl.body)
+
+        /** The test [expr], read as a condition about the record of the rule. */
+        fun conditionOf(expr: velle.Expr): Condition {
+            val c = conditions.writtenCondition(expr, subject)
+            c.unresolvedReasons().firstOrNull()?.let { throw Unsupported("the test ${velle.Printer.expr(expr)} is not resolved: $it") }
+            return c
+        }
         private val refinedAs: String? = (condition as? RefName)?.name?.takeIf { it in model.refinements }
 
         override fun value(expr: velle.Expr): Value {
@@ -117,6 +150,7 @@ class BodyQuestions(private val conditions: Conditions) {
     private fun guardOfBase(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
         // A record that the body deletes cannot meet the condition again, whatever else the body does, so the question needs no state after the body.
         if (deletesItsOwnRecord(q)) return GuardAnswer.Guarded
+        if (q.decl.body.any { it is ForEach }) return guardOfBaseWithBlocks(q, trigger, tableau)
         val record = RecordValue(Subject(q.subject))
         val cand = Existing(record)
         val commit = effects.effectsOf(q, cand, effects.emptyState)
@@ -131,11 +165,69 @@ class BodyQuestions(private val conditions: Conditions) {
         }
     }
 
+    /**
+     * The question for a rule whose body has `for each` blocks. A block runs once for each element of its source, so the question splits in two cases.
+     *
+     * In the first case every outer block has an empty source and does nothing, so the state after the body is the state that the statements outside the blocks leave.
+     * The tableau is asked with the empty sources as extra facts, and a possible answer is confirmed by a run that skips the blocks ([TransactionRun] with `runEmptyLoops`).
+     * A record found there stays in the condition, and the answer is [GuardAnswer.NotGuarded].
+     *
+     * In the second case some block runs, and the checker does not follow what the block writes. The checker can still answer when the condition reads nothing that the
+     * blocks write or create, because then the blocks do not change the condition, and the statements outside the blocks decide. When the condition reads something that a
+     * block writes, creates, or deletes, the second case has no answer, and a clash in the first case alone shows nothing.
+     */
+    private fun guardOfBaseWithBlocks(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
+        val record = RecordValue(Subject(q.subject))
+        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = true)
+        val state = commit.applyTo(effects.emptyState)
+        val before = Expansion.Substituter(record).condition(trigger)
+        val after = effects.lower(state, before)
+        val conflict = blocksWriteWhatTheConditionReads(q, trigger)
+        if (conflict == null) {
+            // The blocks cannot change the condition, so the statements outside the blocks decide for every number of runs.
+            if (tableau.canAllHold(q.subject, listOf(trigger, after)) is Verdict.Contradictory) return GuardAnswer.Guarded
+        }
+        val empty = q.decl.body.filterIsInstance<ForEach>().map { block ->
+            val expr = emptyBlockExpr(block) ?: throw Unsupported("a `for each` block has a first source that the checker cannot test for emptiness")
+            q.conditionOf(expr)
+        }
+        return when (val verdict = tableau.canAllHold(q.subject, listOf(trigger, after) + empty)) {
+            is Verdict.Possible -> confirm(q, trigger, verdict.sketch)
+            is Verdict.Contradictory -> GuardAnswer.CouldNotTell(conflict?.let { "the body has a `for each` block that may run, and $it" } ?: "the tableau found no record that stays when the blocks run no times, and the checker does not follow a block that runs")
+            is Verdict.NoClashFound -> GuardAnswer.CouldNotTell("the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}")
+            is Verdict.CouldNotTell -> GuardAnswer.CouldNotTell("the tableau stopped: ${verdict.why}")
+        }
+    }
+
+    /**
+     * What a `for each` block of the body writes, creates, or deletes that the condition reads, as a sentence, or null when the blocks touch nothing that the condition
+     * reads. The test is by name and by shape, so that a block of another record that has a field of the same name counts too. A condition that names another refinement
+     * is not unfolded here, so any such name counts as read.
+     */
+    private fun blocksWriteWhatTheConditionReads(q: GuardRule, trigger: Condition): String? {
+        for (s in q.body.assigns.filter { it.inLoop }) {
+            val field = splitTarget(s.item).second
+            if (effects.mentionsField({ it.condition(trigger) }, field)) return "the block writes $field, which the condition reads"
+        }
+        for (s in q.body.creates.filter { it.inLoop }) {
+            if (effects.mentionsShape({ it.condition(trigger) }, effects.shapesNamed(s.item.shape))) return "the block creates ${s.item.shape} records, which the condition reads"
+        }
+        if (q.body.deletes.any { it.inLoop }) return "the block deletes records, which may change what the condition reads"
+        var names = false
+        object : conditionsolver.conditions.Rewriter() {
+            override fun condition(c: Condition): Condition {
+                if (c is conditionsolver.conditions.InRefinement) names = true
+                return super.condition(c)
+            }
+        }.condition(trigger)
+        return if (names) "the condition names a refinement of a record that a block may change" else null
+    }
+
     /** Fires the rule on the example with the independent run, and asks the evaluator whether the condition still holds for the record afterwards. */
     private fun confirm(q: GuardRule, trigger: Condition, sketch: Sketch): GuardAnswer {
         val example = sketch.example ?: return GuardAnswer.CouldNotTell("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
         val result = try {
-            TransactionRun(conditions).run(example, TransactionStart.Direct(q.name, 0))
+            TransactionRun(conditions, runEmptyLoops = true).run(example, TransactionStart.Direct(q.name, 0))
         } catch (e: RuntimeException) {
             return GuardAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${e.message}")
         }

@@ -330,14 +330,10 @@ class GuardOfTest {
         )
     }
 
-    /**
-     * Test 15. Velle expects NotGuarded, with an order whose loop runs no times. Today's effects do not follow a `for each` block, so the answer is CouldNotTell.
-     * The next step adds `for each` as two cases (an empty collection, where the loop does nothing, and a collection that is not empty), and the concrete run
-     * learns to run a loop over an empty collection. This test then expects NotGuarded.
-     */
+    /** Test 15. Velle expects NotGuarded, with an order that has no lines, so that the loop runs no times. */
     @Test
-    fun `15 a creation inside a for each is refused in Velle, and could not be told today`() {
-        couldNotTell(
+    fun `15 a creation inside a for each is refused with an order the loop runs no times for`() {
+        val answer = notGuarded(
             """
             act Order {
                 total: decimal
@@ -357,8 +353,122 @@ class GuardOfTest {
                 }
             }
             """,
-            "Ship", "for each",
+            "Ship",
         )
+        assertEquals("Order", answer.base)
+    }
+
+    private val flagged = """
+        act Draft {
+            published: boolean initially false
+            reviewed: boolean initially false
+        }
+        act Comment {
+            draft: one Draft
+            seen: boolean initially false
+        }
+        shape UnpublishedDraft = Draft where not published
+    """
+
+    @Test
+    fun `15b a block over an empty source does nothing, so the rest of the body decides and the record stays`() {
+        val answer = notGuarded(
+            flagged + """
+            rule Mark when UnpublishedDraft after commit, Hourly {
+                this.reviewed = true
+                for each c in comments {
+                    c.seen = true
+                }
+            }
+            """,
+            "Mark",
+        )
+        assertEquals("Draft", answer.base)
+    }
+
+    @Test
+    fun `15c a block that writes nothing the condition reads leaves the rest of the body to decide, which is a guard`() {
+        assertGuarded(
+            flagged + """
+            rule Publish when UnpublishedDraft after commit, Hourly {
+                this.published = true
+                for each c in comments {
+                    c.seen = true
+                }
+            }
+            """,
+            "Publish",
+        )
+    }
+
+    @Test
+    fun `15d a block that may run and writes a field the condition reads could not be told, even when the rest of the body guards`() {
+        val answer = guard(
+            """
+            act Draft {
+                published: boolean initially false
+                pending: boolean initially true
+            }
+            act Comment {
+                draft: one Draft
+            }
+            shape Waiting = Draft where pending and not published
+            rule Publish when Waiting after commit, Hourly {
+                this.published = true
+                for each c in comments {
+                    c.draft.pending = true
+                }
+            }
+            """,
+            "Publish",
+        )
+        assertIs<GuardAnswer.CouldNotTell>(answer, answer.toString())
+        assertTrue("pending" in answer.reason, answer.reason)
+    }
+
+    @Test
+    fun `15e a block that writes what the condition reads is not shown to be a guard`() {
+        val answer = guard(
+            """
+            act Draft {
+                published: boolean initially false
+            }
+            act Comment {
+                draft: one Draft
+            }
+            shape UnpublishedDraft = Draft where not published
+            rule Publish when UnpublishedDraft after commit, Hourly {
+                this.published = true
+                for each c in comments {
+                    c.draft.published = false
+                }
+            }
+            """,
+            "Publish",
+        )
+        assertIs<GuardAnswer.CouldNotTell>(answer, answer.toString())
+    }
+
+    @Test
+    fun `15f a block over a range that runs no times is read by the run`() {
+        val answer = guard(
+            """
+            act Draft {
+                published: boolean initially false
+            }
+            act Note {
+                draft: one Draft
+            }
+            shape UnpublishedDraft = Draft where not published
+            rule Mark when UnpublishedDraft after commit, Hourly {
+                for each n from 1 to 0 {
+                    Note from { draft: this }
+                }
+            }
+            """,
+            "Mark",
+        )
+        assertIs<GuardAnswer.NotGuarded>(answer, answer.toString())
     }
 
     // ── The default about prohibitions ──

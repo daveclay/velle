@@ -939,13 +939,24 @@ BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.Only(setOf(1)))  
 With the prohibitions passed, the record before the body also meets them, and `TopUp` is `Guarded`. Whether Velle's text for V2 should assume the prohibitions is a
 question for the Velle side (see `notes/z3-parity.md`).
 
+### Bodies with a `for each` block
+
+A `for each` block runs once for each element of its source, so `guardOf` splits the question in two cases. In the first case, every block that is not nested in
+another block has an empty first source (`count(source) == 0`, or a range with `from` above `to`), so the blocks do nothing. The tableau then asks about the
+state that the statements outside the blocks leave, together with the facts that the sources are empty. A record that stays is confirmed by a run that skips the
+blocks (`TransactionRun` with `runEmptyLoops`, which stops with `CannotRun` when a source is not empty), and the answer is `NotGuarded`. In the second case, some block
+runs. The checker does not follow what a running block writes, so the case has an answer only when the condition reads nothing that a block writes (by field name),
+creates (by shape), or deletes. Then the blocks cannot change the condition, and the statements outside the blocks decide: `Guarded` when they guard. When the condition
+reads something that a block touches, the answer is `CouldNotTell`, because a clash in the empty case alone shows nothing about the case where a block runs.
+Only the guard question reads blocks this way (`effectsOf(..., skipLoops = true)`). The refusal checks still stop at a block, so their reports do not change.
+
 ### What is not followed yet
 
 A body that deletes the rule's own record with `delete this`, outside every `for each` block, is a guard at once: the record is gone, so the record cannot meet the condition again,
 and the other statements of the body do not matter. A `delete this` inside a block does not count, because the block may run zero times (Velle's compiler reads the body the same way).
 
 Today the effects of a body stop at these statements, and `guardOf` then answers `CouldNotTell` with the reason: a delete of another record, a write
-through a link that may lead back to the record, a `for each` block, a creation with `for`, a created record that has an `as` name, and a body with `then`. The body
+through a link that may lead back to the record, a creation with `for`, a created record that has an `as` name, and a body with `then`. The body
 of `OpenAccountReview` in Velle's membership example is one such case. A body that sets the new record to a choice such as `if note == "x" then this else none` also
 gives `CouldNotTell`, because the tableau reasons about a comparison with such a choice only as an opaque part. The tests in
 `src/test/kotlin/conditionsolver/tableau/GuardOfTest.kt` pin each of these answers, so that a test fails when the effect is added.

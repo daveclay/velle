@@ -1,5 +1,6 @@
 package conditionsolver.tableau
 
+import conditionsolver.conditions.Condition
 import conditionsolver.conditions.Conditions
 import conditionsolver.conditions.ResolvedRule
 import conditionsolver.conditions.Value
@@ -160,6 +161,12 @@ class TransactionRun(
      * The run still stops when no field or more than one field takes the record.
      */
     private val readCompactFor: Boolean = false,
+    /**
+     * When true, the run reads a `for each` block that runs no times: before a rule fires, the run checks that the first source of every block that is not nested in
+     * another block is empty for the record, and then the run skips the block. When a source is not empty, or the evaluator cannot decide, the run stops with
+     * [TransactionResult.CannotRun], so the run never guesses what a block that runs would do. The default is false, and the run then stops at every block.
+     */
+    private val runEmptyLoops: Boolean = false,
 ) {
     private val model = conditions.model
     private val checker = RefusalChecker(conditions, reading)
@@ -247,6 +254,9 @@ class TransactionRun(
 
         private val plans = HashMap<String, List<PlannedWrite>>()
 
+        /** For each rule, the conditions that say each outer `for each` block runs no times for the subject: the first source has no element, or the range is backwards. */
+        private val emptyLoops = HashMap<String, List<Condition>>()
+
         fun go(start: TransactionStart): TransactionResult = try {
             when (start) {
                 is TransactionStart.Scheduled -> startWith(start.rule, start.record, "a tick re-checks only entry rules, so a firing of")
@@ -313,6 +323,15 @@ class TransactionRun(
             if (firings.size >= firingBound) throw Bound("the cascade has more than $firingBound firings, and the run stops at that bound")
             firings += Firing(rule.name, id, record.shape, depth)
             val before = state
+            if (runEmptyLoops) {
+                for (empty in emptyLoopsOf(rule)) {
+                    when (evaluator.holds(state, id, empty)) {
+                        true -> {}
+                        false -> throw Cannot("the rule ${rule.name} has a `for each` block that runs for record #$id, and the run reads only a block that runs no times")
+                        null -> throw Cannot("the run cannot tell whether a `for each` block of ${rule.name} runs for record #$id: ${evaluator.why ?: "the evaluator could not decide"}")
+                    }
+                }
+            }
             val writes = try {
                 checker.resolve(before, planOf(rule), id)
             } catch (u: RefusalChecker.Undecided) {
@@ -406,6 +425,20 @@ class TransactionRun(
 
         // ── The body of a rule, as planned writes ───────────────────────────
 
+        private fun emptyLoopsOf(rule: ResolvedRule): List<Condition> = emptyLoops.getOrPut(rule.name) {
+            val subject = rule.bases.singleOrNull() ?: throw Cannot("the rule ${rule.name} has no single base shape, so the run cannot tell what the rule writes")
+            rule.decl.body.filterIsInstance<ForEach>().map { block ->
+                val empty = emptyBlockExpr(block) ?: throw Cannot("the rule ${rule.name} has a `for each` block whose first source the run cannot read")
+                val c = try {
+                    conditions.writtenCondition(empty, subject)
+                } catch (e: RuntimeException) {
+                    throw Cannot("the rule ${rule.name} reads ${Printer.expr(empty)}, which the run cannot resolve: ${e.message}")
+                }
+                c.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(empty)}, which is not resolved: $it") }
+                c
+            }
+        }
+
         private fun planOf(rule: ResolvedRule): List<PlannedWrite> = plans.getOrPut(rule.name) {
             val subject = rule.bases.singleOrNull() ?: throw Cannot("the rule ${rule.name} has no single base shape, so the run cannot tell what the rule writes")
             val refinedAs = (rule.decl.condition as? RefName)?.name?.takeIf { it in model.refinements }
@@ -442,7 +475,9 @@ class TransactionRun(
                         PlannedWrite.Create(item.shape, given)
                     }
                     is DeleteStmt -> PlannedWrite.Delete(value(item.target))
-                    is ForEach -> throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
+                    is ForEach ->
+                        if (runEmptyLoops) null
+                        else throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
                 }
             }
         }
