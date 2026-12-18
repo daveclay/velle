@@ -2,7 +2,7 @@
 
 This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
 
-**Status (2026-12-16): in progress.** Steps 1 to 9 of the order below are done, and so are follow-ups 3 and 6. Step 10 is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
+**Status (2026-12-16): in progress.** Steps 1 to 10 of the order below are done, and so are follow-ups 3 and 6. Step 11 waits for the answer to open question 1. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
@@ -130,7 +130,7 @@ Each step is one narrow commit, so that Velle's copy can take each commit on its
 7. The reader of a word type. Done in the commit "Read the reader of a word type as the text when the text is one of the words".
 8. The sign of a product. Done in the commit "Know the sign of a product from the signs of its factors". The plan's four cases overlapped at zero and could not settle `SquareNeg`, so the fact uses five cases that do not overlap.
 9. Division as a decimal in the evaluator and the linear reasoning. Done in the commit "Divide as a decimal with 16 digits, as the runtime does". `HalfOdd` and `DivOdd` are Contradictory.
-10. `BodyEffects.kt` moved out of `Refusals.kt` (no verdict change).
+10. `BodyEffects.kt` moved out of `Refusals.kt` (no verdict change). Done in the commit "Move the effects of a rule body out of Refusals.kt into BodyEffects.kt". The moved code reaches a rule through the new interface `BodyRule`, which `Refusals.RuleContext` implements.
 11. The wider effects of a body, then `guardOf` with the ported tests.
 12. `takesOwnRecordInto` with the ported tests.
 

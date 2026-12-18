@@ -1,0 +1,604 @@
+package conditionsolver.tableau
+
+import conditionsolver.conditions.AllOf
+import conditionsolver.conditions.Always
+import conditionsolver.conditions.Arithmetic
+import conditionsolver.conditions.AtLeast
+import conditionsolver.conditions.AtMost
+import conditionsolver.conditions.Collection
+import conditionsolver.conditions.Compare
+import conditionsolver.conditions.CompareOp
+import conditionsolver.conditions.Condition
+import conditionsolver.conditions.ConditionPrinter
+import conditionsolver.conditions.Conditional
+import conditionsolver.conditions.Conditions
+import conditionsolver.conditions.Count
+import conditionsolver.conditions.Defined
+import conditionsolver.conditions.DerivedHolds
+import conditionsolver.conditions.DerivedValue
+import conditionsolver.conditions.Direction
+import conditionsolver.conditions.Element
+import conditionsolver.conditions.Expansion
+import conditionsolver.conditions.Field
+import conditionsolver.conditions.InRefinement
+import conditionsolver.conditions.Latest
+import conditionsolver.conditions.Literal
+import conditionsolver.conditions.Never
+import conditionsolver.conditions.Not
+import conditionsolver.conditions.Now
+import conditionsolver.conditions.Present
+import conditionsolver.conditions.RecordRef
+import conditionsolver.conditions.RecordValue
+import conditionsolver.conditions.Related
+import conditionsolver.conditions.Rewriter
+import conditionsolver.conditions.Subject
+import conditionsolver.conditions.Sum
+import conditionsolver.conditions.Value
+import conditionsolver.conditions.and
+import conditionsolver.conditions.atLeast
+import conditionsolver.conditions.atMost
+import conditionsolver.conditions.normalize
+import conditionsolver.conditions.or
+import conditionsolver.conditions.unresolvedReasons
+import velle.Assignment
+import velle.BodyItem
+import velle.Creation
+import velle.DeleteStmt
+import velle.ForEach
+import velle.PathExpr
+import velle.Printer
+import velle.RuleDecl
+import velle.StoredProp
+import velle.ThenMarker
+import velle.VType
+
+/*
+ * BodyEffects.kt turns the body of a rule into the state after the body. A [StateMap] describes the fields that the commits of a path wrote and the records that the
+ * commits created, in values that read the state before the first commit. [BodyEffects.effectsOf] reads one firing of a rule as a [Commit], and [BodyEffects.lower] reads a
+ * condition in the state that a [StateMap] describes. The refusal analysis in Refusals.kt uses this file to follow the consequences of a rule, and the question of whether a
+ * rule guards its own condition uses this file to read the state that the body leaves.
+ */
+
+/**
+ * The parts of a rule that the reading of a body needs. The refusal analysis implements the interface with a context that also holds the tableau and the facts that it
+ * needs for its own questions.
+ */
+internal interface BodyRule {
+    val name: String
+    val subject: String?
+    val decl: RuleDecl
+    val body: Body
+    fun value(expr: velle.Expr): Value
+}
+
+/** One statement of a rule body, with whether the statement sits inside a `for each` block. */
+internal class Statement<T>(val item: T, val inLoop: Boolean)
+
+internal class Body(
+    val assigns: List<Statement<Assignment>>,
+    val creates: List<Statement<Creation>>,
+    val deletes: List<Statement<DeleteStmt>>,
+)
+
+internal fun bodyOf(items: List<BodyItem>): Body {
+    val a = mutableListOf<Statement<Assignment>>()
+    val c = mutableListOf<Statement<Creation>>()
+    val d = mutableListOf<Statement<DeleteStmt>>()
+    fun walk(list: List<BodyItem>, loop: Boolean) {
+        for (item in list) when (item) {
+            is Assignment -> a += Statement(item, loop)
+            is Creation -> c += Statement(item, loop)
+            is DeleteStmt -> d += Statement(item, loop)
+            is ForEach -> walk(item.body, true)
+            else -> {}
+        }
+    }
+    walk(items, false)
+    return Body(a, c, d)
+}
+
+internal fun splitTarget(a: Assignment): Pair<PathExpr, String> =
+    if (a.target.segs.isEmpty()) PathExpr("this") to a.target.root
+    else PathExpr(a.target.root, a.target.segs.dropLast(1)) to a.target.segs.last().name
+
+internal fun shapeOf(v: Value): String? = when (v) {
+    is RecordValue -> v.record.shape
+    is Field -> v.type.instanceShape()
+    else -> null
+}
+
+/** Keeps the definitions of refinements and derived values and drops their names, so that a name never stands for the state before a write. */
+internal open class Unnamed : Rewriter() {
+    override fun condition(c: Condition): Condition = when (c) {
+        is Defined -> condition(c.definition)
+        is DerivedHolds -> condition(c.definition)
+        else -> super.condition(c)
+    }
+
+    override fun value(v: Value): Value = if (v is DerivedValue) value(v.definition) else super.value(v)
+}
+
+/** Moves every reference to a collection further out one step closer, for a condition that leaves the collection that it was read in. */
+internal class Unshift : Unnamed() {
+    override fun element(e: Element) = if (e.up > depth) Element(e.up - 1, e.shape) else e
+}
+
+/** A field that a commit writes: the record [target] (named by links that no rule changes), the shape of the record, the field, the new value, and the text of the statement. */
+internal class AssignEntry(val target: Value, val shape: String, val field: String, val value: Value, val written: String)
+
+/** A write to a field of a record that an earlier commit of the path created. */
+internal class NewUpdate(val index: Int, val field: String, val value: Value, val written: String)
+
+/** A record that a rule may fire for: a record of the books that a path of links names, or the record that an earlier commit created (by the position of the creation). */
+internal sealed interface Candidate
+internal data class Existing(val record: Value) : Candidate
+internal data class NewOne(val index: Int) : Candidate
+
+/** Whether two values name the same record, read as the same path of links. */
+internal fun sameRecord(a: Value, b: Value): Boolean = when {
+    a is RecordValue && b is RecordValue -> a.record == b.record
+    a is Field && b is Field -> a.name == b.name && a.owner == b.owner && sameRecord(a.of, b.of)
+    else -> a == b
+}
+
+/**
+ * Reads the body of a rule as the writes of a commit, and reads conditions in the state after those writes. The class holds what the moved code needs from the analysis that
+ * uses it: the [conditions] that resolve the written expressions, and the [writes] that the rules make.
+ */
+internal class BodyEffects(private val conditions: Conditions, private val writes: RuleWrites) {
+    private val model = conditions.model
+
+    fun shapesNamed(name: String): Set<String> = setOf(name) + model.basesOf(name)
+    fun sameShape(a: String, bs: Set<String>): Boolean = a in bs || model.basesOf(a).any { it in bs }
+    fun sameShape(a: String, b: String): Boolean = sameShape(a, shapesNamed(b))
+
+    /** A record that a rule creates: the shapes that the record counts as, and the values of the fields that the creation block gives. */
+    inner class Created(val shape: String, val values: Map<String, Value>) {
+        val shapes = shapesNamed(shape)
+        val members = model.membersOf(shape)
+    }
+
+    /**
+     * Rewrites a condition so that it reads the state after the creation of one record. The record shows up in the condition as the subject
+     * ([subjectIsNew]), or as the element of a collection one step out ([elementIsNew], which is the element at the current depth).
+     */
+    open inner class NewRecord(
+        val ctx: BodyRule,
+        val made: Created,
+        val subjectIsNew: Boolean,
+        val elementIsNew: Boolean,
+        val deltaOnly: Boolean = false,
+    ) : Unnamed() {
+        private fun isNew(r: RecordRef): Boolean = when (r) {
+            is Subject -> subjectIsNew && sameShape(r.shape, made.shapes)
+            is Element -> elementIsNew && r.up == depth && sameShape(r.shape, made.shapes)
+            else -> false
+        }
+
+        protected fun newRecord(v: Value) = v is RecordValue && isNew(v.record)
+
+        /** The rewriter for the where clause of a collection, read with the collection's element as the new record. A subclass returns a rewriter of its own kind. */
+        protected open fun forElement(): NewRecord = NewRecord(ctx, made, subjectIsNew, elementIsNew = true)
+
+        private fun touches(c: Collection) = sameShape(c.elementShape, made.shapes)
+
+        private val zero = Literal("integer", "0")
+        private val one = Literal("integer", "1")
+
+        /** The value that the new record holds in the field. */
+        private fun fieldOf(f: Field): Value {
+            made.values[f.name]?.let { given ->
+                given.unresolvedReasons().firstOrNull()?.let { throw Unsupported("The creation gives ${f.name} as an expression that is not resolved: $it") }
+                return given
+            }
+            val info = made.members[f.name] ?: throw Unsupported("The created ${made.shape} record has no member ${f.name}")
+            if (info.timestamp) return Now
+            if (info.actor) throw Unsupported("The constraint reads the actor of the created record")
+            val declared = model.shapes[made.shape]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { it.name == f.name }
+            declared?.initially?.let { expr ->
+                val v = conditions.writtenValue(expr, made.shape)
+                if (v.unresolvedReasons().isEmpty() && !readsARecord(v)) return v
+                throw Unsupported("The default of ${f.name} reads other fields of the created record")
+            }
+            if (info.type is VType.Optional) return Literal("none", "none")
+            throw Unsupported("The creation gives no value for ${f.name}, and the field has no default")
+        }
+
+        private fun readsARecord(v: Value): Boolean = when (v) {
+            is Field, is RecordValue, is Count, is Sum, is Latest -> true
+            is Arithmetic -> readsARecord(v.left) || readsARecord(v.right)
+            is conditionsolver.conditions.Call -> v.args.any { readsARecord(it) }
+            else -> false
+        }
+
+        /** Whether a collection that starts from the new record holds nothing in the state before the new record exists and nothing else is created that joins it. */
+        private fun emptyBecauseNew(c: Collection): Boolean {
+            val source = c.source as? Related ?: return false
+            if (!newRecord(source.from)) return false
+            val rel = source.relationship
+            if (rel.direction == Direction.BACKWARD) {
+                if (writes.creates.any { it.rule == ctx.name && sameShape(rel.declaredOn, it.shapes) }) {
+                    throw Unsupported("The rule also creates ${rel.declaredOn} records that may point at the new record")
+                }
+            } else if (rel.field in made.values) {
+                throw Unsupported("The creation fills the collection ${rel.field}")
+            }
+            return true
+        }
+
+        /** The condition under which the new record belongs to the collection, read where the collection is read. */
+        private fun newMatches(c: Collection): Condition {
+            val source = c.source
+            val membership: Condition = when (source) {
+                is AllOf -> Always
+                is Related -> {
+                    val rel = source.relationship
+                    if (rel.direction != Direction.BACKWARD) throw Unsupported("The constraint reads a collection of ${rel.target} records that a many field holds, and the new record could join the collection")
+                    Compare(CompareOp.EQ, fieldOf(fieldNamed(rel.declaredOn, rel.field)), value(source.from))
+                }
+                else -> throw Unsupported("The constraint reads a collection that is not resolved")
+            }
+            val filter = c.where?.let { w -> unshift(forElement().condition(w)) } ?: Always
+            return normalize(and(listOf(membership, filter)))
+        }
+
+        private fun fieldNamed(shape: String, name: String): Field {
+            val info = model.membersOf(shape)[name] ?: throw Unsupported("The shape $shape has no member $name")
+            return Field(RecordValue(Subject(shape)), info.owner, name, info.type, false)
+        }
+
+        private fun unshift(c: Condition): Condition = Unshift().condition(c)
+
+        /**
+         * The sum after the new record joins the books. The new value is the old sum plus what the new record adds, and the new record adds the value of the summed
+         * field when the record belongs to the collection, and nothing otherwise. The old sum is read over the same collection as before, so the old sum is the value
+         * that the books of the firing hold. This is sound only while the new record is the one change to the collection, which holds when no write of the transaction
+         * changes a record of the collection, the link that the collection follows, or a field that the filter or the sum reads. The checks of [ProhibitionMovement]
+         * stop the question in each of those cases ([Move.unsupported]), and a second creation of the same shape is a second pass of [lowerers].
+         */
+        private fun grownSum(v: Sum): Value {
+            val name = v.field ?: throw Unsupported("The constraint sums the ${v.collection.elementShape} records without naming a field")
+            val info = model.membersOf(made.shape)[name] ?: throw Unsupported("The shape ${made.shape} has no member $name, which the constraint sums")
+            if (!info.stored || info.derived != null) throw Unsupported("The constraint sums $name of ${v.collection.elementShape} records, and $name is not a stored field, so the tableau cannot tell what the new record adds")
+            if (info.type is VType.Optional) throw Unsupported("The constraint sums $name of ${v.collection.elementShape} records, and $name may be absent in the new record")
+            if (readsCreatedShape(v.collection.where)) throw Unsupported("The filter of the summed ${v.collection.elementShape} records reads ${made.shape} records, which the rule adds")
+            val added = fieldOf(fieldNamed(made.shape, name))
+            return Arithmetic("+", v.copy(collection = collection(v.collection), field = name), Conditional(newMatches(v.collection), added, zero))
+        }
+
+        private fun readsCreatedShape(c: Condition?): Boolean {
+            if (c == null) return false
+            var found = false
+            object : Rewriter() {
+                override fun condition(c: Condition): Condition {
+                    if ((c is AtLeast && touches(c.collection)) || (c is AtMost && touches(c.collection))) found = true
+                    return super.condition(c)
+                }
+
+                override fun value(v: Value): Value {
+                    if ((v is Count && touches(v.collection)) || (v is Sum && touches(v.collection)) || (v is Latest && touches(v.collection))) found = true
+                    return super.value(v)
+                }
+            }.condition(c)
+            return found
+        }
+
+        override fun value(v: Value): Value = when {
+            v is Field && newRecord(v.of) -> fieldOf(v)
+            v is RecordValue && isNew(v.record) -> throw Unsupported("The constraint reads the created record as a whole")
+            v is Count && emptyBecauseNew(v.collection) -> zero
+            v is Count && touches(v.collection) ->
+                Arithmetic("+", Count(collection(v.collection)), Conditional(newMatches(v.collection), one, zero))
+            v is Sum && emptyBecauseNew(v.collection) -> zero
+            v is Sum && touches(v.collection) -> grownSum(v)
+            (v is Latest && (touches(v.collection) || emptyBecauseNew(v.collection))) -> throw Unsupported("The constraint selects from a collection of ${v.collection.elementShape} records that the rule adds to")
+            else -> super.value(v)
+        }
+
+        override fun condition(c: Condition): Condition = when (c) {
+            is AtLeast -> when {
+                emptyBecauseNew(c.collection) -> if (c.n <= 0) Always else Never
+                touches(c.collection) -> {
+                    val matches = newMatches(c.collection)
+                    val grown = collection(c.collection)
+                    if (deltaOnly) and(listOf(matches, atLeast(c.n - 1, grown)))
+                    else or(listOf(AtLeast(c.n, grown), and(listOf(matches, atLeast(c.n - 1, grown)))))
+                }
+                else -> super.condition(c)
+            }
+            is AtMost -> when {
+                emptyBecauseNew(c.collection) -> Always
+                touches(c.collection) -> {
+                    val matches = newMatches(c.collection)
+                    val grown = collection(c.collection)
+                    if (deltaOnly) Never
+                    else and(listOf(AtMost(c.n, grown), or(listOf(normalize(Not(matches)), atMost(c.n - 1, grown)))))
+                }
+                else -> super.condition(c)
+            }
+            is Compare -> compare(c)
+            is Present -> when {
+                newRecord(c.value) -> Always
+                else -> when (val v = value(c.value)) {
+                    is Literal -> if (v.kind == "none") Never else Always
+                    else -> Present(v)
+                }
+            }
+            is InRefinement ->
+                if (newRecord(c.record)) {
+                    if (c.name in made.shapes || c.name in made.shapes.flatMap { model.basesOf(it) }) Always
+                    else throw Unsupported("The constraint tests the created record against ${c.name}, which the tableau did not expand")
+                } else super.condition(c)
+            else -> super.condition(c)
+        }
+
+        /** A new record is equal to itself and to no record that exists already. */
+        private fun compare(c: Compare): Condition {
+            val leftNew = newRecord(c.left)
+            val rightNew = newRecord(c.right)
+            if (!leftNew && !rightNew) return Compare(c.op, value(c.left), value(c.right))
+            val same = leftNew && rightNew
+            return when (c.op) {
+                CompareOp.EQ -> if (same) Always else Never
+                CompareOp.NE -> if (same) Never else Always
+                else -> throw Unsupported("The constraint orders the created record")
+            }
+        }
+    }
+
+
+    /** A record that a commit of the path creates, and the rule that creates the record. */
+    inner class Made(val created: Created, val creator: BodyRule)
+
+    /** What the commits of a path did to the books: the fields written and the records created, in values that read the state before the first commit. */
+    inner class StateMap(val assigns: List<AssignEntry>, val made: List<Made>)
+
+    val emptyState = StateMap(emptyList(), emptyList())
+
+    /** The writes of one commit, with values that read the state before the commit and are then lowered to the state before the first commit. */
+    inner class Commit(val rule: String, val assigns: List<AssignEntry>, val updates: List<NewUpdate>, val creations: List<Made>, val planned: List<PlannedWrite>) {
+        fun applyTo(state: StateMap): StateMap {
+            val made = state.made.toMutableList()
+            for (u in updates) {
+                val m = made[u.index]
+                made[u.index] = Made(Created(m.created.shape, m.created.values + (u.field to u.value)), m.creator)
+            }
+            made += creations
+            var entries = state.assigns
+            for (a in assigns) entries = withEntry(entries, a)
+            return StateMap(entries, made)
+        }
+    }
+
+    private fun withEntry(list: List<AssignEntry>, a: AssignEntry): List<AssignEntry> {
+        val same = list.indexOfFirst { it.field == a.field && sameRecord(it.target, a.target) }
+        if (same >= 0) return list.toMutableList().also { it[same] = a }
+        val clash = list.firstOrNull { it.field == a.field && sameShape(it.shape, a.shape) }
+        if (clash != null) throw Unsupported("two commits write ${a.field} of records that may be the same record (${ConditionPrinter.value(clash.target)} and ${ConditionPrinter.value(a.target)})")
+        return list + a
+    }
+
+    /**
+     * Whether a value names a record by a path that no rule can change: the record that the first rule fires for, followed by links that no rule assigns. Such a name
+     * means the same record in every state of the transaction, so a value read in one state can name the record in another state.
+     */
+    fun stable(v: Value): Boolean = when (v) {
+        is RecordValue -> v.record is Subject
+        is Field -> v.type.instanceShape() != null && stable(v.of) && writes.unresolvedRules.isEmpty() &&
+            writes.assigns.none { it.field == v.name && sameShape(v.owner, it.shapes) }
+        else -> false
+    }
+
+    /** Reads a field in the state that a [StateMap] describes. */
+    private inner class AssignReads(val state: StateMap) {
+        /**
+         * The value that the field read has after the commits, or null when no commit writes a field of this name on a record of this shape. A read of a record that
+         * may be the written record without being named the same is not followed, because the answer would depend on whether the two names reach one record.
+         */
+        fun field(v: Field, rewriteOf: (Value) -> Value): Value? {
+            val entries = state.assigns.filter { it.field == v.name && (sameShape(it.shape, v.owner) || shapeOf(v.of)?.let { s -> sameShape(it.shape, s) } == true) }
+            if (entries.isEmpty()) return null
+            val of = rewriteOf(v.of)
+            entries.firstOrNull { sameRecord(of, it.target) }?.let { return it.value }
+            for (e in entries) {
+                val s = shapeOf(of)
+                if (s == null || sameShape(s, e.shape)) {
+                    throw Unsupported("the condition reads ${v.name} of ${ConditionPrinter.value(of)}, which may be the record ${ConditionPrinter.value(e.target)} that a commit of the path writes")
+                }
+            }
+            return v.copy(of = of)
+        }
+
+        /**
+         * A commit of the path that writes the field that a sum adds up changes the sum without creating a record. The lowering of a sum reads only the records that the
+         * path creates, so such a write ends the path.
+         */
+        fun summed(v: Sum) {
+            val field = v.field ?: return
+            state.assigns.firstOrNull { it.field == field && sameShape(it.shape, v.collection.elementShape) }?.let {
+                throw Unsupported("a commit of the path writes ${it.field}, the field that the condition sums over ${v.collection.elementShape} records")
+            }
+        }
+
+        /** A commit that writes the link that a collection follows changes which records the collection holds, which the tree does not follow. */
+        fun source(c: Collection) {
+            val s = c.source as? Related ?: return
+            val link = s.relationship
+            state.assigns.firstOrNull { it.field == link.field && sameShape(link.declaredOn, it.shape) }?.let {
+                throw Unsupported("a commit of the path writes ${it.field}, the link that the condition follows to a collection of ${c.elementShape} records")
+            }
+        }
+    }
+
+    /** Reads conditions in a state in which no read record was created by a commit of the path that the condition reads. */
+    private inner class AssignLowering(val reads: AssignReads) : Unnamed() {
+        override fun value(v: Value): Value {
+            when (v) {
+                is Count -> reads.source(v.collection)
+                is Sum -> { reads.source(v.collection); reads.summed(v) }
+                is Latest -> reads.source(v.collection)
+                is Field -> reads.field(v) { value(it) }?.let { return it }
+                else -> {}
+            }
+            return super.value(v)
+        }
+
+        override fun condition(c: Condition): Condition {
+            when (c) {
+                is AtLeast -> reads.source(c.collection)
+                is AtMost -> reads.source(c.collection)
+                else -> {}
+            }
+            return super.condition(c)
+        }
+    }
+
+    /** Reads conditions in a state in which one record of the path was created: the reading of [NewRecord], and the reading of the fields that the commits wrote. */
+    private inner class CreateLowering(
+        creator: BodyRule,
+        made: Created,
+        subjectIsNew: Boolean,
+        elementIsNew: Boolean,
+        val reads: AssignReads,
+        deltaOnly: Boolean = false,
+    ) : NewRecord(creator, made, subjectIsNew, elementIsNew, deltaOnly) {
+        override fun forElement(): NewRecord = CreateLowering(ctx, made, subjectIsNew, true, reads)
+
+        override fun value(v: Value): Value {
+            when (v) {
+                is Count -> reads.source(v.collection)
+                is Sum -> { reads.source(v.collection); reads.summed(v) }
+                is Latest -> reads.source(v.collection)
+                is Field -> if (!newRecord(v.of)) reads.field(v) { value(it) }?.let { return it }
+                else -> {}
+            }
+            return super.value(v)
+        }
+
+        override fun condition(c: Condition): Condition {
+            when (c) {
+                is AtLeast -> reads.source(c.collection)
+                is AtMost -> reads.source(c.collection)
+                else -> {}
+            }
+            return super.condition(c)
+        }
+    }
+
+    /** Whether the condition or value reads a collection of records of one of the [shapes]. */
+    fun mentionsShape(shapesRead: (Rewriter) -> Unit, shapes: Set<String>): Boolean {
+        var found = false
+        val finder = object : Rewriter() {
+            fun see(c: Collection) { if (sameShape(c.elementShape, shapes)) found = true }
+            override fun condition(c: Condition): Condition {
+                if (c is AtLeast) see(c.collection)
+                if (c is AtMost) see(c.collection)
+                return super.condition(c)
+            }
+
+            override fun value(v: Value): Value {
+                if (v is Count) see(v.collection)
+                if (v is Sum) see(v.collection)
+                if (v is Latest) see(v.collection)
+                return super.value(v)
+            }
+        }
+        shapesRead(finder)
+        return found
+    }
+
+    /** Whether the condition or value reads a field of this name anywhere. */
+    fun mentionsField(reads: (Rewriter) -> Unit, name: String): Boolean {
+        var found = false
+        reads(object : Rewriter() {
+            override fun value(v: Value): Value {
+                if (v is Field && v.name == name) found = true
+                return super.value(v)
+            }
+        })
+        return found
+    }
+
+    /**
+     * The passes that read an input in the state of a path: one pass for each created record that the input reads, and one pass for the record that the input is about ([newIndex]).
+     * The first pass also reads the fields that the commits wrote. Every pass leaves the values that an earlier pass inserted alone only when no such value reads a collection of a
+     * created shape (a value that does would be counted twice), so a path with such a value ends in [Unsupported].
+     */
+    private fun lowerers(state: StateMap, reads: (Rewriter) -> Unit, newIndex: Int?, subjectIsNew: Boolean, deltaOnly: Boolean = false): List<Rewriter> {
+        val relevant = state.made.withIndex().filter { (i, m) -> i == newIndex || mentionsShape(reads, m.created.shapes) }
+        if (relevant.isEmpty()) return listOf(AssignLowering(AssignReads(state)))
+        if (relevant.size > 1) {
+            val shapes = relevant.flatMap { it.value.created.shapes }.toSet()
+            val atoms = state.assigns.map { it.value } + state.made.flatMap { it.created.values.values }
+            if (atoms.any { v -> mentionsShape({ it.value(v) }, shapes) }) {
+                throw Unsupported("the path creates ${relevant.joinToString(" and ") { it.value.created.shape }} records that the condition reads, and a written value reads such records too")
+            }
+        }
+        // The pass for the record that the input is about comes first, because the pass turns the subject into the values of the creation.
+        val ordered = relevant.sortedBy { if (it.index == newIndex) 0 else 1 }
+        return ordered.mapIndexed { n, (i, m) ->
+            val assignReads = AssignReads(if (n == 0) state else emptyState)
+            CreateLowering(m.creator, m.created, subjectIsNew && i == newIndex, false, assignReads, deltaOnly && relevant.size == 1)
+        }
+    }
+
+    /**
+     * Reads the condition in the state of the path. With [deltaOnly], the condition has one place that reads the created shape, and the place is a test on a count at the top of
+     * the condition: the commits then help the condition only through the new record, and the part of the test that does not use the new record is the condition before the
+     * commits, which the caller has ruled out (see [createdFor]).
+     */
+    fun lower(state: StateMap, c: Condition, newIndex: Int? = null, subjectIsNew: Boolean = false, deltaOnly: Boolean = false): Condition =
+        normalize(lowerers(state, { it.condition(c) }, newIndex, subjectIsNew, deltaOnly).fold(c) { acc, pass -> pass.condition(acc) })
+
+    fun lowerValue(state: StateMap, v: Value, newIndex: Int? = null, subjectIsNew: Boolean = false): Value =
+        lowerers(state, { it.value(v) }, newIndex, subjectIsNew).fold(v) { acc, pass -> pass.value(acc) }
+
+    // ── The commit of one firing ────────────────────────────────────────────
+
+    /**
+     * What the firing of the rule [q] for the record [cand] writes, with every value read in [state], the state before the commit, and lowered to the state before the
+     * first commit. The body must be a plain list of assignments and creations: a `for each` block, a deletion, a `then`, and a creation that is named with `as` are not followed.
+     */
+    fun effectsOf(q: BodyRule, cand: Candidate, state: StateMap): Commit {
+        val sq = q.subject ?: throw Unsupported("the rule ${q.name} has no single base shape")
+        if (q.name in writes.unresolvedRules) throw Unsupported("the rule ${q.name} has a write that the tableau cannot resolve")
+        if (q.decl.body.any { it == ThenMarker }) throw Unsupported("the rule ${q.name} orders its writes with then")
+        if (q.body.deletes.isNotEmpty()) throw Unsupported("the rule ${q.name} deletes records")
+        if (q.body.assigns.any { it.inLoop || it.item.filter != null } || q.body.creates.any { it.inLoop || it.item.forExpr != null || it.item.alias != null }) {
+            throw Unsupported("the rule ${q.name} writes inside a for each block, through a filtered left side, or names a created record with as")
+        }
+        fun low(v: Value): Value = when (cand) {
+            is Existing -> lowerValue(state, Expansion.Substituter(cand.record).value(v))
+            is NewOne -> lowerValue(state, v, cand.index, subjectIsNew = true)
+        }
+        val assigns = mutableListOf<AssignEntry>()
+        val updates = mutableListOf<NewUpdate>()
+        val creations = mutableListOf<Made>()
+        val planned = mutableListOf<PlannedWrite>()
+        for (s in q.body.assigns) {
+            val a = s.item
+            val (prefix, field) = splitTarget(a)
+            val rhs = low(q.value(a.value))
+            val prefixValue = q.value(prefix)
+            val isThis = prefixValue == RecordValue(Subject(sq))
+            val text = Printer.expr(a.target)
+            if (isThis && cand is NewOne) {
+                updates += NewUpdate(cand.index, field, rhs, text)
+                continue
+            }
+            val target = if (isThis) (cand as Existing).record else low(prefixValue)
+            if (!stable(target)) throw Unsupported("the rule ${q.name} writes ${ConditionPrinter.value(target)}, a record that no fixed path of links names")
+            val shape = shapeOf(target) ?: throw Unsupported("the record that ${q.name} writes is not a plain record")
+            assigns += AssignEntry(target, shape, field, rhs, text)
+            planned += PlannedWrite.Assign(target, field, rhs)
+        }
+        for (s in q.body.creates) {
+            val cr = s.item
+            val values = linkedMapOf<String, Value>()
+            for (f in cr.fields) values[f.name] = low(q.value(f.value))
+            creations += Made(Created(cr.shape, values), q)
+            planned += PlannedWrite.Create(cr.shape, values)
+        }
+        return Commit(q.name, assigns, updates, creations, planned)
+    }
+}
