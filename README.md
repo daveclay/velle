@@ -233,7 +233,9 @@ Therefore:
   absent, and two absent values are equal, so the tableau does not link them.
 - A `!=` takes part in a clash only when both sides are known to be present.
 - A value that must be absent (`bonus is none`) clashes with an ordered comparison on the value, and with an equality
-  against a present value.
+  against a present value. A value whose type does not allow an absent value, such as a required field, cannot be made
+  absent at all: `code == none` for a required `code` is a contradiction on its own, and the explanation says that the
+  field is required. A required field behind an optional link can still be absent, because the link may be absent.
 - A comparison under a `not`, which the resolver keeps when a side may be absent, adds no inequalities.
 
 **Exact comparisons.** A branch is `Possible` only when every comparison is exact and a witness was found. A comparison is

@@ -194,6 +194,16 @@ internal class ValueAnalysis(
     private fun checkAbsent() {
         for (n in absents) {
             val v = ((n.cond as Not).inner as Present).value
+            // A value that the type says is never absent (a required field, a count, a literal other than `none`) cannot be required to be absent.
+            // No entry makes the value required: the type does, and the sentence says so.
+            if (!mayBeAbsent(v)) {
+                throw Clash(
+                    listOf(
+                        "${b.say(v)} must be absent${b.tail(n)}, but ${b.say(v)} cannot be absent, " +
+                            "because its type does not allow an absent value, so the value is always present.",
+                    ),
+                )
+            }
             val why = knownPresent[v] ?: continue
             val first = why.firstOrNull() ?: continue
             val also = why.drop(1)
