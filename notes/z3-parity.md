@@ -2,7 +2,7 @@
 
 This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
 
-**Status (2026-12-16): in progress.** Steps 1 to 10 of the order below are done, and so are follow-ups 3 and 6. Step 11 waits for the answer to open question 1. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
+**Status (2026-12-16): in progress.** Steps 1 to 10 of the order below are done, and so are follow-ups 3 and 6. Step 11 is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
@@ -102,7 +102,21 @@ The comparison in Velle asked for an early list. Each item was checked on a spec
    - a `for` creation and an `as` name, which the run and the tableau both need.
 4. *Port the tests.* GuardProofTest has 15 tests. Tests 1 to 12, 14, and 15 become tests of `guardOf`, with Velle's expected answer: tests 1 to 7 and 11 are guarded, and tests 8, 9, 10, 12, 14, and 15 are not guarded with an example. Test 13 checks the runtime and has no counterpart here.
 
-**One choice that differs from Velle, for the project owner to confirm.** Velle assumes no prohibition in this question. This project uses the prohibitions that hold at the moment that a rule reads (notes/rules-as-facts.md, and the memory on prohibitions). V2 asks only about rules that fire `after commit` or on a schedule, and such a rule reads settled books, so every prohibition holds there. Using the prohibitions can only turn a "not guarded" answer into "guarded", never the reverse, and the answer stays sound. The recommendation is to use the prohibitions as the rest of the project does. A rule that fires on commit (V16) gets the prohibitions that hold between commits.
+**Prohibitions in the guard question: decided (2026-12-17).** V2's text in `checks.md` does not say which records the question may pick before the body, so the text has a gap. Velle's code fills the gap by assuming no prohibition: `ConditionProver.leavesItsCondition(rule)` takes no list of prohibitions, while the neighbouring questions `keepsTheProhibition` and `everyFiringLeavesItsRecordForbidden` take an `assumed` list. A run of Velle's compiler (the jar in `skills/velle-design/scripts/`, built 2026-12-13, with no change to V2 since) on this spec shows the effect:
+
+```
+shape Account {
+    balance: decimal
+    paused: boolean
+}
+never (Account where balance < -50)
+shape Overdrawn = Account where balance < 0 and not paused
+rule TopUp when Overdrawn on Daily {
+    balance = balance + 50
+}
+```
+
+Velle reports V2, "rule 'TopUp' never leaves its trigger state, ... for example an Account with balance -51 and paused false", and also V8, which reads the same answer. The example breaks the `never`, and the spec without the `never` gets the same two messages word for word. A rule that runs on a schedule reads settled books, where every `never` holds, so both messages are false alarms for this spec. The project owner noted that an author rarely means a rule to fire twice, and would usually guard the rule in its body, so the case is rare. The decision: `guardOf` assumes no prohibition by default, as Velle does, and takes the prohibitions as an optional parameter. The ported tests use the default. Whether V2's text should assume the prohibitions is left to the project owner on the Velle side.
 
 ## Gap 4: the question of V38 — appropriate as a question, not as a check
 
@@ -149,5 +163,5 @@ These items came up while the steps were built. Each one stays here until the wo
 
 ## Open questions for the project owner
 
-1. May the guard question use the prohibitions that hold when the rule reads, as the rest of this project does? Velle's Z3 question assumes none (Gap 3).
+1. Decided on 2026-12-17: the guard question assumes no prohibition by default, with the prohibitions as an optional parameter (Gap 3). Whether V2's text should change is a question for Velle.
 2. Does the tie "today <= now < today + 1 day" assume that the system's zone is UTC?
