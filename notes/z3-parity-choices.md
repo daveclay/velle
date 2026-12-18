@@ -141,6 +141,10 @@ When the note is "x", the new notice points at the ask, so the ask leaves `Unnot
 
 **The choice.** A fix would teach the tableau to split such a field into its two cases, as the tableau already does for conditional numbers and texts. The fix needs its own design, because a record value can lead on to other fields.
 
+**Whether the gap is general (asked by the project owner on 2026-12-18).** The gap is specific to the questions about a rule's body, the guard question and the V38 question. The general reasoning about conditions already reads a conditional record. A run on 2026-12-18 showed this with a derived field `selfIfX: one Ask? = if note == "x" then this else none`. The condition `note == "x" and selfIfX != this` is Contradictory, and the tableau splits the field into its two cases as the tableau does for numbers and texts. A derived field `handler: one Member? = if note == "x" then owner else backup` also reads correctly. What the body questions lack is narrower: a record that the body creates, with a field that holds a conditional record, read through `exists (Notice where about == this)`. The guard question also matters only for a rule that runs after commit or on a schedule. The project owner noted that such a rule may validly keep firing for the same records, so whether "not guarded" should be an error at all is a question for Velle's V2, not for this project.
+
+The same run found a small, separate gap: in the case where `selfIfX` is none, the condition `selfIfX is none` leaves the part `not none is some` unread, so `note == "y" and selfIfX is none` answers NoClashFound instead of Possible. The answer is safe but not precise. The hub records the gap as follow-up 10.
+
 **Recommendation.** Leave this for later. The current answer is safe, because "could not tell" becomes a notice. The only cost is one ported test that answers less than Velle, and no example spec has the form.
 
 ## 3. Explaining an `or` that a spec writes (the rest of follow-up 5)
