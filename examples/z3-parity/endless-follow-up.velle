@@ -1,8 +1,8 @@
-// A loop through created records that never ends (follow-up 9 of notes/z3-parity.md).
-// FollowUp takes its own task out of OpenTask, so V2's question answers "guarded", in Velle and
-// in guardOf here. But each firing creates a new task that is open, and the new task fires the rule
-// again. On 2026-12-18, Velle's validator accepted the spec, `--refusals` here found nothing, and a
-// transaction run from one arriving task was cut short at the cascade bound.
+-- A loop through created records that never ends (follow-up 9 of notes/z3-parity.md).
+-- FollowUp takes its own task out of OpenTask, so V2's question answers "guarded", in Velle and
+-- in guardOf here. But each firing creates a new task that is open, and the new task fires the rule
+-- again. On 2026-12-18, Velle's validator accepted the spec, `--refusals` here found nothing, and a
+-- transaction run from one arriving task was cut short at the cascade bound.
 act Task {
     title: text
     done: boolean initially false
