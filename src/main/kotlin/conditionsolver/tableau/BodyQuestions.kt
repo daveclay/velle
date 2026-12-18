@@ -107,7 +107,16 @@ class BodyQuestions(private val conditions: Conditions) {
         }
     }
 
+    /**
+     * Whether the body deletes the rule's own record on every path: a `delete this` that no `for each` block holds. A block may run zero times, so a delete inside a
+     * block is not certain. Velle's compiler reads the body the same way. A body has no `if` statement, so a delete outside every block runs whenever the body commits.
+     */
+    private fun deletesItsOwnRecord(q: GuardRule): Boolean =
+        q.body.deletes.any { !it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty() }
+
     private fun guardOfBase(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
+        // A record that the body deletes cannot meet the condition again, whatever else the body does, so the question needs no state after the body.
+        if (deletesItsOwnRecord(q)) return GuardAnswer.Guarded
         val record = RecordValue(Subject(q.subject))
         val cand = Existing(record)
         val commit = effects.effectsOf(q, cand, effects.emptyState)

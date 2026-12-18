@@ -78,13 +78,9 @@ class GuardOfTest {
         )
     }
 
-    /**
-     * Test 3. Velle expects Guarded: deleting the record is a guard. Today's effects stop at a delete ("the rule deletes records"), so the answer is CouldNotTell.
-     * The next step adds `delete this` as a guard, and this test then expects Guarded.
-     */
     @Test
-    fun `3 deleting the record is a guard in Velle, and could not be told today`() {
-        couldNotTell(
+    fun `3 deleting the record is a guard`() {
+        assertGuarded(
             """
             act Draft {
                 body: text
@@ -95,8 +91,66 @@ class GuardOfTest {
                 delete this
             }
             """,
-            "SweepDraft", "deletes records",
+            "SweepDraft",
         )
+    }
+
+    @Test
+    fun `3b deleting the record together with another statement is a guard`() {
+        assertGuarded(
+            """
+            act Draft {
+                body: text
+                abandoned: boolean
+                swept: boolean
+            }
+            shape AbandonedDraft = Draft where abandoned and not (body is empty)
+            rule SweepDraft when AbandonedDraft after commit, Hourly {
+                this.swept = true
+                delete this
+            }
+            """,
+            "SweepDraft",
+        )
+    }
+
+    @Test
+    fun `3c deleting another record is not a guard that the checker can show`() {
+        couldNotTell(
+            """
+            act Note {
+                words: text
+            }
+            act Draft {
+                note: one Note
+                abandoned: boolean
+            }
+            shape AbandonedDraft = Draft where abandoned
+            rule SweepNote when AbandonedDraft after commit, Hourly {
+                delete this.note
+            }
+            """,
+            "SweepNote", "deletes records",
+        )
+    }
+
+    @Test
+    fun `3d a delete inside a for each block is not certain, so the record is not shown to be guarded`() {
+        val answer = guard(
+            """
+            act Draft {
+                abandoned: boolean
+            }
+            shape AbandonedDraft = Draft where abandoned
+            rule SweepDraft when AbandonedDraft after commit, Hourly {
+                for each d in Draft {
+                    delete this
+                }
+            }
+            """,
+            "SweepDraft",
+        )
+        assertTrue(answer !is GuardAnswer.Guarded, answer.toString())
     }
 
     @Test
