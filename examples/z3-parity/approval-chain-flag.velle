@@ -1,0 +1,26 @@
+-- The approval chain of OQ334, spelled with a flag that flips back (follow-up 9 of notes/z3-parity.md). Velle accepts
+-- the spec. guardOf answers Guarded for both rules, but takesOwnRecordInto answers CanTakeIn for AutoApprove into
+-- Checked and for Recheck into AutoApprovable, so the two rules form a cycle through the record itself. A run of a
+-- request of 500 fires AutoApprove, Recheck, AutoApprove, Recheck, and stops at level 3 because the data runs out.
+act Approver {
+    name: text
+    limit: decimal
+}
+act Level {
+    rank: integer
+    approver: one Approver
+}
+act PurchaseRequest {
+    amount: decimal
+    level: integer initially 1
+    checked: boolean initially false
+}
+shape AutoApprovable = PurchaseRequest where not checked and exists (Level where rank == this.level and approver.limit >= this.amount)
+shape Checked = PurchaseRequest where checked
+rule AutoApprove when AutoApprovable {
+    level = level + 1
+    checked = true
+}
+rule Recheck when Checked {
+    checked = false
+}

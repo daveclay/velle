@@ -1,0 +1,20 @@
+-- The approval chain of OQ334, spelled the plain way (follow-up 9 of notes/z3-parity.md). Velle refuses the spec
+-- with V16. guardOf(AutoApprove) answers NotGuarded: after the body, the request can still be approvable. A run of a
+-- request of 500, with levels 1 and 2 able to approve 1000, fires AutoApprove once and stops at level 2, because the
+-- record never enters the condition a second time.
+act Approver {
+    name: text
+    limit: decimal
+}
+act Level {
+    rank: integer
+    approver: one Approver
+}
+act PurchaseRequest {
+    amount: decimal
+    level: integer initially 1
+}
+shape AutoApprovable = PurchaseRequest where exists (Level where rank == this.level and approver.limit >= this.amount)
+rule AutoApprove when AutoApprovable {
+    level = level + 1
+}
