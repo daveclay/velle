@@ -1,0 +1,22 @@
+-- A loop through another record that never ends (notes/reentry-measurement.md). Bill takes the invoice out of
+-- OpenInvoice and creates a payment. Apply fires for the payment and sets the invoice back to "open", so Bill fires again
+-- for the same invoice, forever. Each rule is guarded, so on 2026-12-18 Velle's validator accepted the spec.
+-- takesOwnRecordInto does not see the loop, because the invoice is pushed back by a rule that fires for another record.
+act Invoice {
+    total: decimal
+    status: text
+}
+shape OpenInvoice = Invoice where status == "open"
+act Payment {
+    invoice: one Invoice
+    applied: boolean initially false
+}
+shape UnappliedPayment = Payment where not applied
+rule Bill when OpenInvoice {
+    status = "billed"
+    Payment from { invoice: this }
+}
+rule Apply when UnappliedPayment {
+    applied = true
+    invoice.status = "open"
+}

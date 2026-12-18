@@ -28,3 +28,23 @@ For each of the 23 specs under Velle's `examples/` folder, and for the three loo
 ## The run after the fix for transient acts (2026-12-18)
 
 The same 3,440 questions gave 7 CanTakeIn, 3,415 ProvenCannot, and 18 CouldNotTell. The AdjustCount to ConfirmCount edge is gone, and neither graph has a cycle in any of Velle's example specs. The only cycle left, in both graphs, is AutoApprove and Recheck in `examples/z3-parity/approval-chain-flag.velle`. So a rule that refuses a record coming back to a rule it has passed, even on CouldNotTell, would refuse none of Velle's example specs, and would refuse the flag spelling of the approval chain.
+
+## A record pushed back by a rule over another record (2026-12-18)
+
+The questions above cover only a rule's own record. A record R can also come back to a rule A when a later rule C fires for a different record and pushes R back. `examples/z3-parity/bill-loop.velle` shows the case: `Bill` takes an invoice out of `OpenInvoice` and creates a payment, and `Apply` fires for the payment and writes `invoice.status = "open"`, so `Bill` fires again for the same invoice, forever. Velle's validator accepts the spec, because each rule is guarded.
+
+**How the rough count was made.** A throwaway program used the movement analysis of the refusal checks (`ProhibitionMovement.moves`). For each rule A, the program found the rules that A's commit can set off, directly or through a chain, and listed each such rule C that can move a record other than C's own into A's condition: by a write through a link, by a change that A's condition reads through another record, or by a creation that A's condition counts through a link. Rules over a transient act (108) and rules that fire when a record leaves (17) were skipped as A. The count does not check that the pushed record is the same R, so the count is an upper bound. The program's source is kept in the scratchpad of the session, not in the repository.
+
+**Results.**
+
+- `bill-loop` gives the one expected candidate: (Bill, Apply), a write through a link, by the path Bill to Apply.
+- Velle's 23 example specs give 74 candidates: 71 from a creation and 3 from a write through a link. The 8 versions of the billing spec repeat the same 2 candidates.
+- No candidate came from a change read through another record. The movement analysis gave up on two rules of pharmacy, RecordFill and RefuseFill, whose conditions have a part that the checker cannot read.
+
+**A reading of each candidate by hand** finds none that is a real re-entry within one request:
+
+- 66 of the creation candidates follow the guard idiom `not exists X for this` with a body that creates `X from { link: this }`. Such a creation can only take a record out of A's condition. The direction check of the refusal checks (`Polarity` in Refusals.kt) confirms that all 66 only take records out.
+- 5 creation candidates can move a record in, by direction alone. In payments, RetryCharge's own order and the order of RequestInitialCharge are different orders, because one condition needs no charge attempt and the other needs at least one. TimeOutStaleAttempt can make the same order retryable again, but the rule runs on the `QuarterHourly` schedule, for an attempt older than 15 minutes, so the return happens in a later request. In payments and peptides, CloseDunningEpisode and CloseClimateExcursion fire only in a state that excludes the condition of the rule that opened the episode, so the record cannot come back without an unrelated change.
+- The 3 writes through a link: in membership, `ApplyCharge` lowers `member.balance`. A lower balance can put a different member into `Delinquent where not suspended`, but the member that SuspendDelinquents fired for is already suspended. A lower balance can only take a member out of `Member where suspended and balance >= 0`. Both rules also run on the Nightly schedule, and ApplyCharge runs after commit, so neither chain stays within one request. The third write is the one in `bill-loop`.
+
+**What the results mean.** In Velle's examples, the blind spot of the own-record questions is empty: no record comes back to a rule through another record within one request. A precise question would need two things that the rough count lacks: the direction of each move, which the refusal checks already compute, and a check that the pushed record is the same record that A fired for, such as the invoice that `Apply` reaches through `invoice`. The second is the larger piece of work.
