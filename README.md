@@ -181,8 +181,8 @@ cannot look inside, such as a product of two fields. The same field of two merge
 the merge renames the placeholders before the comparisons are read. The reasoning looks through three kinds of
 expression: a derived value is replaced by its definition (so `balance > 0` with `balance = total - paid` reads as
 `total - paid > 0`); `+`, `-`, and unary minus join terms; and multiplication by a number written in the condition scales
-the terms. Division by a number written in the condition also scales the terms, but only when the value divided is not a
-whole number, because dividing whole numbers may drop the remainder. Every other division, a product of two values that
+the terms. Division by a number written in the condition also scales the terms, but only when the quotient needs no rounding
+(see "Division is a decimal" below). Every other division, a product of two values that
 are not numbers written in the condition, and `%` stay one unknown that the reasoning cannot look inside. A function
 call and an unresolved value are not read at all.
 
@@ -190,6 +190,8 @@ Numbers, dates, date-times, and durations are kept apart. A date minus a date is
 duration is a date, and any other mixture means that the comparison is not read. Durations and dates are counted in days
 (`30 days` is 30, and `12 hours` is one half), and a date is a whole number of days. An amount of money (the extension
 type `Money`) is read as a decimal number.
+
+**Division is a decimal, and the reasoning reads only some quotients.** The runtime divides every pair of numbers as a decimal that is rounded to 16 significant digits, also when both numbers are whole: `3 / 2` is 1.5, and `1 / 3` is 0.3333333333333333. The evaluator divides in the same way, so a quotient is never cut toward zero, and a division by zero makes the evaluation fail, as the runtime does. The linear reasoning reads `x / c`, for a constant `c` that is not zero, as `x` times `1/c` only when `1/c` is a decimal that ends, which holds when `c` has no prime factor except 2 and 5 (for example 2, 4, 5, 0.5, or 8). Then the quotient needs no rounding, so the reading is exact for a whole `x` and for any other `x` alike, and `count == 3 and count / 2 == 1` is `Contradictory`. For any other constant (3, 7, or 0.3) the runtime rounds the quotient, so the quotient is one unknown number that is not whole and not exact, and `n / 3 * 3 != n` stays open, because the runtime gives 0.9999999999999999 for `1 / 3 * 3`. A quotient by something that is not a constant is an unknown in the same way. One limit stays: when `x` has more than about 15 significant digits, the runtime can round even `x / 2` or `x / 4`, and the reading does not claim anything for such a value. Addition and multiplication are exact in the runtime, so division is the only operation that the rounding reaches, and the reasoning assumes no bound on the size of a value. The remainder `%` stays one unknown. The tests are in `DecimalDivisionTest.kt`.
 
 **The inequalities.** A comparison `a <= b` becomes `b - a >= 0`, a comparison `a < b` becomes `b - a > 0`, and `a == b`
 becomes both `a - b >= 0` and `b - a >= 0`. Three facts that are not comparisons also become inequalities when the

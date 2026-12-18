@@ -39,6 +39,14 @@ internal class Rational private constructor(val num: BigInteger, val den: BigInt
 
     override fun toString(): String = if (isInteger) num.toString() else "$num/$den"
 
+    /** Whether the fraction is a decimal that ends: the reduced denominator has no prime factor except 2 and 5. */
+    val isTerminatingDecimal: Boolean
+        get() {
+            var rest = den
+            for (p in listOf(BigInteger.TWO, BigInteger.valueOf(5))) while (rest.mod(p).signum() == 0) rest /= p
+            return rest == BigInteger.ONE
+        }
+
     /** The fraction for display: a whole number, a decimal when the decimal is exact, and otherwise `num/den`. */
     fun toPlain(): String {
         if (isInteger) return num.toString()

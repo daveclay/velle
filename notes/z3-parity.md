@@ -2,7 +2,7 @@
 
 This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
 
-**Status (2026-12-16): in progress.** Steps 1 to 8 of the order below are done, and so is follow-up 3. Step 9 is next. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
+**Status (2026-12-16): in progress.** Steps 1 to 9 of the order below are done, and so is follow-up 3. Follow-up 6 is next, because follow-up 6 can give a wrong Contradictory. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
@@ -129,7 +129,7 @@ Each step is one narrow commit, so that Velle's copy can take each commit on its
 6. The text requirements: the operators, joined texts, and `is empty` on a text. Done in b950dd1.
 7. The reader of a word type. Done in the commit "Read the reader of a word type as the text when the text is one of the words".
 8. The sign of a product. Done in the commit "Know the sign of a product from the signs of its factors". The plan's four cases overlapped at zero and could not settle `SquareNeg`, so the fact uses five cases that do not overlap.
-9. Division as a decimal in the evaluator and the linear reasoning.
+9. Division as a decimal in the evaluator and the linear reasoning. Done in the commit "Divide as a decimal with 16 digits, as the runtime does". `HalfOdd` and `DivOdd` are Contradictory.
 10. `BodyEffects.kt` moved out of `Refusals.kt` (no verdict change).
 11. The wider effects of a body, then `guardOf` with the ported tests.
 12. `takesOwnRecordInto` with the ported tests.
@@ -144,6 +144,8 @@ These items came up while the steps were built. Each one stays here until the wo
 4. **Whole seconds in a duration.** The linear reasoning does not know that a duration holds whole seconds, so `s > 90 seconds and s < 91 seconds` can come back Possible. The evaluator then marks the example as unchecked. The gap predates step 5, and is related to the gap about date-time differences in Gap 2.
 
 5. **An explanation that rests on a fact with several cases.** When a verdict needs a fact that splits into cases (the sign of a product, or the meaning of a unit call), the explanation shows only the case that the tableau closed last. `NegProduct` reads "`(quantity * price) < 0` and `(quantity * price) == 0` cannot hold together", although the real reason is that both factors are at least zero, so that every case clashes with "below zero". Every such sentence is true, but none tells the whole story. Any `or` that a spec writes is explained the same way, so the weakness predates step 8. A fix would gather the reasons from every case, and belongs in the code that writes explanations. Step 8 already asks a question without the facts first, so a clash that needs no fact keeps its plain explanation.
+
+6. **Rounding that the reasoning does not see (can give a wrong Contradictory; next).** Velle's Money type has no `/`, and money times a decimal rounds to the cent, half to even (`velle/finance/Money.kt`, line 21). The tableau and the evaluator read money as an exact decimal, so `price * 0.5 * 2 != price` comes back Contradictory, although a price of 0.01 makes the condition hold at runtime (0.005 rounds to 0.00). A fix reads money times a constant that is not whole as an unknown that is not exact, and makes the evaluator round to the cent as the runtime does. A smaller limit: the runtime divides with 16 significant digits, so even `x / 2` rounds when `x` has about 15 or more significant digits. The code and the README state that limit.
 
 ## Open questions for the project owner
 

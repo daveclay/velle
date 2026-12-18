@@ -401,10 +401,8 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
                 l is ExNumber && r is ExDuration -> ExDuration(l.value * r.days)
                 else -> throw Cannot("$l * $r cannot be multiplied")
             }
-            "/" -> when {
-                l is ExDuration && r is ExNumber && r.value.signum() != 0 -> ExDuration(l.days.divide(r.value, MathContext.DECIMAL128))
-                else -> throw Cannot("$l / $r cannot be divided")
-            }
+            // Velle's type checker has no duration divided by a number, and the runtime refuses the form ("'/' on non-number").
+            "/" -> throw Cannot("$l / $r cannot be divided")
             else -> throw Cannot("$l ${a.op} $r is not handled")
         }
     }
@@ -415,9 +413,12 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             "+" -> ExNumber(l.value + r.value, whole)
             "-" -> ExNumber(l.value - r.value, whole)
             "*" -> ExNumber(l.value * r.value, whole)
+            // As in the runtime (`a.divide(b, MathContext.DECIMAL64)`): a decimal with 16 significant digits, also for two whole numbers,
+            // so 3 / 2 is 1.5. The runtime throws on a zero divisor, and the evaluation fails here in the same way. The quotient is not
+            // marked whole, because a quotient of whole numbers is a whole number only for some values.
             "/" -> {
                 if (r.value.signum() == 0) throw Cannot("a division by zero")
-                if (whole) ExNumber(l.value.divideToIntegralValue(r.value), true) else ExNumber(l.value.divide(r.value, MathContext.DECIMAL128), false)
+                ExNumber(l.value.divide(r.value, MathContext.DECIMAL64), false)
             }
             "%" -> {
                 if (r.value.signum() == 0) throw Cannot("a remainder by zero")

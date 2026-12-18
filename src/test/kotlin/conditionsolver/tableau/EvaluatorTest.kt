@@ -188,9 +188,10 @@ class EvaluatorTest {
     }
 
     @Test
-    fun `whole numbers divide with a truncated result, and other numbers divide exactly`() {
+    fun `whole numbers divide as decimals, as the runtime divides`() {
         val c = Example(listOf(invoice(0, "limit" to num("7"))))
-        assertEquals(true, holds(c, "limit / 2 == 3"))
+        assertEquals(true, holds(c, "limit / 2 == 3.5"))
+        assertEquals(false, holds(c, "limit / 2 == 3"))
         val d = Example(listOf(invoice(0, "limit" to num("7.0"))))
         assertEquals(true, holds(d, "limit / 2 == 3.5"))
     }

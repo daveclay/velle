@@ -1,6 +1,7 @@
 -- Forms that the brief does not name, for notes/z3-parity.md. Velle's validator (V39) refuses NoneEq. Z3 does not refuse
 -- HalfOdd (Z3 leaves `/` unread; the runtime divides as a decimal, so 3 / 2 is 1.5) or TimeWrap (a time of day wraps at
--- midnight, so the condition can hold). On 2026-12-15 the tableau answered NoClashFound for all three.
+-- midnight, so the condition can hold). On 2026-12-15 the tableau answered NoClashFound for all three. Since 2026-12-17, HalfOdd is Contradictory in the condition solver, because the evaluator and
+-- the linear reasoning divide as the runtime does (a decimal, so 3 / 2 is 1.5); NoneEq and TimeWrap are unchanged.
 
 shape Task {
     note: text?

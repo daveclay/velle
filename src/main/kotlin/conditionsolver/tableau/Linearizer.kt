@@ -168,9 +168,16 @@ internal class Linearizer(
                 l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = l.isWhole && r.isWhole, exact = false)
                 else -> null
             }
-            // Dividing a whole number may drop the remainder, so only a value that is not a whole number divides exactly.
+            // The runtime divides as a decimal that is rounded to 16 significant digits (`a.divide(b, MathContext.DECIMAL64)`), for whole
+            // numbers as well, so `3 / 2` is 1.5. A division by a constant c is read exactly as a product with 1/c only when 1/c is a
+            // decimal that ends (c is 2, 4, 5, 0.5, 8, ...): then the quotient needs no more digits than the 16 that the runtime keeps,
+            // unless the left side has more than about 15 significant digits. Addition and multiplication are exact in the runtime, so
+            // this is the only reading that the rounding can reach, and no reading assumes a bound on the size of a value; a left side
+            // with 16 or more significant digits is outside what the reading claims. Any other constant (3, 7, 0.3, ...) gives a
+            // quotient that the runtime rounds, so the quotient is an unknown that is not exact and not a whole number.
             "/" -> when {
-                r.isConstant && r.kind == Kind.NUM && !r.const.isZero && !l.isWhole && l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME ->
+                r.isConstant && r.kind == Kind.NUM && !r.const.isZero && r.const.let { Rational.ONE / it }.isTerminatingDecimal &&
+                    l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME ->
                     l.scaled(Rational.ONE / r.const)
                 l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = false, exact = false)
                 else -> null
