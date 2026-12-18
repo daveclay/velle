@@ -1,6 +1,6 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-18): in progress.** This note waits for the project owner's choices. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the four items that remain, and gives a recommendation for each.
+**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1 to 3. Item 4 is decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the four items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
@@ -174,21 +174,10 @@ Some cases close without a short list of reasons, and then the combined sentence
 
 **Recommendation.** Decide whether the current sentences mislead in practice. If they do, pick a wording, and I will show it against the real explanations of the example specs before any code changes.
 
-## 4. Does the tie between `today` and `now` assume UTC? (open question 2)
+## 4. Does the tie between `today` and `now` assume UTC? (open question 2) — decided
 
-**What happens today.** The tableau assumes that `today <= now < today + 1 day`, that is, that `now` falls on the date `today`. Z3, in Velle, assumes less: `today` may be the date of `now` in any zone within 18 hours of UTC.
+**Decided on 2026-12-18.** The tie `today <= now < today + 1 day` is correct, and the tableau keeps the tie. Velle does not handle time zones yet, so every date and date-time in a system is read in one zone. That zone is usually UTC, but not when a system runs locally. An author who compares dates expects both sides to be in that one zone, so `today` is the date of `now` in the system's zone.
 
-**What Velle's runtime does.** A reading of Velle's code on 2026-12-18 found that Velle reads dates in "the zone the system runs in". The extension functions take that zone from the system's context. The billing example sets the zone to UTC. The Spring starter reads a schedule's zone from configuration, or falls back to the server's own zone. So a deployed system may run in a zone that is not UTC.
+**Prior work.** Java's `java.time` and Kotlin's `kotlinx-datetime` both refuse to compare a date with an instant. Each type can be compared only with its own type, and the program must name a zone to move from one type to the other: `LocalDate.ofInstant(now, zone)` or `instant.toLocalDateTime(zone).date` turns an instant into a date, and `date.atStartOfDay(zone)` or `date.atStartOfDayIn(zone)` turns a date into the instant at which the date begins. Velle follows the same rule, because Velle refuses `placedOn < placedAt`. PostgreSQL does compare a `date` with a `timestamptz`: the database reads the date as midnight in the session's zone. That is the single-zone reading that this decision takes.
 
-**Example.** Take a system that runs in New York, at 9 pm on 2026-12-18, local time. In New York, `today` is 2026-12-18. The same moment is 2 am on 2026-12-19 in UTC. If the tableau counts `now` in UTC, `now` falls on the 19th, not on `today`, and the tie `now < today + 1 day` is false. If the tableau counts `now` in the system's zone, `now` is 9 pm on the 18th, and the tie holds.
-
-So the tie is right exactly when `today` and the date of `now` are both read in one zone. The tie does not care which zone that is.
-
-**Why the difference seldom shows.** Velle refuses a direct comparison of a date with a date-time, so no spec that was tried shows a difference between the two readings. For example, `placedOn < placedAt` is refused before the checker sees it. The tie matters only when a condition relates `today` and `now` through some other path, and no example spec does.
-
-**The choice.** There are two readings:
-
-- The tie holds in the system's own zone. The tableau keeps the tie as it is, and the README says that the tie is read in the system's zone.
-- The tie must hold whatever the zone is, as Z3 assumes. Then the tableau must widen the tie to `today - 18 hours <= now < today + 1 day + 18 hours`. The wider tie is weaker, and some conditions that are Contradictory today would become NoClashFound.
-
-**Recommendation.** Keep the tie, and state in the README that `today` is the date of `now` in the system's zone. That matches what Velle's runtime does. The question for you is whether Velle promises that `today` and the date of `now` always use the same zone.
+**One gap that remains: a day is not always 24 hours.** Velle stores a `DateTime` as a Java `Instant`, so the difference of two date-times is the real time that passed. The tableau reads `today + 1 day` as 24 hours after the start of `today`. In a zone with daylight saving time, the day on which the clocks change lasts 23 or 25 hours. On such a day, the tableau's tie is off by an hour at one end. In UTC, every day lasts 24 hours, and the tie is exact. The gap can matter only when a condition ties `today` to `now` through a duration of hours, and no example spec does that. The README should say that the tableau treats every day as 24 hours long.

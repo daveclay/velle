@@ -168,4 +168,4 @@ These items came up while the steps were built. Each one stays here until the wo
 ## Open questions for the project owner
 
 1. Decided on 2026-12-17: the guard question assumes no prohibition by default, with the prohibitions as an optional parameter (Gap 3). Whether V2's text should change is a question for Velle.
-2. Does the tie "today <= now < today + 1 day" assume that the system's zone is UTC?
+2. Decided on 2026-12-18: the tie "today <= now < today + 1 day" is correct. Velle reads every date and date-time in one zone, the system's zone, which is usually UTC. The record and the prior work are in notes/z3-parity-choices.md, item 4, together with the one gap that remains: a day on which daylight saving time changes is not 24 hours long.
