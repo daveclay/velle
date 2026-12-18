@@ -33,6 +33,16 @@ internal object UnitCalls {
         "weeksStarted" to "weeks", "daysStarted" to "days", "hoursStarted" to "hours", "minutesStarted" to "minutes",
     )
 
+    /** The start of the rule name that the definition of a unit call carries as the rule of its entry. */
+    const val RULE_PREFIX = "the meaning of "
+
+    /** The definition of the unit function [name] in words, for the explanation of a verdict that rests on the definition. */
+    fun meaning(name: String): String {
+        val unit = UNITS.getValue(name).removeSuffix("s")
+        return if (name.endsWith("Started")) "$name counts a part of a $unit as one more $unit, away from zero"
+        else "$name counts only the whole ${unit}s in a duration and drops the part of a $unit that is left over"
+    }
+
     /** Whether [call] is a call of one of the unit functions over one duration, which the tableau can read exactly. */
     fun isUnit(call: Call): Boolean {
         if (call.name !in UNITS || call.args.size != 1) return false

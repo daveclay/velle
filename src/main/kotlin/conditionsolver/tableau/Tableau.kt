@@ -259,10 +259,61 @@ private class Search(
     /** Remembers the clash that closed the branch [b], and the prohibitions that the clash and the branch name. */
     private fun clashed(c: Clash, b: Branch) {
         lastClash = c
+        noteFactClash(c, b)
         usedProhibitions.addAll(b.involved)
         for (sentence in c.sentences) {
             for (m in PROHIBITION_NUMBER.findAll(sentence)) usedProhibitions.add(m.groupValues[1].toInt())
         }
+    }
+
+    /** The number of closed branches whose clash rests on a background fact, and the number of closed branches whose clash does not or cannot be told. */
+    private var factClashes = 0
+    private var otherClashes = 0
+
+    /** The comparisons of the question that the clashes of the fact branches used, with the number that orders the comparisons. */
+    private val factOwnTexts = LinkedHashMap<String, Int>()
+
+    /** The background facts that the clashes used, in words, keyed by the entry rule. */
+    private val factMeanings = LinkedHashMap<String, String>()
+
+    /** The name of the background fact that [e] was derived from, or null when the entry does not rest on a background fact. */
+    private fun factRuleOf(e: Entry): String? {
+        if (e.rule == ProductSigns.RULE || e.rule.startsWith(UnitCalls.RULE_PREFIX)) return e.rule
+        for (cause in e.causes) factRuleOf(cause)?.let { return it }
+        return null
+    }
+
+    /** Sorts the entries that the clash [c] names into the comparisons of the question and the background facts that the clash rests on. */
+    private fun noteFactClash(c: Clash, b: Branch) {
+        val used = c.used
+        if (used == null || used.isEmpty()) { otherClashes++; return }
+        val rules = LinkedHashSet<String>()
+        val own = LinkedHashMap<String, Int>()
+        for (e in used) {
+            val rule = factRuleOf(e)
+            if (rule != null) rules.add(rule) else own.putIfAbsent("${b.say(e.cond)}${b.tail(e)}", e.seq)
+        }
+        if (rules.isEmpty()) { otherClashes++; return }
+        factClashes++
+        for ((text, seq) in own) factOwnTexts.merge(text, seq) { x, y -> minOf(x, y) }
+        for (rule in rules) factMeanings[rule] = if (rule == ProductSigns.RULE) ProductSigns.MEANING else UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
+    }
+
+    /**
+     * The explanation of a verdict whose every closed branch rests on a background fact: one sentence that names the comparisons of the question that
+     * the clashes used, and the facts. The clash of the branch that closed last would name only the case that closed last. Null when some branch closed for another reason.
+     */
+    private fun factExplanation(): List<String>? {
+        if (factClashes == 0 || otherClashes > 0 || factOwnTexts.isEmpty()) return null
+        val texts = factOwnTexts.entries.sortedBy { it.value }.map { it.key }
+        val meanings = factMeanings.values.toList()
+        fun join(parts: List<String>): String = when (parts.size) {
+            1 -> parts[0]
+            2 -> "${parts[0]} and ${parts[1]}"
+            else -> parts.dropLast(1).joinToString(", ") + ", and " + parts.last()
+        }
+        val verb = if (texts.size == 1) "cannot hold" else "cannot hold together"
+        return listOf("${join(texts)} $verb, because ${join(meanings)}.")
     }
 
     private fun limited(l: LimitReached) {
@@ -353,11 +404,11 @@ private class Search(
         parts.forEachIndexed { i, part -> b.add(b.root.id, b.ground(part, b.root), "part ${i + 1}", emptyList(), i + 1) }
         if (!withFacts) return
         for ((call, fact) in UnitCalls.factsFor(parts)) {
-            b.add(b.root.id, b.ground(fact, b.root), "the meaning of ${call.name}", emptyList())
+            b.add(b.root.id, b.ground(fact, b.root), "${UnitCalls.RULE_PREFIX}${call.name}", emptyList())
             b.unitFacts.add(b.groundValue(call, b.root))
         }
         for ((_, fact) in ProductSigns.factsFor(parts)) {
-            b.add(b.root.id, b.ground(fact, b.root), "the sign of a product", emptyList())
+            b.add(b.root.id, b.ground(fact, b.root), ProductSigns.RULE, emptyList())
         }
     }
 
@@ -410,7 +461,7 @@ private class Search(
         if (found != null) return if (found === closedBranch) Verdict.Possible(found.sketch().copy(example = closedExample)) else finish(found)
         fallback()?.let { return it }
         limit?.let { return Verdict.CouldNotTell(it) }
-        return Verdict.Contradictory(lastClash?.sentences ?: listOf("No branch could be built."), usedProhibitions.toList())
+        return Verdict.Contradictory(factExplanation() ?: lastClash?.sentences ?: listOf("No branch could be built."), usedProhibitions.toList())
     }
 
     /** Adds what this run learned about the closing step and the examples to [stats]. */

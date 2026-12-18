@@ -50,8 +50,11 @@ internal class Entry(val seq: Int, val cond: Condition, val rule: String, val ca
 /** One placeholder record of a branch. The [name] says how the tableau reached the node, such as `this.invoice`. */
 internal class Node(val id: Int, val shape: String, val name: String)
 
-/** Two requirements that cannot both hold, explained in [sentences]. */
-internal class Clash(val sentences: List<String>) : RuntimeException(sentences.joinToString(" "), null, false, false)
+/**
+ * Two requirements that cannot both hold, explained in [sentences]. [used] lists the entries that the explanation names, or is null when the
+ * explanation does not come from a fixed set of entries. The search reads [used] to tell which background facts a verdict rests on.
+ */
+internal class Clash(val sentences: List<String>, val used: List<Entry>? = null) : RuntimeException(sentences.joinToString(" "), null, false, false)
 
 /**
  * A rule read an optional record field, such as `this.mentor`, before the branch decided whether the field holds a
@@ -786,12 +789,12 @@ internal class Branch private constructor(
             val q = orient(b)
             val sameSides = p.left == q.left && p.right == q.right
             if (sameSides && q.op == p.op.negated()) {
-                return Clash(listOf("${say(a)} must hold${tail(x)}, and ${say(b)} must hold${tail(y)}, but the two cannot both be true."))
+                return Clash(listOf("${say(a)} must hold${tail(x)}, and ${say(b)} must hold${tail(y)}, but the two cannot both be true."), listOf(x, y))
             }
             if (p.op == CompareOp.EQ && q.op == CompareOp.EQ && p.left == q.left &&
                 p.right is Literal && q.right is Literal && differ(p.right, q.right)
             ) {
-                return Clash(listOf("${say(a)} must hold${tail(x)}, and ${say(b)} must hold${tail(y)}, but one value cannot be both."))
+                return Clash(listOf("${say(a)} must hold${tail(x)}, and ${say(b)} must hold${tail(y)}, but one value cannot be both."), listOf(x, y))
             }
         }
         return null
@@ -817,7 +820,7 @@ internal class Branch private constructor(
         if (p is InRefinement) {
             return Clash(listOf("${say(p.record)} must be ${article(p.name)} ${p.name}${tail(pos)}, and must not be one${tail(neg)}."))
         }
-        return Clash(listOf("${say(p)} must hold${tail(pos)}, and ${say(neg.cond)} must hold${tail(neg)}, but the two cannot both be true."))
+        return Clash(listOf("${say(p)} must hold${tail(pos)}, and ${say(neg.cond)} must hold${tail(neg)}, but the two cannot both be true."), listOf(pos, neg))
     }
 
     /** Records that the entry [e] came from a prohibition, directly or through the entries that it grew from. */

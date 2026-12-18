@@ -222,7 +222,7 @@ internal class EqualityReasoning(
 
     /** Throws a [Clash] when the comparisons cannot hold together. */
     fun check() {
-        result.conflict?.let { throw Clash(listOf(sentence(it))) }
+        result.conflict?.let { throw Clash(listOf(sentence(it)), (it.facts.map { f -> f.entry } + it.tests).distinct()) }
     }
 
     /** A reason why the branch cannot be called possible although no clash was found, or null. */

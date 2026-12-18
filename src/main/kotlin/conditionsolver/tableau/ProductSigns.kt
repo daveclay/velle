@@ -37,6 +37,12 @@ internal object ProductSigns {
     /** The most products for which a question gets a fact. */
     const val LIMIT = 3
 
+    /** The name that the sign fact of a product carries as the rule of its entry. */
+    const val RULE = "the sign of a product"
+
+    /** The fact in words, for the explanation of a verdict that rests on the fact. */
+    const val MEANING = "the sign of a product follows from the signs of its factors"
+
     private fun isProduct(v: Value): Boolean {
         if (v !is Arithmetic || v.op != "*") return false
         val l = Linearizer().lin(v.left) ?: return false

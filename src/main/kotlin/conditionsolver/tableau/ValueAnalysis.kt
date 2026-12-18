@@ -429,7 +429,7 @@ internal class ValueAnalysis(
         val shown = facts.filter { it.entry != null }.map { it.entry!! }.distinct()
         val notes = facts.mapNotNull { it.note }.distinct()
         facts.forEach { b.involved.addAll(it.prohibitions) }
-        simpleBounds(a, facts)?.let { return Clash(listOf(it)) }
+        simpleBounds(a, facts)?.let { return Clash(listOf(it), shown) }
 
         val namer = DerivedNamer()
         val parts = shown.map {
@@ -450,7 +450,7 @@ internal class ValueAnalysis(
             unequal -> "cannot hold together, because a != needs its two sides to differ and the other comparisons force them to be equal"
             else -> "cannot hold together"
         }
-        return Clash(listOf(if (extras.isEmpty()) "$subject $ending." else "$subject, $ending."))
+        return Clash(listOf(if (extras.isEmpty()) "$subject $ending." else "$subject, $ending."), shown.takeIf { extras.isEmpty() })
     }
 
     /** The common case of one lower limit and one upper limit on a single value, which has a short sentence of its own. */
