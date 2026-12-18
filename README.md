@@ -997,9 +997,12 @@ created field that the checker cannot read. Both questions run on the same code 
 
 `takesOwnRecordInto` returns a `TakingInAnswer`.
 
-- `ProvenCannot` means that no record can be taken in. Five cases give the answer before the tableau runs or without a search: `chosenWith` is `condition` (the record cannot
+- `ProvenCannot` means that no record can be taken in. Six cases give the answer before the tableau runs or without a search: `chosenWith` is `condition` (the record cannot
   be inside and outside one condition), `condition` is the rule's own condition (the same contradiction), the two conditions share no base shape, the body deletes the rule's own
-  record with `delete this` outside every block (the record is gone), and the tableau shows a clash.
+  record with `delete this` outside every block (the record is gone), the rule's record is a transient act (see below), and the tableau shows a clash.
+  A transient act is sorted into the conditions of rules once, at the commit that creates the act, and never again at a later commit of the request. So a body that
+  changes what the act reads (the pharmacy rule `AdjustCount` adds a `StockAdjustment` that changes `lot.onHand`, and the same `CountLot` then meets `MatchingCount`) cannot
+  bring the act into the condition of `ConfirmCount`, and the answer is `ProvenCannot`. The check applies to each base shape on its own: a durable base of the same rule is still asked.
 - `CanTakeIn(example, base)` means that a record can be taken in, with an example that the concrete run confirms: the run of the rule on the example (`TransactionRun`, with
   `stopAfterFirstCommit`) leaves the record in `condition` after the commit of the rule, and the record was not deleted. The run stops after the first commit because the question
   is about that commit, and a rule that the commit sets off may write the record again (in Velle's `OpenClearedEpisode` example, the creating rule would add the flag at once, and

@@ -285,4 +285,45 @@ class TakesOwnRecordIntoTest {
         """
         assertCannot(spec, "Mark", "Open")
     }
+
+    // ── A transient act is sorted into rule conditions once, at the commit that creates the act ──
+
+    private fun countSpec(kind: String) = """
+        act Lot {
+            received: integer
+            onHand: integer = received + sum(stockAdjustments, delta)
+        }
+        $kind CountLot {
+            lot: one Lot
+            counted: integer
+        }
+        shape StockAdjustment { lot: one Lot, delta: integer }
+        shape CountConfirmation { lot: one Lot, counted: integer }
+        shape MatchingCount = CountLot where counted == lot.onHand
+        shape DiscrepantCount = CountLot where not counted == lot.onHand
+        rule ConfirmCount when MatchingCount {
+            CountConfirmation from { lot: lot, counted: counted }
+        }
+        rule AdjustCount when DiscrepantCount {
+            StockAdjustment from { lot: lot, delta: counted - lot.onHand }
+        }
+    """
+
+    @Test
+    fun `a rule over a transient act cannot take the act into another condition, since the runtime sorts the act only once`() {
+        assertCannot(countSpec("transient act"), "AdjustCount", "ConfirmCount")
+    }
+
+    @Test
+    fun `the same count as a durable act can be taken into the other condition, so the transient check changes the answer`() {
+        canTake(countSpec("act"), "AdjustCount", "ConfirmCount")
+    }
+
+    @Test
+    fun `the adjustment of a count in the pharmacy example cannot take the count into the confirmation`() {
+        val model = Model(Parser.parse(java.io.File("../velle/examples/pharmacy/pharmacy.velle").readText()))
+        val answer = BodyQuestions(Conditions(model, readHeld = true))
+            .takesOwnRecordInto("AdjustCount", model.rules.getValue("ConfirmCount").condition)
+        assertEquals(TakingInAnswer.ProvenCannot, answer)
+    }
 }
