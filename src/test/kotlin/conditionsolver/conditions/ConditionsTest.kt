@@ -90,7 +90,10 @@ class ConditionsTest {
         val required = assertIs<Compare>(probe("not (total > 5)"))
         assertEquals(CompareOp.LE, required.op)
         val optional = probe("not (note > 5)")
-        assertIs<Compare>(assertIs<Not>(optional).inner)
+        // An absent note fails the comparison, so the negation holds when the note is absent or at most 5.
+        val parts = assertIs<Or>(optional).parts
+        assertIs<Present>(assertIs<Not>(parts.first()).inner)
+        assertEquals(CompareOp.LE, assertIs<Compare>(parts.last()).op)
     }
 
     @Test

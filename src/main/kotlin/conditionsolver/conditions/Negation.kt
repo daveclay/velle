@@ -11,7 +11,7 @@ import velle.VType
 /**
  * The condition that holds exactly when [c] does not hold. The negation is pushed inward, so the
  * result has a [Not] only around a part that cannot be negated further: a presence test, a refinement
- * name, a comparison that may involve a missing value, a [Defined], a [DerivedHolds], or an
+ * name, an equality that may involve a missing value, a [Defined], a [DerivedHolds], or an
  * unresolved part.
  */
 fun negate(c: Condition): Condition = nnf(c, true)
@@ -68,6 +68,15 @@ internal fun nnf(c: Condition, negate: Boolean): Condition = when (c) {
             flat.isBooleanForm() -> if (negate) Compare(CompareOp.EQ, flat.left, flipped(flat.right as Literal)) else flat
             !negate -> flat
             !mayBeAbsent(flat.left) && !mayBeAbsent(flat.right) -> flat.copy(op = flat.op.negated())
+            // An ordered comparison with an absent side is false, so its negation holds when a side is absent or the opposite comparison holds.
+            flat.op.isOrdered() -> or(
+                listOfNotNull(
+                    flat.left.takeIf { mayBeAbsent(it) }?.let { Not(Present(it)) },
+                    flat.right.takeIf { mayBeAbsent(it) }?.let { Not(Present(it)) },
+                    flat.copy(op = flat.op.negated()),
+                ),
+            )
+            // `==` and `!=` already hold in the negated form on a mix of absent and present values (two absent values are equal), so the Not stays.
             else -> Not(flat)
         }
     }
@@ -77,6 +86,8 @@ internal fun nnf(c: Condition, negate: Boolean): Condition = when (c) {
     // Expansion runs after resolution, so these never reach the normalizer; they are kept whole.
     is Defined, is DerivedHolds -> if (negate) Not(c) else c
 }
+
+internal fun CompareOp.isOrdered() = this != CompareOp.EQ && this != CompareOp.NE
 
 internal fun isRequiredBoolean(v: Value) = v is Field && v.type == VType.Bool && !mayBeAbsent(v)
 internal fun isBooleanLiteral(v: Value) = v is Literal && v.kind == "boolean"

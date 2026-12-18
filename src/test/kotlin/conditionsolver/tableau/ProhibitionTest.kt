@@ -54,9 +54,9 @@ class ProhibitionTest {
             Item requires bonus > 0
             """,
         )
-        // The comparison bonus <= 0 is not the opposite of bonus > 0, because an absent bonus fails both; the forbidden form keeps the negation.
+        // The comparison bonus <= 0 is not the opposite of bonus > 0, because an absent bonus fails both; the forbidden form also holds when the bonus is absent.
         val forbidden = c.prohibitions.single().condition
-        assertIs<Not>(forbidden)
+        assertIs<conditionsolver.conditions.Or>(forbidden)
         val shape = "shape NoBonus = Item where bonus is none"
         val spec = "act Item { bonus: decimal? }\nItem requires bonus > 0\n$shape"
         assertContradictory(verdict(spec, "Item", "NoBonus", all))

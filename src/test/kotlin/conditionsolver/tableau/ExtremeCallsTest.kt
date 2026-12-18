@@ -70,18 +70,14 @@ class ExtremeCallsTest {
     @Test
     fun `a maximum with an absent argument is absent`() = assertContradictory("max(balance, extra) > 0 and extra is none")
 
-    // The right answer is Possible. The answer is NoClashFound because Negation.kt leaves `not (balance >= extra)` unread when `extra` may be
-    // absent. See "Follow-ups found during the work", item 2, in notes/z3-parity.md. When that gap is fixed, this test fails: expect Possible then.
     @Test
     fun `the negation of a maximum test holds when the argument is absent`() {
-        assertIs<Verdict.NoClashFound>(probe("not (max(balance, extra) > 0) and extra is none"))
+        assertIs<Verdict.Possible>(probe("not (max(balance, extra) > 0) and extra is none"))
     }
 
-    // The right answer is Possible. The answer is NoClashFound because Negation.kt leaves `not (balance >= extra)` unread when `extra` may be
-    // absent. See "Follow-ups found during the work", item 2, in notes/z3-parity.md. When that gap is fixed, this test fails: expect Possible then.
     @Test
     fun `a maximum with an argument that may be absent is still possible when the argument is present`() {
-        assertIs<Verdict.NoClashFound>(probe("max(balance, extra) > 0 and extra is some and balance < 0"))
+        assertIs<Verdict.Possible>(probe("max(balance, extra) > 0 and extra is some and balance < 0"))
     }
 
     @Test

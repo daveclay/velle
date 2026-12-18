@@ -31,9 +31,7 @@ Each number counts the pairs that have at least one open question blocked by a c
 | f | a refinement whose definition the resolver could not read | 4 |
 | f | a derived value that cannot be read (a conditional value), compared with now or today | 2 |
 | f | a time of day compared with a text literal | 1 |
-| f | a negated comparison on a value that may be absent | 1 |
 | f | a function call or an unresolved value | 1 |
-| f | presence of a value that is not a stored field | 1 |
 
 ## Two examples per category
 
@@ -79,8 +77,8 @@ No pair is blocked by this category.
 - Spec `pharmacy`, base shape `Fill`, pair `Uncollected` and `InsuredFill`.
   - shape Uncollected = ReadyForPickup where readyOn < (today - 10 days)
   - shape InsuredFill = VerifiedFill where plan is some { insurer: one InsurancePlan = plan }
-  - Open question "Uncollected and InsuredFill together" is blocked by: this.readyOn (derived) < (today - 10 days); this.plan (= this.prescription.order.patient.plan) is some
-  - Open question "Uncollected outside InsuredFill" is blocked by: this.readyOn (derived) < (today - 10 days); not this.plan (= this.prescription.order.patient.plan) is some
+  - Open question "Uncollected and InsuredFill together" is blocked by: this.readyOn (derived) < (today - 10 days)
+  - Open question "Uncollected outside InsuredFill" is blocked by: this.readyOn (derived) < (today - 10 days)
 
 ## Pairs and their categories
 

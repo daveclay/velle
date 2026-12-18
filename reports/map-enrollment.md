@@ -42,7 +42,7 @@ Course has 2 refinements. 1 pair is not settled.
 
 | A | B | relationship | evidence |
 |---|---|---|---|
-| ShortCourse | EarlyCourse | Not settled: whether ShortCourse and EarlyCourse can overlap is not settled; whether ShortCourse is always an EarlyCourse is not settled; whether EarlyCourse is always a ShortCourse is not settled; whether a record can be in neither is not settled. | Not settled, ShortCourse and EarlyCourse together: no clash found, but the tableau did not reason about: this.startsAt < "09:00"<br>Not settled, ShortCourse outside EarlyCourse: no clash found, but the tableau did not reason about: not this.startsAt < "09:00"<br>Not settled, EarlyCourse outside ShortCourse: no clash found, but the tableau did not reason about: this.startsAt < "09:00"<br>Not settled, outside both: no clash found, but the tableau did not reason about: not this.startsAt < "09:00" |
+| ShortCourse | EarlyCourse | Not settled: whether ShortCourse and EarlyCourse can overlap is not settled; ShortCourse can be outside EarlyCourse, as shown; whether EarlyCourse is always a ShortCourse is not settled; a record can be in neither, as shown. | Not settled, ShortCourse and EarlyCourse together: no clash found, but the tableau did not reason about: this.startsAt < "09:00"<br>Shown possible, ShortCourse outside EarlyCourse: a checked example of 1 record (Course)<br>Not settled, EarlyCourse outside ShortCourse: no clash found, but the tableau did not reason about: this.startsAt < "09:00"<br>Shown possible, outside both: a checked example of 1 record (Course)<br>Example, ShortCourse outside EarlyCourse: #0 Course (this): title="text 1", capacity=0, term=0 days, code="text 2", startsAt=none, syllabus="text 3" |
 
 ### Diagram
 

@@ -242,7 +242,14 @@ Therefore:
   against a present value. A value whose type does not allow an absent value, such as a required field, cannot be made
   absent at all: `code == none` for a required `code` is a contradiction on its own, and the explanation says that the
   field is required. A required field behind an optional link can still be absent, because the link may be absent.
-- A comparison under a `not`, which the resolver keeps when a side may be absent, adds no inequalities.
+- A negated ordered comparison is rewritten by the resolver, so that the tableau reads the pieces. Because the runtime makes an
+  ordered comparison false when a side is absent, `not (a > b)` holds when `a` is absent, or when `b` is absent, or when
+  `a <= b`. The resolver writes this as an `or` of the matching "is absent" tests and the opposite comparison, and leaves out the
+  test for a side that can never be absent. For a required value, `not (n >= 0)` is simply `n < 0`, as before. A negated `==` or
+  `!=` is not rewritten when a side may be absent, because the runtime already treats two absent values as equal and an absent
+  value as different from a present one, so no simpler exact form exists. The tableau adds no inequalities for such a comparison
+  under a `not`, and the verdict then ends as `NoClashFound`. The rewrite adds up to two more branches for each negated
+  comparison. The tests are in `NegatedComparisonTest.kt`.
 
 **Exact comparisons.** A branch is `Possible` only when every comparison is exact and a witness was found. A comparison is
 exact when both sides are made only of stored fields, derived values whose definitions are made of stored fields,
