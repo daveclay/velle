@@ -129,7 +129,7 @@ internal open class Rewriter {
     open fun condition(c: Condition): Condition = when (c) {
         Always, Never, is UnresolvedCondition -> c
         is And -> And(c.parts.map { condition(it) })
-        is Or -> Or(c.parts.map { condition(it) })
+        is Or -> Or(c.parts.map { condition(it) }, c.fromBuiltin)
         is Not -> Not(condition(c.inner))
         is Compare -> Compare(c.op, value(c.left), value(c.right))
         is Present -> Present(value(c.value))
@@ -149,7 +149,7 @@ internal open class Rewriter {
         is Call -> v.copy(args = v.args.map { value(it) })
         is DerivedValue -> DerivedValue(value(v.field) as Field, value(v.definition))
         is Latest -> Latest(collection(v.collection), v.keys, v.greatest)
-        is Conditional -> Conditional(condition(v.condition), value(v.then), value(v.otherwise))
+        is Conditional -> Conditional(condition(v.condition), value(v.then), value(v.otherwise), v.fromBuiltin)
         is Literal, Now, Today, is UnresolvedValue -> v
     }
 

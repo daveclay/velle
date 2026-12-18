@@ -70,12 +70,14 @@ private class Lower : Rewriter() {
         val test = condition(found.condition)
         val whenTrue = atom(Replacer(found, found.then).condition(rebuilt))
         val whenFalse = atom(Replacer(found, found.otherwise).condition(rebuilt))
-        return conditionsolver.conditions.or(
+        val split = conditionsolver.conditions.or(
             listOf(
                 conditionsolver.conditions.and(listOf(test, whenTrue)),
                 conditionsolver.conditions.and(listOf(negate(test), whenFalse)),
             ),
         )
+        // The search lists the cases of a choice that the author wrote. A choice made from the definition of a built-in function is not one of them.
+        return if (found.fromBuiltin && split is conditionsolver.conditions.Or) split.copy(fromBuiltin = true) else split
     }
 
     /** The first conditional value that the atom reads outside every nested collection. */
@@ -109,8 +111,8 @@ private class Lower : Rewriter() {
 
     /** `if firstTest then first else if secondTest then second else none`, without the `none` arm when no argument can be absent. */
     private fun pick(arguments: List<Value>, firstTest: Condition, first: Value, secondTest: Condition, second: Value): Value =
-        if (arguments.none { mayBeAbsent(it) }) Conditional(firstTest, first, second)
-        else Conditional(firstTest, first, Conditional(secondTest, second, Literal("none", "none")))
+        if (arguments.none { mayBeAbsent(it) }) Conditional(firstTest, first, second, fromBuiltin = true)
+        else Conditional(firstTest, first, Conditional(secondTest, second, Literal("none", "none"), fromBuiltin = true), fromBuiltin = true)
 
     /** Whether the value is the literal `none`, or arithmetic over such a value, which the condition solver reads as absent. */
     private fun isAbsent(v: Value): Boolean = (v is Literal && v.kind == "none") || (v is Arithmetic && (isAbsent(v.left) || isAbsent(v.right)))

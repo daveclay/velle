@@ -48,8 +48,11 @@ data object Never : Condition
 /** Every part holds. The parts are flattened, so none of them is an [And]. */
 data class And(val parts: List<Condition>) : Condition
 
-/** At least one part holds. The parts are flattened, so none of them is an [Or]. */
-data class Or(val parts: List<Condition>) : Condition
+/**
+ * At least one part holds. The parts are flattened, so none of them is an [Or].
+ * [fromBuiltin] is true when the lowering made the choice from the definition of a built-in function (`abs`, `max`, `min`), which the author did not write as a choice.
+ */
+data class Or(val parts: List<Condition>, val fromBuiltin: Boolean = false) : Condition
 data class Not(val inner: Condition) : Condition
 data class Compare(val op: CompareOp, val left: Value, val right: Value) : Condition
 
@@ -161,7 +164,7 @@ internal val TEXT_TESTS = setOf("contains", "starts with", "ends with", "matches
 data class Latest(val collection: Collection, val keys: List<String>, val greatest: Boolean) : Value
 
 /** `if condition then then else otherwise` used as a value: the value of [then] when the condition holds, and the value of [otherwise] when the condition does not hold. */
-data class Conditional(val condition: Condition, val then: Value, val otherwise: Value) : Value
+data class Conditional(val condition: Condition, val then: Value, val otherwise: Value, val fromBuiltin: Boolean = false) : Value
 data object Now : Value
 data object Today : Value
 data class UnresolvedValue(val written: String, val why: String) : Value

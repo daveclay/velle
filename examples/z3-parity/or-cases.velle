@@ -1,0 +1,15 @@
+-- Conditions whose `or` has several cases that each cannot hold, for the list of cases in a Contradictory verdict
+-- (item 3 of notes/z3-parity-choices.md). Odd has two cases. Whole has five, each closed for a different reason:
+-- the sign of a product, two texts, two bounds, two dates, and a sum. AbsOdd has no `or` that the spec wrote,
+-- so its verdict has no list.
+act Order {
+    quantity: integer
+    price: decimal
+    discount: decimal
+    status: text
+    placedOn: Date
+    shipBy: Date
+}
+shape Odd = Order where quantity > 5 and (quantity < 2 or quantity < 3)
+shape Whole = Order where quantity > 5 and price >= 0 and discount <= price and shipBy >= placedOn and (quantity * price < 0 or (status == "open" and status == "closed") or (quantity < 3 and discount > 0) or (shipBy < placedOn - 2 days or price + quantity < 0))
+shape AbsOdd = Order where abs(price) < 0

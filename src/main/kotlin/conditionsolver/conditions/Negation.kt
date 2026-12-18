@@ -118,7 +118,7 @@ internal fun normalize(v: Value): Value = when (v) {
     is Field -> v.copy(of = normalize(v.of))
     is DerivedValue -> v
     is Latest -> Latest(normalize(v.collection), v.keys, v.greatest)
-    is Conditional -> Conditional(nnf(v.condition, false), normalize(v.then), normalize(v.otherwise))
+    is Conditional -> Conditional(nnf(v.condition, false), normalize(v.then), normalize(v.otherwise), v.fromBuiltin)
     else -> v
 }
 

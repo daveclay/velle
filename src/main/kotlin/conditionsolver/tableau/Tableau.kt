@@ -259,22 +259,34 @@ private class Search(
     /** Remembers the clash that closed the branch [b], and the prohibitions that the clash and the branch name. */
     private fun clashed(c: Clash, b: Branch) {
         lastClash = c
-        noteFactClash(c, b)
+        total.note(c, b)
+        // A branch that closed inside a case split of a background fact, before the search chose any `or` of the spec, proves
+        // every case of the spec at once, so the branch belongs to no case.
+        if (!(b.casePath.isEmpty() && b.tookBackgroundChoice)) {
+            val group = groups.getOrPut(b.casePath) { CaseGroup() }
+            group.last = c
+            group.facts.note(c, b)
+        } else shared.note(c, b)
         usedProhibitions.addAll(b.involved)
         for (sentence in c.sentences) {
             for (m in PROHIBITION_NUMBER.findAll(sentence)) usedProhibitions.add(m.groupValues[1].toInt())
         }
     }
 
-    /** The number of closed branches whose clash rests on a background fact, and the number of closed branches whose clash does not or cannot be told. */
-    private var factClashes = 0
-    private var otherClashes = 0
+    /** The clashes of the branches that belong to no case. Each such clash holds in every case, so every case explanation includes the notes. */
+    private val shared = FactNotes()
 
-    /** The comparisons of the question that the clashes of the fact branches used, with the number that orders the comparisons. */
-    private val factOwnTexts = LinkedHashMap<String, Int>()
+    /** The facts that every closed branch of the search rested on. */
+    private val total = FactNotes()
 
-    /** The background facts that the clashes used, in words, keyed by the entry rule. */
-    private val factMeanings = LinkedHashMap<String, String>()
+    /** The closed branches, grouped by the cases of the spec's `or` choices that the branches made, in the order that the groups first closed. */
+    private val groups = LinkedHashMap<List<String>, CaseGroup>()
+
+    /** The closed branches that share one path of cases: the last clash of the group, and what the clashes of the group rest on. */
+    private inner class CaseGroup {
+        var last: Clash? = null
+        val facts = FactNotes()
+    }
 
     /** The name of the background fact that [e] was derived from, or null when the entry does not rest on a background fact. */
     private fun factRuleOf(e: Entry): String? {
@@ -283,37 +295,80 @@ private class Search(
         return null
     }
 
-    /** Sorts the entries that the clash [c] names into the comparisons of the question and the background facts that the clash rests on. */
-    private fun noteFactClash(c: Clash, b: Branch) {
-        val used = c.used
-        if (used == null || used.isEmpty()) { otherClashes++; return }
-        val rules = LinkedHashSet<String>()
-        val own = LinkedHashMap<String, Int>()
-        for (e in used) {
-            val rule = factRuleOf(e)
-            if (rule != null) rules.add(rule) else own.putIfAbsent("${b.say(e.cond)}${b.tail(e)}", e.seq)
+    /**
+     * Whether the `or` entry [e] is a choice that the spec wrote: the entry comes from a part of the question (through any chain of
+     * rules, including the lowering of a part), and rests on no prohibition and no background fact.
+     */
+    private fun writtenBySpec(e: Entry): Boolean {
+        if (factRuleOf(e) != null) return false
+        var fromPart = false
+        fun walk(x: Entry): Boolean {
+            if (x.rule.startsWith("prohibition ")) return false
+            if (x.part != null) fromPart = true
+            return x.causes.all { walk(it) }
         }
-        if (rules.isEmpty()) { otherClashes++; return }
-        factClashes++
-        for ((text, seq) in own) factOwnTexts.merge(text, seq) { x, y -> minOf(x, y) }
-        for (rule in rules) factMeanings[rule] = if (rule == ProductSigns.RULE) ProductSigns.MEANING else UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
+        return walk(e) && fromPart
+    }
+
+    /** Counts the closed branches whose clash rests on a background fact and those whose clash does not, and collects what the fact clashes used. */
+    private inner class FactNotes {
+        /** The number of closed branches whose clash rests on a background fact, and the number of closed branches whose clash does not or cannot be told. */
+        private var factClashes = 0
+        private var otherClashes = 0
+
+        /** The comparisons of the question that the clashes of the fact branches used, with the number that orders the comparisons. */
+        private val factOwnTexts = LinkedHashMap<String, Int>()
+
+        /** The background facts that the clashes used, in words, keyed by the entry rule. */
+        private val factMeanings = LinkedHashMap<String, String>()
+
+        /** Sorts the entries that the clash [c] names into the comparisons of the question and the background facts that the clash rests on. */
+        fun note(c: Clash, b: Branch) {
+            val used = c.used
+            if (used == null || used.isEmpty()) { otherClashes++; return }
+            val rules = LinkedHashSet<String>()
+            val own = LinkedHashMap<String, Int>()
+            for (e in used) {
+                val rule = factRuleOf(e)
+                if (rule != null) rules.add(rule) else own.putIfAbsent("${b.say(e.cond)}${b.tail(e)}", e.seq)
+            }
+            if (rules.isEmpty()) { otherClashes++; return }
+            factClashes++
+            for ((text, seq) in own) factOwnTexts.merge(text, seq) { x, y -> minOf(x, y) }
+            for (rule in rules) factMeanings[rule] = if (rule == ProductSigns.RULE) ProductSigns.MEANING else UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
+        }
+
+        /**
+         * The explanation of closed branches that all rest on a background fact: one sentence that names the comparisons of the question that
+         * the clashes used, and the facts. The clash of the branch that closed last would name only the case that closed last. Null when some branch closed for another reason.
+         */
+        fun explanation(also: FactNotes? = null): List<String>? {
+            val clashes = factClashes + (also?.factClashes ?: 0)
+            val others = otherClashes + (also?.otherClashes ?: 0)
+            val ownTexts = LinkedHashMap(factOwnTexts)
+            also?.factOwnTexts?.forEach { (text, seq) -> ownTexts.merge(text, seq) { x, y -> minOf(x, y) } }
+            if (clashes == 0 || others > 0 || ownTexts.isEmpty()) return null
+            val texts = ownTexts.entries.sortedBy { it.value }.map { it.key }
+            val meanings = (factMeanings + (also?.factMeanings ?: emptyMap())).values.toList()
+            fun join(parts: List<String>): String = when (parts.size) {
+                1 -> parts[0]
+                2 -> "${parts[0]} and ${parts[1]}"
+                else -> parts.dropLast(1).joinToString(", ") + ", and " + parts.last()
+            }
+            val verb = if (texts.size == 1) "cannot hold" else "cannot hold together"
+            return listOf("${join(texts)} $verb, because ${join(meanings)}.")
+        }
     }
 
     /**
-     * The explanation of a verdict whose every closed branch rests on a background fact: one sentence that names the comparisons of the question that
-     * the clashes used, and the facts. The clash of the branch that closed last would name only the case that closed last. Null when some branch closed for another reason.
+     * The cases of the `or` choices that the spec wrote, each with the reason that the case cannot hold. Empty unless the search closed
+     * between 2 and [MAX_CASES] groups of branches and every group made at least one choice.
      */
-    private fun factExplanation(): List<String>? {
-        if (factClashes == 0 || otherClashes > 0 || factOwnTexts.isEmpty()) return null
-        val texts = factOwnTexts.entries.sortedBy { it.value }.map { it.key }
-        val meanings = factMeanings.values.toList()
-        fun join(parts: List<String>): String = when (parts.size) {
-            1 -> parts[0]
-            2 -> "${parts[0]} and ${parts[1]}"
-            else -> parts.dropLast(1).joinToString(", ") + ", and " + parts.last()
+    private fun cases(): List<CaseExplanation> {
+        if (groups.size < 2 || groups.size > MAX_CASES || groups.keys.any { it.isEmpty() }) return emptyList()
+        return groups.map { (path, group) ->
+            CaseExplanation(path.joinToString(", "), group.facts.explanation(shared) ?: group.last?.sentences ?: return emptyList())
         }
-        val verb = if (texts.size == 1) "cannot hold" else "cannot hold together"
-        return listOf("${join(texts)} $verb, because ${join(meanings)}.")
     }
 
     private fun limited(l: LimitReached) {
@@ -461,7 +516,7 @@ private class Search(
         if (found != null) return if (found === closedBranch) Verdict.Possible(found.sketch().copy(example = closedExample)) else finish(found)
         fallback()?.let { return it }
         limit?.let { return Verdict.CouldNotTell(it) }
-        return Verdict.Contradictory(factExplanation() ?: lastClash?.sentences ?: listOf("No branch could be built."), usedProhibitions.toList())
+        return Verdict.Contradictory(total.explanation() ?: lastClash?.sentences ?: listOf("No branch could be built."), usedProhibitions.toList(), cases())
     }
 
     /** Adds what this run learned about the closing step and the examples to [stats]. */
@@ -840,9 +895,12 @@ private class Search(
     private fun orChoice(b: Branch): List<Alternative>? {
         val (node, e) = b.entries().firstOrNull { (_, e) -> e.cond is Or && !b.isDone(e) } ?: return null
         val or = e.cond as Or
+        val counts = !or.fromBuiltin && writtenBySpec(e)
         return or.parts.map { part ->
             { next: Branch ->
                 next.markDone(e)
+                if (!counts) next.tookBackgroundChoice = true
+                else if (part !is Or) next.casePath = next.casePath + next.say(part).let { if (part is And) it.removeSurrounding("(", ")") else it }
                 next.add(node, part, "or", listOf(e))
                 Unit
             }

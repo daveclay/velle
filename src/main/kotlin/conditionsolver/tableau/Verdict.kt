@@ -7,8 +7,15 @@ sealed interface Verdict {
      * [prohibitions] holds the numbers of the prohibitions (counting from 1, in the order of `Conditions.prohibitions`) that
      * the clash of some branch names as a source of a requirement. A prohibition that shaped a branch without being named
      * in the words of the clash is not listed, so the list can be shorter than the set that the proof relied on.
+     * [cases] lists every case of the `or` choices that the spec wrote, each with its own explanation. The list stays empty when the
+     * condition has no such `or`, when only one case closed, when some branch closed before any choice, or when there are more than 12 cases.
+     * [explanation] keeps its meaning when [cases] is filled, because other sentences quote [explanation].
      */
-    data class Contradictory(val explanation: List<String>, val prohibitions: List<Int> = emptyList()) : Verdict
+    data class Contradictory(
+        val explanation: List<String>,
+        val prohibitions: List<Int> = emptyList(),
+        val cases: List<CaseExplanation> = emptyList(),
+    ) : Verdict
 
     /** A branch finished with no clash and contained no opaque atoms: [sketch] is a world that meets the condition. */
     data class Possible(val sketch: Sketch) : Verdict
@@ -33,6 +40,12 @@ sealed interface Verdict {
     /** The node limit was reached. */
     data class CouldNotTell(val why: String) : Verdict
 }
+
+/** One case of an `or` that the spec wrote: the [label] names the chosen parts, and the [explanation] says why the case cannot hold. */
+data class CaseExplanation(val label: String, val explanation: List<String>)
+
+/** The most cases that a verdict lists. A longer list would be too long to read. */
+internal const val MAX_CASES = 12
 
 /** A condition that the tableau does not reason about exactly, with the sentence that says it. */
 data class Blocker(val condition: conditionsolver.conditions.Condition, val said: String)
@@ -84,7 +97,10 @@ val Verdict.kind: String
 fun Verdict.lines(): List<String> = buildList {
     add(kind)
     when (val v = this@lines) {
-        is Verdict.Contradictory -> v.explanation.forEach { add("  $it") }
+        is Verdict.Contradictory -> if (v.cases.isEmpty()) v.explanation.forEach { add("  $it") } else {
+            add("  None of the cases can hold:")
+            v.cases.forEach { add("  - ${it.label}: ${it.explanation.joinToString(" ")}") }
+        }
         is Verdict.Possible -> v.sketch.toString().lines().forEach { add("  $it") }
         is Verdict.NoClashFound -> {
             add("  not reasoned about: ${v.opaque.joinToString("; ")}")

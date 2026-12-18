@@ -1,6 +1,6 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1, 2, 3, and 5. Item 4 is decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
+**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1, 2, and 5. Items 3 and 4 are decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
@@ -147,7 +147,10 @@ The same run found a small, separate gap: in the case where `selfIfX` is none, t
 
 **Recommendation.** Leave this for later. The current answer is safe, because "could not tell" becomes a notice. The only cost is one ported test that answers less than Velle, and no example spec has the form.
 
-## 3. Explaining an `or` that a spec writes (the rest of follow-up 5)
+## 3. Explaining an `or` that a spec writes (the rest of follow-up 5) — done
+
+**Decided and built on 2026-12-18.** The project owner chose the second form, "None of the cases can hold:", as a list with a label for each case. The verdict keeps the sentence of the last case in `explanation`, because the reports quote that sentence, and carries the list in a new typed field `cases`. Only an `or` that the spec wrote adds a case: an `if` that the author wrote counts, while the cases of a prohibition, a background fact, and a built-in function such as `abs` or `max` do not. The examples are in `examples/z3-parity/or-cases.velle`. No output of the other example specs changed. The record of the discussion follows.
+
 
 **What happens today.** When a condition can never hold, the checker explains why with a sentence. If the condition contains an `or`, the tableau closes each case of the `or` on its own, but the sentence names only the case that closed last.
 

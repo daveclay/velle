@@ -168,6 +168,12 @@ internal class Branch private constructor(
 
     val root: Placeholder get() = placeholder(0)
 
+    /** The words of the parts of the spec's `or` choices that this branch took on the way, in order. See `Search.orChoice`. */
+    var casePath: List<String> = emptyList()
+
+    /** Whether this branch took a side of an `or` that the spec did not write (from a prohibition or a background fact). */
+    var tookBackgroundChoice = false
+
     fun copy(): Branch {
         val c = Branch(conditions, nodeLimit, reading, prohibitions, bounds)
         c.nextId = nextId
@@ -192,6 +198,8 @@ internal class Branch private constructor(
         c.extraMembers = extraMembers
         c.lastExtraIndex = lastExtraIndex
         c.closing = closing
+        c.casePath = casePath
+        c.tookBackgroundChoice = tookBackgroundChoice
         return c
     }
 
