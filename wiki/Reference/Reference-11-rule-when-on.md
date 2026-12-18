@@ -2,7 +2,7 @@
 
 A rule is how a Velle spec says "when this is true, do that." Everything a system does in response to its data is written as a rule: send a receipt when an invoice is paid, suspend a member when a balance goes negative, sync a signup to the CRM. There is no `if`, no event handler, and no function to call. A rule names a condition and the effects that follow, and the compiler works out which commits can make the condition true.
 
-After reading this page you can write a rule header, say whether a rule reacts to a change or re-checks on a schedule, decide whether its effects belong inside the triggering transaction or after it, and recognize the compile errors a rule can draw.
+After reading this page you can write a rule header, say whether a rule reacts to a change or re-checks on a schedule, say when a rule fires a second time for the same record, decide whether its effects belong inside the triggering transaction or after it, and recognize the compile errors a rule can draw.
 
 ## The header
 
@@ -46,6 +46,240 @@ Two things follow:
 - **Re-entry fires again.** A member who recovers and goes delinquent again in September enters `Delinquent` a second time, so the rule fires a second time. You need no extra machinery to react once per occurrence. A [run-once guard](Reference-18-Run-once-guards) is for surviving a transaction boundary or a schedule, not for entry itself.
 - **A rule on an act fires once per act.** `when CorrectEmail` fires once for each `CorrectEmail` committed. It is never re-checked by a tick, so no scheduled sweep can apply an old correction twice.
 - **Aging is an entry too.** With `on commit, Daily`, an invoice whose due date passes at the daily tick enters `OverdueInvoice` at that tick, exactly as it would enter at a payment-reversal commit.
+
+## When a rule fires again
+
+A rule can fire more than once for the same record, and a rule's body can set off further firings. This section lists each way that happens, says which ones Velle allows, and shows the error for each one the compiler refuses. Every example here is checked by `compiler/src/test/kotlin/velle/rules/RuleFiresAgainTest.kt`, except the delete, which is checked by `compiler/src/test/resources/diagnostics/V25-delete-guard-evidence.velle`.
+
+The short answer: a rule's body never makes the rule fire again for the record the rule just handled. The rule fires again only when a schedule ticks, or when a record enters the condition anew. A record enters anew when the record left the condition and came back, or when the record is a *different* one, which the body created or changed.
+
+### Allowed: the body changes its own record, and the record stays in the condition
+
+```
+act Member {
+    name: text
+    balance: decimal initially 0
+    flaggedOn: DateTime?
+}
+
+act Entry {
+    member: one Member
+    amount: decimal
+}
+
+shape DelinquencyNotice {
+    member: one Member
+}
+
+shape Delinquent = Member where balance < 0
+
+rule Post when Entry {
+    member.balance = member.balance + amount
+}
+
+rule FlagDelinquent when Delinquent {
+    this.flaggedOn = now
+    DelinquencyNotice from { member: this }
+}
+```
+
+Take a member named Ada with a balance of 0. An `Entry` of -50 takes Ada's balance below zero, so Ada enters `Delinquent` and `FlagDelinquent` fires once. The body sets `flaggedOn` on Ada and creates one `DelinquencyNotice`. Ada is still delinquent after the body runs, but the rule does not fire again. The rule fires for a record that *enters* the condition, and Ada was already a member before the body's commit, so the body's commit is not an entry.
+
+A second `Entry` of -20 leaves Ada delinquent. Ada was a member before that commit and is a member after the commit, so again nothing enters, and no second notice is created.
+
+### Allowed: the record leaves the condition and comes back
+
+Take the same spec. Ada's balance goes to -50, then an `Entry` of 80 brings the balance to 30, and then an `Entry` of -40 brings the balance to -10. Ada left `Delinquent` at the second entry and entered again at the third, so `FlagDelinquent` fires a second time and creates a second `DelinquencyNotice`. Each time a record enters the condition is a new occurrence, and the rule reacts to each one. You need nothing extra to get this behaviour.
+
+### Allowed: a chain of rules over different conditions
+
+```
+act Order {
+    total: decimal
+}
+
+shape Invoice {
+    order: one Order
+}
+
+shape Receipt {
+    invoice: one Invoice
+}
+
+rule Bill when Order {
+    Invoice from { order: this }
+}
+
+rule SendReceipt when Invoice {
+    Receipt from { invoice: this }
+}
+```
+
+An `Order` fires `Bill`, which creates an `Invoice`. The new `Invoice` fires `SendReceipt`, which creates a `Receipt`. Creating a `Receipt` fires nothing, so the chain stops. One order produces one invoice and one receipt. A chain is always allowed when no rule in the chain leads back to a rule earlier in the chain.
+
+### Allowed: a scheduled rule with no guard fires at every tick
+
+```
+act Invoice {
+    due: Date
+}
+
+shape Nag {
+    invoice: one Invoice
+    sentOn: Date
+}
+
+shape Overdue = Invoice where due < today
+
+rule SendNag when Overdue on Daily {
+    Nag from { invoice: this, sentOn: today }
+}
+```
+
+A schedule does not wait for a record to enter the condition. At each tick of `Daily`, the rule fires for every invoice that is overdue at that moment ([§17](Reference-17-Schedule-triggers)). An invoice that stays overdue for two days gets two `Nag` records. That is the meaning of this spec, and the compiler accepts the spec, because the condition says nothing about what was already sent.
+
+### Allowed: a scheduled rule whose body takes its record out of the condition
+
+```
+act Invoice {
+    due: Date
+}
+
+shape Reminder {
+    invoice: one Invoice
+    sentOn: Date
+}
+
+shape Unreminded = Invoice where due < today and not exists (Reminder where invoice == this)
+
+rule Remind when Unreminded on Daily {
+    Reminder from { invoice: this, sentOn: today }
+}
+```
+
+This is the spec to write when each overdue invoice should get one reminder. The condition includes `not exists (Reminder where invoice == this)`, and the body creates that `Reminder`. After the first tick the invoice is no longer in `Unreminded`, so the next tick passes the invoice by. The invoice gets one reminder however many days pass. A condition part like this, which the body makes false, is called a [run-once guard](Reference-18-Run-once-guards).
+
+### Refused: a guard that the body never makes false
+
+```
+act Invoice {
+    due: Date
+}
+
+shape Reminder {
+    invoice: one Invoice
+    sentOn: Date
+}
+
+shape Note {
+    invoice: one Invoice
+}
+
+shape Unreminded = Invoice where due < today and not exists (Reminder where invoice == this)
+
+rule Remind when Unreminded on Daily {
+    Note from { invoice: this }
+}
+```
+
+The condition waits for a `Reminder`, but the body creates a `Note`. The invoice stays in `Unreminded` after the body runs, so the rule would fire for the same invoice at every tick. The author wrote a guard, which says the rule is meant to run once, and the body defeats the guard. The compiler refuses the rule:
+
+```
+[V2] rule 'Remind' never leaves its trigger state, so it would fire again for the same record: for example an Invoice with due 1969-12-31 at 1970-01-01T00:00:00Z still meets its condition after the body runs; make the body change what its condition reads so the condition becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests (Reference §18)
+```
+
+The compiler asks this of every rule that runs on a schedule or `after commit` and whose condition has a part written with `not`. The fix is to create the record the guard waits for, as the previous example does ([checks.md, V2](checks#v2--disarm-proof)). The `SendNag` rule above has no part written with `not`, so the compiler does not ask the question of `SendNag`.
+
+### Refused: the body creates a record that meets the rule's own condition
+
+```
+act Ticket {
+    title: text
+}
+
+rule Copy when Ticket {
+    Ticket from { title: title }
+}
+```
+
+Each `Ticket` fires `Copy`, which creates a new `Ticket`, which fires `Copy` again, without end. The compiler refuses the rule:
+
+```
+[V16] rule 'Copy' fires from what it creates itself, round and round, and never makes its own condition false; guard it so it fires once per record (Reference §18)
+```
+
+### Refused: two rules that each create the other's trigger
+
+```
+act Ping {
+    note: text
+    fromReply: boolean initially false
+}
+
+shape Pong {
+    ping: one Ping
+}
+
+shape OriginalPing = Ping where not fromReply
+
+rule Reply when Ping {
+    Pong from { ping: this }
+}
+
+rule ReReply when (Pong where ping is OriginalPing) {
+    Ping from { note: "again", fromReply: true }
+}
+```
+
+`Reply` creates a `Pong` for each `Ping`, and `ReReply` creates a `Ping` for a `Pong`. The two rules form a loop. The compiler draws a map of which rule's effects can set off which other rule, and refuses a loop on that map unless some rule in the loop takes its own record out of its own condition when the rule fires:
+
+```
+[V16] rules 'Reply' and 'ReReply' each fire from what the other creates, round and round, and neither makes its own condition false; guard one of them so it fires once per record (Reference §18)
+```
+
+The data in this spec would actually stop the loop after one round, because `ReReply` answers only an original ping and the ping that `ReReply` creates is marked `fromReply: true`. The compiler does not follow field values around a loop, so the compiler refuses the spec anyway. Write the loop out as a chain instead: give the reply its own shape, such as `PingReply`, so that no rule leads back to `Reply` ([checks.md, V16](checks#v16--quiescence-coarse)).
+
+### Refused: a delete that makes a guarded rule fire again
+
+```
+act Account { owner: text, balance: decimal initially 0 }
+act Deposit { account: one Account, amount: decimal }
+shape DepositApplication { deposit: one Deposit? initially required, note: text }
+shape UnappliedDeposit = Deposit where not exists DepositApplication for this
+
+rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
+    account.balance = account.balance + amount
+    DepositApplication from { deposit: this, note: "applied" }
+}
+
+transient act PurgeApplication { application: one DepositApplication }
+rule ApplyPurge when PurgeApplication { delete application }
+```
+
+`ApplyDeposit` is guarded by the `DepositApplication` the rule creates. Deleting that record puts the deposit back into `UnappliedDeposit`, and the next hourly run would add the deposit to the balance a second time. The compiler refuses the delete. If the business means "undo this application and apply the deposit again", record the reversal as a record of its own instead of deleting the evidence ([§12, "Deletion"](Reference-12-Assignment#deletion-delete); [checks.md, V25](checks#v25--existence-dependency-coarse)).
+
+### Refused: another rule takes the record out and back in, against a `never`
+
+One rule's commit can set off a second rule that takes a record out of a third rule's condition and puts the record back, all in one transaction. The third rule then fires twice for the same record. When a [`never`](Reference-21-never) allows only one of what the third rule creates, the compiler refuses the spec and names every rule on the path. [§21, "What the compiler checks"](Reference-21-never#what-the-compiler-checks) shows the full example.
+
+### A loop that keeps making new records is stopped while the system runs
+
+```
+act Task {
+    title: text
+    previous: one Task?
+}
+
+shape LastTask = Task where not exists (Task where previous == this)
+
+rule FollowUp when LastTask {
+    Task from { title: "follow up", previous: this }
+}
+```
+
+`FollowUp` takes its own task out of `LastTask`, because the new task points back at the old one. But the new task is itself a `LastTask`, so `FollowUp` fires for the new task, and so on without end. Each rule in this loop does take its own record out of its condition, so the check described above passes, and the compiler does not catch this loop.
+
+The system stops such a loop. When one transaction nests more than 500 commits deep, the system fails the whole transaction, and nothing the transaction wrote is kept, the act included. Do not rely on that limit. Write each loop so that the loop ends because of what the records say, as in the chain examples above.
 
 ## Transactions and `after commit`
 
