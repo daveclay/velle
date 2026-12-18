@@ -1,6 +1,6 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1, 2, and 5. Items 3 and 4 are decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
+**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1 and 2. Items 3, 4, and 5 are decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
@@ -230,7 +230,10 @@ What the example shows:
 
 **The tableau assumes UTC (decided on 2026-12-18).** In a zone with daylight saving time, the day on which the clocks change lasts 23 or 25 hours, while the tableau reads `today + 1 day` as 24 hours. That difference is not the tableau's concern. The tableau proves what holds under a clear model of time, and the model is UTC, where every day lasts 24 hours. The Velle runtime must then behave as the proof assumes, and when an author compares dates, the spec must say enough for the comparison to mean one thing. Both are work for Velle's runtime and syntax, not for the tableau. The tableau does not refuse or weaken a condition because the condition might read differently on a day when the clocks change. The README should say that the tableau reads every date and date-time in UTC.
 
-## 5. A loop through created records that never ends (follow-up 9)
+## 5. A loop through created records that never ends (follow-up 9) — decided
+
+**Decided on 2026-12-18.** The project owner judged that the author of the FollowUp spec is wrong, and that the validator should refuse the spec. The question about created records is built first, as recommended below.
+
 
 **What happens today.** Velle's V16 draws a graph from each rule to the conditions that the rule's body can make true. The graph may have a cycle only if some rule on the cycle "provably takes its record out of its own condition", which is V2's question. That answer says that the same record cannot fire the rule twice. The answer says nothing about a new record that the body creates. When the cycle runs through a creation, every firing makes a fresh record that fires the rule again, and the loop never ends.
 

@@ -17,7 +17,7 @@ A discussion with the project owner has one hub note. The hub lists the other no
 | note | status | what the note holds |
 |---|---|---|
 | [z3-parity.md](z3-parity.md) | in progress (hub) | The gaps that keep the condition solver from replacing Velle's SMT solver, a plan for each gap, the order of the work, and the follow-ups found during the work. |
-| [z3-parity-choices.md](z3-parity-choices.md) | in progress | The items that were left, each with an example, the choice, and a recommendation. Items 3 and 4 are decided; items 1, 2, and 5 wait. |
+| [z3-parity-choices.md](z3-parity-choices.md) | in progress | The items that were left, each with an example, the choice, and a recommendation. Items 3, 4, and 5 are decided; items 1 and 2 wait. |
 | [z3-parity-brief.md](z3-parity-brief.md) | reference | A copy of the brief that listed the gaps. |
 
 ## The discussion after the mutation test (2026-12-12 to 2026-12-14)
