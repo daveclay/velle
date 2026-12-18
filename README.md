@@ -1018,3 +1018,35 @@ reads. The tests are in `src/test/kotlin/conditionsolver/tableau/TakesOwnRecordI
 The question follows the same forms as the guard question, so a body with a write through a link that may lead back to the record (`partner.balance = -1`, where the partner may be
 the record itself), a creation with `for`, a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. A `for each` block that may run and writes a
 field that `condition` reads also gives `CouldNotTell`, where Velle's test 14 (`CreditEveryLargeDebtor`) answers "proven" without a chosen rule. The tests of the class pin each of these answers.
+
+## The question of Velle's check V16 about created records
+
+Velle's check V16 (quiescence) accepts a cycle of rules when some rule on the cycle takes its own record out of its condition, which is the question that `guardOf` answers. The
+guard is not enough when the cycle runs through a record that a body creates. A guard keeps the same record from setting the rule off twice, and says nothing about a new record
+that the body creates. In `examples/z3-parity/endless-follow-up.velle`, the rule `FollowUp` closes its own task, so `guardOf` answers `Guarded`, yet every firing creates a new open
+task, and the new task sets `FollowUp` off again without end. Velle needs one more question to draw the edges of its graph: from the rule that creates a record to each rule that the
+record can set off. The class `BodyQuestions` answers the question with `BodyQuestions(conditions).createsInto(ruleName, condition, assumed = AssumedProhibitions.None)`, and
+`createsIntoOwnCondition(ruleName)` asks the question for the condition of the rule itself.
+
+### What the question asks
+
+Can a record that one firing of the rule creates be in `condition` right after the commit of the rule? The record that the rule fires for is in the condition of the rule before the
+body. The function asks once for each creation of the body whose shape matches a base shape of `condition`, and reads the created record in the state after the commit in the same way as the
+refusal analysis reads a created record. The body is read as the other two questions read the body: a creation named with `as`, a created field that the checker cannot read, and a
+`for each` block (the tableau gets the fact that each block has an empty source, and a clash proves the creation outside only when the blocks write nothing that `condition` reads).
+
+### The answers
+
+`createsInto` returns a `CreatingInAnswer`.
+
+- `ProvenCannot` means that no record that the body creates can be in `condition`. Either the body creates nothing of a shape that `condition` matches, or the tableau shows a clash for every
+  matching creation.
+- `CanCreateInto(example, created, base)` means that a firing can create such a record, with an example that the concrete run confirms: the run of the rule on the example
+  (`TransactionRun`, with `stopAfterFirstCommit`) makes the created record, and the evaluator finds the record in `condition` in the state right after the commit. `created` says in
+  words which creation makes the record, such as "the Task record that FollowUp creates", and `base` is the base shape of `condition` that the record matches.
+- `CouldNotTell(reason)` is every other case: the rule fires when a record leaves its condition, a matching creation sits inside a `for each` block, the body has a form that the effects do not follow
+  (the compact creation `Shape for record`, for example), the tableau stopped or found no clash but built no example, or the run did not confirm the example. A body with `delete this` outside every
+  block is read as if the deletion did not exist, so a clash is not trusted there (the deletion could change what `condition` reads) and gives `CouldNotTell`, while a confirmed run still gives `CanCreateInto`.
+
+The tests are in `src/test/kotlin/conditionsolver/tableau/CreatesIntoTest.kt`: the endless follow-up and its closed variant, a creation of another shape, a ping-pong pair through two rules,
+a created ticket whose level depends on the old ticket, the one-step cascade from `AdmitMember` to `SendWelcome` in the membership example, and a rule that fires on leaving a condition.

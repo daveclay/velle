@@ -84,6 +84,22 @@ sealed interface TakingInAnswer {
     data class CouldNotTell(val reason: String) : TakingInAnswer
 }
 
+/** The answer to "can a record that one firing of a rule creates be in a condition right after the commit of the rule?". */
+sealed interface CreatingInAnswer {
+    /** No record that the body creates can be in the condition after the commit: the body creates nothing of a shape that the condition matches, or the tableau shows that every such creation falls outside. */
+    data object ProvenCannot : CreatingInAnswer
+
+    /**
+     * A firing exists that creates a record that is in the condition right after the commit. [example] is a finite example, and a concrete run of the rule on the example,
+     * with the independent evaluator, confirmed the answer. [created] says in words which creation of the body makes the record, such as "the Task record that FollowUp creates".
+     * [base] is the base shape of the condition that the created record matches.
+     */
+    data class CanCreateInto(val example: Example, val created: String, val base: String) : CreatingInAnswer
+
+    /** The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. */
+    data class CouldNotTell(val reason: String) : CreatingInAnswer
+}
+
 /**
  * Questions about what the body of a rule does to the record that the rule fires for. The questions read the body as [BodyEffects] does, so a body that the effects
  * cannot follow gives the answer "could not tell" and never a wrong answer.
@@ -197,6 +213,142 @@ class BodyQuestions(private val conditions: Conditions) {
             if (answer !is TakingInAnswer.ProvenCannot) return answer
         }
         return TakingInAnswer.ProvenCannot
+    }
+
+    /**
+     * Can one firing of the rule named [rule] create a record that is in [condition] right after the commit of the rule? The record that the rule fires for is in the
+     * condition of the rule before the body. A guard (see [guardOf]) keeps the same record from setting the rule off twice, and says nothing about a new record that the body
+     * creates. A cycle of rules in which each rule creates the record that sets off the next rule never ends, even when every rule is guarded, so Velle's check V16 needs this
+     * answer for each pair of rules.
+     *
+     * The function asks once for each creation of the body whose shape matches a base shape of [condition], and answers [CreatingInAnswer.ProvenCannot] only when every
+     * creation is proven outside. A possible answer is [CreatingInAnswer.CanCreateInto] only when a concrete run of the rule on the example confirms that the created record
+     * is in [condition] right after the commit. The order of the checks:
+     *
+     * 1. The rule fires when a record leaves its condition: [CreatingInAnswer.CouldNotTell], as in [takesOwnRecordInto].
+     * 2. The body creates nothing of a shape that [condition] matches: [CreatingInAnswer.ProvenCannot].
+     * 3. A matching creation sits inside a `for each` block: [CreatingInAnswer.CouldNotTell], because the checker does not read the values that a block gives the creation.
+     * 4. The tableau is asked once for each matching creation, with the created record read in the state after the commit, as the refusal analysis reads a created record.
+     *    A contradiction proves the creation outside, a possible answer needs the confirming run, and every other case is [CreatingInAnswer.CouldNotTell].
+     *
+     * The body is read as in [takesOwnRecordInto]: a creation named with `as`, a created field that the checker cannot read, and a `for each` block (the checker adds the
+     * fact that every source is empty, and a contradiction counts only when the blocks write nothing that [condition] reads). A `delete this` outside every block is read
+     * as no effect on the created record, and then a contradiction is not trusted, because the deletion could change what [condition] reads. By default no prohibition is
+     * assumed in the state before the body, as in [guardOf]. Pass [assumed] to assume the prohibitions.
+     */
+    fun createsInto(rule: String, condition: velle.RefExpr, assumed: AssumedProhibitions = AssumedProhibitions.None): CreatingInAnswer {
+        val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
+        if (resolved.decl.trigger.exit) {
+            return CreatingInAnswer.CouldNotTell("the rule fires when a record leaves its condition, and the question is about a record that is in the condition of the rule before the body")
+        }
+        if (resolved.bases.isEmpty()) return CreatingInAnswer.CouldNotTell("the condition of the rule names no shape that the checker knows")
+        val targetBases = conditions.basesOf(condition)
+        val decl = resolved.decl
+        val matching = bodyOf(decl.body).creates.filter { s -> targetBases.any { effects.sameShape(s.item.shape, it) } }
+        if (matching.isEmpty()) return CreatingInAnswer.ProvenCannot
+        matching.firstOrNull { it.inLoop }?.let {
+            return CreatingInAnswer.CouldNotTell("the body creates a ${it.item.shape} record inside a `for each` block, and the checker does not read the values that a block gives a creation")
+        }
+        val trigger = conditions.expanded(resolved.condition)
+        val entered = conditions.expanded(conditions.resolve(condition))
+        for (part in listOf(trigger, entered)) {
+            part.unresolvedReasons().firstOrNull()?.let { return CreatingInAnswer.CouldNotTell("a condition of the question has a part that the checker cannot read: $it") }
+        }
+        val tableau = tableauFor(assumed) ?: return CreatingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        var unknown: CreatingInAnswer.CouldNotTell? = null
+        for (base in resolved.bases.sorted()) {
+            val q = GuardRule(rule, base, decl, decl.condition)
+            val answers = try {
+                createsIntoBase(q, trigger, entered, targetBases, tableau)
+            } catch (e: Unsupported) {
+                listOf(CreatingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}"))
+            }
+            for (answer in answers) when (answer) {
+                is CreatingInAnswer.CanCreateInto -> return answer
+                is CreatingInAnswer.CouldNotTell -> if (unknown == null) unknown = answer
+                CreatingInAnswer.ProvenCannot -> {}
+            }
+        }
+        return unknown ?: CreatingInAnswer.ProvenCannot
+    }
+
+    /** [createsInto] for the condition that the rule itself waits for: can a firing create a record that sets off the same rule again? */
+    fun createsIntoOwnCondition(rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): CreatingInAnswer {
+        val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
+        return createsInto(rule, resolved.decl.condition, assumed)
+    }
+
+    /** The answers of [createsInto] for the one base shape of the rule [GuardRule.subject], one answer for each creation outside the blocks that matches [targetBases]. */
+    private fun createsIntoBase(q: GuardRule, trigger: Condition, entered: Condition, targetBases: Set<String>, tableau: Tableau): List<CreatingInAnswer> {
+        val record = RecordValue(Subject(q.subject))
+        val blocks = q.decl.body.any { it is ForEach }
+        // A `delete this` outside every block is dropped from the reading, because the question is about the created record. The run that confirms an answer follows the deletion.
+        val deletesThis = deletesItsOwnRecord(q)
+        val read = if (deletesThis) object : BodyRule by q {
+            override val body = Body(q.body.assigns, q.body.creates, q.body.deletes.filter { !(!it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty()) })
+        } else q
+        val commit = effects.effectsOf(read, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true)
+        val state = commit.applyTo(effects.emptyState)
+        val conflict = if (blocks) blocksWriteWhatTheConditionReads(q, entered) else null
+        val empty = q.decl.body.filterIsInstance<ForEach>().map { block ->
+            val expr = emptyBlockExpr(block) ?: throw Unsupported("a `for each` block has a first source that the checker cannot test for emptiness")
+            q.conditionOf(expr)
+        }
+        val answers = mutableListOf<CreatingInAnswer>()
+        for ((index, made) in state.made.withIndex()) {
+            val base = targetBases.sorted().firstOrNull { effects.sameShape(made.created.shape, it) } ?: continue
+            val words = "the ${made.created.shape} record that ${q.name} creates"
+            val after = effects.lower(state, entered, index, subjectIsNew = true)
+            val verdict = tableau.canAllHold(q.subject, listOf(trigger, after))
+            if (verdict is Verdict.Contradictory) {
+                answers += when {
+                    deletesThis -> CreatingInAnswer.CouldNotTell("the body deletes the record that it fires for, and the checker does not read what the deletion does to $words")
+                    conflict != null -> CreatingInAnswer.CouldNotTell("the body has a `for each` block that may run, and $conflict")
+                    else -> CreatingInAnswer.ProvenCannot
+                }
+                continue
+            }
+            val withBlocks = if (blocks) tableau.canAllHold(q.subject, listOf(trigger, after) + empty) else verdict
+            answers += when (withBlocks) {
+                is Verdict.Possible -> confirmCreation(q, trigger, entered, index, made.created.shape, withBlocks.sketch, words, base)
+                is Verdict.Contradictory -> CreatingInAnswer.CouldNotTell("the tableau found no record when the blocks run no times, and the checker does not follow a block that runs")
+                is Verdict.NoClashFound -> CreatingInAnswer.CouldNotTell("the tableau found no clash but cannot show a firing that creates the record: ${withBlocks.opaque.joinToString("; ").ifEmpty { withBlocks.closing ?: "some part of the condition is not reasoned about exactly" }}")
+                is Verdict.CouldNotTell -> CreatingInAnswer.CouldNotTell("the tableau stopped: ${withBlocks.why}")
+            }
+        }
+        return answers
+    }
+
+    /**
+     * Fires the rule on the example and stops after the commit. The record that the creation number [index] makes is the record of the new state that the example lacks
+     * (the creations of the body get consecutive new identifiers, in the order of the body). The function then asks the evaluator that [trigger] holds for the record of
+     * the example, and that [entered] holds for the created record.
+     */
+    private fun confirmCreation(q: GuardRule, trigger: Condition, entered: Condition, index: Int, shape: String, sketch: Sketch, words: String, base: String): CreatingInAnswer {
+        val example = sketch.example ?: return CreatingInAnswer.CouldNotTell("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
+        if (evaluator.holds(example, 0, trigger) == false) return CreatingInAnswer.CouldNotTell("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
+        val result = try {
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, stopAfterFirstCommit = true).run(example, TransactionStart.Direct(q.name, 0))
+        } catch (e: RuntimeException) {
+            return CreatingInAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${e.message}")
+        }
+        val settled = when (result) {
+            is TransactionResult.CutShort -> return CreatingInAnswer.CouldNotTell("the run of the rule on the example was cut short: ${result.why}")
+            is TransactionResult.CannotRun -> return CreatingInAnswer.CouldNotTell("the run of the rule on the example cannot go on: ${result.why}")
+            is TransactionResult.Settled -> result
+        }
+        if (settled.failed.isNotEmpty()) return CreatingInAnswer.CouldNotTell("the run of the rule on the example gives a required field an absent value, so the commit does not happen")
+        val known = example.records.map { it.id }.toSet()
+        val fresh = settled.state.records.filter { it.id !in known }.sortedBy { it.id }
+        val made = fresh.getOrNull(index)
+        if (made == null || made.shape != shape) {
+            return CreatingInAnswer.CouldNotTell("the run of the rule on the example does not make the ${shape} record that the question follows, so the example does not confirm the tableau")
+        }
+        return when (evaluator.holds(settled.state, made.id, entered)) {
+            true -> CreatingInAnswer.CanCreateInto(example, words, base)
+            false -> CreatingInAnswer.CouldNotTell("the run of the rule on the example makes a record that is outside the condition, so the example does not confirm the tableau")
+            null -> CreatingInAnswer.CouldNotTell("the evaluator cannot decide the condition after the run: ${evaluator.why ?: "no reason given"}")
+        }
     }
 
     private fun tableauFor(assumed: AssumedProhibitions): Tableau? = when (assumed) {
