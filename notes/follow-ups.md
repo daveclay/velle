@@ -7,9 +7,9 @@
 | Group | Open items |
 |---|---|
 | Waiting on a decision by the project owner | 4 |
-| Ready to build here, with no decision needed | 2 |
+| Ready to build here, with no decision needed | 1 |
 | Waiting for the fold into Velle, or Velle's own work | 7 |
-| Recorded but not planned, because no spec needs them | 6 |
+| Recorded but not planned, because no spec needs them | 7 |
 | **Total open** | **19** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
@@ -23,10 +23,9 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 3. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
 4. **Nine small conventions of the prohibitions by moment.** Examples are which moment an `after commit` rule uses and how a rule that names both a commit and a schedule is reported. Most follow the refusal checks, and none changes a verdict in any spec. The project owner can confirm the conventions as a group or change any of them. (notes/prohibitions-by-moment.md, "Open decisions")
 
-## Ready to build here, with no decision needed (2)
+## Ready to build here, with no decision needed (1)
 
-1. **The rest of follow-up 9: `createsInto` reads fewer body forms than the other two body questions.** A creation inside a `for each` block and the short creation `Shape for x` still answer "could not tell" there. (notes/z3-parity.md, follow-up 9)
-2. **The parts of the inventory that were not measured.** These are the gate findings of V5 and V27, the delete-reach questions for write sites, and V40 asked with Velle's own choice of prohibitions. (notes/z3-parity-inventory.md, "What this comparison did not settle")
+1. **The parts of the inventory that were not measured.** These are the gate findings of V5 and V27, the delete-reach questions for write sites, and V40 asked with Velle's own choice of prohibitions. (notes/z3-parity-inventory.md, "What this comparison did not settle")
 
 ## Waiting for the fold into Velle, or Velle's own work (7)
 
@@ -38,7 +37,7 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 6. **Velle's older copy of this code** in `velle.conditionsolver`, which Velle's validator does not call. (notes/z3-parity-inventory.md, gaps)
 7. **Velle's runtime throws the cascade limit (S3) as an uncaught exception,** so `velle try` prints a stack trace in place of a report. (notes/z3-parity.md, follow-up 11)
 
-## Recorded but not planned, because no spec needs them (6)
+## Recorded but not planned, because no spec needs them (7)
 
 1. **Body forms that the body questions still do not read:** a write inside a `for each` block, a write through a filtered left side, `then`, a delete of another record, and a `latest` over a collection that the rule adds to. No example spec uses them. (notes/z3-parity.md, follow-up 8)
 2. **The refusal checks using the new readings of a body.** The body questions read more of a body than the refusal checks do. Turning the readings on for the refusal checks is a separate choice, to be measured first. (notes/z3-parity-choices.md, item 1)
@@ -46,3 +45,4 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 4. **The mutant `mem-selfreferral-widened`,** whose planted bug `--check` missed before follow-up 13 and still misses. (notes/prohibitions-by-moment.md)
 5. **Answers where this project proves more than Velle:** 31 V38 answers prove "cannot" and 18 show a confirmed example where Velle says "not proven". These are not gaps, but the fold must decide which answer Velle reports. (notes/z3-parity.md, follow-up 8)
 6. **A negative duration literal, such as `-90 seconds`.** The resolver reads the literal as `0 - duration`, which neither the tableau nor the evaluator reads, so a condition such as `x == -90 seconds` stays unread. No example spec writes one; a spec can write `x + 90 seconds == 0 seconds` instead. Found while the difference of two date-times was built. (notes/z3-parity.md, follow-up 4)
+7. **The rest of follow-up 9: a creation inside a `for each` block answers "could not tell" in `createsInto`.** The short creation `Shape for x` is read since 2026-12-19. The loop creation needs a reading of the loop variable in `BodyEffects.effectsOf` and a run of a block that has elements in `TransactionRun`, both shared with the refusal checks, so the item stays open and no example spec needs the form. (notes/z3-parity.md, follow-up 9) Moved here on 2026-12-19: the reading needs new code in the effects and the run that the refusal checks share, and no example spec creates inside a block into a condition that a rule waits for.

@@ -235,7 +235,7 @@ class BodyQuestions(private val conditions: Conditions) {
      * 4. The tableau is asked once for each matching creation, with the created record read in the state after the commit, as the refusal analysis reads a created record.
      *    A contradiction proves the creation outside, a possible answer needs the confirming run, and every other case is [CreatingInAnswer.CouldNotTell].
      *
-     * The body is read as in [takesOwnRecordInto]: a creation named with `as`, a created field that the checker cannot read, and a `for each` block (the checker adds the
+     * The body is read as in [takesOwnRecordInto]: a short creation `Shape for x` (read as the long form, in the effects and in the confirming run), a creation named with `as`, a created field that the checker cannot read, and a `for each` block (the checker adds the
      * fact that every source is empty, and a contradiction counts only when the blocks write nothing that [condition] reads). A `delete this` outside every block is read
      * as no effect on the created record, and then a contradiction is not trusted, because the deletion could change what [condition] reads. By default no prohibition is
      * assumed in the state before the body, as in [guardOf]. Pass [assumed] to assume the prohibitions.
@@ -291,7 +291,7 @@ class BodyQuestions(private val conditions: Conditions) {
         val read = if (deletesThis) object : BodyRule by q {
             override val body = Body(q.body.assigns, q.body.creates, q.body.deletes.filter { !(!it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty()) })
         } else q
-        val commit = effects.effectsOf(read, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true)
+        val commit = effects.effectsOf(read, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
         val state = commit.applyTo(effects.emptyState)
         val conflict = if (blocks) blocksWriteWhatTheConditionReads(q, entered) else null
         val empty = q.decl.body.filterIsInstance<ForEach>().map { block ->
@@ -332,7 +332,7 @@ class BodyQuestions(private val conditions: Conditions) {
         val example = sketch.example ?: return CreatingInAnswer.CouldNotTell("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
         if (evaluator.holds(example, 0, trigger) == false) return CreatingInAnswer.CouldNotTell("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, stopAfterFirstCommit = true).run(example, TransactionStart.Direct(q.name, 0))
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = true).run(example, TransactionStart.Direct(q.name, 0))
         } catch (e: RuntimeException) {
             return CreatingInAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${e.message}")
         }

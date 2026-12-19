@@ -137,8 +137,7 @@ class CreatesIntoTest {
 
     @Test
     fun `6 admitting a member creates a member that SendWelcome fires for, an edge that has no cycle`() {
-        // The run does not read the compact `for` creation form, so the welcome note is written out in full, as TreeOfConsequencesTest does.
-        val text = File("../velle/examples/membership/membership.velle").readText().replace("WelcomeNote for this sentOn: now", "WelcomeNote from { member: this, sentOn: now }")
+        val text = File("../velle/examples/membership/membership.velle").readText()
         val model = Model(Parser.parse(text))
         val q = BodyQuestions(Conditions(model, readHeld = true))
         val answer = q.createsInto("AdmitMember", model.rules.getValue("SendWelcome").condition)
@@ -163,5 +162,69 @@ class CreatesIntoTest {
         val answer = creates(spec, "Cleared", "Cleared")
         assertIs<CreatingInAnswer.CouldNotTell>(answer, answer.toString())
         assertTrue("leaves its condition" in answer.reason, answer.reason)
+    }
+
+    private fun shortSpec(created: String) = """
+        act Task { title: text  done: boolean initially false }
+        shape Reminder { task: one Task }
+        shape Unreminded = Task where not exists Reminder for this
+        shape OpenReminder = Reminder where not task.done
+        rule Remind when Unreminded {
+            $created
+        }
+        rule Chase when OpenReminder { }
+    """
+
+    @Test
+    fun `8 a short creation that makes a reminder of an open task creates into the condition of Chase, and the run confirms`() {
+        val answer = canCreate(shortSpec("Reminder for this"), "Remind", "Chase")
+        assertEquals("Reminder", answer.base)
+        assertEquals("the Reminder record that Remind creates", answer.created)
+    }
+
+    @Test
+    fun `8 a short creation of a record that the condition does not match cannot create into the condition`() {
+        val spec = """
+            act Task { title: text  done: boolean initially false }
+            shape Reminder { task: one Task }
+            shape DoneReminder = Reminder where task.done
+            shape DoneTask = Task where done
+            shape OpenTask = Task where not done
+            rule Remind when DoneTask {
+                Reminder for this
+            }
+            rule Open when OpenTask {
+                Reminder for this
+            }
+            rule Chase when DoneReminder { }
+        """
+        // Remind creates a reminder for a task that is done, so the reminder is in DoneReminder. Open creates a reminder for an open task, so the reminder is not.
+        assertCannot(spec, "Open", "Chase")
+        canCreate(spec, "Remind", "Chase")
+    }
+
+    @Test
+    fun `9 the endless follow-up example still creates into its own condition`() {
+        val model = Model(Parser.parse(File("examples/z3-parity/endless-follow-up.velle").readText()))
+        val q = BodyQuestions(Conditions(model, readHeld = true))
+        assertIs<CreatingInAnswer.CanCreateInto>(q.createsIntoOwnCondition("FollowUp"))
+    }
+
+    @Test
+    fun `10 a creation inside a for each block still gives could not tell, with a reason`() {
+        val spec = """
+            act Task { title: text  done: boolean initially false }
+            act Batch { label: text }
+            shape OpenTask = Task where not done
+            rule Spawn when Batch {
+                for each t in Task {
+                    Task from { title: label }
+                }
+            }
+            rule Work when OpenTask { done = true }
+        """
+        val answer = creates(spec, "Spawn", "Work")
+        assertIs<CreatingInAnswer.CouldNotTell>(answer, answer.toString())
+        assertTrue("for each" in answer.reason, answer.reason)
     }
 }

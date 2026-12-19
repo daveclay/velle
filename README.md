@@ -1010,7 +1010,7 @@ that id. Only the guard question follows names, so the refusal checks still stop
 the same field that Velle's runtime fills (`Model.typeMatchedFields`), and any field that the creation lists after the target is added as in the long form. The target may be `this`
 or a path of links, such as `this.patient`. `guardOf` and `takesOwnRecordInto` read the short form as the long form, and the run that confirms an answer reads the short form too,
 so the rule `Remind` of the example above answers `Guarded`. The checker still answers `CouldNotTell` when no field or more than one field takes the target, and when the target
-is a record that the same body creates and names with `as`. The refusal checks and `createsInto` do not read the short form yet: the option `readCompactFor` of `BodyEffects.effectsOf`
+is a record that the same body creates and names with `as`. The guard question, the V38 question, and `createsInto` read the short form, and the refusal checks do not read the form yet: the option `readCompactFor` of `BodyEffects.effectsOf`
 (and of `TransactionRun`) is off unless a question turns the option on, so turning the form on for the refusal checks later is one switch. The tests are in
 `src/test/kotlin/conditionsolver/tableau/ShortCreationTest.kt`.
 
@@ -1082,7 +1082,7 @@ reads. The tests are in `src/test/kotlin/conditionsolver/tableau/TakesOwnRecordI
 
 ### What is not followed yet
 
-The question follows the same forms as the guard question, so a body with a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. The short creation `Shape for x` is followed, as the guard question follows the form. A `for each` block that may run and writes a
+The question follows the same forms as the guard question, so a body with a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. The short creation `Shape for x` is followed, as the guard question follows the form (in the effects and in the confirming run). A `for each` block that may run and writes a
 field that `condition` reads also gives `CouldNotTell`, where Velle's test 14 (`CreditEveryLargeDebtor`) answers "proven" without a chosen rule. The tests of the class pin each of these answers.
 
 ## The question of Velle's check V16 about created records
@@ -1110,8 +1110,8 @@ refusal analysis reads a created record. The body is read as the other two quest
 - `CanCreateInto(example, created, base)` means that a firing can create such a record, with an example that the concrete run confirms: the run of the rule on the example
   (`TransactionRun`, with `stopAfterFirstCommit`) makes the created record, and the evaluator finds the record in `condition` in the state right after the commit. `created` says in
   words which creation makes the record, such as "the Task record that FollowUp creates", and `base` is the base shape of `condition` that the record matches.
-- `CouldNotTell(reason)` is every other case: the rule fires when a record leaves its condition, a matching creation sits inside a `for each` block, the body has a form that the effects do not follow
-  (the compact creation `Shape for record`, for example), the tableau stopped or found no clash but built no example, or the run did not confirm the example. A body with `delete this` outside every
+- `CouldNotTell(reason)` is every other case: the rule fires when a record leaves its condition, a matching creation sits inside a `for each` block (the effects do not follow a creation that a block holds, and the run does not run a block that has elements),
+  the body has a form that the effects do not follow (a filtered left side or a `then`, for example), the tableau stopped or found no clash but built no example, or the run did not confirm the example. A body with `delete this` outside every
   block is read as if the deletion did not exist, so a clash is not trusted there (the deletion could change what `condition` reads) and gives `CouldNotTell`, while a confirmed run still gives `CanCreateInto`.
 
 The tests are in `src/test/kotlin/conditionsolver/tableau/CreatesIntoTest.kt`: the endless follow-up and its closed variant, a creation of another shape, a ping-pong pair through two rules,
