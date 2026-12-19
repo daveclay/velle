@@ -6,25 +6,25 @@
 
 | Group | Open items |
 |---|---|
-| Waiting on a decision by the project owner | 1 |
+| Waiting on a decision by the project owner | 0 |
 | Ready to build here, with no decision needed | 1 |
-| Waiting for the fold into Velle, or Velle's own work | 8 |
+| Waiting for the fold into Velle, or Velle's own work | 9 |
 | Recorded but not planned, because no spec needs them | 8 |
 | **Total open** | **18** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Item 2 of that note (follow-up 7) is under "Recorded but not planned" since 2026-12-19. The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
-Closed on 2026-12-19 by the two rules of notes/validation-landscape.md: the rules themselves (confirmed), and the nine conventions of notes/prohibitions-by-moment.md (confirmed as a group). Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 4, 5, 6, 8 (for Velle's example specs), 10, 12, 13, 14, 15, and 16 of notes/z3-parity.md.
+Decided on 2026-12-19: OQ334 (a record may not come back to a rule within one request). Closed on 2026-12-19 by the two rules of notes/validation-landscape.md: the rules themselves (confirmed), and the nine conventions of notes/prohibitions-by-moment.md (confirmed as a group). Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 4, 5, 6, 8 (for Velle's example specs), 10, 12, 13, 14, 15, and 16 of notes/z3-parity.md.
 
-## Waiting on a decision by the project owner (1)
+## Waiting on a decision by the project owner (0)
 
-1. **Whether a record may enter the same rule twice in one request (Velle's OQ334).** The measurements found no such loop in Velle's example specs. The rest of follow-up 9, the proof that a round of a loop repeats, depends on this decision. The two rules of notes/validation-landscape.md do not answer this item, because the item asks what the language means, not how a check judges. (notes/z3-parity.md, follow-up 9; notes/reentry-measurement.md)
+Nothing waits on the project owner.
 
 ## Ready to build here, with no decision needed (1)
 
 1. **The guard question takes the moment of the rule.** Rule 2 of notes/validation-landscape.md (confirmed 2026-12-19) settles the disagreement with the decision of 2026-12-17: `guardOf` asks a rule on a schedule or behind `after commit` at rest, with every prohibition, which removes the `TopUp` false alarm. The build measures every example spec, and any changed verdict goes to the project owner before the commit. (notes/validation-landscape.md, "Where the decisions disagree", item 2)
 
-## Waiting for the fold into Velle, or Velle's own work (8)
+## Waiting for the fold into Velle, or Velle's own work (9)
 
 1. **V16's graph of rules.** The questions that would give V16 its edges are built here (`guardOf`, `takesOwnRecordInto`, `createsInto`), but the graph and the search for cycles belong to Velle. (notes/z3-parity.md, follow-up 9; notes/z3-parity-inventory.md)
 2. **V38 as a whole check.** The question is ready here, and the check around the question is Velle's. (notes/z3-parity-inventory.md, question 4)
@@ -34,6 +34,7 @@ Closed on 2026-12-19 by the two rules of notes/validation-landscape.md: the rule
 6. **Velle's older copy of this code** in `velle.conditionsolver`, which Velle's validator does not call. (notes/z3-parity-inventory.md, gaps)
 7. **Velle's runtime throws the cascade limit (S3) as an uncaught exception,** so `velle try` prints a stack trace in place of a report. (notes/z3-parity.md, follow-up 11)
 8. **Follow-up 11: the loop through another record (`bill-loop`).** Under rule 2 of notes/validation-landscape.md, an endless loop is an error only with a run, and the run of this spec hits Velle's uncaught cascade limit (item 7). Moved here from the owner's decisions on 2026-12-19. (notes/z3-parity.md, follow-up 11)
+9. **Velle forbids a record to come back to a rule within one request (OQ334, decided by the project owner on 2026-12-19).** The language, the runtime, and V16 change in Velle first; the project owner expects work in Velle beyond the check. Under rule 2 of notes/validation-landscape.md the check gives an error when the checker can show a run in which a record comes back, and a notice when the checker cannot tell. This project already answers the question for a rule's own record (`takesOwnRecordInto`) and for a created record (`createsInto`). The question for a record that another rule pushes back (follow-up 11, item 8) is the missing piece, and waits until Velle has the rule. A proof that a round of a loop repeats is no longer needed, because one return is already the failure. (notes/reentry-measurement.md; notes/z3-parity.md, follow-ups 9 and 11)
 
 ## Recorded but not planned, because no spec needs them (8)
 

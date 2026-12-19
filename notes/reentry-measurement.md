@@ -1,6 +1,6 @@
 # How often a record could come back to the same rule in Velle's example specs
 
-**Status (2026-12-18): done.** This note records a measurement that the project owner asked for while deciding whether a record may enter the same rule twice in one request (Velle's OQ334). The hub of the discussion is notes/z3-parity.md, follow-up 9.
+**Status (2026-12-18): done.** This note records a measurement that the project owner asked for while deciding whether a record may enter the same rule twice in one request (Velle's OQ334). **Decided on 2026-12-19:** the project owner rejects re-entry, so a record may not come back to a rule within one request. The work to put the rule into the language and the runtime is Velle's. The hub of the discussion is notes/z3-parity.md, follow-up 9.
 
 ## The question
 

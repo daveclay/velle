@@ -171,10 +171,10 @@ The project owner confirmed both rules on 2026-12-19, and the open items resolve
 | Follow-up 7, a created record with a conditional field | Group 2. The answer "could not tell" is a notice, which the rules allow. Moved to "recorded but not planned". |
 | Follow-up 11, the bill loop | Group 2. An endless loop is an error only with a run, and the run here hits Velle's runtime crash, which is Velle's item. Moved to "waiting for the fold". |
 | The nine conventions of the moment | Each convention picks a moment, and every moment that the conventions pick contains every reachable state at that point, so each proof stays sound. Confirmed as a group. |
-| OQ334, whether a record may enter a rule twice in one request | Neither rule answers this item. The item asks what Velle's language means, not how a check judges, so the item stays with the project owner. |
+| OQ334, whether a record may enter a rule twice in one request | Neither rule answers this item, because the item asks what Velle's language means. The project owner decided on 2026-12-19 that a record may not come back to a rule within one request. The check then belongs to group 2: an error with a run in which a record comes back, a notice otherwise. The work starts in Velle. |
 
 ## What the rules do not settle
 
-- **What counts as a failure.** The rules say how to judge a failure, not what a failure is. Whether a rule that keeps firing for the same record is a failure at all (V2) is a question about the language, as the project owner noted on 2026-12-18. So is OQ334.
+- **What counts as a failure.** The rules say how to judge a failure, not what a failure is. Whether a rule that keeps firing for the same record is a failure at all (V2) is a question about the language, as the project owner noted on 2026-12-18. So was OQ334, which the project owner decided on 2026-12-19: a record may not come back to a rule within one request.
 - **The checks that stay in Velle.** The graph of V16, the declared limits of V38, and the rows of V41 belong to Velle. The rules describe how their verdicts should be judged once the questions come from this project.
 - **The judge of an example.** Velle's runtime and this project's evaluator both run examples. The fold must pick one (notes/follow-ups.md, "Waiting for the fold").
