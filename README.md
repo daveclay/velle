@@ -971,13 +971,32 @@ for an `AccountReview` of the member, and the field `review` of the `AuditEntry`
 The run that confirms an example (`TransactionRun` with `runNamedCreations`) gives each named record the id that the landing of the writes will give, and points the field at
 that id. Only the guard question follows names, so the refusal checks still stop at a named creation.
 
+### The short creation `Shape for x`
+
+`Reminder for this` means the same as `Reminder from { task: this }`. The word `for` fills the one stored field of the new shape whose type accepts a record of the target's shape,
+the same field that Velle's runtime fills (`Model.typeMatchedFields`), and any field that the creation lists after the target is added as in the long form. The target may be `this`
+or a path of links, such as `this.patient`. `guardOf` and `takesOwnRecordInto` read the short form as the long form, and the run that confirms an answer reads the short form too,
+so the rule `Remind` of the example above answers `Guarded`. The checker still answers `CouldNotTell` when no field or more than one field takes the target, and when the target
+is a record that the same body creates and names with `as`. The refusal checks and `createsInto` do not read the short form yet: the option `readCompactFor` of `BodyEffects.effectsOf`
+(and of `TransactionRun`) is off unless a question turns the option on, so turning the form on for the refusal checks later is one switch. The tests are in
+`src/test/kotlin/conditionsolver/tableau/ShortCreationTest.kt`.
+
+```velle
+act Task { title: text }
+shape Reminder { task: one Task }
+shape Unreminded = Task where not exists Reminder for this
+rule Remind when Unreminded on Hourly {
+    Reminder for this
+}
+```
+
 ### What is not followed yet
 
 A body that deletes the rule's own record with `delete this`, outside every `for each` block, is a guard at once: the record is gone, so the record cannot meet the condition again,
 and the other statements of the body do not matter. A `delete this` inside a block does not count, because the block may run zero times (Velle's compiler reads the body the same way).
 
 Today the effects of a body stop at these statements, and `guardOf` then answers `CouldNotTell` with the reason: a delete of another record, a write
-through a link that may lead back to the record, a creation with `for`, a filtered left side, and a body with `then`. A body that sets the new record to a choice such as `if note == "x" then this else none` also
+through a link that may lead back to the record, a filtered left side, and a body with `then`. A body that sets the new record to a choice such as `if note == "x" then this else none` also
 gives `CouldNotTell`, because the tableau reasons about a comparison with such a choice only as an opaque part. The tests in
 `src/test/kotlin/conditionsolver/tableau/GuardOfTest.kt` pin each of these answers, so that a test fails when the effect is added.
 
@@ -1021,7 +1040,7 @@ reads. The tests are in `src/test/kotlin/conditionsolver/tableau/TakesOwnRecordI
 ### What is not followed yet
 
 The question follows the same forms as the guard question, so a body with a write through a link that may lead back to the record (`partner.balance = -1`, where the partner may be
-the record itself), a creation with `for`, a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. A `for each` block that may run and writes a
+the record itself), a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. The short creation `Shape for x` is followed, as the guard question follows the form. A `for each` block that may run and writes a
 field that `condition` reads also gives `CouldNotTell`, where Velle's test 14 (`CreditEveryLargeDebtor`) answers "proven" without a chosen rule. The tests of the class pin each of these answers.
 
 ## The question of Velle's check V16 about created records

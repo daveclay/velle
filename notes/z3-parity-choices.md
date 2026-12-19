@@ -1,12 +1,12 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-18): in progress.** This note waits for the project owner's choices on items 1 and 2. Items 3, 4, and 5 are decided. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
+**Status (2026-12-18): in progress.** This note waits for the project owner's choice on item 2. Items 3, 4, and 5 are decided, and item 1 is decided (2026-12-18) and in progress: one form per commit. The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
 The examples below were run on 2026-12-18 at commit 71be9fa. Each answer that the note quotes is the answer that the code gave on that day.
 
-## 1. Body forms that the guard question does not follow yet (follow-up 8)
+## 1. Body forms that the guard question does not follow yet (follow-up 8) — decided, in progress
 
 **What happens today.** The guard question asks whether a rule's body takes the rule's record out of the rule's condition. The V38 question asks whether a body can take the record into some other condition. Both questions read what the body writes. When a body uses one of the forms below, the questions cannot tell what the body writes, so they answer "could not tell". Velle turns that answer into a notice, not an error, so these cases never block a compile.
 
@@ -29,7 +29,7 @@ rule WarnPartner when Overdrawn on Hourly {
 
 > could not tell: the condition reads balance of this, which may be the record this.partner that a commit of the path writes
 
-A creation in the short `for` form. `Reminder for this` means the same as `Reminder from { task: this }`, and the checker follows only the long form.
+A creation in the short `for` form. `Reminder for this` means the same as `Reminder from { task: this }`. The checker followed only the long form on 2026-12-18 at commit 71be9fa. Since the commit "Follow a short creation in the guard question and the V38 question", both questions follow the short form, and the rule below answers Guarded.
 
 ```velle
 act Task {
@@ -44,7 +44,9 @@ rule Remind when Unreminded on Hourly {
 }
 ```
 
-> could not tell: the rule Remind writes inside a for each block, through a filtered left side, or names a created record with as
+> Before the commit: could not tell: the rule Remind writes inside a for each block, through a filtered left side, or names a created record with as
+>
+> Now: Guarded.
 
 A delete of a record other than the rule's own record. The line `swept = true` is the guard, but any `delete` stops the checker.
 
@@ -110,6 +112,8 @@ The last form is a condition that adds up or counts a collection that the rule a
 **How much this matters.** No ported test needs these forms. No rule in Velle's example specs that V2 or V38 asks about uses them either. In a wider sweep of about 3,200 questions over Velle's example specs, about 60 answers are "could not tell" where Velle proves "cannot". So these forms leave about 60 notices that Velle would not give.
 
 **The choice.** The forms could be added to the guard question and the V38 question only, one form per commit. That part changes no finding in the refusal checks, because the refusal checks do not use those two questions. A second, separate choice is whether the refusal checks should also follow the forms. That half is riskier, because the refusal checks would see more of each body and could report new findings, and a new finding may be a false alarm.
+
+**Decided on 2026-12-18.** The project owner chose the recommendation below: the forms go into the two questions only, one form per commit, and each commit measures how many of the "could not tell" answers that Velle proves are settled. The refusal checks keep their behaviour until a later decision. The short `for` creation is done (see follow-up 8 in notes/z3-parity.md for the numbers).
 
 **Recommendation.** Add the forms to the two questions, one commit per form, and measure how many of the 60 answers each form settles. The short `for` creation looks cheapest, because the short form only spells a long creation in fewer words. Leave the refusal checks for a later decision, after the numbers are in.
 

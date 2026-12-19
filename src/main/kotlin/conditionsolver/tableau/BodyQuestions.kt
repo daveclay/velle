@@ -407,7 +407,7 @@ class BodyQuestions(private val conditions: Conditions) {
     private fun staysIn(q: GuardRule, before: List<Condition>, target: Condition, tableau: Tableau, atTheCommit: Boolean = false): Settled {
         val record = RecordValue(Subject(q.subject))
         val blocks = q.decl.body.any { it is ForEach }
-        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true)
+        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
         val state = commit.applyTo(effects.emptyState)
         val after = effects.lower(state, Expansion.Substituter(record).condition(target))
         val conflict = if (blocks) blocksWriteWhatTheConditionReads(q, target) else null
@@ -466,7 +466,7 @@ class BodyQuestions(private val conditions: Conditions) {
             if (evaluator.holds(example, 0, c) == false) return Settled.Unknown("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
         }
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, stopAfterFirstCommit = atTheCommit).run(example, TransactionStart.Direct(q.name, 0))
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = atTheCommit).run(example, TransactionStart.Direct(q.name, 0))
         } catch (e: RuntimeException) {
             return Settled.Unknown("the run of the rule on the example stopped with an error: ${e.message}")
         }

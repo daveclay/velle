@@ -571,15 +571,27 @@ internal class BodyEffects(private val conditions: Conditions, private val write
      * [conditionsolver.conditions.UnresolvedValue] in place of the value. A condition that reads such a field stops the question with the reason, and a condition that does not
      * read the field is not affected, because the value of a created field matters only to a part that reads the field. An assignment is not treated this way. Only the guard
      * question sets the option.
+     *
+     * With [readCompactFor] set, a creation in the short form `Shape for target` is read as the long form `Shape from { link: target }`, where `link` is the one stored field of
+     * the new shape that holds a record of the target's shape (the field that Velle's runtime fills, `Model.typeMatchedFields`). A creation that Velle's runtime would reject
+     * (no such field, more than one, or a field that the creation also gives) is not followed. Only the guard question and the V38 question set the option.
      */
-    fun effectsOf(q: BodyRule, cand: Candidate, state: StateMap, skipLoops: Boolean = false, followNames: Boolean = false, opaqueCreatedFields: Boolean = false): Commit {
+    fun effectsOf(
+        q: BodyRule,
+        cand: Candidate,
+        state: StateMap,
+        skipLoops: Boolean = false,
+        followNames: Boolean = false,
+        opaqueCreatedFields: Boolean = false,
+        readCompactFor: Boolean = false,
+    ): Commit {
         val sq = q.subject ?: throw Unsupported("the rule ${q.name} has no single base shape")
         if (q.name in writes.unresolvedRules) throw Unsupported("the rule ${q.name} has a write that the tableau cannot resolve")
         if (q.decl.body.any { it == ThenMarker }) throw Unsupported("the rule ${q.name} orders its writes with then")
         val assignStatements = q.body.assigns.filter { !skipLoops || !it.inLoop }
         val createStatements = q.body.creates.filter { !skipLoops || !it.inLoop }
         if (q.body.deletes.any { !skipLoops || !it.inLoop }) throw Unsupported("the rule ${q.name} deletes records")
-        if (assignStatements.any { it.inLoop || it.item.filter != null } || createStatements.any { it.inLoop || it.item.forExpr != null || (it.item.alias != null && !followNames) }) {
+        if (assignStatements.any { it.inLoop || it.item.filter != null } || createStatements.any { it.inLoop || (it.item.forExpr != null && !readCompactFor) || (it.item.alias != null && !followNames) }) {
             throw Unsupported("the rule ${q.name} writes inside a for each block, through a filtered left side, or names a created record with as")
         }
         fun low(v: Value): Value = when (cand) {
@@ -619,9 +631,27 @@ internal class BodyEffects(private val conditions: Conditions, private val write
                     else -> low(q.value(given))
                 }
             }
+            cr.forExpr?.let { target ->
+                val field = compactLinkField(q, sq, cr, target, values.keys, createStatements.mapNotNull { it.item.alias })
+                values[field] = low(q.value(target))
+            }
             creations += Made(Created(cr.shape, values), q)
             planned += PlannedWrite.Create(cr.shape, values)
         }
         return Commit(q.name, assigns, updates, creations, planned)
+    }
+
+    /**
+     * The field that a creation in the short form `Shape for [target]` fills: the one stored field of the new shape whose type accepts a record of the target's shape, as the
+     * run of Velle's runtime picks the field. The function throws [Unsupported] when the target is not a path of the record, when the target names a record that the same body
+     * creates, when the target's shape is unknown, or when the number of fields that fit is not one (after the fields that the creation gives are left out).
+     */
+    private fun compactLinkField(q: BodyRule, subject: String, creation: Creation, target: velle.Expr, given: Set<String>, bodyNames: List<String>): String {
+        val path = target as? PathExpr ?: throw Unsupported("the rule ${q.name} creates a ${creation.shape} for something that is not a path")
+        if (path.root in bodyNames) throw Unsupported("the rule ${q.name} creates a ${creation.shape} for a record that the body creates and names ${path.root}")
+        val targetShape = (if (path.root == "this" && path.segs.isEmpty()) subject else runCatching { model.pathElementShape(path, subject) }.getOrNull())
+            ?: throw Unsupported("the rule ${q.name} creates a ${creation.shape} for ${Printer.expr(path)}, whose shape the checker cannot tell")
+        val fields = model.typeMatchedFields(creation.shape, targetShape).filter { it !in given }
+        return fields.singleOrNull() ?: throw Unsupported("the rule ${q.name} creates a ${creation.shape} for a $targetShape, and ${fields.size} fields of the ${creation.shape} take a $targetShape")
     }
 }
