@@ -127,11 +127,12 @@ transient act is a refusal, which Velle checks once, when the act arrives. A pro
 which holds at the end of every transaction, including a prohibition that reads other records, such as
 `never (PickUp where amountPaid < fill.amountDue)`. The map describes those moments, so the map uses every prohibition. The
 only weaker moment lies between two commits inside one transaction, because a rule may change what a prohibition reads, and
-the prohibition may then be broken until the transaction ends. The class `Tableau` therefore takes a switch, `ProhibitionUse`:
+the prohibition may then be broken until the transaction ends. The class `Tableau` therefore takes the moment at which a record is looked at, as the
+argument `moment` of the type `Moment`, and works out from the moment which prohibitions and proven facts hold. The default is `Moment.AtRest`. The tableau has three
+ways to use prohibitions, and the four moments map onto the three ways:
 
-- `OFF` (`off`): no prohibition is used, and the tableau behaves as before.
-- `BETWEEN_COMMITS` (`between`): only the prohibitions that no rule can move are used, which are the facts between two commits
-  of a transaction. A prohibition is left out when its expanded condition reads something that a rule in the spec writes,
+- `Moment.Anytime` (`anytime` on the command line): the condition on its own, at no particular time. No prohibition is used, and the tableau behaves as before.
+- `Moment.DuringTransaction` (`during`): between two commits inside a transaction. Only the prohibitions that no rule can move are used. A prohibition is left out when its expanded condition reads something that a rule in the spec writes,
   creates, or deletes. The condition is expanded first, so a refinement that the prohibition tests, and a derived value that
   the prohibition reads, count through their definitions. A rule moves a prohibition when the rule:
   - assigns a field that the prohibition reads, whether the prohibition reads the field directly, through a path such as
@@ -145,10 +146,16 @@ the prohibition may then be broken until the transaction ends. The class `Tablea
   about the base shape, and the other way round. The clock does not change inside a transaction, so `now` and `today` move
   nothing. When the tableau cannot tell, the prohibition is treated as movable and left out. The write list comes from
   `RuleWrites.kt`, and the test of one prohibition from `ProhibitionMovement.kt`.
-- `ALL` (the default): every prohibition is used. These are the facts in settled states and at the arrival of an act.
+- `Moment.AtRest` (`rest`, the default): a settled state, which is the end of a transaction or the start of a scheduled tick. Every prohibition is used.
+- `Moment.AtArrival` (`arrival`): an act at the door. The books are at rest, and the refusals of the act itself hold. The tableau treats this moment exactly like
+  `Moment.AtRest` today, because the refusals of an act are prohibitions over the act, and the tableau already uses every prohibition at rest. The two moments stay
+  separate in the interface so that a caller says which moment the caller means.
+
+The tableau keeps the older names `off`, `between`, and `all` for the three ways inside the code, and prints the words in reports (for example "with prohibitions set to all"),
+but the names are not part of the public interface. The constructor argument `excludedProhibitions`, which the refusal checks use to ask what would change if one prohibition were missing, is internal too.
 
 A prohibition with no single base shape, or with an unresolved part, is never used. `Tableau.skippedProhibitions` lists the
-prohibitions that the chosen setting leaves out, each with the reason. A prohibition can create nodes (the negation of
+prohibitions that the chosen moment leaves out, each with the reason. A prohibition can create nodes (the negation of
 `not exists ...` asks for an element, and the element is subject to the same prohibition), so the search still ends only
 at the node limit; `Tableau.stats` counts the questions in which a branch hit the node limit, and the questions that
 ended in `CouldNotTell`. With any prohibition in use, the search also checks the comparisons of a branch before the
@@ -159,9 +166,9 @@ A prohibition adds facts, and a fact that the tableau does not reason about exac
 `Possible` verdict into `NoClashFound`. A refinement pair that was "partly overlap" can therefore become "not settled"
 when prohibitions are on, even though nothing new is proven impossible.
 
-`--map <spec> --prohibitions off` chooses the setting for the map (`off`, `between`, or `all`; the default is `all`). The refinement map also lists the refinements that no record can be in and the
+`--map <spec> --moment anytime` chooses the moment for the map (`anytime`, `during`, `rest`, or `arrival`; the default is `rest`). The older flag `--prohibitions off|between|all` still works as a second spelling for the first three moments. The refinement map also lists the refinements that no record can be in and the
 base shapes that no record can have, because the prohibitions together forbid every record of the shape.
-`./gradlew run --args="--compare-prohibitions [spec]"` builds the map under all three settings and writes
+`./gradlew run --args="--compare-prohibitions [spec]"` builds the map at the three moments `Anytime`, `DuringTransaction`, and `AtRest` and writes
 `reports/prohibitions-<spec>.md`, plus `reports/prohibitions-index.md` when no spec is named. Each report lists every
 refinement pair whose classification differs between settings, with the prohibitions that the proof names, the empty
 refinements and shapes, the prohibitions that were left out, the node-limit counts, and the time.
@@ -375,9 +382,9 @@ shape, that meets the parts of the collection's `where` that read only the recor
 answer is `Contradictory`, every element counted by the sum has `f > v`. The question has four forms (`f <= v` for a strict
 lower limit, `f < v` for a lower limit that may be met, and the two mirrored forms for upper limits). The numbers `v` are zero and
 the number literals that the prohibitions about the element shape, and the filter parts, compare with `f`. Whatever prohibitions
-the tableau uses (`ProhibitionUse`) also apply to the record in the side question, so a lower limit that comes from
-`never (Payment where amount <= 0)` exists under `ALL`, and under `BETWEEN_COMMITS` when no rule assigns `Payment.amount`, and not under `OFF`, while a lower limit that comes from
-a filter part such as `payments where amount > 0` exists under every setting. Leaving out a filter part that reads other records only
+the tableau uses (chosen by its `Moment`) also apply to the record in the side question, so a lower limit that comes from
+`never (Payment where amount <= 0)` exists at `AtRest`, and at `DuringTransaction` when no rule assigns `Payment.amount`, and not at `Anytime`, while a lower limit that comes from
+a filter part such as `payments where amount > 0` exists under every moment. Leaving out a filter part that reads other records only
 makes the side question easier to answer "yes", so a `Contradictory` answer stays true for the real collection. The answers are
 remembered for each element shape, set of filter parts, and field. A side question that itself reads a sum would need more side
 questions, so while one side question is being answered no other is asked, and the nested sum gets no limits: the chain ends, and
@@ -412,25 +419,25 @@ prints the verdict, with the explanation or the sketch, for each.
 
 #### The prohibitions that `--check` assumes: chosen by the moment of each use
 
-With no flag, `--check` does not use one setting of `ProhibitionUse` for the whole spec. The command asks each question at the moment where the
+With no flag, `--check` does not use one moment for the whole spec. The command asks each question at the moment where the
 condition is used, and the header line of the report says "with prohibitions chosen by the moment of each use". The class `CheckByMoment` holds the
-rule and returns typed answers (`CheckedItem`, `MomentVerdict`, and `Moment`).
+rule and returns typed answers (`CheckedItem`, `MomentVerdict`, and `UseSite`). The enum `UseSite` names the place where a condition is used, and each place maps onto a `Moment`.
 
-| the condition is | the moment | the prohibitions assumed |
-|---|---|---|
-| the definition of a refinement | `DEFINITION` | none (`off`) |
-| the trigger of a rule that fires on a commit | `COMMIT` | the prohibitions that no rule can move (`between`) |
-| the same, when the input sets the rule off directly (the test that `--refusals` uses) | `ARRIVAL` | every prohibition (`all`) |
-| the trigger of a rule behind `after commit` | `AFTER_COMMIT` | every prohibition (`all`) |
-| the trigger of a rule on a schedule | `TICK` | every prohibition (`all`) |
+| the condition is | the place (`UseSite`) | the moment | the prohibitions assumed |
+|---|---|---|---|
+| the definition of a refinement | `Definition` | `Anytime` | none |
+| the trigger of a rule that fires on a commit | `Commit` | `DuringTransaction` | the prohibitions that no rule can move |
+| the same, when the input sets the rule off directly (the test that `--refusals` uses) | `Arrival` | `AtArrival` | every prohibition |
+| the trigger of a rule behind `after commit` | `AfterCommit` | `AtRest` | every prohibition |
+| the trigger of a rule on a schedule | `Tick` | `AtRest` | every prohibition |
 
 A rule that names both a commit and a schedule is reported at the weaker of its moments. A scheduled rule whose condition can never hold at the
 tick gets one more line, which starts with "finding:" and names the prohibition that rules the condition out. A tick starts from a state at rest, so
 a condition that a `never` forbids can never be true when the tick arrives, even though the same condition can be true for a moment inside a
-transaction. The refinement map, the refusal checks, and the guard question keep the settings that they had.
+transaction. The refinement map, the refusal checks, and the guard question keep the moments that they had.
 
-The flag `--prohibitions off|between|all` overrides every moment, for experiments: with the flag, `--check` asks every question with the chosen
-setting, adds no finding, and prints the report as before, apart from the header line. The measurement of the change on every example spec is in
+The flag `--moment anytime|during|rest|arrival` overrides every place, for experiments: with the flag, `--check` asks every question at the chosen
+moment, adds no finding, and prints the report as before, apart from the header line. The older flag `--prohibitions off|between|all` still works and gives the same result as `--moment anytime|during|rest`. The measurement of the change on every example spec is in
 [notes/prohibitions-by-moment.md](notes/prohibitions-by-moment.md).
 
 ### Regions
@@ -626,9 +633,9 @@ header at the door like any other refusal. The actors must be reachable: the act
 The code is `tableau/Refusals.kt`. Each question has two parts, both written about the record that the rule is about: the trigger of the rule
 holds, and the state that the rule writes meets the forbidden configuration of the constraint. When that question is possible, a second question
 asks the complement: the trigger holds, with the same facts, and the written state is outside the forbidden configuration (for a deletion, no record still points
-at the deleted record). The state that the rule reads holds every
-prohibition (`ProhibitionUse.ALL`) when the input sets the rule off directly (an act, a part of an act, a refinement of a transient act, a schedule, or
-`after commit`), and holds only the prohibitions that no rule moves (`ProhibitionUse.BETWEEN_COMMITS`) otherwise.
+at the deleted record). The state that the rule reads is the state at the arrival
+of the act (`Moment.AtArrival`, where every prohibition holds) when the input sets the rule off directly (an act, a part of an act, a refinement of a transient act, a schedule, or
+`after commit`), and is the state during a transaction (`Moment.DuringTransaction`, where only the prohibitions that no rule moves hold) otherwise.
 
 How the written state is described, with no new kind of node in the tableau:
 
@@ -735,8 +742,8 @@ An example that shows an act names a record for each required link of the act, s
 
 ### Two advisories in the same report
 
-The same command reports two advisories, which are not errors. A third advisory, about what a constraint allows, has its own section below. Both reports leave a prohibition out of the facts on purpose, through the `excludedProhibitions`
-setting of `Tableau`, so that no question is answered by the prohibition that the question is about.
+The same command reports two advisories, which are not errors. A third advisory, about what a constraint allows, has its own section below. Both reports leave a prohibition out of the facts on purpose, through the internal `excludedProhibitions`
+argument of `Tableau`, so that no question is answered by the prohibition that the question is about.
 
 **A constraint that the rules already guarantee.** The constraint P over a kept shape S holds in every settled state because of the rules alone when an
 induction over the commits goes through. The start of the induction is the empty system, so S must have at least one creating rule, S must not be an act
@@ -880,7 +887,7 @@ By default, `RefinementMap.build` also asks what the rules guarantee. The checke
 the transactions: bounds on stored numbers (`Order.amount > 0`, from `InductiveFacts`) and prohibitions that several rules keep together
 (from `InvariantFacts`). `Refusals.proveFacts` runs the search that the refusal report makes, so the map and the refusal report show the same facts, and
 `RuleFacts` (in `map/RuleFacts.kt`) turns the result into a second tableau that uses every prohibition together with the facts. A candidate that the search
-could not prove never reaches the map. The facts need prohibitions, so the second tableau does not exist under `--prohibitions off`.
+could not prove never reaches the map. The facts need prohibitions, so the second tableau does not exist under `--moment anytime`.
 
 A bound has one of four sides against a constant: at least (`>=`), at most (`<=`), above (`>`), or below (`<`). The two strict sides let a refusal such as `never (PlaceOrder where amount <= 0)`
 give `Order.amount > 0` when a rule copies the act field into the stored field. The proof of a strict bound is the proof of a non-strict bound with a strict comparison: every creation

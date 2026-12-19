@@ -72,7 +72,7 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
     private val everyNumber = subjects.map { it.number }
 
     private fun tableau(only: Set<Int>?): Tableau =
-        Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, excludedProhibitions = if (only == null) emptySet() else (1..conditions.prohibitions.size).filter { it !in only }.toSet())
+        Tableau(conditions, moment = Moment.AtRest, excludedProhibitions = if (only == null) emptySet() else (1..conditions.prohibitions.size).filter { it !in only }.toSet())
 
     /** The condition that says "this record is a record of [named]". */
     private fun inside(named: String, base: String): Condition =

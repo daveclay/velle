@@ -22,7 +22,7 @@ class DeleteReachTest {
         val predicate = IsExpr(site.stmt.target, "refinement", name)
         val fires = conditions.expanded(conditions.resolve(rule.condition))
         val member = conditions.expanded(conditions.writtenCondition(predicate, "ApplicableCancel"))
-        return Tableau(conditions, prohibitionUse = ProhibitionUse.OFF).canAllHold("CancelTask", listOf(fires, member))
+        return Tableau(conditions, moment = Moment.Anytime).canAllHold("CancelTask", listOf(fires, member))
     }
 
     @Test

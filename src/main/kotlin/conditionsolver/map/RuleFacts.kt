@@ -6,7 +6,7 @@ import conditionsolver.tableau.ProvenBound
 import conditionsolver.tableau.ProvenInvariant
 import conditionsolver.tableau.Verdict
 import conditionsolver.tableau.ProhibitionSet
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Refusals
 import conditionsolver.tableau.Tableau
 
@@ -17,7 +17,7 @@ internal class RuleFacts(
     val millis: Long,
     val tableau: Tableau,
     private val conditions: Conditions,
-    private val use: ProhibitionUse,
+    private val moment: Moment,
     private val bounds: List<ProvenBound>,
     private val invariants: List<ProvenInvariant>,
 ) {
@@ -39,15 +39,15 @@ internal class RuleFacts(
     private fun tableauWith(ids: List<Int>): Tableau {
         val b = bounds.filterIndexed { i, _ -> ProhibitionSet.BOUND_INDEX_BASE + i in ids }
         val f = invariants.filterIndexed { i, _ -> ProhibitionSet.FACT_INDEX_BASE + i in ids }
-        return Tableau(conditions, prohibitionUse = use, provenBounds = b, provenFacts = f)
+        return Tableau(conditions, moment = moment, provenBounds = b, provenFacts = f)
     }
 
     companion object {
         /**
          * Proves the facts with the search that the refusal report makes (see [Refusals.proveFacts]) and builds a tableau that uses every prohibition that
-         * [use] allows, together with the facts. The proof reads the conditions with `is held` resolved, as the refusal report does. A search that fails gives no facts.
+         * [moment] allows, together with the facts. The proof reads the conditions with `is held` resolved, as the refusal report does. A search that fails gives no facts.
          */
-        fun prove(conditions: Conditions, use: ProhibitionUse): RuleFacts {
+        fun prove(conditions: Conditions, moment: Moment): RuleFacts {
             val started = System.nanoTime()
             val found = try {
                 Refusals(Conditions(conditions.model, readHeld = true), witness = null).proveFacts()
@@ -62,8 +62,8 @@ internal class RuleFacts(
                 MapFact(ProhibitionSet.FACT_INDEX_BASE + i, FactKind.INVARIANT, f.text, f.reasons, f.everyCommit)
             }
             val unproven = found?.invariants?.unproven?.size ?: 0
-            val tableau = Tableau(conditions, prohibitionUse = use, provenBounds = bounds, provenFacts = invariants)
-            return RuleFacts(facts, unproven, (System.nanoTime() - started) / 1_000_000, tableau, conditions, use, bounds, invariants)
+            val tableau = Tableau(conditions, moment = moment, provenBounds = bounds, provenFacts = invariants)
+            return RuleFacts(facts, unproven, (System.nanoTime() - started) / 1_000_000, tableau, conditions, moment, bounds, invariants)
         }
     }
 }

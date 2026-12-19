@@ -5,31 +5,31 @@ import conditionsolver.conditions.Conditions
 import velle.Model
 
 /**
- * A moment at which a condition is asked about, and the prohibitions that hold at that moment.
+ * A place where a condition is used, which decides the [Moment] at which the condition is looked at.
  *
  * Velle keeps a prohibition over a kept shape true at the end of every transaction, and between two commits of one transaction
  * only the prohibitions that no rule can move stay true. A refusal over a transient act is checked once, when the act arrives.
- * A question about a condition is therefore only meaningful together with the moment at which the condition is used.
+ * A question about a condition is therefore only meaningful together with the place where the condition is used.
  */
-enum class Moment(val use: ProhibitionUse, val description: String) {
+enum class UseSite(val moment: Moment, val description: String) {
     /** The definition of a refinement, asked about as a statement of its own: can any record meet the definition at all? */
-    DEFINITION(ProhibitionUse.OFF, "the definition of a refinement"),
+    Definition(Moment.Anytime, "the definition of a refinement"),
 
     /** A rule that fires on a commit, in the middle of a transaction, where other rules may have moved what a prohibition reads. */
-    COMMIT(ProhibitionUse.BETWEEN_COMMITS, "a commit inside a transaction"),
+    Commit(Moment.DuringTransaction, "a commit inside a transaction"),
 
     /** A rule that fires on a commit, when the input sets the rule off directly (the same test as [Refusals] applies). */
-    ARRIVAL(ProhibitionUse.ALL, "the arrival of an act, or of a part that comes with the act"),
+    Arrival(Moment.AtArrival, "the arrival of an act, or of a part that comes with the act"),
 
     /** A rule behind `after commit`, which runs in a transaction of its own, starting from a settled state. */
-    AFTER_COMMIT(ProhibitionUse.ALL, "after a commit, in a transaction of its own"),
+    AfterCommit(Moment.AtRest, "after a commit, in a transaction of its own"),
 
     /** A rule on a schedule, which runs at a tick, and a tick starts from a settled state. */
-    TICK(ProhibitionUse.ALL, "a schedule tick, which starts from a settled state"),
+    Tick(Moment.AtRest, "a schedule tick, which starts from a settled state"),
 }
 
-/** The answer to one question about one condition, together with the moment and the setting that the question used. */
-data class MomentVerdict(val moment: Moment, val use: ProhibitionUse, val verdict: Verdict)
+/** The answer to one question about one condition, together with the place of use and the moment that the question used. */
+data class MomentVerdict(val site: UseSite, val moment: Moment, val verdict: Verdict)
 
 /**
  * The checked answer for one refinement or one rule.
@@ -63,32 +63,33 @@ internal fun commitReadsBooks(model: Model, movement: ProhibitionMovement, bases
 }
 
 /**
- * Asks, for each refinement and each rule of a spec, whether the condition can hold at the moment where the condition is used.
+ * Asks, for each refinement and each rule of a spec, whether the condition can hold at the moment that belongs to the place where the condition is used.
  *
- * - A refinement is asked about by its definition ([Moment.DEFINITION]): no prohibition is assumed.
- * - A rule that fires on a commit is asked about at [Moment.COMMIT] (the prohibitions that no rule can move), or at [Moment.ARRIVAL]
+ * - A refinement is asked about by its definition ([UseSite.Definition]): no prohibition is assumed.
+ * - A rule that fires on a commit is asked about at [UseSite.Commit] (the prohibitions that no rule can move), or at [UseSite.Arrival]
  *   when the input sets the rule off directly (every prohibition, as [Refusals] does).
- * - A rule behind `after commit` is asked about at [Moment.AFTER_COMMIT], and a rule on a schedule at [Moment.TICK]: every prohibition.
+ * - A rule behind `after commit` is asked about at [UseSite.AfterCommit], and a rule on a schedule at [UseSite.Tick]: every prohibition.
  * - A rule that has both a commit and a schedule is reported at the weaker of its moments, because the rule can fire if the condition can hold at either.
  *   When the schedule alone can never fire, [CheckedItem.neverAtTick] says so.
  *
- * With [override] set, every question uses that setting, and the checked items carry no tick finding.
+ * With [override] set, every question uses that moment, and the checked items carry no tick finding.
  */
-class CheckByMoment(private val conditions: Conditions, private val override: ProhibitionUse? = null) {
+class CheckByMoment(private val conditions: Conditions, private val override: Moment? = null) {
     private val model = conditions.model
     private val movement = ProhibitionMovement(model, RuleWrites(model))
     private val tableaux = HashMap<ProhibitionUse, Tableau>()
 
-    private fun tableau(use: ProhibitionUse) = tableaux.getOrPut(use) { Tableau(conditions, prohibitionUse = use) }
+    // Two moments that use the same prohibitions share one tableau.
+    private fun tableau(moment: Moment) = tableaux.getOrPut(moment.use) { Tableau(conditions, moment = moment) }
 
-    private fun ask(moment: Moment, shape: String, condition: Condition): MomentVerdict {
-        val use = override ?: moment.use
-        return MomentVerdict(moment, use, tableau(use).canHold(shape, conditions.expanded(condition)))
+    private fun ask(site: UseSite, shape: String, condition: Condition): MomentVerdict {
+        val moment = override ?: site.moment
+        return MomentVerdict(site, moment, tableau(moment).canHold(shape, conditions.expanded(condition)))
     }
 
     fun refinements(): List<CheckedItem> = conditions.refinements.map { r ->
         val shape = r.bases.firstOrNull()
-        CheckedItem(r.name, false, r.bases, shape?.let { ask(Moment.DEFINITION, it, r.condition) })
+        CheckedItem(r.name, false, r.bases, shape?.let { ask(UseSite.Definition, it, r.condition) })
     }
 
     fun rules(): List<CheckedItem> = conditions.rules.map { r ->
@@ -97,13 +98,13 @@ class CheckByMoment(private val conditions: Conditions, private val override: Pr
         val onCommit = "commit" in decl.triggers || decl.triggers.isEmpty()
         val scheduled = decl.triggers.any { it != "commit" }
         if (decl.preposition == "after") {
-            return@map CheckedItem(r.name, true, r.bases, ask(Moment.AFTER_COMMIT, shape, r.condition))
+            return@map CheckedItem(r.name, true, r.bases, ask(UseSite.AfterCommit, shape, r.condition))
         }
-        val commitMoment = if (commitReadsBooks(model, movement, r.bases, conditions.expanded(r.condition))) Moment.ARRIVAL else Moment.COMMIT
-        val commit = if (onCommit) ask(commitMoment, shape, r.condition) else null
-        val tick = if (scheduled) ask(Moment.TICK, shape, r.condition) else null
+        val commitSite = if (commitReadsBooks(model, movement, r.bases, conditions.expanded(r.condition))) UseSite.Arrival else UseSite.Commit
+        val commit = if (onCommit) ask(commitSite, shape, r.condition) else null
+        val tick = if (scheduled) ask(UseSite.Tick, shape, r.condition) else null
         // The weaker moment decides: a rule that can fire at either moment can fire.
-        val reported = listOfNotNull(commit, tick).minByOrNull { it.use.ordinal }!!
+        val reported = listOfNotNull(commit, tick).minByOrNull { it.moment.use.ordinal }!!
         val tickContradiction = tick?.takeIf { override == null && it.verdict is Verdict.Contradictory }
         val written = (tickContradiction?.verdict as? Verdict.Contradictory)?.prohibitions.orEmpty()
             .mapNotNull { n -> conditions.prohibitions.getOrNull(n - 1)?.let { "prohibition $n: ${it.written}" } }

@@ -5,7 +5,7 @@ import conditionsolver.conditions.ConditionPrinter
 import conditionsolver.conditions.Conditions
 import conditionsolver.tableau.CheckByMoment
 import conditionsolver.tableau.CheckedItem
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Verdict
 import conditionsolver.tableau.lines
 import java.io.File
@@ -16,8 +16,10 @@ import java.io.File
  * With the flag `--check`, the program instead asks the tableau whether each refinement and each rule can hold,
  * and prints the verdict for each one.
  * With the flag `--map`, the program maps how the refinements of one spec, or of every example spec, relate to each other.
- * The flags `--check` and `--map` accept `--prohibitions off|between|all`, which chooses the prohibitions that the tableau
- * uses as background facts (`all` when the flag is absent, except that `--check` chooses the prohibitions by the moment of each use when the flag is absent, and the flag then overrides every moment).
+ * The flags `--check` and `--map` accept `--moment anytime|during|rest|arrival`, which names the moment at which the tableau looks at a record
+ * and so chooses the prohibitions that the tableau uses as background facts (`rest` when the flag is absent, except that `--check` chooses the moment of each use when the flag is absent,
+ * and the flag then overrides every moment). The older flag `--prohibitions off|between|all` still works as a second spelling of the same choice
+ * (`off` is `anytime`, `between` is `during`, and `all` is `rest`).
  * With the flag `--compare-prohibitions`, the program maps one spec, or every example spec, under each of the three settings
  * and reports the pairs of refinements that the settings classify differently.
  * With the flag `--refusals`, the program looks for the rules that can leave a state that a constraint refuses at the end of a transaction,
@@ -40,19 +42,23 @@ import java.io.File
 fun main(arguments: Array<String>) {
     val expand = "--expand" in arguments
     val check = "--check" in arguments
-    val flagAt = arguments.indexOf("--prohibitions")
-    // With no flag, `--check` chooses the prohibitions by the moment of each use. The other commands keep the setting `all`.
+    val momentAt = arguments.indexOf("--moment")
+    val oldFlagAt = arguments.indexOf("--prohibitions")
+    val flagAt = if (momentAt >= 0) momentAt else oldFlagAt
+    // With no flag, `--check` chooses the moment by the use of each condition. The other commands keep the moment `rest`.
     val override = if (flagAt < 0) null else {
         val word = arguments.getOrNull(flagAt + 1)
-        ProhibitionUse.of(word.orEmpty()) ?: run {
-            System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
+        val named = if (flagAt == momentAt) Moment.ofWord(word.orEmpty()) else Moment.ofOldWord(word.orEmpty())
+        named ?: run {
+            if (flagAt == momentAt) System.err.println("--moment needs one of: anytime, during, rest, arrival (got ${word ?: "nothing"}).")
+            else System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
             return
         }
     }
-    val use = override ?: ProhibitionUse.ALL
-    // The word after --prohibitions is the value of the flag, not the path of a spec.
+    val moment = override ?: Moment.AtRest
+    // The word after --moment or --prohibitions is the value of the flag, not the path of a spec.
     val valueFlags = listOf("--witness-seconds", "--witness-steps", "--cascade-depth").map { arguments.indexOf(it) }.filter { it >= 0 }.map { it + 1 }
-    val positional = arguments.filterIndexed { i, a -> !a.startsWith("--") && !(flagAt >= 0 && i == flagAt + 1) && i !in valueFlags }
+    val positional = arguments.filterIndexed { i, a -> !a.startsWith("--") && !(flagAt >= 0 && i == flagAt + 1) && !(oldFlagAt >= 0 && i == oldFlagAt + 1) && i !in valueFlags }
     val depthAt = arguments.indexOf("--cascade-depth")
     val cascadeDepth = if (depthAt < 0) conditionsolver.tableau.DEFAULT_CASCADE_DEPTH else arguments.getOrNull(depthAt + 1)?.toIntOrNull() ?: 0
     if (cascadeDepth < 1) {
@@ -60,7 +66,7 @@ fun main(arguments: Array<String>) {
         return
     }
     if ("--map" in arguments) {
-        mapRefinements(positional.firstOrNull(), use)
+        mapRefinements(positional.firstOrNull(), moment)
         return
     }
     val secondsAt = arguments.indexOf("--witness-seconds")
@@ -122,9 +128,9 @@ fun main(arguments: Array<String>) {
  * Asks the tableau whether each refinement and each rule of the spec can hold, and prints each answer.
  * With no [override], each answer uses the prohibitions that hold at the moment where the condition is used (see [CheckByMoment]).
  */
-private fun check(conditions: Conditions, specPath: String, override: ProhibitionUse?) {
+private fun check(conditions: Conditions, specPath: String, override: Moment?) {
     val checker = CheckByMoment(conditions, override)
-    val how = if (override == null) "chosen by the moment of each use" else "set to ${override.word}"
+    val how = if (override == null) "chosen by the moment of each use" else "set to ${override.use.word}"
     println("Tableau verdicts for $specPath, with prohibitions $how")
     fun report(label: String, item: CheckedItem) {
         println("\n$label ${item.name}")

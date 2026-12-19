@@ -1,15 +1,15 @@
 package conditionsolver.map
 
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 
 /** Turns a [ProhibitionComparisonResult] into Markdown for the reports folder. */
 object ProhibitionReport {
     private fun cell(s: String) = s.replace("|", "\\|").replace("\n", " ")
     private fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
-    private val OFF = ProhibitionUse.OFF
-    private val BETWEEN = ProhibitionUse.BETWEEN_COMMITS
-    private val ALL = ProhibitionUse.ALL
+    private val OFF = Moment.Anytime
+    private val BETWEEN = Moment.DuringTransaction
+    private val ALL = Moment.AtRest
 
     private fun SettingRun.emptyRefinements() = map.bases.flatMap { b -> b.empty.map { it.name } }
 
@@ -50,13 +50,13 @@ object ProhibitionReport {
         var any = false
         for (run in r.runs) {
             for (b in run.map.bases) for (e in b.empty) {
-                if (run.use == OFF) continue
+                if (run.moment == OFF) continue
                 any = true
-                appendLine("- ${run.use.word}: refinement ${e.name} has no member. ${cell(CompareTerse.of(e.explanation))}${used(e.prohibitions)}")
+                appendLine("- ${run.moment.use.word}: refinement ${e.name} has no member. ${cell(CompareTerse.of(e.explanation))}${used(e.prohibitions)}")
             }
             for (e in run.map.emptyShapes) {
                 any = true
-                appendLine("- ${run.use.word}: no ${e.name} record can exist. ${cell(CompareTerse.of(e.explanation))}${used(e.prohibitions)}")
+                appendLine("- ${run.moment.use.word}: no ${e.name} record can exist. ${cell(CompareTerse.of(e.explanation))}${used(e.prohibitions)}")
             }
         }
         val offEmpty = r.run(OFF).emptyRefinements()

@@ -356,12 +356,12 @@ class BodyQuestions(private val conditions: Conditions) {
     }
 
     private fun tableauFor(assumed: AssumedProhibitions): Tableau? = when (assumed) {
-        AssumedProhibitions.None -> Tableau(conditions, prohibitionUse = ProhibitionUse.OFF)
-        AssumedProhibitions.All -> Tableau(conditions, prohibitionUse = ProhibitionUse.ALL)
+        AssumedProhibitions.None -> Tableau(conditions, moment = Moment.Anytime)
+        AssumedProhibitions.All -> Tableau(conditions, moment = Moment.AtRest)
         is AssumedProhibitions.Only -> {
             val all = conditions.prohibitions.indices.map { it + 1 }.toSet()
             if (!all.containsAll(assumed.numbers)) null
-            else Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, excludedProhibitions = all - assumed.numbers)
+            else Tableau(conditions, moment = Moment.AtRest, excludedProhibitions = all - assumed.numbers)
         }
     }
 

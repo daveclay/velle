@@ -49,11 +49,12 @@ enum class AbsentMembership {
  * refinement, and a collection that belongs to an absent record is empty. The parameter [absentMembership] chooses
  * what a membership test means for an absent record. Nothing else depends on the choice.
  */
-class Tableau(
+class Tableau internal constructor(
     private val conditions: Conditions,
     private val nodeLimit: Int = 200,
     private val absentMembership: AbsentMembership = AbsentMembership.NOT_IN_ANY,
-    val prohibitionUse: ProhibitionUse = ProhibitionUse.ALL,
+    /** The moment at which the tableau looks at a record. The moment decides which prohibitions and proven facts the tableau uses. */
+    val moment: Moment = Moment.AtRest,
     private val rowCap: Int = ValueAnalysis.DEFAULT_ROW_CAP,
     /** Whether the tableau adds background facts about the sums that a comparison reads. See [CollectionFacts]. */
     useSumFacts: Boolean = true,
@@ -62,13 +63,32 @@ class Tableau(
      * See Closing.kt. With the value false, the tableau behaves as it did before the closing step existed.
      */
     private val closeCollections: Boolean = true,
-    /** The numbers of prohibitions (counting from 1) that the tableau leaves out on purpose. See [ProhibitionSet]. */
-    excludedProhibitions: Set<Int> = emptySet(),
+    /** The numbers of prohibitions (counting from 1) that the tableau leaves out on purpose. See [ProhibitionSet]. The public constructor leaves no prohibition out. */
+    excludedProhibitions: Set<Int>,
     /** Bounds proven from the rules, which the tableau uses as facts about every record of their shape. See [InductiveFacts]. */
     provenBounds: List<ProvenBound> = emptyList(),
     /** Facts proven from the rules, which the tableau uses as facts about the records of the settled books. See [InvariantFacts]. */
     provenFacts: List<ProvenInvariant> = emptyList(),
 ) {
+    /**
+     * The public way to build a tableau. The caller names the [moment] at which records are looked at, and the tableau leaves out no prohibition.
+     * The tableau that the refusal checks build with a prohibition missing (to ask what would change) uses the internal constructor instead.
+     */
+    constructor(
+        conditions: Conditions,
+        nodeLimit: Int = 200,
+        absentMembership: AbsentMembership = AbsentMembership.NOT_IN_ANY,
+        moment: Moment = Moment.AtRest,
+        rowCap: Int = ValueAnalysis.DEFAULT_ROW_CAP,
+        useSumFacts: Boolean = true,
+        closeCollections: Boolean = true,
+        provenBounds: List<ProvenBound> = emptyList(),
+        provenFacts: List<ProvenInvariant> = emptyList(),
+    ) : this(conditions, nodeLimit, absentMembership, moment, rowCap, useSumFacts, closeCollections, emptySet(), provenBounds, provenFacts)
+
+    /** The setting behind [moment]. */
+    internal val prohibitionUse: ProhibitionUse get() = moment.use
+
     private val prohibitions = ProhibitionSet(conditions, prohibitionUse, excludedProhibitions, provenBounds, provenFacts)
 
     /** The same prohibitions without the ones that lead the search into a chain of records, or null when no prohibition does. */
@@ -98,8 +118,8 @@ class Tableau(
 
     /**
      * The prohibitions that this tableau does not use, with the reason for each. A prohibition appears here when the
-     * tableau cannot read the prohibition, or, under [ProhibitionUse.BETWEEN_COMMITS], when a rule can move what the prohibition reads.
-     * Under [ProhibitionUse.OFF] the list is empty, because no prohibition is considered at all.
+     * tableau cannot read the prohibition, or, at [Moment.DuringTransaction], when a rule can move what the prohibition reads.
+     * At [Moment.Anytime] the list is empty, because no prohibition is considered at all.
      */
     val skippedProhibitions: List<SkippedProhibition> get() = prohibitions.unreadable + prohibitions.movable
 
@@ -108,7 +128,7 @@ class Tableau(
 
     /**
      * Can one record of [subjectShape] meet every one of [parts] (each written over `this`)? Every node of the sketch
-     * also meets the prohibitions that the setting [prohibitionUse] allows, for the nodes whose shape the prohibitions are about.
+     * also meets the prohibitions that the moment [moment] allows, for the nodes whose shape the prohibitions are about.
      */
     fun canAllHold(subjectShape: String, parts: List<Condition>): Verdict {
         bounds?.beginQuestion()

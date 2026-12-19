@@ -7,14 +7,14 @@
 | Group | Open items |
 |---|---|
 | Waiting on a decision by the project owner | 4 |
-| Ready to build here, with no decision needed | 5 |
+| Ready to build here, with no decision needed | 4 |
 | Waiting for the fold into Velle, or Velle's own work | 7 |
 | Recorded but not planned, because no spec needs them | 5 |
-| **Total open** | **21** |
+| **Total open** | **20** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
-Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 5, 6, 8 (for Velle's example specs), 10, 12, 13, and 15 of notes/z3-parity.md, with the main part of follow-up 4.
+Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 5, 6, 8 (for Velle's example specs), 10, 12, 13, 15, and 16 of notes/z3-parity.md, with the main part of follow-up 4.
 
 ## Waiting on a decision by the project owner (4)
 
@@ -23,13 +23,12 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 3. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
 4. **Nine small conventions of the prohibitions by moment.** Examples are which moment an `after commit` rule uses and how a rule that names both a commit and a schedule is reported. Most follow the refusal checks, and none changes a verdict in any spec. The project owner can confirm the conventions as a group or change any of them. (notes/prohibitions-by-moment.md, "Open decisions")
 
-## Ready to build here, with no decision needed (5)
+## Ready to build here, with no decision needed (4)
 
-1. **Follow-up 16: name the moment in the public interface.** `Moment` (`Anytime`, `DuringTransaction`, `AtRest`, `AtArrival`) replaces `ProhibitionUse`, the flag becomes `--moment`, and the enum in `CheckByMoment.kt` gets a name that says the kind of use. Decided on 2026-12-19. No behaviour changes. (notes/z3-parity.md, follow-up 16)
-2. **Follow-up 14: two forms where the tableau shows no example and Velle does.** The forms are `tags is empty` or `tags contains "x"` on a field that holds many plain values, and a time of day compared with a text. V18, V40, and V38 need the example for their messages. (notes/z3-parity.md, follow-up 14)
-3. **The rest of follow-up 4: a date-time minus a date-time.** Velle cuts the difference toward zero, to whole seconds. Exact parity needs a fact like the one for `weeks`, and the difference matters only for date-times with fractions of a second. (notes/z3-parity.md, follow-up 4)
-4. **The rest of follow-up 9: `createsInto` reads fewer body forms than the other two body questions.** A creation inside a `for each` block and the short creation `Shape for x` still answer "could not tell" there. (notes/z3-parity.md, follow-up 9)
-5. **The parts of the inventory that were not measured.** These are the gate findings of V5 and V27, the delete-reach questions for write sites, and V40 asked with Velle's own choice of prohibitions. (notes/z3-parity-inventory.md, "What this comparison did not settle")
+1. **Follow-up 14: two forms where the tableau shows no example and Velle does.** The forms are `tags is empty` or `tags contains "x"` on a field that holds many plain values, and a time of day compared with a text. V18, V40, and V38 need the example for their messages. (notes/z3-parity.md, follow-up 14)
+2. **The rest of follow-up 4: a date-time minus a date-time.** Velle cuts the difference toward zero, to whole seconds. Exact parity needs a fact like the one for `weeks`, and the difference matters only for date-times with fractions of a second. (notes/z3-parity.md, follow-up 4)
+3. **The rest of follow-up 9: `createsInto` reads fewer body forms than the other two body questions.** A creation inside a `for each` block and the short creation `Shape for x` still answer "could not tell" there. (notes/z3-parity.md, follow-up 9)
+4. **The parts of the inventory that were not measured.** These are the gate findings of V5 and V27, the delete-reach questions for write sites, and V40 asked with Velle's own choice of prohibitions. (notes/z3-parity-inventory.md, "What this comparison did not settle")
 
 ## Waiting for the fold into Velle, or Velle's own work (7)
 

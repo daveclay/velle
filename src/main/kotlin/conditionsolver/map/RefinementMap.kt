@@ -7,7 +7,7 @@ import conditionsolver.conditions.Not
 import conditionsolver.conditions.RecordValue
 import conditionsolver.conditions.Subject
 import conditionsolver.tableau.ProhibitionSet
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 import conditionsolver.tableau.SkippedProhibition
 import conditionsolver.tableau.Tableau
 import conditionsolver.tableau.Verdict
@@ -195,16 +195,16 @@ data class ClosingCounts(
 data class SkippedRefinement(val name: String, val bases: Set<String>)
 
 /**
- * The map of one spec. [millis] is the time that building the map took. [use] is the setting for prohibitions,
+ * The map of one spec. [millis] is the time that building the map took. [moment] is the moment for which the map was built,
  * [emptyShapes] lists the base shapes that no record can have, [skippedProhibitions] lists the prohibitions that the tableau
- * did not use under the setting, and [limits] counts the questions that met a limit.
+ * did not use at the moment, and [limits] counts the questions that met a limit.
  */
 data class SpecMap(
     val spec: String,
     val bases: List<BaseMap>,
     val skipped: List<SkippedRefinement>,
     val millis: Long,
-    val use: ProhibitionUse = ProhibitionUse.OFF,
+    val moment: Moment = Moment.Anytime,
     val emptyShapes: List<EmptyShape> = emptyList(),
     val skippedProhibitions: List<SkippedProhibition> = emptyList(),
     val limits: LimitCounts = LimitCounts(0, 0, 0),
@@ -244,19 +244,19 @@ object RefinementMap {
     /**
      * Builds the map for [conditions]. [spec] is the name that the reports use for the spec. With [useFacts] set (the default), the map also proves the
      * facts that the rules keep (the same search that the refusal report makes) and asks the questions a second time with the facts added to the prohibitions.
-     * The answers as written stay the primary answers. The option has no effect when the tableau uses no prohibitions ([ProhibitionUse.OFF]).
+     * The answers as written stay the primary answers. The option has no effect when the tableau uses no prohibitions ([Moment.Anytime]).
      */
     fun build(conditions: Conditions, spec: String, tableau: Tableau = Tableau(conditions), useFacts: Boolean = true): SpecMap {
         val started = System.nanoTime()
-        val factsOn = useFacts && tableau.prohibitionUse != ProhibitionUse.OFF
-        val rules = if (factsOn) RuleFacts.prove(conditions, tableau.prohibitionUse) else null
+        val factsOn = useFacts && tableau.moment != Moment.Anytime
+        val rules = if (factsOn) RuleFacts.prove(conditions, tableau.moment) else null
         val before = tableau.stats.let { LimitCounts(it.questions, it.questionsThatHitTheNodeLimit, it.couldNotTell) }
         val closingBefore = closingCounts(tableau)
         val all = conditions.refinements
         val skipped = all.filter { it.bases.size != 1 }.map { SkippedRefinement(it.name, it.bases) }
         val byBase = all.filter { it.bases.size == 1 }.groupBy { it.bases.single() }
         val bases = byBase.map { (base, refinements) -> buildBase(conditions, tableau, base, refinements.map { it.name }, rules) }
-        val emptyShapes = if (tableau.prohibitionUse == ProhibitionUse.OFF) emptyList() else emptyShapes(conditions, tableau)
+        val emptyShapes = if (tableau.moment == Moment.Anytime) emptyList() else emptyShapes(conditions, tableau)
         val after = tableau.stats
         val limits = LimitCounts(
             after.questions - before.questions,
@@ -265,7 +265,7 @@ object RefinementMap {
         )
         return SpecMap(
             spec, bases, skipped, (System.nanoTime() - started) / 1_000_000,
-            tableau.prohibitionUse, emptyShapes, tableau.skippedProhibitions, limits, closingCounts(tableau) - closingBefore,
+            tableau.moment, emptyShapes, tableau.skippedProhibitions, limits, closingCounts(tableau) - closingBefore,
             factsOn, rules?.facts.orEmpty(), rules?.unproven ?: 0, rules?.millis ?: 0,
         )
     }

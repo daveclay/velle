@@ -36,7 +36,7 @@ import conditionsolver.conditions.Value
 import velle.Model
 
 /**
- * Decides whether a rule can move a prohibition, for [ProhibitionUse.BETWEEN_COMMITS].
+ * Decides whether a rule can move a prohibition, for [Moment.DuringTransaction].
  *
  * Inside a transaction, a state between two commits may break a prohibition for a while. A prohibition stays a fact
  * between commits only when no rule can change what the prohibition reads. The condition is expanded first, so a

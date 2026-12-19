@@ -32,11 +32,11 @@ class SumTest {
     private fun probe(
         extra: String,
         predicate: String,
-        use: ProhibitionUse = ProhibitionUse.ALL,
+        use: Moment = Moment.AtRest,
         useSumFacts: Boolean = true,
     ): Verdict {
         val conditions = Conditions(Model(Parser.parse("$base\n$extra\nshape Probe = Invoice where $predicate")))
-        return Tableau(conditions, prohibitionUse = use, useSumFacts = useSumFacts, closeCollections = false)
+        return Tableau(conditions, moment = use, useSumFacts = useSumFacts, closeCollections = false)
             .canHold("Invoice", conditions.expanded(conditions.refinement("Probe")!!.condition))
     }
 
@@ -46,13 +46,13 @@ class SumTest {
 
     @Test
     fun `positive amounts from a prohibition keep a sum from going below zero`() {
-        for (use in listOf(ProhibitionUse.BETWEEN_COMMITS, ProhibitionUse.ALL)) {
+        for (use in listOf(Moment.DuringTransaction, Moment.AtRest)) {
             val text = explanation(probe(positivePayments, "sum(payments, amount) < 0", use))
             println(text)
             assertTrue(Regex("sum\\(.*, amount\\) >= 0 \\* count\\(").containsMatchIn(text), text)
             assertTrue("every Payment has amount > 0 (prohibition 1)" in text, text)
         }
-        assertNoClash(probe(positivePayments, "sum(payments, amount) < 0", ProhibitionUse.OFF))
+        assertNoClash(probe(positivePayments, "sum(payments, amount) < 0", Moment.Anytime))
         assertNoClash(probe(positivePayments, "sum(payments, amount) >= 0"))
     }
 
@@ -62,14 +62,14 @@ class SumTest {
             shape Adjustment { payment: one Payment }
             rule Zero when Adjustment { payment.amount = 0 }
         """
-        assertNoClash(probe(rule, "sum(payments, amount) < 0", ProhibitionUse.BETWEEN_COMMITS))
-        assertIs<Verdict.Contradictory>(probe(rule, "sum(payments, amount) < 0", ProhibitionUse.ALL))
+        assertNoClash(probe(rule, "sum(payments, amount) < 0", Moment.DuringTransaction))
+        assertIs<Verdict.Contradictory>(probe(rule, "sum(payments, amount) < 0", Moment.AtRest))
         // A rule that creates payments does not move a prohibition about the amount of one payment.
         val creating = positivePayments + """
             shape Pay { invoice: one Invoice }
             rule Charge when Pay { Payment from { invoice: invoice, amount: 5 } }
         """
-        assertIs<Verdict.Contradictory>(probe(creating, "sum(payments, amount) < 0", ProhibitionUse.BETWEEN_COMMITS))
+        assertIs<Verdict.Contradictory>(probe(creating, "sum(payments, amount) < 0", Moment.DuringTransaction))
     }
 
     @Test
@@ -100,14 +100,14 @@ class SumTest {
 
     @Test
     fun `a part of the filter gives the limit even with prohibitions off`() {
-        val v = probe("", "sum(payments where amount > 0, amount) < 0", ProhibitionUse.OFF)
+        val v = probe("", "sum(payments where amount > 0, amount) < 0", Moment.Anytime)
         val text = explanation(v)
         println(text)
         assertTrue("from the filter of the collection" in text, text)
         // A filter that does not bound the amount gives nothing.
-        assertNoClash(probe("", "sum(payments where amount != 3, amount) < 0", ProhibitionUse.OFF))
+        assertNoClash(probe("", "sum(payments where amount != 3, amount) < 0", Moment.Anytime))
         // A part that reads another record is not used.
-        assertNoClash(probe("", "sum(payments where invoice.customer == \"a\", amount) < 0", ProhibitionUse.OFF))
+        assertNoClash(probe("", "sum(payments where invoice.customer == \"a\", amount) < 0", Moment.Anytime))
     }
 
     @Test

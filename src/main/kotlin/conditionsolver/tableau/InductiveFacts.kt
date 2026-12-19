@@ -152,8 +152,8 @@ class InductiveFacts(
 
     private fun tableauFor(books: Boolean): Tableau {
         val made = tableaus ?: Pair(
-            Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, provenBounds = assumed),
-            Tableau(conditions, prohibitionUse = ProhibitionUse.BETWEEN_COMMITS, provenBounds = assumed),
+            Tableau(conditions, moment = Moment.AtRest, provenBounds = assumed),
+            Tableau(conditions, moment = Moment.DuringTransaction, provenBounds = assumed),
         ).also { tableaus = it }
         return if (books) made.first else made.second
     }

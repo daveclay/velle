@@ -12,7 +12,7 @@ import velle.Parser
 
 /** The verdict of each refinement and each rule is asked at the moment where the condition is used. */
 class CheckByMomentTest {
-    private fun checker(spec: String, override: ProhibitionUse? = null) = CheckByMoment(Conditions(Model(Parser.parse(spec.trimIndent()))), override)
+    private fun checker(spec: String, override: Moment? = null) = CheckByMoment(Conditions(Model(Parser.parse(spec.trimIndent()))), override)
 
     private val chase = """
         act Account {
@@ -40,14 +40,14 @@ class CheckByMomentTest {
     fun `a refinement that a never forbids is possible, because the definition is asked without prohibitions`() {
         val c = checker(chase)
         assertIs<Verdict.Possible>(item(c.refinements(), "OverdrawnOpen").reported!!.verdict)
-        assertEquals(Moment.DEFINITION, item(c.refinements(), "OverdrawnOpen").reported!!.moment)
+        assertEquals(UseSite.Definition, item(c.refinements(), "OverdrawnOpen").reported!!.site)
     }
 
     @Test
     fun `a repair rule on commit is possible, because a commit inside a transaction may break the never`() {
         val rule = item(checker(chase).rules(), "FreezeOverdrawn")
         assertIs<Verdict.Possible>(rule.reported!!.verdict)
-        assertEquals(ProhibitionUse.BETWEEN_COMMITS, rule.reported!!.use)
+        assertEquals(Moment.DuringTransaction, rule.reported!!.moment)
         assertNull(rule.neverAtTick)
     }
 
@@ -55,7 +55,7 @@ class CheckByMomentTest {
     fun `a rule on a schedule whose condition the never forbids never fires at the tick, and the finding names the never`() {
         val rule = item(checker(chase).rules(), "ChaseOverdrawn")
         assertIs<Verdict.Contradictory>(rule.reported!!.verdict)
-        assertEquals(Moment.TICK, rule.reported!!.moment)
+        assertEquals(UseSite.Tick, rule.reported!!.site)
         assertNotNull(rule.neverAtTick)
         assertTrue(rule.scheduleOnly)
         assertEquals(1, rule.tickProhibitions.size, rule.tickProhibitions.toString())
@@ -79,7 +79,7 @@ class CheckByMomentTest {
     fun `a rule on commit and on a schedule is reported at the weaker moment, and the finding says the schedule alone never fires`() {
         val rule = item(checker(chase.replace("on Daily", "on commit, Daily")).rules(), "ChaseOverdrawn")
         assertIs<Verdict.Possible>(rule.reported!!.verdict)
-        assertEquals(Moment.COMMIT, rule.reported!!.moment)
+        assertEquals(UseSite.Commit, rule.reported!!.site)
         assertIs<Verdict.Contradictory>(rule.neverAtTick!!.verdict)
         assertTrue(!rule.scheduleOnly)
     }
@@ -88,18 +88,18 @@ class CheckByMomentTest {
     fun `a rule behind after commit is asked about a settled state`() {
         val rule = item(checker(chase.replace("on Daily", "after commit")).rules(), "ChaseOverdrawn")
         assertIs<Verdict.Contradictory>(rule.reported!!.verdict)
-        assertEquals(Moment.AFTER_COMMIT, rule.reported!!.moment)
+        assertEquals(UseSite.AfterCommit, rule.reported!!.site)
         assertNull(rule.neverAtTick)
     }
 
     @Test
     fun `the override asks every question with the chosen setting and adds no tick finding`() {
-        val all = checker(chase, ProhibitionUse.ALL)
+        val all = checker(chase, Moment.AtRest)
         assertIs<Verdict.Contradictory>(item(all.refinements(), "OverdrawnOpen").reported!!.verdict)
         assertIs<Verdict.Contradictory>(item(all.rules(), "FreezeOverdrawn").reported!!.verdict)
         assertNull(item(all.rules(), "ChaseOverdrawn").neverAtTick)
-        val off = checker(chase, ProhibitionUse.OFF)
+        val off = checker(chase, Moment.Anytime)
         assertIs<Verdict.Possible>(item(off.rules(), "ChaseOverdrawn").reported!!.verdict)
-        assertEquals(ProhibitionUse.OFF, item(off.rules(), "ChaseOverdrawn").reported!!.use)
+        assertEquals(Moment.Anytime, item(off.rules(), "ChaseOverdrawn").reported!!.moment)
     }
 }

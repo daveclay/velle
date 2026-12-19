@@ -1,11 +1,11 @@
 package conditionsolver.map
 
 import conditionsolver.conditions.Conditions
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Tableau
 
-/** The map of one spec under one setting of [ProhibitionUse]. */
-data class SettingRun(val use: ProhibitionUse, val map: SpecMap)
+/** The map of one spec at one [Moment]. */
+data class SettingRun(val moment: Moment, val map: SpecMap)
 
 /**
  * A pair of refinements whose classification is not the same under every setting. [labels] gives the classification
@@ -17,7 +17,7 @@ data class PairChange(
     val base: String,
     val a: String,
     val b: String,
-    val labels: Map<ProhibitionUse, String>,
+    val labels: Map<Moment, String>,
     val prohibitions: List<Int>,
     val evidence: List<String>,
     val effect: String,
@@ -30,10 +30,10 @@ data class ProhibitionComparisonResult(
     val runs: List<SettingRun>,
     val changes: List<PairChange>,
 ) {
-    fun run(use: ProhibitionUse): SettingRun = runs.first { it.use == use }
+    fun run(moment: Moment): SettingRun = runs.first { it.moment == moment }
 
     /** The pairs whose classification under [from] differs from the classification under [to]. */
-    fun changedBetween(from: ProhibitionUse, to: ProhibitionUse): List<PairChange> =
+    fun changedBetween(from: Moment, to: Moment): List<PairChange> =
         changes.filter { it.labels[from] != it.labels[to] }
 }
 
@@ -44,9 +44,12 @@ data class ProhibitionComparisonResult(
 object ProhibitionComparison {
     private const val EMPTY = "involves an empty refinement"
 
+    /** The three moments that the comparison covers, from the weakest to the strongest. [Moment.AtArrival] behaves like [Moment.AtRest], so the comparison leaves the moment out. */
+    private val COMPARED = listOf(Moment.Anytime, Moment.DuringTransaction, Moment.AtRest)
+
     fun compare(conditions: Conditions, spec: String): ProhibitionComparisonResult {
-        val runs = ProhibitionUse.entries.map { use ->
-            SettingRun(use, RefinementMap.build(conditions, spec, Tableau(conditions, prohibitionUse = use), useFacts = false))
+        val runs = COMPARED.map { moment ->
+            SettingRun(moment, RefinementMap.build(conditions, spec, Tableau(conditions, moment = moment), useFacts = false))
         }
         val written = conditions.prohibitions.mapIndexed { i, p -> "${i + 1}: ${p.written}" }
         return ProhibitionComparisonResult(spec, written, runs, changes(runs))
@@ -56,14 +59,14 @@ object ProhibitionComparison {
         val bases = runs.flatMap { r -> r.map.bases.map { it.base } }.distinct()
         val out = mutableListOf<PairChange>()
         for (base in bases) {
-            val perSetting = runs.associate { it.use to it.map.bases.firstOrNull { b -> b.base == base } }
+            val perSetting = runs.associate { it.moment to it.map.bases.firstOrNull { b -> b.base == base } }
             val names = perSetting.values.filterNotNull().flatMap { it.refinements + it.empty.map { e -> e.name } }.distinct()
             for (i in names.indices) for (j in i + 1 until names.size) {
                 val a = names[i]
                 val b = names[j]
-                val labels = runs.associate { it.use to labelOf(perSetting.getValue(it.use), a, b) }
+                val labels = runs.associate { it.moment to labelOf(perSetting.getValue(it.moment), a, b) }
                 if (labels.values.toSet().size < 2) continue
-                out += describe(base, a, b, labels, runs.associate { it.use to perSetting.getValue(it.use) })
+                out += describe(base, a, b, labels, runs.associate { it.moment to perSetting.getValue(it.moment) })
             }
         }
         return out
@@ -78,8 +81,8 @@ object ProhibitionComparison {
         return pairOf(base, a, b)?.relationship?.label ?: "not mapped"
     }
 
-    private fun describe(base: String, a: String, b: String, labels: Map<ProhibitionUse, String>, bases: Map<ProhibitionUse, BaseMap?>): PairChange {
-        val uses = ProhibitionUse.entries
+    private fun describe(base: String, a: String, b: String, labels: Map<Moment, String>, bases: Map<Moment, BaseMap?>): PairChange {
+        val uses = COMPARED
         val evidence = mutableListOf<String>()
         val numbers = sortedSetOf<Int>()
         var gained = false
@@ -92,7 +95,7 @@ object ProhibitionComparison {
             val empties = bases[now]?.empty?.filter { it.name == a || it.name == b }.orEmpty()
             if (labels[now] == EMPTY && labels[before] != EMPTY) {
                 for (e in empties) {
-                    evidence += "${now.word}: ${e.name} is empty, because ${terse(e.explanation)}"
+                    evidence += "${now.use.word}: ${e.name} is empty, because ${terse(e.explanation)}"
                     numbers += e.prohibitions
                     gained = true
                 }
@@ -113,7 +116,7 @@ object ProhibitionComparison {
                     Fact.SHOWN -> "now shown possible"
                     Fact.NOT_SETTLED -> "now not settled"
                 }
-                evidence += "${now.word}: $what, $word: ${terse(y.evidence)}"
+                evidence += "${now.use.word}: $what, $word: ${terse(y.evidence)}"
                 numbers += y.prohibitions
                 if (y.fact == Fact.IMPOSSIBLE) gained = true
                 if (y.fact == Fact.NOT_SETTLED) lost = true

@@ -35,15 +35,56 @@ import conditionsolver.conditions.negate
 import conditionsolver.conditions.unresolvedReasons
 
 /**
- * Which prohibitions (`never` and `requires`, including role gates and keys) the tableau treats as background facts.
+ * The moment at which a record is looked at. The caller names the moment, and the tableau works out which prohibitions and proven facts hold
+ * at that moment.
  *
  * Velle decides the conditions about a shape at the moment when every prohibition about the shape holds: a prohibition over
  * a transient act is a refusal that is checked once, when the act arrives, and a prohibition over a kept shape is a constraint that
- * holds at the end of every transaction. The map describes those moments, so the map uses every prohibition. The only weaker
- * moment is between two commits inside one transaction, where a rule may have changed what a prohibition reads and the prohibition
- * may be broken for a while. The tableau offers three settings.
+ * holds at the end of every transaction. The only weaker moment is between two commits inside one transaction, where a rule may have
+ * changed what a prohibition reads and the prohibition may be broken for a while.
  */
-enum class ProhibitionUse(val word: String) {
+enum class Moment(internal val use: ProhibitionUse) {
+    /** The condition on its own, at no particular time. Nothing is assumed. */
+    Anytime(ProhibitionUse.OFF),
+
+    /**
+     * Between two commits inside a transaction. Only what no rule can change is assumed: a prohibition is left out when a rule assigns,
+     * creates, or deletes something that the prohibition reads. See [ProhibitionMovement].
+     */
+    DuringTransaction(ProhibitionUse.BETWEEN_COMMITS),
+
+    /** A settled state: the end of a transaction, or the start of a scheduled tick. Every prohibition holds. */
+    AtRest(ProhibitionUse.ALL),
+
+    /**
+     * An act at the door: the books are at rest, and the refusals of the act itself hold.
+     *
+     * The tableau treats this moment exactly like [AtRest] today, because the refusals of the act are prohibitions over the act, and
+     * the tableau already uses every prohibition at rest. The two moments stay separate in the interface, so that a caller says which
+     * moment the caller means, and so that the tableau can tell the two apart later without a change to any caller.
+     */
+    AtArrival(ProhibitionUse.ALL);
+
+    companion object {
+        /** The moment that a command-line word names (`anytime`, `during`, `rest`, or `arrival`), or null when the word names none. */
+        fun ofWord(word: String): Moment? = when (word) {
+            "anytime" -> Anytime
+            "during" -> DuringTransaction
+            "rest" -> AtRest
+            "arrival" -> AtArrival
+            else -> null
+        }
+
+        /** The moment that the older command-line word of [ProhibitionUse] names (`off`, `between`, or `all`), or null when the word names none. */
+        fun ofOldWord(word: String): Moment? = ProhibitionUse.of(word)?.let { u -> entries.first { it.use == u } }
+    }
+}
+
+/**
+ * Which prohibitions (`never` and `requires`, including role gates and keys) the tableau treats as background facts. The setting is the
+ * mechanism behind a [Moment], and the setting is not part of the public interface. The tableau offers three settings.
+ */
+internal enum class ProhibitionUse(val word: String) {
     /** No prohibition is used. The tableau behaves as it did before prohibitions were added. */
     OFF("off"),
 
@@ -77,8 +118,8 @@ data class SkippedProhibition(val index: Int, val written: String, val reason: S
 /**
  * The prohibitions of a spec, sorted by what the tableau can do with each one. A prohibition is left out of [usable]
  * when the prohibition has no single base shape, when the prohibition has a part that could not be resolved, or, under
- * [ProhibitionUse.BETWEEN_COMMITS], when a rule can move what the prohibition reads. The two reasons that hold
- * under every setting are listed in [unreadable]. The reason that holds only under [ProhibitionUse.BETWEEN_COMMITS] is
+ * [Moment.DuringTransaction], when a rule can move what the prohibition reads. The two reasons that hold
+ * under every setting are listed in [unreadable]. The reason that holds only under [Moment.DuringTransaction] is
  * listed in [movable].
  *
  * The prohibitions whose numbers are in [excluded] are never used, under any setting. A proof that a prohibition already follows from the rules
@@ -86,15 +127,15 @@ data class SkippedProhibition(val index: Int, val written: String, val reason: S
  * about every node of its own shape would make the prohibition true of the very state that the proof asks about. The prohibition then
  * appears in none of the lists, because the prohibition was left out on purpose.
  */
-class ProhibitionSet(
+internal class ProhibitionSet(
     conditions: Conditions,
     val use: ProhibitionUse,
     val excluded: Set<Int> = emptySet(),
     /** Bounds proven from the rules (see [InductiveFacts]). Each bound is used as a fact about every record of its shape, under every setting. */
     bounds: List<ProvenBound> = emptyList(),
     /**
-     * Facts proven from the rules (see [InvariantFacts]). A fact holds in the settled books, so every setting except [ProhibitionUse.OFF] uses the fact there. A fact that
-     * every commit keeps ([ProvenInvariant.everyCommit]) also holds between two commits, so [ProhibitionUse.BETWEEN_COMMITS] uses that kind of fact too.
+     * Facts proven from the rules (see [InvariantFacts]). A fact holds in the settled books, so every setting except [Moment.Anytime] uses the fact there. A fact that
+     * every commit keeps ([ProvenInvariant.everyCommit]) also holds between two commits, so [Moment.DuringTransaction] uses that kind of fact too.
      */
     invariants: List<ProvenInvariant> = emptyList(),
     /**
@@ -110,10 +151,10 @@ class ProhibitionSet(
 
     internal val usable: List<UsableProhibition>
 
-    /** Prohibitions that no setting can use, because the tableau cannot read them. Empty under [ProhibitionUse.OFF]. */
+    /** Prohibitions that no setting can use, because the tableau cannot read them. Empty under [Moment.Anytime]. */
     val unreadable: List<SkippedProhibition>
 
-    /** Prohibitions that [ProhibitionUse.BETWEEN_COMMITS] leaves out because a rule can move them, each with the rule and what the rule moves. Empty under any other setting. */
+    /** Prohibitions that [Moment.DuringTransaction] leaves out because a rule can move them, each with the rule and what the rule moves. Empty under any other setting. */
     val movable: List<SkippedProhibition>
 
     init {

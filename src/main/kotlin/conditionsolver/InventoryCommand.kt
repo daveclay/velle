@@ -4,7 +4,7 @@ import conditionsolver.conditions.Conditions
 import conditionsolver.map.BlockedPair
 import conditionsolver.map.Inventory
 import conditionsolver.map.RefinementMap
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Tableau
 import java.io.File
 
@@ -22,7 +22,7 @@ fun inventoryUnsettled(specPath: String?) {
     val names = mutableListOf<String>()
     for (spec in specs) {
         val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) { continue }
-        val tableau = Tableau(conditions, prohibitionUse = ProhibitionUse.ALL)
+        val tableau = Tableau(conditions, moment = Moment.AtRest)
         val map = RefinementMap.build(conditions, spec.nameWithoutExtension, tableau, useFacts = false)
         names += map.spec
         all += Inventory.build(conditions, map.spec, tableau, map)

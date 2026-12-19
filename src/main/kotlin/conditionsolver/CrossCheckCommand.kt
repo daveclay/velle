@@ -3,7 +3,7 @@ package conditionsolver
 import conditionsolver.conditions.Conditions
 import conditionsolver.map.RefinementMap
 import conditionsolver.tableau.CheckOutcome
-import conditionsolver.tableau.ProhibitionUse
+import conditionsolver.tableau.Moment
 import conditionsolver.tableau.RefusalKind
 import conditionsolver.tableau.Refusals
 import conditionsolver.tableau.Tableau
@@ -27,8 +27,8 @@ fun crossCheck(specPath: String?) {
     val reasons = java.util.TreeMap<String, Int>()
     for (spec in specs) {
         val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) { continue }
-        for (use in ProhibitionUse.entries) {
-            val tableau = Tableau(conditions, prohibitionUse = use)
+        for (moment in listOf(Moment.Anytime, Moment.DuringTransaction, Moment.AtRest)) {
+            val tableau = Tableau(conditions, moment = moment)
             RefinementMap.build(conditions, spec.nameWithoutExtension, tableau, useFacts = false)
             for (r in conditions.refinements) r.bases.singleOrNull()?.let { tableau.canHold(it, conditions.expanded(r.condition)) }
             for (r in conditions.rules) r.bases.singleOrNull()?.let { tableau.canHold(it, conditions.expanded(r.condition)) }
@@ -38,7 +38,7 @@ fun crossCheck(specPath: String?) {
             disagreements += s.exactDisagreements.size
             unchecked += s.exactUnchecked.size
             s.exactUncheckedWhy.forEach { reasons.merge(it.replace(Regex("record #\\d+|#\\d+|\\bpart \\d+ of the question"), "").replace(Regex("the refinement \\w+"), "the refinement").take(110), 1, Int::plus) }
-            println("${spec.nameWithoutExtension} (prohibitions ${use.word}): ${s.questions} questions, ${s.exactChecked} exact Possible verdicts checked, " +
+            println("${spec.nameWithoutExtension} (prohibitions ${moment.use.word}): ${s.questions} questions, ${s.exactChecked} exact Possible verdicts checked, " +
                 "${s.closingSucceeded} verdicts closed by an example, ${s.exactDisagreements.size} disagreements, ${s.exactUnchecked.size} unchecked")
             s.exactDisagreements.forEach { println("  DISAGREEMENT: $it") }
         }

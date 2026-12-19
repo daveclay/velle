@@ -190,7 +190,7 @@ object MapReport {
     fun markdown(m: SpecMap): String = buildString {
         appendLine("# Refinement map: ${m.spec}")
         appendLine()
-        appendLine("The map took ${m.millis} ms, with prohibitions set to ${m.use.word}. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.")
+        appendLine("The map took ${m.millis} ms, with prohibitions set to ${m.moment.use.word}. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.")
         closingLine(m.closing)?.let { appendLine(); appendLine(it) }
         for (b in m.bases) {
             appendLine()
@@ -246,7 +246,7 @@ object MapReport {
 
     /** The text for the terminal: the paragraph, the hierarchy, and one line for each pair. */
     fun text(m: SpecMap): String = buildString {
-        appendLine("Refinement map of ${m.spec} (${m.millis} ms, prohibitions ${m.use.word})")
+        appendLine("Refinement map of ${m.spec} (${m.millis} ms, prohibitions ${m.moment.use.word})")
         closingLine(m.closing)?.let { appendLine(it) }
         if (m.usedFacts) appendLine("Facts from the rules: ${m.facts.size} proven (${m.factsMillis} ms), ${m.strongerCount} pairs stronger given the rules.")
         for (b in m.bases) {

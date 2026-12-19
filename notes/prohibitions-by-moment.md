@@ -12,16 +12,18 @@ The example is the spec `chase.velle` (kept at `/private/tmp/claude-503/s/858817
 
 ## The mapping
 
-| the condition is | moment | prohibitions assumed |
-|---|---|---|
-| the definition of a refinement | `DEFINITION` | none (`off`) |
-| the trigger of a rule that fires on a commit | `COMMIT` | the prohibitions that no rule can move (`between`) |
-| the same, when the input sets the rule off directly (the test that `Refusals.readsBooks` applies, now shared in `commitReadsBooks`) | `ARRIVAL` | every prohibition (`all`) |
-| the trigger of a rule behind `after commit` | `AFTER_COMMIT` | every prohibition (`all`) |
-| the trigger of a rule on a schedule | `TICK` | every prohibition (`all`) |
+The first column of the table was named `Moment` when the table was written. Since the commit "Name the moment of a record in the public interface, not the prohibition setting", the enum `UseSite` names the place of use, and the public enum `Moment` (`Anytime`, `DuringTransaction`, `AtRest`, `AtArrival`) names the state of the books. The words `off`, `between`, and `all` are older names for the first three moments.
+
+| the condition is | place of use | moment | prohibitions assumed |
+|---|---|---|---|
+| the definition of a refinement | `Definition` | `Anytime` | none (`off`) |
+| the trigger of a rule that fires on a commit | `Commit` | `DuringTransaction` | the prohibitions that no rule can move (`between`) |
+| the same, when the input sets the rule off directly (the test that `Refusals.readsBooks` applies, now shared in `commitReadsBooks`) | `Arrival` | `AtArrival` | every prohibition (`all`) |
+| the trigger of a rule behind `after commit` | `AfterCommit` | `AtRest` | every prohibition (`all`) |
+| the trigger of a rule on a schedule | `Tick` | `AtRest` | every prohibition (`all`) |
 | the refinement map and the diagrams | unchanged | every prohibition (`all`) |
 
-A rule that names a commit and a schedule (`on commit, Daily`) is reported at the weaker of its moments, because the rule can fire when the condition can hold at either. When the schedule alone can never fire, the report adds a line that starts with "finding:" and names the prohibition. The flag `--prohibitions off|between|all` overrides every moment for experiments, adds no finding, and keeps the old report apart from the header line. The refusal checks and the map did not change. The code is in `CheckByMoment.kt`, and the typed answers are `CheckedItem`, `MomentVerdict`, and `Moment`.
+A rule that names a commit and a schedule (`on commit, Daily`) is reported at the weaker of its moments, because the rule can fire when the condition can hold at either. When the schedule alone can never fire, the report adds a line that starts with "finding:" and names the prohibition. The flag `--moment anytime|during|rest|arrival` (older spelling: `--prohibitions off|between|all`) overrides every place of use for experiments, adds no finding, and keeps the old report apart from the header line. The refusal checks and the map did not change. The code is in `CheckByMoment.kt`, and the typed answers are `CheckedItem`, `MomentVerdict`, and `UseSite`.
 
 ## What was measured
 

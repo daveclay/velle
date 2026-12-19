@@ -16,17 +16,17 @@ class ProhibitionTest {
     private fun conditions(spec: String) = Conditions(Model(Parser.parse(spec.trimIndent())))
 
     /** The verdict for the refinement [name] of [base] over [spec], under the setting [use]. */
-    private fun verdict(spec: String, base: String, name: String, use: ProhibitionUse, nodeLimit: Int = 200): Verdict {
+    private fun verdict(spec: String, base: String, name: String, use: Moment, nodeLimit: Int = 200): Verdict {
         val c = conditions(spec)
-        return Tableau(c, nodeLimit = nodeLimit, prohibitionUse = use).canHold(base, c.expanded(c.refinement(name)!!.condition))
+        return Tableau(c, nodeLimit = nodeLimit, moment = use).canHold(base, c.expanded(c.refinement(name)!!.condition))
     }
 
     private fun assertContradictory(v: Verdict) = assertIs<Verdict.Contradictory>(v, v.toString())
     private fun assertNotContradictory(v: Verdict) = assertTrue(v !is Verdict.Contradictory, v.toString())
 
-    private val off = ProhibitionUse.OFF
-    private val between = ProhibitionUse.BETWEEN_COMMITS
-    private val all = ProhibitionUse.ALL
+    private val off = Moment.Anytime
+    private val between = Moment.DuringTransaction
+    private val all = Moment.AtRest
 
     // ── How a prohibition is resolved ───────────────────────────────────────
 
@@ -114,7 +114,7 @@ class ProhibitionTest {
         assertNotContradictory(verdict(moved, "Order", "OverLimit", off))
         assertNotContradictory(verdict(moved, "Order", "OverLimit", between))
         assertContradictory(verdict(moved, "Order", "OverLimit", all))
-        val skipped = Tableau(conditions(moved), prohibitionUse = between).skippedProhibitions.single()
+        val skipped = Tableau(conditions(moved), moment = between).skippedProhibitions.single()
         assertEquals(
             "the rule RaiseLimit assigns customer.limit, and the prohibition reads the field Customer.limit",
             skipped.reason,
@@ -184,15 +184,15 @@ class ProhibitionTest {
             shape Big = Item where qty > 100
         """
         val c = conditions(spec)
-        assertIs<Verdict.Possible>(Tableau(c, prohibitionUse = off).canHold("Item", conditionsolver.conditions.Always))
+        assertIs<Verdict.Possible>(Tableau(c, moment = off).canHold("Item", conditionsolver.conditions.Always))
         for (use in listOf(between, all)) {
-            val v = assertIs<Verdict.Contradictory>(Tableau(c, prohibitionUse = use).canHold("Item", conditionsolver.conditions.Always))
+            val v = assertIs<Verdict.Contradictory>(Tableau(c, moment = use).canHold("Item", conditionsolver.conditions.Always))
             assertEquals(listOf(1, 2), v.prohibitions)
         }
-        val map = RefinementMap.build(c, "spec", Tableau(c, prohibitionUse = all))
+        val map = RefinementMap.build(c, "spec", Tableau(c, moment = all))
         assertEquals(listOf("Item"), map.emptyShapes.map { it.name })
         assertEquals(listOf("Big"), map.bases.single().empty.map { it.name })
-        assertTrue(RefinementMap.build(c, "spec", Tableau(c, prohibitionUse = off)).emptyShapes.isEmpty())
+        assertTrue(RefinementMap.build(c, "spec", Tableau(c, moment = off)).emptyShapes.isEmpty())
     }
 
     @Test
@@ -203,7 +203,7 @@ class ProhibitionTest {
             shape Anyone = Person where parent is none
         """
         val c = conditions(spec)
-        val tableau = Tableau(c, nodeLimit = 10, prohibitionUse = all)
+        val tableau = Tableau(c, nodeLimit = 10, moment = all)
         val v = tableau.canHold("Person", c.expanded(c.refinement("Anyone")!!.condition))
         assertIs<Verdict.CouldNotTell>(v)
         assertTrue(tableau.stats.questionsThatHitTheNodeLimit >= 1)
@@ -229,11 +229,11 @@ class ProhibitionTest {
 
     @Test
     fun `when no rule writes anything, every prohibition holds between commits`() {
-        val tableau = Tableau(conditions(fills), prohibitionUse = between)
+        val tableau = Tableau(conditions(fills), moment = between)
         assertEquals(5, tableau.usedProhibitions.size)
         assertTrue(tableau.skippedProhibitions.isEmpty())
-        assertEquals(5, Tableau(conditions(fills), prohibitionUse = all).usedProhibitions.size)
-        assertEquals(0, Tableau(conditions(fills), prohibitionUse = off).usedProhibitions.size)
+        assertEquals(5, Tableau(conditions(fills), moment = all).usedProhibitions.size)
+        assertEquals(0, Tableau(conditions(fills), moment = off).usedProhibitions.size)
     }
 
     @Test
@@ -244,7 +244,7 @@ class ProhibitionTest {
             shape Spawn { drug: one Drug }
             rule Dispense when Spawn { Fill from { quantity: 1, drug: drug, paid: 0, due: 0 } }
         """
-        val tableau = Tableau(conditions(spec), prohibitionUse = between)
+        val tableau = Tableau(conditions(spec), moment = between)
         // Creating a Fill does not move a prohibition that reads only the fields of one Fill, but it moves a count and an exists over Fill.
         assertEquals(listOf("1: never (Fill where quantity < 0)", "2: never (Fill where twin is some)"), tableau.usedProhibitions)
         assertEquals(listOf(3, 4, 5), tableau.skippedProhibitions.map { it.index })
@@ -256,7 +256,7 @@ class ProhibitionTest {
         val counted = tableau.skippedProhibitions.first { it.index == 4 }.reason
         assertEquals("the rule Dispense creates Fill records, which the prohibition reads as a collection of Fill records", counted)
         assertNotNull(tableau.skippedProhibitions.first { it.index == 5 }.reason)
-        assertEquals(5, Tableau(conditions(spec), prohibitionUse = all).usedProhibitions.size)
+        assertEquals(5, Tableau(conditions(spec), moment = all).usedProhibitions.size)
     }
 
     @Test
@@ -269,7 +269,7 @@ class ProhibitionTest {
             shape Drop { line: one Line }
             rule Remove when Drop { delete line }
         """
-        val skipped = Tableau(conditions(spec), prohibitionUse = between).skippedProhibitions.single()
+        val skipped = Tableau(conditions(spec), moment = between).skippedProhibitions.single()
         assertEquals("the rule Remove deletes Line records, which the prohibition reads as a collection of Line records", skipped.reason)
     }
 
@@ -284,7 +284,7 @@ class ProhibitionTest {
                              to: one Customer }
             rule Hand when Transfer { order.customer = to }
         """
-        val skipped = Tableau(conditions(spec), prohibitionUse = between).skippedProhibitions.single()
+        val skipped = Tableau(conditions(spec), moment = between).skippedProhibitions.single()
         assertTrue("the rule Hand assigns order.customer" in skipped.reason, skipped.reason)
     }
 
@@ -306,7 +306,7 @@ class ProhibitionTest {
                 }
             }
         """
-        val skipped = Tableau(conditions(spec), prohibitionUse = between).skippedProhibitions
+        val skipped = Tableau(conditions(spec), moment = between).skippedProhibitions
         assertEquals(listOf(1, 2), skipped.map { it.index })
         assertTrue("the rule Close assigns customer.orders.status" in skipped[0].reason, skipped[0].reason)
         assertTrue("the rule Annotate assigns o.note" in skipped[1].reason, skipped[1].reason)
@@ -322,7 +322,7 @@ class ProhibitionTest {
             shape Reopen { order: one Order }
             rule Reopening when Reopen { order.status = "open" }
         """
-        val skipped = Tableau(conditions(spec), prohibitionUse = between).skippedProhibitions.single()
+        val skipped = Tableau(conditions(spec), moment = between).skippedProhibitions.single()
         assertTrue("the rule Reopening assigns order.status" in skipped.reason, skipped.reason)
         assertTrue("Order.status" in skipped.reason, skipped.reason)
     }
@@ -338,7 +338,7 @@ class ProhibitionTest {
             shape Touch { invoice: one Invoice }
             rule Annotate when Touch { invoice.note = "seen" }
         """
-        val tableau = Tableau(conditions(spec), prohibitionUse = between)
+        val tableau = Tableau(conditions(spec), moment = between)
         assertEquals(2, tableau.usedProhibitions.size)
         assertTrue(tableau.skippedProhibitions.isEmpty())
     }
@@ -378,7 +378,7 @@ class ProhibitionTest {
             shape Touch { item: one Item }
             rule Bad when Touch { nowhere.qty = 1 }
         """
-        val skipped = Tableau(conditions(spec), prohibitionUse = between).skippedProhibitions.single()
+        val skipped = Tableau(conditions(spec), moment = between).skippedProhibitions.single()
         assertTrue("the rule Bad assigns nowhere.qty" in skipped.reason, skipped.reason)
     }
 }

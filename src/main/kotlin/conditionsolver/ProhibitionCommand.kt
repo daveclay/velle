@@ -28,7 +28,7 @@ fun compareProhibitions(specPath: String?) {
         val result = ProhibitionComparison.compare(conditions, spec.nameWithoutExtension)
         results += result
         File("$REPORTS/prohibitions-${result.spec}.md").writeText(ProhibitionReport.markdown(result) + "\n")
-        println("${result.spec}: ${result.changes.size} changed pairs, ${result.run(conditionsolver.tableau.ProhibitionUse.ALL).map.millis} ms under all")
+        println("${result.spec}: ${result.changes.size} changed pairs, ${result.run(conditionsolver.tableau.Moment.AtRest).map.millis} ms under all")
     }
     if (specPath == null) {
         File("$REPORTS/prohibitions-index.md").writeText(ProhibitionReport.index(results, notLoaded) + "\n")

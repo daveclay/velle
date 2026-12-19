@@ -206,8 +206,8 @@ internal class Unsupported(why: String) : RuntimeException(why, null, false, fal
  * - the trigger of the rule holds;
  * - the written state meets the forbidden configuration of the constraint.
  *
- * The state that the rule reads holds the prohibitions of [ProhibitionUse.ALL] when the input sets the rule off directly, and holds
- * the prohibitions of [ProhibitionUse.BETWEEN_COMMITS] otherwise. See [readsBooks].
+ * The state that the rule reads is the state at [Moment.AtArrival] when the input sets the rule off directly, and is the state at
+ * [Moment.DuringTransaction] otherwise. See [readsBooks].
  *
  * How the written state is described, without a new kind of node in the tableau:
  * - An assignment `w.f = e` changes the field `f` of the record `w`. The forbidden configuration of the constraint is read
@@ -262,17 +262,17 @@ class Refusals(
     private var givenBounds: ProvenBounds? = null
     private var settledTableau: Tableau? = null
     private var betweenTableau: Tableau? = null
-    private val settled: Tableau get() = settledTableau ?: Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, provenBounds = bounds.proven, provenFacts = facts).also { settledTableau = it }
+    private val settled: Tableau get() = settledTableau ?: Tableau(conditions, moment = Moment.AtRest, provenBounds = bounds.proven, provenFacts = facts).also { settledTableau = it }
 
     /**
      * The tableau for the proof that a constraint already follows from the rules. The proof uses no bound from the rules: the proof of a bound may rest on a prohibition,
      * and a prohibition that rests on a bound would then rest on itself.
      */
-    private val settledPlain by lazy { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL) }
+    private val settledPlain by lazy { Tableau(conditions, moment = Moment.AtRest) }
     private val arriving by lazy {
         ArrivingRecord(conditions, writes, movement, ::firesOnCommit) { rule -> conditions.rules.map { it.name }.filter { it != rule && rule in cascadeOf(it) }.toSet() }
     }
-    private val betweenCommits: Tableau get() = betweenTableau ?: Tableau(conditions, prohibitionUse = ProhibitionUse.BETWEEN_COMMITS, provenBounds = bounds.proven, provenFacts = facts).also { betweenTableau = it }
+    private val betweenCommits: Tableau get() = betweenTableau ?: Tableau(conditions, moment = Moment.DuringTransaction, provenBounds = bounds.proven, provenFacts = facts).also { betweenTableau = it }
 
     /** A constraint that the tableau can read: [expanded] is the forbidden configuration, written about a record of [base]. */
     private class Constraint(val number: Int, val label: String, val base: String, val expanded: Condition, val invariant: Invariant? = null)
@@ -462,7 +462,7 @@ class Refusals(
         override val body = bodyOf(decl.body)
         val trigger: Condition = conditions.expanded(resolved.condition)
         val booksRead = subject != null && readsBooks(this)
-        val use get() = if (booksRead) ProhibitionUse.ALL else ProhibitionUse.BETWEEN_COMMITS
+        val moment get() = if (booksRead) Moment.AtArrival else Moment.DuringTransaction
 
         /**
          * The tableau that answers the questions about the rule. While a proof that a constraint already follows from the rules is running
@@ -1925,10 +1925,10 @@ class Refusals(
     private val settledWithout = HashMap<Int, Tableau>()
 
     private fun betweenCommitsWithout(number: Int) =
-        betweenWithout.getOrPut(number) { Tableau(conditions, prohibitionUse = ProhibitionUse.BETWEEN_COMMITS, excludedProhibitions = setOf(number)) }
+        betweenWithout.getOrPut(number) { Tableau(conditions, moment = Moment.DuringTransaction, excludedProhibitions = setOf(number)) }
 
     private fun settledWithout(number: Int) =
-        settledWithout.getOrPut(number) { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, excludedProhibitions = setOf(number)) }
+        settledWithout.getOrPut(number) { Tableau(conditions, moment = Moment.AtRest, excludedProhibitions = setOf(number)) }
 
     /** The rules that the commit of [rule] can set off in the same transaction, and the rules that those set off, without [rule] itself. */
     private fun chainOf(rule: String): Set<String> = chainCache.getOrPut(rule) {
@@ -1986,7 +1986,7 @@ class Refusals(
         proofConstraints = under.mapIndexed { i, inv -> Constraint(PROOF_NUMBER_BASE + i, inv.text, inv.base, inv.forbidden, inv) }
     }
 
-    private val plainSettled by lazy { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, provenBounds = bounds.proven) }
+    private val plainSettled by lazy { Tableau(conditions, moment = Moment.AtRest, provenBounds = bounds.proven) }
 
     /** The rules that read the settled books, which are the rules that can start a transaction. */
     private val startRules: List<String> by lazy { conditions.rules.map { it.name }.filter { RuleContext(it).booksRead } }
