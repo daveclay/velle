@@ -1,6 +1,7 @@
 package conditionsolver.tableau
 
 import conditionsolver.conditions.Always
+import conditionsolver.conditions.timeOfDayOf
 import conditionsolver.conditions.And
 import conditionsolver.conditions.AllOf
 import conditionsolver.conditions.Arithmetic
@@ -262,12 +263,15 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
 
     private fun parseText(text: ExText, like: ExValue): ExValue = try {
         when (like) {
-            is ExTime -> ExTime(BigDecimal(LocalTime.parse(text.text).toSecondOfDay()).divide(BigDecimal(86400), MathContext.DECIMAL128))
+            is ExTime -> ExTime(timeValue(LocalTime.parse(text.text)))
             else -> ExDate(BigDecimal(java.time.LocalDate.parse(text.text).toEpochDay()))
         }
     } catch (e: java.time.format.DateTimeParseException) {
         throw Cannot("the text \"${text.text}\" cannot be read as a time or a date")
     }
+
+    /** A time of day as a fraction of one day, with the nanoseconds kept. */
+    private fun timeValue(t: LocalTime): BigDecimal = BigDecimal(t.toNanoOfDay()).divide(BigDecimal(NANOS_PER_DAY), MathContext.DECIMAL128)
 
     // ── Values ──────────────────────────────────────────────────────────────
 
@@ -352,6 +356,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         "decimal" -> ExNumber(BigDecimal(l.text), false)
         "text" -> ExText(l.text)
         "boolean" -> ExBool(l.text == "true")
+        "time" -> ExTime(timeValue(timeOfDayOf(l.text) ?: throw Cannot("the text \"${l.text}\" cannot be read as a time of day")))
         "none" -> null
         "duration" -> {
             val (amount, unit) = l.text.split(" ")
@@ -455,6 +460,10 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      */
     private fun call(c: Call, ctx: Ctx): ExValue? {
         c.textOperator?.let { return textTest(it, c, ctx) }
+        if (c.isEmptyTest) return when (val x = value(c.args[0], ctx)) {
+            is ExMany -> ExBool(x.items.isEmpty())
+            else -> throw Cannot("a test of emptiness on something that is not a collection of values: ${ConditionPrinter.value(c)}")
+        }
         if (c.isBlankTest) return when (val x = value(c.args[0], ctx)) {
             null -> null
             is ExText -> ExBool(x.text.isBlank())

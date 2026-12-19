@@ -225,13 +225,28 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         return if (negated) Not(holds) else holds
     }
 
+    /**
+     * [constant] read as a time of day when it is a plain text and [other] is a time of day. The runtime reads the text through the reader of
+     * the type `time`, which is `LocalTime.parse`. A text that the reader refuses stays a text: Velle's validator refuses such a constant
+     * before any spec runs (F2), and its translation to Z3 reads the comparison as an unknown value.
+     */
+    private fun timeBeside(constant: Value, other: Value): Value {
+        if (constant !is Literal || constant.kind != "text") return constant
+        val type = typeOf(other)?.let { if (it is VType.Optional) it.inner else it }
+        if (type != VType.TimeT || timeOfDayOf(constant.text) == null) return constant
+        return Literal("time", constant.text)
+    }
+
     private fun Value.isNone() = this is Literal && kind == "none"
 
     private fun comparison(e: Binary, scope: Scope): Condition {
         if (e.op in TEXT_TESTS) return textTest(e, scope)
         val op = CompareOp.of(e.op) ?: return unresolved(e, "operator '${e.op}' is not handled")
-        val left = joinedBesideText(e.left, e.right, scope)
-        val right = joinedBesideText(e.right, e.left, scope)
+        val joinedLeft = joinedBesideText(e.left, e.right, scope)
+        val joinedRight = joinedBesideText(e.right, e.left, scope)
+        // A text constant beside a time of day is read as a time of day, as the runtime reads it (`unify` in Velle's Evaluator).
+        val left = timeBeside(joinedLeft, joinedRight)
+        val right = timeBeside(joinedRight, joinedLeft)
         // A comparison with the literal `none` is a test of presence: the runtime makes `x == none` true exactly when `x` is absent.
         // An ordered comparison with `none` is left as written, because the runtime makes an ordered comparison with an absent side false.
         if (op == CompareOp.EQ || op == CompareOp.NE) {
@@ -260,7 +275,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     private fun textTest(e: Binary, scope: Scope): Condition {
         // A literal with pieces beside `matches` or `like` is a pattern, and stays unresolved. Beside the other tests, the literal is the joined text.
         val patternOperand = e.op == "matches" || e.op == "like"
-        val left = if (e.left is Interpolation) joined(e.left as Interpolation, scope) else value(e.left, scope)
+        val left = if (e.left is Interpolation) joined(e.left as Interpolation, scope)
+        else (if (e.op == "contains") valuesField(e.left, scope) else null) ?: value(e.left, scope)
         val right = if (e.right is Interpolation && !patternOperand) joined(e.right as Interpolation, scope) else value(e.right, scope)
         (listOf(left, right).firstOrNull { it is UnresolvedValue } as? UnresolvedValue)?.let { return unresolved(e, "operator '${e.op}' on a part that is not resolved: ${it.why}") }
         return Compare(CompareOp.EQ, Call("operator ${e.op}", listOf(left, right), VType.Bool, false), Literal("boolean", "true"))
@@ -291,6 +307,10 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         val otherType = if (other is Interpolation) VType.Text else typeOf(value(other, scope))?.let { if (it is VType.Optional) it.inner else it }
         return if (otherType == VType.Text) joined(e, scope) else value(e, scope)
     }
+
+    /** The field that [e] names when the field is a `many` of plain texts, or null. */
+    private fun valuesField(e: Expr, scope: Scope): Field? =
+        ((e as? PathExpr)?.let { path(it, scope, allowValues = true) } as? PathValue)?.value?.let { it as? Field }?.takeIf { it.type is VType.CollS }
 
     private fun Value.isInteger() = this is Literal && kind == "integer" && text.toLongOrNull() != null
 
@@ -333,7 +353,13 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             val isValue = subject is PathExpr && path(subject, scope) is PathValue
             val subjectValue = if (subject is PathExpr && isValue) (path(subject, scope) as PathValue).value else null
             val subjectType = subjectValue?.let { typeOf(it) }?.let { if (it is VType.Optional) it.inner else it }
+            val values = valuesField(subject, scope)
             when {
+                // A `many` of plain texts is empty when it holds no word. The tableau reads the one test as an unknown that it knows the facts of.
+                values != null -> {
+                    val empty = Compare(CompareOp.EQ, Call(EMPTY_NAME, listOf(values), VType.Bool, false), Literal("boolean", "true"))
+                    if (e.kind == "empty") empty else Not(empty)
+                }
                 // The runtime reads `x is empty` on a text as true when the text is absent or holds nothing but whitespace.
                 subjectValue != null && subjectType == VType.Text -> {
                     val blank = Compare(CompareOp.EQ, Call(BLANK_NAME, listOf(subjectValue), VType.Bool, false), Literal("boolean", "true"))
@@ -443,6 +469,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             "text" -> VType.Text
             "boolean" -> VType.Bool
             "duration" -> VType.DurationT
+            "time" -> VType.TimeT
             else -> null
         }
         Now -> VType.DateTimeT
@@ -507,7 +534,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     private fun members(shape: String): Map<String, MemberInfo>? =
         if (known(shape)) model.membersOf(shape) else null
 
-    private fun path(p: PathExpr, scope: Scope): PathResult {
+    private fun path(p: PathExpr, scope: Scope, allowValues: Boolean = false): PathResult {
         val baseAnchor: Anchor
         val names: List<String>
         when {
@@ -528,7 +555,10 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             if (rel != null) {
                 return if (last) PathCollection(cur, rel) else PathFail("the path continues past the collection '$name'")
             }
-            if (info.type is VType.CollS) return PathFail("'$name' is a collection of values, not of records")
+            if (info.type is VType.CollS) {
+                // A `many` of plain texts may end a path that asks whether the collection is empty or holds a word.
+                if (!(allowValues && last && info.derived == null && (info.type as VType.CollS).name == "text")) return PathFail("'$name' is a collection of values, not of records")
+            }
             cur = Field(cur, info.owner, name, info.type, info.derived != null)
         }
         return PathValue(cur)

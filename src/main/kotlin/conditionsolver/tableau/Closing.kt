@@ -426,6 +426,9 @@ internal class ExampleBuilder(
     private val chosenWord = HashMap<Pair<Int, String>, String>()
     private var freshTexts = 0
 
+    /** The tests of the branch that read a `many` of texts (see ManyValues.kt). */
+    private val manyTests: List<ManyTest> = ManyValues.testsOf(b.entries().map { it.second })
+
     private fun find(k: Pair<Int, String>): Pair<Int, String> {
         var x = k
         while (true) x = parent[x] ?: return x
@@ -516,6 +519,11 @@ internal class ExampleBuilder(
             val scalars = LinkedHashMap<String, ExValue?>()
             val links = LinkedHashMap<String, Int?>()
             for (info in members.values) {
+                // A `many` of texts that a test of the branch reads gets the words that the branch needs. Any other field of that kind stays unset.
+                if (info.type is VType.CollS && info.derived == null && (info.type as VType.CollS).name == "text" && manyTests.any { it.field.name == info.name && ((it.field.of as? RecordValue)?.record as? Placeholder)?.id == node.id }) {
+                    scalars[info.name] = ExMany(ManyValues.wordsFor(manyTests, node.id, info.name).map { ExText(it) })
+                    continue
+                }
                 if (info.inverse != null || info.type is VType.Coll || info.type is VType.CollS) continue
                 if (info.derived != null && !info.captured) continue
                 if (info.type == VType.Id) continue

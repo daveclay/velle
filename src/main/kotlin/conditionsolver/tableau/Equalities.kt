@@ -205,7 +205,7 @@ internal class EqualityReasoning(
         // Every record term is a node or a decided absent record, so the comparison is exact whichever way the comparison is written.
         if (kindOfTerm(l) == TermKind.RECORD) return true
         // The tableau does not know what a function does, so a comparison that reads a call is never exact.
-        if (l is Call || r is Call) return false
+        if ((l is Call && l.manyField == null) || (r is Call && r.manyField == null)) return false
         val left = isPresent(c.left)
         val right = isPresent(c.right)
         if (negated) return left && right

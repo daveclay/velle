@@ -122,6 +122,7 @@ internal class ValueAnalysis(
     fun check() {
         checkAbsent()
         equalities.check()
+        ManyValues.clashOf(ManyValues.testsOf(entries)) { e -> "${b.say(e.cond)}${b.tail(e)}" }?.let { (sentence, used) -> throw Clash(listOf(sentence), used) }
         val core = analysis().contradiction ?: return
         throw explain(analysis(), core)
     }
@@ -266,6 +267,7 @@ internal class ValueAnalysis(
             }
         }
         addClockFacts(facts, index, ::row)
+        addTimeOfDayFacts(facts, index, ::row)
         // Background facts about the counts and sums that appear in the comparisons.
         val tests = CollectionFacts(b, entries, linearizer, ::isPresent, regions).addTo(facts, { index.keys.toList() }, ::row)
         val z0 = System.nanoTime()
@@ -326,6 +328,21 @@ internal class ValueAnalysis(
         facts.add(Fact(null, note, listOf(row(now - today, false, i))))
         i = facts.size
         facts.add(Fact(null, note, listOf(row(today + one - now, true, i))))
+    }
+
+    /**
+     * A time of day is at least 00:00 and before 24:00, as Velle's translation to Z3 states for every time that it reads. A time is counted
+     * in days, so the unknown lies from 0 up to, and not including, 1.
+     */
+    private fun addTimeOfDayFacts(facts: MutableList<Fact>, index: LinkedHashMap<Atom, Int>, row: (Lin, Boolean, Int) -> Row) {
+        val note = "a time of day is from 00:00 up to, and not including, 24:00"
+        for (atom in index.keys.toList().filter { it.kind == Kind.TIME }) {
+            val time = Lin(Kind.TIME, Rational.ZERO, mapOf(atom to Rational.ONE))
+            var i = facts.size
+            facts.add(Fact(null, note, listOf(row(time, false, i))))
+            i = facts.size
+            facts.add(Fact(null, note, listOf(row(Lin(Kind.TIME, Rational.ONE, emptyMap()) - time, true, i))))
+        }
     }
 
     /** The number that stands for a hypothesis in the origin of a row, so that the hypothesis is never one of the facts. */
@@ -486,9 +503,20 @@ internal class ValueAnalysis(
             "${if (low.strict) "above" else "at least"} ${amount(a.unknowns[v], lower)} and ${if (high.strict) "below" else "at most"} ${amount(a.unknowns[v], upper)}$whole."
     }
 
-    /** A limit on [unknown] in words. A duration is counted in days inside the reasoning, but is read in seconds. */
-    private fun amount(unknown: Atom, limit: Rational): String =
-        if (unknown.kind == Kind.DURATION) "${(limit / SECOND).toPlain()} seconds" else limit.toPlain()
+    /**
+     * A limit on [unknown] in words. A duration is counted in days inside the reasoning, but is read in seconds. A time of day is counted
+     * as a fraction of one day, but is read as a clock time when the limit falls on a whole nanosecond.
+     */
+    private fun amount(unknown: Atom, limit: Rational): String {
+        if (unknown.kind == Kind.DURATION) return "${(limit / SECOND).toPlain()} seconds"
+        if (unknown.kind == Kind.TIME) {
+            val nanos = limit * Rational.of(NANOS_PER_DAY)
+            if (nanos.isInteger && nanos >= Rational.ZERO && nanos < Rational.of(NANOS_PER_DAY)) {
+                return "\"${java.time.LocalTime.ofNanoOfDay(nanos.toPlain().toLong())}\""
+            }
+        }
+        return limit.toPlain()
+    }
 
     private fun names(parts: List<String>): String = when (parts.size) {
         1 -> parts[0]
@@ -541,7 +569,7 @@ internal class ValueAnalysis(
     private fun readsCall(c: Compare) = readsUnknownCall(plainValue(c.left)) || readsUnknownCall(plainValue(c.right))
 
     /** Whether [v] is a call that the tableau does not know exactly. A unit call that the branch holds the fact of is known. */
-    fun readsUnknownCall(v: Value) = v is Call && v !in b.unitFacts
+    fun readsUnknownCall(v: Value) = v is Call && v !in b.unitFacts && v.manyField == null
 
     private fun isBoolean(v: Value) = v is Literal && v.kind == "boolean"
 

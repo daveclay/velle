@@ -10,6 +10,7 @@ import conditionsolver.conditions.Now
 import conditionsolver.conditions.RecordValue
 import conditionsolver.conditions.Sum
 import conditionsolver.conditions.Today
+import conditionsolver.conditions.timeOfDayOf
 import conditionsolver.conditions.Value
 import java.math.BigDecimal
 import velle.VType
@@ -51,6 +52,9 @@ internal class Atom(val value: Value, val kind: Kind, val whole: Boolean, val ex
         else -> null
     }
 }
+
+/** The nanoseconds in one day. */
+internal const val NANOS_PER_DAY = 86_400_000_000_000L
 
 /** One second, in days. */
 internal val SECOND = Rational.of(1, 86400)
@@ -153,6 +157,8 @@ internal class Linearizer(
             }
             days?.let { constant(Kind.DURATION, Rational.of(amount.toLong()) * it) }
         }
+        // A time of day is counted in days, as a fraction of one day: 09:00 is 3/8. The reading is exact down to the nanosecond.
+        "time" -> timeOfDayOf(v.text)?.let { constant(Kind.TIME, Rational.of(it.toNanoOfDay(), NANOS_PER_DAY)) }
         else -> null
     }
 

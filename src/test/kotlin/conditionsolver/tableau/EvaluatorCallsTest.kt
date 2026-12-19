@@ -166,8 +166,12 @@ class EvaluatorCallsTest {
     }
 
     @Test
-    fun `the resolver leaves a many of values unresolved, which the evaluator cannot decide`() {
-        assertNull(holds("tags contains \"honors\""))
+    fun `the resolver reads a many of texts, and the evaluator decides the test on the collection of the example`() {
+        assertEquals(true, holds("tags contains \"honors\""))
+        assertEquals(false, holds("tags contains \"other\""))
+        assertEquals(false, holds("tags is empty"))
+        assertEquals(true, holds("tags is empty", "tags" to ExMany(emptyList())))
+        assertEquals(true, holds("tags is not empty"))
     }
 
     @Test

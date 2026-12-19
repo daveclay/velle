@@ -44,8 +44,10 @@ data class ExDateTime(val days: BigDecimal) : ExValue {
 /** A time of day, counted as a fraction of one day. */
 data class ExTime(val days: BigDecimal) : ExValue {
     override fun toString(): String {
-        val seconds = days.multiply(BigDecimal(86400)).toBigInteger().toLong()
-        return "%02d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+        val nanos = days.multiply(BigDecimal(86_400_000_000_000L)).setScale(0, java.math.RoundingMode.HALF_UP).toLong().coerceIn(0, 86_399_999_999_999L)
+        val clock = "%02d:%02d:%02d".format(nanos / 3_600_000_000_000L, nanos / 60_000_000_000L % 60, nanos / 1_000_000_000L % 60)
+        val fraction = (nanos % 1_000_000_000L).let { "%09d".format(it).trimEnd('0') }
+        return if (fraction.isEmpty()) clock else "$clock.$fraction"
     }
 }
 

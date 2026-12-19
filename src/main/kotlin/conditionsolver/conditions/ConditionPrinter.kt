@@ -100,7 +100,7 @@ private class Session(private val names: (Placeholder) -> String) {
      */
     private fun textTest(c: Compare): String? {
         val call = c.left as? Call ?: return null
-        if (call.textOperator == null && !call.isBlankTest) return null
+        if (call.textOperator == null && !call.isBlankTest && !call.isEmptyTest) return null
         val literal = (c.right as? Literal)?.takeIf { it.kind == "boolean" && (c.op == CompareOp.EQ || c.op == CompareOp.NE) } ?: return null
         val said = value(call)
         val holds = (c.op == CompareOp.EQ) == (literal.text == "true")
@@ -115,13 +115,14 @@ private class Session(private val names: (Placeholder) -> String) {
             "${if (v.of is RecordValue && ' ' in owner) "($owner)" else owner}.${v.name}${if (v.derived) " (derived)" else ""}"
         }
         is DerivedValue -> "${value(v.field.of)}.${v.field.name} (= ${value(v.definition)})"
-        is Literal -> if (v.kind == "text") "\"${v.text}\"" else v.text
+        is Literal -> if (v.kind == "text" || v.kind == "time") "\"${v.text}\"" else v.text
         is Count -> "count(${collectionInline(v.collection)})"
         is Sum -> "sum(${collectionInline(v.collection)}${v.field?.let { ", $it" } ?: ""})"
         is Arithmetic -> "(${value(v.left)} ${v.op} ${value(v.right)})"
         is Call -> when {
             v.textOperator != null -> "${value(v.args[0])} ${v.textOperator} ${value(v.args[1])}"
             v.isBlankTest -> "${value(v.args[0])} is blank"
+            v.isEmptyTest -> "${value(v.args[0])} is empty"
             v.isJoin -> "\"" + v.args.joinToString("") { if (it is Literal && it.kind == "text") it.text else "\${" + value(it) + "}" } + "\""
             else -> "${v.name}(${v.args.joinToString(", ") { value(it) }})"
         }

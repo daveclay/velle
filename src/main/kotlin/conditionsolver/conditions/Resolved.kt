@@ -102,8 +102,18 @@ data class Field(val of: Value, val owner: String, val name: String, val type: V
 /** The derived property [field], whose definition, re-anchored on the record the field is read from, is [definition]. */
 data class DerivedValue(val field: Field, val definition: Value) : Value
 
-/** A literal such as an integer, decimal, text, boolean, none, duration, or empty. */
+/**
+ * A literal such as an integer, decimal, text, boolean, none, duration, time, or empty. A literal of the kind "time" is a text that stands
+ * beside a time of day and that [timeOfDayOf] reads, so the text of the literal is always a time of day.
+ */
 data class Literal(val kind: String, val text: String) : Value
+
+/** The time of day that [text] spells, read as the runtime reads it (`java.time.LocalTime.parse`), or null when the text is not one. */
+fun timeOfDayOf(text: String): java.time.LocalTime? = try {
+    java.time.LocalTime.parse(text)
+} catch (e: java.time.format.DateTimeParseException) {
+    null
+}
 data class Count(val collection: Collection) : Value
 /**
  * The sum of [field] over [collection]. [money] says whether the summed field is an amount of money: true for money, false for any
@@ -140,6 +150,22 @@ data class Call(val name: String, val args: List<Value>, val type: VType?, val m
 
     /** Whether the call stands for the test "this text is blank", which is true for a text that holds nothing but whitespace. The call has one argument. */
     val isBlankTest: Boolean get() = name == BLANK_NAME
+
+    /** Whether the call stands for the test "this `many` of plain values holds nothing". The call has one argument, the field. */
+    val isEmptyTest: Boolean get() = name == EMPTY_NAME
+
+    /**
+     * The field of a `many` of plain texts that the call tests, when the call is `tags is empty` or `tags contains "x"` with a text literal, and the field
+     * is stored on a record that the branch names. The tableau reads such a call exactly, because the only facts about the call are about the one field.
+     */
+    val manyField: Field? get() {
+        val tested = when {
+            isEmptyTest -> args.singleOrNull()
+            textOperator == "contains" && args.size == 2 && (args[1] as? Literal)?.kind == "text" -> args[0]
+            else -> null
+        }
+        return (tested as? Field)?.takeIf { it.of is RecordValue && !it.derived && (it.type as? VType.CollS)?.name == "text" }
+    }
 }
 
 /** The name of the call that stands for a text written with pieces. The name holds a space, so no function can have the name. */
@@ -147,6 +173,9 @@ internal const val JOIN_NAME = "operator join"
 
 /** The name of the call that stands for the test that a text is blank. */
 internal const val BLANK_NAME = "operator is blank"
+
+/** The name of the call that stands for the test that a `many` of plain values holds nothing. */
+internal const val EMPTY_NAME = "operator is empty"
 
 /** The start of the name of a call that stands for a text test. No function name holds a space, so no function can have such a name. */
 internal const val OPERATOR_PREFIX = "operator "
