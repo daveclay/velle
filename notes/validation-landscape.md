@@ -12,7 +12,7 @@ Velle's `wiki/Normative/checks.md` (Velle commit 96481355) lists 41 checks, V1 t
 
 **Group 1: checks of form, which never reason about records (22 checks).** These checks look at declarations, names, types, paths, and the graph of who writes what. They are V3, V6, V7, V11, V12, V13, V14, V17, V19, V20, V21, V22, V24, V30, V31, V32, V33, V34, V35, V36, and V37. V9 is in this count too, because V9 is not a check of its own: V9 is the engine that the other checks ask, which is the part that this project replaces. Replacing Z3 does not touch any check in this group.
 
-**Group 2: does the text contradict itself? (3 checks).** These checks ask whether something the author wrote can never take effect, whatever the system does. The answer depends only on the text.
+**Group 2: does the spec contradict itself? (3 checks).** These checks ask whether a statement in the spec, such as a refinement, a rule's condition, or the prohibitions over an act, can never take effect, whatever the system does. The answer depends only on what the spec says, and nothing is run.
 
 | check | the question |
 |---|---|
@@ -39,7 +39,7 @@ The advisories A4, A6, A12, and A13 read the answers of group 3.
 
 The decisions of the last ten days were taken one case at a time, but they add up to two rules, one for each group.
 
-**Rule for group 2: judge the text as written.** A question about the text ranges over every record that the declarations allow, and assumes only what the text itself makes part of the question. A refinement's definition assumes no prohibition, so that `never SelfReferral` beside `shape SelfReferral` does not make the refinement look empty (2026-12-19). V40 assumes the act's own door prohibitions, because those prohibitions are the text being judged. An error in this group needs no run, because contradictory text is wrong whatever the system does.
+**Rule for group 2: judge the spec as written.** A question about what the spec says ranges over every record that the declarations allow, and assumes only what the statement under question brings with it. A refinement's definition assumes no prohibition, so that `never SelfReferral` beside `shape SelfReferral` does not make the refinement look empty (2026-12-19). V40 assumes the act's own door prohibitions, because those prohibitions are the statements being judged. An error in this group needs no run, because a spec that contradicts itself is wrong whatever the system does.
 
 **Rule for group 3: judge the system by what can happen.** A question about the running system ranges over the states that the system can reach, and the answer has three outcomes:
 
@@ -60,7 +60,7 @@ The principle under both rules is the one decided on 2026-12-12: a false alarm i
 | 2026-12-12 | A false alarm is worse than an unchecked case. Every error needs a run from empty books. | 3 | this decision is the rule |
 | 2026-12-12 | A delete that can reach an `undeletable` member, or a write that can reach a `frozen` field, is an error, judged on states that the rules can produce. | 3 | yes |
 | 2026-12-13 | Facts that the rules guarantee are proven by induction and used by the refusal checks and the write gates. | 3 | yes |
-| 2026-12-14, refined 2026-12-15 | The refinement map describes the shapes as written, and shows the answer given the proven facts beside the written one. | 2 | yes: the map describes text, and shows reachability as extra information |
+| 2026-12-14, refined 2026-12-15 | The refinement map describes the shapes as written, and shows the answer given the proven facts beside the written one. | 2 | yes: the map describes what the spec says, and shows reachability as extra information |
 | 2026-12-15 | An advisory must rest on something the author wrote, and needs a concrete run. | both | yes |
 | 2026-12-17 | The guard question (V2, V4, V8, V16) assumes no prohibition by default, as Velle does. | 3 | **no**: see "Where the decisions disagree", item 2 |
 | 2026-12-18 | The tableau reads every date in one zone, UTC. | both | not affected |
@@ -94,7 +94,7 @@ The cost of the rule is bounded by the witness search. The search tries at most 
 
 The project owner is asked to confirm two rules, once, in place of further per-check questions.
 
-1. **Group 2 judges the text as written.** A check whose question is "can this text ever take effect?" ranges over every record that the declarations allow, and an error needs no run.
+1. **Group 2 judges the spec as written.** A check whose question is "can this statement of the spec ever take effect?" ranges over every record that the declarations allow, and an error needs no run.
 2. **Group 3 judges the system by what can happen.** A check whose question is "can the running system go wrong?" may prove safety with the prohibitions of the moment and the proven facts, and gives an error only with a run from empty books. Otherwise the check gives a notice. This applies to all 16 checks of the group when this project's answers replace Z3 in Velle.
 
 If both rules are confirmed, the open items resolve as follows.

@@ -18,7 +18,7 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 
 ## Waiting on a decision by the project owner (5)
 
-0. **The two rules of notes/validation-landscape.md.** Judge a check about the text as written, and judge a check about the running system by what can happen, with an error only from a run. Confirming the rules once would settle items 1, 3, and 4 below, and would change the default of the guard question chosen on 2026-12-17 to the moment of the rule. (notes/validation-landscape.md, "The proposal")
+0. **The two rules of notes/validation-landscape.md.** Judge a check about what the spec says by the spec as written, and judge a check about the running system by what can happen, with an error only from a run. Confirming the rules once would settle items 1, 3, and 4 below, and would change the default of the guard question chosen on 2026-12-17 to the moment of the rule. (notes/validation-landscape.md, "The proposal")
 1. **Follow-up 7: a created record whose field is a conditional record.** One ported guard test answers "could not tell" where Velle shows an example. (notes/z3-parity-choices.md, item 2)
 2. **Whether a record may enter the same rule twice in one request (Velle's OQ334).** The measurements found no such loop in Velle's example specs. The rest of follow-up 9, the proof that a round of a loop repeats, depends on this decision. (notes/z3-parity.md, follow-up 9; notes/reentry-measurement.md)
 3. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
