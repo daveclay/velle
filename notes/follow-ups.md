@@ -9,8 +9,8 @@
 | Waiting on a decision by the project owner | 4 |
 | Ready to build here, with no decision needed | 2 |
 | Waiting for the fold into Velle, or Velle's own work | 7 |
-| Recorded but not planned, because no spec needs them | 5 |
-| **Total open** | **18** |
+| Recorded but not planned, because no spec needs them | 6 |
+| **Total open** | **19** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
@@ -38,10 +38,11 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 6. **Velle's older copy of this code** in `velle.conditionsolver`, which Velle's validator does not call. (notes/z3-parity-inventory.md, gaps)
 7. **Velle's runtime throws the cascade limit (S3) as an uncaught exception,** so `velle try` prints a stack trace in place of a report. (notes/z3-parity.md, follow-up 11)
 
-## Recorded but not planned, because no spec needs them (5)
+## Recorded but not planned, because no spec needs them (6)
 
 1. **Body forms that the body questions still do not read:** a write inside a `for each` block, a write through a filtered left side, `then`, a delete of another record, and a `latest` over a collection that the rule adds to. No example spec uses them. (notes/z3-parity.md, follow-up 8)
 2. **The refusal checks using the new readings of a body.** The body questions read more of a body than the refusal checks do. Turning the readings on for the refusal checks is a separate choice, to be measured first. (notes/z3-parity-choices.md, item 1)
 3. **An advisory for text that never matters:** a rule that can never fire, or a read that is always empty for stored records. (notes/prohibitions-by-moment.md, open decision 1)
 4. **The mutant `mem-selfreferral-widened`,** whose planted bug `--check` missed before follow-up 13 and still misses. (notes/prohibitions-by-moment.md)
 5. **Answers where this project proves more than Velle:** 31 V38 answers prove "cannot" and 18 show a confirmed example where Velle says "not proven". These are not gaps, but the fold must decide which answer Velle reports. (notes/z3-parity.md, follow-up 8)
+6. **A negative duration literal, such as `-90 seconds`.** The resolver reads the literal as `0 - duration`, which neither the tableau nor the evaluator reads, so a condition such as `x == -90 seconds` stays unread. No example spec writes one; a spec can write `x + 90 seconds == 0 seconds` instead. Found while the difference of two date-times was built. (notes/z3-parity.md, follow-up 4)
