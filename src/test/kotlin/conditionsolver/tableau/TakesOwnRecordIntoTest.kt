@@ -15,7 +15,7 @@ import velle.Parser
  * of `ConditionProver.canTakeItsOwnRecordInto` on every question below (PROVEN_IT_CANNOT, or NOT_PROVEN for a record that can be taken in).
  */
 class TakesOwnRecordIntoTest {
-    private fun take(spec: String, rule: String, entered: String, chosenWith: String? = null, assumed: AssumedProhibitions = AssumedProhibitions.None): TakingInAnswer {
+    private fun take(spec: String, rule: String, entered: String, chosenWith: String? = null, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): TakingInAnswer {
         val model = Model(Parser.parse(spec.trimIndent()))
         val rules = model.rules
         return BodyQuestions(Conditions(model, readHeld = true))

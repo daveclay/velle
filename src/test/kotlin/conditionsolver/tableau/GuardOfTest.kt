@@ -16,14 +16,14 @@ import velle.Parser
  * the next step adds. Each such test fails when the effect is added, so that the test is then rewritten to Velle's answer.
  */
 class GuardOfTest {
-    private fun guard(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): GuardAnswer =
+    private fun guard(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): GuardAnswer =
         BodyQuestions(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true)).guardOf(rule, assumed)
 
     private fun assertGuarded(spec: String, rule: String) {
         assertEquals(GuardAnswer.Guarded, guard(spec, rule), rule)
     }
 
-    private fun notGuarded(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): GuardAnswer.NotGuarded {
+    private fun notGuarded(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): GuardAnswer.NotGuarded {
         val answer = guard(spec, rule, assumed)
         assertIs<GuardAnswer.NotGuarded>(answer, answer.toString())
         return answer
@@ -588,7 +588,8 @@ class GuardOfTest {
 
     @Test
     fun `16 the top up rule is not guarded when no prohibition is assumed, with an example that the never forbids`() {
-        val answer = notGuarded(topUp, "TopUp")
+        // The purpose of the test is Velle's reading of V2, which assumes no prohibition, so the test passes None. The default now assumes the prohibitions of the rule's moment.
+        val answer = notGuarded(topUp, "TopUp", AssumedProhibitions.None)
         assertTrue("balance=-" in answer.example.toString(), answer.example.toString())
     }
 

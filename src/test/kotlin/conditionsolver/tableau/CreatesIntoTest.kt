@@ -20,7 +20,7 @@ class CreatesIntoTest {
     }
 
     /** Asks whether the rule [rule] creates a record into the condition of the rule [into]. */
-    private fun creates(spec: String, rule: String, into: String, assumed: AssumedProhibitions = AssumedProhibitions.None): CreatingInAnswer {
+    private fun creates(spec: String, rule: String, into: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): CreatingInAnswer {
         val (model, q) = questions(spec)
         return q.createsInto(rule, model.rules.getValue(into).condition, assumed)
     }

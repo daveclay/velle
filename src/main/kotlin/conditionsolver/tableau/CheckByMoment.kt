@@ -63,6 +63,29 @@ internal fun commitReadsBooks(model: Model, movement: ProhibitionMovement, bases
 }
 
 /**
+ * The places of use that belong to one rule: the place for the commit trigger, and the place for the schedule trigger. A rule behind `after commit` has only a commit place
+ * ([UseSite.AfterCommit]). A rule that has no commit trigger has a null [commit], and a rule that has no schedule has a null [tick].
+ */
+internal class RuleSites(val commit: UseSite?, val tick: UseSite?) {
+    /** The weaker of the moments, because a rule that can fire at either moment can fire. */
+    val weakest: UseSite get() = listOfNotNull(commit, tick).minByOrNull { it.moment.use.ordinal }!!
+}
+
+/** The places of use of [rule], chosen from the triggers of the rule. [CheckByMoment] and [BodyQuestions] both use this one choice. */
+internal fun sitesOfRule(model: Model, movement: ProhibitionMovement, conditions: Conditions, rule: conditionsolver.conditions.ResolvedRule): RuleSites {
+    val decl = rule.decl
+    if (decl.preposition == "after") return RuleSites(UseSite.AfterCommit, null)
+    val onCommit = "commit" in decl.triggers || decl.triggers.isEmpty()
+    val scheduled = decl.triggers.any { it != "commit" }
+    val commitSite = if (commitReadsBooks(model, movement, rule.bases, conditions.expanded(rule.condition))) UseSite.Arrival else UseSite.Commit
+    return RuleSites(if (onCommit) commitSite else null, if (scheduled) UseSite.Tick else null)
+}
+
+/** The moment at which [rule] fires: the moment of the weakest place of use of the rule. */
+internal fun momentOfRule(model: Model, movement: ProhibitionMovement, conditions: Conditions, rule: conditionsolver.conditions.ResolvedRule): Moment =
+    sitesOfRule(model, movement, conditions, rule).weakest.moment
+
+/**
  * Asks, for each refinement and each rule of a spec, whether the condition can hold at the moment that belongs to the place where the condition is used.
  *
  * - A refinement is asked about by its definition ([UseSite.Definition]): no prohibition is assumed.
@@ -94,15 +117,10 @@ class CheckByMoment(private val conditions: Conditions, private val override: Mo
 
     fun rules(): List<CheckedItem> = conditions.rules.map { r ->
         val shape = r.bases.firstOrNull() ?: return@map CheckedItem(r.name, true, r.bases, null)
-        val decl = r.decl
-        val onCommit = "commit" in decl.triggers || decl.triggers.isEmpty()
-        val scheduled = decl.triggers.any { it != "commit" }
-        if (decl.preposition == "after") {
-            return@map CheckedItem(r.name, true, r.bases, ask(UseSite.AfterCommit, shape, r.condition))
-        }
-        val commitSite = if (commitReadsBooks(model, movement, r.bases, conditions.expanded(r.condition))) UseSite.Arrival else UseSite.Commit
-        val commit = if (onCommit) ask(commitSite, shape, r.condition) else null
-        val tick = if (scheduled) ask(UseSite.Tick, shape, r.condition) else null
+        val sites = sitesOfRule(model, movement, conditions, r)
+        val commit = sites.commit?.let { ask(it, shape, r.condition) }
+        val tick = sites.tick?.let { ask(it, shape, r.condition) }
+        if (r.decl.preposition == "after") return@map CheckedItem(r.name, true, r.bases, commit)
         // The weaker moment decides: a rule that can fire at either moment can fire.
         val reported = listOfNotNull(commit, tick).minByOrNull { it.moment.use.ordinal }!!
         val tickContradiction = tick?.takeIf { override == null && it.verdict is Verdict.Contradictory }

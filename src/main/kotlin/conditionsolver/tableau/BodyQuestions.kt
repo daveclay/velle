@@ -44,7 +44,15 @@ internal fun emptyBlockExpr(block: ForEach): velle.Expr? = when (val source = bl
 
 /** Which prohibitions (`never` declarations and requirements) a question may assume to hold in the state before the body. */
 sealed interface AssumedProhibitions {
-    /** No prohibition. The question may pick any record, even one that a prohibition forbids. This is the default, and matches what Velle's compiler assumes for its question V2. */
+    /**
+     * The prohibitions that hold at the moment the rule fires, as [CheckByMoment] chooses the moment: every prohibition for a rule behind `after commit`, for a rule on a
+     * schedule, and for a rule that the input sets off directly, and only the prohibitions that no rule can move for a rule that fires on a commit in the middle of a
+     * transaction. A rule with both a commit and a schedule takes the weaker moment. This is the default of every body question, because a check of the running system
+     * may prove safety with the prohibitions that hold when the rule fires. The prohibitions constrain only the state before the body.
+     */
+    data object AtTheRulesMoment : AssumedProhibitions
+
+    /** No prohibition. The question may pick any record, even one that a prohibition forbids. This is not the default any more. This is how Velle's compiler reads its question V2 today. */
     data object None : AssumedProhibitions
 
     /** Every prohibition that the tableau can read. */
@@ -139,10 +147,11 @@ class BodyQuestions(private val conditions: Conditions) {
      *
      * Every statement of the body reads the state before the body, as the runtime does, so a statement never reads what an earlier statement wrote.
      *
-     * By default, no prohibition is assumed in the state before the body, as in Velle's compiler: the question may then pick a record that a `never` forbids. Pass
-     * [assumed] to make the state before the body meet the prohibitions too.
+     * By default, the state before the body meets the prohibitions that hold at the moment the rule fires ([AssumedProhibitions.AtTheRulesMoment]), so the question does
+     * not pick a record that a `never` forbids when the rule reads settled records. The prohibitions never constrain the state after the body. Pass
+     * [AssumedProhibitions.None] to assume no prohibition, which is how Velle's compiler reads its question V2 today.
      */
-    fun guardOf(rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): GuardAnswer {
+    fun guardOf(rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): GuardAnswer {
         val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
         if (resolved.decl.trigger.exit) {
             return GuardAnswer.CouldNotTell("the rule fires when a record leaves its condition, and the question is only whether a firing takes a record out of a condition")
@@ -150,7 +159,7 @@ class BodyQuestions(private val conditions: Conditions) {
         if (resolved.bases.isEmpty()) return GuardAnswer.CouldNotTell("the condition of the rule names no shape that the checker knows")
         val trigger = conditions.expanded(resolved.condition)
         trigger.unresolvedReasons().firstOrNull()?.let { return GuardAnswer.CouldNotTell("the condition of the rule has a part that the checker cannot read: $it") }
-        val tableau = tableauFor(assumed) ?: return GuardAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        val tableau = tableauFor(assumed, resolved) ?: return GuardAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
         for (base in resolved.bases.sorted()) {
             val answer = try {
                 guardOfBase(GuardRule(rule, base, resolved.decl, resolved.decl.condition), trigger, tableau)
@@ -183,9 +192,10 @@ class BodyQuestions(private val conditions: Conditions) {
      *    on the example confirms that the record is inside [condition] afterwards and was not deleted. Every other case is [TakingInAnswer.CouldNotTell].
      *
      * The body is read as in [guardOf], including a `for each` block (an empty source, and a source with elements), a creation named with `as`, and a created field that
-     * the checker cannot read. By default no prohibition is assumed in the state before the body, as in [guardOf]. Pass [assumed] to assume the prohibitions.
+     * the checker cannot read. By default the state before the body meets the prohibitions of the moment of the rule, as in [guardOf]. Pass [assumed] to choose other prohibitions,
+     * such as [AssumedProhibitions.None] for Velle's current reading.
      */
-    fun takesOwnRecordInto(rule: String, condition: velle.RefExpr, chosenWith: velle.RefExpr? = null, assumed: AssumedProhibitions = AssumedProhibitions.None): TakingInAnswer {
+    fun takesOwnRecordInto(rule: String, condition: velle.RefExpr, chosenWith: velle.RefExpr? = null, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): TakingInAnswer {
         val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
         if (chosenWith != null && chosenWith == condition) return TakingInAnswer.ProvenCannot
         if (resolved.decl.trigger.exit) {
@@ -200,7 +210,7 @@ class BodyQuestions(private val conditions: Conditions) {
         for (part in listOfNotNull(trigger, entered, chosen)) {
             part.unresolvedReasons().firstOrNull()?.let { return TakingInAnswer.CouldNotTell("a condition of the question has a part that the checker cannot read: $it") }
         }
-        val tableau = tableauFor(assumed) ?: return TakingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        val tableau = tableauFor(assumed, resolved) ?: return TakingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
         for (base in shared) {
             val q = GuardRule(rule, base, resolved.decl, resolved.decl.condition)
             val answer = try {
@@ -237,10 +247,11 @@ class BodyQuestions(private val conditions: Conditions) {
      *
      * The body is read as in [takesOwnRecordInto]: a short creation `Shape for x` (read as the long form, in the effects and in the confirming run), a creation named with `as`, a created field that the checker cannot read, and a `for each` block (the checker adds the
      * fact that every source is empty, and a contradiction counts only when the blocks write nothing that [condition] reads). A `delete this` outside every block is read
-     * as no effect on the created record, and then a contradiction is not trusted, because the deletion could change what [condition] reads. By default no prohibition is
-     * assumed in the state before the body, as in [guardOf]. Pass [assumed] to assume the prohibitions.
+     * as no effect on the created record, and then a contradiction is not trusted, because the deletion could change what [condition] reads. By default the
+     * state before the body meets the prohibitions of the moment of the rule, as in [guardOf]. Pass [assumed] to choose other prohibitions, such as
+     * [AssumedProhibitions.None] for Velle's current reading. The created record is not required to meet any prohibition.
      */
-    fun createsInto(rule: String, condition: velle.RefExpr, assumed: AssumedProhibitions = AssumedProhibitions.None): CreatingInAnswer {
+    fun createsInto(rule: String, condition: velle.RefExpr, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): CreatingInAnswer {
         val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
         if (resolved.decl.trigger.exit) {
             return CreatingInAnswer.CouldNotTell("the rule fires when a record leaves its condition, and the question is about a record that is in the condition of the rule before the body")
@@ -258,7 +269,7 @@ class BodyQuestions(private val conditions: Conditions) {
         for (part in listOf(trigger, entered)) {
             part.unresolvedReasons().firstOrNull()?.let { return CreatingInAnswer.CouldNotTell("a condition of the question has a part that the checker cannot read: $it") }
         }
-        val tableau = tableauFor(assumed) ?: return CreatingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        val tableau = tableauFor(assumed, resolved) ?: return CreatingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
         var unknown: CreatingInAnswer.CouldNotTell? = null
         for (base in resolved.bases.sorted()) {
             val q = GuardRule(rule, base, decl, decl.condition)
@@ -277,7 +288,7 @@ class BodyQuestions(private val conditions: Conditions) {
     }
 
     /** [createsInto] for the condition that the rule itself waits for: can a firing create a record that sets off the same rule again? */
-    fun createsIntoOwnCondition(rule: String, assumed: AssumedProhibitions = AssumedProhibitions.None): CreatingInAnswer {
+    fun createsIntoOwnCondition(rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): CreatingInAnswer {
         val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
         return createsInto(rule, resolved.decl.condition, assumed)
     }
@@ -355,7 +366,14 @@ class BodyQuestions(private val conditions: Conditions) {
         }
     }
 
-    private fun tableauFor(assumed: AssumedProhibitions): Tableau? = when (assumed) {
+    private val movement = ProhibitionMovement(model, RuleWrites(model))
+    private val tableauxByUse = HashMap<ProhibitionUse, Tableau>()
+
+    private fun tableauFor(assumed: AssumedProhibitions, rule: conditionsolver.conditions.ResolvedRule): Tableau? = when (assumed) {
+        AssumedProhibitions.AtTheRulesMoment -> {
+            val moment = momentOfRule(model, movement, conditions, rule)
+            tableauxByUse.getOrPut(moment.use) { Tableau(conditions, moment = moment) }
+        }
         AssumedProhibitions.None -> Tableau(conditions, moment = Moment.Anytime)
         AssumedProhibitions.All -> Tableau(conditions, moment = Moment.AtRest)
         is AssumedProhibitions.Only -> {

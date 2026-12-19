@@ -970,18 +970,25 @@ as a notice at most.
 
 ### The default about prohibitions
 
-By default the question assumes no prohibition, as Velle's compiler does: the record before the body may be one that a `never` forbids. In a spec with
-`never (Account where balance < -50)` and a rule `TopUp` that adds 50 to an overdrawn balance, the default answer is `NotGuarded`, with an example of a balance of -51,
-because a balance of -51 is still below zero after the body adds 50. A scheduled rule reads settled books, in which no such record exists,
-so the example is a record that the books never hold. To ask the question for settled books, pass the prohibitions to assume:
+By default the question assumes the prohibitions that hold at the moment the rule fires (`AssumedProhibitions.AtTheRulesMoment`). The moment is the one that `CheckByMoment`
+chooses for the rule: every prohibition for a rule behind `after commit`, for a rule on a schedule, and for a rule that the input sets off directly, and only the
+prohibitions that no rule can move for a rule that fires on a commit in the middle of a transaction. A rule with both a commit and a schedule takes the weaker moment. The
+reason is the principle that a check of the running system may prove safety with the prohibitions that hold when the rule fires.
+
+In a spec with `never (Account where balance < -50)` and a rule `TopUp` that adds 50 to an overdrawn balance on a schedule, the default answer is `Guarded`, because the
+scheduled rule reads settled records, and no settled record has a balance of -51. The prohibitions constrain only the state before the body: the record that the rule fires
+for and the records that already exist. The state after the body, and a record that the body creates, are never required to meet a prohibition, because a state after the body
+that breaks a prohibition is the concern of another check.
+
+Velle's compiler assumes no prohibition for its question V2. To ask the question that way, or to choose the prohibitions by hand, pass the setting:
 
 ```kotlin
+BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.None)          // no prohibition: the answer is NotGuarded, with a balance of -51
 BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.All)           // every prohibition the tableau can read
 BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.Only(setOf(1)))  // the prohibitions with these numbers, counted from 1
 ```
 
-With the prohibitions passed, the record before the body also meets them, and `TopUp` is `Guarded`. Whether Velle's text for V2 should assume the prohibitions is a
-question for the Velle side (see `notes/z3-parity.md`).
+The three body questions use the same default. Whether Velle's text for V2 should assume the prohibitions is a question for the Velle side (see `notes/z3-parity.md`).
 
 ### Bodies with a `for each` block
 
@@ -1044,7 +1051,7 @@ gives `CouldNotTell`, because the tableau reasons about a comparison with such a
 
 Velle's check V38 (rules keep a limit of one record) asks, of a rule that runs between the choice of a creating rule and the creation, whether the body of the rule can take
 the rule's own record into the condition of the creating rule. The class `BodyQuestions` answers the question with
-`BodyQuestions(conditions).takesOwnRecordInto(ruleName, condition, chosenWith = null, assumed = AssumedProhibitions.None)`. The arguments `condition` and `chosenWith` are
+`BodyQuestions(conditions).takesOwnRecordInto(ruleName, condition, chosenWith = null, assumed = AssumedProhibitions.AtTheRulesMoment)`. The arguments `condition` and `chosenWith` are
 conditions as a rule writes them (`velle.RefExpr`), so that Velle's check can pass `entered.rule.condition` and `creatingRule.rule.condition`.
 
 ### What the question asks
@@ -1091,7 +1098,7 @@ Velle's check V16 (quiescence) accepts a cycle of rules when some rule on the cy
 guard is not enough when the cycle runs through a record that a body creates. A guard keeps the same record from setting the rule off twice, and says nothing about a new record
 that the body creates. In `examples/z3-parity/endless-follow-up.velle`, the rule `FollowUp` closes its own task, so `guardOf` answers `Guarded`, yet every firing creates a new open
 task, and the new task sets `FollowUp` off again without end. Velle needs one more question to draw the edges of its graph: from the rule that creates a record to each rule that the
-record can set off. The class `BodyQuestions` answers the question with `BodyQuestions(conditions).createsInto(ruleName, condition, assumed = AssumedProhibitions.None)`, and
+record can set off. The class `BodyQuestions` answers the question with `BodyQuestions(conditions).createsInto(ruleName, condition, assumed = AssumedProhibitions.AtTheRulesMoment)`, and
 `createsIntoOwnCondition(ruleName)` asks the question for the condition of the rule itself.
 
 ### What the question asks
