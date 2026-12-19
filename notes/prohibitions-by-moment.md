@@ -1,6 +1,6 @@
 # Prohibitions chosen by the moment of each use
 
-**Status (2026-12-19): measured, waiting for the project owner's decision.**
+**Status (2026-12-19): decided and built.** The project owner kept the mapping on 2026-12-19, and the change is the commit "Ask each --check question with the prohibitions of its moment of use". The lost signal is follow-up 15 of notes/z3-parity.md, and the public name of the moment is follow-up 16.
 
 The command `--check` now asks each refinement and each rule at the moment where the condition is used, instead of with one setting for the whole spec, and this note records the rule, the effect on every example spec, and the decisions that the rule leaves open.
 
