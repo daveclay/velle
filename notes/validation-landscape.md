@@ -44,7 +44,7 @@ The decisions of the last ten days were taken one case at a time, but they add u
 **Rule for group 3: judge the system by what can happen.** A question about the running system ranges over the states that the system can reach, and the answer has three outcomes:
 
 - **Proven safe.** A proof may range over any set of states that includes every reachable state. A proof may therefore assume the prohibitions that hold at the moment of the question (the `Moment`), and the facts that the rules guarantee by induction (`InvariantFacts`). A proof over more states than the reachable ones is still a proof.
-- **Error.** An error needs a run from empty books that shows the failure (the witness search). An example that the shapes allow but no run can reach is not enough.
+- **Error.** An error needs a run that shows the failure: a sequence of requests and ticks that starts with no stored records and ends in the failure (the witness search). An example that the shapes allow but no run can reach is not enough.
 - **Could not tell.** Everything else. Velle turns this outcome into a notice, never a failed compile (OQ333, decision D1).
 
 The principle under both rules is the one decided on 2026-12-12: a false alarm is worse than an unchecked case, because a false alarm stops an author from running a valid spec.
@@ -57,7 +57,7 @@ The principle under both rules is the one decided on 2026-12-12: a false alarm i
 | 2026-12-10 | A spec is invalid only when a rule fails on every firing. Inputs that are refused at the end are reported neutrally. | 3 | yes |
 | 2026-12-11 | Constraints are read only on the settled state at the end of a transaction, and the end state includes every firing of the transaction. | 3 | yes |
 | 2026-12-11, reconfirmed 2026-12-14 | A scheduled rule that can fail once is an error, because the failure repeats at every tick. | 3 | yes: the rule decides what counts as a failure, and the error still needs a run |
-| 2026-12-12 | A false alarm is worse than an unchecked case. Every error needs a run from empty books. | 3 | this decision is the rule |
+| 2026-12-12 | A false alarm is worse than an unchecked case. Every error needs a run that starts with no stored records. | 3 | this decision is the rule |
 | 2026-12-12 | A delete that can reach an `undeletable` member, or a write that can reach a `frozen` field, is an error, judged on states that the rules can produce. | 3 | yes |
 | 2026-12-13 | Facts that the rules guarantee are proven by induction and used by the refusal checks and the write gates. | 3 | yes |
 | 2026-12-14, refined 2026-12-15 | The refinement map describes the shapes as written, and shows the answer given the proven facts beside the written one. | 2 | yes: the map describes what the spec says, and shows reachability as extra information |
@@ -73,13 +73,13 @@ The project went back and forth in two places, and nearly did so in a third.
 
 1. **Which prohibitions `--check` assumes: a real reversal.** On 2026-12-10, `--check` and the map assumed every prohibition. On 2026-12-19, `--check` changed to the moment of use, so a refinement's definition assumes none. The reversal came from parity with Velle's V39, and the two rules explain the change: the definition of a refinement is a group 2 question, so the definition is judged as written. The map keeps every prohibition, and the header of each report says which setting the report used.
 
-2. **The guard question against the moment of use: an open disagreement.** On 2026-12-17 the guard question took Velle's reading and assumes no prohibition, even though the decision recorded a false alarm that the reading causes. The spec `TopUp` (notes/z3-parity.md, gap 3) is a scheduled rule that reads settled books, where `never (Account where balance < -50)` holds, and Velle still reports V2 and V8 with an account at -51. Two days later the moment of use was decided for `--check`: a scheduled rule's trigger is read at rest, with every prohibition. The two decisions therefore read the same scheduled rule in two ways. Under the rule for group 3, the guard question should take the moment of the rule (at rest for a schedule or `after commit`), which removes the `TopUp` false alarm, and a "not guarded" error should need a run from empty books.
+2. **The guard question against the moment of use: an open disagreement.** On 2026-12-17 the guard question took Velle's reading and assumes no prohibition, even though the decision recorded a false alarm that the reading causes. The spec `TopUp` (notes/z3-parity.md, gap 3) is a scheduled rule that reads the records as the last transaction saved them, where `never (Account where balance < -50)` holds, and Velle still reports V2 and V8 with an account at -51. Two days later the moment of use was decided for `--check`: a scheduled rule's trigger is read at rest, with every prohibition. The two decisions therefore read the same scheduled rule in two ways. Under the rule for group 3, the guard question should take the moment of the rule (at rest for a schedule or `after commit`), which removes the `TopUp` false alarm, and a "not guarded" error should need a run that starts with no stored records.
 
 3. **Gap 7, the frozen invoice and the rejected listing: a decision that was nearly asked twice.** The inventory note found that Velle refuses `examples/invoice-void-frozen.velle` (V5) and `examples/listing-rejected-sweep.velle` (V27), while this project accepts both. Claude was about to ask whether V5 and V27 should judge reachable states. The project owner had already decided this on 2026-12-12: the gates are judged "in a state the rules can actually produce", and the rejected-listing sweep was the very case that the owner accepted as a legitimate spec. Gap 7 needs no new decision. The gap is the 2026-12-12 decision, seen from Velle's side.
 
 ## What the two rules mean for Velle
 
-Velle's group 3 checks give an error today when Z3 shows an example over the states that the shapes allow, whether or not the example can be reached. Under the rule for group 3, each of those checks gives an error only with a run from empty books, and otherwise gives a notice. Every difference that the measurements found between Velle and this project goes in the direction that this rule predicts:
+Velle's group 3 checks give an error today when Z3 shows an example over the states that the shapes allow, whether or not the example can be reached. Under the rule for group 3, each of those checks gives an error only with a run that starts with no stored records and reaches the failure, and otherwise gives a notice. Every difference that the measurements found between Velle and this project goes in the direction that this rule predicts:
 
 - V5 and V27: two specs that Velle refuses are accepted here (gap 7).
 - V10: `examples/meter-allowance-trim.velle` is refused by Velle and accepted here, because the rules prove that the meter's allowance never goes below zero.
@@ -95,7 +95,7 @@ The cost of the rule is bounded by the witness search. The search tries at most 
 The project owner is asked to confirm two rules, once, in place of further per-check questions.
 
 1. **Group 2 judges the spec as written.** A check whose question is "can this statement of the spec ever take effect?" ranges over every record that the declarations allow, and an error needs no run.
-2. **Group 3 judges the system by what can happen.** A check whose question is "can the running system go wrong?" may prove safety with the prohibitions of the moment and the proven facts, and gives an error only with a run from empty books. Otherwise the check gives a notice. This applies to all 16 checks of the group when this project's answers replace Z3 in Velle.
+2. **Group 3 judges the system by what can happen.** A check whose question is "can the running system go wrong?" may prove safety with the prohibitions of the moment and the proven facts, and gives an error only with a run that starts with no stored records and reaches the failure. Otherwise the check gives a notice. This applies to all 16 checks of the group when this project's answers replace Z3 in Velle.
 
 If both rules are confirmed, the open items resolve as follows.
 
