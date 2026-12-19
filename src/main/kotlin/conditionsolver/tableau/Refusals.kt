@@ -497,12 +497,7 @@ class Refusals(
     private fun readsBooks(ctx: RuleContext): Boolean {
         val decl = ctx.decl
         if (decl.preposition == "after" || decl.triggers.any { it != "commit" }) return true
-        // A transient act, and a part that arrives with one, is never in the state, so a refinement of it is decided once, when the act arrives.
-        if (ctx.resolved.bases.all { it in model.transients }) return true
-        val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
-        if (ctx.resolved.bases.any { it !in arrivals }) return false
-        val moves = movement.moves(ctx.trigger) ?: return false
-        return moves.none { it.shape != "?" }
+        return commitReadsBooks(model, movement, ctx.resolved.bases, ctx.trigger)
     }
 
     private fun ruleFindings(ruleName: String): List<RefusalFinding> {

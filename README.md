@@ -159,8 +159,7 @@ A prohibition adds facts, and a fact that the tableau does not reason about exac
 `Possible` verdict into `NoClashFound`. A refinement pair that was "partly overlap" can therefore become "not settled"
 when prohibitions are on, even though nothing new is proven impossible.
 
-`./gradlew run --args="--check <spec> --prohibitions between"` and `--map <spec> --prohibitions off` choose the setting for
-those commands (`off`, `between`, or `all`). The refinement map also lists the refinements that no record can be in and the
+`--map <spec> --prohibitions off` chooses the setting for the map (`off`, `between`, or `all`; the default is `all`). The refinement map also lists the refinements that no record can be in and the
 base shapes that no record can have, because the prohibitions together forbid every record of the shape.
 `./gradlew run --args="--compare-prohibitions [spec]"` builds the map under all three settings and writes
 `reports/prohibitions-<spec>.md`, plus `reports/prohibitions-index.md` when no spec is named. Each report lists every
@@ -410,6 +409,29 @@ count(c)`. `CollectionFacts.addTo` asks the regions for those facts after the fa
 
 `./gradlew run --args="--check <spec>"` asks the tableau about every refinement and every rule of a spec, and
 prints the verdict, with the explanation or the sketch, for each.
+
+#### The prohibitions that `--check` assumes: chosen by the moment of each use
+
+With no flag, `--check` does not use one setting of `ProhibitionUse` for the whole spec. The command asks each question at the moment where the
+condition is used, and the header line of the report says "with prohibitions chosen by the moment of each use". The class `CheckByMoment` holds the
+rule and returns typed answers (`CheckedItem`, `MomentVerdict`, and `Moment`).
+
+| the condition is | the moment | the prohibitions assumed |
+|---|---|---|
+| the definition of a refinement | `DEFINITION` | none (`off`) |
+| the trigger of a rule that fires on a commit | `COMMIT` | the prohibitions that no rule can move (`between`) |
+| the same, when the input sets the rule off directly (the test that `--refusals` uses) | `ARRIVAL` | every prohibition (`all`) |
+| the trigger of a rule behind `after commit` | `AFTER_COMMIT` | every prohibition (`all`) |
+| the trigger of a rule on a schedule | `TICK` | every prohibition (`all`) |
+
+A rule that names both a commit and a schedule is reported at the weaker of its moments. A scheduled rule whose condition can never hold at the
+tick gets one more line, which starts with "finding:" and names the prohibition that rules the condition out. A tick starts from a state at rest, so
+a condition that a `never` forbids can never be true when the tick arrives, even though the same condition can be true for a moment inside a
+transaction. The refinement map, the refusal checks, and the guard question keep the settings that they had.
+
+The flag `--prohibitions off|between|all` overrides every moment, for experiments: with the flag, `--check` asks every question with the chosen
+setting, adds no finding, and prints the report as before, apart from the header line. The measurement of the change on every example spec is in
+[notes/prohibitions-by-moment.md](notes/prohibitions-by-moment.md).
 
 ### Regions
 

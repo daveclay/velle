@@ -3,8 +3,10 @@ package conditionsolver
 import conditionsolver.conditions.Condition
 import conditionsolver.conditions.ConditionPrinter
 import conditionsolver.conditions.Conditions
+import conditionsolver.tableau.CheckByMoment
+import conditionsolver.tableau.CheckedItem
 import conditionsolver.tableau.ProhibitionUse
-import conditionsolver.tableau.Tableau
+import conditionsolver.tableau.Verdict
 import conditionsolver.tableau.lines
 import java.io.File
 
@@ -15,7 +17,7 @@ import java.io.File
  * and prints the verdict for each one.
  * With the flag `--map`, the program maps how the refinements of one spec, or of every example spec, relate to each other.
  * The flags `--check` and `--map` accept `--prohibitions off|between|all`, which chooses the prohibitions that the tableau
- * uses as background facts (`all` when the flag is absent).
+ * uses as background facts (`all` when the flag is absent, except that `--check` chooses the prohibitions by the moment of each use when the flag is absent, and the flag then overrides every moment).
  * With the flag `--compare-prohibitions`, the program maps one spec, or every example spec, under each of the three settings
  * and reports the pairs of refinements that the settings classify differently.
  * With the flag `--refusals`, the program looks for the rules that can leave a state that a constraint refuses at the end of a transaction,
@@ -39,13 +41,15 @@ fun main(arguments: Array<String>) {
     val expand = "--expand" in arguments
     val check = "--check" in arguments
     val flagAt = arguments.indexOf("--prohibitions")
-    val use = if (flagAt < 0) ProhibitionUse.ALL else {
+    // With no flag, `--check` chooses the prohibitions by the moment of each use. The other commands keep the setting `all`.
+    val override = if (flagAt < 0) null else {
         val word = arguments.getOrNull(flagAt + 1)
         ProhibitionUse.of(word.orEmpty()) ?: run {
             System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
             return
         }
     }
+    val use = override ?: ProhibitionUse.ALL
     // The word after --prohibitions is the value of the flag, not the path of a spec.
     val valueFlags = listOf("--witness-seconds", "--witness-steps", "--cascade-depth").map { arguments.indexOf(it) }.filter { it >= 0 }.map { it + 1 }
     val positional = arguments.filterIndexed { i, a -> !a.startsWith("--") && !(flagAt >= 0 && i == flagAt + 1) && i !in valueFlags }
@@ -95,7 +99,7 @@ fun main(arguments: Array<String>) {
     val specPath = positional.firstOrNull() ?: "src/test.velle"
     val conditions = Conditions(loadModel(File(specPath)))
     if (check) {
-        check(conditions, specPath, use)
+        check(conditions, specPath, override)
         return
     }
     fun show(c: Condition) = ConditionPrinter.print(if (expand) conditions.expanded(c) else c, 1)
@@ -114,20 +118,27 @@ fun main(arguments: Array<String>) {
     }
 }
 
-/** Asks the tableau whether each refinement and each rule of the spec can hold, and prints each answer. */
-private fun check(conditions: Conditions, specPath: String, use: ProhibitionUse) {
-    val tableau = Tableau(conditions, prohibitionUse = use)
-    println("Tableau verdicts for $specPath, with prohibitions set to ${use.word}")
-    fun report(label: String, name: String, bases: Set<String>, condition: Condition) {
-        println("\n$label $name")
-        val shape = bases.firstOrNull()
-        if (shape == null) {
+/**
+ * Asks the tableau whether each refinement and each rule of the spec can hold, and prints each answer.
+ * With no [override], each answer uses the prohibitions that hold at the moment where the condition is used (see [CheckByMoment]).
+ */
+private fun check(conditions: Conditions, specPath: String, override: ProhibitionUse?) {
+    val checker = CheckByMoment(conditions, override)
+    val how = if (override == null) "chosen by the moment of each use" else "set to ${override.word}"
+    println("Tableau verdicts for $specPath, with prohibitions $how")
+    fun report(label: String, item: CheckedItem) {
+        println("\n$label ${item.name}")
+        val answer = item.reported
+        if (answer == null) {
             println("  skipped: the condition has no single base shape")
             return
         }
-        val verdict = tableau.canHold(shape, conditions.expanded(condition))
-        verdict.lines().forEachIndexed { i, line -> println(if (i == 0) "  $line" else line) }
+        answer.verdict.lines().forEachIndexed { i, line -> println(if (i == 0) "  $line" else line) }
+        val tick = item.neverAtTick ?: return
+        val named = item.tickProhibitions.ifEmpty { listOf("a prohibition of the spec") }.joinToString("; ")
+        val consequence = if (item.scheduleOnly || answer.verdict is Verdict.Contradictory) "so the rule never fires" else "so the scheduled firing alone never happens, although the rule can fire on a commit"
+        println("  finding: the condition of the rule can never hold at a schedule tick, $consequence. A tick starts from a state at rest, where every prohibition holds, and $named rules out the condition.")
     }
-    for (r in conditions.refinements) report("refinement", r.name, r.bases, r.condition)
-    for (r in conditions.rules) report("rule", r.name, r.bases, r.condition)
+    for (r in checker.refinements()) report("refinement", r)
+    for (r in checker.rules()) report("rule", r)
 }
