@@ -153,7 +153,7 @@ Velle's group 2 checks give an error today when Z3 shows an example over the sta
 
 One difference goes the other way. In the mutant `bk-dropped-other-not-self`, this project reports an error for `Book`, with a run, where Velle only gives a note.
 
-The cost of the rule is bounded by the witness search. The search tries at most 8 steps and 10 seconds. A real error that the search cannot reach becomes a notice. On the mutation test the witness rule lost no true error (notes/witness-measurement.md), and Velle's 23 example specs hold no group 2 error from either side, so the measurements found no lost error. That evidence is thin, because few specs hold an error at all.
+The cost of the rule is bounded by the witness search. By default the search tries at most 12 steps (transactions) and 10 seconds. A real error that the search cannot reach becomes a notice. On the mutation test the witness rule lost no true error (notes/witness-measurement.md), and Velle's 23 example specs hold no group 2 error from either side, so the measurements found no lost error. That evidence is thin, because few specs hold an error at all.
 
 ## The proposal
 
