@@ -137,7 +137,12 @@ internal open class Rewriter {
         is AtLeast -> AtLeast(c.n, collection(c.collection))
         is AtMost -> AtMost(c.n, collection(c.collection))
         is Defined -> Defined(value(c.record), c.name, condition(c.definition))
-        is DerivedHolds -> DerivedHolds(value(c.field) as Field, condition(c.definition))
+        is DerivedHolds -> when (val f = value(c.field)) {
+            is Field -> DerivedHolds(f, condition(c.definition))
+            is DerivedValue -> DerivedHolds(f.field, condition(c.definition))
+            // A subclass replaced the field read by another value, so the property is read as that value.
+            else -> Compare(CompareOp.EQ, f, Literal("boolean", "true"))
+        }
     }
 
     open fun value(v: Value): Value = when (v) {
@@ -147,7 +152,12 @@ internal open class Rewriter {
         is Sum -> v.copy(collection = collection(v.collection))
         is Arithmetic -> Arithmetic(v.op, value(v.left), value(v.right))
         is Call -> v.copy(args = v.args.map { value(it) })
-        is DerivedValue -> DerivedValue(value(v.field) as Field, value(v.definition))
+        is DerivedValue -> when (val f = value(v.field)) {
+            is Field -> DerivedValue(f, value(v.definition))
+            is DerivedValue -> DerivedValue(f.field, value(v.definition))
+            // A subclass replaced the field read by another value, which then stands for the whole property.
+            else -> f
+        }
         is Latest -> Latest(collection(v.collection), v.keys, v.greatest)
         is Conditional -> Conditional(condition(v.condition), value(v.then), value(v.otherwise), v.fromBuiltin)
         is Literal, Now, Today, is UnresolvedValue -> v

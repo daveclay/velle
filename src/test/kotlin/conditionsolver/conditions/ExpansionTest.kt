@@ -203,6 +203,44 @@ class ExpansionTest {
 
     private fun conditions(spec: String) = Conditions(Model(Parser.parse(spec)))
 
+    private val invoiceSpec = """
+        act Invoice { total: decimal
+          large: boolean = total > 100
+          doubled: decimal = total * 2 }
+        shape Flagged = Invoice where large
+        shape Twice = Invoice where doubled > 50
+        """.trimIndent()
+
+    @Test
+    fun `expanding a condition that is already expanded keeps a derived boolean property`() {
+        val cs = conditions(invoiceSpec)
+        val once = expandedRefinement(cs, "Flagged")
+        assertEquals(once, cs.expanded(once))
+    }
+
+    @Test
+    fun `expanding a condition that is already expanded keeps a derived value`() {
+        val cs = conditions(invoiceSpec)
+        val once = expandedRefinement(cs, "Twice")
+        assertTrue(nodes(once).filterIsInstance<DerivedValue>().isNotEmpty())
+        assertEquals(once, cs.expanded(once))
+    }
+
+    /** A rewriter that replaces every derived field read by a literal, as a rewriter that grounds a field read would. */
+    private class ReplacesDerived : Rewriter() {
+        override fun value(v: Value): Value = if (v is Field && v.derived) Literal("integer", "7") else super.value(v)
+    }
+
+    @Test
+    fun `a rewriter that replaces the field of a derived property rebuilds the property as the replacement`() {
+        val cs = conditions(invoiceSpec)
+        val value = cs.expanded(cs.refinement("Twice")!!.condition)
+        val rebuilt = ReplacesDerived().condition(value)
+        assertTrue(nodes(rebuilt).none { it is DerivedValue })
+        val holds = ReplacesDerived().condition(expandedRefinement(cs, "Flagged"))
+        assertEquals(Compare(CompareOp.EQ, Literal("integer", "7"), Literal("boolean", "true")), holds)
+    }
+
     @Test
     fun `a refinement that refers to itself ends and stays unexpanded inside`() {
         val cs = conditions(
