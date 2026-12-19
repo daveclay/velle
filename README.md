@@ -959,10 +959,16 @@ with the same code that the refusal analysis uses (`BodyEffects.kt`), so a body 
 `guardOf` returns a `GuardAnswer`.
 
 - `Guarded` means that every base shape is guarded: the tableau shows that the condition cannot hold after the body.
-- `NotGuarded(example, base)` means that a record can stay in the condition. The answer needs an example that the checker has confirmed: the independent run of
+- `NotGuarded(example, base, witness)` means that a record can stay in the condition. The answer needs an example that the checker has confirmed: the independent run of
   the rule (`TransactionRun`, started with `TransactionStart.Direct`) fires the rule on the example, and the evaluator finds the condition still true for the record
-  after the transaction. `base` is the base shape of the record in the example.
-- `CouldNotTell(reason)` is every other case: the tableau stopped, found no clash but built no checked example, the run did not confirm the example, the rule fires when
+  after the transaction. `base` is the base shape of the record in the example. The example is a state that the tableau built, and no request may be able to produce the state. So
+  `BodyQuestions` also searches for a witness (see the witness search below): a sequence of transactions that starts with no stored records and ends with a firing of the rule
+  that leaves its record in the condition (a tick, for a rule on a schedule, and the follow-up transaction, for a rule behind `after commit`). Only a transaction that settles
+  with no broken constraint counts, with one addition: a run in which the same record fires the rule twice also counts, whether or not the run settles,
+  because a record may not come back to a rule within one request. The witness is on the answer. `BodyQuestions(conditions, witness = null)` runs no search, and then `witness` is null.
+- `CouldNotTell(reason, suspected)` is every other case. When the search finds no witness (it stopped at its bound, or it could not run), the answer is `CouldNotTell` and
+  `suspected` holds the `NotGuarded` answer that the search could not confirm, so a caller can still show the example. The reason says what stopped the search. `suspected` is null in
+  the cases below. The cases are: the tableau stopped, found no clash but built no checked example, the run did not confirm the example, the rule fires when
   a record leaves its condition (so the question does not apply), or the body has a statement that the effects do not follow yet. The reason names what could not be followed.
 
 A rule is a false alarm only when the answer is `NotGuarded`. A caller that wants to report an error should do that for `NotGuarded` alone, and report `CouldNotTell`
@@ -1074,11 +1080,16 @@ created field that the checker cannot read. Both questions run on the same code 
   A transient act is sorted into the conditions of rules once, at the commit that creates the act, and never again at a later commit of the request. So a body that
   changes what the act reads (the pharmacy rule `AdjustCount` adds a `StockAdjustment` that changes `lot.onHand`, and the same `CountLot` then meets `MatchingCount`) cannot
   bring the act into the condition of `ConfirmCount`, and the answer is `ProvenCannot`. The check applies to each base shape on its own: a durable base of the same rule is still asked.
-- `CanTakeIn(example, base)` means that a record can be taken in, with an example that the concrete run confirms: the run of the rule on the example (`TransactionRun`, with
+- `CanTakeIn(example, base, witness)` means that a record can be taken in, with an example that the concrete run confirms: the run of the rule on the example (`TransactionRun`, with
   `stopAfterFirstCommit`) leaves the record in `condition` after the commit of the rule, and the record was not deleted. The run stops after the first commit because the question
   is about that commit, and a rule that the commit sets off may write the record again (in Velle's `OpenClearedEpisode` example, the creating rule would add the flag at once, and
-  the record would then be outside the condition again).
-- `CouldNotTell(reason)` is every other case: the tableau stopped or found no clash but built no example, the run did not confirm the example, the rule fires when a record
+  the record would then be outside the condition again). The answer also needs a witness from the witness search: a sequence of transactions that starts with no stored records and
+  ends in a transaction where the rule fires for a record that was outside `condition` in the stored records before the transaction (a record that arrived in that same transaction does not
+  count) and is inside afterwards. The test looks at the whole transaction, so another rule of the same transaction may be the one that moves the record, and the search accepts that
+  approximation. A run that the cascade bound cuts short also counts when the rule fires for a record and a rule of the other condition fires for the same record later, at a greater depth
+  (the rule that fires on entering shows the move). With `witness = null` the search is off, and the field is null.
+- `CouldNotTell(reason, suspected)` is every other case. When the witness search finds none, `suspected` holds the `CanTakeIn` answer that the search could not confirm, and `reason` says
+  what stopped the search. In the other cases `suspected` is null: the tableau stopped or found no clash but built no example, the run did not confirm the example, the rule fires when a record
   leaves its condition (the question does not apply, where Velle's check reports an error), or the body has a form that the effects do not follow yet. Velle's check turns this
   answer into the advisory A13, and turns a possible answer that no run confirmed into the same advisory, not an error.
 
@@ -1114,10 +1125,14 @@ refusal analysis reads a created record. The body is read as the other two quest
 
 - `ProvenCannot` means that no record that the body creates can be in `condition`. Either the body creates nothing of a shape that `condition` matches, or the tableau shows a clash for every
   matching creation.
-- `CanCreateInto(example, created, base)` means that a firing can create such a record, with an example that the concrete run confirms: the run of the rule on the example
+- `CanCreateInto(example, created, base, witness)` means that a firing can create such a record, with an example that the concrete run confirms: the run of the rule on the example
   (`TransactionRun`, with `stopAfterFirstCommit`) makes the created record, and the evaluator finds the record in `condition` in the state right after the commit. `created` says in
-  words which creation makes the record, such as "the Task record that FollowUp creates", and `base` is the base shape of `condition` that the record matches.
-- `CouldNotTell(reason)` is every other case: the rule fires when a record leaves its condition, a matching creation sits inside a `for each` block (the effects do not follow a creation that a block holds, and the run does not run a block that has elements),
+  words which creation makes the record, such as "the Task record that FollowUp creates", and `base` is the base shape of `condition` that the record matches. The answer also needs a witness from the witness search: a sequence of transactions that starts with no stored
+  records and ends in a transaction where the rule fires and a new record that meets `condition` exists in the settled state (another rule of the same transaction may be the one that creates
+  the record, an approximation that the search accepts). A transaction that the cascade bound cuts short never settles, and the search still accepts such a run when a rule of the condition fires for a
+  record that the transaction created, after the rule: a record may not come back to a rule within one request, so the return is the failure itself. This is how the endless follow-up gets its witness. With `witness = null` the search is off, and the field is null.
+- `CouldNotTell(reason, suspected)` is every other case. When the witness search finds none, `suspected` holds the `CanCreateInto` answer that the search could not confirm. In the other cases
+  `suspected` is null: the rule fires when a record leaves its condition, a matching creation sits inside a `for each` block (the effects do not follow a creation that a block holds, and the run does not run a block that has elements),
   the body has a form that the effects do not follow (a filtered left side or a `then`, for example), the tableau stopped or found no clash but built no example, or the run did not confirm the example. A body with `delete this` outside every
   block is read as if the deletion did not exist, so a clash is not trusted there (the deletion could change what `condition` reads) and gives `CouldNotTell`, while a confirmed run still gives `CanCreateInto`.
 

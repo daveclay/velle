@@ -70,11 +70,16 @@ sealed interface GuardAnswer {
     /**
      * A record exists that meets the condition, and after the body still meets the condition. [example] is a finite example, and a concrete run of the rule
      * on the example, with the independent evaluator, confirmed that the condition still holds after the firing. [base] is the base shape of the record.
+     * [witness] is the sequence of transactions, from no stored records, that ends in a firing which leaves the record inside the condition. The witness is null only when
+     * the question ran with the witness search off ([BodyQuestions] with `witness = null`); with the search on, an example without a witness becomes [CouldNotTell].
      */
-    data class NotGuarded(val example: Example, val base: String) : GuardAnswer
+    data class NotGuarded(val example: Example, val base: String, val witness: WitnessResult.Found? = null) : GuardAnswer
 
-    /** The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. */
-    data class CouldNotTell(val reason: String) : GuardAnswer
+    /**
+     * The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. [suspected] is the
+     * [NotGuarded] answer that the tableau and the confirming run reached but that the witness search could not confirm, and is null for every other reason.
+     */
+    data class CouldNotTell(val reason: String, val suspected: NotGuarded? = null) : GuardAnswer
 }
 
 /** The answer to "can the body of a rule take the record that the rule fires for into another condition?". */
@@ -84,12 +89,16 @@ sealed interface TakingInAnswer {
 
     /**
      * A record exists that the rule fires for, that is outside the other condition before the body, and that is inside after the body. [example] is a finite example, and a
-     * concrete run of the rule on the example, with the independent evaluator, confirmed the answer. [base] is the base shape of the record.
+     * concrete run of the rule on the example, with the independent evaluator, confirmed the answer. [base] is the base shape of the record. [witness] is the sequence of
+     * transactions, from no stored records, that ends in a firing which takes such a record in; the witness is null only when the question ran with the witness search off.
      */
-    data class CanTakeIn(val example: Example, val base: String) : TakingInAnswer
+    data class CanTakeIn(val example: Example, val base: String, val witness: WitnessResult.Found? = null) : TakingInAnswer
 
-    /** The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. */
-    data class CouldNotTell(val reason: String) : TakingInAnswer
+    /**
+     * The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. [suspected] is the
+     * [CanTakeIn] answer that the witness search could not confirm, and is null for every other reason.
+     */
+    data class CouldNotTell(val reason: String, val suspected: CanTakeIn? = null) : TakingInAnswer
 }
 
 /** The answer to "can a record that one firing of a rule creates be in a condition right after the commit of the rule?". */
@@ -100,19 +109,29 @@ sealed interface CreatingInAnswer {
     /**
      * A firing exists that creates a record that is in the condition right after the commit. [example] is a finite example, and a concrete run of the rule on the example,
      * with the independent evaluator, confirmed the answer. [created] says in words which creation of the body makes the record, such as "the Task record that FollowUp creates".
-     * [base] is the base shape of the condition that the created record matches.
+     * [base] is the base shape of the condition that the created record matches. [witness] is the sequence of transactions, from no stored records, that ends in a firing
+     * which creates such a record; the witness is null only when the question ran with the witness search off.
      */
-    data class CanCreateInto(val example: Example, val created: String, val base: String) : CreatingInAnswer
+    data class CanCreateInto(val example: Example, val created: String, val base: String, val witness: WitnessResult.Found? = null) : CreatingInAnswer
 
-    /** The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. */
-    data class CouldNotTell(val reason: String) : CreatingInAnswer
+    /**
+     * The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. [suspected] is the
+     * [CanCreateInto] answer that the witness search could not confirm, and is null for every other reason.
+     */
+    data class CouldNotTell(val reason: String, val suspected: CanCreateInto? = null) : CreatingInAnswer
 }
 
 /**
  * Questions about what the body of a rule does to the record that the rule fires for. The questions read the body as [BodyEffects] does, so a body that the effects
  * cannot follow gives the answer "could not tell" and never a wrong answer.
+ *
+ * The answers "can" ([GuardAnswer.NotGuarded], [TakingInAnswer.CanTakeIn], [CreatingInAnswer.CanCreateInto]) rest on an example that the tableau builds, and the example may be
+ * a state that no request, no tick, and no rule can produce. A check of the running system may report an error only for a sequence of transactions that starts with no stored
+ * records. So with [witness] bounds given, every "can" answer goes to the witness search ([WitnessSearch]), guided by the example. A found witness stays on the answer. When
+ * the search finds none (or cannot run), the answer becomes the question's `CouldNotTell`, which keeps the unconfirmed answer in `suspected`. With [witness] null, no search runs
+ * and the answers are those of the tableau and the confirming run alone.
  */
-class BodyQuestions(private val conditions: Conditions) {
+class BodyQuestions(private val conditions: Conditions, private val witness: WitnessBounds? = WitnessBounds()) {
     private val model = conditions.model
     private val effects = BodyEffects(conditions, RuleWrites(model), absentFromNewRecordCollections = true, splitAliasedWrites = true)
     private val evaluator = Evaluator(conditions)
@@ -145,6 +164,11 @@ class BodyQuestions(private val conditions: Conditions) {
      * committed, the record was not deleted, and the condition holds for the record after the body". A contradiction is a guard. A possible answer is
      * [GuardAnswer.NotGuarded] only when a concrete run of the rule on the example confirms that the condition still holds. Every other case is [GuardAnswer.CouldNotTell].
      *
+     * With the witness search on, a [GuardAnswer.NotGuarded] answer also needs a witness: a sequence of transactions that starts with no stored records and ends with a firing of the
+     * rule that leaves its record in the condition (a tick, for a rule on a schedule). The witness is on the answer. When the search finds none, the answer is
+     * [GuardAnswer.CouldNotTell] with the unconfirmed answer in `suspected`, because the example may be a state that no request and no rule can produce. When another base shape of the
+     * rule gives a confirmed answer, the confirmed answer wins.
+     *
      * Every statement of the body reads the state before the body, as the runtime does, so a statement never reads what an earlier statement wrote.
      *
      * By default, the state before the body meets the prohibitions that hold at the moment the rule fires ([AssumedProhibitions.AtTheRulesMoment]), so the question does
@@ -160,15 +184,20 @@ class BodyQuestions(private val conditions: Conditions) {
         val trigger = conditions.expanded(resolved.condition)
         trigger.unresolvedReasons().firstOrNull()?.let { return GuardAnswer.CouldNotTell("the condition of the rule has a part that the checker cannot read: $it") }
         val tableau = tableauFor(assumed, resolved) ?: return GuardAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        var unconfirmed: GuardAnswer.CouldNotTell? = null
         for (base in resolved.bases.sorted()) {
             val answer = try {
-                guardOfBase(GuardRule(rule, base, resolved.decl, resolved.decl.condition), trigger, tableau)
+                confirmGuard(rule, trigger, guardOfBase(GuardRule(rule, base, resolved.decl, resolved.decl.condition), trigger, tableau))
             } catch (e: Unsupported) {
                 GuardAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}")
             }
-            if (answer !is GuardAnswer.Guarded) return answer
+            when {
+                answer is GuardAnswer.Guarded -> {}
+                answer is GuardAnswer.CouldNotTell && answer.suspected != null -> if (unconfirmed == null) unconfirmed = answer
+                else -> return answer
+            }
         }
-        return GuardAnswer.Guarded
+        return unconfirmed ?: GuardAnswer.Guarded
     }
 
 
@@ -191,6 +220,11 @@ class BodyQuestions(private val conditions: Conditions) {
      * 7. The tableau is asked. A contradiction is [TakingInAnswer.ProvenCannot]. A possible answer is [TakingInAnswer.CanTakeIn] only when a concrete run of the rule
      *    on the example confirms that the record is inside [condition] afterwards and was not deleted. Every other case is [TakingInAnswer.CouldNotTell].
      *
+     * With the witness search on, the answer [TakingInAnswer.CanTakeIn] also needs a witness: a sequence of transactions that starts with no stored records, and ends in a
+     * transaction where the rule fires for a record that was outside [condition] before the transaction and is inside afterwards. The test looks at the whole transaction, so
+     * another rule of the same transaction may be the one that moves the record, and the search accepts that approximation. Without a witness, the answer is
+     * [TakingInAnswer.CouldNotTell] with the unconfirmed answer in `suspected`.
+     *
      * The body is read as in [guardOf], including a `for each` block (an empty source, and a source with elements), a creation named with `as`, and a created field that
      * the checker cannot read. By default the state before the body meets the prohibitions of the moment of the rule, as in [guardOf]. Pass [assumed] to choose other prohibitions,
      * such as [AssumedProhibitions.None] for Velle's current reading.
@@ -211,6 +245,7 @@ class BodyQuestions(private val conditions: Conditions) {
             part.unresolvedReasons().firstOrNull()?.let { return TakingInAnswer.CouldNotTell("a condition of the question has a part that the checker cannot read: $it") }
         }
         val tableau = tableauFor(assumed, resolved) ?: return TakingInAnswer.CouldNotTell("the prohibitions to assume name a number that the spec does not declare")
+        var unconfirmed: TakingInAnswer.CouldNotTell? = null
         for (base in shared) {
             val q = GuardRule(rule, base, resolved.decl, resolved.decl.condition)
             val answer = try {
@@ -218,15 +253,19 @@ class BodyQuestions(private val conditions: Conditions) {
                 else if (bodyLeavesConditionAlone(q, entered)) TakingInAnswer.ProvenCannot
                 else when (val settled = staysIn(q, listOfNotNull(trigger, Not(entered), chosen), entered, tableau, atTheCommit = true)) {
                     Settled.Excluded -> TakingInAnswer.ProvenCannot
-                    is Settled.Stays -> TakingInAnswer.CanTakeIn(settled.example, base)
+                    is Settled.Stays -> confirmTakeIn(rule, condition, entered, TakingInAnswer.CanTakeIn(settled.example, base))
                     is Settled.Unknown -> TakingInAnswer.CouldNotTell(settled.reason)
                 }
             } catch (e: Unsupported) {
                 TakingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}")
             }
-            if (answer !is TakingInAnswer.ProvenCannot) return answer
+            when {
+                answer is TakingInAnswer.ProvenCannot -> {}
+                answer is TakingInAnswer.CouldNotTell && answer.suspected != null -> if (unconfirmed == null) unconfirmed = answer
+                else -> return answer
+            }
         }
-        return TakingInAnswer.ProvenCannot
+        return unconfirmed ?: TakingInAnswer.ProvenCannot
     }
 
     /**
@@ -237,7 +276,10 @@ class BodyQuestions(private val conditions: Conditions) {
      *
      * The function asks once for each creation of the body whose shape matches a base shape of [condition], and answers [CreatingInAnswer.ProvenCannot] only when every
      * creation is proven outside. A possible answer is [CreatingInAnswer.CanCreateInto] only when a concrete run of the rule on the example confirms that the created record
-     * is in [condition] right after the commit. The order of the checks:
+     * is in [condition] right after the commit. With the witness search on, the answer [CreatingInAnswer.CanCreateInto] also needs a witness: a sequence of transactions that
+     * starts with no stored records and ends in a transaction where the rule fires and a new record that meets [condition] exists (another rule of the same transaction may be
+     * the one that creates the record, an accepted approximation). Without a witness, the answer is [CreatingInAnswer.CouldNotTell] with the unconfirmed answer in `suspected`.
+     * The order of the checks:
      *
      * 1. The rule fires when a record leaves its condition: [CreatingInAnswer.CouldNotTell], as in [takesOwnRecordInto].
      * 2. The body creates nothing of a shape that [condition] matches: [CreatingInAnswer.ProvenCannot].
@@ -278,7 +320,7 @@ class BodyQuestions(private val conditions: Conditions) {
             } catch (e: Unsupported) {
                 listOf(CreatingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}"))
             }
-            for (answer in answers) when (answer) {
+            for (raw in answers) when (val answer = confirmCreateInto(rule, condition, entered, targetBases, raw)) {
                 is CreatingInAnswer.CanCreateInto -> return answer
                 is CreatingInAnswer.CouldNotTell -> if (unknown == null) unknown = answer
                 CreatingInAnswer.ProvenCannot -> {}
@@ -363,6 +405,72 @@ class BodyQuestions(private val conditions: Conditions) {
             true -> CreatingInAnswer.CanCreateInto(example, words, base)
             false -> CreatingInAnswer.CouldNotTell("the run of the rule on the example makes a record that is outside the condition, so the example does not confirm the tableau")
             null -> CreatingInAnswer.CouldNotTell("the evaluator cannot decide the condition after the run: ${evaluator.why ?: "no reason given"}")
+        }
+    }
+
+    private val search: WitnessSearch? by lazy { witness?.let { WitnessSearch(conditions, it) } }
+
+    /** The steps that may start a firing of [rule] in a witness: a tick for a rule on a schedule, a follow-up transaction for a rule behind `after commit`, null for any step. */
+    private fun kindsOf(rule: String): Set<StepKind>? {
+        val decl = conditions.rules.first { it.name == rule }.decl
+        val kinds = mutableSetOf<StepKind>()
+        if (decl.triggers.any { it != "commit" }) kinds += StepKind.TICK
+        if (decl.preposition == "after") kinds += StepKind.AFTER_COMMIT
+        return kinds.ifEmpty { null }
+    }
+
+    /** The names of the rules whose condition is [condition]: the rules that fire when a record enters the condition. */
+    private fun rulesOf(condition: velle.RefExpr): Set<String> = conditions.rules.filter { it.decl.condition == condition && !it.decl.trigger.exit }.map { it.name }.toSet()
+
+    /** Whether the evaluator says that [condition] holds for the record [id] of [state]. An error or an answer of "cannot tell" is false, so the search never counts it as a hit. */
+    private fun holdsIn(condition: Condition): (Example, Int) -> Boolean? = { state, id -> try { evaluator.holds(state, id, condition) } catch (e: RuntimeException) { null } }
+
+    /** Runs the search for [target], guided by [example]. A search that throws is a [WitnessResult.CannotSearch], as in the refusal checks. */
+    private fun searchFor(rule: String, target: WitnessTarget, example: Example): WitnessResult {
+        val scheduled = model.rules[rule]?.triggers?.any { it != "commit" } == true
+        return try {
+            search!!.search(target, example, scheduled, rule)
+        } catch (e: RuntimeException) {
+            WitnessResult.CannotSearch("the search stopped: ${e.message ?: e.javaClass.simpleName}", 0)
+        }
+    }
+
+    /** The reason of a "can" answer that the witness search could not confirm. [claim] says what the tableau's example shows. */
+    private fun unconfirmedReason(claim: String, result: WitnessResult): String {
+        val stop = when (result) {
+            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.bound}, having expanded ${result.states} states)"
+            is WitnessResult.CannotSearch -> "the search could not run (${result.reason})"
+            is WitnessResult.Found -> "a witness was found"
+        }
+        return "The tableau's example says that $claim. The checker reports this only with a sequence of transactions that starts with no stored records, and $stop. " +
+            "The example may be a state that no request and no rule can produce, so the spec may be fine."
+    }
+
+    /** Sends a [GuardAnswer.NotGuarded] to the witness search. Every other answer, and every answer of a question with the search off, passes through. */
+    private fun confirmGuard(rule: String, trigger: Condition, answer: GuardAnswer): GuardAnswer {
+        if (search == null || answer !is GuardAnswer.NotGuarded) return answer
+        val target = WitnessTarget.forGuard(rule, kindsOf(rule), { effects.sameShape(it, answer.base) }, holdsIn(trigger))
+        return when (val result = searchFor(rule, target, answer.example)) {
+            is WitnessResult.Found -> answer.copy(witness = result)
+            else -> GuardAnswer.CouldNotTell(unconfirmedReason("a record of the rule can stay in the condition after a firing", result), answer)
+        }
+    }
+
+    private fun confirmTakeIn(rule: String, condition: velle.RefExpr, entered: Condition, answer: TakingInAnswer): TakingInAnswer {
+        if (search == null || answer !is TakingInAnswer.CanTakeIn) return answer
+        val target = WitnessTarget.forTakeIn(rule, kindsOf(rule), { effects.sameShape(it, answer.base) }, rulesOf(condition), holdsIn(entered))
+        return when (val result = searchFor(rule, target, answer.example)) {
+            is WitnessResult.Found -> answer.copy(witness = result)
+            else -> TakingInAnswer.CouldNotTell(unconfirmedReason("a firing of the rule can take a record into the other condition", result), answer)
+        }
+    }
+
+    private fun confirmCreateInto(rule: String, condition: velle.RefExpr, entered: Condition, targetBases: Set<String>, answer: CreatingInAnswer): CreatingInAnswer {
+        if (search == null || answer !is CreatingInAnswer.CanCreateInto) return answer
+        val target = WitnessTarget.forCreateInto(rule, kindsOf(rule), { effects.sameShape(it, targetBases) }, rulesOf(condition), holdsIn(entered))
+        return when (val result = searchFor(rule, target, answer.example)) {
+            is WitnessResult.Found -> answer.copy(witness = result)
+            else -> CreatingInAnswer.CouldNotTell(unconfirmedReason("a firing of the rule can create ${answer.created}, and the record is in the condition right after the commit", result), answer)
         }
     }
 

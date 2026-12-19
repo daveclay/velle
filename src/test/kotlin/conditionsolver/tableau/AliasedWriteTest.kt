@@ -13,11 +13,12 @@ import velle.Parser
  * both cases. The refusal checks still stop at such a write.
  */
 class AliasedWriteTest {
-    private fun questions(text: String) = BodyQuestions(Conditions(Model(Parser.parse(text.trimIndent())), readHeld = true))
+    // These tests port the tableau's own questions from Velle, so the helper runs without the witness search (`witness = null`). The tests of the search are in BodyQuestionsWitnessTest.
+    private fun questions(text: String) = BodyQuestions(Conditions(Model(Parser.parse(text.trimIndent())), readHeld = true), witness = null)
 
     private fun take(text: String, rule: String, entered: String): TakingInAnswer {
         val model = Model(Parser.parse(text.trimIndent()))
-        return BodyQuestions(Conditions(model, readHeld = true)).takesOwnRecordInto(rule, model.rules.getValue(entered).condition)
+        return BodyQuestions(Conditions(model, readHeld = true), witness = null).takesOwnRecordInto(rule, model.rules.getValue(entered).condition)
     }
 
     private fun account(rule: String) = """

@@ -16,8 +16,9 @@ import velle.Parser
  * the next step adds. Each such test fails when the effect is added, so that the test is then rewritten to Velle's answer.
  */
 class GuardOfTest {
+    // These tests port the tableau's own questions from Velle, so the helper runs without the witness search (`witness = null`). The tests of the search are in BodyQuestionsWitnessTest.
     private fun guard(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): GuardAnswer =
-        BodyQuestions(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true)).guardOf(rule, assumed)
+        BodyQuestions(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true), witness = null).guardOf(rule, assumed)
 
     private fun assertGuarded(spec: String, rule: String) {
         assertEquals(GuardAnswer.Guarded, guard(spec, rule), rule)

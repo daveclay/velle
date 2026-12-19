@@ -12,9 +12,10 @@ import velle.Parser
  * moment. The prohibitions constrain only the state before the body.
  */
 class MomentOfRuleTest {
+    // These tests port the tableau's own questions from Velle, so the helper runs without the witness search (`witness = null`). The tests of the search are in BodyQuestionsWitnessTest.
     private fun questions(spec: String): Pair<Model, BodyQuestions> {
         val model = Model(Parser.parse(spec.trimIndent()))
-        return model to BodyQuestions(Conditions(model, readHeld = true))
+        return model to BodyQuestions(Conditions(model, readHeld = true), witness = null)
     }
 
     private fun accounts(rule: String) = """

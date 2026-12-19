@@ -15,10 +15,11 @@ import velle.Parser
  * of `ConditionProver.canTakeItsOwnRecordInto` on every question below (PROVEN_IT_CANNOT, or NOT_PROVEN for a record that can be taken in).
  */
 class TakesOwnRecordIntoTest {
+    // These tests port the tableau's own questions from Velle, so the helper runs without the witness search (`witness = null`). The tests of the search are in BodyQuestionsWitnessTest.
     private fun take(spec: String, rule: String, entered: String, chosenWith: String? = null, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): TakingInAnswer {
         val model = Model(Parser.parse(spec.trimIndent()))
         val rules = model.rules
-        return BodyQuestions(Conditions(model, readHeld = true))
+        return BodyQuestions(Conditions(model, readHeld = true), witness = null)
             .takesOwnRecordInto(rule, rules.getValue(entered).condition, chosenWith?.let { rules.getValue(it).condition }, assumed)
     }
 

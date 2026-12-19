@@ -14,9 +14,10 @@ import velle.Parser
  * condition right after the commit? The first two tests are the spec in examples/z3-parity/endless-follow-up.velle and the variant that ends.
  */
 class CreatesIntoTest {
+    // These tests port the tableau's own questions from Velle, so the helper runs without the witness search (`witness = null`). The tests of the search are in BodyQuestionsWitnessTest.
     private fun questions(spec: String): Pair<Model, BodyQuestions> {
         val model = Model(Parser.parse(spec.trimIndent()))
-        return model to BodyQuestions(Conditions(model, readHeld = true))
+        return model to BodyQuestions(Conditions(model, readHeld = true), witness = null)
     }
 
     /** Asks whether the rule [rule] creates a record into the condition of the rule [into]. */
@@ -206,7 +207,7 @@ class CreatesIntoTest {
     @Test
     fun `9 the endless follow-up example still creates into its own condition`() {
         val model = Model(Parser.parse(File("examples/z3-parity/endless-follow-up.velle").readText()))
-        val q = BodyQuestions(Conditions(model, readHeld = true))
+        val q = BodyQuestions(Conditions(model, readHeld = true), witness = null)
         assertIs<CreatingInAnswer.CanCreateInto>(q.createsIntoOwnCondition("FollowUp"))
     }
 

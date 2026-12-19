@@ -53,7 +53,17 @@ enum class StepKind { ACT, TICK, AFTER_COMMIT, SEED }
  * What the search looks for. [hit] is asked about every transaction that settles: [before] holds the books before the transaction, [kind] says how the
  * transaction began, and [result] is the settled run, which may have broken constraints (the transaction is then rolled back, and the target may still be met).
  */
-class WitnessTarget(val describe: String, val hit: (before: Example, kind: StepKind, result: TransactionResult.Settled) -> Boolean) {
+class WitnessTarget(
+    val describe: String,
+    /**
+     * Asked about a run that the cascade bound cuts short ([TransactionResult.CutShort]), or null when the target takes only settled transactions. The refusal targets leave
+     * this null: a finding about the settled end of a transaction says nothing when the transaction never ends. The targets of the body questions about a record that comes back
+     * to a rule set it, because there the return is the failure itself: a record may not come back to a rule within one request (OQ334), so a run in which the record comes back
+     * is the failure whether or not the cascade would end later.
+     */
+    val hitCutShort: ((before: Example, kind: StepKind, result: TransactionResult.CutShort) -> Boolean)? = null,
+    val hit: (before: Example, kind: StepKind, result: TransactionResult.Settled) -> Boolean,
+) {
     companion object {
         /**
          * The own start of a finding: some transaction in which the rule [rule] fires and the settled end breaks the constraint [constraint]. A scheduled
@@ -88,6 +98,79 @@ class WitnessTarget(val describe: String, val hit: (before: Example, kind: StepK
         fun forFill(rule: String, field: String) = WitnessTarget(
             "the rule $rule fires and gives the required field $field an absent value",
         ) { _, _, result -> result.failed.any { it.rule == rule && it.field == field } }
+
+        /**
+         * The own start of a guard answer: some transaction that settles with no broken constraint (a rolled-back transaction changes nothing), in which the rule
+         * [rule] fires for a record [x] whose shape passes [shapeOk], [x] is not deleted, and the condition of the rule still holds for [x] in the settled state.
+         * [kinds] limits the steps that count: a rule on a schedule needs a tick, and a rule behind `after commit` needs the follow-up transaction; null accepts every kind.
+         * [holds] decides the condition of the rule for a record in a state, and answers null when the evaluator cannot tell, which does not count as a hit.
+         */
+        fun forGuard(rule: String, kinds: Set<StepKind>?, shapeOk: (String) -> Boolean, holds: (Example, Int) -> Boolean?) = WitnessTarget(
+            "the rule $rule fires for a record and, when the transaction settles, the record is still in the condition of the rule, or the record comes back to the rule" + kindWords(kinds),
+            hitCutShort = { _, kind, result -> kindOk(kinds, kind) && comesBack(result.firings, rule, shapeOk) },
+        ) { _, kind, result ->
+            kindOk(kinds, kind) && result.broken.isEmpty() && (comesBack(result.firings, rule, shapeOk) || result.firings.any { f ->
+                f.rule == rule && shapeOk(f.shape) && f.record !in result.deleted && holds(result.state, f.record) == true
+            })
+        }
+
+        /**
+         * The own start of a taking-in answer: some transaction that settles with no broken constraint, in which the rule [rule] fires for a record [x] whose shape passes
+         * [shapeOk], [x] is not deleted, the other condition does not hold for [x] in the stored records before the transaction (a record that was absent before does not
+         * count), and the other condition holds for [x] in the settled state. [holds] decides the other condition, with null for "cannot tell", which does not count.
+         * The test looks at the whole transaction, so another rule of the same transaction may be the one that moves the record into the condition. The search accepts
+         * that approximation.
+         */
+        fun forTakeIn(rule: String, kinds: Set<StepKind>?, shapeOk: (String) -> Boolean, entering: Set<String>, holds: (Example, Int) -> Boolean?) = WitnessTarget(
+            "the rule $rule fires for a record that is outside the other condition before the transaction and inside the other condition after the transaction, or a rule of the other condition fires for the record after $rule" + kindWords(kinds),
+            hitCutShort = { _, kind, result -> kindOk(kinds, kind) && takenInBy(result.firings, rule, shapeOk, entering) },
+        ) { before, kind, result ->
+            kindOk(kinds, kind) && result.broken.isEmpty() && (takenInBy(result.firings, rule, shapeOk, entering) || result.firings.any { f ->
+                f.rule == rule && shapeOk(f.shape) && f.record !in result.deleted && before.record(f.record) != null &&
+                    holds(before, f.record) == false && holds(result.state, f.record) == true
+            })
+        }
+
+        /**
+         * The own start of a creating-into answer: some transaction that settles with no broken constraint, in which the rule [rule] fires and the settled state holds a
+         * record that was not in the stored records before the transaction, is not deleted, has a shape that passes [shapeOk] (a base shape of the condition), and meets
+         * the condition. [holds] decides the condition, with null for "cannot tell", which does not count. As in [forTakeIn], the record may come from another rule of the
+         * same transaction, and the search accepts that approximation.
+         */
+        fun forCreateInto(rule: String, kinds: Set<StepKind>?, shapeOk: (String) -> Boolean, entering: Set<String>, holds: (Example, Int) -> Boolean?) = WitnessTarget(
+            "the rule $rule fires and the transaction leaves a new record that is in the condition, or a rule of the condition fires for a new record after $rule" + kindWords(kinds),
+            hitCutShort = { before, kind, result -> kindOk(kinds, kind) && createdInto(before, result.firings, rule, shapeOk, entering) },
+        ) { before, kind, result ->
+            kindOk(kinds, kind) && result.broken.isEmpty() && (createdInto(before, result.firings, rule, shapeOk, entering) ||
+                result.firings.any { it.rule == rule } && result.state.records.any { r ->
+                    before.record(r.id) == null && r.id !in result.deleted && shapeOk(r.shape) && holds(result.state, r.id) == true
+                })
+        }
+
+        /** Whether the firings hold two firings of [rule] for one record whose shape passes [shapeOk]: the record came back to the rule. */
+        private fun comesBack(firings: List<Firing>, rule: String, shapeOk: (String) -> Boolean): Boolean =
+            firings.filter { it.rule == rule && shapeOk(it.shape) }.groupingBy { it.record }.eachCount().any { it.value >= 2 }
+
+        /** Whether [rule] fires for a record and a rule of [entering] fires later, at a greater depth, for the same record (the firings are in the order of the commits). */
+        private fun takenInBy(firings: List<Firing>, rule: String, shapeOk: (String) -> Boolean, entering: Set<String>): Boolean =
+            firings.withIndex().any { (i, f) ->
+                f.rule == rule && shapeOk(f.shape) && firings.drop(i + 1).any { it.rule in entering && it.record == f.record && it.depth > f.depth }
+            }
+
+        /** Whether [rule] fires and a rule of [entering] fires later for a record that the books [before] lack, with a shape that passes [shapeOk]. */
+        private fun createdInto(before: Example, firings: List<Firing>, rule: String, shapeOk: (String) -> Boolean, entering: Set<String>): Boolean {
+            val first = firings.indexOfFirst { it.rule == rule }
+            if (first < 0) return false
+            // A later firing at the same depth may be a sibling, such as a second record that the arriving act brings, so only a firing at a greater depth counts as a consequence of the rule.
+            return firings.drop(first + 1).any { it.rule in entering && it.depth > firings[first].depth && before.record(it.record) == null && shapeOk(it.shape) }
+        }
+
+        private fun kindOk(kinds: Set<StepKind>?, kind: StepKind) = kinds == null || kind in kinds
+        private fun kindWords(kinds: Set<StepKind>?) = when {
+            kinds == null -> ""
+            StepKind.TICK in kinds -> " (a firing of a tick)"
+            else -> " (a firing after the commit)"
+        }
 
         /** Whether the label of a broken constraint in a run names the constraint of a finding. */
         fun sameConstraint(runLabel: String, findingLabel: String) =
@@ -585,7 +668,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     // ── Running a move ──────────────────────────────────────────────────────
 
     private sealed interface Outcome {
-        class Hit(val kind: StepKind, val before: Example, val result: TransactionResult.Settled, val what: String, val logBefore: String) : Outcome
+        class Hit(val kind: StepKind, val before: Example, val result: TransactionResult, val what: String, val logBefore: String) : Outcome
         class Moved(val books: Example, val log: String, val queued: List<Firing> = emptyList()) : Outcome
         data object Unchanged : Outcome
         class Unknown(val why: String) : Outcome
@@ -624,7 +707,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         fun transaction(books: Example, start: TransactionStart, kind: StepKind, what: String): Outcome {
             val result = runner.run(books, start)
             return when (result) {
-                is TransactionResult.CutShort -> Outcome.Unknown("the run was cut short: ${result.why}")
+                is TransactionResult.CutShort ->
+                    if (target.hitCutShort?.invoke(books, kind, result) == true) Outcome.Hit(kind, books, result, what, "") else Outcome.Unknown("the run was cut short: ${result.why}")
                 is TransactionResult.CannotRun -> Outcome.Unknown("the run cannot go on: ${result.why}")
                 is TransactionResult.Settled -> {
                     settledRuns++
@@ -651,7 +735,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 }
                 val result = runner.run(state, TransactionStart.Direct(f.rule, f.record))
                 when (result) {
-                    is TransactionResult.CutShort -> return Outcome.Unknown("the run was cut short: ${result.why}")
+                    is TransactionResult.CutShort -> {
+                        if (target.hitCutShort?.invoke(state, StepKind.AFTER_COMMIT, result) == true) return Outcome.Hit(StepKind.AFTER_COMMIT, state, result, "after commit: ${f.rule} for #${f.record}", log.toString())
+                        return Outcome.Unknown("the run was cut short: ${result.why}")
+                    }
                     is TransactionResult.CannotRun -> return Outcome.Unknown("the run cannot go on: ${result.why}")
                     is TransactionResult.Settled -> {
                         settledRuns++
@@ -708,7 +795,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 }
                 val result = runner.run(state, TransactionStart.Scheduled(rule, id))
                 when (result) {
-                    is TransactionResult.CutShort -> return Outcome.Unknown("the run was cut short: ${result.why}")
+                    is TransactionResult.CutShort -> {
+                        if (target.hitCutShort?.invoke(state, StepKind.TICK, result) == true) return Outcome.Hit(StepKind.TICK, state, result, "the firing of $rule for #$id", log.toString())
+                        return Outcome.Unknown("the run was cut short: ${result.why}")
+                    }
                     is TransactionResult.CannotRun -> return Outcome.Unknown("the run cannot go on: ${result.why}")
                     is TransactionResult.Settled -> {
                         settledRuns++
