@@ -2,7 +2,7 @@
 
 This note is the hub of a discussion with the project owner that began on 2026-12-15. Velle decided, in its open question OQ333, that the condition solver replaces Velle's SMT solver, Z3. The project owner then compared Velle's validation with this project and wrote a brief that lists four gaps. The brief is copied in notes/z3-parity-brief.md. This note records, for each gap, whether the work belongs in this project, the evidence, and a plan.
 
-**Status (2026-12-16): in progress.** All 12 steps of the order below are done, and so are follow-ups 2, 3, and 6, and follow-up 5. Follow-ups 7, 8, 10, and 11 remain, and the rest of follow-up 9. Follow-up 11 is parked for the project owner to revisit. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
+**Status (2026-12-18): in progress.** All 12 steps of the order below are done, and so are follow-ups 1, 2, 3, 5, and 6. Follow-ups 4, 7, 8, 10, and 11 remain, and the rest of follow-up 9. Follow-up 11 is parked for the project owner to revisit. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
 The notes that belong to this discussion are notes/z3-parity-brief.md, notes/z3-parity-choices.md (the four items that remain, written up for the project owner to decide), and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
