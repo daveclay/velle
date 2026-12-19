@@ -7,22 +7,22 @@
 | Group | Open items |
 |---|---|
 | Waiting on a decision by the project owner | 0 |
-| Ready to build here, with no decision needed | 1 |
+| Ready to build here, with no decision needed | 0 |
 | Waiting for the fold into Velle, or Velle's own work | 9 |
 | Recorded but not planned, because no spec needs them | 8 |
-| **Total open** | **18** |
+| **Total open** | **17** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Item 2 of that note (follow-up 7) is under "Recorded but not planned" since 2026-12-19. The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
-Decided on 2026-12-19: OQ334 (a record may not come back to a rule within one request). Closed on 2026-12-19 by the two rules of notes/validation-landscape.md: the rules themselves (confirmed), and the nine conventions of notes/prohibitions-by-moment.md (confirmed as a group). Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 4, 5, 6, 8 (for Velle's example specs), 10, 12, 13, 14, 15, and 16 of notes/z3-parity.md.
+Built on 2026-12-19: the body questions ask at the moment of the rule (commit f15a4cb). Decided on 2026-12-19: OQ334 (a record may not come back to a rule within one request). Closed on 2026-12-19 by the two rules of notes/validation-landscape.md: the rules themselves (confirmed), and the nine conventions of notes/prohibitions-by-moment.md (confirmed as a group). Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 4, 5, 6, 8 (for Velle's example specs), 10, 12, 13, 14, 15, and 16 of notes/z3-parity.md.
 
 ## Waiting on a decision by the project owner (0)
 
 Nothing waits on the project owner.
 
-## Ready to build here, with no decision needed (1)
+## Ready to build here, with no decision needed (0)
 
-1. **The guard question takes the moment of the rule.** Rule 2 of notes/validation-landscape.md (confirmed 2026-12-19) settles the disagreement with the decision of 2026-12-17: `guardOf` asks a rule on a schedule or behind `after commit` at rest, with every prohibition, which removes the `TopUp` false alarm. The build measures every example spec, and any changed verdict goes to the project owner before the commit. (notes/validation-landscape.md, "Where the decisions disagree", item 2)
+Nothing is ready to build here without a decision.
 
 ## Waiting for the fold into Velle, or Velle's own work (9)
 
