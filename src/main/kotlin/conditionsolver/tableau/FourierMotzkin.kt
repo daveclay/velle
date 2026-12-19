@@ -36,9 +36,25 @@ internal class Infeasible(val origin: Set<Int>) : Outcome
 /** The rows can hold over the fractions. [witness] is a value for every unknown that meets every row, or null when no witness with whole numbers was found. */
 internal class Feasible(val witness: Map<Int, Rational>?) : Outcome
 
-internal class FourierMotzkin(private val isWhole: (Int) -> Boolean, private val rowCap: Int) {
+/**
+ * [step] gives, for an unknown, the smallest amount that the unknown's value moves by, or null when the unknown has no such amount. A
+ * whole number has the step 1, and a duration that holds whole seconds has the step of one second, written in days. The solver
+ * changes variables for an unknown with a step g: the solver works with v' = v / g, which is a whole number, and multiplies the
+ * value that the witness picks for v' by g when the witness leaves. The rows that come in and the witness that goes out are in the
+ * original units, so the rest of the reasoning never sees v'. The origins of the rows are not touched.
+ */
+internal class FourierMotzkin(private val step: (Int) -> Rational?, private val rowCap: Int) {
 
-    fun solve(input: List<Row>): Outcome {
+    /** Whether the unknown is a whole number in the units that the solver works in, which is true for every unknown that has a step. */
+    private fun isWhole(v: Int): Boolean = step(v) != null
+
+    /** The row with the coefficient of each unknown that has a step multiplied by the step, so that the unknown reads as a whole number. */
+    private fun rescaled(r: Row): Row =
+        if (r.coefs.keys.all { step(it) == null || step(it) == Rational.ONE }) r
+        else Row(r.coefs.mapValues { (u, c) -> step(u)?.let { c * it } ?: c }, r.const, r.strict, r.origin)
+
+    fun solve(original: List<Row>): Outcome {
+        val input = original.map(::rescaled)
         var rows = LinkedHashMap<Map<Int, Rational>, Row>()
         for (r in input) {
             val n = normalise(r)
@@ -76,7 +92,7 @@ internal class FourierMotzkin(private val isWhole: (Int) -> Boolean, private val
             }
             rows = next
         }
-        return Feasible(witness(input, eliminated))
+        return Feasible(witness(input, eliminated)?.mapValues { (u, x) -> step(u)?.let { x * it } ?: x })
     }
 
     /** The unknown whose elimination creates the fewest new rows: the fewest lower bounds times the fewest upper bounds. */
@@ -116,7 +132,7 @@ internal class FourierMotzkin(private val isWhole: (Int) -> Boolean, private val
      */
     private fun normalise(r: Row): Row {
         if (r.coefs.isEmpty()) return r
-        if (r.coefs.keys.all(isWhole)) {
+        if (r.coefs.keys.all { isWhole(it) }) {
             var lcm = BigInteger.ONE
             for (c in r.coefs.values) lcm = lcm / lcm.gcd(c.den) * c.den
             val scale = Rational.of(lcm)

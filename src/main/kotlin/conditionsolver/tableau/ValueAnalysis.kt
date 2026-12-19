@@ -126,6 +126,17 @@ internal class ValueAnalysis(
         throw explain(analysis(), core)
     }
 
+    /** The values that the solver looks for, in words: whole numbers, whole seconds of a duration, or both, for the unknowns that have a step. */
+    private fun valuesWithStep(unknowns: List<Atom>): String {
+        val numbers = unknowns.any { it.whole }
+        val seconds = unknowns.any { !it.whole && it.wholeSeconds }
+        return when {
+            numbers && seconds -> "whole-number and whole-second values"
+            seconds -> "whole-second values"
+            else -> "whole-number values"
+        }
+    }
+
     /**
      * The reasons why a branch without a clash still cannot be called possible: the comparisons might hold over fractional
      * values without any set of whole-number values being found, or the branch has more `!=` comparisons than the reasoning
@@ -137,7 +148,7 @@ internal class ValueAnalysis(
         return buildList {
             if (!a.witness) {
                 add(
-                    if (a.unknowns.any { it.whole }) "the comparisons can hold over fractions, but no whole-number values that meet them all were found"
+                    if (a.unknowns.any { it.step != null }) "the comparisons can hold over fractions, but no ${valuesWithStep(a.unknowns)} that meet them all were found"
                     else "no values that meet all the comparisons were found",
                 )
             }
@@ -267,7 +278,7 @@ internal class ValueAnalysis(
         // A count that only a `!=` mentions is an unknown now, so a closed branch can state the count exactly.
         if (closure != null) addClosedFacts(closure, facts, index, ::row)
         val unknowns = index.keys.toList()
-        val solver = FourierMotzkin({ unknowns[it].whole }, rowCap)
+        val solver = FourierMotzkin({ unknowns[it].step }, rowCap)
         val base = facts.flatMap { it.rows }
         val cores = HashSet<Int>()
         var witness = false
@@ -331,7 +342,7 @@ internal class ValueAnalysis(
             b.bounds?.stats?.let { it.zeroTests++ }
             val oneRecord = row(Lin(Kind.NUM, -Rational.ONE, mapOf(t.count to Rational.ONE)), false, hypothesis)
             val atoms = index.keys.toList()
-            val solver = FourierMotzkin({ atoms[it].whole }, rowCap)
+            val solver = FourierMotzkin({ atoms[it].step }, rowCap)
             val system = connectedTo(oneRecord, facts.flatMap { it.rows }) + oneRecord
             val outcome = try { solver.solve(system) } catch (c: RowCapReached) { continue }
             if (outcome !is Infeasible) continue
@@ -463,12 +474,21 @@ internal class ValueAnalysis(
         val lower = -low.const / low.coefs.getValue(v)
         val upper = -high.const / high.coefs.getValue(v)
         val room = lower < upper || (lower == upper && !low.strict && !high.strict)
-        val whole = if (room && a.unknowns[v].whole) ", and no whole number fits between the two" else ""
+        val whole = when {
+            !room -> ""
+            a.unknowns[v].whole -> ", and no whole number fits between the two"
+            a.unknowns[v].wholeSeconds -> ", and no whole number of seconds fits between the two"
+            else -> ""
+        }
         val said = names(facts.map { "${b.say(it.entry!!.cond)}${b.tail(it.entry)}" })
         val unknown = b.say(a.unknowns[v].value)
         return "$said cannot both hold, because together they need $unknown to be " +
-            "${if (low.strict) "above" else "at least"} ${lower.toPlain()} and ${if (high.strict) "below" else "at most"} ${upper.toPlain()}$whole."
+            "${if (low.strict) "above" else "at least"} ${amount(a.unknowns[v], lower)} and ${if (high.strict) "below" else "at most"} ${amount(a.unknowns[v], upper)}$whole."
     }
+
+    /** A limit on [unknown] in words. A duration is counted in days inside the reasoning, but is read in seconds. */
+    private fun amount(unknown: Atom, limit: Rational): String =
+        if (unknown.kind == Kind.DURATION) "${(limit / SECOND).toPlain()} seconds" else limit.toPlain()
 
     private fun names(parts: List<String>): String = when (parts.size) {
         1 -> parts[0]

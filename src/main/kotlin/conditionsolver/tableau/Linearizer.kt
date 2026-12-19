@@ -40,7 +40,20 @@ private fun isIntegerType(t: VType): Boolean {
  * field and for `now` and `today`. A count, a sum, a product, and a derived value that could not be expanded depend on
  * other facts that the tableau does not follow, so they are not exact.
  */
-internal class Atom(val value: Value, val kind: Kind, val whole: Boolean, val exact: Boolean)
+internal class Atom(val value: Value, val kind: Kind, val whole: Boolean, val exact: Boolean, val wholeSeconds: Boolean = false) {
+    /**
+     * The smallest amount that the unknown's value moves by, in the unit that the reasoning counts in: 1 for a whole number, one second
+     * (in days) for a duration that holds whole seconds, and null for an unknown with no such amount.
+     */
+    val step: Rational? get() = when {
+        whole -> Rational.ONE
+        wholeSeconds -> SECOND
+        else -> null
+    }
+}
+
+/** One second, in days. */
+internal val SECOND = Rational.of(1, 86400)
 
 /**
  * A value written as `const + sum(coefficient * unknown)`. Dates and date-times are counted in days, and durations are counted in days too,
@@ -71,6 +84,9 @@ internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rat
     /** Whether the whole expression is certainly a whole number. */
     val isWhole: Boolean get() = const.isInteger && terms.all { (a, c) -> a.whole && c.isInteger }
 
+    /** Whether the whole expression is certainly a whole number of seconds, for an expression that counts a duration in days. */
+    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && terms.all { (a, c) -> a.wholeSeconds && c.isInteger }
+
     val atoms: Set<Atom> get() = terms.keys
 }
 
@@ -81,8 +97,8 @@ internal class Linearizer(
 ) {
     private val atoms = HashMap<Value, Atom>()
 
-    private fun atom(v: Value, kind: Kind, whole: Boolean, exact: Boolean): Lin {
-        val a = atoms.getOrPut(v) { Atom(v, kind, whole, exact) }
+    private fun atom(v: Value, kind: Kind, whole: Boolean, exact: Boolean, wholeSeconds: Boolean = false): Lin {
+        val a = atoms.getOrPut(v) { Atom(v, kind, whole, exact, wholeSeconds) }
         return Lin(kind, Rational.ZERO, mapOf(a to Rational.ONE))
     }
 
@@ -91,7 +107,7 @@ internal class Linearizer(
     /** Reads [v], or returns null when the value is not one that the reasoning can order. */
     fun lin(v: Value): Lin? = when (v) {
         is Literal -> literal(v)
-        is Field -> kindOf(v.type)?.let { atom(v, it, isIntegerType(v.type) || it == Kind.DATE, isStoredScalar(v)) }
+        is Field -> kindOf(v.type)?.let { atom(v, it, isIntegerType(v.type) || it == Kind.DATE, isStoredScalar(v), wholeSeconds = it == Kind.DURATION && !v.derived) }
         is DerivedValue -> derived(v)
         is Count -> atom(v, Kind.NUM, whole = true, exact = false)
         is Sum -> atom(v, Kind.NUM, whole = false, exact = false)
@@ -108,13 +124,18 @@ internal class Linearizer(
      * result is an integer type and every number that the call takes is a whole number as well, because a function such as `max` has
      * the type of its first argument and may still give the value of another argument. A call with no type stays unread.
      * A unit function such as `weeks` always gives a whole number, and the call is exact when the branch holds the fact that defines the call.
+     * A call that gives a duration holds whole seconds when every duration that the call takes holds whole seconds.
      */
     private fun call(v: Call): Lin? {
         val type = v.type ?: return null
         val kind = kindOf(type) ?: return null
         val wholeArguments = v.args.all { a -> lin(a)?.takeIf { it.kind == Kind.NUM }?.isWhole ?: true }
+        val wholeSecondArguments = v.args.all { a -> lin(a)?.takeIf { it.kind == Kind.DURATION }?.isWholeSeconds ?: true }
         val unit = UnitCalls.isUnit(v)
-        return atom(v, kind, whole = unit || kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = unit && v in unitFacts)
+        return atom(
+            v, kind, whole = unit || kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = unit && v in unitFacts,
+            wholeSeconds = kind == Kind.DURATION && wholeSecondArguments,
+        )
     }
 
     private fun literal(v: Literal): Lin? = when (v.kind) {
