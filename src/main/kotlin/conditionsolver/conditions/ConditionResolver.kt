@@ -494,6 +494,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             plusOrMinus && left == VType.DurationT && right == VType.DurationT -> VType.DurationT
             v.op == "-" && left == VType.DateT && right == VType.DateT -> VType.DurationT
             v.op == "-" && left == VType.DateTimeT && right == VType.DateTimeT -> VType.DurationT
+            v.op == "-" && left == VType.TimeT && right == VType.TimeT -> VType.DurationT
             else -> null
         } ?: return null
         return if (leftRead is VType.Optional || rightRead is VType.Optional) VType.Optional(result) else result

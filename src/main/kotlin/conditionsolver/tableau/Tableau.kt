@@ -310,7 +310,7 @@ private class Search(
 
     /** The name of the background fact that [e] was derived from, or null when the entry does not rest on a background fact. */
     private fun factRuleOf(e: Entry): String? {
-        if (e.rule == ProductSigns.RULE || e.rule.startsWith(UnitCalls.RULE_PREFIX)) return e.rule
+        if (e.rule == ProductSigns.RULE || e.rule == MomentDifferences.RULE || e.rule.startsWith(UnitCalls.RULE_PREFIX)) return e.rule
         for (cause in e.causes) factRuleOf(cause)?.let { return it }
         return null
     }
@@ -355,7 +355,11 @@ private class Search(
             if (rules.isEmpty()) { otherClashes++; return }
             factClashes++
             for ((text, seq) in own) factOwnTexts.merge(text, seq) { x, y -> minOf(x, y) }
-            for (rule in rules) factMeanings[rule] = if (rule == ProductSigns.RULE) ProductSigns.MEANING else UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
+            for (rule in rules) factMeanings[rule] = when (rule) {
+                ProductSigns.RULE -> ProductSigns.MEANING
+                MomentDifferences.RULE -> MomentDifferences.MEANING
+                else -> UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
+            }
         }
 
         /**
@@ -484,6 +488,10 @@ private class Search(
         }
         for ((_, fact) in ProductSigns.factsFor(parts)) {
             b.add(b.root.id, b.ground(fact, b.root), ProductSigns.RULE, emptyList())
+        }
+        for ((difference, fact) in MomentDifferences.factsFor(parts)) {
+            b.add(b.root.id, b.ground(fact, b.root), MomentDifferences.RULE, emptyList())
+            b.unitFacts.add(b.groundValue(difference, b.root))
         }
     }
 
@@ -1046,7 +1054,7 @@ private class Search(
         /** Whether the parts read a unit call or a product that gets a background fact. */
         fun readsFacts(parts: List<Condition>): Boolean {
             val lowered = parts.map { Lowering.lower(it) }
-            return UnitCalls.factsFor(lowered).isNotEmpty() || ProductSigns.factsFor(lowered).isNotEmpty()
+            return UnitCalls.factsFor(lowered).isNotEmpty() || ProductSigns.factsFor(lowered).isNotEmpty() || MomentDifferences.factsFor(lowered).isNotEmpty()
         }
 
         /** The most members that the closing step adds to collections for one question. */

@@ -395,11 +395,19 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             }
             "-" -> when {
                 l is ExDate && r is ExDate -> ExDuration(l.days - r.days)
-                l is ExDateTime && r is ExDateTime -> ExDuration(l.days - r.days)
+                // The runtime cuts the difference of two moments toward zero to whole seconds (`Duration.between` and `ofJava`).
+                l is ExDateTime && r is ExDateTime -> wholeSeconds(l.days - r.days)
+                l is ExTime && r is ExTime -> wholeSeconds(l.days - r.days)
                 l is ExDate && r is ExDuration -> ExDate(l.days - r.days)
                 l is ExDateTime && r is ExDuration -> ExDateTime(l.days - r.days)
                 l is ExDuration && r is ExDuration -> ExDuration(l.days - r.days)
                 else -> throw Cannot("$l - $r cannot be subtracted")
+            }
+            // The exact difference of two moments, which only the background facts of the tableau use.
+            MomentDifferences.EXACT_MINUS -> when {
+                l is ExDateTime && r is ExDateTime -> ExDuration(l.days - r.days)
+                l is ExTime && r is ExTime -> ExDuration(l.days - r.days)
+                else -> throw Cannot("$l and $r have no exact difference")
             }
             "*" -> when {
                 l is ExDuration && r is ExNumber -> ExDuration(l.days * r.value)
@@ -410,6 +418,15 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             "/" -> throw Cannot("$l / $r cannot be divided")
             else -> throw Cannot("$l ${a.op} $r is not handled")
         }
+    }
+
+    /**
+     * A span of [days] cut toward zero to whole seconds. The days are first rounded to the nanosecond, because a moment counted in days
+     * is a decimal that was rounded to 34 digits, and a difference of whole seconds could otherwise land a hair under the whole number.
+     */
+    private fun wholeSeconds(days: BigDecimal): ExDuration {
+        val seconds = days.multiply(SECONDS_PER_DAY).setScale(9, java.math.RoundingMode.HALF_UP).setScale(0, java.math.RoundingMode.DOWN)
+        return ExDuration(seconds.divide(SECONDS_PER_DAY, MathContext.DECIMAL128))
     }
 
     /**

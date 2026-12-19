@@ -64,12 +64,6 @@ class WholeSecondsTest {
     }
 
     @Test
-    fun `a difference of two date-times is not read as whole seconds`() {
-        val v = probe("endedAt - startedAt > 90 seconds and endedAt - startedAt < 91 seconds")
-        assertEquals(false, v is Verdict.Contradictory, v.lines().joinToString("\n"))
-    }
-
-    @Test
     fun `an integer field behaves as before`() {
         assertContradictory("n > 1 and n < 2")
         val v = probe("n > 1 and n < 3")

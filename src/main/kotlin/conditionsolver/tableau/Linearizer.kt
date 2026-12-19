@@ -96,7 +96,7 @@ internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rat
 
 /** Turns a [Value] into a [Lin]. The same unknown always becomes the same [Atom], because atoms are looked up by value. */
 internal class Linearizer(
-    /** The unit calls that the branch holds the defining fact of. See [UnitCalls]. */
+    /** The unit calls and the differences of two moments that the branch holds the defining fact of. See [UnitCalls] and [MomentDifferences]. */
     private val unitFacts: Set<Value> = emptySet(),
 ) {
     private val atoms = HashMap<Value, Atom>()
@@ -174,6 +174,8 @@ internal class Linearizer(
         val l = lin(v.left) ?: return null
         val r = lin(v.right) ?: return null
         return when (v.op) {
+            // The exact difference of two moments, which only the facts of [MomentDifferences] write.
+            MomentDifferences.EXACT_MINUS -> if (l.kind == r.kind && (l.kind == Kind.DATETIME || l.kind == Kind.TIME)) (l - r).withKind(Kind.DURATION) else null
             "+" -> when {
                 l.kind == r.kind && (l.kind == Kind.NUM || l.kind == Kind.DURATION) -> l + r
                 r.kind == Kind.DURATION && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> l + r
@@ -182,7 +184,10 @@ internal class Linearizer(
             }
             "-" -> when {
                 l.kind == r.kind && (l.kind == Kind.NUM || l.kind == Kind.DURATION) -> l - r
-                l.kind == r.kind && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> (l - r).withKind(Kind.DURATION)
+                l.kind == r.kind && l.kind == Kind.DATE -> (l - r).withKind(Kind.DURATION)
+                // The runtime cuts the difference of two moments toward zero to whole seconds, so the difference is one unknown that holds whole
+                // seconds. The unknown is exact when the branch holds the fact of [MomentDifferences] that ties the unknown to the exact difference.
+                MomentDifferences.isDifference(v) -> atom(v, Kind.DURATION, whole = false, exact = v in unitFacts, wholeSeconds = true)
                 r.kind == Kind.DURATION && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> l - r
                 else -> null
             }
