@@ -4,7 +4,7 @@ This note is the hub of a discussion with the project owner that began on 2026-1
 
 **Status (2026-12-18): in progress.** All 12 steps of the order below are done, and so are follow-ups 1, 2, 3, 4, 5, 6, 8, and 10. Follow-ups 7 and 11 remain, and the rest of follow-up 9. Follow-up 8 is done for Velle's example specs. Follow-up 11 is parked for the project owner to revisit. The section "Follow-ups found during the work" lists what must be revisited before the discussion can close.
 
-The notes that belong to this discussion are notes/z3-parity-brief.md, notes/z3-parity-choices.md (the four items that remain, written up for the project owner to decide), and the example specs under `examples/z3-parity/`. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
+The notes that belong to this discussion are notes/z3-parity-brief.md, notes/z3-parity-choices.md (the four items that remain, written up for the project owner to decide), and the example specs under `examples/z3-parity/`. The comparison that the brief said was not built yet is notes/z3-parity-inventory.md: it lists every question that Velle's checks ask Z3, measures the answers against this project on Velle's example specs, and names the gaps that this note does not yet hold. Each example spec says in a comment what Velle's validator and the tableau answered on 2026-12-15.
 
 ## Decisions that frame the plans
 
