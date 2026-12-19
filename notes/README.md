@@ -12,6 +12,10 @@ The statuses mean the following:
 
 A discussion with the project owner has one hub note. The hub lists the other notes of the discussion and the items that are still open.
 
+## Every open item
+
+[follow-ups.md](follow-ups.md) (in progress) counts every item that is still open across the notes, sorted by who or what each item waits on, and points to the note that holds each item's record.
+
 ## The discussion about replacing Z3 (began 2026-12-15)
 
 | note | status | what the note holds |
