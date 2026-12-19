@@ -6,18 +6,19 @@
 
 | Group | Open items |
 |---|---|
-| Waiting on a decision by the project owner | 4 |
+| Waiting on a decision by the project owner | 5 |
 | Ready to build here, with no decision needed | 0 |
 | Waiting for the fold into Velle, or Velle's own work | 7 |
 | Recorded but not planned, because no spec needs them | 7 |
-| **Total open** | **18** |
+| **Total open** | **19** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
 Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 4, 5, 6, 8 (for Velle's example specs), 10, 12, 13, 14, 15, and 16 of notes/z3-parity.md.
 
-## Waiting on a decision by the project owner (4)
+## Waiting on a decision by the project owner (5)
 
+0. **The two rules of notes/validation-landscape.md.** Judge a check about the text as written, and judge a check about the running system by what can happen, with an error only from a run. Confirming the rules once would settle items 1, 3, and 4 below, and would change the default of the guard question chosen on 2026-12-17 to the moment of the rule. (notes/validation-landscape.md, "The proposal")
 1. **Follow-up 7: a created record whose field is a conditional record.** One ported guard test answers "could not tell" where Velle shows an example. (notes/z3-parity-choices.md, item 2)
 2. **Whether a record may enter the same rule twice in one request (Velle's OQ334).** The measurements found no such loop in Velle's example specs. The rest of follow-up 9, the proof that a round of a loop repeats, depends on this decision. (notes/z3-parity.md, follow-up 9; notes/reentry-measurement.md)
 3. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
