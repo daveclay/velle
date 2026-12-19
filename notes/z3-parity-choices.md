@@ -1,6 +1,6 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-18): in progress.** This note waits for the project owner's choice on item 2. Items 3, 4, and 5 are decided, and item 1 is decided (2026-12-18) and done for Velle's example specs (the forms that remain unfollowed are listed in follow-up 8 of the hub). The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
+**Status (2026-12-19): done.** Item 2 was settled by the two rules of notes/validation-landscape.md and is recorded but not planned. Items 3, 4, and 5 are decided, and item 1 is decided (2026-12-18) and done for Velle's example specs (the forms that remain unfollowed are listed in follow-up 8 of the hub). The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
@@ -119,7 +119,9 @@ The last form is a condition that adds up or counts a collection that the rule a
 
 **Recommendation.** Add the forms to the two questions, one commit per form, and measure how many of the 60 answers each form settles. The short `for` creation looks cheapest, because the short form only spells a long creation in fewer words. Leave the refusal checks for a later decision, after the numbers are in.
 
-## 2. A created record whose field is a conditional record (follow-up 7)
+## 2. A created record whose field is a conditional record (follow-up 7) — recorded, not planned
+
+**Settled on 2026-12-19 by rule 2 of notes/validation-landscape.md:** "could not tell" is an allowed notice for a check of the running system, so the item moves to "recorded but not planned" in notes/follow-ups.md.
 
 **What happens today.** Suppose a rule's body creates a record with a field that holds either the rule's own record or nothing, depending on another field. The tableau cannot read a conditional value that is a record, so the guard question answers "could not tell".
 

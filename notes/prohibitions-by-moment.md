@@ -73,6 +73,8 @@ The parity harness (`ParityHarness.kt`, copied into `src/test` while the run las
 
 ## Open decisions
 
+**Confirmed on 2026-12-19 as a group.** The project owner confirmed the two rules of notes/validation-landscape.md, and each convention below picks a moment that contains every state that can be reached at that point, so each proof stays sound under rule 2.
+
 The owner worried that this decision chases further decisions. These are the ones that the work met. For each, the choice made is the one that follows an existing convention of `Refusals.kt`, or else the one that reports fewer Contradictory verdicts.
 
 1. **A refinement emptied by a never.** The definition is asked without prohibitions, so a refinement that a never covers, by intent (`never SelfReferral`) or by a bug (`bk-dropped-other-not-self`), is Possible. The check cannot tell the two apart. The map still lists the empty refinements. Whether `--check` should add an advisory "the refinement is empty because of prohibition N" for a refinement that no rule uses as a trigger is not decided.

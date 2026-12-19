@@ -1,6 +1,6 @@
 # The landscape of validation: one rule for every check
 
-**Status (2026-12-19): in progress.** This note waits for the project owner to confirm the two rules in the section "The proposal". The note belongs to the discussion about replacing Z3, whose hub is notes/z3-parity.md, and the note replaces per-check questions with one view of every check.
+**Status (2026-12-19): decided.** The project owner confirmed the two rules of the section "The proposal" on 2026-12-19, as the guiding principles for every check. The note belongs to the discussion about replacing Z3, whose hub is notes/z3-parity.md, and the note replaces per-check questions with one view of every check.
 
 ## Why this note exists
 
@@ -8,40 +8,105 @@ The work toward parity with Z3 went one check at a time. Each step asked "should
 
 ## Velle's checks, sorted by the question each one asks
 
-Velle's `wiki/Normative/checks.md` (Velle commit 96481355) lists 41 checks, V1 to V41, and 13 advisories, A1 to A13. They fall into three groups.
+Velle's `wiki/Normative/checks.md` (Velle commit 96481355) lists 41 checks, V1 to V41, and 13 advisories, A1 to A13. Each check has a number and a short name in Velle. The tables below add a sentence that says what each check makes sure of, so that the number does not have to be remembered. The checks fall into three groups.
 
-**Group 1: checks of form, which never reason about records (22 checks).** These checks look at declarations, names, types, paths, and the graph of who writes what. They are V3, V6, V7, V11, V12, V13, V14, V17, V19, V20, V21, V22, V24, V30, V31, V32, V33, V34, V35, V36, and V37. V9 is in this count too, because V9 is not a check of its own: V9 is the engine that the other checks ask, which is the part that this project replaces. Replacing Z3 does not touch any check in this group.
+### Group 1: does the spec contradict itself? (3 checks, rule 1)
 
-**Group 2: does the spec contradict itself? (3 checks).** These checks ask whether a statement in the spec, such as a refinement, a rule's condition, or the prohibitions over an act, can never take effect, whatever the system does. The answer depends only on what the spec says, and nothing is run.
+These checks ask whether a statement in the spec can never take effect, whatever the running system does. Rule 1 applies: the spec is judged as written, and an error needs no run.
 
-| check | the question |
-|---|---|
-| V39 | Can any record meet this refinement or this rule's condition? |
-| V40 | Can any request to this act get past the act's own prohibitions? |
-| V18 | Does some handler answer every request to a transient act? |
+| check | Velle's name | what the check makes sure of | where this project stands |
+|---|---|---|---|
+| V39 | A condition no record can meet | Every refinement and every rule's condition can be met by some record. `shape Odd = Deposit where amount > 5 and amount < 3` is an error. | The question is answered one for one, and the definition of a refinement is asked without prohibitions. |
+| V40 | An act every record of which is forbidden | Some request to each act gets past the act's own prohibitions. `never (Deposit where amount > 5)` beside `never (Deposit where amount <= 5)` forbids every deposit. | The question is answered one for one, measured with Velle's own choice of prohibitions. |
+| V18 | Transient totality | Every request to a transient act gets an answer from some rule or prohibition, so that no request is silently ignored. | The question is answered one for one. |
 
-The diagrams of `StateFlowGen.kt` ask the same kind of question about pairs of refinements.
+The diagrams of `StateFlowGen.kt` ask the same kind of question about pairs of refinements. V18 sits at the edge of the group: the handlers of a transient act may read stored records, so a stricter reading would place V18 in group 2. Under rule 2 that reading could only remove errors, never add them.
 
-**Group 3: can the running system go wrong? (16 checks).** These checks ask whether some sequence of requests and ticks leads the running system into a failure: two rules writing one field, a rule that never stops firing, a write to a frozen field, a transaction that always rolls back, a second record under a limit of one.
+### Group 2: can the running system go wrong? (16 checks, rule 2)
 
-| what goes wrong | checks |
-|---|---|
-| two writes or deletes meet at one commit | V1, V15, V23 |
-| a rule fires again for the same record, or rules fire in an endless loop | V2, V4, V8, V16 |
-| a rule writes a frozen field or deletes a record that may not be deleted | V5, V27 |
-| a delete strands a record or re-arms another rule | V25, V28 |
-| a rule and a prohibition cannot both take effect | V10, V26, V29, V41 |
-| two rules create a second record under a limit of one | V38 |
+These checks ask whether some sequence of requests and ticks leads the running system into a failure. Rule 2 applies: a proof of safety may use the prohibitions of the moment and the facts that the rules guarantee, an error needs an example that the spec can actually produce, and everything else is a notice.
 
-The advisories A4, A6, A12, and A13 read the answers of group 3.
+**Two changes meet at one commit.**
+
+| check | Velle's name | what the check makes sure of | where this project stands |
+|---|---|---|---|
+| V1 | One-writer disjointness | Two rules that assign the same field never fire for the same record at the same commit, because the second write would silently replace the first. | The question is answered; the check that pairs the rules stays in Velle. |
+| V15 | Confluence | Rules that one commit sets off together do not depend on the order in which they run, for example because one reads a field that another writes. | The question is answered; the check stays in Velle. |
+| V23 | Delete statement legality | A `delete` names one stored record, and does not meet another write or delete of the same record at one commit. | The question is answered; the check stays in Velle. |
+
+**A rule fires again and again.**
+
+| check | Velle's name | what the check makes sure of | where this project stands |
+|---|---|---|---|
+| V2 | Disarm proof | A rule that runs on a schedule or after a commit, and whose condition has a `not`, takes its record out of its condition when the rule fires, so that the rule does not fire for the same record at every tick. | The question is answered (`guardOf`). The question still assumes no prohibition, as Velle does; rule 2 moves the question to the rule's moment. |
+| V4 | Boundary, both ways | A rule behind `after commit` with a schedule as a backup has the same guard as V2, so that a firing is neither lost nor repeated. | Reads the answer of V2. |
+| V8 | Fold obligations | A value computed from its own old value, such as `balance = balance + amount`, is not applied twice by a rule that can fire again for the same record. | Reads the answer of V2. |
+| V16 | Quiescence | Rules that set each other off in a cycle stop: some rule on the cycle takes its record out of its condition. | The questions are answered (`guardOf`, and `createsInto` for a cycle through a new record); the graph and the search for cycles stay in Velle. |
+
+**A rule touches a record that it may not touch.**
+
+| check | Velle's name | what the check makes sure of | where this project stands |
+|---|---|---|---|
+| V5 | Freeze disjointness | No rule writes a field that a `frozen` refinement locks, for a record that belongs to the refinement. | The whole check exists here (the gate findings), and rule 2 already applies. |
+| V27 | The deletion gate | No rule deletes a record that belongs to an `undeletable` refinement. | The whole check exists here (the gate findings), and rule 2 already applies. |
+| V25 | Existence-dependency | A delete does not re-arm a rule that is guarded by `not exists`, which would make the rule apply twice, and does not strand a lookup of one related record. | The question of which records a delete can reach is answered; the check stays in Velle. |
+| V28 | Deletion stranding | A `when leaving` rule that runs after a commit or on a schedule is never handed a record that was deleted in the meantime. | The same question as V25 is answered; the check stays in Velle. |
+
+**A rule and a prohibition cannot both take effect.**
+
+| check | Velle's name | what the check makes sure of | where this project stands |
+|---|---|---|---|
+| V10 | `never` obligations | A rule that runs on a schedule or after a commit, and that assigns a field, never leaves a record that a `never` forbids. Such a rule has no request to turn away, so the failure would repeat. | The whole check exists here (the refusal findings), and rule 2 already applies. Velle's three proofs would be replaced by one, which is Velle's choice. |
+| V26 | Deleters join `never` induction | The same as V10, for a rule that deletes a record. | The question is answered through an adapter; the wording of the message stays in Velle. |
+| V29 | A firing with no caller joins `never` induction | The same as V10, for a rule that creates a record. | The question is answered through an adapter; the wording of the message stays in Velle. |
+| V41 | A rule and a prohibition that cannot both take effect | A rule that fires inside a request's transaction does not leave a forbidden record on every firing, which would make the rule useless. | The whole check exists here (the refusal findings), compared with Velle check against check, and rule 2 already applies. |
+
+**A limit of one record is broken.**
+
+| check | Velle's name | what the check makes sure of | where this project stands |
+|---|---|---|---|
+| V38 | The rules keep a limit of one record | When a prohibition allows at most one related record, such as one open flag per account, no two rules can create a second one. | The question is answered (`takesOwnRecordInto`); the check stays in Velle. |
+
+Four advisories read the answers of group 2: A4 (an act whose partition of records can drift), A6 (a delete that reaches a bare `when leaving` rule), A12 (a rule without a request that the compiler cannot decide, the notice of V10, V26, and V29), and A13 (two rules that may create two records under a limit of one, the notice of V38).
+
+### Group 3: checks of form, which never reason about records (22 checks)
+
+These checks look at declarations, names, types, paths, and the graph of which rule writes what. Replacing Z3 does not touch them, and neither rule applies, because none of them asks whether a state can occur.
+
+| check | Velle's name | what the check makes sure of |
+|---|---|---|
+| V3 | Unfireable rule | Something can set off each rule: a request, a rule's write, or a schedule. |
+| V6 | Capture entry-evaluability | A value that a refinement captures can be read when a record enters the refinement. |
+| V7 | Capture transaction-boundedness | A rule that reads what a leaving record captured runs in the same transaction, before the value is gone. |
+| V9 | Refinement overlap and exhaustiveness | Not a check of its own: the engine that answers every question of groups 1 and 2, which is the part that this project replaces. |
+| V11 | Narrowing analysis | `x is not A` narrows the type of `x` in the branch that it governs. |
+| V12 | Singular-reference proofs | `(Shape for x)` reads at most one record, and the spec declares the limit of one. |
+| V13 | Ambiguity is a connected diagnostic | A name that could mean two things is an error that points at both. |
+| V14 | Well-foundedness | Derived properties and refinements do not define themselves in a circle. |
+| V17 | Transient isolation | Nothing stored, and nothing later, depends on a transient act. |
+| V19 | Relationship declaration coherence | One side of a relationship declares the relationship, and the other side is inferred. |
+| V20 | Collection assignment legality | Only a declared `many` field is assigned as a whole. |
+| V21 | Act field forms | The fields of an act are the fields that a request supplies. |
+| V22 | Closure declaration legality | The parts that an act creates inline with `with` are declared legally. |
+| V24 | Referential completeness | A delete does not leave a required reference pointing at a deleted record. |
+| V30 | A constraint that reads the clock | A prohibition that reads `today` or `now` is kept as time moves. |
+| V31 | A rule's actor, typed by reachability | A rule reads the actor of a request only through a `by` clause, typed by the commits that can fire the rule. |
+| V32 | Every readable shape declares its visibility | Once a spec has any authorization, every readable shape says who may see the shape's records. |
+| V33 | A creation's `as` name | The name that a creation binds with `as` is new in its scope and is used only as a reference. |
+| V34 | A `for each` block | A block loops over a collection that the rule can reach, and writes no field twice in one commit. |
+| V35 | A key names stored fields | `unique` names only stored fields. |
+| V36 | A filter over a key is one record | A filter written where one record is expected selects by a key. |
+| V37 | Transient fields of a kept act | A `transient` field of an act is read only at the act's commit and never stored. |
+
+V3, V24, and V30 guard the running system, as group 2 does, but they decide by the form of the spec alone and ask Z3 nothing. They would move to group 2 only if Velle wanted a finer answer from them.
 
 ## The two rules that the decisions so far add up to
 
 The decisions of the last ten days were taken one case at a time, but they add up to two rules, one for each group.
 
-**Rule for group 2: judge the spec as written.** A question about what the spec says ranges over every record that the declarations allow, and assumes only what the statement under question brings with it. A refinement's definition assumes no prohibition, so that `never SelfReferral` beside `shape SelfReferral` does not make the refinement look empty (2026-12-19). V40 assumes the act's own door prohibitions, because those prohibitions are the statements being judged. An error in this group needs no run, because a spec that contradicts itself is wrong whatever the system does.
+**Rule 1, for group 1: judge the spec as written.** A question about what the spec says ranges over every record that the declarations allow, and assumes only what the statement under question brings with it. A refinement's definition assumes no prohibition, so that `never SelfReferral` beside `shape SelfReferral` does not make the refinement look empty (2026-12-19). V40 assumes the act's own door prohibitions, because those prohibitions are the statements being judged. An error in this group needs no run, because a spec that contradicts itself is wrong whatever the system does.
 
-**Rule for group 3: judge the system by what can happen.** A question about the running system ranges over the states that the system can reach, and the answer has three outcomes:
+**Rule 2, for group 2: judge the system by what can happen.** A question about the running system ranges over the states that the system can reach, and the answer has three outcomes:
 
 - **Proven safe.** A proof may range over any set of states that includes every reachable state. A proof may therefore assume the prohibitions that hold at the moment of the question (the `Moment`), and the facts that the rules guarantee by induction (`InvariantFacts`). A proof over more states than the reachable ones is still a proof.
 - **Error.** An error needs a run that shows the failure: a sequence of requests and ticks that starts with no stored records and ends in the failure (the witness search). An example that the shapes allow but no run can reach is not enough.
@@ -53,33 +118,33 @@ The principle under both rules is the one decided on 2026-12-12: a false alarm i
 
 | date | decision | group | follows the rules? |
 |---|---|---|---|
-| 2026-12-10 | Records of a shape that nothing in the spec creates meet every prohibition. `today` and `now` never go backward. | 3 | yes: both describe which states can be reached |
-| 2026-12-10 | A spec is invalid only when a rule fails on every firing. Inputs that are refused at the end are reported neutrally. | 3 | yes |
-| 2026-12-11 | Constraints are read only on the settled state at the end of a transaction, and the end state includes every firing of the transaction. | 3 | yes |
-| 2026-12-11, reconfirmed 2026-12-14 | A scheduled rule that can fail once is an error, because the failure repeats at every tick. | 3 | yes: the rule decides what counts as a failure, and the error still needs a run |
-| 2026-12-12 | A false alarm is worse than an unchecked case. Every error needs a run that starts with no stored records. | 3 | this decision is the rule |
-| 2026-12-12 | A delete that can reach an `undeletable` member, or a write that can reach a `frozen` field, is an error, judged on states that the rules can produce. | 3 | yes |
-| 2026-12-13 | Facts that the rules guarantee are proven by induction and used by the refusal checks and the write gates. | 3 | yes |
-| 2026-12-14, refined 2026-12-15 | The refinement map describes the shapes as written, and shows the answer given the proven facts beside the written one. | 2 | yes: the map describes what the spec says, and shows reachability as extra information |
+| 2026-12-10 | Records of a shape that nothing in the spec creates meet every prohibition. `today` and `now` never go backward. | 2 | yes: both describe which states can be reached |
+| 2026-12-10 | A spec is invalid only when a rule fails on every firing. Inputs that are refused at the end are reported neutrally. | 2 | yes |
+| 2026-12-11 | Constraints are read only on the settled state at the end of a transaction, and the end state includes every firing of the transaction. | 2 | yes |
+| 2026-12-11, reconfirmed 2026-12-14 | A scheduled rule that can fail once is an error, because the failure repeats at every tick. | 2 | yes: the rule decides what counts as a failure, and the error still needs a run |
+| 2026-12-12 | A false alarm is worse than an unchecked case. Every error needs a run that starts with no stored records. | 2 | this decision is the rule |
+| 2026-12-12 | A delete that can reach an `undeletable` member, or a write that can reach a `frozen` field, is an error, judged on states that the rules can produce. | 2 | yes |
+| 2026-12-13 | Facts that the rules guarantee are proven by induction and used by the refusal checks and the write gates. | 2 | yes |
+| 2026-12-14, refined 2026-12-15 | The refinement map describes the shapes as written, and shows the answer given the proven facts beside the written one. | 1 | yes: the map describes what the spec says, and shows reachability as extra information |
 | 2026-12-15 | An advisory must rest on something the author wrote, and needs a concrete run. | both | yes |
-| 2026-12-17 | The guard question (V2, V4, V8, V16) assumes no prohibition by default, as Velle does. | 3 | **no**: see "Where the decisions disagree", item 2 |
+| 2026-12-17 | The guard question (V2, V4, V8, V16) assumes no prohibition by default, as Velle does. | 2 | **no**: see "Where the decisions disagree", item 2; reversed by rule 2 on 2026-12-19 |
 | 2026-12-18 | The tableau reads every date in one zone, UTC. | both | not affected |
-| 2026-12-19 | `--check` asks each condition at the moment where the condition is used. A refinement's definition assumes no prohibition. | 2 and 3 | yes: the definition follows the group 2 rule, and a rule's trigger follows the group 3 rule |
+| 2026-12-19 | `--check` asks each condition at the moment where the condition is used. A refinement's definition assumes no prohibition. | 1 and 2 | yes: the definition follows the group 1 rule, and a rule's trigger follows the group 2 rule |
 | 2026-12-19 | The public interface names the moment (`Moment`), not the prohibition setting. | both | yes: no change in behaviour |
 
 ## Where the decisions disagree
 
 The project went back and forth in two places, and nearly did so in a third.
 
-1. **Which prohibitions `--check` assumes: a real reversal.** On 2026-12-10, `--check` and the map assumed every prohibition. On 2026-12-19, `--check` changed to the moment of use, so a refinement's definition assumes none. The reversal came from parity with Velle's V39, and the two rules explain the change: the definition of a refinement is a group 2 question, so the definition is judged as written. The map keeps every prohibition, and the header of each report says which setting the report used.
+1. **Which prohibitions `--check` assumes: a real reversal.** On 2026-12-10, `--check` and the map assumed every prohibition. On 2026-12-19, `--check` changed to the moment of use, so a refinement's definition assumes none. The reversal came from parity with Velle's V39, and the two rules explain the change: the definition of a refinement is a group 1 question, so the definition is judged as written. The map keeps every prohibition, and the header of each report says which setting the report used.
 
-2. **The guard question against the moment of use: an open disagreement.** On 2026-12-17 the guard question took Velle's reading and assumes no prohibition, even though the decision recorded a false alarm that the reading causes. The spec `TopUp` (notes/z3-parity.md, gap 3) is a scheduled rule that reads the records as the last transaction saved them, where `never (Account where balance < -50)` holds, and Velle still reports V2 and V8 with an account at -51. Two days later the moment of use was decided for `--check`: a scheduled rule's trigger is read at rest, with every prohibition. The two decisions therefore read the same scheduled rule in two ways. Under the rule for group 3, the guard question should take the moment of the rule (at rest for a schedule or `after commit`), which removes the `TopUp` false alarm, and a "not guarded" error should need a run that starts with no stored records.
+2. **The guard question against the moment of use: a disagreement, settled by rule 2 on 2026-12-19.** On 2026-12-17 the guard question took Velle's reading and assumes no prohibition, even though the decision recorded a false alarm that the reading causes. The spec `TopUp` (notes/z3-parity.md, gap 3) is a scheduled rule that reads the records as the last transaction saved them, where `never (Account where balance < -50)` holds, and Velle still reports V2 and V8 with an account at -51. Two days later the moment of use was decided for `--check`: a scheduled rule's trigger is read at rest, with every prohibition. The two decisions therefore read the same scheduled rule in two ways. Under the rule for group 2, the guard question should take the moment of the rule (at rest for a schedule or `after commit`), which removes the `TopUp` false alarm, and a "not guarded" error should need a run that starts with no stored records.
 
 3. **Gap 7, the frozen invoice and the rejected listing: a decision that was nearly asked twice.** The inventory note found that Velle refuses `examples/invoice-void-frozen.velle` (V5) and `examples/listing-rejected-sweep.velle` (V27), while this project accepts both. Claude was about to ask whether V5 and V27 should judge reachable states. The project owner had already decided this on 2026-12-12: the gates are judged "in a state the rules can actually produce", and the rejected-listing sweep was the very case that the owner accepted as a legitimate spec. Gap 7 needs no new decision. The gap is the 2026-12-12 decision, seen from Velle's side.
 
 ## What the two rules mean for Velle
 
-Velle's group 3 checks give an error today when Z3 shows an example over the states that the shapes allow, whether or not the example can be reached. Under the rule for group 3, each of those checks gives an error only with a run that starts with no stored records and reaches the failure, and otherwise gives a notice. Every difference that the measurements found between Velle and this project goes in the direction that this rule predicts:
+Velle's group 2 checks give an error today when Z3 shows an example over the states that the shapes allow, whether or not the example can be reached. Under the rule for group 2, each of those checks gives an error only with a run that starts with no stored records and reaches the failure, and otherwise gives a notice. Every difference that the measurements found between Velle and this project goes in the direction that this rule predicts:
 
 - V5 and V27: two specs that Velle refuses are accepted here (gap 7).
 - V10: `examples/meter-allowance-trim.velle` is refused by Velle and accepted here, because the rules prove that the meter's allowance never goes below zero.
@@ -88,24 +153,24 @@ Velle's group 3 checks give an error today when Z3 shows an example over the sta
 
 One difference goes the other way. In the mutant `bk-dropped-other-not-self`, this project reports an error for `Book`, with a run, where Velle only gives a note.
 
-The cost of the rule is bounded by the witness search. The search tries at most 8 steps and 10 seconds. A real error that the search cannot reach becomes a notice. On the mutation test the witness rule lost no true error (notes/witness-measurement.md), and Velle's 23 example specs hold no group 3 error from either side, so the measurements found no lost error. That evidence is thin, because few specs hold an error at all.
+The cost of the rule is bounded by the witness search. The search tries at most 8 steps and 10 seconds. A real error that the search cannot reach becomes a notice. On the mutation test the witness rule lost no true error (notes/witness-measurement.md), and Velle's 23 example specs hold no group 2 error from either side, so the measurements found no lost error. That evidence is thin, because few specs hold an error at all.
 
 ## The proposal
 
-The project owner is asked to confirm two rules, once, in place of further per-check questions.
+The project owner was asked to confirm two rules, once, in place of further per-check questions. The project owner confirmed both on 2026-12-19.
 
-1. **Group 2 judges the spec as written.** A check whose question is "can this statement of the spec ever take effect?" ranges over every record that the declarations allow, and an error needs no run.
-2. **Group 3 judges the system by what can happen.** A check whose question is "can the running system go wrong?" may prove safety with the prohibitions of the moment and the proven facts, and gives an error only with a run that starts with no stored records and reaches the failure. Otherwise the check gives a notice. This applies to all 16 checks of the group when this project's answers replace Z3 in Velle.
+1. **Group 1 judges the spec as written.** A check whose question is "can this statement of the spec ever take effect?" ranges over every record that the declarations allow, and an error needs no run.
+2. **Group 2 judges the system by what can happen.** A check whose question is "can the running system go wrong?" may prove safety with the prohibitions of the moment and the proven facts, and gives an error only with a run that starts with no stored records and reaches the failure. Otherwise the check gives a notice. This applies to all 16 checks of the group when this project's answers replace Z3 in Velle.
 
-If both rules are confirmed, the open items resolve as follows.
+The project owner confirmed both rules on 2026-12-19, and the open items resolve as follows.
 
 | open item (notes/follow-ups.md) | what the rules say |
 |---|---|
-| The guard question's prohibitions (new, item 2 above) | The guard question takes the rule's moment. This reverses the default chosen on 2026-12-17. The effect on the example specs has not been measured yet, and would be measured before the change. |
+| The guard question's prohibitions (new, item 2 above) | Decided: the guard question takes the rule's moment, which reverses the default chosen on 2026-12-17. The change is ready to build. The build measures the effect on every example spec, and the project owner sees any changed verdict before the commit. |
 | Gap 7 | Already decided on 2026-12-12. Nothing to add. |
-| Follow-up 7, a created record with a conditional field | Group 3. The answer "could not tell" is a notice, which the rules allow. The item becomes "recorded but not planned". |
-| Follow-up 11, the bill loop | Group 3. An endless loop is an error only with a run, and the run here hits Velle's runtime crash, which is Velle's item. The item becomes "waiting for the fold". |
-| The nine conventions of the moment | Each convention picks a moment, and every moment that the conventions pick contains every reachable state at that point, so each proof stays sound. The conventions can be confirmed as a group. |
+| Follow-up 7, a created record with a conditional field | Group 2. The answer "could not tell" is a notice, which the rules allow. Moved to "recorded but not planned". |
+| Follow-up 11, the bill loop | Group 2. An endless loop is an error only with a run, and the run here hits Velle's runtime crash, which is Velle's item. Moved to "waiting for the fold". |
+| The nine conventions of the moment | Each convention picks a moment, and every moment that the conventions pick contains every reachable state at that point, so each proof stays sound. Confirmed as a group. |
 | OQ334, whether a record may enter a rule twice in one request | Neither rule answers this item. The item asks what Velle's language means, not how a check judges, so the item stays with the project owner. |
 
 ## What the rules do not settle
