@@ -205,6 +205,7 @@ class BodyQuestions(private val conditions: Conditions) {
             val q = GuardRule(rule, base, resolved.decl, resolved.decl.condition)
             val answer = try {
                 if (deletesItsOwnRecord(q) || base in model.transients) TakingInAnswer.ProvenCannot
+                else if (bodyLeavesConditionAlone(q, entered)) TakingInAnswer.ProvenCannot
                 else when (val settled = staysIn(q, listOfNotNull(trigger, Not(entered), chosen), entered, tableau, atTheCommit = true)) {
                     Settled.Excluded -> TakingInAnswer.ProvenCannot
                     is Settled.Stays -> TakingInAnswer.CanTakeIn(settled.example, base)
@@ -423,6 +424,26 @@ class BodyQuestions(private val conditions: Conditions) {
         }
         val ifBlocksRun = conflict?.let { "the body has a `for each` block that may run, and $it" } ?: "the tableau found no record that stays when the blocks run no times, and the checker does not follow a block that runs"
         return settled(tableau.canAllHold(q.subject, before + after + empty), q, before, target, ifBlocksRun, atTheCommit)
+    }
+
+    /**
+     * Whether the body of the rule leaves [target] exactly as the state before the body reads [target]. The condition is read twice for the record of the rule: once in the
+     * state before the body (no write applied), and once with the writes and creations of the commit applied, as [staysIn] does. When the two forms are the same condition, every
+     * value that [target] reads is the same before and after the commit, so a record that is outside [target] before the body is outside [target] afterwards. A write or a
+     * creation that [target] reads makes the forms differ, and the function answers false. A body with a `for each` block is not examined, and an unreadable body answers false.
+     * The function is used by [takesOwnRecordInto] only. In the guard question the same equality would show that the record stays in the condition, which a confirming run must
+     * show, so the guard question does not use the function.
+     */
+    private fun bodyLeavesConditionAlone(q: GuardRule, target: Condition): Boolean {
+        if (q.decl.body.any { it is ForEach }) return false
+        return try {
+            val record = RecordValue(Subject(q.subject))
+            val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = false, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
+            val read = Expansion.Substituter(record).condition(target)
+            effects.lower(commit.applyTo(effects.emptyState), read) == effects.lower(effects.emptyState, read)
+        } catch (e: Unsupported) {
+            false
+        }
     }
 
     private fun settled(verdict: Verdict, q: GuardRule, before: List<Condition>, target: Condition, whenContradictory: String, atTheCommit: Boolean): Settled = when (verdict) {

@@ -1025,9 +1025,12 @@ created field that the checker cannot read. Both questions run on the same code 
 
 `takesOwnRecordInto` returns a `TakingInAnswer`.
 
-- `ProvenCannot` means that no record can be taken in. Six cases give the answer before the tableau runs or without a search: `chosenWith` is `condition` (the record cannot
+- `ProvenCannot` means that no record can be taken in. Seven cases give the answer before the tableau runs or without a search: `chosenWith` is `condition` (the record cannot
   be inside and outside one condition), `condition` is the rule's own condition (the same contradiction), the two conditions share no base shape, the body deletes the rule's own
-  record with `delete this` outside every block (the record is gone), the rule's record is a transient act (see below), and the tableau shows a clash.
+  record with `delete this` outside every block (the record is gone), the rule's record is a transient act (see below), the body leaves the condition alone (see below), and the tableau shows a clash.
+  The last shortcut applies when the body leaves the condition alone: the function reads `condition` for the rule's record in the state before the body and again with the writes
+  and creations of the commit applied, and when the two forms are the same, the record cannot move into the condition, even if the condition holds count arithmetic that the
+  tableau cannot close. The guard question does not use this shortcut. A body with a `for each` block is not examined.
   A transient act is sorted into the conditions of rules once, at the commit that creates the act, and never again at a later commit of the request. So a body that
   changes what the act reads (the pharmacy rule `AdjustCount` adds a `StockAdjustment` that changes `lot.onHand`, and the same `CountLot` then meets `MatchingCount`) cannot
   bring the act into the condition of `ConfirmCount`, and the answer is `ProvenCannot`. The check applies to each base shape on its own: a durable base of the same rule is still asked.
