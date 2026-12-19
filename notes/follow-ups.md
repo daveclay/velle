@@ -12,6 +12,8 @@
 | Recorded but not planned, because no spec needs them | 5 |
 | **Total open** | **22** |
 
+The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
+
 Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 5, 6, 8 (for Velle's example specs), 10, 12, and 13 of notes/z3-parity.md, with the main part of follow-up 4.
 
 ## Waiting on a decision by the project owner (5)

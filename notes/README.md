@@ -21,7 +21,7 @@ A discussion with the project owner has one hub note. The hub lists the other no
 | note | status | what the note holds |
 |---|---|---|
 | [z3-parity.md](z3-parity.md) | in progress (hub) | The gaps that keep the condition solver from replacing Velle's SMT solver, a plan for each gap, the order of the work, and the follow-ups found during the work. |
-| [z3-parity-choices.md](z3-parity-choices.md) | in progress | The items that were left, each with an example, the choice, and a recommendation. Items 3, 4, and 5 are decided; items 1 and 2 wait. |
+| [z3-parity-choices.md](z3-parity-choices.md) | in progress | The items that were left, each with an example, the choice, and a recommendation. Items 1, 3, 4, and 5 are decided; only item 2 waits. |
 | [reentry-measurement.md](reentry-measurement.md) | done | How often a record could come back to the same rule in Velle's example specs, measured for OQ334. |
 | [z3-parity-inventory.md](z3-parity-inventory.md) | done | Every question that Velle asks Z3, the checks that ask the question, the counterpart here, the answers measured on Velle's example specs, and the questions that should wait until the validator is folded into Velle. |
 | [prohibitions-by-moment.md](prohibitions-by-moment.md) | decided | Asking each `--check` question with the prohibitions that hold at the moment where the condition is used (follow-up 13), the effect on every example spec, and the decisions that remain open. |
