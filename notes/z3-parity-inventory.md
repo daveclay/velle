@@ -1,6 +1,6 @@
 # Every question Velle asks Z3, and what answers it here
 
-**Status (2026-12-18): done.** The inventory covers all ten questions of Velle's `ConditionProver`, and the comparison is measured for the six that this project can answer one for one or through an adapter. The closing section lists the gaps found and the questions that should wait until the validator is folded into Velle.
+**Status (2026-12-18): done.** The inventory covers all ten questions of Velle's `ConditionProver`, and the comparison is measured for the six that this project can answer one for one or through an adapter. The closing section lists the gaps found and the questions that should wait until the validator is folded into Velle. On 2026-12-19 the three parts that the first measurement had left out (the gate findings of V5 and V27, the reach questions of the write sites, and V40 with Velle's own choice of prohibitions) were measured and added to questions 1 and 2.
 
 The brief in notes/z3-parity-brief.md said that "the comparison that will list every gap is not built yet". This note is that comparison. The hub of the discussion is notes/z3-parity.md, which lists the four gaps that the brief named and the follow-ups found while closing them. This note adds the other half: for each question that Velle's checks ask the solver, the note records which checks ask the question, what the question means, how much of the work around the question belongs to Velle and not to Z3, which code here answers the same matter, and how often the two answers agree on real specs.
 
@@ -25,8 +25,8 @@ Class A means that the question stands alone: a condition question over one reco
 
 | Question | Checks that ask | Class | Measured |
 |---|---|---|---|
-| `canAllHold` | V39, V1, V15, V23, V38 (first case), V5, V25, V27, V28, A6, the state diagrams | A | yes, 5,199 questions |
-| `coverEvery` | V40, V18, the state diagrams | A | yes, inside the 5,199 |
+| `canAllHold` | V39, V1, V15, V23, V38 (first case), V5, V25, V27, V28, A6, the state diagrams | A | yes, 5,199 questions, plus 30 questions of V5's write sites and the gate findings of 46 pairs |
+| `coverEvery` | V40, V18, the state diagrams | A | yes, inside the 5,199, and 168 V40 questions with Velle's own choice of prohibitions |
 | `leavesItsCondition` | V2, V4, V8, V16, A4 | A (the question), C (the V16 graph) | yes, 44 rules of the examples |
 | `canTakeItsOwnRecordInto` | V38 (second case), A13 | A (the question), C (the check) | yes, 7,636 questions of the examples |
 | `keepsTheProhibition` | V10, V26, V29, A12, and the wording of all four | B | yes, by an adapter, 1,417 pairs |
@@ -72,6 +72,41 @@ The tableau is less decisive than Velle in 6 questions of Velle's examples and i
 
 The other 49 cases have one of two shapes. In the first, a refinement is empty because a `never` forbids the same condition (`SuspendedInGoodStanding`, `PaidUnsettled`, `Overdrawn`, `PastLimit`, `OverQuota`, `Reinstatable`, `OutrankedParent`, `StandingBooking`, and the same `SelfReferral` pair in the seven mutants of the membership spec). In the second, a rule is empty for the same reason. They are all in the raw output file `canAllHold-all2.txt`.
 
+### The reach questions of V5's write sites
+
+The first harness asked the delete-reach questions only for the delete sites of the examples. V5 asks the same form of question for each assignment to a field that a `frozen` clause names: `checkFrozenWrite` in `validation/FreezeCheck.kt` calls `ruleReaching` (`validation/DeleteScope.kt`, lines 46 to 60) for the record that the assignment writes, with the refinement that freezes the field. The harness (`ParityUnmeasured.kt`, test `writeSites`) copies that choice: the assignments that sit directly in a rule body (the logic of `resolveWrite` in `Writes.kt`, lines 25 to 48), the refinements whose `frozen` clause names the field (or every stored field for a bare `frozen`, `FreezeCheck.kt` lines 8 to 19), the written record as `this` or as the path without its last name, and one question for each base shape of the rule's condition. The replica of the list of writes does not read the assignments inside `for each` blocks, which Velle's list adds through `blockWrites`. The count of questions equals the count of V5 pairs that the gate comparison below found on both sides (14 in Velle's examples, 1 in `examples/`, 15 in the mutants), so no write was missed in these sets.
+
+| Set of specs | Questions | Both prove | Both show an example | Neither settles | Here proves, Velle does not | Here shows an example, Velle does not prove | Velle shows an example, here could not tell | Velle proves, here could not tell | Wrong direction |
+|---|---|---|---|---|---|---|---|---|---|
+| Velle's 23 examples | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `examples/z3-parity/` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `examples/` | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `mutants/` | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The counts are the same with `ProhibitionUse.OFF` and with the default. The one question of `examples/` is the write of `total` in `invoice-void-frozen.velle`: both sides show a voided invoice that is also issued. Only 30 questions exist because few specs freeze a field. The check at the level of the gate (next section) shows what the default of the tableau adds on top of this question.
+
+### The gate findings against V5 and V27
+
+V5 (a write to a field that a `frozen` refinement names) and V27 (a delete of a record that an `undeletable` refinement covers) both ask the reach question above and turn anything but "proven" into an error. Velle's message says "it can write one that is a member, for example when the rule fires for ..." when the answer is "shown wrong", and "the compiler cannot prove it never writes one that is a member" otherwise. The counterpart here is the gate section of the refusal report (`Refusals.gateFindings`, `tableau/WriteGates.kt`, the section "Writes that an `undeletable` or `frozen` refinement forbids" of the README). The checker asks the same pairs, one for each write (or delete) and each gate that applies to the written record's shape, with the trigger of the rule and the membership of the record in the refinement. The checker differs from Velle's question in two ways. First, the checker reads the state with the prohibitions that hold before the commit and with the facts that the rules prove (`InvariantFacts`). Second, the finding is an error only when a witness search finds a sequence of transactions from empty books in which the rule fires on a member, and otherwise the finding is "could not tell" or "safe".
+
+The harness (test `gates`) runs Velle's `Validator`, reads the V5 and V27 diagnostics, runs `Refusals` as the command `--check` runs the refusal checks (`readHeld = true`, the default witness search, the default search for facts), and matches each pair by the rule, the field (or the deleted record), and the refinement. When Velle gives no diagnostic for a pair, the pair counts as "proven".
+
+| Set of specs | Pairs asked here | Both say safe | Both give an error | Here proves safe, Velle gives an error without an example | Velle proves, here gives an error or could not tell | Velle gives an error, here could not tell | Velle gives an error, here has no pair | Wrong direction |
+|---|---|---|---|---|---|---|---|---|
+| Velle's 23 examples (14 V5, 5 V27) | 19 | 19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `examples/z3-parity/` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `examples/` (1 V5, 1 V27) | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `mutants/` (15 V5, 10 V27) | 25 | 24 | 1 | 0 | 0 | 0 | 0 | 0 |
+
+Neither side gives an error on Velle's examples, and neither side gives a notice about a gate there (the advisory A2 for a gate that no write can trip does not appear in any of the four sets). The one error that both sides give is the V27 error of `mutants/moderation/mod-sweep-all-listings.velle`, rule `SweepOrphanedDrafts`: Velle shows an example and the checker finds a witness.
+
+**The two wrong-direction cases.** Both are specs of `examples/` that were written to be valid, and Velle refuses both of them.
+
+1. `examples/invoice-void-frozen.velle`, V5, rule `ZeroVoided` writes `total`, which `IssuedInvoice` freezes. Velle shows an invoice that is both voided and issued, so the rule writes a frozen field. The checker says safe.
+2. `examples/listing-rejected-sweep.velle`, V27, rule `SweepRejected` deletes `this`, and `PublishedListing` is `undeletable`. Velle shows a listing that is both rejected and published. The checker says safe.
+
+The cause is the same in both. The state that Velle shows meets the shapes and the conditions, and no sequence of acts can produce the state: a refusal turns away the act that would make a voided invoice issued (and the act that would make an issued invoice voided), and likewise for the listing. The checker proves that fact by induction over the transactions (`InvariantFacts`) and so proves the rule safe. Velle's question never reads a fact about reachable states, so the question shows the impossible record and V5 and V27 report an error. When the search for facts is turned off in the harness, the checker's answer for both pairs becomes "could not tell", marked as a suspected error, so the difference comes from the facts and not from the witness search. The two specs are therefore specs that the checker accepts and Velle refuses, which is the opposite of a missed error. Whether Velle should accept them is a decision for the fold (gap 7 below).
+
 ## 2. `coverEvery(base, conditions)`
 
 **Which checks ask it.** V40 asks whether every request to an act meets one of the prohibitions that are checked at the act's own commit (`ContradictingStatementsCheck.kt`). V18 asks whether the rules and prohibitions over a transient act answer every request (`TransientActChecks.kt`). The diagrams ask whether two refinements split their shape (`StateFlowGen.kt`).
@@ -85,6 +120,17 @@ The other 49 cases have one of two shapes. In the first, a refinement is empty b
 **Class A.** The question is a condition question.
 
 **Measured.** The harness asked V18 exactly as Velle asks and V40 with every prohibition over the act, which is a superset of the prohibitions checked at the door. On Velle's examples V18 was asked 84 times, and both sides prove all 84. V40 was asked 69 times: both show an example in 46, here shows an example and Velle does not in 20, and neither settles 3. The diagram's "cover" question appears in the table of the first question. Nothing is wrong in either direction.
+
+**V40 with Velle's own choice of prohibitions.** The numbers above used every prohibition over the act. Velle takes only the prohibitions that are checked at the act's own commit, `Validator.doorNevers` (`Validator.kt`, line 208, which `DoorSet.kt` lines 38 to 41 computes: a prohibition over requests only, or a prohibition that reads nothing that any rule writes, creates, or deletes). The set is a public property of `Validator`, so the harness (test `v40`) reads `Validator(model).doorNevers` directly and asks `coverEvery(act, door prohibitions over the act)` exactly as `checkSomeRequestIsAccepted` does (`ContradictingStatementsCheck.kt`, lines 69 to 77), for each act in `model.exposed` that has at least one door prohibition. The harness does not reproduce the rule that the check is skipped for a spec that another check refuses. The tableau side negates and normalizes each part and asks `canAllHold`.
+
+| Set of specs | Questions | Both prove | Both show an example | Neither settles | Here proves, Velle does not | Here shows an example, Velle does not prove | Velle shows an example, here could not tell | Velle proves, here could not tell | Wrong direction |
+|---|---|---|---|---|---|---|---|---|---|
+| Velle's 23 examples | 61 | 0 | 39 | 3 | 0 | 19 | 0 | 0 | 0 |
+| `examples/z3-parity/` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `examples/` | 14 | 0 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `mutants/` | 93 | 0 | 81 | 2 | 0 | 10 | 0 | 0 | 0 |
+
+With the default prohibition setting of the tableau the counts are the same. On Velle's examples the choice of prohibitions changes the set of questions from 69 to 61 (eight acts have no prohibition checked at the door), and the split changes from 46, 20, and 3 to 39, 19, and 3. No question in any set is proven by either side, so no spec gets a V40 error from either side. The 19 questions where the tableau shows an example and Velle does not prove have two causes. In 11 (the acts `LineItem` and `SubmitPayment` in the billing spec and its six changed copies) Velle's solver found a model but the prover could not build a record from the value (`ExampleNotBuilt`: "the value the prover chose for LineItem.price is not one the field can hold"). In 8 the translation leaves a `count`, an `exists`, or a union of shapes as an unknown value (the `orders`, `peptides`, `pharmacy`, `platelayout`, `vendors`, and `gallery` specs). The 3 questions that neither side settles hold `is held` (`moderation`), the length of a text (`orders`), or a union with a `sum` and an `exists` (`batches`). The 10 questions of the mutants where the tableau is ahead repeat the pharmacy and vendors causes.
 
 ## 3. `leavesItsCondition(rule)`
 
@@ -137,7 +183,7 @@ Four pairs differ in direction, and each has a reason that comes from the extra 
 
 The remaining pairs agree, except one: in `mutants/membership/mem-open-flag-created-twice.velle`, rule `ApplyCharge` against the same prohibition, the tableau could not tell and Velle keeps the prohibition.
 
-At the level of the whole check, the 23 examples give no error from either side. Velle gives four notes (V41, three in pharmacy and one in peptides) and ours gives nine REFUSED_AT_END findings (bookings 2, moderation 2, pharmacy 5) and one COULD_NOT_TELL, which is the rule `NotePopularity` in the gallery spec, whose condition has no single base shape. With the witness search and the facts turned on, Velle reports 9 errors in 8 of the 18 specs of `examples/` (V41 once, V10 three times, V16 twice, and V5, V27, and V18 once each). The findings here agree for the V41 error (ERROR) and for two of the three V10 errors (SCHEDULED_ERROR), say SAFE for the third (the meter spec of the first list above), and have no counterpart in `Refusals` for V16 and V18. V5 and V27 are answered by the gate section of the refusals report, which this run did not read. On the mutants, Velle reports an error in two specs (V12 in `mem-flag-offbyone`, V27 in `mod-sweep-all-listings`), and the tableau reports a finding of kind ERROR or SCHEDULED_ERROR in `mem-flag-offbyone` and `bk-dropped-other-not-self`, where Velle gives only two V41 notes.
+At the level of the whole check, the 23 examples give no error from either side. Velle gives four notes (V41, three in pharmacy and one in peptides) and ours gives nine REFUSED_AT_END findings (bookings 2, moderation 2, pharmacy 5) and one COULD_NOT_TELL, which is the rule `NotePopularity` in the gallery spec, whose condition has no single base shape. With the witness search and the facts turned on, Velle reports 9 errors in 8 of the 18 specs of `examples/` (V41 once, V10 three times, V16 twice, and V5, V27, and V18 once each). The findings here agree for the V41 error (ERROR) and for two of the three V10 errors (SCHEDULED_ERROR), say SAFE for the third (the meter spec of the first list above), and have no counterpart in `Refusals` for V16 and V18. V5 and V27 are answered by the gate section of the refusals report, which question 1 compares ("The gate findings against V5 and V27"). On the mutants, Velle reports an error in two specs (V12 in `mem-flag-offbyone`, V27 in `mod-sweep-all-listings`), and the tableau reports a finding of kind ERROR or SCHEDULED_ERROR in `mem-flag-offbyone` and `bk-dropped-other-not-self`, where Velle gives only two V41 notes.
 
 ## 6 and 7. `everyFiringLeavesItsRecordForbidden` and `everyFiringLeavesTheRecordsPointingAtItForbidden`
 
@@ -191,6 +237,7 @@ At the level of the whole check, the 23 examples give no error from either side.
 4. **An example that Velle's runtime does not confirm is a Velle error, and nothing here says so.** Velle reports a "fault in Velle" (V9) when the solver's example runs through no unknown and the runtime disagrees. Here the same event gives a Possible verdict with an `UncheckedExample`, which only `--cross-check` lists. The two projects use different judges of an example (Velle's runtime and the evaluator of this project), so the fold must pick one.
 5. **The V16 loop has no counterpart in Velle's question list.** `BodyQuestions.createsInto` exists here and is not one of the ten questions, so nothing in `ConditionProver` can take its place. This is follow-up 9, listed here so that the inventory is complete.
 6. **Velle carries an older copy of this code.** `compiler/src/main/kotlin/velle/conditionsolver/` in Velle holds the copy that the brief mentions (commit 106d149e). `Validator` does not call the copy, so every measurement above ran the Z3 path.
+7. **The checker accepts two specs that Velle's V5 and V27 refuse, because the checker reads facts about reachable states.** In `examples/invoice-void-frozen.velle` and `examples/listing-rejected-sweep.velle`, the state that makes the write reach a frozen or undeletable member cannot occur, since the refusals of the specs keep the two fields apart. Velle's question shows the impossible record and reports an error, and the checker proves the fact by induction and says safe. The measurement found no other difference over 46 pairs. This is the same direction as the other cases where the project proves more than Velle (the proven bounds of question 5), but here the effect is a verdict: replacing V5 and V27 with the gate findings would accept two specs that Velle refuses today. The two specs were written as valid, so the checker's answer is the intended one; whether Velle wants the stronger reading is a decision for the project owner on the Velle side. The question is not in notes/z3-parity.md or notes/follow-ups.md yet.
 
 **Questions that should wait for the fold, and why.**
 
@@ -205,8 +252,8 @@ At the level of the whole check, the 23 examples give no error from either side.
 
 ## What this comparison did not settle
 
-- The delete-reach questions were asked for the delete sites of the examples only, with every refinement and shape that shares the deleted record's base, and not for the writes that V5 checks. V5 asks the same form of question.
-- V40 used every prohibition over an act in place of the prohibitions checked at the door.
 - The V38 numbers are a superset of what Velle's check asks, because the real check asks only about creating rules.
-- Velle's examples hold no error from either side, so the comparison of verdicts that lead to an error rests on the mutants and on the specs in `examples/`, which are few.
+- Velle's examples hold no error from either side for V40, V5, and V27, so the comparison of verdicts that lead to an error rests on the mutants and on the specs in `examples/`, which are few: 3 gate errors from Velle (2 in `examples/` and 1 in the mutants), no V40 error anywhere, and one V41 error.
+- The replica of Velle's list of writes (the reach questions of V5's write sites) leaves out the assignments inside `for each` blocks. The gate comparison, which uses Velle's own diagnostics, found no V5 or V27 error without a pair here, so no such write mattered in these sets.
+- The harness for V40 does not reproduce the rule that Velle skips the check for a spec that another check refuses.
 - Questions 6 to 9 have no counterpart that could be measured.

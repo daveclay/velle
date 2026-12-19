@@ -7,10 +7,10 @@
 | Group | Open items |
 |---|---|
 | Waiting on a decision by the project owner | 4 |
-| Ready to build here, with no decision needed | 1 |
+| Ready to build here, with no decision needed | 0 |
 | Waiting for the fold into Velle, or Velle's own work | 7 |
 | Recorded but not planned, because no spec needs them | 7 |
-| **Total open** | **19** |
+| **Total open** | **18** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
@@ -23,9 +23,9 @@ Closed so far in the discussion about replacing Z3: the 12 steps of the plan, an
 3. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
 4. **Nine small conventions of the prohibitions by moment.** Examples are which moment an `after commit` rule uses and how a rule that names both a commit and a schedule is reported. Most follow the refusal checks, and none changes a verdict in any spec. The project owner can confirm the conventions as a group or change any of them. (notes/prohibitions-by-moment.md, "Open decisions")
 
-## Ready to build here, with no decision needed (1)
+## Ready to build here, with no decision needed (0)
 
-1. **The parts of the inventory that were not measured.** These are the gate findings of V5 and V27, the delete-reach questions for write sites, and V40 asked with Velle's own choice of prohibitions. (notes/z3-parity-inventory.md, "What this comparison did not settle")
+Nothing is ready to build here without a decision.
 
 ## Waiting for the fold into Velle, or Velle's own work (7)
 
