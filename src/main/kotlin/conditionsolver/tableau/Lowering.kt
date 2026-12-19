@@ -120,7 +120,8 @@ private class Lower : Rewriter() {
     /** Decides a test that reads an absent value written in the spec. The conditionals of the test have been split already. */
     private fun foldAbsent(c: Condition): Condition {
         // A derived value is present exactly when its definition is, so the test reads the definition, which the tableau can reason about.
-        if (c is Present) return if (isAbsent(c.value)) Never else if (c.value is DerivedValue) Present(plainValue(c.value)) else c
+        // The definition can be the literal `none` once the split has chosen the `none` arm of a conditional, so the test is folded again.
+        if (c is Present) return if (isAbsent(c.value)) Never else if (c.value is DerivedValue) foldAbsent(Present(plainValue(c.value))) else c
         if (c !is Compare) return c
         val leftAbsent = isAbsent(c.left)
         val rightAbsent = isAbsent(c.right)
