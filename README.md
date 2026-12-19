@@ -994,13 +994,16 @@ rule Remind when Unreminded on Hourly {
 
 When a rule creates a record, no other record points at the new record yet, so a collection that starts from the new record is empty right after the commit. A count or a sum over such a collection reads as zero. A selection `latest(Response for this by respondedOn)` reads as absent, as Velle's runtime reads the selection from an empty collection, and a field read of the absent value, such as `.outcome`, is absent too. So a condition `outcome == "approved"` that reads through the selection is false for the new record, and a condition `outcome == none` is true. `guardOf` and `takesOwnRecordInto` read the selection this way, and the run that confirms an answer agrees with the reading. A selection over a collection that the rule really adds to (the rule creates a `Response` that belongs to the collection) still answers `CouldNotTell`, with a reason of its own. The refusal checks keep the old reading and stop at both cases: the option is a parameter of `BodyEffects` that only `BodyQuestions` sets. The tests are in `src/test/kotlin/conditionsolver/tableau/LatestOfNewRecordTest.kt`.
 
+### A write through a link that may lead back to the record
+
+A rule may write a field through a link, such as `partner.balance = 100`, while the condition that the question reads has `balance` of the rule's own record. The partner may be the record itself, so the write may change the value that the condition reads, or may leave the value alone. `guardOf` and `takesOwnRecordInto` read the two cases. In the first case the link leads to the same record, and the condition reads the written value. In the second case the link leads to another record, and the condition reads the value from before the write. The checker adds the test "the link record is the read record" to each case. The answer Guarded or ProvenCannot needs both cases to hold, and the answer NotGuarded or CanTakeIn still needs the confirming run on the example, which applies the write through the link whether or not the link points back at the record. A rule `flagged = true; partner.balance = 100` guarded by `not flagged` answers Guarded, and `PromoteReferrer` in the loyalty example answers ProvenCannot into `ThankVip`. One read splits on at most two writes, and a read that meets more answers CouldNotTell with a reason. The refusal checks keep the old reading and stop at such a write: the option is a parameter of `BodyEffects` that only `BodyQuestions` sets. The tests are in `src/test/kotlin/conditionsolver/tableau/AliasedWriteTest.kt`.
+
 ### What is not followed yet
 
 A body that deletes the rule's own record with `delete this`, outside every `for each` block, is a guard at once: the record is gone, so the record cannot meet the condition again,
 and the other statements of the body do not matter. A `delete this` inside a block does not count, because the block may run zero times (Velle's compiler reads the body the same way).
 
-Today the effects of a body stop at these statements, and `guardOf` then answers `CouldNotTell` with the reason: a delete of another record, a write
-through a link that may lead back to the record, a filtered left side, and a body with `then`. A body that sets the new record to a choice such as `if note == "x" then this else none` also
+Today the effects of a body stop at these statements, and `guardOf` then answers `CouldNotTell` with the reason: a delete of another record, a filtered left side, and a body with `then`. A write through a link that may lead back to the record is read in two cases (see the section about that write). A body that sets the new record to a choice such as `if note == "x" then this else none` also
 gives `CouldNotTell`, because the tableau reasons about a comparison with such a choice only as an opaque part. The tests in
 `src/test/kotlin/conditionsolver/tableau/GuardOfTest.kt` pin each of these answers, so that a test fails when the effect is added.
 
@@ -1043,8 +1046,7 @@ reads. The tests are in `src/test/kotlin/conditionsolver/tableau/TakesOwnRecordI
 
 ### What is not followed yet
 
-The question follows the same forms as the guard question, so a body with a write through a link that may lead back to the record (`partner.balance = -1`, where the partner may be
-the record itself), a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. The short creation `Shape for x` is followed, as the guard question follows the form. A `for each` block that may run and writes a
+The question follows the same forms as the guard question, so a body with a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. The short creation `Shape for x` is followed, as the guard question follows the form. A `for each` block that may run and writes a
 field that `condition` reads also gives `CouldNotTell`, where Velle's test 14 (`CreditEveryLargeDebtor`) answers "proven" without a chosen rule. The tests of the class pin each of these answers.
 
 ## The question of Velle's check V16 about created records

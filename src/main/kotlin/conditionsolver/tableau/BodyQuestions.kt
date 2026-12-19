@@ -106,7 +106,7 @@ sealed interface CreatingInAnswer {
  */
 class BodyQuestions(private val conditions: Conditions) {
     private val model = conditions.model
-    private val effects = BodyEffects(conditions, RuleWrites(model), absentFromNewRecordCollections = true)
+    private val effects = BodyEffects(conditions, RuleWrites(model), absentFromNewRecordCollections = true, splitAliasedWrites = true)
     private val evaluator = Evaluator(conditions)
 
     /**

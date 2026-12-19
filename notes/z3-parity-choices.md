@@ -29,6 +29,8 @@ rule WarnPartner when Overdrawn on Hourly {
 
 > could not tell: the condition reads balance of this, which may be the record this.partner that a commit of the path writes
 
+Since the commit "Read a write through a link that may lead back in two cases", the rule above answers Guarded. The question reads the write in two cases, one where the partner is the account itself and one where the partner is another account. The line `flagged = true` takes the account out of the condition in both cases, so both close.
+
 A creation in the short `for` form. `Reminder for this` means the same as `Reminder from { task: this }`. The checker followed only the long form on 2026-12-18 at commit 71be9fa. Since the commit "Follow a short creation in the guard question and the V38 question", both questions follow the short form, and the rule below answers Guarded.
 
 ```velle

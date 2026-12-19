@@ -179,10 +179,10 @@ class TakesOwnRecordIntoTest {
         assertCannot(partnerSpec, "DebitPartner", "OpenDelinquencyEpisode", chosenWith = "OpenDelinquencyEpisode")
     }
 
-    /** Velle answers "proven it cannot" without a chosen rule too. The partner may be the record itself, which the effects of a body do not follow yet, so the answer here is an honest "could not tell". */
+    /** Velle answers "proven it cannot" without a chosen rule too. The partner may be the record itself, and the question reads both cases, so the answer is "proven cannot" as well. */
     @Test
-    fun `13 without a chosen rule, a write through a link that may lead back to the record is not followed yet`() {
-        couldNotTell(partnerSpec, "DebitPartner", "OpenDelinquencyEpisode", null, "partner")
+    fun `13 without a chosen rule, a write through a link that may lead back to the record is read in two cases`() {
+        assertCannot(partnerSpec, "DebitPartner", "OpenDelinquencyEpisode")
     }
 
     private val sweepSpec = """

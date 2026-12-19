@@ -154,6 +154,12 @@ internal class BodyEffects(
      * collection, and a field read of the absent value is absent too. Only the guard question and the V38 question set the option, so the refusal checks still stop at such a selection.
      */
     private val absentFromNewRecordCollections: Boolean = false,
+    /**
+     * Whether a read of a field that a commit writes through a link that may lead to the record being read is split into two cases: the link leads to the read record (the
+     * read sees the written value), and the link leads to another record (the read is unchanged). The split is a [Conditional] value on the equality of the two records, which
+     * the tableau already splits into cases. Only the guard question and the V38 question set the option, so the refusal checks still stop at such a read.
+     */
+    private val splitAliasedWrites: Boolean = false,
 ) {
     private val model = conditions.model
 
@@ -406,6 +412,9 @@ internal class BodyEffects(
         else -> false
     }
 
+    /** The most writes through a link that one read may split on. Each write doubles the cases that the tableau explores. */
+    private val maxSplitWrites = 2
+
     /** Reads a field in the state that a [StateMap] describes. */
     private inner class AssignReads(val state: StateMap) {
         /**
@@ -417,13 +426,20 @@ internal class BodyEffects(
             if (entries.isEmpty()) return null
             val of = rewriteOf(v.of)
             entries.firstOrNull { sameRecord(of, it.target) }?.let { return it.value }
-            for (e in entries) {
-                val s = shapeOf(of)
-                if (s == null || sameShape(s, e.shape)) {
-                    throw Unsupported("the condition reads ${v.name} of ${ConditionPrinter.value(of)}, which may be the record ${ConditionPrinter.value(e.target)} that a commit of the path writes")
-                }
+            val shape = shapeOf(of)
+            val may = entries.filter { shape == null || sameShape(shape, it.shape) }
+            if (may.isEmpty()) return v.copy(of = of)
+            if (!splitAliasedWrites) {
+                val e = may.first()
+                throw Unsupported("the condition reads ${v.name} of ${ConditionPrinter.value(of)}, which may be the record ${ConditionPrinter.value(e.target)} that a commit of the path writes")
             }
-            return v.copy(of = of)
+            if (may.size > maxSplitWrites) {
+                throw Unsupported("the condition reads ${v.name} of ${ConditionPrinter.value(of)}, which may be any of ${may.size} records that the path writes, and the checker splits at most $maxSplitWrites")
+            }
+            // The later write wins when two links lead to the read record, so the cases nest from the last write outward.
+            return may.fold(v.copy(of = of) as Value) { read, e ->
+                Conditional(Compare(CompareOp.EQ, e.target, of), e.value, read)
+            }
         }
 
         /**
