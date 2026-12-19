@@ -107,13 +107,13 @@ rule Close when OpenTask on Hourly {
 
 > could not tell: the rule Close orders its writes with then
 
-The last form is a condition that adds up or counts a collection that the rule adds to, for example a condition over `sum of items.price` in a rule that creates an item. The checker stops when a write changes a field that such a sum reads. No short example was run for this form.
+The last form is a condition that adds up or counts a collection that the rule adds to, for example a condition over `sum of items.price` in a rule that creates an item. The checker stops when a write changes a field that such a sum reads. No short example was run for this form. A related case is done: since the commit "Read the latest of a collection that a new record owns as absent", both questions read `latest(...)` over a collection that starts from the record that the rule creates (for example the responses of a new charge attempt) as absent, and a `latest` over a collection that the rule really adds to still stops the question.
 
 **How much this matters.** No ported test needs these forms. No rule in Velle's example specs that V2 or V38 asks about uses them either. In a wider sweep of about 3,200 questions over Velle's example specs, about 60 answers are "could not tell" where Velle proves "cannot". So these forms leave about 60 notices that Velle would not give.
 
 **The choice.** The forms could be added to the guard question and the V38 question only, one form per commit. That part changes no finding in the refusal checks, because the refusal checks do not use those two questions. A second, separate choice is whether the refusal checks should also follow the forms. That half is riskier, because the refusal checks would see more of each body and could report new findings, and a new finding may be a false alarm.
 
-**Decided on 2026-12-18.** The project owner chose the recommendation below: the forms go into the two questions only, one form per commit, and each commit measures how many of the "could not tell" answers that Velle proves are settled. The refusal checks keep their behaviour until a later decision. The short `for` creation is done (see follow-up 8 in notes/z3-parity.md for the numbers).
+**Decided on 2026-12-18.** The project owner chose the recommendation below: the forms go into the two questions only, one form per commit, and each commit measures how many of the "could not tell" answers that Velle proves are settled. The refusal checks keep their behaviour until a later decision. The short `for` creation and the latest selection over a new record's own collection are done (see follow-up 8 in notes/z3-parity.md for the numbers).
 
 **Recommendation.** Add the forms to the two questions, one commit per form, and measure how many of the 60 answers each form settles. The short `for` creation looks cheapest, because the short form only spells a long creation in fewer words. Leave the refusal checks for a later decision, after the numbers are in.
 

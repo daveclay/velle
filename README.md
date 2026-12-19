@@ -990,6 +990,10 @@ rule Remind when Unreminded on Hourly {
 }
 ```
 
+### A latest selection over the responses of a new record
+
+When a rule creates a record, no other record points at the new record yet, so a collection that starts from the new record is empty right after the commit. A count or a sum over such a collection reads as zero. A selection `latest(Response for this by respondedOn)` reads as absent, as Velle's runtime reads the selection from an empty collection, and a field read of the absent value, such as `.outcome`, is absent too. So a condition `outcome == "approved"` that reads through the selection is false for the new record, and a condition `outcome == none` is true. `guardOf` and `takesOwnRecordInto` read the selection this way, and the run that confirms an answer agrees with the reading. A selection over a collection that the rule really adds to (the rule creates a `Response` that belongs to the collection) still answers `CouldNotTell`, with a reason of its own. The refusal checks keep the old reading and stop at both cases: the option is a parameter of `BodyEffects` that only `BodyQuestions` sets. The tests are in `src/test/kotlin/conditionsolver/tableau/LatestOfNewRecordTest.kt`.
+
 ### What is not followed yet
 
 A body that deletes the rule's own record with `delete this`, outside every `for each` block, is a guard at once: the record is gone, so the record cannot meet the condition again,

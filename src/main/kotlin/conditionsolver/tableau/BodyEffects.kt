@@ -146,7 +146,15 @@ internal fun sameRecord(a: Value, b: Value): Boolean = when {
  * Reads the body of a rule as the writes of a commit, and reads conditions in the state after those writes. The class holds what the moved code needs from the analysis that
  * uses it: the [conditions] that resolve the written expressions, and the [writes] that the rules make.
  */
-internal class BodyEffects(private val conditions: Conditions, private val writes: RuleWrites) {
+internal class BodyEffects(
+    private val conditions: Conditions,
+    private val writes: RuleWrites,
+    /**
+     * Whether a `latest` or `first` over a collection that holds nothing before the new record exists is read as absent, as Velle's runtime reads the selection from an empty
+     * collection, and a field read of the absent value is absent too. Only the guard question and the V38 question set the option, so the refusal checks still stop at such a selection.
+     */
+    private val absentFromNewRecordCollections: Boolean = false,
+) {
     private val model = conditions.model
 
     fun shapesNamed(name: String): Set<String> = setOf(name) + model.basesOf(name)
@@ -185,6 +193,7 @@ internal class BodyEffects(private val conditions: Conditions, private val write
 
         private val zero = Literal("integer", "0")
         private val one = Literal("integer", "1")
+        private val none = Literal("none", "none")
 
         /** The value that the new record holds in the field. */
         private fun fieldOf(f: Field): Value {
@@ -292,7 +301,14 @@ internal class BodyEffects(private val conditions: Conditions, private val write
                 Arithmetic("+", Count(collection(v.collection)), Conditional(newMatches(v.collection), one, zero))
             v is Sum && emptyBecauseNew(v.collection) -> zero
             v is Sum && touches(v.collection) -> grownSum(v)
-            (v is Latest && (touches(v.collection) || emptyBecauseNew(v.collection))) -> throw Unsupported("The constraint selects from a collection of ${v.collection.elementShape} records that the rule adds to")
+            v is Latest && absentFromNewRecordCollections && emptyBecauseNew(v.collection) -> none
+            v is Latest && touches(v.collection) -> throw Unsupported("The constraint selects from a collection of ${v.collection.elementShape} records that the rule adds to")
+            v is Latest && emptyBecauseNew(v.collection) -> throw Unsupported("The constraint selects from a collection of ${v.collection.elementShape} records that belong to the created record, and the checker does not read such a selection as absent in this check")
+            v is Field && absentFromNewRecordCollections && !newRecord(v.of) -> {
+                // A field read of an absent record is absent, as in Velle's runtime.
+                val read = super.value(v)
+                if (read is Field && read.of is Literal && (read.of as Literal).kind == "none") none else read
+            }
             else -> super.value(v)
         }
 
