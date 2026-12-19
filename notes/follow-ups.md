@@ -6,23 +6,22 @@
 
 | Group | Open items |
 |---|---|
-| Waiting on a decision by the project owner | 5 |
+| Waiting on a decision by the project owner | 4 |
 | Ready to build here, with no decision needed | 5 |
 | Waiting for the fold into Velle, or Velle's own work | 7 |
 | Recorded but not planned, because no spec needs them | 5 |
-| **Total open** | **22** |
+| **Total open** | **21** |
 
 The list includes every item of notes/z3-parity-choices.md that is still open. Only item 2 of that note waits (follow-up 7, below). The second half of item 1, the refusal checks using the new readings of a body, is under "Recorded but not planned". Items 3, 4, and 5 are decided.
 
-Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 5, 6, 8 (for Velle's example specs), 10, 12, and 13 of notes/z3-parity.md, with the main part of follow-up 4.
+Closed so far in the discussion about replacing Z3: the 12 steps of the plan, and follow-ups 1, 2, 3, 5, 6, 8 (for Velle's example specs), 10, 12, 13, and 15 of notes/z3-parity.md, with the main part of follow-up 4.
 
-## Waiting on a decision by the project owner (5)
+## Waiting on a decision by the project owner (4)
 
-1. **Follow-up 15: close or build the check for a `never` whose `where` part always holds.** The check would bring back one explanation that follow-up 13 lost, in one mutant spec, whose bug `--refusals` still reports as an error. The recommendation is to close the item. (notes/z3-parity.md, follow-up 15)
-2. **Follow-up 7: a created record whose field is a conditional record.** One ported guard test answers "could not tell" where Velle shows an example. (notes/z3-parity-choices.md, item 2)
-3. **Whether a record may enter the same rule twice in one request (Velle's OQ334).** The measurements found no such loop in Velle's example specs. The rest of follow-up 9, the proof that a round of a loop repeats, depends on this decision. (notes/z3-parity.md, follow-up 9; notes/reentry-measurement.md)
-4. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
-5. **Nine small conventions of the prohibitions by moment.** Examples are which moment an `after commit` rule uses and how a rule that names both a commit and a schedule is reported. Most follow the refusal checks, and none changes a verdict in any spec. The project owner can confirm the conventions as a group or change any of them. (notes/prohibitions-by-moment.md, "Open decisions")
+1. **Follow-up 7: a created record whose field is a conditional record.** One ported guard test answers "could not tell" where Velle shows an example. (notes/z3-parity-choices.md, item 2)
+2. **Whether a record may enter the same rule twice in one request (Velle's OQ334).** The measurements found no such loop in Velle's example specs. The rest of follow-up 9, the proof that a round of a loop repeats, depends on this decision. (notes/z3-parity.md, follow-up 9; notes/reentry-measurement.md)
+3. **Follow-up 11: the loop through another record (`bill-loop`).** The item is parked for the project owner to revisit. (notes/z3-parity.md, follow-up 11)
+4. **Nine small conventions of the prohibitions by moment.** Examples are which moment an `after commit` rule uses and how a rule that names both a commit and a schedule is reported. Most follow the refusal checks, and none changes a verdict in any spec. The project owner can confirm the conventions as a group or change any of them. (notes/prohibitions-by-moment.md, "Open decisions")
 
 ## Ready to build here, with no decision needed (5)
 
