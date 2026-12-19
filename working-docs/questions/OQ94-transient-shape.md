@@ -45,6 +45,28 @@ From OQ72, §7 of its file. An external's answer is read by the rule that asked 
 
 Records of a transient shape would come from three places, all outside the system: the caller of an act, an external's answer, and the actor resolver.
 
+### Use 4: a named state that exists only to be prohibited
+
+From Dave, 2026-12-19, while working on the new validator that replaces the SMT solver with a tableau (a method that proves a condition by breaking the condition into cases and closing every case). An author names a state so that a prohibition of that state reads plainly:
+
+```
+act Member {                                   -- a stored act
+    name: text
+    referredBy: one Member?                    -- the member who referred this one, when there is one
+}
+
+shape SelfReferral = Member where referredBy is some and referredBy == this   -- a refinement: members who referred themselves
+never SelfReferral                             -- no member may ever be in SelfReferral
+```
+
+`SelfReferral` is never meant to hold a record. The refinement exists only so that the `never` reads as one word. Yet the declaration looks like any other refinement that holds records, and Velle treats the declaration as one in some cases (Dave, 2026-12-19).
+
+One such case is the generated code. `Codegen.kt` line 53 writes read accessors for every refinement in `model.refinements`, with no exception for a refinement that only a `never` names. For the spec above, the generated `Ex.kt` offers a `selfReferrals()` list, a `selfReferrals` query, a `selfReferral(ref)` lookup, a `SelfReferral` data class, and an `isSelfReferral` flag on every `Member`. Every one of them is empty or false whenever the prohibition holds, so each one is a read that can never return anything.
+
+The same prohibition can already be written without a name, as `never (Member where referredBy is some and referredBy == this)`. That spelling generates no reads. The author loses the one-word name, which is what makes the prohibition easy to read.
+
+This use differs from Uses 1 to 3. A refinement is never stored even today, because the refinement's records are `Member` records. The question for Use 4 is not where records are kept. The question is how an author says that a named state exists only to be prohibited, so that neither a reader nor Velle takes the name for something that holds records. `transient` may be the wrong word for that (§5).
+
 ## 3. Whether an author can tell a transient shape from a stored one
 
 Dave, 2026-12-12: the concern is not the runtime, since Velle already has transient shapes in all but name. The concern is whether an author reading a spec can tell whether a given shape is transient or stored.
@@ -164,6 +186,7 @@ These came up while checking `transient shape` across Velle for OQ72, and are no
 - **A transient shape inside a kept act.** A kept act could carry a `transient` field typed with a transient shape, read at the commit and never stored. Today a transient field holds a plain value only.
 - **Rules over a transient shape.** A rule fires `when` a transient act, because the act is a commit. An external's answer is not a commit, so `rule ... when LoanRiskResult` has no moment to fire at and would be refused. A refinement over a transient shape, used as a filter inside the rule that holds the records, raises no new question.
 - **A `never` over a transient shape.** A `never` over a transient act is a refusal: the request is refused at the door. A `never` over an external's answer would refuse the outside system's answer, and the transaction would roll back (OQ72 D2). That is a new kind of prohibition beside a refusal and a constraint, or a refusal whose caller is the outside system. Neither is in the design principles yet.
+- **A named state that only a `never` uses (Use 4).** One option is to have the compiler infer the answer: a refinement that only a `never` names, and that the `never` prohibits whole, holds no records while the system runs, so the compiler generates no reads for the refinement. Another option is a word on the declaration that says so. A third option is to tell authors to write the condition inside the `never`. Which of the three to choose, and which other parts of Velle (the validator, the diagrams, `velle describe`) take such a name for something that holds records, are not yet decisions.
 - **The inputs of an external.** The input block of OQ72's `external LoanRisk { member: one Member, loans: many Loan }` is a transient shape in all but name, and could be a named one.
 
 ## 6. Work items
