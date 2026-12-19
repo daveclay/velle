@@ -2,6 +2,8 @@
 -- OpenInvoice and creates a payment. Apply fires for the payment and sets the invoice back to "open", so Bill fires again
 -- for the same invoice, forever. Each rule is guarded, so on 2026-12-18 Velle's validator accepted the spec.
 -- takesOwnRecordInto does not see the loop, because the invoice is pushed back by a rule that fires for another record.
+-- Running one invoice committed with status "open" through `velle try` on 2026-12-18 did not finish: the runtime threw
+-- "cascade depth exceeded 500 — quiescence backstop [S3]" from inside the Bill and Apply firings.
 act Invoice {
     total: decimal
     status: text
