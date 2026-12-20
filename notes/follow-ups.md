@@ -24,32 +24,126 @@ Nothing waits on the project owner.
 
 ## Waiting for the fold into Velle, or Velle's own work (9)
 
-1. **V16's graph of rules.** The questions that would give V16 its edges are built here (`guardOf`, `takesOwnRecordInto`, `createsInto`), but the graph and the search for cycles belong to Velle. (notes/z3-parity.md, follow-up 9; notes/z3-parity-inventory.md)
-2. **V38 as a whole check.** The question is ready here, and the check around the question is Velle's. (notes/z3-parity-inventory.md, question 4)
-3. **The four questions behind V10's proofs and the wording of its messages.** The refusal checks replace V10's three proofs with one tree, so dropping those questions is a change to V10. (notes/z3-parity-inventory.md, questions 6 to 9)
-4. **V41, compared check against check.** No one-for-one comparison exists. (notes/z3-parity-inventory.md, question 10)
-5. **One judge of a solver's example.** Velle reports a fault in Velle (V9) when the runtime disagrees with an example, and this project shows the same event only with `--cross-check`. (notes/z3-parity-inventory.md, gaps)
-6. **Velle's older copy of this code** in `velle.conditionsolver`, which Velle's validator does not call. (notes/z3-parity-inventory.md, gaps)
-7. **Velle's runtime throws the cascade limit (S3) as an uncaught exception,** so `velle try` prints a stack trace in place of a report. (notes/z3-parity.md, follow-up 11)
-8. **Follow-up 11: the loop through another record (`bill-loop`).** Under rule 2 of notes/validation-landscape.md, an endless loop is an error only with a run, and the run of this spec hits Velle's uncaught cascade limit (item 7). Moved here from the owner's decisions on 2026-12-19. (notes/z3-parity.md, follow-up 11)
-9. **Velle forbids a record to come back to a rule within one request (OQ334, decided by the project owner on 2026-12-19).** The language, the runtime, and V16 change in Velle first; the project owner expects work in Velle beyond the check. Under rule 2 of notes/validation-landscape.md the check gives an error when the checker can show a run in which a record comes back, and a notice when the checker cannot tell. This project already answers the question for a rule's own record (`takesOwnRecordInto`) and for a created record (`createsInto`). The question for a record that another rule pushes back (follow-up 11, item 8) is the missing piece, and waits until Velle has the rule. A proof that a round of a loop repeats is no longer needed, because one return is already the failure. (notes/reentry-measurement.md; notes/z3-parity.md, follow-ups 9 and 11)
+### 1. The graph of rules for the endless-loop check (V16)
+
+The questions that would give V16 its edges are built here (`guardOf`, `takesOwnRecordInto`, `createsInto`), but the graph and the search for cycles belong to Velle. (notes/z3-parity.md, follow-up 9; notes/z3-parity-inventory.md)
+
+### 2. The check that limits a request to one record (V38), as a whole check
+
+The question is ready here, and the check around the question is Velle's. (notes/z3-parity-inventory.md, question 4)
+
+### 3. The four questions behind the proofs of the prohibition checks (V10), and the wording of their messages
+
+The refusal checks replace V10's three proofs with one tree, so dropping those questions is a change to V10. (notes/z3-parity-inventory.md, questions 6 to 9)
+
+### 4. The check whether one transaction can break a prohibition (V41), compared check against check
+
+No one-for-one comparison exists. (notes/z3-parity-inventory.md, question 10)
+
+### 5. One judge of whether a solver's example is real
+
+Velle reports a fault in Velle (V9) when the runtime disagrees with an example, and this project shows the same event only with `--cross-check`. (notes/z3-parity-inventory.md, gaps)
+
+### 6. Velle's older copy of this code
+
+The copy is in `velle.conditionsolver`, which Velle's validator does not call. (notes/z3-parity-inventory.md, gaps)
+
+### 7. Velle's crash at the limit of chained commits
+
+Velle's runtime throws the cascade limit (S3) as an uncaught exception, so `velle try` prints a stack trace in place of a report. (notes/z3-parity.md, follow-up 11)
+
+### 8. The loop through another record (follow-up 11, `bill-loop`)
+
+Under rule 2 of notes/validation-landscape.md, an endless loop is an error only with a run, and the run of this spec hits Velle's uncaught cascade limit (item 7). Moved here from the owner's decisions on 2026-12-19. (notes/z3-parity.md, follow-up 11)
+
+### 9. Velle forbids a record to come back to a rule within one request (OQ334)
+
+The project owner decided OQ334 on 2026-12-19. The language, the runtime, and V16 change in Velle first; the project owner expects work in Velle beyond the check. Under rule 2 of notes/validation-landscape.md the check gives an error when the checker can show a run in which a record comes back, and a notice when the checker cannot tell. This project already answers the question for a rule's own record (`takesOwnRecordInto`) and for a created record (`createsInto`). The question for a record that another rule pushes back (follow-up 11, item 8) is the missing piece, and waits until Velle has the rule. A proof that a round of a loop repeats is no longer needed, because one return is already the failure. (notes/reentry-measurement.md; notes/z3-parity.md, follow-ups 9 and 11)
 
 ## Not built yet, and useful to a spec that an author could plausibly write (5)
 
 Each of these items concerns a form or a case that an ordinary spec can contain. Today each gives "could not tell", which under rule 2 of notes/validation-landscape.md is a notice. A valid spec therefore gets a notice that it does not deserve, and a wrong spec can lose the error that it deserves. Building an item turns notices into proofs, or into errors that come with a run, and adds no false alarm.
 
-1. **A creation inside a `for each` block answers "could not tell" in `createsInto`** (the rest of follow-up 9). *Effect on existing checks and decisions: none expected.* The reading changes code that the prohibition checks share, so the reading is switched on only for the questions about what a rule sets off, as decided on 2026-12-18 for every new kind of rule, and the prohibition checks keep their verdicts. No example spec creates inside a loop into a condition that a rule waits for, so no verdict of the example specs should move. In a new spec, a "could not tell" can become a proof, or an error with a run that shows a record coming back to its rule, which is what rule 2 and OQ334 ask for. A rule that creates one record for each member of a collection is common, and such a loop is exactly how a record could come back to its rule within one request, which OQ334 forbids. The reading needs the loop variable as an unknown record of the collection's shape in `BodyEffects.effectsOf`, and a run of a block that has members in `TransactionRun`. Both pieces of code are shared with the refusal checks and the witness search. The short creation `Shape for x` is read since 2026-12-19. *Depends on a pending decision: no.* OQ334 is decided, and the work in Velle that OQ334 needs does not block the question here. (notes/z3-parity.md, follow-up 9)
-2. **Rules that the checker cannot follow yet,** in every check that follows what a rule does: a rule that writes inside a `for each` block to a field that a condition reads, a rule that writes through a filtered left side, a rule that uses `then`, a rule that deletes a record other than its own record, and a rule that takes the `latest` of a collection that the same rule adds to. *Effect on existing checks and decisions: none expected.* The decision of 2026-12-18 already covers these kinds of rule: one kind per commit, switched on only for the questions about what a rule sets off, with the change of answers measured before each commit. The measurement of follow-up 8 found no answer over the example specs that needs these kinds, so no verdict there should move. A rule that writes inside a loop and a rule that deletes a related record are ordinary rules to write. Each kind is one commit, and each commit measures how many answers move. The loop kind shares its reading with item 1, so the two items are best built together. *Depends on a pending decision: no.* (notes/z3-parity.md, follow-up 8)
-3. **Five kinds of rule that the prohibition checks cannot follow yet, although other checks can.** *Effect on existing checks and decisions: large.* This is the item that changes the verdicts of the central check. On 2026-12-18 the project owner chose to keep the prohibition checks unchanged until the new readings were measured, so this item is the later decision that the choice left open, not a reversal. Turning the readings on can move existing verdicts from "could not tell" to safe, or to an error with a run, in specs that use any of the five kinds of rule (membership's `SendWelcome` is one). Every changed verdict over the example specs and the mutants goes to the project owner before the commit. The prohibition checks (the refusal checks, `Refusals.kt`) ask whether a rule can leave a `never` broken, which is the core of the validator. The questions about what a rule sets off ask whether a rule fires again for the same record, moves its record into another rule's condition, or creates a record that sets a rule off. Since 2026-12-18 those questions follow five kinds of rule that the prohibition checks still answer "could not tell" about: a rule that creates with the short form `Reminder for this`, a rule that names a creation with `as`, a rule with a `for each` loop over a collection that may be empty, a rule that writes through a link that may lead back to the rule's own record (`partner.balance`), and a rule that reads the `latest` response of a record that the same rule just created. The project owner chose on 2026-12-18 to keep the prohibition checks unchanged until the new readings were measured. Turning the readings on is a switch, but the switch changes the central verdicts, so the change is measured over every example spec first, and every changed verdict is shown to the project owner. The value grows with items 1 and 2. *Depends on a pending decision: no, but the item ends in one.* The project owner reviews every changed verdict before the commit. (notes/z3-parity-choices.md, item 1)
-4. **The witness search often runs out of time on the question whether a rule moves its record into another rule's condition.** *Effect on existing checks and decisions: small.* A better search changes answers from "could not tell" back to "moves the record in", each with a run, so rule 2 still holds. No error that Velle reports today depends on these answers. A larger time limit would make `--check` slower on the specs named below. The question matters to any spec that limits a request to one record and has a rule that moves records into a condition, and there a real error becomes a notice when the search runs out of time. Since commit b8ef392 such an answer needs a run that starts with no stored records. Over 74 specs, 21 of 26 such answers became "could not tell", 20 of them at the limit of 10 seconds, in expense-reimbursement, membership and its mutants, and payments. None of these answers is part of an error that Velle reports today, because none of the specs has a limit of one record that the move breaks. A better guide for the search, or a larger limit, may recover them. *Depends on a pending decision: no.* (notes/validation-landscape.md, "Rule 2 for the questions about what a rule sets off")
-5. **A negative duration literal, such as `-90 seconds`.** *Effect on existing checks and decisions: none.* No example spec writes a negative duration, so no verdict moves, and no decision touches the form. An author can write the literal naturally. The resolver reads the literal as `0 - duration`, which neither the tableau nor the evaluator reads, so a condition such as `x == -90 seconds` stays unread and gives a notice. A spec can write `x + 90 seconds == 0 seconds` instead. Found while the difference of two date-times was built. *Depends on a pending decision: no.* (notes/z3-parity.md, follow-up 4)
+### 1. A rule that creates a record inside a `for each` loop
+
+This is the rest of follow-up 9. Today `createsInto` answers "could not tell" about such a rule. A rule that creates one record for each member of a collection is common, and such a loop is exactly how a record could come back to its rule within one request, which OQ334 forbids. The reading needs the loop variable as an unknown record of the collection's shape in `BodyEffects.effectsOf`, and a run of a block that has members in `TransactionRun`. Both pieces of code are shared with the prohibition checks and the witness search. The short creation `Shape for x` is read since 2026-12-19. (notes/z3-parity.md, follow-up 9)
+
+**Effect on existing checks and decisions: none expected.** The reading changes code that the prohibition checks share, so the reading is switched on only for the questions about what a rule sets off, as decided on 2026-12-18 for every new kind of rule, and the prohibition checks keep their verdicts. No example spec creates inside a loop into a condition that a rule waits for, so no verdict of the example specs should move. In a new spec, a "could not tell" can become a proof, or an error with a run that shows a record coming back to its rule, which is what rule 2 and OQ334 ask for.
+
+**Depends on a pending decision: no.** OQ334 is decided, and the work in Velle that OQ334 needs does not block the question here.
+
+### 2. Other kinds of rule that the checker cannot follow yet
+
+No check that follows what a rule does can follow these kinds of rule yet: a rule that writes inside a `for each` block to a field that a condition reads, a rule that writes through a filtered left side, a rule that uses `then`, a rule that deletes a record other than its own record, and a rule that takes the `latest` of a collection that the same rule adds to. A rule that writes inside a loop and a rule that deletes a related record are ordinary rules to write. Each kind is one commit, and each commit measures how many answers move. The loop kind shares its reading with item 1, so the two items are best built together. (notes/z3-parity.md, follow-up 8)
+
+**Effect on existing checks and decisions: none expected.** The decision of 2026-12-18 already covers these kinds of rule: one kind per commit, switched on only for the questions about what a rule sets off, with the change of answers measured before each commit. The measurement of follow-up 8 found no answer over the example specs that needs these kinds, so no verdict there should move.
+
+**Depends on a pending decision: no.**
+
+### 3. Five kinds of rule that the prohibition checks cannot follow yet, although other checks can
+
+The prohibition checks (the refusal checks, `Refusals.kt`) ask whether a rule can leave a `never` broken, which is the core of the validator. The questions about what a rule sets off ask whether a rule fires again for the same record, moves its record into another rule's condition, or creates a record that sets a rule off. Since 2026-12-18 those questions follow five kinds of rule that the prohibition checks still answer "could not tell" about: a rule that creates with the short form `Reminder for this`, a rule that names a creation with `as`, a rule with a `for each` loop over a collection that may be empty, a rule that writes through a link that may lead back to the rule's own record (`partner.balance`), and a rule that reads the `latest` response of a record that the same rule just created. Turning the readings on for the prohibition checks is a switch. The value grows with items 1 and 2. (notes/z3-parity-choices.md, item 1)
+
+**Effect on existing checks and decisions: large.** This is the item that changes the verdicts of the central check. On 2026-12-18 the project owner chose to keep the prohibition checks unchanged until the new readings were measured, so this item is the later decision that the choice left open, not a reversal. Turning the readings on can move existing verdicts from "could not tell" to safe, or to an error with a run, in specs that use any of the five kinds of rule (membership's `SendWelcome` is one). The change is measured over every example spec and every mutant first.
+
+**Depends on a pending decision: no, but the item ends in one.** The project owner reviews every changed verdict before the commit.
+
+### 4. The search for a run often runs out of time
+
+The search runs out of time on the question whether a rule moves its record into another rule's condition. The question matters to any spec that limits a request to one record and has a rule that moves records into a condition, and there a real error becomes a notice when the search runs out of time. Since commit b8ef392 such an answer needs a run that starts with no stored records. Over 74 specs, 21 of 26 such answers became "could not tell", 20 of them at the limit of 10 seconds, in expense-reimbursement, membership and its mutants, and payments. A better guide for the search, or a larger limit, may recover them. (notes/validation-landscape.md, "Rule 2 for the questions about what a rule sets off")
+
+**Effect on existing checks and decisions: small.** A better search changes answers from "could not tell" back to "moves the record in", each with a run, so rule 2 still holds. None of these answers is part of an error that Velle reports today, because none of the specs has a limit of one record that the move breaks. A larger time limit would make `--check` slower on the specs named above.
+
+**Depends on a pending decision: no.**
+
+### 5. A negative duration, such as `-90 seconds`
+
+An author can write the literal naturally. The resolver reads the literal as `0 - duration`, which neither the tableau nor the evaluator reads, so a condition such as `x == -90 seconds` stays unread and gives a notice. A spec can write `x + 90 seconds == 0 seconds` instead. Found while the difference of two date-times was built. (notes/z3-parity.md, follow-up 4)
+
+**Effect on existing checks and decisions: none.** No example spec writes a negative duration, so no verdict moves, and no decision touches the form.
+
+**Depends on a pending decision: no.**
 
 ## Not built yet, and esoteric (5)
 
 These items concern a form that an author rarely writes, a question that no check asks, or no missing capability at all.
 
-1. **Follow-up 7: a created record whose field is a conditional record,** such as `if note == "x" then this else none`. *Effect on existing checks and decisions: small.* One ported test (GuardProofTest test 8) would move from "could not tell" to the answer that Velle gives, and under rule 2 that answer would need a run. On 2026-12-19 rule 2 settled the item as an allowed notice, and building the reading keeps to that decision. One ported guard test answers "could not tell" where Velle shows an example. Under rule 2, "could not tell" is an allowed notice, and the form is unusual. *Depends on a pending decision: no.* (notes/z3-parity-choices.md, item 2)
-2. **The question whether a rule on a transient act fires again for the same record can never find a run.** *Effect on existing checks and decisions: small.* The answer for OpenLoan in loan-request would move from "could not tell" to "does not fire again", which is exact, and no check asks the question. The question whether a rule moves its record into another rule's condition already skips a transient record, so the change copies an existing choice. A transient act leaves the stored records when the commit that brings the act closes, so the test "the record still meets the condition after the transaction" never holds, and the answer is "could not tell" (loan-request, OpenLoan). Velle's V2 asks only rules on a schedule or behind `after commit`, which a transient act never sets off, so no check asks this question. Skipping the question for a transient base, as the V38 question already does, would make the answer exact. *Depends on a pending decision: no.* (notes/validation-landscape.md, "Rule 2 for the questions about what a rule sets off")
-3. **An advisory for a part of the spec that never matters:** a refinement that a prohibition empties and that no rule uses as a trigger, or a read that is always empty for stored records. *Effect on existing checks and decisions: needs a decision.* The advisory would add new lines to existing specs, such as membership's `never SelfReferral`, and the question whether to add the advisory is open decision 1 of notes/prohibitions-by-moment.md. The advisory must also keep to rule 1, under which a definition is judged as the spec writes the definition, without the prohibitions. Authors often name a bad state and forbid the state (`never SelfReferral`), so such an advisory would mostly report what the author meant. A rule that can never fire is already reported. *Depends on a pending decision: yes,* open decision 1 of notes/prohibitions-by-moment.md, which is not decided. (notes/prohibitions-by-moment.md, open decision 1)
-4. **The mutant `mem-selfreferral-widened`,** whose planted bug the condition check of `--check` misses. *Effect on existing checks and decisions: would reverse a decision.* For the condition check to catch the bug, the check would have to judge the refinement with the prohibitions applied, which goes against rule 1 and the convention that a definition is asked without prohibitions. The item should stay as it is. The refusal checks already catch the bug with the right example (notes/mutation-scorecard.md), so the spec is not accepted in silence. *Depends on a pending decision: no.* (notes/prohibitions-by-moment.md)
-5. **Answers where this project proves more than Velle:** 31 V38 answers prove "cannot" and 18 show a confirmed example where Velle says "not proven". *Effect on existing checks and decisions: none here.* Nothing is built in this project. The fold decides which answer Velle reports. These are not gaps and need no code. The fold must decide which answer Velle reports. *Depends on a pending decision: yes,* the fold's choice of which answer Velle reports. (notes/z3-parity.md, follow-up 8)
+### 1. A created record whose field is a conditional record (follow-up 7)
+
+An example of such a field is `if note == "x" then this else none`. One ported guard test (GuardProofTest test 8) answers "could not tell" where Velle shows an example. Under rule 2, "could not tell" is an allowed notice, and the form is unusual. (notes/z3-parity-choices.md, item 2)
+
+**Effect on existing checks and decisions: small.** The ported test would move from "could not tell" to the answer that Velle gives, and under rule 2 that answer would need a run. On 2026-12-19 rule 2 settled the item as an allowed notice, and building the reading keeps to that decision.
+
+**Depends on a pending decision: no.**
+
+### 2. Whether a rule on a transient act fires again
+
+The question whether a rule on a transient act fires again for the same record can never find a run. A transient act leaves the stored records when the commit that brings the act closes, so the test "the record still meets the condition after the transaction" never holds, and the answer is "could not tell" (OpenLoan in loan-request). Velle asks the question only of rules on a schedule or behind `after commit` (V2), which a transient act never sets off, so no check asks this question. (notes/validation-landscape.md, "Rule 2 for the questions about what a rule sets off")
+
+**Effect on existing checks and decisions: small.** Skipping the question for a transient record would make the answer for OpenLoan "does not fire again", which is exact, and no check asks the question. The question whether a rule moves its record into another rule's condition already skips a transient record, so the change copies an existing choice.
+
+**Depends on a pending decision: no.**
+
+### 3. A notice for a part of the spec that never matters
+
+The notice would cover a refinement that a prohibition empties and that no rule uses as a trigger, or a read that is always empty for stored records. Authors often name a bad state and forbid the state (`never SelfReferral`), so such a notice would mostly report what the author meant. A rule that can never fire is already reported. (notes/prohibitions-by-moment.md, open decision 1)
+
+**Effect on existing checks and decisions: needs a decision.** The notice would add new lines to existing specs, such as membership's `never SelfReferral`. The notice must also keep to rule 1, under which a definition is judged as the spec writes the definition, without the prohibitions.
+
+**Depends on a pending decision: yes.** Open decision 1 of notes/prohibitions-by-moment.md asks whether to add the notice, and the decision is not taken.
+
+### 4. The mutant `mem-selfreferral-widened`
+
+The condition check of `--check` misses the planted bug of this mutant. The prohibition checks already catch the bug with the right example (notes/mutation-scorecard.md), so the spec is not accepted in silence. (notes/prohibitions-by-moment.md)
+
+**Effect on existing checks and decisions: would reverse a decision.** For the condition check to catch the bug, the check would have to judge the refinement with the prohibitions applied, which goes against rule 1 and the convention that a definition is asked without prohibitions. The item should stay as it is.
+
+**Depends on a pending decision: no.**
+
+### 5. Answers where this project proves more than Velle
+
+On the question whether a rule moves its record into another rule's condition (V38), 31 answers here prove "cannot" and 18 show a confirmed example where Velle says "not proven". These are not gaps and need no code. (notes/z3-parity.md, follow-up 8)
+
+**Effect on existing checks and decisions: none here.** Nothing is built in this project.
+
+**Depends on a pending decision: yes.** When the checker moves into Velle, someone decides which answer Velle reports.
