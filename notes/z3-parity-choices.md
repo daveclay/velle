@@ -1,6 +1,6 @@
 # The choices left in the Z3 parity work
 
-**Status (2026-12-19): done.** Item 2 was settled by the two rules of notes/validation-landscape.md and is recorded but not planned. Items 3, 4, and 5 are decided, and item 1 is decided (2026-12-18) and done for Velle's example specs (the forms that remain unfollowed are listed in follow-up 8 of the hub). The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
+**Status (2026-12-19): done.** Item 2 was settled by the two rules of notes/validation-landscape.md, and notes/follow-ups.md sorts the item as esoteric and not built yet. Items 3, 4, and 5 are decided, and item 1 is decided (2026-12-18) and done for Velle's example specs (the forms that remain unfollowed are listed in follow-up 8 of the hub). The hub of the discussion is notes/z3-parity.md, which holds the full record. This note repeats only what is needed to decide the items that were left, and gives a recommendation for each.
 
 All 12 steps of the plan are done. Every example under `examples/z3-parity/` that can never hold is now Contradictory, except `LowerOdd` and `RemOdd`, which stay unread on purpose. The guard question (`guardOf`) and the V38 question (`takesOwnRecordInto`) exist as typed APIs. On Velle's example specs, both agree with Velle and give no false alarm.
 
