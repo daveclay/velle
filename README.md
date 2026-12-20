@@ -994,7 +994,7 @@ BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.All)           //
 BodyQuestions(conditions).guardOf("TopUp", AssumedProhibitions.Only(setOf(1)))  // the prohibitions with these numbers, counted from 1
 ```
 
-The three body questions use the same default. Whether Velle's text for V2 should assume the prohibitions is a question for the Velle side (see `notes/z3-parity.md`).
+The three questions about what a rule sets off (whether the rule fires again for the same record, moves its record into another rule's condition, or creates a record that sets a rule off) use the same default. Whether Velle's text for V2 should assume the prohibitions is a question for the Velle side (see `notes/z3-parity.md`).
 
 ### Bodies with a `for each` block
 

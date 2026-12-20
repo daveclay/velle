@@ -19,7 +19,7 @@ The whole run takes about a minute. Nothing was sampled. One note on fairness ap
 
 ## The three classes
 
-Class A means that the question stands alone: a condition question over one record, or a body question, that this project answers with the same inputs and the same three-way answer, so the two answers can be compared one for one now. Class B means that the matching code here answers a broader or differently shaped question, usually a whole check, so a comparison needs an adapter or has to be made at the level of the check. Class C means that the question only makes sense inside the surrounding Velle check: the rows that the question follows, the wording that the question feeds, or the graph that decides what is asked. These are best tackled after the validator is folded into Velle, where the two projects can share the code that chooses the questions.
+Class A means that the question stands alone: a condition question over one record, or a question about what a rule does, that this project answers with the same inputs and the same three-way answer, so the two answers can be compared one for one now. Class B means that the matching code here answers a broader or differently shaped question, usually a whole check, so a comparison needs an adapter or has to be made at the level of the check. Class C means that the question only makes sense inside the surrounding Velle check: the rows that the question follows, the wording that the question feeds, or the graph that decides what is asked. These are best tackled after the validator is folded into Velle, where the two projects can share the code that chooses the questions.
 
 ## The ten questions at a glance
 

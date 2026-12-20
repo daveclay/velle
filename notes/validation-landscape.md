@@ -142,7 +142,7 @@ The project went back and forth in two places, and nearly did so in a third.
 
 3. **Gap 7, the frozen invoice and the rejected listing: a decision that was nearly asked twice.** The inventory note found that Velle refuses `examples/invoice-void-frozen.velle` (V5) and `examples/listing-rejected-sweep.velle` (V27), while this project accepts both. Claude was about to ask whether V5 and V27 should judge reachable states. The project owner had already decided this on 2026-12-12: the gates are judged "in a state the rules can actually produce", and the rejected-listing sweep was the very case that the owner accepted as a legitimate spec. Gap 7 needs no new decision. The gap is the 2026-12-12 decision, seen from Velle's side.
 
-## Rule 2 for the body questions (built 2026-12-19)
+## Rule 2 for the questions about what a rule sets off (built 2026-12-19)
 
 The three questions about what a rule's body does (`guardOf`, `takesOwnRecordInto`, and `createsInto`) now follow rule 2 on both sides. A proof of safety assumes the prohibitions of the rule's moment (commit f15a4cb), and a "can" answer carries a run that starts with no stored records and shows the failure (commit b8ef392). Without such a run, the answer is "could not tell", with the unconfirmed answer kept. Because a record may not come back to a rule within one request (OQ334), a run that Velle's cascade bound cuts short counts as the failure when the run shows the record coming back. Without that, every real endless loop would have lost its error, since an endless loop never settles.
 
