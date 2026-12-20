@@ -172,7 +172,7 @@ The project owner confirmed both rules on 2026-12-19, and the open items resolve
 
 | open item (notes/follow-ups.md) | what the rules say |
 |---|---|
-| The guard question's prohibitions (new, item 2 above) | Decided: the guard question takes the rule's moment, which reverses the default chosen on 2026-12-17. The change is ready to build. The build measures the effect on every example spec, and the project owner sees any changed verdict before the commit. |
+| The guard question's prohibitions (new, item 2 above) | Decided: the guard question takes the rule's moment, which reverses the default chosen on 2026-12-17. Built on 2026-12-19 (commit f15a4cb), with the 10 changed answers listed in item 2 above. |
 | Gap 7 | Already decided on 2026-12-12. Nothing to add. |
 | Follow-up 7, a created record with a conditional field | Group 2. The answer "could not tell" is a notice, which the rules allow. Moved to "recorded but not planned". |
 | Follow-up 11, the bill loop | Group 2. An endless loop is an error only with a run, and the run here hits Velle's runtime crash, which is Velle's item. Moved to "waiting for the fold". |
