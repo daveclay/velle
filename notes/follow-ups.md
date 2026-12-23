@@ -88,13 +88,22 @@ The prohibition checks (the refusal checks, `Refusals.kt`) ask whether a rule ca
 
 **Depends on a pending decision: no, but the item ends in one.** The project owner reviews every changed verdict before the commit.
 
-### 4. The search for a sequence of requests that shows a rule moving a record often runs out of time
+### 4. The question whether a rule moves its record into another rule's condition often ends as "could not tell"
 
-A run is a sequence of requests and clock ticks that starts with no stored records, that Velle's runtime accepts step by step, and that ends in the failure that a check reports. Under rule 2 a check of the running system gives an error only with such a run, and the witness search (`WitnessSearch.kt`) looks for one. The search often runs out of time on the question whether a rule moves its record into another rule's condition. The question matters to any spec that limits a request to one record and has a rule that moves records into a condition, and there a real error becomes a notice when the search runs out of time. Since commit b8ef392 such an answer needs a run that starts with no stored records. Over 74 specs, 21 of 26 such answers became "could not tell", 20 of them at the limit of 10 seconds, in expense-reimbursement, membership and its mutants, and payments. A better guide for the search, or a larger limit, may recover them. (notes/validation-landscape.md, "Rule 2 for the questions about what a rule sets off")
+A run is a sequence of requests and clock ticks that starts with no stored records, that Velle's runtime accepts step by step, and that ends in the failure that a check reports. Under rule 2 a check of the running system gives an error only with such a run, and the witness search (`WitnessSearch.kt`) looks for one. Since commit b8ef392 the answer "moves the record in" needs such a run. Over 74 specs, 21 of 26 such answers became "could not tell", in expense-reimbursement, membership and its mutants, and payments. The question matters to any spec that limits a request to one record and has a rule that moves records into a condition, because there a real error becomes a notice.
 
-**Effect on existing checks and decisions: small.** A better search changes answers from "could not tell" back to "moves the record in", each with a run, so rule 2 still holds. None of these answers is part of an error that Velle reports today, because none of the specs has a limit of one record that the move breaks. A larger time limit would make `--check` slower on the specs named above.
+**What the investigation of 2026-12-23 found.** The 21 answers come from four questions, and a longer time limit is not the answer: twelve times the budget (two minutes for each question) found nothing more.
 
-**Depends on a pending decision: no.**
+- *Payments, `ReserveStock` into `ShipOrder` and into `ReleaseStockOnExhaustion`.* No run exists. The tableau's example is an order that was stored before the transaction and has no stock reservation, and the spec can never produce such an order, because `ReserveStock` gives every order its reservation in the transaction that brings the order in. The true answer is "cannot". The way to reach it is a proof that uses a fact the rules prove ("every stored order has a reservation"), which rule 2 allows; a better search can never help.
+- *Membership, `RestoreService` into `RenewMembership`.* A run of 8 steps exists: a plan, a sign-up, the monthly charge, the charge applied, the nightly suspension, a deposit, the deposit applied, and a nightly tick more than 30 days after the charge. The search never finds the run, because the search spends its states adding more plans and sign-ups. A prototype that keeps a new state only when the state shows a value, or a pair of values, not seen before found the run in about 20 seconds (kept outside the project). The project owner judged on 2026-12-23 that a second, longer search is not a good answer and is unlikely to give insight, so the prototype is not built.
+- *Membership, `OpenDelinquencyEpisode` into `OpenAccountReview`.* The member must go delinquent three times, which needs more than the limit of 12 steps.
+- *Expense-reimbursement, `Approve` into `Reimburse`.* No run exists, because the spec rolls back every transaction, as the spec intends.
+
+So the insight is that half of the questions are about states no run produces, and these call for a proof of "cannot", not for a search. (notes/validation-landscape.md, "Rule 2 for the questions about what a rule sets off")
+
+**Effect on existing checks and decisions: small.** A proof of "cannot" from facts the rules prove changes answers from "could not tell" to "cannot". None of these answers is part of an error that Velle reports today, because none of the specs has a limit of one record that the move breaks. The proof is new reasoning in the questions about what a rule sets off, and the prohibition checks would not change.
+
+**Depends on a pending decision: no.** Rule 2 already allows a proof to use the facts that the rules prove.
 
 ### 5. A negative duration, such as `-90 seconds`
 
