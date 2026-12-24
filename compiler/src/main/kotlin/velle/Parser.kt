@@ -598,7 +598,7 @@ class Parser(private val tokens: List<Token>) {
     }
 
     /**
-     * `Subject requires <predicate>` — the requirement spelling of a prohibition
+     * `Subject requires <predicate>` — the requirement spelling of a constraint
      * (Reference §21): every Subject satisfies the predicate. Desugared here to
      * `never (Subject where <complement>)`, with the complement pushed through
      * the predicate so the rest of the compiler sees the same forbidden

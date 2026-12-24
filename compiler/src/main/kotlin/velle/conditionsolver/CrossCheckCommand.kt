@@ -3,7 +3,7 @@ package velle.conditionsolver
 import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.map.RefinementMap
 import velle.conditionsolver.tableau.CheckOutcome
-import velle.conditionsolver.tableau.ProhibitionUse
+import velle.conditionsolver.tableau.ConstraintUse
 import velle.conditionsolver.tableau.RefusalFinding
 import velle.conditionsolver.tableau.RefusalKind
 import velle.conditionsolver.tableau.Refusals
@@ -14,7 +14,7 @@ private const val CROSS_CHECK_EXAMPLES = ReportFolders.VELLE_EXAMPLES
 
 /**
  * Asks the questions of the refinement map, and the question of whether each refinement and each rule can hold, under every setting
- * of the prohibitions, for one spec or for every example spec. Every `Possible` verdict of a branch with no count or sum is turned into
+ * of the constraints, for one spec or for every example spec. Every `Possible` verdict of a branch with no count or sum is turned into
  * an example from the sketch and the witness of the comparisons, and the independent evaluator checks the example. The program prints
  * every verdict that the evaluator disagrees with, together with the example.
  */
@@ -28,8 +28,8 @@ fun crossCheck(specPath: String?) {
     val reasons = java.util.TreeMap<String, Int>()
     for (spec in specs) {
         val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) { continue }
-        for (use in ProhibitionUse.entries) {
-            val tableau = Tableau(conditions, prohibitionUse = use)
+        for (use in ConstraintUse.entries) {
+            val tableau = Tableau(conditions, constraintUse = use)
             RefinementMap.build(conditions, spec.nameWithoutExtension, tableau, useFacts = false)
             for (refinement in conditions.refinements) refinement.bases.singleOrNull()?.let { tableau.canHold(it, conditions.expanded(refinement.condition)) }
             for (rule in conditions.rules) rule.bases.singleOrNull()?.let { tableau.canHold(it, conditions.expanded(rule.condition)) }
@@ -39,7 +39,7 @@ fun crossCheck(specPath: String?) {
             disagreements += stats.exactDisagreements.size
             unchecked += stats.exactUnchecked.size
             stats.exactUncheckedWhy.forEach { reasons.merge(it.replace(Regex("record #\\d+|#\\d+|\\bpart \\d+ of the question"), "").replace(Regex("the refinement \\w+"), "the refinement").take(110), 1, Int::plus) }
-            println("${spec.nameWithoutExtension} (prohibitions ${use.word}): ${stats.questions} questions, ${stats.exactChecked} exact Possible verdicts checked, " +
+            println("${spec.nameWithoutExtension} (constraints ${use.word}): ${stats.questions} questions, ${stats.exactChecked} exact Possible verdicts checked, " +
                 "${stats.closingSucceeded} verdicts closed by an example, ${stats.exactDisagreements.size} disagreements, ${stats.exactUnchecked.size} unchecked")
             stats.exactDisagreements.forEach { println("  DISAGREEMENT: $it") }
         }

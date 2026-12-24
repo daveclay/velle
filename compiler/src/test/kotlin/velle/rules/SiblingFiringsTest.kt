@@ -77,7 +77,7 @@ class SiblingFiringsTest {
         for (ruleName in listOf("OpenDelinquencyEpisode", "OpenOwingEpisode")) {
             for (moment in velle.translation.FiringMoment.entries) {
                 val answer = velle.solver.Solver.forOneQuestion().use { solver ->
-                    velle.translation.NeverQuestions(model, solver).keepsTheProhibition(model.rules.getValue(ruleName), atMostOne, moment, listOf(atMostOne)).answer
+                    velle.translation.NeverQuestions(model, solver).keepsTheConstraint(model.rules.getValue(ruleName), atMostOne, moment, listOf(atMostOne)).answer
                 }
                 // the count of open flags and the rule's `exists` test are read from one count. A firing without a request
                 // reads its condition again, so there is no open flag before it and one after. A firing inside a commit's

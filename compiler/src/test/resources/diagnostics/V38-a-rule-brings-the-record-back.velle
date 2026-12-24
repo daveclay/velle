@@ -1,5 +1,5 @@
 -- A rule whose commit sets off another that takes the account out of and back into the condition of the one rule that opens
--- a flag, so that rule fires twice, where a prohibition limits an account to one open flag.
+-- a flag, so that rule fires twice, where a constraint limits an account to one open flag.
 act Account {
     balance: decimal
     recharged: boolean initially false

@@ -13,15 +13,15 @@ import velle.validation.*
  * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
  * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
  * V12 asks the solver nothing: it accepts a read of one record of a refinement
- * by the prohibition that limits the record to one, found by its spelling.
+ * by the constraint that limits the record to one, found by its spelling.
  * V38 checks that the rules
- * keep that prohibition inside a commit, where a firing runs without its
+ * keep that constraint inside a commit, where a firing runs without its
  * condition read again: it is an error when the solver shows one record that
  * two creating rules are chosen for, or that a rule chosen with a creating rule
  * takes into a second creating rule's condition, and advisory A13 where the
  * solver could not tell; it runs no rule (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
  * meet a condition, and whether any record of an act meets none of the
- * prohibitions checked at its own commit, and are errors only on the solver's
+ * constraints checked at its own commit, and are errors only on the solver's
  * proof that none can (`validation/ContradictingStatementsCheck.kt`). V29 accepts such a limit beside a
  * creating rule that fires without a request by how the rule is written.
  * Still open: the body translation does
@@ -105,14 +105,14 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
         checkDeleteStranding()         // V28 (OQ37: the V17 mirror at deletion; deletion-side forms transaction-bound)
         checkDeletionSideReferences()  // V24 (OQ37-R14: a deletion-side body keeps no reference to its subject)
         checkDeleterReachesBareLeaving() // A6 (advisory, OQ37-R18: the omission hazard)
-        checkNeverMakesRequired()        // A8 (advisory): a prohibition that is a required declaration said the long way round
+        checkNeverMakesRequired()        // A8 (advisory): a constraint that is a required declaration said the long way round
         checkDeadTriggerHalves()       // A2 (advisory, OQ37-R17/R19: inert `not deleted` / inert `leaving`)
         checkDriftExposedPartitions() // A4 (advisory)
         checkContention()             // A5 (advisory, OQ40)
         checkDeadOptionality()        // A2 (advisory: `? initially required` nothing can absent)
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
         checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
-        checkRulesAgainstProhibitions() // V41 (a rule and a prohibition that cannot both take effect, over an act's whole transaction)
+        checkRulesAgainstConstraints() // V41 (a rule and a constraint that cannot both take effect, over an act's whole transaction)
         checkSentencesReadBeforeTheirRule() // A11 (advisory): a sentence about a stored record, written over a request and read before its rule
         reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
@@ -201,10 +201,10 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
     /** Every commit the spec can make: each act, each closure part, and each rule's creations, writes, and deletes. */
     internal val possibleCommits: List<PossibleCommit> by lazy { listPossibleCommits() }
 
-    /** The prohibitions a proof may take as given: no rule writes a field they read or deletes a record of another shape they consult. */
+    /** The constraints a proof may take as given: no rule writes a field they read or deletes a record of another shape they consult. */
     internal val spendableNevers: List<NeverDecl> by lazy { findSpendableNevers() }
 
-    /** The ordinals into `model.nevers` of the prohibitions checked once, at the act's own commit, before any rule runs. */
+    /** The ordinals into `model.nevers` of the constraints checked once, at the act's own commit, before any rule runs. */
     val doorNevers: Set<Int> by lazy { findDoorNevers() }
 
     /** Each refinement's name to the names of the refinements its predicate mentions. */

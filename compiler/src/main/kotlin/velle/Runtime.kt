@@ -24,7 +24,7 @@ import java.time.ZoneId
  * - [CommitProcessor]: one commit applied, and the rules it fires pinned.
  * - [RuleFiring]: a rule's body run for one subject.
  * - [Watchers]: the conditions watched across a commit.
- * - [Prohibitions]: `never` checked at the door and at the transaction end.
+ * - [Constraints]: `never` checked at the door and at the transaction end.
  * - [TickRunner]: a schedule's rules run over their members.
  * - [Visibility]: which records and fields a viewer is returned.
  */
@@ -57,7 +57,7 @@ class VelleSystem(
     internal val actInput = ActInput(this)
     internal val commitProcessor = CommitProcessor(this)
     internal val ruleFiring = RuleFiring(this)
-    internal val prohibitions = Prohibitions(this)
+    internal val constraints = Constraints(this)
     private val actCommitter = ActCommitter(this)
     private val tickRunner = TickRunner(this)
     private val visibility = Visibility(this)
@@ -202,7 +202,7 @@ class VelleSystem(
     ): CommitResult = scope { actCommitter.commit(shape, suppliedFields, parts, actor) }
 
     /**
-     * A dry run of [commit]: the act is read, its rules run, and its prohibitions are
+     * A dry run of [commit]: the act is read, its rules run, and its constraints are
      * checked exactly as a commit would, under the same queue keys, and then everything
      * is undone and nothing reaches the store. The answer is what a commit would answer
      * now; another commit can land before the real one, so it is no promise. Firings
@@ -219,7 +219,7 @@ class VelleSystem(
      * Seed a record outside the trust boundary (Reference §22, "The actor";
      * OQ33 §6.2): the in-memory equivalent of a row the engineer's own code or a
      * migration wrote to the store. No act is committed — no door, no rule fires,
-     * no prohibition is checked — the record simply exists, as a hydrated row
+     * no constraint is checked — the record simply exists, as a hydrated row
      * does; with a store connected, it is written through the commit callback.
      * The first administrator of a system whose hiring act is gated on an
      * administrator arrives this way. Any shape, exposed or not; never a

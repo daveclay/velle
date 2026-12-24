@@ -8,7 +8,7 @@ data class PlaceInSpec(val line: Int, val written: String) {
 /**
  * Where each declaration of a spec is written, so that a message can say which lines its author goes to
  * (checks.md, "Where a message points"). A message names what it is about in the author's own words: a rule, a
- * shape, or a field between quotes, as 'CloseDormant' and 'Account.balance', and a prohibition by its body between
+ * shape, or a field between quotes, as 'CloseDormant' and 'Account.balance', and a constraint by its body between
  * parentheses. [placesNamedIn] finds each such name in a message and gives the line it is declared on. A message
  * that names no declaration quotes what the author wrote, as 'tags == name' or an unknown name, and then the places
  * are the first lines of the spec that hold the quoted text.
@@ -20,8 +20,8 @@ class PlacesInTheSpec(source: String) {
     /** The places [message] names, each once, in the order of their lines. */
     fun placesNamedIn(message: String): List<PlaceInSpec> {
         val named = quotedName.findAll(message).flatMap { match -> placesOfQuoted(match.groupValues[1], match.groupValues[2]) }
-        val prohibitions = declarations.filter { located -> isAProhibitionNamedIn(located.decl, message) }.map(::placeOf)
-        val declared = (named + prohibitions).distinctBy { place -> place.line }.sortedBy { place -> place.line }.toList()
+        val constraints = declarations.filter { located -> isAConstraintNamedIn(located.decl, message) }.map(::placeOf)
+        val declared = (named + constraints).distinctBy { place -> place.line }.sortedBy { place -> place.line }.toList()
         return declared.ifEmpty { linesHoldingWhatIsQuotedIn(message) }
     }
 
@@ -36,8 +36,8 @@ class PlacesInTheSpec(source: String) {
     private fun holds(sourceLine: String, text: String): Boolean =
         if (wholeWord.matches(text)) Regex("\\b${Regex.escape(text)}\\b").containsMatchIn(sourceLine) else text in sourceLine
 
-    private fun isAProhibitionNamedIn(declaration: Decl, message: String): Boolean =
-        declaration is NeverDecl && "(${Printer.prohibitionBody(declaration)})" in message
+    private fun isAConstraintNamedIn(declaration: Decl, message: String): Boolean =
+        declaration is NeverDecl && "(${Printer.constraintBody(declaration)})" in message
 
     /** The places of a name between quotes: the declaration called [name], and the field [field] of it when one is named. */
     private fun placesOfQuoted(name: String, field: String): List<PlaceInSpec> {

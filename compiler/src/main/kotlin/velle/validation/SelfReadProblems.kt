@@ -72,14 +72,14 @@ internal class RequiredStep(val step: String) : SelfReadProblem {
             "declare '$step: one $shape?' so the record at the top of the chain has none"
 }
 
-internal class NoProhibition(val step: String) : SelfReadProblem {
+internal class NoConstraint(val step: String) : SelfReadProblem {
     override fun message(shape: String, property: String) =
         "${own(shape, property)} reads itself on its '$step', so the chain through '$step' must end, " +
             "and nothing says a record is never its own '$step'; " +
             "write 'never ($shape where $step == this)'${walkFix(step)}"
 }
 
-internal class UnreliableProhibition(val step: String, val writers: List<String>) : SelfReadProblem {
+internal class UnreliableConstraint(val step: String, val writers: List<String>) : SelfReadProblem {
     override fun message(shape: String, property: String): String {
         val why = if (writers.isEmpty()) "a rule changes what it reads" else "${rulesPhrase(writers)} '$step'"
         return "${own(shape, property)} reads itself on its '$step', so the chain through '$step' must end. " +
@@ -120,7 +120,7 @@ internal class ChangingOrderField(val step: String, val comparison: OrderingComp
  * when it can: every occurrence of the property's own name in its formula
  * is exactly `<step>.<property>`, one step through an optional to-one on
  * the same shape (the optionality is the base case: the chain can end),
- * and every such step is a descent or carries a spendable prohibition.
+ * and every such step is a descent or carries a spendable constraint.
  * The walk is syntactic; a name collision with a same-named field
  * elsewhere is refused as a deep path, coarse but sound.
  */
@@ -201,7 +201,7 @@ private fun Validator.stepProblem(shape: String, step: String): SelfReadProblem?
     if (!member.stored) return ComputedStep(step)
     if (neverForbidsSelfReference(shape, step)) return null
     val writers = rulesAssigning(shape, step)
-    return if (neverForbidsSelfReference(shape, step, model.nevers)) UnreliableProhibition(step, writers) else NoProhibition(step)
+    return if (neverForbidsSelfReference(shape, step, model.nevers)) UnreliableConstraint(step, writers) else NoConstraint(step)
 }
 
 /** The names of the rules that assign [field] of [shape], each once. */

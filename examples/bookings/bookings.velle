@@ -7,7 +7,7 @@
 -- other, and the hourly waitlist sweep must not stop the counter.
 --
 -- What the domain asks of the language, and where each answer lives:
---   · one slot, one booking — a prohibition over the booking the rule creates
+--   · one slot, one booking — a constraint over the booking the rule creates
 --     (Reference §21); the compiler keys the booking's commit on the slot the
 --     request carries, so two bookings of one slot take turns and the second is
 --     refused, while bookings of two slots run together
@@ -17,7 +17,7 @@
 --   · the waitlist is told hourly — a scheduled rule whose condition reads the
 --     bookings of one slot (Reference §17); each firing is a commit of its own,
 --     keyed on the entry and on the slot it waits for
---   · a cap over the whole waitlist — a prohibition reading every entry, which
+--   · a cap over the whole waitlist — a constraint reading every entry, which
 --     makes every joining commit wait for every other; the width is declared
 --     deliberate with `tolerates contention` (checks A5)
 --
@@ -50,7 +50,7 @@ shape Cancellation {
 shape StandingBooking = Booking where not exists (Cancellation where booking == this)
 
 -- No two standing bookings hold one slot.
--- velle: a prohibition over the record the rule creates. The commit that
+-- velle: a constraint over the record the rule creates. The commit that
 -- creates it is keyed on the slot, read off the request before the rule runs,
 -- so two requests for one slot take turns and the second meets the first's
 -- booking; requests for different slots do not wait for each other.

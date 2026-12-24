@@ -4,7 +4,7 @@ import velle.spec.partsJoinedByAnd
 import velle.spec.partsJoinedByOr
 
 /**
- * What the prohibitions the rules cannot move say about presence (Reference §21; checks.md
+ * What the constraints the rules cannot move say about presence (Reference §21; checks.md
  * V10, V11): `never (Submission where parentLabel is some and parent is none)` says `parent` is
  * present on every Submission where `parentLabel is some` holds, since the conjunction never
  * holds. Read from the declarations, before the model, so the key filter ([KeyLookups]) and the
@@ -15,19 +15,19 @@ import velle.spec.partsJoinedByOr
  * [ExprTypes], and [ExprTypes] reads these facts, so the facts would be asked for while they are
  * being worked out. A name it does not find among a shape's declared fields spends nothing.
  *
- * A prohibition is spent only when no rule can move it: no rule assigns a field its predicate
+ * A constraint is spent only when no rule can move it: no rule assigns a field its predicate
  * reads, by name anywhere in the spec, and no shape it reads through beyond its own is deleted
  * anywhere, since a deleted record reads absent. A predicate with a part this class does not
  * read, an `exists` or a selection, is not spent. Fail closed is the rule for every spend.
  *
- * A prohibition over a static union, or over a shape several shapes take with `is` (Reference §9),
+ * A constraint over a static union, or over a shape several shapes take with `is` (Reference §9),
  * is enforced on every operand or taker, so its fact holds in every scope over one of them: a
  * record of `Post` is within `Post`, the refinements over it, and every union `Post` is an operand
  * of, a taken shape arriving here already rewritten as the union of its takers ([SharedShapes]).
  */
 class PresenceFacts(decls: List<Decl>) {
 
-    /** One prohibition's consequence: [path] is present on every record of [subject] where every test in [conditions] holds. */
+    /** One constraint's consequence: [path] is present on every record of [subject] where every test in [conditions] holds. */
     data class Fact(val subject: String, val conditions: Set<String>, val path: List<String>)
 
     private val shapes = decls.filterIsInstance<ShapeDecl>().associateBy { it.name }
@@ -92,7 +92,7 @@ class PresenceFacts(decls: List<Decl>) {
         is RefNot -> emptySet()
     }
 
-    // ── reading one prohibition ──────────────────────────────────────────────
+    // ── reading one constraint ──────────────────────────────────────────────
 
     private fun factsOf(never: NeverDecl): List<Fact> {
         val target = never.target as? RefName ?: return emptyList()

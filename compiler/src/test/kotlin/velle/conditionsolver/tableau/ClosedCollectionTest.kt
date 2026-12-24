@@ -115,7 +115,7 @@ class ClosedCollectionTest {
     }
 
     @Test
-    fun `a closed example respects a prohibition that reads every record of a shape`() {
+    fun `a closed example respects a constraint that reads every record of a shape`() {
         val unique = "$positive\nnever (Payment where exists (Payment as other where other.code == this.code and other != this))"
         val foundExample = example(probe(unique, "count(payments) == 3 and sum(payments, amount) == 6"))
         val codes = foundExample.of("Payment").map { it.number("code") }

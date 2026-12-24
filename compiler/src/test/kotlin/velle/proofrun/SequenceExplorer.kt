@@ -15,14 +15,14 @@ import java.util.IdentityHashMap
 
 /** Which of the validator's claims a run broke. */
 internal enum class BrokenClaim(val sentence: String) {
-    RECORD_A_PROHIBITION_FORBIDS("a record a constraint forbids stands after a transaction"),
+    RECORD_A_CONSTRAINT_FORBIDS("a record a constraint forbids stands after a transaction"),
     FIRING_WITHOUT_A_REQUEST_REFUSED("a firing without a request was refused by a constraint"),
     ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP("an act was refused by a constraint the rules were proven to keep where the transaction closes"),
     RULE_FIRED_TWICE_FOR_ONE_RECORD("a rule the validator reads as making its own condition false fired twice for one record that never left the condition"),
     SINGULAR_READ_FINDS_TWO("a read the validator proved to find at most one record finds two"),
 }
 
-/** One claim broken on one spec: the claim, and what it was about (a prohibition, a rule, a refinement and its field). */
+/** One claim broken on one spec: the claim, and what it was about (a constraint, a rule, a refinement and its field). */
 internal data class Finding(val spec: String, val claim: BrokenClaim, val about: String) {
     override fun toString() = "$spec: ${claim.sentence}: $about"
 }
@@ -235,10 +235,10 @@ internal class SequenceExplorer(
             for (rejection in outcome.rejectionsWithoutARequest)
                 found(BrokenClaim.FIRING_WITHOUT_A_REQUEST_REFUSED, rejection.declaration, taken)
         }
-        for (index in claims.prohibitionsOverStoredRecords) {
+        for (index in claims.constraintsOverStoredRecords) {
             val watcher = system.watchers.neverWatchers[index] ?: continue
             if (system.watchers.membersOf(watcher).isNotEmpty())
-                found(BrokenClaim.RECORD_A_PROHIBITION_FORBIDS, velle.Printer.prohibitionBody(model.nevers[index]), taken)
+                found(BrokenClaim.RECORD_A_CONSTRAINT_FORBIDS, velle.Printer.constraintBody(model.nevers[index]), taken)
         }
         for ((refinement, fields) in claims.singularReads) checkSingularRead(refinement, fields, taken)
     }
@@ -279,7 +279,7 @@ internal class SequenceExplorer(
      * [root] with records seeded of each shape [shapesOnlySeeded] names: the records an engineer's own code or
      * a migration writes (`VelleSystem.seed`), one for each of
      * [StepChoices.seedChoicesOf]. Shapes are seeded in two rounds, so a seed may refer to a record of a shape
-     * seeded after it. A seed that leaves a record a prohibition forbids is left out, since a seed is checked
+     * seeded after it. A seed that leaves a record a constraint forbids is left out, since a seed is checked
      * by nothing.
      */
     private fun seeded(root: PathState): PathState {
@@ -320,7 +320,7 @@ internal class SequenceExplorer(
 
     private fun noProhibitedRecord(): Boolean {
         system.openReadSnapshot()
-        return claims.prohibitionsOverStoredRecords.all { index ->
+        return claims.constraintsOverStoredRecords.all { index ->
             val watcher = system.watchers.neverWatchers[index]
             watcher == null || system.watchers.membersOf(watcher).isEmpty()
         }

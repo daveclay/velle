@@ -34,8 +34,8 @@ class KeyLookups(decls: List<Decl>) {
     private val shapes = decls.filterIsInstance<ShapeDecl>().associateBy { it.name }
     private val refinements = decls.filterIsInstance<RefinementDecl>().associateBy { it.name }
 
-    /** What the prohibitions the rules cannot move show present (Reference §21), read the same way `ExprTypes` reads them. */
-    private val prohibitions = PresenceFacts(decls)
+    /** What the constraints the rules cannot move show present (Reference §21), read the same way `ExprTypes` reads them. */
+    private val constraints = PresenceFacts(decls)
 
     val rewritten: List<Decl> = decls.map { decl ->
         when (decl) {
@@ -182,9 +182,9 @@ class KeyLookups(decls: List<Decl>) {
         segments.indices.map { last -> segments.take(last + 1).joinToString(".") }
     }
 
-    /** The paths the prohibitions show present for a record of [scope] given what [expr] establishes, spelled with dots. */
+    /** The paths the constraints show present for a record of [scope] given what [expr] establishes, spelled with dots. */
     private fun shownBy(scope: String, expr: RefExpr): Set<String> =
-        prohibitions.presentIn(scope, establishedIn(expr)).mapTo(linkedSetOf()) { path -> path.joinToString(".") }
+        constraints.presentIn(scope, establishedIn(expr)).mapTo(linkedSetOf()) { path -> path.joinToString(".") }
 
     /** The tests a refinement expression establishes: its own `where` conjuncts and, through a name, the named refinement's. */
     private fun establishedIn(expr: RefExpr, seen: MutableSet<String> = mutableSetOf()): Set<String> = when (expr) {

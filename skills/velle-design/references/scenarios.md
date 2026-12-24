@@ -6,7 +6,7 @@ When the people give an example, such as "a member borrows a drill, a week later
 scripts/velle try draft.velle scenario.json
 ```
 
-The scenario runs on a system that starts empty at 2026-01-01T09:00:00Z, and its clock moves only when a step says time passes, so the same scenario prints the same report every time. Show the people what the report says each step did. Every sentence in it about what a rule or a prohibition means is the compiler's own, the same words `velle describe` gives; the rest is the records as the system holds them.
+The scenario runs on a system that starts empty at 2026-01-01T09:00:00Z, and its clock moves only when a step says time passes, so the same scenario prints the same report every time. Show the people what the report says each step did. Every sentence in it about what a rule or a constraint means is the compiler's own, the same words `velle describe` gives; the rest is the records as the system holds them.
 
 Every example on this page runs on this spec, `lending.velle`:
 
@@ -154,7 +154,7 @@ It is a LateLoan.
 
 ## A refusal
 
-A refused step is reported with the prohibition that refused it, in the compiler's words, and the reason the system gave. It changes nothing, and the steps after it still run:
+A refused step is reported with the constraint that refused it, in the compiler's words, and the reason the system gave. It changes nothing, and the steps after it still run:
 
 ```json
 [
@@ -174,7 +174,7 @@ It says what this spec does with these records, as the store holds them after ea
 
 Refused.
 
-The prohibition that refused it:
+The constraint that refused it:
 
 - A Tool is refused when its replacementCost is at most 0.
   In the spec: lending.velle, line 13, `never (Tool where replacementCost <= 0)`

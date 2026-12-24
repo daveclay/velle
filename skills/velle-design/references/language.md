@@ -18,7 +18,7 @@ Every example compiles on its own. A block marked `velle refused` is a spelling 
 10. [Rules and what their bodies do](#10-rules-and-what-their-bodies-do)
 11. [When a rule fires](#11-when-a-rule-fires)
 12. [Leaving a state, and deletion](#12-leaving-a-state-and-deletion)
-13. [Prohibitions: `never`, `requires`, `unique`](#13-prohibitions-never-requires-unique)
+13. [Constraints: `never`, `requires`, `unique`](#13-constraints-never-requires-unique)
 14. [Who may commit, who may see: `by` and `visible to`](#14-who-may-commit-who-may-see-by-and-visible-to)
 15. [From what a product owner says to what to write](#15-from-what-a-product-owner-says-to-what-to-write)
 
@@ -27,7 +27,7 @@ Further files in this folder:
 - [expressions.md](expressions.md): open when a condition or formula goes beyond a plain comparison: every operator, `is`, `exists`, `latest` and `first`, finding a record by a key, `as`, absent values and `?.`, dates and durations, the built-in functions.
 - [relationships.md](relationships.md): open for parts that arrive with an act (`with`), a field several shapes share (`is`), a field holding either of two shapes (`or`), walks along a chain, changing a collection, and deleting a record others point at.
 - [time-and-repetition.md](time-and-repetition.md): open for anything on a schedule or behind `after commit`: sweeps, run-once guards, running totals and `tolerates`, commits that must take turns, and choosing between a computed status, a stored flag, and a record per event.
-- [prohibitions.md](prohibitions.md): open when deciding how a "must not" is enforced: refusal or constraint, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
+- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on a request or a constraint on stored records, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
 
 ## 1. A whole spec at a glance
 
@@ -90,7 +90,7 @@ rule RemindOverdue
 | `Name is one of "a", "b"` | a type whose values are a few fixed words (§4) |
 | `shape Name = Other where ...` | a refinement: a named condition (§8) |
 | `rule Name when ... { ... }` | what follows when a condition becomes true (§10) |
-| `never ...`, `Name requires ...` | a prohibition (§13) |
+| `never ...`, `Name requires ...` | a constraint (§13) |
 | `visible to Name` | the spec-wide default for who may see records (§14) |
 | `uses a.b.Name` | picks or renames an engineer's type or function (§4) |
 
@@ -154,7 +154,7 @@ rule RecordPayment when (SubmitPayment where amount > 0) {
 
 > [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
-Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [prohibitions.md](prohibitions.md).
+Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [constraints.md](constraints.md).
 
 **Also refused.** A rule over a shape nothing creates:
 
@@ -429,7 +429,7 @@ act Invoice {
 
 ## 8. Refinements: a named condition
 
-A refinement names the records of a shape that satisfy a condition: overdue invoices, issued invoices, licensed pharmacists. A record is a member whenever the condition is true of it. Rules fire when records enter or leave refinements, prohibitions name them, and the data and locks that belong to one state are declared on it.
+A refinement names the records of a shape that satisfy a condition: overdue invoices, issued invoices, licensed pharmacists. A record is a member whenever the condition is true of it. Rules fire when records enter or leave refinements, constraints name them, and the data and locks that belong to one state are declared on it.
 
 ```velle
 act Invoice { due: Date, balance: decimal }
@@ -466,7 +466,7 @@ shape PaidInvoice = Invoice where paid = true
 
 > expected a declaration (shape/act/rule/never/requires/visible/uses), found ASSIGN('=')
 
-A rule writing a frozen field while the record may be a member. Split the request into the changes that may apply and those that are refused, as in [prohibitions.md](prohibitions.md), "A refusal kept as a record".
+A rule writing a frozen field while the record may be a member. Split the request into the changes that may apply and those that are refused, as in [constraints.md](constraints.md), "A refusal kept as a record".
 
 ```velle refused
 act Invoice { due: Date }
@@ -738,9 +738,9 @@ rule Gone when leaving Invoice {
 
 > [V3] rule 'Gone' can never fire — 'Invoice' is a bare shape with no predicate to flip, and 'when leaving' never fires at deletion; a record leaves a bare shape only by being deleted. Did you mean 'when deleted Invoice'?
 
-## 13. Prohibitions: `never`, `requires`, `unique`
+## 13. Constraints: `never`, `requires`, `unique`
 
-A prohibition says what must never be: a zero quantity, a customer referring themselves, two customers with one email. Write it once. The compiler decides how to enforce it from the shape it names.
+A constraint says what must never be: a zero quantity, a customer referring themselves, two customers with one email. Write it once. The compiler decides how to enforce it from the shape it names.
 
 ```velle
 shape Staff { name: text, role: text }
@@ -766,17 +766,17 @@ Invoice requires approver to be Manager
 - `never (Shape where condition)`: no record may satisfy it. `never Name` takes a named refinement.
 - `Subject requires condition`: every record must satisfy it, the same as `never (Subject where not condition)`. Inside a `requires`, and only there, membership may be written `approver to be Manager`.
 - `email: text unique`: no two customers share an email. `unique (number, year)` is one key over two fields together.
-- Over a transient act a prohibition is a **refusal**: the request is turned away and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint**: any act or scheduled rule that would leave the records in that state is rejected. A rule that a request sets off works within a constraint: the request that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
+- Over a transient act it is a **constraint on a request**: the request is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that a request sets off works within a constraint on stored records: the request that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
 - It holds at the end of each transaction, not at every step inside one.
 
-**Refused.** A constraint over a kept shape that reads the clock. Write it over the request, `never (BillCustomer where due < today)`.
+**Refused.** A constraint on stored records that reads the clock. Write it over the request, `never (BillCustomer where due < today)`.
 
 ```velle refused
 act Invoice { due: Date }
 never (Invoice where due < today)
 ```
 
-> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient request, where the clock is read once at the moment of the act; record the decision as a field the prohibition reads instead of the clock; or retract it
+> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient request, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
 
 A rule that can never fire without leaving a record a `never` forbids:
 
@@ -791,7 +791,7 @@ rule ApplySuspend when Suspend {
 never (Account where suspended)
 ```
 
-> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: whenever a Suspend is committed and 'ApplySuspend' fires, a record is left in the state the prohibition forbids, so 'ApplySuspend' never fires without its request being turned away; change the condition of 'ApplySuspend' so that it does not fire then, or change the prohibition
+> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: whenever a Suspend is committed and 'ApplySuspend' fires, a record is left in the state the constraint forbids, so 'ApplySuspend' never fires without its request being turned away; change the condition of 'ApplySuspend' so that it does not fire then, or change the constraint
 
 `to be` outside a `requires`:
 
@@ -830,7 +830,7 @@ shape Product {
 - The committer is `actor` in the act's scope, or the name given by `by Staff as filledBy`. Nobody supplies or assigns it. A kept act stores it.
 - The shape after `by` is a `shape` or a refinement of one, never an act.
 - `visible to Staff` at the top is the default. `visible to anyone` in a body makes records public. `cost: decimal visible to Manager` hides one field from everyone else.
-- **The first `by` costs more than its own line.** Once a spec has any `by` or `visible to`, every shape and kept act must say who sees it, itself or through the default. Adding one `by` to a spec that had none draws the refusal below for each of them, and who may see what is a decision for the people in the session, not yours. Visibility applies only to reads; no rule or prohibition depends on the reader.
+- **The first `by` costs more than its own line.** Once a spec has any `by` or `visible to`, every shape and kept act must say who sees it, itself or through the default. Adding one `by` to a spec that had none draws the refusal below for each of them, and who may see what is a decision for the people in the session, not yours. Visibility applies only to reads; no rule or constraint depends on the reader.
 - The first manager, where hiring needs one, is created by the engineer outside the spec.
 
 **Refused.** An actor that is an act. The same spec draws the visibility message below for `Staff` and `Refund` too.
@@ -861,7 +861,7 @@ act Refund by Manager { amount: decimal }
 
 > [V32] 'Refund' declares no visibility, and this spec has authorization — say who may see it: a `visible to <Shape> [where ...]` clause in its body, `visible to anyone` for a public one, or a spec-wide `visible to <Shape>` at the top of the spec
 
-Rules that read the actor, and gates that read the data, are in [prohibitions.md](prohibitions.md).
+Rules that read the actor, and gates that read the data, are in [constraints.md](constraints.md).
 
 ## 15. From what a product owner says to what to write
 

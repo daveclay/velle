@@ -165,7 +165,7 @@ class Compared(val located: LocatedDecl, val version: SpecVersion) {
         is NeverDecl -> "never"
     }
 
-    /** The name the declaration is about: its own, or for a prohibition the shape or act it is over. */
+    /** The name the declaration is about: its own, or for a constraint the shape or act it is over. */
     val subject: String = name ?: when (val declaration = located.decl) {
         is NeverDecl -> declaration.requirement?.subject ?: Sentences.leftmostName(declaration.target)
         else -> ""

@@ -40,13 +40,13 @@ never (PickUp where fill is CounsellingDue)
 
 What the names give the reader:
 
-- **The prohibition reads as a sentence.** A reviewer checks `never (PickUp where fill is CounsellingDue)` against what the product owner said without parsing it.
+- **The constraint reads as a sentence.** A reviewer checks `never (PickUp where fill is CounsellingDue)` against what the product owner said without parsing it.
 - **Each part is checked on its own.** The product owner can confirm what "counselling due" means once, in one place, apart from the pickup.
 - **A name is used again.** A query, another rule, or a [composite](Reference-09-Composing-refinements) reads `CounsellingDue` instead of repeating the condition, so the meaning cannot drift between copies.
 - **The engineer sees the same word.** The generated code carries each refinement by name, so a fill read by the engineer's code carries `isCounsellingDue` ([Read API](Read-API)).
 - **A name costs nothing.** A refinement stores nothing and fires nothing ([§8](Reference-08-Refinements)).
 
-Names also compose. A prohibition built from names reads as a list of business reasons. From `examples/pharmacy/pharmacy.velle`:
+Names also compose. A constraint built from names reads as a list of business reasons. From `examples/pharmacy/pharmacy.velle`:
 
 ```
 shape ExpiredLot     = StockLot where expiresOn < today
@@ -122,4 +122,4 @@ Keep the filter in the rule when it reads the request, as `dueOn < this.before` 
 - [§8 Refinements](Reference-08-Refinements), for `where` and what a refinement is.
 - [§9 Composing refinements](Reference-09-Composing-refinements), for joining names with `and`, `or`, and `not`.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), for what a condition may say.
-- [§21 never](Reference-21-never), for refusals and constraints.
+- [§21 Constraints](Reference-21-never), for constraints on a request and constraints on stored records.

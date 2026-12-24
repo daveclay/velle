@@ -52,7 +52,7 @@ internal object StateFlowGen {
                     (if (model.deletedShapes.isEmpty()) "v0 never deletes" else "where no rule deletes the witness (OQ37)") +
                     (if (someRuleSetsAReference(model, catalog)) ", and where no rule sets the reference its records are found by" else "") +
                     " — and " +
-                    "a fold moves one way when the door-checked prohibitions pin the sign of every " +
+                    "a fold moves one way when the door-checked constraints pin the sign of every " +
                     "contribution); where no proof exists, the edge says **may flip** and is drawn in both " +
                     "directions."
             )

@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /**
  * Every error and advisory says which lines of the spec its author goes to (checks.md, "Where a message points"):
- * the line of each rule, shape, and field the message names between quotes, and the line of each prohibition the
+ * the line of each rule, shape, and field the message names between quotes, and the line of each constraint the
  * message quotes.
  */
 class PlacesInTheSpecTest {
@@ -37,7 +37,7 @@ class PlacesInTheSpecTest {
     """.trimIndent()
 
     @Test
-    fun `an error about a rule and a prohibition points at the assigned field, the prohibition, and the rule`() {
+    fun `an error about a rule and a constraint points at the assigned field, the constraint, and the rule`() {
         val error = Validator.validate(closingDormantAccounts).single()
         assertEquals(
             listOf(

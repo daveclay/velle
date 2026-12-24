@@ -3,7 +3,7 @@ package velle.conditionsolver
 import velle.conditionsolver.conditions.Condition
 import velle.conditionsolver.conditions.ConditionPrinter
 import velle.conditionsolver.conditions.Conditions
-import velle.conditionsolver.tableau.ProhibitionUse
+import velle.conditionsolver.tableau.ConstraintUse
 import velle.conditionsolver.tableau.Tableau
 import velle.conditionsolver.tableau.lines
 import java.io.File
@@ -14,9 +14,9 @@ import java.io.File
  * With the flag `--check`, the program instead asks the tableau whether each refinement and each rule can hold,
  * and prints the verdict for each one.
  * With the flag `--map`, the program maps how the refinements of one spec, or of every example spec, relate to each other.
- * The flags `--check` and `--map` accept `--prohibitions off|between|all`, which chooses the prohibitions that the tableau
+ * The flags `--check` and `--map` accept `--constraints off|between|all`, which chooses the constraints that the tableau
  * uses as background facts (`all` when the flag is absent).
- * With the flag `--compare-prohibitions`, the program maps one spec, or every example spec, under each of the three settings
+ * With the flag `--compare-constraints`, the program maps one spec, or every example spec, under each of the three settings
  * and reports the pairs of refinements that the settings classify differently.
  * With the flag `--refusals`, the program looks for the rules that can leave a state that a constraint refuses at the end of a transaction,
  * and writes `reports/refusals-<specname>.md` for each spec. The report lists the inputs that the author probably did not see coming, and the flag `--all-inputs`
@@ -38,9 +38,9 @@ import java.io.File
 fun main(arguments: Array<String>) {
     val expand = "--expand" in arguments
     val check = "--check" in arguments
-    val flagAt = arguments.indexOf("--prohibitions")
-    val use = if (flagAt < 0) ProhibitionUse.ALL else prohibitionUseAfterFlag(arguments, flagAt) ?: return
-    // The word after --prohibitions is the value of the flag, not the path of a spec.
+    val flagAt = arguments.indexOf("--constraints")
+    val use = if (flagAt < 0) ConstraintUse.ALL else constraintUseAfterFlag(arguments, flagAt) ?: return
+    // The word after --constraints is the value of the flag, not the path of a spec.
     val valueFlags = listOf("--witness-seconds", "--witness-steps", "--cascade-depth").map { arguments.indexOf(it) }.filter { it >= 0 }.map { it + 1 }
     val positional = arguments.filterIndexed { position, argument -> !argument.startsWith("--") && !(flagAt >= 0 && position == flagAt + 1) && position !in valueFlags }
     val depthAt = arguments.indexOf("--cascade-depth")
@@ -64,11 +64,11 @@ fun main(arguments: Array<String>) {
     printConditions(conditions, specPath, expand)
 }
 
-/** The setting of `--prohibitions` from the word after the flag at [flagAt], or null, with a message, when the word is not a setting. */
-private fun prohibitionUseAfterFlag(arguments: Array<String>, flagAt: Int): ProhibitionUse? {
+/** The setting of `--constraints` from the word after the flag at [flagAt], or null, with a message, when the word is not a setting. */
+private fun constraintUseAfterFlag(arguments: Array<String>, flagAt: Int): ConstraintUse? {
     val word = arguments.getOrNull(flagAt + 1)
-    return ProhibitionUse.of(word.orEmpty()) ?: run {
-        System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
+    return ConstraintUse.of(word.orEmpty()) ?: run {
+        System.err.println("--constraints needs one of: off, between, all (got ${word ?: "nothing"}).")
         null
     }
 }
@@ -80,7 +80,7 @@ private data class WitnessLimits(val seconds: Long, val steps: Int, val cascadeD
  * Runs the report command that the flags in [arguments] choose, on the spec at [specPath] or on the examples when [specPath] is null.
  * Returns false when no flag chooses a report command, so that the caller prints or checks the conditions of one spec instead.
  */
-private fun runReportCommand(arguments: Array<String>, specPath: String?, use: ProhibitionUse, limits: WitnessLimits): Boolean {
+private fun runReportCommand(arguments: Array<String>, specPath: String?, use: ConstraintUse, limits: WitnessLimits): Boolean {
     when {
         "--map" in arguments -> mapRefinements(specPath, use)
         "--witness" in arguments && "--refusals" in arguments -> findWitnesses(specPath, limits.seconds, limits.steps, limits.cascadeDepth)
@@ -93,7 +93,7 @@ private fun runReportCommand(arguments: Array<String>, specPath: String?, use: P
             else velle.conditionsolver.tableau.WitnessBounds(maxSteps = limits.steps, millis = limits.seconds * 1000, cascadeDepth = limits.cascadeDepth)
             findRefusals(specPath, "--all-inputs" in arguments, bounds, limits.cascadeDepth)
         }
-        "--compare-prohibitions" in arguments -> compareProhibitions(specPath)
+        "--compare-constraints" in arguments -> compareConstraints(specPath)
         else -> return false
     }
     return true
@@ -111,16 +111,16 @@ private fun printConditions(conditions: Conditions, specPath: String, expand: Bo
         println("\nrule ${rule.name}, over ${rule.bases.joinToString()}")
         println(show(rule.condition))
     }
-    for (prohibition in conditions.prohibitions) {
-        println("\n${prohibition.keyword}: ${prohibition.written}, over ${prohibition.bases.joinToString()}")
-        println(show(prohibition.condition))
+    for (constraint in conditions.constraints) {
+        println("\n${constraint.keyword}: ${constraint.written}, over ${constraint.bases.joinToString()}")
+        println(show(constraint.condition))
     }
 }
 
 /** Asks the tableau whether each refinement and each rule of the spec can hold, and prints each answer. */
-private fun check(conditions: Conditions, specPath: String, use: ProhibitionUse) {
-    val tableau = Tableau(conditions, prohibitionUse = use)
-    println("Tableau verdicts for $specPath, with prohibitions set to ${use.word}")
+private fun check(conditions: Conditions, specPath: String, use: ConstraintUse) {
+    val tableau = Tableau(conditions, constraintUse = use)
+    println("Tableau verdicts for $specPath, with constraints set to ${use.word}")
     fun report(label: String, name: String, bases: Set<String>, condition: Condition) {
         println("\n$label $name")
         val shape = bases.firstOrNull()

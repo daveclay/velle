@@ -229,7 +229,7 @@ class RecordsArrivingAsPartsTest {
         assertTrue("BranchWithLateLoan --> out" !in stateFlow, stateFlow)
     }
 
-    // ── a part of a part, and a prohibition over it ──────────────────────────
+    // ── a part of a part, and a constraint over it ──────────────────────────
 
     @Test
     fun `an order arriving with a line and its allocation runs the rule over allocations, and a closed bin refuses it`() {
@@ -259,7 +259,7 @@ class RecordsArrivingAsPartsTest {
         assertTrue("S->>S: insert each Line that arrives with the Order" in commitOrder, commitOrder)
         assertTrue("S->>S: insert each Allocation that arrives with the Order" in commitOrder, commitOrder)
         assertTrue("Note over S: NoteAllocation — when Allocation" in commitOrder, commitOrder)
-        // the prohibition reads no field of Order or Line: the frame lists it because of the allocation
+        // the constraint reads no field of Order or Line: the frame lists it because of the allocation
         assertTrue("transaction-end check — never Allocation where bin == \"closed\"" in commitOrder, commitOrder)
     }
 

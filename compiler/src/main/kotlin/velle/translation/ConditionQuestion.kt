@@ -130,11 +130,11 @@ object FaultInVelleMessage {
             "Velle's own runtime says it does not. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
             "Please report this to the people who maintain Velle, with the spec."
 
-    /** The fault for a prohibition: the prover found a firing that leaves a record the prohibition forbids, and the runtime says it does not. */
-    fun ofProhibition(base: String, rule: velle.RuleDecl, never: velle.NeverDecl, example: Example): String =
+    /** The fault for a constraint: the prover found a firing that leaves a record the constraint forbids, and the runtime says it does not. */
+    fun ofConstraint(base: String, rule: velle.RuleDecl, never: velle.NeverDecl, example: Example): String =
         "Velle could not check this spec, because of a fault in Velle itself, not in the spec. " +
             "Velle's prover found ${example.describedInWords(base)}, and reported that rule '${rule.name}' firing for it leaves a record that " +
-            "(${velle.Printer.prohibitionBody(never)}) forbids; " +
+            "(${velle.Printer.constraintBody(never)}) forbids; " +
             "Velle's own runtime says it does not. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
             "Please report this to the people who maintain Velle, with the spec."
 }

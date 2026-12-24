@@ -3,7 +3,7 @@ package velle.validation
 import velle.*
 import velle.spec.partsJoinedByAnd
 
-// ── V12: a read of one record of a refinement needs a prohibition that says there is at most one ─
+// ── V12: a read of one record of a refinement needs a constraint that says there is at most one ─
 //
 // `(Refinement for x)` says the record after `for` has at most one member of the refinement. The author earns
 // that read by declaring the limit, `never (Owner where count(Refinement where field == this) > 1)`, a
@@ -18,13 +18,13 @@ internal fun Validator.checkSingularProofs() {
     }
 }
 
-/** What a prohibition written `never (Owner where count(Refinement where field == this) > 1)` says: a record
+/** What a constraint written `never (Owner where count(Refinement where field == this) > 1)` says: a record
  *  of [owner] has at most one member of [refinement] whose [field] names it. A read is earned by the limit
  *  whose [owner] is the shape its field is declared to hold, so a limit over a refinement of that shape,
  *  which leaves some of its records out, earns nothing. */
 internal data class OneMemberLimit(val owner: String, val refinement: String, val field: String)
 
-/** Each prohibition of the spec that declares such a limit, with the limit it declares. */
+/** Each constraint of the spec that declares such a limit, with the limit it declares. */
 internal fun Validator.oneMemberLimitsByNever(): Map<NeverDecl, OneMemberLimit> =
     model.nevers.mapNotNull { never -> oneMemberLimitOf(never)?.let { limit -> never to limit } }.toMap()
 
@@ -83,7 +83,7 @@ private fun Validator.namedConjuncts(named: RefName): List<Expr>? {
     return definitionConjuncts + named.where?.let(::partsJoinedByAnd).orEmpty()
 }
 
-/** `this`: the record a prohibition or a rule is written over. */
+/** `this`: the record a constraint or a rule is written over. */
 internal val thisPath = PathExpr("this")
 
 /** The field of `(R where field == this)` or `(R where this == field)`; null for any other collection. */

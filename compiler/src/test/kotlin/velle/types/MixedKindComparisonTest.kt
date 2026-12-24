@@ -61,7 +61,7 @@ class MixedKindComparisonTest {
 
     @Test
     fun `every pair of builtin kinds that differ is refused, field against field and field against a constant`() {
-        // the survey's `10-mixed-comparisons-refused.velle`: one prohibition per pair
+        // the survey's `10-mixed-comparisons-refused.velle`: one constraint per pair
         val fields = listOf("textV: text", "decimalV: decimal", "booleanV: boolean", "dateV: Date", "datetimeV: DateTime",
             "durationV: duration", "timeV: time", "uuidV: uuid", "bytesV: bytes")
         val names = fields.map { it.substringBefore(":") }

@@ -22,7 +22,7 @@ import velle.solver.Satisfiability
 /**
  * One question about an act's transaction: [act] is committed, each of [rules] fires in turn from the commit of the
  * step before it, the last of them being the rule asked about, and [never] is read when the last body has committed.
- * [heldBefore] are the prohibitions every stored state keeps, taken to hold before the act, and [checkedAtTheActsCommit]
+ * [heldBefore] are the constraints every stored state keeps, taken to hold before the act, and [checkedAtTheActsCommit]
  * those the runtime checks at the act's own commit, taken to hold of the act's record.
  */
 data class TransactionAsked(
@@ -35,7 +35,7 @@ data class TransactionAsked(
 )
 
 /**
- * Which example the runtime is given when firings keep the prohibition only through values the translation did not
+ * Which example the runtime is given when firings keep the constraint only through values the translation did not
  * work out ([Replay.ofTransaction]). The second takes far more of the solver's work, so it is asked for only when
  * the first settled nothing.
  */
@@ -52,11 +52,11 @@ enum class TransactionVerdict {
     /** The rules never fire one after another this way. */
     NEVER_HAPPENS,
 
-    /** Whenever they do, a record the prohibition forbids is there when the last body has committed. */
+    /** Whenever they do, a record the constraint forbids is there when the last body has committed. */
     ALWAYS_LEAVES_A_FORBIDDEN_RECORD,
 
     /** They can fire this way and leave no record of the transaction in the forbidden state. */
-    CAN_KEEP_THE_PROHIBITION,
+    CAN_KEEP_THE_CONSTRAINT,
 
     /** The solver reached its step limit. */
     COULD_NOT_TELL,
@@ -64,11 +64,11 @@ enum class TransactionVerdict {
 
 /**
  * [verdict], and every value the translation did not work out that it rests on. None for firings that keep the
- * prohibition in a run of the runtime itself, which rests on nothing the translation says.
+ * constraint in a run of the runtime itself, which rests on nothing the translation says.
  */
 data class TransactionAnswer(val verdict: TransactionVerdict, val unknowns: Set<UnknownMet>) {
-    /** Whether the firings keep the prohibition whatever the values the translation did not work out are. */
-    val keepsItWithNothingUnknown: Boolean get() = verdict == TransactionVerdict.CAN_KEEP_THE_PROHIBITION && unknowns.isEmpty()
+    /** Whether the firings keep the constraint whatever the values the translation did not work out are. */
+    val keepsItWithNothingUnknown: Boolean get() = verdict == TransactionVerdict.CAN_KEEP_THE_CONSTRAINT && unknowns.isEmpty()
 }
 
 /** Which record a rule fires for at one step of a transaction. */
@@ -90,27 +90,27 @@ class TransactionQuestions(private val model: Model, private val solver: Running
     private val booleans = solver.formulas.booleanFormulaManager
 
     /** Whether the firings [asked] names always leave a record [TransactionAsked.never] forbids, over every record each rule can fire for. */
-    fun firingsAgainstTheProhibition(asked: TransactionAsked): TransactionAnswer {
+    fun firingsAgainstTheConstraint(asked: TransactionAsked): TransactionAnswer {
         val answers = mutableListOf<TransactionAnswer>()
         explore(asked, emptyList(), answers)
         return combined(answers)
     }
 
-    /** One answer for all the ways the rules can fire: a way that keeps the prohibition outweighs one the solver could not tell of, which outweighs one that breaks it. */
+    /** One answer for all the ways the rules can fire: a way that keeps the constraint outweighs one the solver could not tell of, which outweighs one that breaks it. */
     private fun combined(answers: List<TransactionAnswer>): TransactionAnswer {
         val keptWithNothingUnknown = answers.any { answer -> answer.keepsItWithNothingUnknown }
         val unknowns = if (keptWithNothingUnknown) emptySet() else answers.flatMap { answer -> answer.unknowns }.toSet()
         val verdicts = answers.map { answer -> answer.verdict }
-        val verdict = listOf(TransactionVerdict.CAN_KEEP_THE_PROHIBITION, TransactionVerdict.COULD_NOT_TELL, TransactionVerdict.ALWAYS_LEAVES_A_FORBIDDEN_RECORD)
+        val verdict = listOf(TransactionVerdict.CAN_KEEP_THE_CONSTRAINT, TransactionVerdict.COULD_NOT_TELL, TransactionVerdict.ALWAYS_LEAVES_A_FORBIDDEN_RECORD)
             .firstOrNull { ranked -> ranked in verdicts } ?: TransactionVerdict.NEVER_HAPPENS
         return TransactionAnswer(verdict, unknowns)
     }
 
     private fun explore(asked: TransactionAsked, choices: List<SubjectChoice>, answers: MutableList<TransactionAnswer>) {
-        // one way of firing that keeps the prohibition with nothing unknown settles the answer, whatever the others say
+        // one way of firing that keeps the constraint with nothing unknown settles the answer, whatever the others say
         if (answers.any { answer -> answer.keepsItWithNothingUnknown }) return
         val transaction = transactionOf(asked, choices) ?: return
-        when (solver.ask(transaction.constraints + transaction.facts(), emptyMap()).satisfiability) {
+        when (solver.ask(transaction.acceptanceConditions + transaction.facts(), emptyMap()).satisfiability) {
             Satisfiability.NeverHolds -> return
             Satisfiability.CouldNotTell -> return run { answers += TransactionAnswer(TransactionVerdict.COULD_NOT_TELL, transaction.unknowns) }
             is Satisfiability.CanHold -> Unit
@@ -132,7 +132,7 @@ class TransactionQuestions(private val model: Model, private val solver: Running
         var couldNotTell = false
         val forbiddenAtClose = transaction.recordsForbiddenAtClose(asked.never)
         for (forbidden in forbiddenAtClose) {
-            val asked = solver.ask(transaction.constraints + booleans.not(forbidden) + transaction.facts(), emptyMap())
+            val asked = solver.ask(transaction.acceptanceConditions + booleans.not(forbidden) + transaction.facts(), emptyMap())
             when (asked.satisfiability) {
                 Satisfiability.NeverHolds -> return TransactionAnswer(TransactionVerdict.ALWAYS_LEAVES_A_FORBIDDEN_RECORD, transaction.unknowns)
                 Satisfiability.CouldNotTell -> couldNotTell = true
@@ -143,22 +143,22 @@ class TransactionQuestions(private val model: Model, private val solver: Running
         val unknowns = transaction.unknowns
         if (couldNotTell) return TransactionAnswer(TransactionVerdict.COULD_NOT_TELL, unknowns)
         val restsOnUnknowns = unknowns.isNotEmpty() && !keptInARun(transaction, asked, forbiddenAtClose)
-        return TransactionAnswer(TransactionVerdict.CAN_KEEP_THE_PROHIBITION, if (restsOnUnknowns) unknowns else emptySet())
+        return TransactionAnswer(TransactionVerdict.CAN_KEEP_THE_CONSTRAINT, if (restsOnUnknowns) unknowns else emptySet())
     }
 
     /**
      * Whether the runtime itself, given the request and the stored records of an example the solver finds, commits
-     * the act with the asked rule fired and the prohibition kept ([Replay.ofTransaction]). The solver chose the
+     * the act with the asked rule fired and the constraint kept ([Replay.ofTransaction]). The solver chose the
      * values the translation did not work out as it pleased, so its example is only a place to look: the run decides.
      * [ExampleSought] says which example is looked for.
      */
     private fun keptInARun(transaction: TranslatedTransaction, question: TransactionAsked, forbiddenAtClose: List<BooleanFormula>): Boolean {
         val noneForbidden = forbiddenAtClose.map { forbidden -> booleans.not(forbidden) }
         val replay = TransactionReplay(question.rules.last(), question.never)
-        // the runtime accepts the commit only when it leaves no record any prohibition forbids, so the example is asked to keep them all
+        // the runtime accepts the commit only when it leaves no record any constraint forbids, so the example is asked to keep them all
         val everyOtherKept = model.nevers.filter { other -> other != question.never }
             .flatMap { other -> transaction.recordsForbiddenAtClose(other) }.map { forbidden -> booleans.not(forbidden) }
-        val firedAndKept = transaction.constraints + noneForbidden + everyOtherKept
+        val firedAndKept = transaction.acceptanceConditions + noneForbidden + everyOtherKept
         transaction.readRequiredFieldsOfTheRecordsNamed()
         val tied = when (question.exampleSought) {
             ExampleSought.AS_THE_SOLVER_GIVES_IT -> emptyList()
@@ -182,17 +182,17 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
     private val integers = formulas.integerFormulaManager
     private val bodies = BodyTranslation(model, formulas)
 
-    /** The state before the act, which every prohibition of [TransactionAsked.heldBefore] holds of. */
+    /** The state before the act, which every constraint of [TransactionAsked.heldBefore] holds of. */
     private val storedState = ExpressionTranslation(model, formulas)
     private val steps = mutableListOf(bodies.actCommitFrom(storedState, asked.act, namePrefix = "step0!"))
     private val storedSubjects = mutableListOf<RecordTerm>()
 
     /** What must hold for the act to be accepted at its own commit and for each rule to fire and commit as added. */
-    val constraints = mutableListOf<BooleanFormula>()
+    val acceptanceConditions = mutableListOf<BooleanFormula>()
 
     init {
         val actRecord = asRecordOf(steps.first().created.single())
-        for (never in asked.checkedAtTheActsCommit) constraints += booleans.not(state.membership(actRecord, never.target))
+        for (never in asked.checkedAtTheActsCommit) acceptanceConditions += booleans.not(state.membership(actRecord, never.target))
     }
 
     /** Reads each required field of the stored records named, so that an example gives every one a value the runtime can store. */
@@ -218,7 +218,7 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
         facts()
         states.forEach { state -> state.nameOneMoreRecordForEachCollection() }
         ExampleOfTheRecordsThere.readRequiredFieldsOfTheRecordsNamed(model, storedState)
-        // the prohibitions taken to hold before the act are stated of the records just named, which reads more forms
+        // the constraints taken to hold before the act are stated of the records just named, which reads more forms
         facts()
         return states.flatMap { state -> state.stated() }
     }
@@ -226,13 +226,13 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
     private val state: ExpressionTranslation get() = steps.last().after
     private val created: List<CreatedRecord> get() = steps.flatMap { step -> step.created }
 
-    /** The values first met while stating what always holds, such as a prohibition taken to hold before the act: none of them is part of what was asked. */
+    /** The values first met while stating what always holds, such as a constraint taken to hold before the act: none of them is part of what was asked. */
     private val unknownsOfTheFacts = linkedSetOf<UnknownMet>()
 
     private val everyUnknown: Set<UnknownMet>
         get() = storedState.unknownsMet + steps.flatMap { step -> step.after.unknownsMet } + steps.flatMap { step -> unfollowed(step) }
 
-    /** Every value the translation did not work out in the act's commit, the firings, and the prohibition asked about. */
+    /** Every value the translation did not work out in the act's commit, the firings, and the constraint asked about. */
     val unknowns: Set<UnknownMet> get() = everyUnknown - unknownsOfTheFacts
 
     private fun unfollowed(step: TranslatedStep): List<UnknownMet> = step.effects.mapNotNull { effect ->
@@ -269,8 +269,8 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
         val moved = movedAtTheCommitOf(previous, rule, subject, createdAtThePreviousStep) ?: return false
         val scope = conditionScopeOf(rule, subject.shape)
         val step = bodies.stepFrom(state, Place(scope, subject), rule.body, namePrefix = "step${steps.size}!")
-        constraints += moved
-        constraints += step.succeeded
+        acceptanceConditions += moved
+        acceptanceConditions += step.succeeded
         steps += step
         return true
     }
@@ -336,8 +336,8 @@ private class TranslatedTransaction(private val model: Model, solver: RunningSol
      */
     fun facts(withTheMembersNamed: Boolean = true): List<BooleanFormula> {
         val unknownsOfTheQuestion = everyUnknown
-        // stated first, since stating a prohibition for a record reads more of the stored state
-        val heldBefore = AssumedProhibitions(model, storedState, asked.heldBefore).statedForEveryRecord()
+        // stated first, since stating a constraint for a record reads more of the stored state
+        val heldBefore = AssumedConstraints(model, storedState, asked.heldBefore).statedForEveryRecord()
         val knownMembers = KnownMembers(model, storedState).facts()
         unknownsOfTheFacts += everyUnknown - unknownsOfTheQuestion
         return heldBefore + storedState.facts + (if (withTheMembersNamed) knownMembers else emptyList()) + steps.flatMap { step -> step.after.facts } + createdRecordsAreNew()

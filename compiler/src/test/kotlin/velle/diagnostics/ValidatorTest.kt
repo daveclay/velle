@@ -49,12 +49,12 @@ class ValidatorTest {
                 "(Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a " +
                 "Shipment with order the Order above. No request is there to be turned away, so the firing would be refused " +
                 "at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the " +
-                "record alone, or add a prohibition under which the record cannot exist (Reference §21)",
+                "record alone, or add a constraint under which the record cannot exist (Reference §21)",
             d.single().message)
     }
 
     @Test
-    fun `V29 - a condition that the order has no shipment keeps the prohibition`() {
+    fun `V29 - a condition that the order has no shipment keeps the constraint`() {
         // a Shipment of the order would be one of its shipments, so the condition rules it out
         val src = shippingWithNightlyCancel + """
 
@@ -102,7 +102,7 @@ class ValidatorTest {
         assertFalse(codes(src).contains("V30"), "got: ${diags(src)}")
     }
 
-    // Reference §21, "Where the prohibition is written decides which it is": one
+    // Reference §21, "Where the constraint is written decides which it is": one
     // business sentence, two placements. On the transient request it is a
     // refusal and a past-due invoice stays an ordinary state; on the record it
     // is a constraint the books would age into, and V30 refuses it.
@@ -770,7 +770,7 @@ class ValidatorTest {
     }
 
     @Test
-    fun `V41 - a rule that always sets the flag a prohibition forbids is refused`() {
+    fun `V41 - a rule that always sets the flag a constraint forbids is refused`() {
         val src = """
             act Account {
                 balance: decimal initially 0
@@ -956,9 +956,9 @@ class ValidatorTest {
         )
     }
 
-    // ── V12: a read of one record of a refinement needs a prohibition that says there is at most one ─────
+    // ── V12: a read of one record of a refinement needs a constraint that says there is at most one ─────
 
-    /** Reference §20's episodes pattern, without the prohibition that earns the closing rule's read. */
+    /** Reference §20's episodes pattern, without the constraint that earns the closing rule's read. */
     private val episodes = """
         act Account {
             balance: decimal
@@ -997,7 +997,7 @@ class ValidatorTest {
     """.trimIndent()
 
     @Test
-    fun `V12 - the episodes spec with no prohibition is refused the read of the open flag as one record`() {
+    fun `V12 - the episodes spec with no constraint is refused the read of the open flag as one record`() {
         assertEquals(listOf("V12"), codes(episodes), "got: ${diags(episodes)}")
     }
 
@@ -1182,7 +1182,7 @@ class ValidatorTest {
     }
 
     @Test
-    fun `V14 - a prohibition a rule can move cannot be spent`() {
+    fun `V14 - a constraint a rule can move cannot be spent`() {
         val src = rootParent + """
 
             act Reparent {
@@ -1197,7 +1197,7 @@ class ValidatorTest {
             never (Node where parent == this)
         """.trimIndent()
         // the never reads what 'Apply' writes, so a record can be in the forbidden state
-        // in the middle of a transaction, and V14 refuses to spend the prohibition
+        // in the middle of a transaction, and V14 refuses to spend the constraint
         assertTrue(codes(src).contains("V14"), "got: ${diags(src)}")
     }
 

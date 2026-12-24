@@ -48,7 +48,7 @@ class InOverAbsentTest {
     }
 
     @Test
-    fun `a value whose field does not exist is in nothing, and the prohibition refuses it`() {
+    fun `a value whose field does not exist is in nothing, and the constraint refuses it`() {
         val sys = system()
         sys.scope {
             val refused = assertIs<CommitResult.Refused>(sys.commit("Reading", mapOf("fieldName" to "size", "value" to "large")))

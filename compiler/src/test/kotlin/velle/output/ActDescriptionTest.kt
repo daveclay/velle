@@ -17,7 +17,7 @@ class ActDescriptionTest {
             Commits a SubmitPayment. It leaves no record of its own.
             A SubmitPayment is refused when its amount is at most 0.
             Committing it can start rule RecordPayment, which creates a Payment.
-            Every prohibition in the spec is checked when its work is done; a refusal names the prohibition it broke.
+            Every constraint in the spec is checked when its work is done; a refusal names the constraint it broke.
             """.trimIndent(),
             ActDescription(example("billing")).of("SubmitPayment"),
         )
@@ -30,7 +30,7 @@ class ActDescriptionTest {
             Commits a HireStaff. It leaves no record of its own. It is committed by an Administrator: the caller must be one.
             A HireStaff is refused by `HireStaff requires actor to be Administrator`.
             Committing it can start rule RecordHire, which creates a Staff.
-            Every prohibition in the spec is checked when its work is done; a refusal names the prohibition it broke.
+            Every constraint in the spec is checked when its work is done; a refusal names the constraint it broke.
             """.trimIndent(),
             ActDescription(example("pharmacy")).of("HireStaff"),
         )

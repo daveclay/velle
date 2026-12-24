@@ -258,7 +258,7 @@ never (Member where count(OpenDelinquencyFlag where member == this) > 0)
 
 -- velle: `(OpenDelinquencyFlag for this)` reads the one open flag of the
 -- member (singular_references.md); the compiler accepts it because the
--- prohibition above says there is at most one
+-- constraint above says there is at most one
 rule CloseDelinquencyEpisode when leaving Delinquent {
     DelinquencyResolution from {
         flag: (OpenDelinquencyFlag for this)

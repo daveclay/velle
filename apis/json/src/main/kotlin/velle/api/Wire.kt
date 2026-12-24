@@ -125,7 +125,7 @@ class Wire(private val system: VelleSystem) {
     /** A refused act's rejection as data ([Reference §21]), every record in it a snapshot. */
     fun rejection(r: Rejection): Map<String, Any?> = linkedMapOf(
         "never" to r.never,
-        "prohibition" to r.prohibition,
+        "constraint" to r.constraint,
         "declaration" to r.declaration,
         "requirement" to r.requirement,
         "targetShape" to r.targetShape,

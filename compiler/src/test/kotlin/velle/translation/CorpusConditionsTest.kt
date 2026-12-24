@@ -19,7 +19,7 @@ import kotlin.test.fail
  * `working-docs/examples/survey/` that validates, as a report of what the solver answers over real specs. It measures
  * and changes no answer.
  *
- * - How many rule conditions, refinement conditions, and prohibitions run through a marked form
+ * - How many rule conditions, refinement conditions, and constraints run through a marked form
  *   ([velle.translation.UnknownReason]), and which.
  * - Every pair of rules over one base shape asked "can both conditions hold for one record?": how many the solver proves
  *   exclusive, shows can hold together, and leaves not proven, and through which marks.
@@ -105,21 +105,21 @@ class CorpusConditionsTest {
         override fun toString() = "$throughMarked of $all" + if (marks.isEmpty()) "" else " ${marks.entries.joinToString(", ") { (label, count) -> "$label $count" }}"
     }
 
-    private class ConditionCounts(val rules: Tally = Tally(), val refinements: Tally = Tally(), val prohibitions: Tally = Tally()) {
+    private class ConditionCounts(val rules: Tally = Tally(), val refinements: Tally = Tally(), val constraints: Tally = Tally()) {
         fun add(other: ConditionCounts) {
             rules.add(other.rules)
             refinements.add(other.refinements)
-            prohibitions.add(other.prohibitions)
+            constraints.add(other.constraints)
         }
 
-        fun line() = "rule conditions $rules; refinement conditions $refinements; prohibitions $prohibitions"
+        fun line() = "rule conditions $rules; refinement conditions $refinements; constraints $constraints"
     }
 
     private fun countMarked(model: Model, solver: RunningSolver): ConditionCounts {
         val counts = ConditionCounts()
         model.rules.values.forEach { rule -> counts.rules.add(reasonsMet(model, solver, rule.condition)) }
         model.refinements.values.forEach { refinement -> counts.refinements.add(reasonsMet(model, solver, refinement.expr)) }
-        model.nevers.forEach { never -> counts.prohibitions.add(reasonsMet(model, solver, never.target)) }
+        model.nevers.forEach { never -> counts.constraints.add(reasonsMet(model, solver, never.target)) }
         return counts
     }
 

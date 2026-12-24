@@ -294,7 +294,7 @@ private class SchemaBuilder(private val api: VelleApi, private val ticks: Boolea
         .field { it.name("fields").type(GraphQLNonNull.nonNull(json)) }
         .build()
 
-    private fun evalStepType() = GraphQLObjectType.newObject().name("EvalStep").description("One step of a prohibition's evaluation: a member read or a refinement test.")
+    private fun evalStepType() = GraphQLObjectType.newObject().name("EvalStep").description("One step of a constraint's evaluation: a member read or a refinement test.")
         .field { it.name("record").type(GraphQLNonNull.nonNull(GraphQLTypeReference.typeRef("Reference"))) }
         .field { it.name("member").type(Scalars.GraphQLString) }
         .field { it.name("value").type(json) }
@@ -309,7 +309,7 @@ private class SchemaBuilder(private val api: VelleApi, private val ticks: Boolea
         val snapshots = GraphQLNonNull.nonNull(GraphQLList.list(GraphQLNonNull.nonNull(snapshot)))
         return GraphQLObjectType.newObject().name("Rejection").description("Why a never refused the transaction, as data (Reference §21).")
             .field { it.name("never").type(GraphQLNonNull.nonNull(Scalars.GraphQLInt)) }
-            .field { it.name("prohibition").type(GraphQLNonNull.nonNull(Scalars.GraphQLString)) }
+            .field { it.name("constraint").type(GraphQLNonNull.nonNull(Scalars.GraphQLString)) }
             .field { it.name("declaration").type(GraphQLNonNull.nonNull(Scalars.GraphQLString)) }
             .field { it.name("requirement").type(Scalars.GraphQLString) }
             .field { it.name("targetShape").type(GraphQLNonNull.nonNull(Scalars.GraphQLString)) }

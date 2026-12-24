@@ -26,7 +26,7 @@ declarations into a `velle.Model`.
 
 The package `velle.conditionsolver.conditions` is the first layer of an independent line of thought about
 whether a Velle condition can ever hold. The layer reads a `velle.Model` and turns each refinement,
-rule, and prohibition into a resolved condition. Every name is looked up once and the answer is
+rule, and constraint into a resolved condition. Every name is looked up once and the answer is
 stored, so `exists Payment for this`, `exists (Payment where invoice == this)`, `count(payments) > 0`,
 and `payments is not empty` all become the same object. Each element of a collection is named by a relative index: the number of collections that
 lie between the place that reads the element and the collection that owns the element. Because
@@ -108,68 +108,68 @@ a collection to the elements of the collection only through the facts described 
 `Possible` verdict says that no clash exists in the structure that the tableau understands, which is weaker
 than saying the condition is satisfiable.
 
-### Prohibitions
+### Constraints
 
 A `never`, a `requires`, a key (`unique`), and the role gate in an act header (`act A by Administrator`, which means
-`A requires actor to be Administrator`) are all prohibitions. Each one is resolved into the forbidden configuration: for
+`A requires actor to be Administrator`) are all constraints. Each one is resolved into the forbidden configuration: for
 `never (X where c)` the configuration is `X where c`, and for `X requires c` the configuration is `X where not c`. The
 resolver negates a requirement itself, instead of using the parser's complement, so that `requires bonus > 0` with an
 optional `bonus` forbids a record whose bonus is absent.
 
-Velle checks a prohibition at the end of a transaction, and every sketch that the tableau builds is a record at rest. The
-tableau therefore treats a prohibition as a background fact about every record of its shape: for every record of the
-prohibition's base shape, the forbidden configuration does not hold. Whenever a node of the sketch has that shape (the
+Velle checks a constraint at the end of a transaction, and every sketch that the tableau builds is a record at rest. The
+tableau therefore treats a constraint as a background fact about every record of its shape: for every record of the
+constraint's base shape, the forbidden configuration does not hold. Whenever a node of the sketch has that shape (the
 subject, a placeholder that was reached through a field, or an element that "at least n" created, including nodes made
-later in the branch), the tableau adds the negation of the expanded prohibition to the node, with `this` replaced by
-the node. A node whose shape is a refinement of the base shape, or shares its only base shape, receives the prohibition too,
-and a node of any other shape does not. The clash sentences name the prohibition, as in "from the prohibition 1: never
-(Shipment where order is CancelledOrder)", and a `Contradictory` verdict lists the numbers of the prohibitions that the
+later in the branch), the tableau adds the negation of the expanded constraint to the node, with `this` replaced by
+the node. A node whose shape is a refinement of the base shape, or shares its only base shape, receives the constraint too,
+and a node of any other shape does not. The clash sentences name the constraint, as in "from the constraint 1: never
+(Shipment where order is CancelledOrder)", and a `Contradictory` verdict lists the numbers of the constraints that the
 clashes named.
 
-Velle decides the conditions about a shape at a moment when every prohibition about the shape holds. A prohibition over a
-transient act is a refusal, which Velle checks once, when the act arrives. A prohibition over a kept shape is a constraint,
-which holds at the end of every transaction, including a prohibition that reads other records, such as
-`never (PickUp where amountPaid < fill.amountDue)`. The map describes those moments, so the map uses every prohibition. The
-only weaker moment lies between two commits inside one transaction, because a rule may change what a prohibition reads, and
-the prohibition may then be broken until the transaction ends. The class `Tableau` therefore takes a switch, `ProhibitionUse`:
+Velle decides the conditions about a shape at a moment when every constraint about the shape holds. A constraint over a
+transient act is a refusal, which Velle checks once, when the act arrives. A constraint over a kept shape is a constraint,
+which holds at the end of every transaction, including a constraint that reads other records, such as
+`never (PickUp where amountPaid < fill.amountDue)`. The map describes those moments, so the map uses every constraint. The
+only weaker moment lies between two commits inside one transaction, because a rule may change what a constraint reads, and
+the constraint may then be broken until the transaction ends. The class `Tableau` therefore takes a switch, `ConstraintUse`:
 
-- `OFF` (`off`): no prohibition is used, and the tableau behaves as before.
-- `BETWEEN_COMMITS` (`between`): only the prohibitions that no rule can move are used, which are the facts between two commits
-  of a transaction. A prohibition is left out when its expanded condition reads something that a rule in the spec writes,
-  creates, or deletes. The condition is expanded first, so a refinement that the prohibition tests, and a derived value that
-  the prohibition reads, count through their definitions. A rule moves a prohibition when the rule:
-  - assigns a field that the prohibition reads, whether the prohibition reads the field directly, through a path such as
+- `OFF` (`off`): no constraint is used, and the tableau behaves as before.
+- `BETWEEN_COMMITS` (`between`): only the constraints that no rule can move are used, which are the facts between two commits
+  of a transaction. A constraint is left out when its expanded condition reads something that a rule in the spec writes,
+  creates, or deletes. The condition is expanded first, so a refinement that the constraint tests, and a derived value that
+  the constraint reads, count through their definitions. A rule moves a constraint when the rule:
+  - assigns a field that the constraint reads, whether the constraint reads the field directly, through a path such as
     `fill.amountDue`, as the field that a sum adds up or a `latest` orders by, or as the link that a collection follows. An
     assignment counts the same inside `for each` and `then`, and when it fans out over a collection path, as in
     `this.students.advisor = this.advisor`;
-  - creates, or deletes, a record of a shape that the prohibition counts, sums, tests with `exists`, or follows a collection to;
-  - deletes a record that the prohibition reaches through a field of another record.
+  - creates, or deletes, a record of a shape that the constraint counts, sums, tests with `exists`, or follows a collection to;
+  - deletes a record that the constraint reaches through a field of another record.
 
-  Two shapes count as the same when they share a base shape, so a rule that creates a record of a refinement moves a prohibition
+  Two shapes count as the same when they share a base shape, so a rule that creates a record of a refinement moves a constraint
   about the base shape, and the other way round. The clock does not change inside a transaction, so `now` and `today` move
-  nothing. When the tableau cannot tell, the prohibition is treated as movable and left out. The write list comes from
-  `RuleWrites.kt`, and the test of one prohibition from `ProhibitionMovement.kt`.
-- `ALL` (the default): every prohibition is used. These are the facts in settled states and at the arrival of an act.
+  nothing. When the tableau cannot tell, the constraint is treated as movable and left out. The write list comes from
+  `RuleWrites.kt`, and the test of one constraint from `ConstraintMovement.kt`.
+- `ALL` (the default): every constraint is used. These are the facts in settled states and at the arrival of an act.
 
-A prohibition with no single base shape, or with an unresolved part, is never used. `Tableau.skippedProhibitions` lists the
-prohibitions that the chosen setting leaves out, each with the reason. A prohibition can create nodes (the negation of
-`not exists ...` asks for an element, and the element is subject to the same prohibition), so the search still ends only
+A constraint with no single base shape, or with an unresolved part, is never used. `Tableau.skippedConstraints` lists the
+constraints that the chosen setting leaves out, each with the reason. A constraint can create nodes (the negation of
+`not exists ...` asks for an element, and the element is subject to the same constraint), so the search still ends only
 at the node limit; `Tableau.stats` counts the questions in which a branch hit the node limit, and the questions that
-ended in `CouldNotTell`. With any prohibition in use, the search also checks the comparisons of a branch before the
+ended in `CouldNotTell`. With any constraint in use, the search also checks the comparisons of a branch before the
 branch splits, so that a comparison that already clashes does not grow into a chain of new nodes, and the search tries
 "the optional record is absent" before "the optional record is present".
 
-A prohibition adds facts, and a fact that the tableau does not reason about exactly (a derived value, a count) makes a
+A constraint adds facts, and a fact that the tableau does not reason about exactly (a derived value, a count) makes a
 `Possible` verdict into `NoClashFound`. A refinement pair that was "partly overlap" can therefore become "not settled"
-when prohibitions are on, even though nothing new is proven impossible.
+when constraints are on, even though nothing new is proven impossible.
 
-`./gradlew :compiler:conditionSolver --args="--check <spec> --prohibitions between"` and `--map <spec> --prohibitions off` choose the setting for
+`./gradlew :compiler:conditionSolver --args="--check <spec> --constraints between"` and `--map <spec> --constraints off` choose the setting for
 those commands (`off`, `between`, or `all`). The refinement map also lists the refinements that no record can be in and the
-base shapes that no record can have, because the prohibitions together forbid every record of the shape.
-`./gradlew :compiler:conditionSolver --args="--compare-prohibitions [spec]"` builds the map under all three settings and writes
-`compiler/build/condition-solver-reports/prohibitions-<spec>.md`, plus `compiler/build/condition-solver-reports/prohibitions-index.md` when no spec is named. Each report lists every
-refinement pair whose classification differs between settings, with the prohibitions that the proof names, the empty
-refinements and shapes, the prohibitions that were left out, the node-limit counts, and the time.
+base shapes that no record can have, because the constraints together forbid every record of the shape.
+`./gradlew :compiler:conditionSolver --args="--compare-constraints [spec]"` builds the map under all three settings and writes
+`compiler/build/condition-solver-reports/constraints-<spec>.md`, plus `compiler/build/condition-solver-reports/constraints-index.md` when no spec is named. Each report lists every
+refinement pair whose classification differs between settings, with the constraints that the proof names, the empty
+refinements and shapes, the constraints that were left out, the node-limit counts, and the time.
 
 ### Linear reasoning about comparisons
 
@@ -306,8 +306,8 @@ come from limits on the field `f` of the elements.
 shape, that meets the parts of the collection's `where` that read only the record's own fields, have `f <= v`?" When the
 answer is `Contradictory`, every element counted by the sum has `f > v`. The question has four forms (`f <= v` for a strict
 lower limit, `f < v` for a lower limit that may be met, and the two mirrored forms for upper limits). The numbers `v` are zero and
-the number literals that the prohibitions about the element shape, and the filter parts, compare with `f`. Whatever prohibitions
-the tableau uses (`ProhibitionUse`) also apply to the record in the side question, so a lower limit that comes from
+the number literals that the constraints about the element shape, and the filter parts, compare with `f`. Whatever constraints
+the tableau uses (`ConstraintUse`) also apply to the record in the side question, so a lower limit that comes from
 `never (Payment where amount <= 0)` exists under `ALL`, and under `BETWEEN_COMMITS` when no rule assigns `Payment.amount`, and not under `OFF`, while a lower limit that comes from
 a filter part such as `payments where amount > 0` exists under every setting. Leaving out a filter part that reads other records only
 makes the side question easier to answer "yes", so a `Contradictory` answer stays true for the real collection. The answers are
@@ -327,7 +327,7 @@ facts say that an empty collection adds up to zero, so `count(payments) == 0` wi
 both limits are known. Strictness comes from the elements that the sketch holds: when the branch has `n` records that are
 known to be members of the collection (they meet the `where`), and that are known to be different from each other, for
 example the records that an "at least n" rule made, the tableau also adds `S - f(e_1) - ... - f(e_n) >= lo * (count - n)`
-and the matching upper fact. The comparisons that the branch holds about each `f(e_i)`, such as `f > 0` from a prohibition, then
+and the matching upper fact. The comparisons that the branch holds about each `f(e_i)`, such as `f > 0` from a constraint, then
 turn the result strict, so `count(payments) >= 1` with `sum(payments, amount) <= 0` is a clash when every amount must be above zero.
 The element facts are added only when the field is certainly present.
 
@@ -365,7 +365,7 @@ that never overlap all follow without a special rule for each.
 **Empty regions.** A region is empty when no record of the element shape can meet its combination of filters. The tableau
 shows that in two ways. First, when one filter repeats every part of another filter, a record that meets the first filter and fails
 the second cannot exist. Second, the tableau asks a side question, through the same `CollectionBounds` machinery that finds limits
-for sums, about one record of the element shape that meets the combination, under the prohibitions that are in use. The question
+for sums, about one record of the element shape that meets the combination, under the constraints that are in use. The question
 uses only the parts of each filter that read the element and the records that the element leads to (its fields, its own
 collections, and the refinements that the element is tested against). A part that reads an outer record (the record that the
 collection belongs to, an outer element, or `this` of an enclosing question) is left out. Leaving a part out only makes the
@@ -375,7 +375,7 @@ every part that was kept. The answers are remembered for each element shape and 
 nested side questions for sums stops nested side questions for regions. One main question may ask at most 400 region side
 questions; when the number runs out, the regions that are left stay unconstrained, which is sound. A region that is shown empty has
 no unknown of its own: the rows that would have counted the region name the fact "this region is empty" as part of their origin,
-so an explanation of a clash that used such a row names the fact and the prohibitions behind the fact.
+so an explanation of a clash that used such a row names the fact and the constraints behind the fact.
 
 **Sums.** Each region also gets a total for each summed field. The total of the region is limited by the number of records in
 the region times the limits that a side question proves for the records of the region, found with the same bound search that
@@ -423,7 +423,7 @@ stays `NoClashFound` (with the reason in `NoClashFound.closing`) whenever any st
    made linear by pinning one factor to 1, 2, or 3, one variant after the other.
 3. **Build.** `ExampleBuilder` turns every node of the branch into a record, with numbers from the witness, fresh texts, enum
    words that avoid the ruled-out literals, and a concrete shape for each union node.
-4. **Check.** `Evaluator` (in `Evaluator.kt`) evaluates the question and every prohibition in use for every record. The evaluator
+4. **Check.** `Evaluator` (in `Evaluator.kt`) evaluates the question and every constraint in use for every record. The evaluator
    shares no reasoning with the tableau and is three-valued: `null` means "cannot evaluate", and `null` never counts as success.
    Only an example that passes makes the verdict `Possible`, and the `Sketch` then prints the example.
 
@@ -435,7 +435,7 @@ constructor argument `closeCollections = false` turns the whole step off.
 **Soundness fixes found by the cross-check.** The command `--cross-check [spec]` runs the evaluator on the example of every branch
 that the earlier code called exactly possible. The first run showed disagreements that were real bugs in the tableau: members of a
 union or taken-shape collection were ignored (`Branch.holdsRecordsOf` now reads them), a node could be in two disjoint union
-shapes or in none of them (`unionClash`), and prohibitions were not applied to nodes made late in the search. The last run
+shapes or in none of them (`unionClash`), and constraints were not applied to nodes made late in the search. The last run
 reports 4759 exact `Possible` verdicts, 2514 of them closed by an example, 0 disagreements, and 2 that could not be checked.
 
 The map reports print one checked example per pair, and a line with the closing statistics for each spec.
@@ -476,7 +476,7 @@ itself a condition as `(c and a) or (not c and b)`. The class `Lowering` splits 
 the tableau sees the comparison: `x < (if c then a else b)` becomes `(c and x < a) or (not c and x < b)`. The conditional may sit inside
 arithmetic, inside a derived value, or behind a field, because the split replaces the conditional wherever the conditional appears in the
 comparison. A comparison under `not` is split first and negated afterwards, which keeps the negation right for values that may be absent. The
-tableau lowers the conditions of a question and the negated prohibitions, and the evaluator reads the original conditions and
+tableau lowers the conditions of a question and the negated constraints, and the evaluator reads the original conditions and
 evaluates the condition and then the chosen arm.
 
 **A collection with several bindings.** `exists`, `not exists`, `is empty`, and `is not empty` over `X as a, Y as b where p` are read by
@@ -508,14 +508,14 @@ of a collection.
 `--refusals [spec] [--all-inputs]` asks, for each rule and each constraint that the rule moves, whether the rule can leave a state that the constraint refuses
 at the end of the transaction, and then whether the rule can also leave a state that the constraint accepts. A constraint is a `never` or a `requires` over a kept shape, and a required `one` reference that holds a record
 is a constraint of the same kind. Velle rolls the whole transaction back when a constraint fails, and keeps no record of the refusal. A
-prohibition over a transient act is a refusal that Velle checks once, when the act arrives, so no rule can break a refusal, and the
-prohibition is only a fact that the rule may use. A spec is invalid only when the spec contradicts itself whatever the input, so the report calls a rule an
+constraint over a transient act is a refusal that Velle checks once, when the act arrives, so no rule can break a refusal, and the
+constraint is only a fact that the rule may use. A spec is invalid only when the spec contradicts itself whatever the input, so the report calls a rule an
 error only when every firing of the rule leaves a refused state. An input that is refused when the transaction ends instead of at the door is not an error either, because whether that matters depends on what the author wanted, so
 the report sorts such inputs by what the author probably expected (see "Which refused inputs the report shows by default" below). Each spec gets `compiler/build/condition-solver-reports/refusals-<spec>.md`, and the run over every example also writes
 `compiler/build/condition-solver-reports/refusals-index.md`. The run over every example reads the Velle examples and the solver's own examples under `compiler/src/test/resources/conditionsolver/examples/`. With the flag `--all-inputs`, the files get the suffix
 `-all-inputs`, so that the default reports stay as they are.
 
-**The witness rule.** A false alarm is worse than "not checked", so an error must be certain. The tableau reasons about books that meet the shapes and the prohibitions and nothing more, and
+**The witness rule.** A false alarm is worse than "not checked", so an error must be certain. The tableau reasons about books that meet the shapes and the constraints and nothing more, and
 such books may be a state that no act and no rule can produce. After the tableau has answered, the checker therefore runs the witness search (`tableau/WitnessSearch.kt`) for every finding of the kind error or scheduled error.
 The search looks for a witness: a sequence of transactions that starts from empty books and that concrete runs (`TransactionRun` and the independent evaluator, never the tableau) carry to a state from which the start of the finding
 ends forbidden. A finding that has a witness stays an error, and the report shows the witness as the proof. A finding without a witness becomes "could not tell", and the reason names what stopped the search (the limit on steps, time, or states, or the reason that the
@@ -527,7 +527,7 @@ An act that names an actor (`act HireStaff by Administrator`, `by Staff as fille
 header at the door like any other refusal. The actors must be reachable: the acts and rules of the spec create them. A record is seeded from outside the spec only where the Reference allows it: a shape that no act and no rule creates, and the first actor of a shape that only an actor of the same shape can create (the first administrator of a system whose hiring act is gated on an administrator,
 "seeded by the engineer outside the trust boundary", Reference section 22, "The actor").
 
-**Facts that the rules keep together.** Some answers stay "could not tell" because the tableau reads books that meet the shapes and the prohibitions and nothing more, and such books can hold a state that no rule produces. The checker proves the missing statements by induction over transactions and uses them as facts about the settled books. The section "Facts proven from the rules" below describes the proof, where the facts are used, and the limits.
+**Facts that the rules keep together.** Some answers stay "could not tell" because the tableau reads books that meet the shapes and the constraints and nothing more, and such books can hold a state that no rule produces. The checker proves the missing statements by induction over transactions and uses them as facts about the settled books. The section "Facts proven from the rules" below describes the proof, where the facts are used, and the limits.
 
 **The limits of the witness search.** The witness search runs each transaction with the concrete run, so the search can follow only what the run can read. A branch that reaches a form that the run cannot read ends as "unknown", and `--refusals --witness` prints the counts. The forms that matter in the examples are a text with pieces that a rule writes into a record (`"${prescription.drug.name} ready for pickup"`), a field that a refinement `captured`, a collection that a rule copies as a whole (`this.allergies`), and a tick of a schedule that a rule names in the exit form. In pharmacy, these forms keep the search from finding a witness for `RecordPickup` against constraint 43. The witness needs a fill that reaches the counter, so the sequence runs `NoticeReady`, which writes a text with pieces, and `RecordCounterExit`, which reads the captured field `readyOn`. The sequence also needs 12 or more transactions. The finding is neutral, so no answer changes. Supporting the forms is separate work: a text with pieces needs a settled format for every type of piece, and a capture needs the run to remember the value that a record had when the record entered the refinement.
 
@@ -535,8 +535,8 @@ The code is `tableau/Refusals.kt`. Each question has two parts, both written abo
 holds, and the state that the rule writes meets the forbidden configuration of the constraint. When that question is possible, a second question
 asks the complement: the trigger holds, with the same facts, and the written state is outside the forbidden configuration (for a deletion, no record still points
 at the deleted record). The state that the rule reads holds every
-prohibition (`ProhibitionUse.ALL`) when the input sets the rule off directly (an act, a part of an act, a refinement of a transient act, a schedule, or
-`after commit`), and holds only the prohibitions that no rule moves (`ProhibitionUse.BETWEEN_COMMITS`) otherwise.
+constraint (`ConstraintUse.ALL`) when the input sets the rule off directly (an act, a part of an act, a refinement of a transient act, a schedule, or
+`after commit`), and holds only the constraints that no rule moves (`ConstraintUse.BETWEEN_COMMITS`) otherwise.
 
 How the written state is described, with no new kind of node in the tableau:
 
@@ -600,7 +600,7 @@ For such a case, the classification goes in this order:
 
 1. **The refused configuration depends on the books.** After the write, the refused configuration reads something other than scalar fields of the act and literals: a key, a count, a held reference, a field of another record, or `now` and `today`.
    The door cannot decide such a refusal from the input alone. The case is shown only with `--all-inputs`. A test of whether a link of the act holds a record at all (`this.referredBy is some`) is the one exception: the input decides the test, whichever record the link names, so such a refusal counts as a condition on the act itself, and the case goes to the second or the third group.
-2. **A door refusal with a gap** (listed by default). The refused configuration depends only on scalar fields of the act and on literals, and some prohibition over the act (a refusal over a transient act, or a prohibition over a kept act)
+2. **A door refusal with a gap** (listed by default). The refused configuration depends only on scalar fields of the act and on literals, and some constraint over the act (a refusal over a transient act, or a constraint over a kept act)
    reads at least one of the act fields that the refused configuration reads. The tableau has already used every refusal of the act as a fact, so the refused input that the tableau found passes every refusal. The author checked the value at the door,
    and the check leaves part of what the constraint refuses, as when the door refuses `amount <= 0` and the stored loan needs `amount >= 100`.
 3. **A value check that the door could make** (listed by default). The same condition on the refused configuration, and no refusal of the act reads those fields. The input travels through the rules only to be refused at the end,
@@ -622,8 +622,8 @@ question (a state that the constraint refuses after the write), and, when some f
 The tableau reads the written state off the state before the write, by replacing the written fields with the expressions of the rule. The check does not trust that step. The code is `RefusalCheck.kt`,
 and the write itself is applied by `ApplyWrite.kt`, which only changes the records of an example. The check takes the example as the state before the write and runs five steps. A failure names the step.
 
-1. Every prohibition that the question used as a fact holds for every record of its shape. The facts follow the setting of the question: every prohibition when the rule reads the settled books,
-   and only the prohibitions that no rule moves when the rule reads a state between commits. The refusals of the act are among the facts.
+1. Every constraint that the question used as a fact holds for every record of its shape. The facts follow the setting of the question: every constraint when the rule reads the settled books,
+   and only the constraints that no rule moves when the rule reads a state between commits. The refusals of the act are among the facts.
 2. The trigger of the rule holds for the subject.
 3. The writes of the rule are worked out in the state before the write (an assigned value, a created record with its defaults, a timestamp as `now`, an absent optional field, the record that a deletion removes) and applied.
 4. In the state after the write, the forbidden configuration of the constraint holds for some record. For a deletion, some record still points at the deleted record. For the example of the complement question,
@@ -639,21 +639,21 @@ The first run of the check found one problem in the witnesses. A deletion questi
 so the tableau answered with a state that holds no payout at all, and the rule has nothing to move in that state. The question now also holds parts that are true of every state and only make the tableau build the records that the
 writes read (`Checking.reach` in `Refusals.kt`), so that each example holds the record that the rule writes. No verdict changed.
 
-An example that shows an act names a record for each required link of the act, so that a reader can replay the example. The tableau builds an example from the facts of a branch, and a link that no fact mentions (the `payout` and the `successor` of a hand-over act that the changed rule no longer reads) would otherwise stay empty, and the act would miss a required field. The closing step (`ExampleBuilder` in `tableau/Closing.kt`) therefore adds a new record of the linked shape for each such link of an act, with plain values, and gives that record a new record for each of its own required links, to a depth of two. The records are labelled "a Seller that the act names". The step uses the filled example only when the evaluator still accepts the example against every part of the question and every prohibition. Otherwise the step falls back to the example without the filled links. The checks of the finding then run on the filled example, like on any other example, and `--refusals --cross-check` still reports no disagreement.
+An example that shows an act names a record for each required link of the act, so that a reader can replay the example. The tableau builds an example from the facts of a branch, and a link that no fact mentions (the `payout` and the `successor` of a hand-over act that the changed rule no longer reads) would otherwise stay empty, and the act would miss a required field. The closing step (`ExampleBuilder` in `tableau/Closing.kt`) therefore adds a new record of the linked shape for each such link of an act, with plain values, and gives that record a new record for each of its own required links, to a depth of two. The records are labelled "a Seller that the act names". The step uses the filled example only when the evaluator still accepts the example against every part of the question and every constraint. Otherwise the step falls back to the example without the filled links. The checks of the finding then run on the filled example, like on any other example, and `--refusals --cross-check` still reports no disagreement.
 
 ### Two advisories in the same report
 
-The same command reports two advisories, which are not errors. A third advisory, about what a constraint allows, has its own section below. Both reports leave a prohibition out of the facts on purpose, through the `excludedProhibitions`
-setting of `Tableau`, so that no question is answered by the prohibition that the question is about.
+The same command reports two advisories, which are not errors. A third advisory, about what a constraint allows, has its own section below. Both reports leave a constraint out of the facts on purpose, through the `excludedConstraints`
+setting of `Tableau`, so that no question is answered by the constraint that the question is about.
 
 **A constraint that the rules already guarantee.** The constraint P over a kept shape S holds in every settled state because of the rules alone when an
 induction over the commits goes through. The start of the induction is the empty system, so S must have at least one creating rule, S must not be an act
 (a kept act is submitted from outside), and S must not arrive as a part of an act's closure (`with`), which also comes from outside. A shape that no rule creates
-holds records that only the prohibitions promise, so no advisory is made for such a shape. The step is the question that the report already asks, for every write
-that moves P, and the step includes every creation of S, which `ProhibitionMovement.moves` counts when the base shape is given. The state before the write may meet P,
+holds records that only the constraints promise, so no advisory is made for such a shape. The step is the question that the report already asks, for every write
+that moves P, and the step includes every creation of S, which `ConstraintMovement.moves` counts when the base shape is given. The state before the write may meet P,
 which is the induction hypothesis. The state after the write may not: the written state is described from the state before the write, and a rule that reads a state
 between commits, where an earlier rule may have created a record that breaks P, does not use P at all. An answer of "could not tell" for any rule gives no advisory and a line
-in the list of cases that the tableau could not decide. The proof uses every other prohibition, refusals at the door included, so a guaranteed constraint may rest on a refusal
+in the list of cases that the tableau could not decide. The proof uses every other constraint, refusals at the door included, so a guaranteed constraint may rest on a refusal
 that is itself reported below, and a reader should not remove both.
 
 **A refusal that duplicates a constraint.** The refusal Q over a transient act A is redundant for a rule R that A sets off when A arrives and a constraint P that R
@@ -681,14 +681,14 @@ marked as a suspected error, with the bound that stopped the search. The finding
 
 ### Facts proven from the rules
 
-Some answers stay "could not tell" because the tableau reads books that meet the shapes and the prohibitions and nothing more, and such books can hold a state that no act and no rule can produce. The membership example shows the problem. A member who is not delinquent yet holds an open delinquency flag is a state that the tableau accepts, because no constraint forbids the state. The rules never produce the state, because the rule that closes the flag runs in the same transaction in which the member leaves the delinquent state. A reader sees the fact at once, but the checker has to prove the fact. The code is `tableau/InvariantFacts.kt`, with the step of the proof in `tableau/Refusals.kt`.
+Some answers stay "could not tell" because the tableau reads books that meet the shapes and the constraints and nothing more, and such books can hold a state that no act and no rule can produce. The membership example shows the problem. A member who is not delinquent yet holds an open delinquency flag is a state that the tableau accepts, because no constraint forbids the state. The rules never produce the state, because the rule that closes the flag runs in the same transaction in which the member leaves the delinquent state. A reader sees the fact at once, but the checker has to prove the fact. The code is `tableau/InvariantFacts.kt`, with the step of the proof in `tableau/Refusals.kt`.
 
-A fact is a prohibition `never (S where C)` that no constraint of the spec states. The checker does not guess facts at random. A fact is tried only when an answer could not be made safe, and the candidates come from two places. The first place is the pair of a refinement and an exists-term over the same shape: when a trigger or a constraint names the refinement R of the shape S, and reads a collection T of records that belong to a record of S, the pair gives two candidates, "a member of R has a record in T" (`never (S where R and not exists T for this)`) and "a record outside R has none" (`never (S where not R and exists T for this)`). The second place is the goal that a failed check names. A write against an `undeletable` or `frozen` gate that is not safe gives the candidate `never (Base where <trigger of the rule> and this is Refinement)`, and a required field that a selection may leave empty gives `never (S where <trigger of the rule> and the selection is empty)`. A spec tries at most 24 candidates.
+A fact is a constraint `never (S where C)` that the spec does not state. The checker does not guess facts at random. A fact is tried only when an answer could not be made safe, and the candidates come from two places. The first place is the pair of a refinement and an exists-term over the same shape: when a trigger or a constraint names the refinement R of the shape S, and reads a collection T of records that belong to a record of S, the pair gives two candidates, "a member of R has a record in T" (`never (S where R and not exists T for this)`) and "a record outside R has none" (`never (S where not R and exists T for this)`). The second place is the goal that a failed check names. A write against an `undeletable` or `frozen` gate that is not safe gives the candidate `never (Base where <trigger of the rule> and this is Refinement)`, and a required field that a selection may leave empty gives `never (S where <trigger of the rule> and the selection is empty)`. A spec tries at most 24 candidates.
 
 The proof is an induction over transactions, and the candidates are proven together:
 
-- **The base case.** Empty books meet every candidate, because a prohibition holds when no record exists. A record that does not come from a rule also has to meet every candidate. Such a record is the arrival of an act or of a part of an act, a record of a shape that no rule creates, or an actor that the search seeds. The prohibitions of the spec are the only thing that the checker knows about such a record, so the prohibitions must rule out the forbidden configuration.
-- **The step.** The checker assumes that the settled books at the start of a transaction meet every real prohibition and every candidate that is still in the set. The ordinary refusal analysis then asks, for every way that a transaction can start (an act that arrives, a tick, an `after commit` firing, a deletion), whether the transaction can end in a state that the candidate forbids. The question covers the whole tree of consequences of the start. The candidates are not assumed at the end of the transaction, because a transaction that ends by breaking a candidate is not rolled back.
+- **The base case.** Empty books meet every candidate, because a constraint holds when no record exists. A record that does not come from a rule also has to meet every candidate. Such a record is the arrival of an act or of a part of an act, a record of a shape that no rule creates, or an actor that the search seeds. The constraints of the spec are the only thing that the checker knows about such a record, so the constraints must rule out the forbidden configuration.
+- **The step.** The checker assumes that the settled books at the start of a transaction meet every real constraint and every candidate that is still in the set. The ordinary refusal analysis then asks, for every way that a transaction can start (an act that arrives, a tick, an `after commit` firing, a deletion), whether the transaction can end in a state that the candidate forbids. The question covers the whole tree of consequences of the start. The candidates are not assumed at the end of the transaction, because a transaction that ends by breaking a candidate is not rolled back.
 - **The rounds.** A round drops every candidate that has a start which can end forbidden, or for which the tableau could not tell. The remaining candidates are tried again, and the rounds repeat until a round drops nothing. The candidates that are left are the facts.
 
 The facts come in two tiers. A fact that every single commit also keeps is marked "every commit". The questions about a rule that reads a state between commits may use such a fact. The checker finds these facts by asking, for each rule that moves what the fact reads, whether the single commit of the rule keeps the fact, given the fact before the commit. Any other fact holds only in the settled books at the start of a transaction, because a rule may break the fact for a while inside a transaction (a member who has left `Delinquent` still holds the open flag until the closing rule has run).
@@ -699,13 +699,13 @@ The limits are these. A candidate is not proven when the candidate reads `today`
 
 ### The shortcut for a rule that reads a state between commits
 
-A rule that another rule sets off reads the state between two commits, where a prohibition that only settled books keep may be broken for a while. The checker asks the question about such a rule with only the prohibitions that every commit keeps, and the answer is often "could not tell" or a neutral answer that the settled books would not support. The shortcut is the function `deriveFromStarts` in `tableau/Refusals.kt`. A rule is called driven when the rule fires on commit, reads no shape that can arrive from outside and no clock, and is set off only by rules that are driven or that start a transaction. The finding of a driven rule R against a constraint is called safe when every start whose tree of consequences contains R has a safe finding against the same constraint. The tree of consequences of a start includes the firing of R, and the answer for the start uses the facts about the books at the start of the transaction, so the shortcut gives the settled-books answer to a rule that reads a state between commits. A rule that an arrival, a record from outside the rules, or the clock can set off is left alone. A start that fires both on commit and on a schedule is left out too, because the tree of consequences does not follow the commit firing of such a start. The shortcut only turns "could not tell" or a neutral answer into "safe". The tests are in `MidChainShortcutTest`.
+A rule that another rule sets off reads the state between two commits, where a constraint that only settled books keep may be broken for a while. The checker asks the question about such a rule with only the constraints that every commit keeps, and the answer is often "could not tell" or a neutral answer that the settled books would not support. The shortcut is the function `deriveFromStarts` in `tableau/Refusals.kt`. A rule is called driven when the rule fires on commit, reads no shape that can arrive from outside and no clock, and is set off only by rules that are driven or that start a transaction. The finding of a driven rule R against a constraint is called safe when every start whose tree of consequences contains R has a safe finding against the same constraint. The tree of consequences of a start includes the firing of R, and the answer for the start uses the facts about the books at the start of the transaction, so the shortcut gives the settled-books answer to a rule that reads a state between commits. A rule that an arrival, a record from outside the rules, or the clock can set off is left alone. A start that fires both on commit and on a schedule is left out too, because the tree of consequences does not follow the commit firing of such a start. The shortcut only turns "could not tell" or a neutral answer into "safe". The tests are in `MidChainShortcutTest`.
 
 ### Required fields that a selection may leave empty
 
 The Reference (section 14, "A required field given an absent value") says that a `from` block, an assignment, or the `initially` of a field may fill a required field with a selection: `first(...)`, `latest(...)`, `(Shape for expr)`, a key filter, or the one related record `(OpenDelinquencyFlag for this)`. When the selection matches nothing, the value is absent, and a required field cannot hold an absence, so the firing fails. A firing inside the transaction of an act undoes the commit, and the act comes back refused. The code is `tableau/RequiredFields.kt`, with the questions in the section "Required fields" of `tableau/Refusals.kt`.
 
-For each required field that a rule fills in one of these ways, the checker asks whether the trigger of the rule can hold together with an empty selection, in the state that the firing reads. The selection is read in the state before the commit of the firing (evaluation.md, "Processing one commit"), and the question assumes every real prohibition and every proven fact. When the two cannot hold together, the fill is safe, and the report lists the reason in a table. When they can, a second question asks whether some firing finds a match, so that the answer can say whether every firing fails or only some. In the original membership spec the fill of the field `flag` by `CloseDelinquencyEpisode` is safe only because of the fact that a delinquent member holds an open flag. Without the facts, the same question is not safe.
+For each required field that a rule fills in one of these ways, the checker asks whether the trigger of the rule can hold together with an empty selection, in the state that the firing reads. The selection is read in the state before the commit of the firing (evaluation.md, "Processing one commit"), and the question assumes every real constraint and every proven fact. When the two cannot hold together, the fill is safe, and the report lists the reason in a table. When they can, a second question asks whether some firing finds a match, so that the answer can say whether every firing fails or only some. In the original membership spec the fill of the field `flag` by `CloseDelinquencyEpisode` is safe only because of the fact that a delinquent member holds an open flag. Without the facts, the same question is not safe.
 
 The strict test follows the schedule. A rule that names a schedule, with or without `after commit`, fires at every tick for every record that meets the trigger. A firing that fails leaves the record in place, so the same firing fails again at the next tick, until an engineer fixes the data or the spec. Such a rule is a poison pill, and the checker holds the rule to the strict test: one reachable failing firing is an error. A rule that fires inside a transaction that such a rule started gets the strict test too, because the whole transaction is undone and the start fails again at its next try. Any other rule, including a rule with only `after commit`, gets the normal test. For `after commit`, the failure undoes only the transaction that the rule started, and the result of the act reports the failure. The answer is an error only when every firing fails, and otherwise the neutral answer "the act can come back refused". The constraint analysis already followed the same rule.
 
@@ -725,11 +725,11 @@ The limits are these. A `for each` block and a value that combines a selection w
 
 A spelling of a constraint can hide the limit that the constraint sets. The constraint `never (StandingBooking where exists (StandingBooking as other where other.slot <= this.slot and other != this))` reads like a rule about slots, and the effect is that no two standing bookings can exist at the same time. An author who meant "no two bookings in the same slot" has written a much stricter rule, which the mutant `bk-slot-compare-flipped` shows, and no other finding says so. The advisory says in plain words what such a constraint allows. The code is `tableau/ConstraintAllowances.kt`, and the advisory never changes the kind of a finding.
 
-For each shape or refinement S that a prohibition `never (S where C)` names, the tableau asks two questions in the state between transactions, with every prohibition of the spec assumed and with no proven bound and no fact. The first question is whether any record of S can exist. When the answer is no, the advisory says that the constraint forbids every S. The second question is whether two different records of S can exist at the same time. When the answer is no, the advisory says that the constraint allows at most one S at a time. A shape that the first question already rules out is reported once, with the first kind only.
+For each shape or refinement S that a constraint `never (S where C)` names, the tableau asks two questions in the state between transactions, with every constraint of the spec assumed and with no proven bound and no fact. The first question is whether any record of S can exist. When the answer is no, the advisory says that the constraint forbids every S. The second question is whether two different records of S can exist at the same time. When the answer is no, the advisory says that the constraint allows at most one S at a time. A shape that the first question already rules out is reported once, with the first kind only.
 
-The advisory names the cause. The checker first asks the same question again with one prohibition alone, and the first prohibition that gives the answer by itself is the cause (the prohibition that names S comes first in the order). When no single prohibition gives the answer, the checker removes every prohibition that the answer does not need, and the smallest combination that remains is the cause, in the form "Constraints 1, 3 together allow at most one S at a time". When the answer needs a fact that no prohibition states, no advisory is made.
+The advisory names the cause. The checker first asks the same question again with one constraint alone, and the first constraint that gives the answer by itself is the cause (the constraint that names S comes first in the order). When no single constraint gives the answer, the checker removes every constraint that the answer does not need, and the smallest combination that remains is the cause, in the form "Constraints 1, 3 together allow at most one S at a time". When the answer needs a fact that no constraint states, no advisory is made.
 
-The advisory stays quiet in these cases. A prohibition that states the limit in plain words is not reported: a prohibition `never S`, and a prohibition that counts or asks for records of the shape and reads no field of any record, such as `never (S where count(S) > 1)`. A shape that records arrive in from outside, and a transient act, rest in no books, so the questions do not apply to them. A prohibition over requests only, a key declaration, and a prohibition with an unresolved part are not read. The original bookings spec and every Velle example are quiet. The mutant `bk-slot-compare-flipped` says "Constraint 1 allows at most one StandingBooking at a time", and the mutant `bk-dropped-other-not-self` says "Constraint 1 forbids every StandingBooking".
+The advisory stays quiet in these cases. A constraint that states the limit in plain words is not reported: a constraint `never S`, and a constraint that counts or asks for records of the shape and reads no field of any record, such as `never (S where count(S) > 1)`. A shape that records arrive in from outside, and a transient act, rest in no books, so the questions do not apply to them. A constraint over requests only, a key declaration, and a constraint with an unresolved part are not read. The original bookings spec and every Velle example are quiet. The mutant `bk-slot-compare-flipped` says "Constraint 1 allows at most one StandingBooking at a time", and the mutant `bk-dropped-other-not-self` says "Constraint 1 forbids every StandingBooking".
 
 ### The refused inputs as conditions
 
@@ -737,11 +737,11 @@ A finding that a constraint refuses an input shows one example, and one example 
 
 **The open branches.** The tableau answers a question by building branches. The ordinary search stops at the first branch that is finished without a clash. For the list of cases, the search keeps every finished branch, up to a cap of 12 branches for one finding. Each finished branch is a set of facts under which the start of the finding ends forbidden, and the printer turns the branch into one case.
 
-**What is dropped.** The printer leaves out three kinds of facts, because the author knows them already. The first kind restates the trigger of the rule or the arrival of the act. The second kind comes from the prohibitions, which hold in every settled state. The third kind is implied by another fact that the case prints: the definition of a refinement that the case names, a comparison of a field with itself, a weaker bound beside a stronger bound, and a link that the printed record already states.
+**What is dropped.** The printer leaves out three kinds of facts, because the author knows them already. The first kind restates the trigger of the rule or the arrival of the act. The second kind comes from the constraints, which hold in every settled state. The third kind is implied by another fact that the case prints: the definition of a refinement that the case names, a comparison of a field with itself, a weaker bound beside a stronger bound, and a link that the printed record already states.
 
 **The wording.** Each case is a sentence. A case names records by the shortest path from `this`, the record that starts the rule, so a record that the rule reaches through links is `this.departing`, and a record that the case says exists is "an existing Payout". A fact about such a record reads as a verb phrase: "an existing StandingBooking has a slot at or below this.slot", "an existing Payout has this.departing as its seller and is a different record from this.payout". A fact about the whole case reads as a comparison: "this.price is below this.cost". A count of the records that name a record reads in words, so that the key of the pharmacy fill number reads "one more than the number of Fill records whose prescription is this.prescription and whose fillNumber is at or below this.fillNumber differs from this.fillNumber". When every fact of a branch is dropped, the case reads "the rule is set off". The lead words depend on the kind of finding, because a write gate does not refuse an input, and a required field is about a selection. A constraint finding says "refused when ...". A gate finding says "the delete reaches a member when ..." or "the write reaches a member when ...". A required-field finding says "the selection is empty when ...".
 
-**The confirmation.** A case is printed only after the independent evaluator accepted a concrete state that was built from the branch. For a constraint finding the evaluator runs the first four steps that check the example of the finding (see "Checking the examples of the refusals with the evaluator"); the fifth step, the input condition, does not apply. For a gate or a required field, the evaluator must accept that the state meets every part of the question and every prohibition that the question used as a fact. A case that the evaluator did not confirm is counted and never printed.
+**The confirmation.** A case is printed only after the independent evaluator accepted a concrete state that was built from the branch. For a constraint finding the evaluator runs the first four steps that check the example of the finding (see "Checking the examples of the refusals with the evaluator"); the fifth step, the input condition, does not apply. For a gate or a required field, the evaluator must accept that the state meets every part of the question and every constraint that the question used as a fact. A case that the evaluator did not confirm is counted and never printed.
 
 **"Exactly when" and "for example".** The report says that the rule is refused "exactly when one of these holds" only when two things are true: the search over the branches ended on its own, and the evaluator confirmed every case. In every other case, the report says "Some of the refused inputs, in the terms of the spec, for example", and names what cut the search (the cap, a limit of the closing step, or the cases that the evaluator did not confirm).
 
@@ -785,10 +785,10 @@ such a comparison usually stays not settled.
 ### Facts that the rules keep
 
 By default, `RefinementMap.build` also asks what the rules guarantee. The checker proves two kinds of facts from the rules by induction over
-the transactions: bounds on stored numbers (`Order.amount > 0`, from `InductiveFacts`) and prohibitions that several rules keep together
+the transactions: bounds on stored numbers (`Order.amount > 0`, from `InductiveFacts`) and constraints that several rules keep together
 (from `InvariantFacts`). `Refusals.proveFacts` runs the search that the refusal report makes, so the map and the refusal report show the same facts, and
-`RuleFacts` (in `map/RuleFacts.kt`) turns the result into a second tableau that uses every prohibition together with the facts. A candidate that the search
-could not prove never reaches the map. The facts need prohibitions, so the second tableau does not exist under `--prohibitions off`.
+`RuleFacts` (in `map/RuleFacts.kt`) turns the result into a second tableau that uses every constraint together with the facts. A candidate that the search
+could not prove never reaches the map. The facts need constraints, so the second tableau does not exist under `--constraints off`.
 
 A bound has one of four sides against a constant: at least (`>=`), at most (`<=`), above (`>`), or below (`<`). The two strict sides let a refusal such as `never (PlaceOrder where amount <= 0)`
 give `Order.amount > 0` when a rule copies the act field into the stored field. The proof of a strict bound is the proof of a non-strict bound with a strict comparison: every creation
@@ -820,11 +820,11 @@ Everything is typed data, and the report only renders the data:
 In `compiler/build/condition-solver-reports/map-<spec>.md`, a changed pair carries a marker in the pairs table, the section "Facts that the rules keep" lists the facts with their sources, and the
 section "Relationships that the rules make stronger" lists each changed pair with both answers and the facts that made the difference. The hierarchy stays as written.
 The Mermaid diagram adds the "always a" and "same" edges that hold only given the rules as dashed arrows with a label. `compiler/build/condition-solver-reports/map-index.md` counts the facts and the changed pairs.
-The commands `--inventory`, `--compare-prohibitions`, and `--cross-check` call the map with `useFacts = false`, because they study the answers as written.
+The commands `--inventory`, `--compare-constraints`, and `--cross-check` call the map with `useFacts = false`, because they study the answers as written.
 
 ### What blocks the pairs that are not settled
 
-`./gradlew :compiler:conditionSolver --args="--inventory [spec]"` maps every example spec with every prohibition in use, asks the open questions of each
+`./gradlew :compiler:conditionSolver --args="--inventory [spec]"` maps every example spec with every constraint in use, asks the open questions of each
 "not settled" pair again, and sorts each condition that the tableau does not reason about exactly into a category: (a) two
 collections over the same records related by filtering, (b) a count or a sum that needs a witness, (c) equality between records or
 texts, (d) a product, division, or remainder, (e) a comparison with `now` or `today` that cannot be read, and (f) something else,

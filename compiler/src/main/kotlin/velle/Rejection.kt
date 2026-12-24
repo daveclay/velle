@@ -14,7 +14,7 @@ import java.time.Instant
  * its [subject], and the [schedule] when a tick ran it; the records the
  * transaction [produced] beyond the act; the records that would have been in
  * the forbidden state, [violating]; the records the act (or the firing's
- * subject and products) references that the prohibition's evaluation read
+ * subject and products) references that the constraint's evaluation read
  * through, [pivots] — for "cancel this order" that is the order, the thing
  * the person was acting on; any other records the evaluation read,
  * [witnesses]; and the [evaluation] itself, every member read and refinement
@@ -24,23 +24,23 @@ import java.time.Instant
  * thrown as [TickRejected], since a tick has no caller to return it to.
  */
 data class Rejection(
-    /** The prohibition's 1-based ordinal in the spec. */
+    /** The constraint's 1-based ordinal in the spec. */
     val never: Int,
     /** The forbidden configuration, e.g. `Shipment where order is CancelledOrder` — for a
      *  requirement, the complement the compiler derived. */
-    val prohibition: String,
+    val constraint: String,
     /** The declaration as the author wrote it: `never (Shipment where ...)` or `VerifyFill requires ...`. */
     val declaration: String,
-    /** The requirement's predicate as written, when the prohibition was spelled `requires`; else null. */
+    /** The requirement's predicate as written, when the constraint was spelled `requires`; else null. */
     val requirement: String?,
-    /** The key as written, `unique (assay, hoursElapsed)` or `key: text unique`, when the prohibition is
+    /** The key as written, `unique (assay, hoursElapsed)` or `key: text unique`, when the constraint is
      *  a key (Reference §21, "Keys"); else null. */
     val key: String? = null,
     /** The required reference as declared, `seller: one Seller`, when the transaction would have left
      *  the [violating] records pointing through it at a deleted record (Reference §12); else null. Such a
      *  rejection comes from the declaration of the reference and from no `never`, so [never] is 0. */
     val requiredReference: String? = null,
-    /** The shape the prohibition is over. */
+    /** The shape the constraint is over. */
     val targetShape: String,
     /** The act refused, with its fields; null when a rule firing's transaction was rejected. */
     val act: RecordSnapshot?,
@@ -60,7 +60,7 @@ data class Rejection(
     val witnesses: List<RecordSnapshot>,
     /** Every member read and refinement test made evaluating the violating records, deduplicated in order. */
     val evaluation: List<EvalStep>,
-    /** The clock as the evaluation saw it, when the prohibition reads time. */
+    /** The clock as the evaluation saw it, when the constraint reads time. */
     val today: String?,
 ) {
     val message: String = RejectionRenderer.render(this)
@@ -128,7 +128,7 @@ data class RecordSnapshot(val ref: RecordRef, val fields: Map<String, Any?>) {
     val key get() = ref.key
 }
 
-/** One step of the prohibition's evaluation. */
+/** One step of the constraint's evaluation. */
 sealed interface EvalStep {
     /** A member read on a record: `Order#1.cancellations = [Cancellation#2]`. */
     data class Read(val record: RecordRef, val member: String, val value: Any?) : EvalStep
@@ -154,7 +154,7 @@ object RejectionRenderer {
             "${label(s.ref)}: " + s.fields.entries.joinToString(", ") { (k, v) -> "$k = ${show(v)}" }
 
         val subject = r.violating.joinToString(", ") { label(it.ref) }
-        val article = if (r.prohibition.first().lowercaseChar() in "aeiou") "an" else "a"
+        val article = if (r.constraint.first().lowercaseChar() in "aeiou") "an" else "a"
         when {
             r.act != null -> append("${r.act.shape} refused: ")
             r.schedule != null -> append("${r.schedule} tick rejected: ")
@@ -172,8 +172,8 @@ object RejectionRenderer {
             appendLine("${r.declaration}, and $subject $verb not.")
             appendLine("  requires #${r.never}: ${r.declaration}")
         } else {
-            appendLine("$subject would be $article ${r.prohibition}.")
-            appendLine("  never #${r.never}: ${r.prohibition}")
+            appendLine("$subject would be $article ${r.constraint}.")
+            appendLine("  never #${r.never}: ${r.constraint}")
         }
         r.act?.let { appendLine("  ${record(it)}") }
         r.rule?.let { rule -> appendLine("  rule $rule" + (r.subject?.let { " for ${record(it)}" } ?: "")) }

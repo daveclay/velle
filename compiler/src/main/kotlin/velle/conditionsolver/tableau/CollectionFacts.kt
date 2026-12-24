@@ -51,10 +51,10 @@ import java.math.BigDecimal
 
 /**
  * A limit on a field of every element that a sum counts. [strict] says that the elements stay strictly inside the limit.
- * [prohibitions] holds the numbers of the prohibitions that the proof of the limit names, and [clamped] says that the
+ * [constraints] holds the numbers of the constraints that the proof of the limit names, and [clamped] says that the
  * limit was moved to zero because an element may lack the field and then adds nothing.
  */
-internal class Limit(val value: Rational, val strict: Boolean, val prohibitions: List<Int>, val clamped: Boolean = false)
+internal class Limit(val value: Rational, val strict: Boolean, val constraints: List<Int>, val clamped: Boolean = false)
 
 /**
  * What is known about the field of every element that `sum(collection, field)` adds up: the field as a value written
@@ -76,11 +76,11 @@ internal class SumBounds(
  *
  * For a collection of records of the shape E with a `where` condition, and a field `f`, the question for a lower limit `v`
  * is: "can a record of E that meets the parts of the `where` that read only the record's own fields have `f <= v`?" When
- * the tableau answers that no such record can exist, every element has `f > v`. The prohibitions that the tableau is using
+ * the tableau answers that no such record can exist, every element has `f > v`. The constraints that the tableau is using
  * apply to the record in the question, as they do everywhere else. A part of the `where` that is left out only makes the
  * question easier to answer yes, so an answer of "no" stays true for the real collection.
  *
- * The numbers that the questions try are the number literals that the prohibitions about E and the `where` compare with `f`,
+ * The numbers that the questions try are the number literals that the constraints about E and the `where` compare with `f`,
  * and zero. The answers are remembered by shape, own-field filter parts, and field.
  *
  * A side question can itself read a sum, and answering that question would need more side questions. To end that chain,
@@ -89,7 +89,7 @@ internal class SumBounds(
  */
 internal class CollectionBounds(
     private val conditions: Conditions,
-    private val prohibitions: ProhibitionSet,
+    private val constraints: ConstraintSet,
     private val ask: (shape: String, parts: List<Condition>) -> Verdict,
     /** The counters that the region questions add to. */
     val stats: RegionStats = RegionStats(),
@@ -137,24 +137,24 @@ internal class CollectionBounds(
         var upper = upperLimit(shape, parts, value, numbers)
         if (!present) {
             // An element without the field adds nothing, which is the same as adding zero.
-            lower = lower?.let { if (it.value > Rational.ZERO || (it.value.isZero && it.strict)) Limit(Rational.ZERO, false, it.prohibitions, clamped = true) else it }
-            upper = upper?.let { if (it.value < Rational.ZERO || (it.value.isZero && it.strict)) Limit(Rational.ZERO, false, it.prohibitions, clamped = true) else it }
+            lower = lower?.let { if (it.value > Rational.ZERO || (it.value.isZero && it.strict)) Limit(Rational.ZERO, false, it.constraints, clamped = true) else it }
+            upper = upper?.let { if (it.value < Rational.ZERO || (it.value.isZero && it.strict)) Limit(Rational.ZERO, false, it.constraints, clamped = true) else it }
         }
         return SumBounds(field, shape, value, present, lower, upper, usesFilter = hasFilter)
     }
 
-    /** The numbers of the prohibitions that the proof names when the parts cannot all hold, or null when the tableau cannot prove that. */
+    /** The numbers of the constraints that the proof names when the parts cannot all hold, or null when the tableau cannot prove that. */
     private fun proves(shape: String, parts: List<Condition>): List<Int>? {
         if (countingRegionQuestions) {
             if (budget <= 0) throw BudgetExhausted()
             budget--
             stats.sideQuestions++
         }
-        return (ask(shape, parts) as? Verdict.Contradictory)?.prohibitions
+        return (ask(shape, parts) as? Verdict.Contradictory)?.constraints
     }
 
     /**
-     * The numbers of the prohibitions that the proof names when no record of [shape] can meet all of [parts], or null when the
+     * The numbers of the constraints that the proof names when no record of [shape] can meet all of [parts], or null when the
      * tableau cannot show that, or when no side question may be asked now. The parts are written about `this`. The answers are
      * remembered by shape and parts, except an answer that was cut short because the question ran out of side questions.
      */
@@ -257,7 +257,7 @@ internal class CollectionBounds(
 
     private fun number(literal: Literal) = Rational.of(BigDecimal(literal.text))
 
-    /** Zero, and the number literals that a prohibition about [shape] or one of [parts] compares with the field [field]. */
+    /** Zero, and the number literals that a constraint about [shape] or one of [parts] compares with the field [field]. */
     private fun candidates(shape: String, parts: List<Condition>, field: String): List<Literal> {
         val found = LinkedHashMap<Rational, Literal>()
         found[Rational.ZERO] = ZERO
@@ -272,7 +272,7 @@ internal class CollectionBounds(
             }
         }
         for (part in parts) reader.condition(part)
-        for (prohibition in prohibitions.appliesTo(conditions.model, shape)) reader.condition(prohibition.negated)
+        for (constraint in constraints.appliesTo(conditions.model, shape)) reader.condition(constraint.negated)
         return found.values.take(MAX_NUMBERS)
     }
 
@@ -332,21 +332,21 @@ private class SumBoundsAnswers {
 private data class RegionQuestion(val shape: String, val parts: List<Condition>)
 
 /**
- * The answer to each [RegionQuestion] already asked: the numbers of the prohibitions that show the region to be empty, or
+ * The answer to each [RegionQuestion] already asked: the numbers of the constraints that show the region to be empty, or
  * null when the tableau could not show that. A question whose answer is null is still a question already asked.
  */
 private class EmptyRegionAnswers {
-    private val prohibitionsByQuestion = HashMap<RegionQuestion, List<Int>?>()
+    private val constraintsByQuestion = HashMap<RegionQuestion, List<Int>?>()
 
     /** Whether [question] was asked before. */
-    fun knows(question: RegionQuestion): Boolean = question in prohibitionsByQuestion
+    fun knows(question: RegionQuestion): Boolean = question in constraintsByQuestion
 
     /** The answer kept for [question], or null when the answer was null or the question was never asked. */
-    fun answerTo(question: RegionQuestion): List<Int>? = prohibitionsByQuestion[question]
+    fun answerTo(question: RegionQuestion): List<Int>? = constraintsByQuestion[question]
 
-    /** Keeps [prohibitions] as the answer to [question]. */
-    fun keep(question: RegionQuestion, prohibitions: List<Int>?) {
-        prohibitionsByQuestion[question] = prohibitions
+    /** Keeps [constraints] as the answer to [question]. */
+    fun keep(question: RegionQuestion, constraints: List<Int>?) {
+        constraintsByQuestion[question] = constraints
     }
 }
 
@@ -409,7 +409,7 @@ internal class CollectionFacts(
      * because an empty collection has the total zero. Strictness comes from the elements that the sketch holds: when `n`
      * different elements `e_1 ... e_n` of the collection are known, the other `count - n` elements each add at least `lo`,
      * so `S - f(e_1) - ... - f(e_n) >= lo * (count - n)`, and the comparisons that the branch holds about each `f(e_i)`
-     * (a strict limit from a prohibition, for example) can make the whole total strict.
+     * (a strict limit from a constraint, for example) can make the whole total strict.
      */
     private fun sumFacts(facts: MutableList<Fact>, sums: List<Atom>, row: (Lin, Boolean, Int) -> Row) {
         val bounds = branch.bounds ?: return
@@ -431,7 +431,7 @@ internal class CollectionFacts(
                 val base = (total - count.scaled(limit.value)).scaled(sign)
                 val op = if (lower) ">=" else "<="
                 val factNumber = facts.size
-                facts.add(Fact(null, "$totalText $op ${limit.value.toPlain()} * $countText, because $reason", listOf(row(base, false, factNumber)), limit.prohibitions))
+                facts.add(Fact(null, "$totalText $op ${limit.value.toPlain()} * $countText, because $reason", listOf(row(base, false, factNumber)), limit.constraints))
                 if (elements == null || elements.nodes.isEmpty()) return
                 // Take the known elements out of both the total and the count.
                 var rest = total
@@ -445,7 +445,7 @@ internal class CollectionFacts(
                         elements.cause,
                         "$totalText $op the ${limits.field} of $names plus ${limit.value.toPlain()} for each other record in the collection, because $reason",
                         listOf(row(withElements, false, elementsFactNumber)),
-                        limit.prohibitions,
+                        limit.constraints,
                     ),
                 )
             }
@@ -472,7 +472,7 @@ internal class CollectionFacts(
     }
 }
 
-/** The sentence that says why every element stays within [limit], naming the prohibitions or the filter that the proof used. */
+/** The sentence that says why every element stays within [limit], naming the constraints or the filter that the proof used. */
 internal fun limitReason(limits: SumBounds, limit: Limit, lower: Boolean): String {
     val op = when {
         lower && limit.strict -> ">"
@@ -481,8 +481,8 @@ internal fun limitReason(limits: SumBounds, limit: Limit, lower: Boolean): Strin
         else -> "<="
     }
     val source = when {
-        limit.prohibitions.size == 1 -> " (prohibition ${limit.prohibitions.single()})"
-        limit.prohibitions.isNotEmpty() -> " (prohibitions ${limit.prohibitions.dropLast(1).joinToString(", ")} and ${limit.prohibitions.last()})"
+        limit.constraints.size == 1 -> " (constraint ${limit.constraints.single()})"
+        limit.constraints.isNotEmpty() -> " (constraints ${limit.constraints.dropLast(1).joinToString(", ")} and ${limit.constraints.last()})"
         limits.usesFilter -> " (from the filter of the collection)"
         else -> ""
     }

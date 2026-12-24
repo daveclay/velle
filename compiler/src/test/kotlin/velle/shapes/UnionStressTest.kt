@@ -206,7 +206,7 @@ class UnionStressTest {
 
     @Test
     fun `a never over a union or a taken shape is checked after a rule creates a record of an operand`() {
-        // OQ134: a prohibition over a union, or over a shape several shapes take with `is`,
+        // OQ134: a constraint over a union, or over a shape several shapes take with `is`,
         // consults every operand, so a rule creating one keeps it at the transaction end
         // (checks.md V10) rather than the door, where the created record is not yet there
         val reposting = """
@@ -218,15 +218,15 @@ class UnionStressTest {
             act Repost { original: one Post }
             rule Copy when Repost { Post from { author: original.author, body: original.body, views: original.views - 10 } }
         """.trimIndent()
-        for (prohibition in listOf("never (Content where views < 0)", "never (Viewed where views < 0)")) {
-            val sys = system(reposting + "\n" + prohibition)
+        for (constraint in listOf("never (Content where views < 0)", "never (Viewed where views < 0)")) {
+            val sys = system(reposting + "\n" + constraint)
             sys.scope {
                 val member = sys.mustCommit("Member", mapOf("name" to "ada"))
                 val post = sys.mustCommit("Post", mapOf("author" to member, "body" to "hi", "views" to 3))
                 val repost = sys.commit("Repost", mapOf("original" to post))
-                val refused = assertIs<CommitResult.Refused>(repost, "$prohibition let a rule-created Post with views -7 land: $repost")
+                val refused = assertIs<CommitResult.Refused>(repost, "$constraint let a rule-created Post with views -7 land: $repost")
                 assertTrue("views < 0" in refused.reason, refused.reason)
-                assertEquals(1, sys.idsOf("Post").size, prohibition)
+                assertEquals(1, sys.idsOf("Post").size, constraint)
             }
         }
     }
@@ -271,7 +271,7 @@ class UnionStressTest {
     // ── the checks that skip a cross-base refinement (gaps) ──────────────────
 
     @Test
-    fun `V12 accepts a read of one record of a refinement over a union by the prohibition that counts it`() {
+    fun `V12 accepts a read of one record of a refinement over a union by the constraint that counts it`() {
         val overBase = """
             act Member { name: text unique }
             act Post { author: one Member, body: text }
@@ -496,7 +496,7 @@ class UnionStressTest {
 
     @Test
     fun `a never over a union or a taken shape shows a step present on each operand`() {
-        // OQ140: the prohibition is enforced on every operand (OQ134), so V11 spends it in a
+        // OQ140: the constraint is enforced on every operand (OQ134), so V11 spends it in a
         // scope over any of them; a rule assigning the step on either operand unspends it
         val credited = """
             act Member { name: text unique }
@@ -511,11 +511,11 @@ class UnionStressTest {
         assertTrue(!refusesTheRead("never (Attributed where sourceLabel is some and source is none)"))
         assertTrue(!refusesTheRead("never (Post where sourceLabel is some and source is none)"))
         assertTrue(refusesTheRead("never (Content where source is none)\nshape Credited = Content where sourceLabel is some".replace("never (Content", "never (Credited")),
-            "a prohibition over a refinement of the union licenses nothing in the bare operand's scope")
+            "a constraint over a refinement of the union licenses nothing in the bare operand's scope")
         assertTrue(refusesTheRead("""
             never (Content where sourceLabel is some and source is none)
             act Disown { photo: one Photo }
             rule Forget when Disown { photo.source = none }
-        """.trimIndent()), "a rule assigning the step on the other operand unspends the prohibition")
+        """.trimIndent()), "a rule assigning the step on the other operand unspends the constraint")
     }
 }

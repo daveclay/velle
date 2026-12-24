@@ -188,7 +188,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
         }
         // a key (Reference §21, "Keys") is the count `never` an author wrote by hand
         // before: one emitted per key, quoting the key, so the door, the rejection
-        // data, and every analysis see the prohibition the word stands for
+        // data, and every analysis see the constraint the word stands for
         for ((name, shape) in shapes) for (key in shape.keys()) keyNever(name, shape, key)?.let(nevers::add)
     }
 
@@ -465,7 +465,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     fun baseOfExpr(expr: RefExpr): String? = basesOfExpr(expr).singleOrNull()
 
-    /** Whether [never] is a refusal: a prohibition over transient acts only, which binds a request and nothing stored (Reference §21). */
+    /** Whether [never] is a refusal: a constraint over transient acts only, which binds a request and nothing stored (Reference §21). */
     fun isOverRequestsOnly(never: NeverDecl): Boolean = basesOfExpr(never.target).all { base -> base in transients }
 
     /** A refinement whose members span more than one base shape. */
@@ -739,7 +739,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     /** The order a new record's `initially` values are computed in (Reference §5). */
     val startingValues: StartingValues by lazy { StartingValues(this) }
 
-    /** What the prohibitions the rules cannot move say about presence (Reference §21). */
+    /** What the constraints the rules cannot move say about presence (Reference §21). */
     val presenceFacts: PresenceFacts by lazy { PresenceFacts(decls) }
 
     /** The function dispatch (OQ66): a call resolves to the signature its arguments match. */

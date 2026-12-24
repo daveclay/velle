@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 /**
  * Every read of one record of a refinement, `(Refinement for x)`, in the systems under `examples/`. V12 accepts
  * each because its spec declares that the record after `for` has at most one member of the refinement
- * (checks.md V12). A new read of this kind is added here with the prohibition that earns it.
+ * (checks.md V12). A new read of this kind is added here with the constraint that earns it.
  */
 class SingularReadsInExamplesTest {
 

@@ -137,14 +137,14 @@ shape PublishedListing = Listing where not isDraft {
 }
 ```
 
-"Cannot be edited" and "cannot be removed" are separate business sentences, so `frozen` and `undeletable` are separate declarations. Neither implies the other. A record may be deleted by default, in any state. Only the prohibition is written.
+"Cannot be edited" and "cannot be removed" are separate business sentences, so `frozen` and `undeletable` are separate declarations. Neither implies the other. A record may be deleted by default, in any state. Only the constraint is written.
 
 The compiler rejects the spec when a rule that deletes the base shape could fire while the record is a member, by the same proof as a freeze ([checks.md, V27](checks#v27--the-deletion-gate)). The fix is the same: sort the deletion request into the deletable and refused cases and trigger the deleting rule on the deletable one. The compiler warns when no rule could ever delete a member ([checks.md, A2](checks#a2--dead-machinery)).
 
 ## What the compiler checks
 
 - **It rejects** two refinements that overlap where the spec needs them disjoint, and a set that fails to cover a shape where the spec needs it covered ([checks.md, V9](checks#v9--refinement-overlap-and-exhaustiveness)). The one-writer, freeze, and deletion checks rely on this proof.
-- **It rejects** a refinement that no record can ever be in, such as `shape Odd = Deposit where amount > 5 and amount < 3`, and a rule whose own condition no record can meet. Every rule, property, and prohibition written over such a condition would never take effect ([checks.md, V39](checks#v39--a-condition-no-record-can-meet)).
+- **It rejects** a refinement that no record can ever be in, such as `shape Odd = Deposit where amount > 5 and amount < 3`, and a rule whose own condition no record can meet. Every rule, property, and constraint written over such a condition would never take effect ([checks.md, V39](checks#v39--a-condition-no-record-can-meet)).
 - **It rejects** a captured expression that reads something the refinement's condition does not guarantee ([checks.md, V6](checks#v6--capture-entry-evaluability)). `(ArchiveRequest for this)` is allowed above only because the condition says `exists ArchiveRequest for this`. A capture that reads only the base shape's own fields, such as `captured balanceWhenOverdue: Money = balance` on `OverdueInvoice`, needs no such guarantee.
 - **It rejects** reading a refinement property on a record not yet narrowed to that refinement ([checks.md, V11](checks#v11--narrowing-analysis)).
 - **It rejects** a derived or captured property whose expression makes a type other than the declared one, or may be absent where the declaration is required; the refinement's own condition counts, so `Ticket where closedBy is some` may declare `closer: one Agent = closedBy`, and `Comment where target is Post` may declare `inReplyTo: text = target.body` ([§10, "A membership test also narrows"](Reference-10-Predicate-expressions); [§7, "What the compiler checks"](Reference-07-Derived-properties#what-the-compiler-checks); [checks.md, F2](checks#f2--type-checking)).

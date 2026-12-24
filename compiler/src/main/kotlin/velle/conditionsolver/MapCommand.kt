@@ -4,7 +4,7 @@ import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.map.MapReport
 import velle.conditionsolver.map.RefinementMap
 import velle.conditionsolver.map.SpecMap
-import velle.conditionsolver.tableau.ProhibitionUse
+import velle.conditionsolver.tableau.ConstraintUse
 import velle.conditionsolver.tableau.RegionStats
 import velle.conditionsolver.tableau.Tableau
 import java.io.File
@@ -15,9 +15,9 @@ private const val REPORTS = ReportFolders.REPORTS
 /**
  * Maps the refinements of one spec, or of every spec under the Velle examples when [specPath] is null. Each map
  * is printed and written to `reports/map-<specname>.md`. When every example is mapped, the index
- * `reports/map-index.md` is written as well. [use] chooses the prohibitions that the tableau treats as background facts.
+ * `reports/map-index.md` is written as well. [use] chooses the constraints that the tableau treats as background facts.
  */
-fun mapRefinements(specPath: String?, use: ProhibitionUse = ProhibitionUse.ALL) {
+fun mapRefinements(specPath: String?, use: ConstraintUse = ConstraintUse.ALL) {
     val specs = if (specPath != null) listOf(File(specPath))
     else File(MAP_EXAMPLES).walkTopDown().filter { it.extension == "velle" }.sorted().toList()
     val maps = mutableListOf<SpecMap>()
@@ -30,7 +30,7 @@ fun mapRefinements(specPath: String?, use: ProhibitionUse = ProhibitionUse.ALL) 
             notLoaded += "${spec.path}: ${exception.message?.lineSequence()?.firstOrNull()}"
             continue
         }
-        val tableau = Tableau(conditions, prohibitionUse = use)
+        val tableau = Tableau(conditions, constraintUse = use)
         val map = RefinementMap.build(conditions, spec.nameWithoutExtension, tableau)
         maps += map
         regionLines += "  ${map.spec}: ${tableau.stats.regions.line()}"

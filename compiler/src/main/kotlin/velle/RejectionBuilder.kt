@@ -2,7 +2,7 @@ package velle
 
 /**
  * Everything in hand at a refusal, as data (`evaluation.md`, "Errors, refusals, and
- * retry"): the prohibition is re-evaluated over the [violating] records with the
+ * retry"): the constraint is re-evaluated over the [violating] records with the
  * evaluator's trace on, and the records the trace touched are snapshotted. The act's
  * referenced records that the trace read through are the pivots — what the person was
  * acting on.
@@ -22,7 +22,7 @@ internal class RejectionBuilder(
     /** The rejection names records by key; the visibility filter needs the handle back. */
     private val handleOfRecord = HashMap<RecordRef, Long>()
 
-    // read after the trace, as the records stand once the prohibition is re-evaluated
+    // read after the trace, as the records stand once the constraint is re-evaluated
     private val actId by lazy { transaction.act?.takeIf(::present) }
     private val subjectId by lazy { transaction.firing?.second?.takeIf(::present) }
     private val produced by lazy { transaction.created.filter { id -> id != actId && present(id) } }
@@ -36,7 +36,7 @@ internal class RejectionBuilder(
         val reference = "${holding.field}: one ${holding.declaredType}"
         return Rejection(
             never = 0,
-            prohibition = "${holding.shape} where ${holding.field} is a deleted $deletedShape",
+            constraint = "${holding.shape} where ${holding.field} is a deleted $deletedShape",
             declaration = "$reference on ${holding.shape}",
             requirement = null,
             requiredReference = reference,
@@ -54,7 +54,7 @@ internal class RejectionBuilder(
         )
     }
 
-    /** The rejection for [never], the prohibition at position [ordinal] among the spec's `never`s, counting from 1. */
+    /** The rejection for [never], the constraint at position [ordinal] among the spec's `never`s, counting from 1. */
     fun build(ordinal: Int, never: NeverDecl, watcher: ConditionWatcher): Rejection {
         val steps = traceOfViolations(never)
         val touched = recordsTouched(steps)
@@ -66,8 +66,8 @@ internal class RejectionBuilder(
         val evaluation = steps.distinct().mapNotNull(::evalStepOf)
         return Rejection(
             never = ordinal,
-            prohibition = Printer.refExpr(never.target),
-            declaration = Printer.prohibition(never),
+            constraint = Printer.refExpr(never.target),
+            declaration = Printer.constraint(never),
             requirement = never.requirement?.let { requirement -> Printer.expr(requirement.predicate) },
             key = never.keyDeclaration,
             targetShape = watcher.bases.joinToString(" or "),

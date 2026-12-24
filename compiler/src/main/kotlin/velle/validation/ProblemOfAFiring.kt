@@ -8,28 +8,28 @@ import velle.translation.RecordsPointingAtTheRule
 // ── What the problem is, for a rule that fires without a request ─────────
 //
 // V10 refuses a rule that fires without a request and assigns a field a
-// prohibition reads, when the rule applies to a record the prohibition
+// constraint reads, when the rule applies to a record the constraint
 // forbids the assignment for. The error tells the author which records those
-// are, as a condition in the author's own words: the prohibition's condition
+// are, as a condition in the author's own words: the constraint's condition
 // with each field the rule assigns replaced by the value assigned. For
 //
 //     never (Account where closed and balance > 0)
 //     rule CloseDormant when DormantAccount on Nightly { closed = true }
 //
-// the condition is `balance > 0`, and the error says the prohibition forbids
+// the condition is `balance > 0`, and the error says the constraint forbids
 // the assignment for "a DormantAccount where balance > 0".
 //
 // A condition is printed only when the solver confirms three things of it:
-// the rule narrowed to the condition applies to a record the prohibition
+// the rule narrowed to the condition applies to a record the constraint
 // forbids the assignment for, every firing of the rule so narrowed leaves its
 // record in the forbidden state, and the rule narrowed to the records outside
-// the condition keeps the prohibition. So the condition names the records
+// the condition keeps the constraint. So the condition names the records
 // that are the problem and no others, and an author who conditions the rule
 // on the opposite of what is printed has answered the error. When no
-// condition is confirmed, the error names the fields the prohibition reads
+// condition is confirmed, the error names the fields the constraint reads
 // and the rule's condition says nothing about.
 
-/** The condition was not written: the prohibition or the rule's body has a form the replacement does not cover. */
+/** The condition was not written: the constraint or the rule's body has a form the replacement does not cover. */
 private class NoConditionInWords : Exception()
 
 /** The value [rule] assigns to each field of its own record, by the field's name. A filtered or a longer left side is left out. */
@@ -57,7 +57,7 @@ private fun firstFieldOf(path: PathExpr): String? =
 
 /**
  * The records of [rule] that [never] forbids the rule's assignments for, as a condition over the rule's record, or
- * null when it is not written or the solver does not confirm it. The condition `true` says the prohibition forbids
+ * null when it is not written or the solver does not confirm it. The condition `true` says the constraint forbids
  * the assignments for every record the rule applies to.
  */
 internal fun Validator.confirmedProblemCondition(rule: RuleDecl, never: NeverDecl): Expr? {
@@ -69,12 +69,12 @@ internal fun Validator.confirmedProblemCondition(rule: RuleDecl, never: NeverDec
     val insideTheCondition = rule.narrowedTo(condition, "inside", base)
     val confirmed = appliesToAForbiddenRecord(insideTheCondition, never) &&
         everyFiringLeavesItsRecordForbidden(insideTheCondition, never) &&
-        keepsTheProhibition(rule.narrowedTo(NotExpr(condition), "outside", base), never, FiringMoment.NO_CALLER).proven
+        keepsTheConstraint(rule.narrowedTo(NotExpr(condition), "outside", base), never, FiringMoment.NO_CALLER).proven
     return condition.takeIf { confirmed }
 }
 
 private fun Validator.appliesToAForbiddenRecord(rule: RuleDecl, never: NeverDecl): Boolean =
-    keepsTheProhibition(rule, never, FiringMoment.NO_CALLER).recordsOfTheCaseInWords != null
+    keepsTheConstraint(rule, never, FiringMoment.NO_CALLER).recordsOfTheCaseInWords != null
 
 /** [this] with [extra] added to its condition, under a name of its own so that the answer is kept apart from the rule's. */
 private fun RuleDecl.narrowedTo(extra: Expr, what: String, base: String): RuleDecl =
@@ -99,7 +99,7 @@ private fun Validator.problemConditionAsWritten(rule: RuleDecl, never: NeverDecl
     }
 }
 
-/** Writes a prohibition over [base] as a condition over one record, with each field of [assigned] replaced by its value. */
+/** Writes a constraint over [base] as a condition over one record, with each field of [assigned] replaced by its value. */
 private class Replacement(private val model: Model, private val base: String, private val assigned: AssignedValues) {
 
     fun conditionOf(target: RefExpr): Expr = when (target) {
@@ -178,12 +178,12 @@ private fun simplifiedOr(left: Expr, right: Expr): Expr = when {
 
 private fun simplifiedNot(inner: Expr): Expr = if (inner is BoolLit) BoolLit(!inner.value) else NotExpr(inner)
 
-/** What an error says of the records a prohibition forbids a firing for, beyond the shapes involved. */
+/** What an error says of the records a constraint forbids a firing for, beyond the shapes involved. */
 internal sealed interface ProblemInWords {
     /** The records, as "a DormantAccount where balance > 0". */
     data class Records(val words: String) : ProblemInWords
 
-    /** The fields the prohibition reads and the rule's condition says nothing about, each as "'Order.shipped'". */
+    /** The fields the constraint reads and the rule's condition says nothing about, each as "'Order.shipped'". */
     data class FieldsLeftOpen(val fields: List<String>) : ProblemInWords
 
     /** Nothing beyond the shapes involved. */
@@ -215,28 +215,28 @@ internal fun recordsOfTheRuleWhere(rule: RuleDecl, condition: Expr): String {
 
 /**
  * The fields [never] reads that the condition of [rule] says nothing about and the rule does not assign, as
- * "'Order.shipped'", in the order the prohibition reads them; empty when the rule's condition reads every one.
+ * "'Order.shipped'", in the order the constraint reads them; empty when the rule's condition reads every one.
  */
 internal fun Validator.fieldsTheRuleSaysNothingAbout(rule: RuleDecl, never: NeverDecl): List<String> {
-    val readByTheProhibition = ReadSummary().also { reads -> collectComposite(never.target, reads) }.fields
+    val readByTheConstraint = ReadSummary().also { reads -> collectComposite(never.target, reads) }.fields
     val readByTheRule = ReadSummary().also { reads -> collectComposite(rule.condition, reads) }.fields
     val assignedByTheRule = writes.filter { write -> write.rule === rule }.map { write -> write.owner to write.member.name }.toSet()
-    return (readByTheProhibition - readByTheRule - assignedByTheRule).map { (shape, field) -> "'$shape.$field'" }
+    return (readByTheConstraint - readByTheRule - assignedByTheRule).map { (shape, field) -> "'$shape.$field'" }
 }
 
-// ── A prohibition over another shape, read through a reference ────────────
+// ── A constraint over another shape, read through a reference ────────────
 //
 // `never (Order where open and customer.suspended)` is over `Order`, and a
 // rule over `Customer` that assigns `suspended = true` meets it through the
 // reference `customer`. The problem is then two records: the rule's record,
 // and a record of the other shape that points at it and meets the
-// prohibition's condition with `customer.suspended` replaced by the value
+// constraint's condition with `customer.suspended` replaced by the value
 // assigned. The error says "a Customer where ..., and an Order where open
 // with customer the Customer above".
 
 /**
  * The records of another shape that point at a record of [rule] and that [never] forbids the rule's assignments
- * for, or null when the prohibition is not over one other shape that reads an assigned field through one required
+ * for, or null when the constraint is not over one other shape that reads an assigned field through one required
  * reference to the rule's shape, or the solver does not confirm the records.
  */
 private fun Validator.confirmedProblemThroughAReference(rule: RuleDecl, never: NeverDecl): RecordsPointingAtTheRule? {
@@ -247,7 +247,7 @@ private fun Validator.confirmedProblemThroughAReference(rule: RuleDecl, never: N
     val pointing = written.copy(condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) })
     val confirmed = appliesToAForbiddenRecord(rule.withOnePointing(pointing, base), never) &&
         everyFiringLeavesTheRecordsPointingAtItForbidden(rule, never, pointing) &&
-        keepsTheProhibition(rule.narrowedTo(NotExpr(someRecordPointsAtIt(pointing)), "no ${pointing.shape} pointing", base), never, FiringMoment.NO_CALLER).proven
+        keepsTheConstraint(rule.narrowedTo(NotExpr(someRecordPointsAtIt(pointing)), "no ${pointing.shape} pointing", base), never, FiringMoment.NO_CALLER).proven
     return pointing.takeIf { confirmed }
 }
 

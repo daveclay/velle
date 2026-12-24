@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * condition can read such a field, a runtime test shows that the new record alone moves no existing
  * record and that the record the condition counts or tests does, and the test after it holds what
  * `velle compare` and the diagrams say of the same spec. After those come two examples, the same
- * reads beside an act that arrives with its parts, where the part is the cause, and the prohibitions
+ * reads beside an act that arrives with its parts, where the part is the cause, and the constraints
  * the sequence diagram lists.
  */
 class NewRecordReachedThroughAReferenceTest {
@@ -563,7 +563,7 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     @Test
-    fun `gallery - the frame of a new post does not list the prohibition on commenting on one's own post, and that of a new comment does`() {
+    fun `gallery - the frame of a new post does not list the constraint on commenting on one's own post, and that of a new comment does`() {
         val document = DiagramGen.generate(example("gallery"), "Gallery")
         val commitPost = document.substringAfter("### commitPost").substringBefore("### commit")
         val commitComment = document.substringAfter("### commitComment").substringBefore("### commit")
@@ -721,7 +721,7 @@ class NewRecordReachedThroughAReferenceTest {
         assertTrue(drawsEdge(ruleGraphOf(commentsArrivingWithTheirPost), "commitPost", "FlagComment"), ruleGraphOf(commentsArrivingWithTheirPost))
     }
 
-    // ── the prohibitions the sequence diagram lists ──────────────────────────
+    // ── the constraints the sequence diagram lists ──────────────────────────
 
     private val loansOfBannedMembers = """
         act Member { name: text }
@@ -758,18 +758,18 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     @Test
-    fun `the frame of a new member lists the prohibition over members and not the one over the loans of banned members`() {
+    fun `the frame of a new member lists the constraint over members and not the one over the loans of banned members`() {
         val commitMember = sequenceDiagramOf(loansOfBannedMembers, "Member")
 
         assertTrue("no rules fire inside this envelope" in commitMember, commitMember)
-        // no loan that exists names the new member, so the commit can break no prohibition over loans
+        // no loan that exists names the new member, so the commit can break no constraint over loans
         assertTrue("never Loan where member.name == \"banned\"" !in commitMember, commitMember)
-        // the new member is a record of the shape the second prohibition is over
+        // the new member is a record of the shape the second constraint is over
         assertTrue("transaction-end check — never Member where count(loans) > 1" in commitMember, commitMember)
     }
 
     @Test
-    fun `the frame of a new loan lists the prohibition over loans and the one that counts a member's loans`() {
+    fun `the frame of a new loan lists the constraint over loans and the one that counts a member's loans`() {
         val commitLoan = sequenceDiagramOf(loansOfBannedMembers, "Loan")
 
         assertTrue("transaction-end check — never Loan where member.name == \"banned\"" in commitLoan, commitLoan)
@@ -820,11 +820,11 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     @Test
-    fun `a prohibition over a request that is not kept is listed in the frame of that request alone`() {
+    fun `a constraint over a request that is not kept is listed in the frame of that request alone`() {
         val check = "transaction-end check — never Borrow where count(member.loans) > 2"
 
         assertTrue(check in sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Borrow"), sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Borrow"))
-        // a gift creates a loan the prohibition counts, and no request to borrow exists in that commit
+        // a gift creates a loan the constraint counts, and no request to borrow exists in that commit
         assertTrue(check !in sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Gift"), sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Gift"))
     }
 
@@ -847,7 +847,7 @@ class NewRecordReachedThroughAReferenceTest {
             assertIs<CommitResult.Refused>(result, "the commit is refused: $result")
         }
         val commitMember = DiagramGen.generate(spec, "Library").substringAfter("### commitMember")
-        // the frame counts the loan that arrives with the member, and the prohibition is over loans
+        // the frame counts the loan that arrives with the member, and the constraint is over loans
         assertTrue("S->>S: insert each Loan that arrives with the Member" in commitMember, commitMember)
         assertTrue("transaction-end check — never Loan where member.name == \"banned\"" in commitMember, commitMember)
     }

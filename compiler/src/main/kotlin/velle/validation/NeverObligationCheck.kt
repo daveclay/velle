@@ -3,19 +3,19 @@ package velle.validation
 import velle.*
 import velle.translation.FiringMoment
 
-// ── V10: a rule without a request that assigns what a prohibition reads ──
+// ── V10: a rule without a request that assigns what a constraint reads ──
 //
 // A `never` over stored records is a limit the rules work within (Reference
 // §21). A rule that a request sets off and that assigns a field the `never`
-// reads is not asked to keep the prohibition unaided: the runtime checks the
-// prohibition where the transaction closes and turns the request away. A rule
+// reads is not asked to keep the constraint unaided: the runtime checks the
+// constraint where the transaction closes and turns the request away. A rule
 // that fires without a request has no request to turn away, so the solver is
-// asked whether the rule applies to a record the prohibition forbids its
+// asked whether the rule applies to a record the constraint forbids its
 // assignment for (NeverProofs.kt). A refusal, over transient acts only, asks
 // nothing of the rules: it binds its request when the request arrives.
 //
 // A rule whose firing leaves a record in the forbidden state keeps the
-// prohibition when another rule, fired by that commit inside the same
+// constraint when another rule, fired by that commit inside the same
 // transaction, always takes the record out again (NeverProofs.kt, "kept where
 // the transaction closes").
 
@@ -41,7 +41,7 @@ private fun Validator.checkFirstWriterWithoutARequest(never: NeverDecl, shape: S
         .distinct()
         .filter { writer -> firesWithoutARequest(writer) }
     for (writer in writersWithoutARequest) {
-        val verdict = keepsTheProhibition(writer, never, FiringMoment.NO_CALLER)
+        val verdict = keepsTheConstraint(writer, never, FiringMoment.NO_CALLER)
         if (verdict.keeps || keptWhereTheTransactionCloses(writer, never)) continue
         val whatTheRuleDoes = "rule '${writer.name}' assigns '$shape.$field' ${whenTheRuleFiresWithoutARequest(writer)}"
         reportFiringWithoutARequest("V10", whatTheRuleDoes, writer, never, verdict, ::problemInWords)

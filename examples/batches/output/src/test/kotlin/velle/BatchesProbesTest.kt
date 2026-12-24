@@ -62,7 +62,7 @@ class BatchesProbesTest {
     @Test
     fun `B1 - a never over the union reading a field declared three times is refused naming the declarations`() {
         // Reference §9: three declarations that happen to agree are not shared,
-        // so a prohibition over the union cannot read the field. The message
+        // so a constraint over the union cannot read the field. The message
         // names the declarations and the two spellings: narrowing, or one
         // declaration on a shape the three take with `is`.
         val src = direct + "\nnever (PeptideBatch where quantityMg <= 0)"

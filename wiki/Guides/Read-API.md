@@ -66,7 +66,7 @@ val invoices = billing.read.invoices.orderBy { due.ascending }.list()   // one f
 - A commit made in the scope ends that snapshot: the first read after it fetches from the store again. A commit from elsewhere shows up on the next scope ([Store API](Store-API), "The unit of work").
 - A read made outside any scope is a snapshot of its own, so two such reads are two fetches.
 
-A row your trigger changes is a write Velle did not make. If the spec reads that field, the rules and prohibitions of the commit evaluated the value before the trigger ran, and the next commit sees a change no act caused ([Store API](Store-API), "What a store must do"). Keep such columns out of the spec, or put the calculation in a derived property ([§7](Reference-07-Derived-properties)) where the spec can see it.
+A row your trigger changes is a write Velle did not make. If the spec reads that field, the rules and constraints of the commit evaluated the value before the trigger ran, and the next commit sees a change no act caused ([Store API](Store-API), "What a store must do"). Keep such columns out of the spec, or put the calculation in a derived property ([§7](Reference-07-Derived-properties)) where the spec can see it.
 
 The compiler checks nothing here. The behavior is pinned by `compiler/src/test/kotlin/velle/runtime/WorkingSetTest.kt`, which runs the generic surface over an in-memory store that counts every fetch and lets the test change a row beside the runtime, as a trigger would.
 

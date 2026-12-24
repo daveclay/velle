@@ -4,11 +4,11 @@ package velle.conditionsolver.tableau
 sealed interface Verdict {
     /**
      * Every branch ended in a clash. [explanation] is the clash of the last branch closed, in words.
-     * [prohibitions] holds the numbers of the prohibitions (counting from 1, in the order of `Conditions.prohibitions`) that
-     * the clash of some branch names as a source of a requirement. A prohibition that shaped a branch without being named
+     * [constraints] holds the numbers of the constraints (counting from 1, in the order of `Conditions.constraints`) that
+     * the clash of some branch names as a source of a requirement. A constraint that shaped a branch without being named
      * in the words of the clash is not listed, so the list can be shorter than the set that the proof relied on.
      */
-    data class Contradictory(val explanation: List<String>, val prohibitions: List<Int> = emptyList()) : Verdict
+    data class Contradictory(val explanation: List<String>, val constraints: List<Int> = emptyList()) : Verdict
 
     /** A branch finished with no clash and contained no opaque atoms: [sketch] is a world that meets the condition. */
     data class Possible(val sketch: Sketch) : Verdict

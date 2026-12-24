@@ -37,7 +37,7 @@ data class TypeEnv(
 }
 
 /** What a governing condition shows (Reference §10): the paths present, the paths narrowed to a shape,
- *  and the tests established, keyed as [PresenceFacts.testKey] keys them, which a prohibition's condition is matched against. */
+ *  and the tests established, keyed as [PresenceFacts.testKey] keys them, which a constraint's condition is matched against. */
 data class Narrowing(
     val present: Set<List<String>> = emptySet(),
     val narrowed: Map<List<String>, String> = emptyMap(),
@@ -72,7 +72,7 @@ data class Narrowing(
     /** The same presence and narrowing kept under [name], as a `for each` name carries what its
      *  source shows about each element: `newKey` becomes `name.newKey`, and a path the filter's own
      *  `as` name [alias] roots moves under [name]. The tests established are dropped, since a
-     *  prohibition's facts are read for `this` alone. */
+     *  constraint's facts are read for `this` alone. */
     fun under(names: List<String>, alias: String?): Narrowing {
         fun rekey(path: List<String>) = if (alias != null && path.firstOrNull() == alias) names + path.drop(1) else names + path
         return Narrowing(present.mapTo(linkedSetOf(), ::rekey), narrowed.mapKeys { (path, _) -> rekey(path) })
@@ -338,7 +338,7 @@ class ExprTypes(private val model: Model) {
     }
 
     /** The environment a read in [scope] sees: what the scope's own `where` shows, and what the
-     *  prohibitions the rules cannot move show there given the tests established (Reference §21). */
+     *  constraints the rules cannot move show there given the tests established (Reference §21). */
     private fun scopeEnv(outer: TypeEnv, scope: String): TypeEnv {
         val name = outer.thisScope ?: scope
         val ownCondition = narrowingOf(name)
@@ -625,7 +625,7 @@ class ExprTypes(private val model: Model) {
     }
 
     /**
-     * The key [test] holding is established under, for the prohibitions on the subject to be matched
+     * The key [test] holding is established under, for the constraints on the subject to be matched
      * against (Reference §21). A test that reads the subject alone is established in its one spelling
      * (`velle.spec.SubjectSpelling`), `this.state == "paid"` as `state == "paid"`. Inside a filter any
      * other test reads the filter's record, and establishes nothing.

@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * A dry run ([VelleSystem.check]): the act runs through its rules and its prohibitions
+ * A dry run ([VelleSystem.check]): the act runs through its rules and its constraints
  * exactly as a commit does, and the answer is the one a commit would give now, but
  * nothing is written: the working set is undone and the store's unit ends unwritten.
  */
@@ -77,7 +77,7 @@ class DryRunTest {
     }
 
     @Test
-    fun `a prohibition over what the rules would record is checked too`() = withAccount { system, store, account ->
+    fun `a constraint over what the rules would record is checked too`() = withAccount { system, store, account ->
         val answer = assertIs<CheckResult.WouldBeRefused>(system.check("SubmitPayment", mapOf("account" to account, "amount" to BigDecimal("5000"))))
 
         assertEquals("Payment", answer.rejection?.targetShape, answer.reason)

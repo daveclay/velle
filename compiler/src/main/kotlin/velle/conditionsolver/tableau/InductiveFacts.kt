@@ -81,8 +81,8 @@ data class ProvenBounds(val proven: List<ProvenBound>, val unproven: List<Unprov
  * A candidate is proven when all of these hold:
  *
  * - **Every way that a record of S comes to exist gives `f` a value within the bound.** A record that arrives with an act, or as a part of an act,
- *   has any value of `f` that the prohibitions about S allow, because the act's refusals are checked at the door. A record of a shape that no act and no rule
- *   creates comes from outside Velle, and meets the prohibitions and nothing else. In both cases the prohibitions about S must state the bound. A rule that creates
+ *   has any value of `f` that the constraints about S allow, because the act's refusals are checked at the door. A record of a shape that no act and no rule
+ *   creates comes from outside Velle, and meets the constraints and nothing else. In both cases the constraints about S must state the bound. A rule that creates
  *   S gives `f` the value of its creation block, or the starting value of the field when the block leaves the field out. The tableau is asked whether that value can break the
  *   bound, given the trigger of the rule and the state that the rule reads. A creation inside a `for each` block, or in the compact `for` form, fails the candidate.
  * - **Every write to `f` keeps the bound.** The tableau is asked whether the value that the assignment writes can break the bound, given the trigger of the rule, the state
@@ -93,11 +93,11 @@ data class ProvenBounds(val proven: List<ProvenBound>, val unproven: List<Unprov
  * Each candidate is proven alone: the proof assumes only its own bound on the old state. The bounds that a pass proves are then used as facts in the proofs of the
  * next pass, and the search repeats until a pass proves nothing new. Using a bound that is already proven is sound, and using candidates that are not proven is not.
  *
- * A proven bound holds in every state that the acts and the rules can produce, between commits too, because every write keeps the bound. A prohibition over a kept shape
- * holds only at the end of a transaction, so the proof never uses a prohibition about S as a fact about a record that a rule creates, and a rule that reads a state between commits
- * is asked with the prohibitions that no rule moves.
+ * A proven bound holds in every state that the acts and the rules can produce, between commits too, because every write keeps the bound. A constraint over a kept shape
+ * holds only at the end of a transaction, so the proof never uses a constraint about S as a fact about a record that a rule creates, and a rule that reads a state between commits
+ * is asked with the constraints that no rule moves.
  *
- * [readsSettledBooks] says, for a rule, whether the rule reads the settled books (every prohibition holds) instead of a state between commits. The default says that
+ * [readsSettledBooks] says, for a rule, whether the rule reads the settled books (every constraint holds) instead of a state between commits. The default says that
  * no rule does, which uses fewer facts and is always sound.
  *
  * The component reads the Model and the resolved conditions and nothing else. Velle's own validation is not used.
@@ -156,7 +156,7 @@ class InductiveFacts(
     private val views = RuleViews()
     private fun view(rule: String) = views.viewOf(rule)
 
-    /** The two tableaus of the proofs: one that uses every prohibition, and one that uses the prohibitions that hold between commits. */
+    /** The two tableaus of the proofs: one that uses every constraint, and one that uses the constraints that hold between commits. */
     private class BookTableaus(val settledBooks: Tableau, val betweenCommits: Tableau)
 
     /** The facts that the proofs may use: the bounds proven so far. The tableaus are built again whenever the list grows. */
@@ -165,8 +165,8 @@ class InductiveFacts(
 
     private fun tableauFor(books: Boolean): Tableau {
         val made = tableaus ?: BookTableaus(
-            Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, provenBounds = assumed),
-            Tableau(conditions, prohibitionUse = ProhibitionUse.BETWEEN_COMMITS, provenBounds = assumed),
+            Tableau(conditions, constraintUse = ConstraintUse.ALL, provenBounds = assumed),
+            Tableau(conditions, constraintUse = ConstraintUse.BETWEEN_COMMITS, provenBounds = assumed),
         ).also { tableaus = it }
         return if (books) made.settledBooks else made.betweenCommits
     }
@@ -292,7 +292,7 @@ class InductiveFacts(
         return found.values.toList()
     }
 
-    /** The numbers that the prohibitions about the act [act] compare with a field, which are the constants that the door refusals of the act state. */
+    /** The numbers that the constraints about the act [act] compare with a field, which are the constants that the door refusals of the act state. */
     private fun actConstants(act: String): List<Literal> {
         val found = mutableListOf<Literal>()
         val reader = object : Rewriter() {
@@ -304,8 +304,8 @@ class InductiveFacts(
                 return super.condition(condition)
             }
         }
-        for (prohibition in conditions.prohibitions) {
-            if (prohibition.bases.singleOrNull() == act) reader.condition(conditions.expanded(prohibition.condition))
+        for (constraint in conditions.constraints) {
+            if (constraint.bases.singleOrNull() == act) reader.condition(conditions.expanded(constraint.condition))
         }
         return found
     }
@@ -329,8 +329,8 @@ class InductiveFacts(
         if (outside) {
             val who = if (shape in model.exposed) "the act $shape" else if (shape in arrivals) "the part $shape of an act" else "records of $shape, which no act and no rule creates and so come from outside Velle"
             when (tableauFor(true).canAllHold(shape, listOf(violated(here, bound)))) {
-                is Verdict.Contradictory -> creators += "$who: the prohibitions about $shape give ${bound.field} ${bound.side.symbol} ${bound.constant.text}"
-                else -> throw Stop("$who can carry any value that the prohibitions about $shape allow, and no prohibition states ${bound.text}")
+                is Verdict.Contradictory -> creators += "$who: the constraints about $shape give ${bound.field} ${bound.side.symbol} ${bound.constant.text}"
+                else -> throw Stop("$who can carry any value that the constraints about $shape allow, and no constraint states ${bound.text}")
             }
         }
 
@@ -379,12 +379,12 @@ class InductiveFacts(
         return ProvenBound(bound, pass, creators, writers)
     }
 
-    /** The prohibitions that the clash of a proof names, such as the refusal of an act, as a phrase for a reason line. Empty when the clash names none. */
+    /** The constraints that the clash of a proof names, such as the refusal of an act, as a phrase for a reason line. Empty when the clash names none. */
     private fun named(verdict: Verdict.Contradictory): String {
-        val written = verdict.prohibitions.distinct().mapNotNull { prohibitionNumber ->
-            conditions.prohibitions.getOrNull(prohibitionNumber - 1)?.let { "$prohibitionNumber: ${it.written}" }
+        val written = verdict.constraints.distinct().mapNotNull { constraintNumber ->
+            conditions.constraints.getOrNull(constraintNumber - 1)?.let { "$constraintNumber: ${it.written}" }
         }
-        return if (written.isEmpty()) "" else " (using the prohibition ${written.joinToString("; ")})"
+        return if (written.isEmpty()) "" else " (using the constraint ${written.joinToString("; ")})"
     }
 
     /** Whether the value reads any record, which a starting value must not do when it is read from the state of another record. */

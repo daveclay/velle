@@ -244,4 +244,4 @@ A rule already in the spec that does not follow a best practice is not rewritten
 - [Best practices](Best-practices), the ones the skill carries.
 - [Using a system from an AI chat](AI-chat), an assistant using a running system.
 - [Extension types](Extension-types), the types a library adds to a spec.
-- [§8 Refinements](Reference-08-Refinements) and [§21 never](Reference-21-never), the constructs the session changes.
+- [§8 Refinements](Reference-08-Refinements) and [§21 Constraints](Reference-21-never), the constructs the session changes.

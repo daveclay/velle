@@ -35,7 +35,7 @@ import velle.VType
  * whole number that the branch fixes, and a sum is a sum of fields of known records. The step decides, for each record and each
  * filter that a count or a sum reads, whether the record meets the filter (the search branches on the answer), turns the counts and
  * sums into exact linear facts, solves the facts, builds a finite example from the branch and the solution, and asks the evaluator
- * (see Evaluator.kt) whether the example meets every part of the question and every prohibition in use. Only an example that the
+ * (see Evaluator.kt) whether the example meets every part of the question and every constraint in use. Only an example that the
  * evaluator accepts makes the branch possible.
  */
 
@@ -98,12 +98,12 @@ private const val MAX_PIN_VARIANT = 6
 private const val MAX_SHAPE_CHOICES = 24
 
 /**
- * Closes the finished branches of one question. [prohibitions] are the prohibitions in use, and every record of an example must
+ * Closes the finished branches of one question. [constraints] are the constraints in use, and every record of an example must
  * meet them. [rowCap] limits the elimination, as everywhere else.
  */
 internal class Closer(
     private val conditions: Conditions,
-    private val prohibitions: ProhibitionSet,
+    private val constraints: ConstraintSet,
     reading: AbsentMembership,
     private val rowCap: Int,
 ) {
@@ -311,7 +311,7 @@ internal class Closer(
 
     /**
      * Tries to turn the finished branch [branch] into an example that meets every part of the question [parts] (written about `this`,
-     * the record with the id 0) and every prohibition in use. When the evaluator rejects an example that has a product in it, the
+     * the record with the id 0) and every constraint in use. When the evaluator rejects an example that has a product in it, the
      * step tries again with one factor of every product fixed to 1, 2, or 3, because the linear reasoning cannot see how a product
      * relates to the two values.
      */
@@ -346,7 +346,7 @@ internal class Closer(
         var firstFailure: ClosingOutcome.Failed? = null
         for (choice in combinations(candidates)) {
             // The example of an act names a record for each required link that the branch leaves open, so that a reader can replay the act. When such an example
-            // does not meet every part and every prohibition, or cannot be built, the example without the filled links is tried.
+            // does not meet every part and every constraint, or cannot be built, the example without the filled links is tried.
             val filled = try { ExampleBuilder(branch, conditions, values, choice, fillActs = true).build() } catch (cannotClose: CannotClose) { null }
             if (filled != null && check(filled, parts) == null) return ClosingOutcome.Closed(filled)
             val example = try {
@@ -374,7 +374,7 @@ internal class Closer(
         return out
     }
 
-    /** Null when the example meets every part and every prohibition, and otherwise the failure. A rejection names the example. */
+    /** Null when the example meets every part and every constraint, and otherwise the failure. A rejection names the example. */
     fun check(example: Example, parts: List<Condition>): ClosingOutcome.Failed? {
         val failure = checkParts(example, parts) ?: return null
         if (failure.kind != ClosingFailure.REJECTED) return ClosingOutcome.Failed(failure.kind, failure.why, example)
@@ -391,11 +391,11 @@ internal class Closer(
             }
         }
         for (record in example.records) {
-            for (prohibition in prohibitions.appliesTo(conditions.model, record.shape)) {
-                when (evaluator.holds(example, record.id, prohibition.negated)) {
+            for (constraint in constraints.appliesTo(conditions.model, record.shape)) {
+                when (evaluator.holds(example, record.id, constraint.negated)) {
                     true -> {}
-                    false -> return ClosingOutcome.Failed(ClosingFailure.REJECTED, "the prohibition ${prohibition.label} is broken by record #${record.id} (${record.shape})")
-                    null -> return ClosingOutcome.Failed(ClosingFailure.UNEVALUABLE, "the prohibition ${prohibition.label} for record #${record.id}: ${evaluator.why}")
+                    false -> return ClosingOutcome.Failed(ClosingFailure.REJECTED, "the constraint ${constraint.label} is broken by record #${record.id} (${record.shape})")
+                    null -> return ClosingOutcome.Failed(ClosingFailure.UNEVALUABLE, "the constraint ${constraint.label} for record #${record.id}: ${evaluator.why}")
                 }
             }
         }

@@ -24,9 +24,9 @@ Reach the compiler one of two ways. Use the first that is available.
 | `velle validate <draft.velle>` | That the draft validates, or each thing the compiler refuses and why. For a draft that validates, also what the compiler advises: places where the meaning is defined but the author may not have meant it. |
 | `velle compare <before.velle> <after.velle>` | What was edited, what that changes for rules nobody edited, and what it does to a record, each sentence pointing at a line of the spec. Both files must validate. |
 | `velle describe <draft.velle>` | The whole spec as sentences. |
-| `velle describe <draft.velle> <Name>` | One shape or act, with its refinements, the rules and prohibitions over it, and the rules elsewhere that create or change it. The name of a refinement works too. |
+| `velle describe <draft.velle> <Name>` | One shape or act, with its refinements, the rules and constraints over it, and the rules elsewhere that create or change it. The name of a refinement works too. |
 | `velle describe <draft.velle> <RuleName>` | That one rule's sentence, and the shape or act it is over. |
-| `velle try <draft.velle> <scenario.json>` | What the spec does with an example: step by step, what was accepted or refused and by which prohibition, and the records created or changed. |
+| `velle try <draft.velle> <scenario.json>` | What the spec does with an example: step by step, what was accepted or refused and by which constraint, and the records created or changed. |
 
 Every command prints Markdown and changes no file. A command exits with 0 when it did what was asked, 1 when a draft does not validate or a name is not in it, 2 when it was called wrongly, and 3 when the machine cannot run the compiler.
 
@@ -46,7 +46,7 @@ Do these quietly. None of them is a question to the people unless it says so.
 3. **Edit the draft.** Read `references/language.md` when you are not certain how a construct is written. Follow the best practices. Some choices the people will not have made: whether something is kept or only requested, what type a field has, what a thing is named, whether "late" starts on the due date or the day after. Where the reference tells you to ask, and they have not asked you to stop asking, ask. Otherwise make the choice the reference points to and say in one line what you chose and what the other choice was.
 4. **Validate.** Run `validate` and act on what it says:
    - A mistake in how you wrote the Velle is yours. Fix it and validate again without troubling anyone. If the fix changes how the system is modelled, such as a date on a record becoming a record of its own, tell the engineer in one line.
-   - Anything that turns on what the business means is theirs: a statement whose meaning the compiler says is undefined, a prohibition it cannot prove, a case the rules leave unanswered. Put it to them as a business question, such as "Can a payment arrive after an invoice is archived?"
+   - Anything that turns on what the business means is theirs: a statement whose meaning the compiler says is undefined, a constraint it cannot prove, a case the rules leave unanswered. Put it to them as a business question, such as "Can a payment arrive after an invoice is archived?"
    - Advice the edit added is theirs too. Compare what the compiler advises for the saved version and for the draft, and show only what is new, as printed.
    - Sometimes a clear decision cannot be written, because Velle has no way to say it. Say so plainly, with the compiler's message. Do not write something close that means something else. Record it in the questions file as decided and not yet in the spec.
 5. **Show the report.** Run `compare` from the saved version to the draft and show its three parts as printed. Leave out the report's opening paragraphs after the first time. If a pointer names your temporary file, say that it points at the spec as it was before the edit.

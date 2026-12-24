@@ -15,7 +15,7 @@ import velle.Parser
 /**
  * Tests of the check for a required field that a rule fills with a selection (Reference section 14, "A required field given an absent value"). When the selection matches
  * nothing, the value is absent and the firing fails. The check asks whether the trigger of the rule can hold together with an empty selection in the state that the firing reads,
- * with the prohibitions and the proven facts assumed. See RequiredFields.kt.
+ * with the constraints and the proven facts assumed. See RequiredFields.kt.
  */
 class RequiredFieldTest {
     private fun file(path: String) = Conditions(loadModel(File(path)), readHeld = true)

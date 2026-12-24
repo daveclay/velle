@@ -1,5 +1,5 @@
 -- A rule that runs before a rule that opens a flag and takes the account into the condition of a second rule that opens one,
--- where a prohibition limits an account to one open flag.
+-- where a constraint limits an account to one open flag.
 act Account {
     balance: decimal
 }

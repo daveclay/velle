@@ -6,8 +6,8 @@ import kotlin.test.assertEquals
 
 /**
  * V39 and V40 (checks.md): the compiler refuses a refinement or a rule's condition no record can meet, and an act
- * every record of which a prohibition checked at the act's own commit forbids. Each is two statements of one spec
- * that cannot both take effect. A prohibition that turns some requests away is not one.
+ * every record of which a constraint checked at the act's own commit forbids. Each is two statements of one spec
+ * that cannot both take effect. A constraint that turns some requests away is not one.
  */
 class ContradictingStatementsTest {
 
@@ -54,7 +54,7 @@ class ContradictingStatementsTest {
     }
 
     @Test
-    fun `two prohibitions that between them forbid every deposit are refused`() {
+    fun `two constraints that between them forbid every deposit are refused`() {
         val spec = """
             act Deposit { amount: decimal }
             never (Deposit where amount > 5)
@@ -66,7 +66,7 @@ class ContradictingStatementsTest {
     }
 
     @Test
-    fun `a prohibition that turns away only some deposits is accepted`() {
+    fun `a constraint that turns away only some deposits is accepted`() {
         val spec = """
             act Deposit { amount: decimal }
             never (Deposit where amount > 5000)
@@ -76,7 +76,7 @@ class ContradictingStatementsTest {
     }
 
     @Test
-    fun `an act with no prohibition over it is accepted`() {
+    fun `an act with no constraint over it is accepted`() {
         assertEquals(emptyList(), messages("act Deposit { amount: decimal }"))
     }
 }

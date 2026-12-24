@@ -160,8 +160,8 @@ object RefusalReport {
     private fun StringBuilder.casesOf(refusedCases: RefusedCases?, lead: CaseLead = CaseLead.REFUSED) {
         if (refusedCases == null || refusedCases.cases.isEmpty()) return
         appendLine()
-        if (refusedCases.complete) appendLine("  ${lead.subject}, in the terms of the spec: ${lead.whole} exactly when one of these holds (`this` is the record that starts the rule, and the books meet every prohibition):")
-        else appendLine("  ${lead.some}, in the terms of the spec, for example (the list may be incomplete${refusedCases.why?.let { ": $it" } ?: ""}; `this` is the record that starts the rule, and the books meet every prohibition):")
+        if (refusedCases.complete) appendLine("  ${lead.subject}, in the terms of the spec: ${lead.whole} exactly when one of these holds (`this` is the record that starts the rule, and the books meet every constraint):")
+        else appendLine("  ${lead.some}, in the terms of the spec, for example (the list may be incomplete${refusedCases.why?.let { ": $it" } ?: ""}; `this` is the record that starts the rule, and the books meet every constraint):")
         appendLine()
         refusedCases.cases.take(CASES_SHOWN).forEach { appendLine("  - ${lead.line} $it") }
         if (refusedCases.cases.size > CASES_SHOWN) appendLine("  - and ${refusedCases.cases.size - CASES_SHOWN} more ${if (refusedCases.cases.size - CASES_SHOWN == 1) "case" else "cases"}")
@@ -207,7 +207,7 @@ object RefusalReport {
     private fun checkLine(check: CheckOutcome?, refused: Boolean, printedCondition: Boolean): String = when (check?.status) {
         null -> "Not checked by the evaluator: the tableau kept no check for this example."
         CheckOutcome.Status.AGREED ->
-            "Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, " +
+            "Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, " +
                 (if (refused) "and after the writes of the rule are applied, the refused state holds" else "and after the writes of the rule are applied, the state is not refused") +
                 (if (printedCondition) ", and the example meets the condition printed above." else ".")
         CheckOutcome.Status.DISAGREED ->
@@ -324,7 +324,7 @@ object RefusalReport {
                 "When the selection matches nothing, the value is absent, and a required field cannot hold an absence, so the firing fails (Reference section 14). " +
                 "A firing inside the transaction of an act undoes the commit, and the act comes back refused. A firing `after commit` starts a transaction of its own: that transaction is undone, the commit of the act is kept, and the result of the act reports the failure. A firing on a schedule fails again at the next tick. " +
                 "The selection is read in the state before the commit of the firing, so the question for the tableau is whether the trigger of the rule can hold together with an empty selection in that state, " +
-                "with the prohibitions and the facts proven from the rules assumed. A rule that names a schedule (with or without `after commit`) gets the strict test, and so does a rule that fires inside a transaction that such a rule started: one reachable failing firing is an error, because the whole transaction is undone and the start fails again at its next try. " +
+                "with the constraints and the facts proven from the rules assumed. A rule that names a schedule (with or without `after commit`) gets the strict test, and so does a rule that fires inside a transaction that such a rule started: one reachable failing firing is an error, because the whole transaction is undone and the start fails again at its next try. " +
                 "Any other rule, including a rule with only `after commit`, is an error only when every firing fails; otherwise the answer is neutral, \"the act can come back refused\". " +
                 "An error needs a witness: a sequence of transactions from empty books that reaches a failing firing. Without a witness the answer is \"could not tell\".",
         )
@@ -408,7 +408,7 @@ object RefusalReport {
             "A constraint is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of a transaction. " +
                 "A required reference that points at a record also holds that record in place. A rule can write a state that a constraint refuses, " +
                 "and Velle then rolls the whole transaction back, including the act that started the transaction, and keeps no record of the refusal. " +
-                "A prohibition over a transient act is different: Velle checks the prohibition once, when the act arrives, so no rule can break the prohibition. " +
+                "A constraint over a transient act is different: Velle checks the constraint once, when the act arrives, so no rule can break the constraint. " +
                 "For each rule and each constraint that the rule moves, the tableau asked two questions, starting from a state that the rule can read with the trigger of the rule holding. " +
                 "The first question is whether the state that the rule writes can meet the forbidden configuration. " +
                 "When the answer is yes, the second question is whether the rule can also write a state outside the forbidden configuration. " +
@@ -459,7 +459,7 @@ object RefusalReport {
                     "So the report holds such a rule to the strict test: the rule is an error as soon as one firing can end the transaction in a state that a constraint forbids. " +
                     "The transaction of a tick is the firing of the rule for a record that meets the condition of the rule on settled books (every constraint holds), plus every consequence that fires on commit, depth first, until nothing fires. " +
                     "Only the settled end state counts. Each case below has an example from the tableau and a concrete run of the whole transaction on that example, made without the tableau. " +
-                    "The books of an example meet the shapes and the prohibitions and nothing more, so an example may hold a state that no act and no rule can produce.",
+                    "The books of an example meet the shapes and the constraints and nothing more, so an example may hold a state that no act and no rule can produce.",
             ),
             Triple(RefusalKind.COULD_NOT_TELL, "Could not tell", "For each rule below, the checker could not decide, and the reason says what stopped the checker. A rule that the tableau suspected of an error, and for which the witness search found no witness, is listed here with the reason that stopped the search."),
             Triple(RefusalKind.NEVER_FIRES, "Rules that can never fire", "For each rule below, the trigger can never hold, so the rule never fires. This is a different finding from an error."),
@@ -494,9 +494,9 @@ object RefusalReport {
         if (refusals.bounds.proven.isEmpty()) appendLine("None.") else {
             appendLine(
                 "Each bound below holds for every record of the shape in every state that the acts and the rules can produce, between the commits of a transaction too, " +
-                    "although no prohibition states the bound. The proof is by induction: every way that a record of the shape comes to exist gives the field a value within the bound, " +
+                    "although no constraint states the bound. The proof is by induction: every way that a record of the shape comes to exist gives the field a value within the bound, " +
                     "and every write to the field keeps the bound when the old value meets the bound. A write that keeps the bound is asked with the trigger of the rule and the state that the rule reads. " +
-                    "The questions above use each bound as a fact about the records involved, in the same way as a prohibition, and an example of the report meets every bound that the question used. " +
+                    "The questions above use each bound as a fact about the records involved, in the same way as a constraint, and an example of the report meets every bound that the question used. " +
                     "A bound that is proven late may rest on a bound that is proven earlier.",
             )
             for (bound in refusals.bounds.proven) {
@@ -519,12 +519,12 @@ object RefusalReport {
         val facts = refusals.facts
         if (facts.tried == 0) appendLine("None. No answer was left that a fact about the books could change.") else {
             appendLine(
-                "A fact is a prohibition that no constraint of the spec states and that the rules keep together, such as \"a delinquent member holds an open flag\". The checker looked for such facts " +
+                "A fact is a constraint that the spec does not state and that the rules keep together, such as \"a delinquent member holds an open flag\". The checker looked for such facts " +
                     "because some answers above could not be made safe, and it tried ${facts.tried} ${if (facts.tried == 1) "candidate" else "candidates"} (${facts.millis} ms). A candidate is proven by induction over transactions: empty books meet the candidate, " +
-                    "and, when the settled books at the start of a transaction meet every real prohibition and every candidate that is left, every way that a transaction can start (an act that arrives, a tick, an `after commit` firing), " +
+                    "and, when the settled books at the start of a transaction meet every real constraint and every candidate that is left, every way that a transaction can start (an act that arrives, a tick, an `after commit` firing), " +
                     "with the whole tree of consequences that the start sets off, ends outside the forbidden configuration of the candidate. A transaction that ends by breaking a candidate is not rolled back, so the proof may not assume the candidates at the end. " +
                     "The candidates are proven together: a round drops every candidate with a start that can end forbidden, or that the tableau could not decide, and the rounds repeat until none is dropped. " +
-                    "The answers above use each proven fact as a fact about the settled books, in the same way as a prohibition. A fact that is marked \"every commit\" is also kept by the single commit of every rule, so the questions about a rule that reads a state between commits use that fact too. " +
+                    "The answers above use each proven fact as a fact about the settled books, in the same way as a constraint. A fact that is marked \"every commit\" is also kept by the single commit of every rule, so the questions about a rule that reads a state between commits use that fact too. " +
                     "The map and the advisories never use a fact.",
             )
             facts.stoppedBy?.let { appendLine(); appendLine("The search stopped at $it, so candidates may be missing.") }
@@ -550,7 +550,7 @@ object RefusalReport {
                     "gives the new record values outside the forbidden configuration, and every other write that can move the constraint keeps the record " +
                     "outside the forbidden configuration. The proof never used the constraint itself as a fact about the state after a write. " +
                     "A redundant constraint is not an error. The constraint still keeps the promise if a later change to the rules breaks the guarantee, and the constraint tells a reader of the spec what the author intends. " +
-                    "The proof may rest on a refusal at the door, as on every other prohibition that holds before the write, so a constraint and the refusal that the constraint rests on should not both be removed.",
+                    "The proof may rest on a refusal at the door, as on every other constraint that holds before the write, so a constraint and the refusal that the constraint rests on should not both be removed.",
             )
             for (guaranteed in refusals.guaranteed) {
                 appendLine()
@@ -579,7 +579,7 @@ object RefusalReport {
         appendLine()
         if (refusals.allowances.isEmpty()) appendLine("None.") else {
             appendLine(
-                "For each shape or refinement that a prohibition names, the tableau asked, in the state between transactions with every prohibition of the spec assumed, whether any record of the shape can exist, " +
+                "For each shape or refinement that a constraint names, the tableau asked, in the state between transactions with every constraint of the spec assumed, whether any record of the shape can exist, " +
                     "and whether two different records of the shape can exist at the same time. When the answer is no, the constraint that causes the answer is named, found by asking again with that constraint alone, " +
                     "or the smallest combination of constraints when no single constraint causes the answer. The report stays quiet when the limit is written in plain words, as in `never (S where count(S) > 1)`. " +
                     "A limit that the spelling of a constraint hides can be a slip, for example a comparison that should have been an equality, so the author may want to check that the limit is the one that the spec means. " +

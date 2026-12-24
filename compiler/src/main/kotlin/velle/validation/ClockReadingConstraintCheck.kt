@@ -20,10 +20,10 @@ internal fun Validator.checkClockReadingConstraints() {
         if (isRefusal(never)) continue
         if (!model.summaryOfRefExpr(never.target).readsTime) continue
         val forbiddenBase = model.baseOfExpr(never.target)
-        diagnostics.add(Diagnostic("V30", "${never.keyword} #${index + 1} (${Printer.prohibitionBody(never)}) over " +
+        diagnostics.add(Diagnostic("V30", "${never.keyword} #${index + 1} (${Printer.constraintBody(never)}) over " +
             "${forbiddenBase ?: Printer.refExpr(never.target)} reads the clock — the books can age into the forbidden " +
             "state with no act to refuse, and the clock has no caller: state it on a transient request, " +
             "where the clock is read once at the moment of the act; record the decision as a field the " +
-            "prohibition reads instead of the clock; or retract it (Reference §21)"))
+            "constraint reads instead of the clock; or retract it (Reference §21)"))
     }
 }

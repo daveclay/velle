@@ -8,7 +8,7 @@ data class DescriptionSection(val heading: String, val subjects: List<DescribedS
 
 /**
  * What one version of a spec says. With a [focus], only what it says about that shape or act: the
- * declaration, its refinements, every rule and prohibition over either, and every other rule that
+ * declaration, its refinements, every rule and constraint over either, and every other rule that
  * creates, changes, or deletes one. [opening] is a line said before everything else.
  */
 data class Description(val fileName: String, val focus: String?, val sections: List<DescriptionSection>, val opening: String? = null) {
@@ -19,7 +19,7 @@ data class Description(val fileName: String, val focus: String?, val sections: L
 
 /** The sections of a description, in the order a reader meets them. */
 private enum class Section {
-    WORDS, KEPT, REQUESTS, RULES, RULES_FROM_ELSEWHERE, PROHIBITIONS, REFINEMENTS_MENTIONED;
+    WORDS, KEPT, REQUESTS, RULES, RULES_FROM_ELSEWHERE, CONSTRAINTS, REFINEMENTS_MENTIONED;
 
     fun heading(focus: String?): String = when (this) {
         WORDS -> "Words and types the spec uses"
@@ -27,7 +27,7 @@ private enum class Section {
         REQUESTS -> "What someone can ask for"
         RULES -> "What the rules do"
         RULES_FROM_ELSEWHERE -> "What rules over other records do to ${focus ?: "it"}"
-        PROHIBITIONS -> "What is never allowed"
+        CONSTRAINTS -> "What is never allowed"
         REFINEMENTS_MENTIONED -> "What the refinements of other shapes it mentions mean"
     }
 }
@@ -111,7 +111,7 @@ object SpecDescription {
             is ShapeDecl -> Placed(compared, sectionOf(declaration.name, version), declaration.name)
             is RefinementDecl -> version.baseOf(declaration.name).let { base -> Placed(compared, sectionOf(base, version), base) }
             is RuleDecl -> Placed(compared, Section.RULES, version.baseOf(Sentences.leftmostName(declaration.condition)))
-            is NeverDecl -> Placed(compared, Section.PROHIBITIONS, version.baseOf(compared.subject))
+            is NeverDecl -> Placed(compared, Section.CONSTRAINTS, version.baseOf(compared.subject))
             is EnumDecl, is UsesDecl, is VisibilityDefault -> Placed(compared, Section.WORDS, null)
         }
     }

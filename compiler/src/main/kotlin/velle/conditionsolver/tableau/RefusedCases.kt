@@ -30,7 +30,7 @@ import java.math.BigDecimal
  * The tableau answers "can the end state be forbidden?" by building branches. A saturated branch that has no clash is a set of facts under which the
  * start of the finding ends forbidden. This file prints each such branch as one case. Three kinds of facts are left out, because the author knows them already:
  * the facts that only restate the trigger of the rule or the arrival of the act (they come from parts of the question that are not the written state),
- * the facts that come from the prohibitions (they hold in every settled state), and the facts that other printed facts imply (the definition of a refinement
+ * the facts that come from the constraints (they hold in every settled state), and the facts that other printed facts imply (the definition of a refinement
  * that the case already names, a comparison of a field with itself, a weaker bound beside a stronger one).
  *
  * A case is printed as "refused when ..." only after the independent evaluator accepted a concrete state that was built from the branch (see [Refusals]).

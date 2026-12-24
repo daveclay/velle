@@ -31,7 +31,7 @@ internal class Envelope(private val system: VelleSystem) {
             writeUnit.serialize(keys())
             workingSet.beginSnapshot() // the keys were valued against pre-lock state; the envelope reads post-lock state
             val outcome = body(transaction)
-            system.prohibitions.checkAtClose(transaction)
+            system.constraints.checkAtClose(transaction)
             // the commit callback runs inside the envelope: its writes join the
             // engineer's storage transaction, and a failure rolls the whole
             // commit back (evaluation.md U2, in-envelope failure).
@@ -51,7 +51,7 @@ internal class Envelope(private val system: VelleSystem) {
     }
 
     /**
-     * Run [body] as [run] does, up to and including the prohibitions checked at the close,
+     * Run [body] as [run] does, up to and including the constraints checked at the close,
      * and then undo it ([VelleSystem.check]): nothing is written, no deletion lands, and no
      * after-commit firing runs. The answer is the one a commit would have had.
      */
@@ -65,7 +65,7 @@ internal class Envelope(private val system: VelleSystem) {
             writeUnit.serialize(keys())
             workingSet.beginSnapshot()
             val outcome = body(transaction)
-            system.prohibitions.checkAtClose(transaction)
+            system.constraints.checkAtClose(transaction)
             abandon(transaction, Outcome.Checked)
             Result.success(outcome)
         } catch (failure: Exception) {
@@ -76,7 +76,7 @@ internal class Envelope(private val system: VelleSystem) {
 
     /**
      * Write one record of [shape] outside the trust boundary ([VelleSystem.seed]): its own
-     * envelope, in which no rule fires and no prohibition is checked. A seed bypasses the
+     * envelope, in which no rule fires and no constraint is checked. A seed bypasses the
      * rules, so no domain was derived for it: it takes the shape's width.
      */
     fun seed(shape: String, fields: Map<String, Value>): Long {

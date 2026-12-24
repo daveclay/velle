@@ -1,4 +1,4 @@
--- Two prohibitions over one act that between them forbid every amount, so no request is ever accepted.
+-- Two constraints over one act that between them forbid every amount, so no request is ever accepted.
 act Deposit { amount: decimal }
 
 never (Deposit where amount > 5)

@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
  */
 class TransactionQuestionsTest {
 
-    private fun orders(prohibition: String) = """
+    private fun orders(constraint: String) = """
         act Order { total: decimal }
 
         act Payment {
@@ -34,13 +34,13 @@ class TransactionQuestionsTest {
             Shipment from { order: this }
         }
 
-        $prohibition
+        $constraint
     """.trimIndent()
 
     private fun verdict(spec: String, act: String, rules: List<String>): TransactionVerdict {
         val model = Model(Parser.parse(spec))
         val asked = TransactionAsked(act, rules.map { name -> model.rules.getValue(name) }, model.nevers.single(), heldBefore = model.nevers, checkedAtTheActsCommit = emptyList())
-        return Solver.forOneQuestion().use { solver -> TransactionQuestions(model, solver).firingsAgainstTheProhibition(asked).verdict }
+        return Solver.forOneQuestion().use { solver -> TransactionQuestions(model, solver).firingsAgainstTheConstraint(asked).verdict }
     }
 
     @Test
@@ -50,9 +50,9 @@ class TransactionQuestionsTest {
     }
 
     @Test
-    fun `an order approved and then shipped can keep a prohibition that reads the order's own total`() {
+    fun `an order approved and then shipped can keep a constraint that reads the order's own total`() {
         val spec = orders("never (Order where exists Shipment for this and total > 1000)")
-        assertEquals(TransactionVerdict.CAN_KEEP_THE_PROHIBITION, verdict(spec, "Order", listOf("Approve", "Ship")))
+        assertEquals(TransactionVerdict.CAN_KEEP_THE_CONSTRAINT, verdict(spec, "Order", listOf("Approve", "Ship")))
     }
 
     @Test

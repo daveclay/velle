@@ -236,7 +236,7 @@ class DeleteValidatorTest {
     // ── never maintenance (V26) ──────────────────────────────────
 
     @Test
-    fun `C9 - a delete a request sets off is asked nothing of a prohibition that reads the deleted shape`() {
+    fun `C9 - a delete a request sets off is asked nothing of a constraint that reads the deleted shape`() {
         val base = """
             act Order { code: text }
             shape LineItem { order: one Order? initially required, sku: text }

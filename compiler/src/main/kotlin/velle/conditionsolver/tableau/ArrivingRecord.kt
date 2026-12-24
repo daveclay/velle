@@ -68,7 +68,7 @@ internal class ArrivalFacts(val conditions: List<Condition>, val links: List<Arr
 internal class ArrivingRecord(
     private val conditions: Conditions,
     private val writes: RuleWrites,
-    private val movement: ProhibitionMovement,
+    private val movement: ConstraintMovement,
     private val firesOnCommit: (RuleDecl) -> Boolean,
     private val ancestorsOf: (String) -> Set<String>,
 ) {
@@ -165,7 +165,7 @@ internal class ArrivingRecord(
     }
 
     /** Whether the write [move] of a rule brings a record into the condition only when the record is the record that the writing rule fires for, which is itself the arriving record. */
-    private fun entersOnlyTheRecord(move: ProhibitionMovement.Move, subject: String, assumed: MutableSet<String>): Boolean {
+    private fun entersOnlyTheRecord(move: ConstraintMovement.Move, subject: String, assumed: MutableSet<String>): Boolean {
         val writer = conditions.rules.first { it.name == move.rule }
         val writerSubject = writer.bases.singleOrNull() ?: return false
         if (!sameShape(writerSubject, subject) || !decide(move.rule, assumed)) return false
@@ -174,15 +174,15 @@ internal class ArrivingRecord(
         val deletes = mutableListOf<DeleteStmt>()
         walk(writer.decl.body, false, assigns, creates, deletes)
         return when (move.kind) {
-            ProhibitionMovement.Move.Kind.DELETE -> false
-            ProhibitionMovement.Move.Kind.ASSIGN -> {
+            ConstraintMovement.Move.Kind.DELETE -> false
+            ConstraintMovement.Move.Kind.ASSIGN -> {
                 val mine = assigns.filter { Printer.expr(it.item.target) == move.written }
                 mine.isNotEmpty() && mine.all { statement ->
                     val target = statement.item.target
                     !statement.inLoop && statement.item.filter == null && (target.segs.isEmpty() || (target.root == "this" && target.segs.size == 1))
                 }
             }
-            ProhibitionMovement.Move.Kind.CREATE -> {
+            ConstraintMovement.Move.Kind.CREATE -> {
                 val refinedAs = (writer.decl.condition as? RefName)?.name?.takeIf { it in model.refinements }
                 creates.filter { sameShape(it.item.shape, move.shape) }.all { statement ->
                     !statement.inLoop && statement.item.forExpr == null && pointsOnlyAtTheRecord(statement.item, subject, writerSubject, refinedAs)

@@ -78,7 +78,7 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
     private val model = conditions.model
     private val resolver = ConditionResolver(model, readHeld = true)
     private val evaluator = Evaluator(conditions)
-    private val tableau by lazy { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL) }
+    private val tableau by lazy { Tableau(conditions, constraintUse = ConstraintUse.ALL) }
 
     /** A translation that stopped: the reason is kept for nothing but the reader of the code. */
     private class GiveUp : RuntimeException(null, null, false, false)

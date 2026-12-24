@@ -23,8 +23,8 @@ import velle.conditionsolver.conditions.normalize
 import velle.conditionsolver.conditions.unresolvedReasons
 
 /**
- * A fact about the books, written as a prohibition that no constraint of the spec states: no record of [base] meets [forbidden]. The condition is expanded and is
- * written about `this`, the record of [base]. [text] writes the same prohibition for a reader, as `never (Shape where ...)`.
+ * A fact about the books, written as a constraint that the spec does not state: no record of [base] meets [forbidden]. The condition is expanded and is
+ * written about `this`, the record of [base]. [text] writes the same constraint for a reader, as `never (Shape where ...)`.
  */
 class Invariant(val base: String, val forbidden: Condition, val text: String)
 
@@ -69,14 +69,14 @@ class FailedGate(val rule: String, val base: String, val refinement: String, val
 /**
  * Proves facts that several rules keep together and that no constraint states, by induction.
  *
- * A candidate is a prohibition `never (S where C)` that the spec does not state. The proof asks whether the candidate holds in every settled state that
+ * A candidate is a constraint `never (S where C)` that the spec does not state. The proof asks whether the candidate holds in every settled state that
  * the acts and the rules can produce:
  *
- * - **Base.** Empty books meet the candidate, because a prohibition holds when no record exists. A record that does not come from a rule (the arrival of an act or
- *   of a part of an act, a record of a shape that no rule creates, or a record that an actor seed puts in the books) meets the prohibitions of the spec and nothing
- *   else, so the prohibitions must rule out the forbidden configuration for such a record. A candidate that reads another shape that can arrive from outside Velle
+ * - **Base.** Empty books meet the candidate, because a constraint holds when no record exists. A record that does not come from a rule (the arrival of an act or
+ *   of a part of an act, a record of a shape that no rule creates, or a record that an actor seed puts in the books) meets the constraints of the spec and nothing
+ *   else, so the constraints must rule out the forbidden configuration for such a record. A candidate that reads another shape that can arrive from outside Velle
  *   is not proven, because the arrival of such a record can change what the candidate reads.
- * - **Step.** Assume that the settled books at the start of a transaction meet every real prohibition and every candidate that is still in the set. The
+ * - **Step.** Assume that the settled books at the start of a transaction meet every real constraint and every candidate that is still in the set. The
  *   refusal analysis of [Refusals] then asks, for every way that a transaction can start, whether the transaction can end in a state that the candidate forbids. The starts
  *   are the rules that read the settled books (the rules that an act sets off directly, the rules on a schedule, and the rules behind `after commit`), each with the
  *   whole tree of consequences that the firing sets off in the same transaction. The candidates may not be assumed at the end of the transaction, since a transaction

@@ -1,7 +1,7 @@
 package velle.proofrun
 
 import org.junit.jupiter.api.Tag
-import velle.prohibitions.ConstraintsKeptAtClose
+import velle.constraints.ConstraintsKeptAtClose
 import velle.Validator
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,7 +27,7 @@ class ProofsHoldAtRunTimeTest {
     /**
      * Two rules open a flag for one account under their own `not exists OpenDelinquencyFlag for this`, and one
      * commit takes the account into both conditions, so the account gets two open flags. V12 refuses
-     * the read `(OpenDelinquencyFlag for account)`, since no prohibition says an account has at most one open
+     * the read `(OpenDelinquencyFlag for account)`, since no constraint says an account has at most one open
      * flag (`compiler/src/test/kotlin/velle/conditions/SingularProofCreationGuardTest.kt`). It is run here all the same,
      * with the read taken as one record, so the check of a read that finds two has a break to find.
      */
@@ -74,7 +74,7 @@ class ProofsHoldAtRunTimeTest {
     /**
      * `Settle` fires only for an invoice paid more than its total, so a payment of exactly the total leaves the
      * invoice paid and unsettled with no rule to settle it. V10 refuses the payment rule
-     * (`compiler/src/test/kotlin/velle/prohibitions/ConstraintAtTransactionCloseTest.kt`). It is run here all the same, with the
+     * (`compiler/src/test/kotlin/velle/constraints/ConstraintAtTransactionCloseTest.kt`). It is run here all the same, with the
      * claim that the constraint refuses no act ([claimThatOverpaymentSettlingKeepsTheConstraint]), so the check of
      * an act a kept constraint refuses has a break to find.
      */
@@ -82,7 +82,7 @@ class ProofsHoldAtRunTimeTest {
 
     private fun claimThatOverpaymentSettlingKeepsTheConstraint(): ProvenClaims {
         val claims = provenClaims(settlingOnlyAnOverpaidInvoice)
-        return claims.copy(constraintsThatRefuseNoAct = claims.prohibitionsOverStoredRecords)
+        return claims.copy(constraintsThatRefuseNoAct = claims.constraintsOverStoredRecords)
     }
 
     /** Each claim a run is known to break, to the tag of the question that holds it. */
@@ -112,7 +112,7 @@ class ProofsHoldAtRunTimeTest {
         val shown = ConstraintsKeptAtClose.accepted.flatMap { (name, source) ->
             assertTrue(validates(source), "$name is no longer accepted")
             val claims = provenClaims(source)
-            explored(name, source, claims.copy(constraintsThatRefuseNoAct = claims.prohibitionsOverStoredRecords)).findings.entries
+            explored(name, source, claims.copy(constraintsThatRefuseNoAct = claims.constraintsOverStoredRecords)).findings.entries
         }.associate { (finding, steps) -> finding to steps }
 
         assertTrue(shown.isEmpty(), failureMessage(shown, emptyMap()))
@@ -174,7 +174,7 @@ class ProofsHoldAtRunTimeTest {
     fun `each check finds the break it looks for`() {
         val expected = mapOf(
             "notice-without-a-request" to (noticeWithoutARequest to BrokenClaim.FIRING_WITHOUT_A_REQUEST_REFUSED),
-            "invoice-aging-into-a-constraint" to (invoiceAgingIntoAConstraint to BrokenClaim.RECORD_A_PROHIBITION_FORBIDS),
+            "invoice-aging-into-a-constraint" to (invoiceAgingIntoAConstraint to BrokenClaim.RECORD_A_CONSTRAINT_FORBIDS),
             "flag-set-back-to-false" to (flagSetBackToFalse to BrokenClaim.RULE_FIRED_TWICE_FOR_ONE_RECORD),
             "two-opening-rules" to (twoOpeningRules to BrokenClaim.SINGULAR_READ_FINDS_TWO),
             "settling-only-an-overpaid-invoice" to (settlingOnlyAnOverpaidInvoice to BrokenClaim.ACT_REFUSED_BY_A_CONSTRAINT_THE_RULES_KEEP),

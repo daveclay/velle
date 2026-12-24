@@ -20,7 +20,7 @@ sealed interface CommitResult {
 
 /**
  * A dry run's answer ([VelleSystem.check]): what a commit of the act would answer now.
- * It covers what runs inside the commit, its rules and its prohibitions, and not the
+ * It covers what runs inside the commit, its rules and its constraints, and not the
  * firings behind an `after commit` boundary, which run after the commit is over. It is
  * no promise: another commit can land before the act is committed for real.
  */

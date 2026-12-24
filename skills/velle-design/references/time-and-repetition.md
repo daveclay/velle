@@ -145,7 +145,7 @@ rule ResolveCharge when UnresolvedCharge after commit, Hourly {
 - The engineer's code makes the call and records what it learned. `UnresolvedCharge` is honest state: the charge may have gone out and its result is unknown. The hourly run revisits it.
 - A retry budget is data too: a record per attempt, and a guard such as `count(ResolutionAttempt for this) < 3`.
 - A rule whose effect the business does not mind losing, such as an analytics ping, declares `tolerates loss` in its header: `rule PingAnalytics when Visit tolerates loss { ... }`.
-- A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a kept act stored, `this.actor` ([prohibitions.md](prohibitions.md), §8).
+- A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a kept act stored, `this.actor` ([constraints.md](constraints.md), §8).
 
 **Refused.** `after commit` with no guard:
 

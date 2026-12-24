@@ -5,19 +5,19 @@ import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.tableau.ProvenBound
 import velle.conditionsolver.tableau.ProvenInvariant
 import velle.conditionsolver.tableau.Verdict
-import velle.conditionsolver.tableau.ProhibitionSet
-import velle.conditionsolver.tableau.ProhibitionUse
+import velle.conditionsolver.tableau.ConstraintSet
+import velle.conditionsolver.tableau.ConstraintUse
 import velle.conditionsolver.tableau.Refusals
 import velle.conditionsolver.tableau.Tableau
 
-/** The facts that the rules keep in one spec, and a tableau that uses the facts as if the facts were prohibitions. */
+/** The facts that the rules keep in one spec, and a tableau that uses the facts as if the facts were constraints. */
 internal class RuleFacts(
     val facts: List<MapFact>,
     val unproven: Int,
     val millis: Long,
     val tableau: Tableau,
     private val conditions: Conditions,
-    private val use: ProhibitionUse,
+    private val use: ConstraintUse,
     private val bounds: List<ProvenBound>,
     private val invariants: List<ProvenInvariant>,
 ) {
@@ -37,17 +37,17 @@ internal class RuleFacts(
     }
 
     private fun tableauWith(ids: List<Int>): Tableau {
-        val keptBounds = bounds.filterIndexed { boundIndex, _ -> ProhibitionSet.BOUND_INDEX_BASE + boundIndex in ids }
-        val keptInvariants = invariants.filterIndexed { invariantIndex, _ -> ProhibitionSet.FACT_INDEX_BASE + invariantIndex in ids }
-        return Tableau(conditions, prohibitionUse = use, provenBounds = keptBounds, provenFacts = keptInvariants)
+        val keptBounds = bounds.filterIndexed { boundIndex, _ -> ConstraintSet.BOUND_INDEX_BASE + boundIndex in ids }
+        val keptInvariants = invariants.filterIndexed { invariantIndex, _ -> ConstraintSet.FACT_INDEX_BASE + invariantIndex in ids }
+        return Tableau(conditions, constraintUse = use, provenBounds = keptBounds, provenFacts = keptInvariants)
     }
 
     companion object {
         /**
-         * Proves the facts with the search that the refusal report makes (see [Refusals.proveFacts]) and builds a tableau that uses every prohibition that
+         * Proves the facts with the search that the refusal report makes (see [Refusals.proveFacts]) and builds a tableau that uses every constraint that
          * [use] allows, together with the facts. The proof reads the conditions with `is held` resolved, as the refusal report does. A search that fails gives no facts.
          */
-        fun prove(conditions: Conditions, use: ProhibitionUse): RuleFacts {
+        fun prove(conditions: Conditions, use: ConstraintUse): RuleFacts {
             val started = System.nanoTime()
             val found = try {
                 Refusals(Conditions(conditions.model, readHeld = true), witness = null).proveFacts()
@@ -57,12 +57,12 @@ internal class RuleFacts(
             val bounds = found?.bounds?.proven.orEmpty()
             val invariants = found?.invariants?.proven.orEmpty()
             val facts = bounds.mapIndexed { boundIndex, bound ->
-                MapFact(ProhibitionSet.BOUND_INDEX_BASE + boundIndex, FactKind.BOUND, bound.text, bound.creators + bound.writers)
+                MapFact(ConstraintSet.BOUND_INDEX_BASE + boundIndex, FactKind.BOUND, bound.text, bound.creators + bound.writers)
             } + invariants.mapIndexed { invariantIndex, invariant ->
-                MapFact(ProhibitionSet.FACT_INDEX_BASE + invariantIndex, FactKind.INVARIANT, invariant.text, invariant.reasons, invariant.everyCommit)
+                MapFact(ConstraintSet.FACT_INDEX_BASE + invariantIndex, FactKind.INVARIANT, invariant.text, invariant.reasons, invariant.everyCommit)
             }
             val unproven = found?.invariants?.unproven?.size ?: 0
-            val tableau = Tableau(conditions, prohibitionUse = use, provenBounds = bounds, provenFacts = invariants)
+            val tableau = Tableau(conditions, constraintUse = use, provenBounds = bounds, provenFacts = invariants)
             return RuleFacts(facts, unproven, (System.nanoTime() - started) / 1_000_000, tableau, conditions, use, bounds, invariants)
         }
     }

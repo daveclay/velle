@@ -158,7 +158,7 @@ GET /api/shapes/OverdueInvoice?where=balance > 1000&orderBy=-due&size=20
 - A record carries every member of the shape, including derived properties and inferred inverse collections, and one `is<Refinement>` flag per refinement of the shape, as the generated model object does.
 - `where` is a predicate in the spec's own language over the members of the shape ([§10](Reference-10-Predicate-expressions)): `balance > 0 and due < today`. `orderBy` names one or more orderable members, `-due` for descending. Left off, the records come in the order of their keys in the store: the same order on every request, so paging works, and one that means nothing to the business. A refinement that reads several shapes then comes shape by shape, in the order of the shapes' names. `after` is the `next` value of the previous page, opaque.
 - A refusal is an answer, not an error. The rejection beside the reason is the same data the generated commit function returns ([§21](Reference-21-never)), projected for the actor as a read would be.
-- `?dryRun=true` asks for a [dry run](GLOSSARY). It runs the act's rules and checks its prohibitions as the commit would, then keeps nothing: an accepted act answers `{"accepted": true}`, a refused one the same refusal as above. It covers what runs inside the commit, and not a rule declared `after commit` ([§11](Reference-11-rule-when-on)). Another commit can land between the dry run and the real one, so the answer says what would happen now and promises nothing.
+- `?dryRun=true` asks for a [dry run](GLOSSARY). It runs the act's rules and checks its constraints as the commit would, then keeps nothing: an accepted act answers `{"accepted": true}`, a refused one the same refusal as above. It covers what runs inside the commit, and not a rule declared `after commit` ([§11](Reference-11-rule-when-on)). Another commit can land between the dry run and the real one, so the answer says what would happen now and promises nothing.
 
 ## GraphQL
 
@@ -297,7 +297,7 @@ What the assistant sees:
   Commits a SubmitPayment. It leaves no record of its own.
   A SubmitPayment is refused when its amount is at most 0.
   Committing it can start rule RecordPayment, which creates a Payment.
-  Every prohibition in the spec is checked when its work is done; a refusal names the prohibition it broke.
+  Every constraint in the spec is checked when its work is done; a refusal names the constraint it broke.
   ```
 
 - An input `"@dryRun": true` on every act's tool, for the dry run of the REST endpoint. The assistant can tell the person "this payment would be refused" before anything is recorded.
@@ -307,7 +307,7 @@ What the assistant sees:
 What an act's tool answers:
 
 - An accepted act answers what `POST /api/acts/{Act}` answers, as the tool's result.
-- A refused act is a successful result, not an error. Its text is the refusal's sentence, which names the prohibition and the values that broke it, and the structured part is the answer REST gives with 422. The assistant passes the reason on to the person.
+- A refused act is a successful result, not an error. Its text is the refusal's sentence, which names the constraint and the values that broke it, and the structured part is the answer REST gives with 422. The assistant passes the reason on to the person.
 - A malformed input, an unknown record, a query the validator refuses, and a missing actor are results marked as errors, with the message REST would give with 400, 404, or 401. The assistant reads the message and corrects the call.
 
 Who is calling is the same question as over REST. Every call to the MCP server is one HTTP request, and the application's actor resolver answers it, as ["Who is calling"](#who-is-calling) above describes, from whatever the application's own security established: a header, a session, or a sign-in at an identity provider. The starter's own test of all this is `apis/spring/src/test/kotlin/velle/api/spring/McpOverHttpTest.kt`, which drives the vendors spec with the MCP library's own client.

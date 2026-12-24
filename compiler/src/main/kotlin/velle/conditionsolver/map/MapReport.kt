@@ -194,7 +194,7 @@ object MapReport {
     fun markdown(specMap: SpecMap): String = buildString {
         appendLine("# Refinement map: ${specMap.spec}")
         appendLine()
-        appendLine("The map took ${specMap.millis} ms, with prohibitions set to ${specMap.use.word}. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.")
+        appendLine("The map took ${specMap.millis} ms, with constraints set to ${specMap.use.word}. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.")
         closingLine(specMap.closing)?.let { appendLine(); appendLine(it) }
         for (baseMap in specMap.bases) {
             appendLine()
@@ -234,7 +234,7 @@ object MapReport {
             appendLine()
             appendLine("## Base shapes with no record")
             appendLine()
-            appendLine("The prohibitions together forbid every record of these shapes, so no record of the shape can exist at rest.")
+            appendLine("The constraints together forbid every record of these shapes, so no record of the shape can exist at rest.")
             appendLine()
             for (emptyShape in specMap.emptyShapes) appendLine("- ${emptyShape.name}: ${emptyShape.explanation}")
         }
@@ -250,7 +250,7 @@ object MapReport {
 
     /** The text for the terminal: the paragraph, the hierarchy, and one line for each pair. */
     fun text(specMap: SpecMap): String = buildString {
-        appendLine("Refinement map of ${specMap.spec} (${specMap.millis} ms, prohibitions ${specMap.use.word})")
+        appendLine("Refinement map of ${specMap.spec} (${specMap.millis} ms, constraints ${specMap.use.word})")
         closingLine(specMap.closing)?.let { appendLine(it) }
         if (specMap.usedFacts) appendLine("Facts from the rules: ${specMap.facts.size} proven (${specMap.factsMillis} ms), ${specMap.strongerCount} pairs stronger given the rules.")
         for (baseMap in specMap.bases) {

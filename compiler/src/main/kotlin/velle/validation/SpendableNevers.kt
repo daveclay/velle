@@ -2,12 +2,12 @@ package velle.validation
 
 import velle.*
 
-// ── spendable nevers: prohibitions a proof may rely on ───────────────────
+// ── spendable nevers: constraints a proof may rely on ───────────────────
 //
 // A `never` is spendable when nothing the rules do can change its verdict:
 // its predicate is attributable, reads no field any rule writes, and
 // consults no shape other than its own that any rule deletes. A proof may
-// then take the prohibition as holding in every state.
+// then take the constraint as holding in every state.
 
 internal fun Validator.findSpendableNevers(): List<NeverDecl> {
     val writtenFields = writes.map { it.owner to it.member.name }.toSet()
@@ -35,8 +35,8 @@ private fun Validator.isSpendable(never: NeverDecl, writtenFields: Set<Pair<Stri
  * conjunct narrows what the invariant forbids, which weakens it below
  * what the proof needs — fail closed on those.
  */
-internal fun Validator.neverForbidsSelfReference(shape: String, hop: String, prohibitions: List<NeverDecl> = spendableNevers): Boolean =
-    prohibitions.any { never ->
+internal fun Validator.neverForbidsSelfReference(shape: String, hop: String, constraints: List<NeverDecl> = spendableNevers): Boolean =
+    constraints.any { never ->
         val target = never.target as? RefName ?: return@any false
         if (target.name != shape) return@any false
         val equality = target.where as? Binary ?: return@any false

@@ -1,4 +1,4 @@
--- The prohibition is over another shape and reads the assigned field through a reference: `SuspendLate` suspends
+-- The constraint is over another shape and reads the assigned field through a reference: `SuspendLate` suspends
 -- every customer with an overdue invoice, and an open order is never for a suspended customer.
 act Customer {
     name: text                           -- The customer's name.

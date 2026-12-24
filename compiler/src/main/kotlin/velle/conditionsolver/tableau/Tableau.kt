@@ -52,7 +52,7 @@ class Tableau(
     private val conditions: Conditions,
     private val nodeLimit: Int = 200,
     private val absentMembership: AbsentMembership = AbsentMembership.NOT_IN_ANY,
-    val prohibitionUse: ProhibitionUse = ProhibitionUse.ALL,
+    val constraintUse: ConstraintUse = ConstraintUse.ALL,
     private val rowCap: Int = ValueAnalysis.DEFAULT_ROW_CAP,
     /** Whether the tableau adds background facts about the sums that a comparison reads. See [CollectionFacts]. */
     useSumFacts: Boolean = true,
@@ -61,18 +61,18 @@ class Tableau(
      * See Closing.kt. With the value false, the tableau behaves as it did before the closing step existed.
      */
     private val closeCollections: Boolean = true,
-    /** The numbers of prohibitions (counting from 1) that the tableau leaves out on purpose. See [ProhibitionSet]. */
-    excludedProhibitions: Set<Int> = emptySet(),
+    /** The numbers of constraints (counting from 1) that the tableau leaves out on purpose. See [ConstraintSet]. */
+    excludedConstraints: Set<Int> = emptySet(),
     /** Bounds proven from the rules, which the tableau uses as facts about every record of their shape. See [InductiveFacts]. */
     provenBounds: List<ProvenBound> = emptyList(),
     /** Facts proven from the rules, which the tableau uses as facts about the records of the settled books. See [InvariantFacts]. */
     provenFacts: List<ProvenInvariant> = emptyList(),
 ) {
-    private val prohibitions = ProhibitionSet(conditions, prohibitionUse, excludedProhibitions, provenBounds, provenFacts)
+    private val constraints = ConstraintSet(conditions, constraintUse, excludedConstraints, provenBounds, provenFacts)
 
-    /** The same prohibitions without the ones that lead the search into a chain of records, or null when no prohibition does. */
-    private val unchained: ProhibitionSet? by lazy {
-        if (!prohibitions.hasChains) null else ProhibitionSet(conditions, prohibitionUse, excludedProhibitions, provenBounds, provenFacts, withoutChains = true)
+    /** The same constraints without the ones that lead the search into a chain of records, or null when no constraint does. */
+    private val unchained: ConstraintSet? by lazy {
+        if (!constraints.hasChains) null else ConstraintSet(conditions, constraintUse, excludedConstraints, provenBounds, provenFacts, withoutChains = true)
     }
 
     /**
@@ -81,40 +81,40 @@ class Tableau(
      */
     var branchBudget: Int = 0
 
-    /** The prohibitions that this tableau uses as facts, for a check that an example meets every one of them. */
-    internal val prohibitionSet: ProhibitionSet get() = prohibitions
+    /** The constraints that this tableau uses as facts, for a check that an example meets every one of them. */
+    internal val constraintSet: ConstraintSet get() = constraints
 
     /** Answers the small side questions that give the limits on the elements of a summed collection, and remembers the answers. */
     /** How often the search hit a limit, over every question that this tableau has answered so far. */
     val stats = TableauStats()
 
     private val bounds: CollectionBounds? =
-        if (useSumFacts) CollectionBounds(conditions, prohibitions, { shape, parts -> sideQuestion(shape, parts) }, stats.regions) else null
+        if (useSumFacts) CollectionBounds(conditions, constraints, { shape, parts -> sideQuestion(shape, parts) }, stats.regions) else null
 
-    private val closer: Closer? = if (closeCollections) Closer(conditions, prohibitions, absentMembership, rowCap) else null
+    private val closer: Closer? = if (closeCollections) Closer(conditions, constraints, absentMembership, rowCap) else null
 
     private val unresolved = UnresolvedParts(conditions)
 
     /**
-     * The prohibitions that this tableau does not use, with the reason for each. A prohibition appears here when the
-     * tableau cannot read the prohibition, or, under [ProhibitionUse.BETWEEN_COMMITS], when a rule can move what the prohibition reads.
-     * Under [ProhibitionUse.OFF] the list is empty, because no prohibition is considered at all.
+     * The constraints that this tableau does not use, with the reason for each. A constraint appears here when the
+     * tableau cannot read the constraint, or, under [ConstraintUse.BETWEEN_COMMITS], when a rule can move what the constraint reads.
+     * Under [ConstraintUse.OFF] the list is empty, because no constraint is considered at all.
      */
-    val skippedProhibitions: List<SkippedProhibition> get() = prohibitions.unreadable + prohibitions.movable
+    val skippedConstraints: List<SkippedConstraint> get() = constraints.unreadable + constraints.movable
 
-    /** Every prohibition that the tableau uses, as `number: text`. */
-    val usedProhibitions: List<String> get() = prohibitions.usable.map { it.label }
+    /** Every constraint that the tableau uses, as `number: text`. */
+    val usedConstraints: List<String> get() = constraints.usable.map { it.label }
 
     /**
      * Can one record of [subjectShape] meet every one of [parts] (each written over `this`)? Every node of the sketch
-     * also meets the prohibitions that the setting [prohibitionUse] allows, for the nodes whose shape the prohibitions are about.
+     * also meets the constraints that the setting [constraintUse] allows, for the nodes whose shape the constraints are about.
      */
     fun canAllHold(subjectShape: String, parts: List<Condition>): Verdict {
         bounds?.beginQuestion()
-        val search = Search(conditions, nodeLimit, absentMembership, prohibitions, rowCap, bounds, closer, unresolved, branchBudget.takeIf { it > 0 } ?: Search.MAX_BRANCHES)
+        val search = Search(conditions, nodeLimit, absentMembership, constraints, rowCap, bounds, closer, unresolved, branchBudget.takeIf { it > 0 } ?: Search.MAX_BRANCHES)
         val started = System.nanoTime()
         var verdict = search.run(subjectShape, parts)
-        // A question that ran out of nodes or branches may be settled by the prohibitions that lead to no chain of records. Only a clash counts: the smaller set of facts never shows a possible state.
+        // A question that ran out of nodes or branches may be settled by the constraints that lead to no chain of records. Only a clash counts: the smaller set of facts never shows a possible state.
         if (verdict is Verdict.CouldNotTell) unchained?.let { reduced ->
             bounds?.beginQuestion()
             val again = Search(conditions, nodeLimit, absentMembership, reduced, rowCap, bounds, closer, unresolved, branchBudget.takeIf { it > 0 } ?: Search.MAX_BRANCHES).run(subjectShape, parts)
@@ -137,14 +137,14 @@ class Tableau(
      */
     internal fun openBranches(subjectShape: String, parts: List<Condition>, cap: Int, branchBudget: Int = 400): OpenBranches {
         bounds?.beginQuestion()
-        val search = Search(conditions, nodeLimit, absentMembership, prohibitions, rowCap, bounds, closer, unresolved, branchBudget)
+        val search = Search(conditions, nodeLimit, absentMembership, constraints, rowCap, bounds, closer, unresolved, branchBudget)
         return search.collect(subjectShape, parts, cap)
     }
 
     /** One side question: the search is the same as for a main question, but the question is not counted in [stats]. */
     private fun sideQuestion(shape: String, parts: List<Condition>): Verdict {
         stats.sideQuestions++
-        return Search(conditions, nodeLimit, absentMembership, prohibitions, rowCap, bounds, null, unresolved).run(shape, parts)
+        return Search(conditions, nodeLimit, absentMembership, constraints, rowCap, bounds, null, unresolved).run(shape, parts)
     }
 }
 
@@ -211,7 +211,7 @@ private class Search(
     private val conditions: Conditions,
     private val nodeLimit: Int,
     private val reading: AbsentMembership,
-    private val prohibitions: ProhibitionSet,
+    private val constraints: ConstraintSet,
     private val rowCap: Int,
     private val bounds: CollectionBounds?,
     /** The closing step, or null for a side question and for a tableau that does not close collections. */
@@ -237,15 +237,15 @@ private class Search(
     var rowCapClosedBranches = 0
         private set
 
-    /** The numbers of the prohibitions that were named in the clash of any branch that closed. */
-    private val usedProhibitions = sortedSetOf<Int>()
+    /** The numbers of the constraints that were named in the clash of any branch that closed. */
+    private val usedConstraints = sortedSetOf<Int>()
 
-    /** Remembers the clash that closed the branch [branch], and the prohibitions that the clash and the branch name. */
+    /** Remembers the clash that closed the branch [branch], and the constraints that the clash and the branch name. */
     private fun clashed(clash: Clash, branch: Branch) {
         lastClash = clash
-        usedProhibitions.addAll(branch.involved)
+        usedConstraints.addAll(branch.involved)
         for (sentence in clash.sentences) {
-            for (match in PROHIBITION_NUMBER.findAll(sentence)) usedProhibitions.add(match.groupValues[1].toInt())
+            for (match in CONSTRAINT_NUMBER.findAll(sentence)) usedConstraints.add(match.groupValues[1].toInt())
         }
     }
 
@@ -314,7 +314,7 @@ private class Search(
         collectCap = cap
         extraCap = 0
         val lowered = parts.map { Lowering.lower(it) }
-        val start = Branch(conditions, nodeLimit, subjectShape, reading, prohibitions, bounds)
+        val start = Branch(conditions, nodeLimit, subjectShape, reading, constraints, bounds)
         try {
             explore(start) { branch ->
                 lowered.forEachIndexed { partIndex, part -> branch.add(branch.root.id, branch.ground(part, branch.root), "part ${partIndex + 1}", emptyList(), partIndex + 1) }
@@ -362,7 +362,7 @@ private class Search(
     }
 
     private fun runOnce(subjectShape: String, parts: List<Condition>): Verdict {
-        val start = Branch(conditions, nodeLimit, subjectShape, reading, prohibitions, bounds)
+        val start = Branch(conditions, nodeLimit, subjectShape, reading, constraints, bounds)
         val found = try {
             explore(start) { branch ->
                 parts.forEachIndexed { partIndex, part ->
@@ -377,7 +377,7 @@ private class Search(
         if (found != null) return if (found === closedBranch) Verdict.Possible(found.sketch().copy(example = closedExample)) else finish(found)
         fallback()?.let { return it }
         limit?.let { return Verdict.CouldNotTell(it) }
-        return Verdict.Contradictory(lastClash?.sentences ?: listOf("No branch could be built."), usedProhibitions.toList())
+        return Verdict.Contradictory(lastClash?.sentences ?: listOf("No branch could be built."), usedConstraints.toList())
     }
 
     /** Adds what this run learned about the closing step and the examples to [stats]. */
@@ -439,9 +439,9 @@ private class Search(
      * be run again on that copy and carry on where the rule stopped.
      */
     private fun split(branch: Branch, field: Value, next: (Branch) -> Branch?): Branch? {
-        // With prohibitions in use, an optional link that the prohibitions keep reading (a referrer, for example) can lead to a
+        // With constraints in use, an optional link that the constraints keep reading (a referrer, for example) can lead to a
         // chain of new records, so the absent case goes first and the chain is explored only when the absent case clashes.
-        val order = if (prohibitions.usable.isEmpty()) listOf(true, false) else listOf(false, true)
+        val order = if (constraints.usable.isEmpty()) listOf(true, false) else listOf(false, true)
         for (present in order) {
             val case = branch.copy()
             try {
@@ -470,10 +470,10 @@ private class Search(
         if (++branches > maxBranches) throw GiveUp("more than $maxBranches branches were tried")
         var branch = start
         while (true) {
-            // Every node that a prohibition is about receives the negated prohibition, including nodes made since the last round.
-            if (prohibitions.usable.isNotEmpty()) {
+            // Every node that a constraint is about receives the negated constraint, including nodes made since the last round.
+            if (constraints.usable.isNotEmpty()) {
                 var added = false
-                val apply = { branchCopy: Branch -> added = branchCopy.applyProhibitions() }
+                val apply = { branchCopy: Branch -> added = branchCopy.applyConstraints() }
                 when (val step = tryStep(branch, apply)) {
                     is Done -> { branch = step.branch; if (added) continue }
                     is Needs -> return split(step.branch, step.field) { explore(it, apply) }
@@ -508,10 +508,10 @@ private class Search(
                 is Needs -> return split(step.branch, step.field) { explore(it, zero) }
                 Failed -> return null
             }
-            // When prohibitions are in use, a node can lead to endless new nodes (a Member with an optional referrer, for example).
+            // When constraints are in use, a node can lead to endless new nodes (a Member with an optional referrer, for example).
             // Comparisons that already clash stay in a clash however the branch grows, so the branch is closed here, before the
-            // rules with alternatives open further branches. Without prohibitions the check waits until the branch is saturated.
-            if (prohibitions.usable.isNotEmpty() && closedByComparisons(branch)) return null
+            // rules with alternatives open further branches. Without constraints the check waits until the branch is saturated.
+            if (constraints.usable.isNotEmpty() && closedByComparisons(branch)) return null
             // Rules with alternatives.
             var choice: List<Alternative>? = null
             when (val step = tryStep(branch) { branchCopy -> choice = orChoice(branchCopy) ?: atMostChoice(branchCopy) }) {
@@ -519,8 +519,8 @@ private class Search(
                 is Needs -> return split(step.branch, step.field) { search(it) }
                 Failed -> return null
             }
-            // A rule above can make a node as a side effect, and a node made that late has not yet received the prohibitions.
-            if (choice == null && prohibitions.usable.isNotEmpty() && branch.hasUnappliedProhibitions()) continue
+            // A rule above can make a node as a side effect, and a node made that late has not yet received the constraints.
+            if (choice == null && constraints.usable.isNotEmpty() && branch.hasUnappliedConstraints()) continue
             val alternatives = choice ?: run {
                 // The branch is saturated. Before the branch counts as finished, the comparisons in the branch must be able to hold together.
                 if (closedByComparisons(branch)) return null
@@ -895,6 +895,6 @@ private class Search(
         const val MAX_CLOSING_BRANCHES = 40
         const val MAX_ATTEMPTS = 12
         const val CLOSING_NODE_CAP = 40
-        val PROHIBITION_NUMBER = Regex("the $PROHIBITION_WORD (\\d+):")
+        val CONSTRAINT_NUMBER = Regex("the $CONSTRAINT_WORD (\\d+):")
     }
 }

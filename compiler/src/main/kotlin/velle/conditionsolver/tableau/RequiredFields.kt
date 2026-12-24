@@ -26,7 +26,7 @@ import velle.conditionsolver.conditions.or
  *
  * What the checks take from those sentences:
  * - The selection is read in the state before the commit of the firing (evaluation.md, "Processing one commit"), which is the state that the firing reads.
- * - The question for the tableau is whether the trigger of the rule can hold together with an empty selection in that state, with every real prohibition and every proven fact
+ * - The question for the tableau is whether the trigger of the rule can hold together with an empty selection in that state, with every real constraint and every proven fact
  *   about the books assumed (a fact that only a whole transaction keeps is used only at the start of a transaction).
  * - A rule that reads a state between commits is followed through the tree of consequences of each transaction start that can set it off, the way the refusal analysis
  *   follows a consequence, so that a fact about the settled books at the start of the transaction can be used with the commits that came before the firing.

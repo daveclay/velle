@@ -203,9 +203,9 @@ class EvaluatorTest {
     }
 
     @Test
-    fun `checking an example means the question and every prohibition`() {
-        val conditionsWithProhibition = Conditions(Model(Parser.parse("$spec\nnever (Payment where amount <= 0)")))
-        val closer = Closer(conditionsWithProhibition, ProhibitionSet(conditionsWithProhibition, ProhibitionUse.ALL), AbsentMembership.NOT_IN_ANY, 2000)
+    fun `checking an example means the question and every constraint`() {
+        val conditionsWithConstraint = Conditions(Model(Parser.parse("$spec\nnever (Payment where amount <= 0)")))
+        val closer = Closer(conditionsWithConstraint, ConstraintSet(conditionsWithConstraint, ConstraintUse.ALL), AbsentMembership.NOT_IN_ANY, 2000)
         val good = Example(listOf(invoice(0), payment(1, 0, "3")))
         val bad = Example(listOf(invoice(0), payment(1, 0, "0")))
         val question = listOf(velle.conditionsolver.conditions.Always)
@@ -213,6 +213,6 @@ class EvaluatorTest {
         val failure = closer.check(bad, question)
         assertNotNull(failure)
         assertEquals(ClosingFailure.REJECTED, failure.kind)
-        assertTrue("prohibition 1" in failure.why, failure.why)
+        assertTrue("constraint 1" in failure.why, failure.why)
     }
 }

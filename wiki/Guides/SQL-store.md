@@ -102,7 +102,7 @@ SQLite holds dates, times, and uuids as ISO-8601 text, and decimals as text so t
 
 ## Your own SQL beside the store
 
-Reading the tables with your own SQL is always safe, for reports or exports. Writing to them is not. A hand-run `UPDATE` or `DELETE` changes records with no rule fired and no prohibition checked ([Store API](Store-API), "What a store must do"). Your own tables beside Velle's are yours.
+Reading the tables with your own SQL is always safe, for reports or exports. Writing to them is not. A hand-run `UPDATE` or `DELETE` changes records with no rule fired and no constraint checked ([Store API](Store-API), "What a store must do"). Your own tables beside Velle's are yours.
 
 ## When the spec changes
 

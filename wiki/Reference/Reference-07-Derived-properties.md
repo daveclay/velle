@@ -108,7 +108,7 @@ shape Chain = Escalation {
 
 To walk only some of a relationship's records, declare the filtered collection as a derived property and walk that. To keep only some of the records a walk reaches, filter its set: `(walk recruits where tier == "gold")`. Inside a function the same filter needs no brackets of its own: `count(walk recruits where tier == "gold")`.
 
-A walk's set may be read by a prohibition. From `examples/batches/batches.velle`, where a batch may be mixed from other batches:
+A walk's set may be read by a constraint. From `examples/batches/batches.velle`, where a batch may be mixed from other batches:
 
 ```
     drawnFrom: many PeptideBatch = (PeptideBatch where exists (components where composition == this.origin))
@@ -121,14 +121,14 @@ never (PeptideBatch where this in lineage) tolerates contention
 
 - `drawnFrom` is the batches one step behind this one: those with a component in this batch's composition.
 - `lineage` is every batch behind those, at any remove.
-- The prohibition says a batch is never in its own lineage. A batch is in its own lineage only when the chain of `drawnFrom` comes back to it, so the prohibition refuses the commit that would close that ring. `in` with a collection of records on the right asks whether the record on the left is one of them ([§10](Reference-10-Predicate-expressions)).
-- A walk reads every record it can reach, so nothing ties the prohibition's read to one key and every commit on the shape takes turns. `tolerates contention` says the business accepts that ([§19, "A read over a whole shape"](Reference-19-Self-referential-folds-and-tolerates#a-read-over-a-whole-shape-tolerates-contention)).
+- The constraint says a batch is never in its own lineage. A batch is in its own lineage only when the chain of `drawnFrom` comes back to it, so the constraint refuses the commit that would close that ring. `in` with a collection of records on the right asks whether the record on the left is one of them ([§10](Reference-10-Predicate-expressions)).
+- A walk reads every record it can reach, so nothing ties the constraint's read to one key and every commit on the shape takes turns. `tolerates contention` says the business accepts that ([§19, "A read over a whole shape"](Reference-19-Self-referential-folds-and-tolerates#a-read-over-a-whole-shape-tolerates-contention)).
 
 ## A property that reads itself
 
 A formula may read the same property on one related record of the same shape, one step away. The compiler accepts that only when it can see the chain of records ends, which it can in two cases.
 
-The step is a stored `one` that may be absent, and a prohibition says a record is never its own step:
+The step is a stored `one` that may be absent, and a constraint says a record is never its own step:
 
 ```
 act Kind {
@@ -146,7 +146,7 @@ never (Kind where parent == this)
 
 - `parent` may be absent, so a kind at the top of the tree ends the chain.
 - `locationHolder` reads itself on the parent, one step away.
-- The prohibition keeps a kind from being its own parent, so the chain cannot come back to its start. The compiler relies on it only while no rule assigns `parent` ([§21](Reference-21-never)).
+- The constraint keeps a kind from being its own parent, so the chain cannot come back to its start. The compiler relies on it only while no rule assigns `parent` ([§21](Reference-21-never)).
 
 In the other case the step is `latest` or `first` over the same shape, picking a record strictly earlier by a field fixed at creation. `previous` in [§19](Reference-19-Self-referential-folds-and-tolerates) picks the latest payment with an earlier `receivedOn`, and `streakAfter` reads itself through it; `DuesPayment` in `examples/loyalty/loyalty.velle` is the full example.
 
@@ -167,11 +167,11 @@ In every other case the compiler rejects the property and says why: the step is 
 - The compiler rejects `x in records` when `x` is a value rather than a record, or a record of another shape ([checks.md, F2](checks#f2--type-checking)).
 - A `never` may read, through a walk as through any other read, a field a rule assigns. `never (Kind where this in ancestors)` beside a rule that assigns `parent` turns away the request that would close a ring ([checks.md, V10](checks#v10--never-obligations-and-spend-tracking); `compiler/src/test/kotlin/velle/shapes/WalkTest.kt`).
 - The compiler rejects a derived property that reads itself unless the step is one of the two forms under "A property that reads itself", and rejects two or more properties computed from each other. The message names the property, the step, why the compiler cannot see the chain ends, and the spelling that passes, the walk among them ([checks.md, V14](checks#v14--well-foundedness-coarse)).
-- The compiler warns when a prohibition or a rule reads a walk without `tolerates contention` ([checks.md, A5](checks#a5--contention-width)).
+- The compiler warns when a constraint or a rule reads a walk without `tolerates contention` ([checks.md, A5](checks#a5--contention-width)).
 
 ## Related pages
 
 - [§6 Relationships](Reference-06-Relationships), for the relationships a walk follows and derived collections such as `recruits`.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), for what a formula and a walk's condition may contain.
 - [§19 Self-referential folds](Reference-19-Self-referential-folds-and-tolerates), for a running value each record derives from its predecessor's, and for `tolerates contention`.
-- [§21 `never`](Reference-21-never), for the prohibition that reads a walk.
+- [§21 `never`](Reference-21-never), for the constraint that reads a walk.

@@ -127,7 +127,7 @@ With the episode stored, the questions become ordinary expressions. `count(Delin
 
 The closing rule writes `(OpenDelinquencyFlag for this)` as a single value, not a collection. The compiler allows that only when the spec says there is at most one open flag per member, which the `never` above does. See [§10](Reference-10-Predicate-expressions) for the `for` form and `singular_references.md` for when the compiler accepts it.
 
-This pattern is three shapes, one prohibition, and two rules every time. There is no shorter spelling.
+This pattern is three shapes, one constraint, and two rules every time. There is no shorter spelling.
 
 ## All-or-nothing batches
 

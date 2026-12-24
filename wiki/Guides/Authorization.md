@@ -1,6 +1,6 @@
 # Authorization
 
-Authorization in Velle is two questions a spec answers about a person: who may commit an act, and who may see a record. Both are answered with the same ingredients as everything else in a spec. The person is a record of a shape you declare. A role is a [refinement](Reference-08-Refinements) of that shape. Who may commit an act is a [prohibition](Reference-21-never) that reads the committing person. Who may see a record is a clause on the shape that reads the viewing person. There is no permission table, no session, and no built-in user.
+Authorization in Velle is two questions a spec answers about a person: who may commit an act, and who may see a record. Both are answered with the same ingredients as everything else in a spec. The person is a record of a shape you declare. A role is a [refinement](Reference-08-Refinements) of that shape. Who may commit an act is a [constraint](Reference-21-never) that reads the committing person. Who may see a record is a clause on the shape that reads the viewing person. There is no permission table, no session, and no built-in user.
 
 This page walks those pieces in the order an author meets them: declaring the person, naming them on an act, gating the act, reading them in rules, and controlling what they see. It ends with the generated code and a comparison with role-based access control. The code comes from `examples/pharmacy/pharmacy.velle` for the commit side and `examples/vendors/vendors.velle` for the read side.
 
@@ -51,11 +51,11 @@ An act without the clause has no actor. A payment processor's verdict or an insu
 
 **There is no system identity.** A spec that wants a job to commit a gated act models the job's actor as business data, such as a staff member with a system role, and the engineer's code provides it exactly as it provides a person. A scheduled tick has no actor. "The user if there was one, or system" is written `if actor is some then actor.name else "system"`, with nothing reserved for the second word.
 
-**The first actor is seeded.** Where hiring is gated on an administrator, the first administrator cannot be hired. The engineer writes that record outside the system's acts, as a migration or fixture row, with no act, no rule, and no prohibition. In memory the call is `sys.system.seed("Staff", mapOf("name" to "Founder", "role" to "admin"))`, as `examples/pharmacy/output/src/test/kotlin/velle/Scenario.kt` does before hiring everyone else through the gated act ([GLOSSARY](GLOSSARY), "seed").
+**The first actor is seeded.** Where hiring is gated on an administrator, the first administrator cannot be hired. The engineer writes that record outside the system's acts, as a migration or fixture row, with no act, no rule, and no constraint. In memory the call is `sys.system.seed("Staff", mapOf("name" to "Founder", "role" to "admin"))`, as `examples/pharmacy/output/src/test/kotlin/velle/Scenario.kt` does before hiring everyone else through the gated act ([GLOSSARY](GLOSSARY), "seed").
 
 ## Role gates
 
-A role gate is a prohibition on who may commit an act ([GLOSSARY](GLOSSARY), "role gate"). It has two spellings and one meaning.
+A role gate is a constraint on who may commit an act ([GLOSSARY](GLOSSARY), "role gate"). It has two spellings and one meaning.
 
 **In the header**, a refinement after `by`:
 
@@ -97,7 +97,7 @@ never (ChangePrice where price < product.cost)
 
 Inside the nested `where`, bare names resolve against the collection's element, a `VendorAssignment`. The act's own members are reached through `this`: `this.actor` for the committer and `this.product.vendor` for the product's vendor ([checks.md, F1](checks#f1--name-resolution-and-casing)).
 
-The last line is a prohibition reading a value the committer may not see. The cost is hidden from staff on the read side, below, and the refusal still fires. Evaluation never consults visibility.
+The last line is a constraint reading a value the committer may not see. The cost is hidden from staff on the read side, below, and the refusal still fires. Evaluation never consults visibility.
 
 Separation of duty is the same construction. The pharmacy forbids a pharmacist from verifying their own fill of a controlled drug:
 
@@ -111,7 +111,7 @@ never (VerifyFill where actor == fill.filledBy and fill.lot.drug is Controlled)
 
 `actor` may be read wherever the compiler can prove which act is in scope.
 
-- **In the act's own scope.** Its prohibitions, refinements, and derived properties, and any rule whose subject is the act or a refinement of it, whatever its trigger.
+- **In the act's own scope.** Its constraints, refinements, and derived properties, and any rule whose subject is the act or a refinement of it, whatever its trigger.
 - **In a rule over something the transaction produced.** Such a rule declares what it reads in its header: `rule LogQuarantine when Quarantine by Staff? { ... }`, from `compiler/src/test/kotlin/velle/shapes/ActorTest.kt`. The compiler types the clause by following every path from an act to the trigger ([checks.md, V31](checks#v31--a-rules-actor-typed-by-reachability)). When every path starts at an act declared `by`, the clause is `by Staff` and the actor is always present. When some path starts at a tick, an `after commit` firing, or an act without `by`, the clause must say `by Staff?`, and the body narrows with `actor is some` as it narrows any optional. The grammar is `ruleByClause` in [grammar.md](grammar); `as` renames here too.
 - **Not in an `after commit` or scheduled rule.** Such a rule fires outside any act's transaction, where nobody is asking, so it cannot declare `by`. What it wants is the stored actor of a durable act, read through the data. That is why a durable act stores its actor ([Reference §17](Reference-17-Schedule-triggers)).
 
@@ -145,7 +145,7 @@ Line by line:
 
 **Once a spec has any authorization, every readable shape must say who sees it.** Any `by` or any `visible to` anywhere, and every shape and durable act must have a record-level clause or the spec-wide default. A transient act is never read, so it needs none. A shape with neither is an error ([checks.md, V32](checks#v32--every-readable-shape-declares-its-visibility)). There is no default of visible or hidden; the clause must be written.
 
-**Visibility is applied only when data is read out.** No rule, derivation, or prohibition ever depends on who is reading. The clauses filter what a viewer's query returns, make a fetch of an invisible record come back absent, and leave hidden fields absent from a returned object. A read with no viewer is the engineer's own view of their store and is never filtered ([GLOSSARY](GLOSSARY), "the engineer's view").
+**Visibility is applied only when data is read out.** No rule, derivation, or constraint ever depends on who is reading. The clauses filter what a viewer's query returns, make a fetch of an invisible record come back absent, and leave hidden fields absent from a returned object. A read with no viewer is the engineer's own view of their store and is never filtered ([GLOSSARY](GLOSSARY), "the engineer's view").
 
 ## The generated code
 
@@ -155,7 +155,7 @@ For the engineer binding a transport, from `examples/vendors/output/src/main/kot
 - **Read takes a viewer.** `sys.read(sam)` returns a `StaffRead` with the same entry points as the engineer's read, with every query filtered and every fetch returning absent for a record the clauses do not admit. `sys.read(sam).product(widget)` is a `ProductForStaff` whose `cost` is null for Sam and set for an administrator.
 - **One class per shape, fields declared once.** `Product` is one data class with `cost: BigDecimal?` and `margin: BigDecimal?`, nullable because some viewer may not see them. `ProductForStaff` is the interface a viewer's read returns, so a screen written for staff is typed against what staff may see. The engineer's own `sys.read(widget)` returns the class with every field.
 - **A refusal is filtered for the actor.** The rejection data handed back to Sam names the product without its cost. The same refusal handed to an administrator carries it.
-- **Seeding** is `sys.system.seed(shape, fields)`, with no gate, no rule, and no prohibition.
+- **Seeding** is `sys.system.seed(shape, fields)`, with no gate, no rule, and no constraint.
 
 The generated executable specs follow suit ([testgen.md](testgen)): an act declared `by` demands a given for its actor, `someStaff()` or `someAdministrator()` when the header names the role, passed beside the input.
 
@@ -171,7 +171,7 @@ Velle has the shape of role-based access control (RBAC) without its machinery.
 
 ## Related pages
 
-- [Reference §21 `never`](Reference-21-never): prohibitions, and how a refusal is reported.
+- [Reference §21 `never`](Reference-21-never): constraints, and how a refusal is reported.
 - [Reference §8 Refinements](Reference-08-Refinements), "Who may see a record": the visibility clause.
 - [Reference §22](Reference-22-Open-unresolved), "The actor": the `by` clause in full.
 - [grammar.md](grammar): `byClause`, `ruleByClause`, `visibleClause`, and the contextual words `by`, `visible`, `to`, `anyone`.

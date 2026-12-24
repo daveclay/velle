@@ -10,7 +10,7 @@ import velle.NeverDecl
  * The records an example of a rule's firing is made of, and what the solver is told so that they are every record
  * there is: the records the question about [body] names, one more for each collection it reads, and one for each
  * shape a reference of theirs first reaches. Every other record read from them through a reference is said to be one
- * of these, so the example stays as small as the question, however many shapes and prohibitions the spec has.
+ * of these, so the example stays as small as the question, however many shapes and constraints the spec has.
  *
  * What [stated] says is true of the example and not of every state, so it is used only to look for a firing to show
  * an author, never to answer what was asked.
@@ -42,7 +42,7 @@ internal class RecordsOfAnExample(
 
     /**
      * What makes the records there every record there is: each required field of each is read, so the example gives
-     * it a value the prohibitions allow; each prohibition taken to hold is stated of each; every collection form read
+     * it a value the constraints allow; each constraint taken to hold is stated of each; every collection form read
      * is what they make it; and every other record named is one of them. Saying so names more records. One of a shape
      * that has no record there yet joins them, and all is said again, at most [MOST_ROUNDS] times.
      */
@@ -66,9 +66,9 @@ internal class RecordsOfAnExample(
         recordsThere.toList()
             .filter { record -> recordsWithRequiredFieldsRead.add(record.id to record.shape) }
             .forEach { record -> ExampleOfTheRecordsThere.readRequiredFieldsOf(model, before, record) }
-        // read once first, since a prohibition is stated of the collections it reads, and those are stated in turn
+        // read once first, since a constraint is stated of the collections it reads, and those are stated in turn
         states.forEach { state -> state.stated() }
-        val keptBefore = AssumedProhibitions(model, before, assumed).statedOfOnly(recordsThere.toList())
+        val keptBefore = AssumedConstraints(model, before, assumed).statedOfOnly(recordsThere.toList())
         return keptBefore + states.flatMap { state -> state.stated() }
     }
 

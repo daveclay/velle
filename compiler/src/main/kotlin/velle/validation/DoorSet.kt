@@ -3,14 +3,14 @@ package velle.validation
 import velle.*
 import velle.translation.FiringMoment
 
-// ── the door set: prohibitions checked at the act's own commit (Reference §21) ──
+// ── the door set: constraints checked at the act's own commit (Reference §21) ──
 //
-// A refusal, a prohibition over transient acts only, is a statement about a
+// A refusal, a constraint over transient acts only, is a statement about a
 // request and the records it arrives at. The runtime reads it once, at the
 // request's own commit before any rule runs, and not again where the
 // transaction closes. So no rule ever runs on a request a refusal forbids.
 //
-// A constraint, a prohibition over stored records, binds the transaction as it
+// A constraint, a constraint over stored records, binds the transaction as it
 // settles. One whose predicate reads nothing any rule writes, creates, or
 // deletes cannot change its verdict by the rules running, so the runtime
 // reads it at the act's own commit too, and skips it where the transaction
@@ -59,7 +59,7 @@ private fun Validator.readsNothingTheRulesChange(never: NeverDecl, ruleChanges: 
         consultedBases.none { it in ruleChanges.createdBases || it in ruleChanges.deletedShapes }
 }
 
-// ── whether a prohibition checked at the act's own commit still holds when a rule fires ──
+// ── whether a constraint checked at the act's own commit still holds when a rule fires ──
 //
 // A rule that fires inside a commit's transaction runs after the act's own
 // commit, and after whichever other rules of the transaction ran before it. A
@@ -76,16 +76,16 @@ private fun Validator.readsNothingTheRulesChange(never: NeverDecl, ruleChanges: 
 //    that it fires once, at the request's own commit, and no earlier firing of
 //    it has run.
 
-/** Whether [prohibition] holds of every record just before [rule] fires inside a commit's transaction. */
-internal fun Validator.holdsWhenFiringInsideATransaction(prohibition: NeverDecl, rule: RuleDecl): Boolean {
-    if (model.nevers.indexOf(prohibition) !in doorNevers) return false
-    if (!model.isOverRequestsOnly(prohibition)) return true
-    val requests = model.basesOfExpr(prohibition.target)
+/** Whether [constraint] holds of every record just before [rule] fires inside a commit's transaction. */
+internal fun Validator.holdsWhenFiringInsideATransaction(constraint: NeverDecl, rule: RuleDecl): Boolean {
+    if (model.nevers.indexOf(constraint) !in doorNevers) return false
+    if (!model.isOverRequestsOnly(constraint)) return true
+    val requests = model.basesOfExpr(constraint.target)
     val othersInsideTheTransaction = model.rules.values.filter { other ->
         other !== rule && firingMomentOf(other) == FiringMoment.ANY && !firesOnlyForAnotherRequest(other, requests)
     }
-    if (!readsNothingTheRulesChange(prohibition, changesBy(othersInsideTheTransaction))) return false
-    return firesOnlyAtARequestsOwnCommit(rule) || readsNothingTheRulesChange(prohibition, changesBy(listOf(rule)))
+    if (!readsNothingTheRulesChange(constraint, changesBy(othersInsideTheTransaction))) return false
+    return firesOnlyAtARequestsOwnCommit(rule) || readsNothingTheRulesChange(constraint, changesBy(listOf(rule)))
 }
 
 /** A rule written over transient acts only fires once for its request, at the request's own commit (Reference §4). */
