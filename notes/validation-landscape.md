@@ -1,6 +1,6 @@
 # The landscape of validation: one rule for every check
 
-**Status (2026-12-19): decided.** The project owner confirmed the two rules of the section "The proposal" on 2026-12-19, as the guiding principles for every check. The note belongs to the discussion about replacing Z3, whose hub is notes/z3-parity.md, and the note replaces per-check questions with one view of every check.
+**Status (2026-12-24): decided.** The project owner confirmed the two rules of the section "The proposal" on 2026-12-19, as the guiding principles for every check. On 2026-12-24 a measurement found that the witness search lost the errors of Velle's check of a limit of one record, and a fix of the same day gives them back (the section "Rule 2 for the questions about what a rule sets off"). The note belongs to the discussion about replacing Z3, whose hub is notes/z3-parity.md, and the note replaces per-check questions with one view of every check.
 
 ## Why this note exists
 
@@ -65,7 +65,7 @@ These checks ask whether some sequence of requests and ticks leads the running s
 
 | check | Velle's name | what the check makes sure of | where this project stands |
 |---|---|---|---|
-| V38 | The rules keep a limit of one record | When a prohibition allows at most one related record, such as one open flag per account, no two rules can create a second one. | The question is answered (`takesOwnRecordInto`); the check stays in Velle. |
+| V38 | The rules keep a limit of one record | When a prohibition allows at most one related record, such as one open flag per account, no two rules can create a second one. | The question is answered (`takesOwnRecordInto`); the check stays in Velle. The check must pass the number of its limit (the parameter `limit`), so that the witness search accepts the refused request that shows the error. |
 
 Four advisories read the answers of group 2: A4 (an act whose partition of records can drift), A6 (a delete that reaches a bare `when leaving` rule), A12 (a rule without a request that the compiler cannot decide, the notice of V10, V26, and V29), and A13 (two rules that may create two records under a limit of one, the notice of V38).
 
@@ -144,9 +144,11 @@ The project went back and forth in two places, and nearly did so in a third.
 
 ## Rule 2 for the questions about what a rule sets off (built 2026-12-19)
 
-The three questions about what a rule's body does (`guardOf`, `takesOwnRecordInto`, and `createsInto`) now follow rule 2 on both sides. A proof of safety assumes the prohibitions of the rule's moment (commit f15a4cb), and a "can" answer carries a run that starts with no stored records and shows the failure (commit b8ef392). Without such a run, the answer is "could not tell", with the unconfirmed answer kept. Because a record may not come back to a rule within one request (OQ334), a run that Velle's cascade bound cuts short counts as the failure when the run shows the record coming back. Without that, every real endless loop would have lost its error, since an endless loop never settles.
+The three questions about what a rule sets off (`guardOf`, `takesOwnRecordInto`, and `createsInto`) now follow rule 2 on both sides. A proof of safety assumes the prohibitions of the rule's moment (commit f15a4cb), and a "can" answer carries a run that starts with no stored records and shows the failure (commit b8ef392). Without such a run, the answer is "could not tell", with the unconfirmed answer kept. Because a record may not come back to a rule within one request (OQ334), a run that Velle's cascade bound cuts short counts as the failure when the run shows the record coming back. Without that, every real endless loop would have lost its error, since an endless loop never settles.
 
-Over 74 specs, the questions that Velle's checks actually ask lost nothing: every rule that V2 selects is proven guarded, the 23 scheduled rules without a `not` part that fire again keep their run, and the endless follow-up keeps its run. The real loops in `approval-chain-flag` and `approval-chain-plain` keep theirs too. The answers that changed are questions no Velle check asks today (72 rules that fire on a commit), and 21 answers about a rule that moves its record into another rule's condition, most of which ran out of the search's 10 seconds (notes/follow-ups.md, "Not built yet, and esoteric", item 6, which also records that the questions Velle's check of a limit of one record asks keep their runs since 2026-12-24).
+Over 74 specs, the questions that Velle's checks actually ask lost nothing that those specs hold: every rule that V2 selects is proven guarded, the 23 scheduled rules without a `not` part that fire again keep their run, and the endless follow-up keeps its run. The real loops in `approval-chain-flag` and `approval-chain-plain` keep theirs too. The answers that changed are questions no Velle check asks today (72 rules that fire on a commit), and 21 answers about a rule that moves its record into another rule's condition, most of which ran out of the search's 10 seconds (notes/follow-ups.md, "Not built yet, and esoteric", item 6).
+
+The 74 specs hold no error of Velle's check of a limit of one record, so they could not show whether that check loses errors. A measurement on 2026-12-24 asked only the 78 questions that the check asks, over membership, its 8 mutants, the 18 specs of Velle's test of the check, and one spec built from the check's example in checks.md. The tableau proved "cannot" for 70 questions, and two kept a run of one request. Four answers were lost, and all four are cases where Velle reports an error (example 7 of Velle's test, and the spec built from checks.md). The cause was the target of the search, not its budget: the search counted only a transaction that breaks no constraint, while the failure that this check reports is a request that the runtime refuses because the request's rules created two records under the limit. Since commits 38f40c3 and 2010156, `takesOwnRecordInto` takes an optional `limit`, the number of the prohibition. With the limit given, the search also accepts a transaction whose only broken constraint is that limit, and the four answers keep their runs. A refused transaction changes no stored records, so the run still starts with no stored records and ends in the failure, as rule 2 asks. Without the limit nothing changes, and the snapshot of every spec stayed the same. No check passes the limit yet, because the check stays in Velle until the fold.
 
 ## What the two rules mean for Velle
 
@@ -159,7 +161,7 @@ Velle's group 2 checks give an error today when Z3 shows an example over the sta
 
 One difference goes the other way. In the mutant `bk-dropped-other-not-self`, this project reports an error for `Book`, with a run, where Velle only gives a note.
 
-The cost of the rule is bounded by the witness search. By default the search tries at most 12 steps (transactions) and 10 seconds. A real error that the search cannot reach becomes a notice. On the mutation test the witness rule lost no true error (notes/witness-measurement.md), and Velle's 23 example specs hold no group 2 error from either side, so the measurements found no lost error. That evidence is thin, because few specs hold an error at all.
+The cost of the rule is bounded by the witness search. By default the search tries at most 12 steps (transactions) and 10 seconds. A real error that the search cannot reach becomes a notice. On the mutation test the witness rule lost no true error (notes/witness-measurement.md), and Velle's 23 example specs hold no group 2 error from either side. That evidence was thin, because few specs hold an error at all, and the specs of Velle's own tests did show a loss: the search lost the four errors of the check of a limit of one record, until the fix of 2026-12-24 described above. A search target that requires a clean end can miss a check whose failure is a refused request, so a new check that uses the search needs a measurement on specs that hold its error.
 
 ## The proposal
 
@@ -174,7 +176,7 @@ The project owner confirmed both rules on 2026-12-19, and the open items resolve
 |---|---|
 | The guard question's prohibitions (new, item 2 above) | Decided: the guard question takes the rule's moment, which reverses the default chosen on 2026-12-17. Built on 2026-12-19 (commit f15a4cb), with the 10 changed answers listed in item 2 above. |
 | Gap 7 | Already decided on 2026-12-12. Nothing to add. |
-| Follow-up 7, a created record with a conditional field | Group 2. The answer "could not tell" is a notice, which the rules allow. Moved to "recorded but not planned". |
+| Follow-up 7, a created record with a conditional field | Group 2. The answer "could not tell" is a notice, which the rules allow. Moved to "recorded but not planned", and sorted as esoteric on 2026-12-20. |
 | Follow-up 11, the bill loop | Group 2. An endless loop is an error only with a run, and the run here hits Velle's runtime crash, which is Velle's item. Moved to "waiting for the fold". |
 | The nine conventions of the moment | Each convention picks a moment, and every moment that the conventions pick contains every reachable state at that point, so each proof stays sound. Confirmed as a group. |
 | OQ334, whether a record may enter a rule twice in one request | Neither rule answers this item, because the item asks what Velle's language means. The project owner decided on 2026-12-19 that a record may not come back to a rule within one request. The check then belongs to group 2: an error with a run in which a record comes back, a notice otherwise. The work starts in Velle. |
