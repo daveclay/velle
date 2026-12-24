@@ -56,7 +56,7 @@ The constraint is read in three parts.
 
 `>= 2` in place of `> 1` is accepted. So is the same limit written as a requirement, `Account requires count(OpenDelinquencyFlag where account == this) <= 1`.
 
-The constraint is a constraint. It is checked at the end of every transaction, and a transaction that would leave an account with two open flags is refused whole. So the read never finds two, whatever the rules of the spec do.
+The constraint is a constraint on stored records. It is checked at the end of every transaction, and a transaction that would leave an account with two open flags is refused whole. So the read never finds two, whatever the rules of the spec do.
 
 To accept the read, the compiler looks for the constraint and reads no rule. Separately, it rejects rules that it finds opening two flags for one account inside one transaction ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record)). A spec in which a request can try to open a second flag for an account that already has one is accepted. The request that would open the second flag is refused when the system runs, with a reason that names the constraint.
 

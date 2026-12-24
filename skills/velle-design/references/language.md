@@ -27,7 +27,7 @@ Further files in this folder:
 - [expressions.md](expressions.md): open when a condition or formula goes beyond a plain comparison: every operator, `is`, `exists`, `latest` and `first`, finding a record by a key, `as`, absent values and `?.`, dates and durations, the built-in functions.
 - [relationships.md](relationships.md): open for parts that arrive with an act (`with`), a field several shapes share (`is`), a field holding either of two shapes (`or`), walks along a chain, changing a collection, and deleting a record others point at.
 - [time-and-repetition.md](time-and-repetition.md): open for anything on a schedule or behind `after commit`: sweeps, run-once guards, running totals and `tolerates`, commits that must take turns, and choosing between a computed status, a stored flag, and a record per event.
-- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: refusal or constraint, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
+- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on a request or a constraint on stored records, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
 
 ## 1. A whole spec at a glance
 
@@ -766,10 +766,10 @@ Invoice requires approver to be Manager
 - `never (Shape where condition)`: no record may satisfy it. `never Name` takes a named refinement.
 - `Subject requires condition`: every record must satisfy it, the same as `never (Subject where not condition)`. Inside a `requires`, and only there, membership may be written `approver to be Manager`.
 - `email: text unique`: no two customers share an email. `unique (number, year)` is one key over two fields together.
-- Over a transient act a constraint is a **refusal**: the request is turned away and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint**: any act or scheduled rule that would leave the records in that state is rejected. A rule that a request sets off works within a constraint: the request that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
+- Over a transient act it is a **constraint on a request**: the request is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that a request sets off works within a constraint on stored records: the request that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
 - It holds at the end of each transaction, not at every step inside one.
 
-**Refused.** A constraint over a kept shape that reads the clock. Write it over the request, `never (BillCustomer where due < today)`.
+**Refused.** A constraint on stored records that reads the clock. Write it over the request, `never (BillCustomer where due < today)`.
 
 ```velle refused
 act Invoice { due: Date }

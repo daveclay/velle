@@ -3,7 +3,7 @@
 -- to explore what a rejection message can say (Reference §21; `evaluation.md`,
 -- "Errors, refusals, and retry").
 --
--- The constraint is a constraint on the books (Reference §21): a shipment is
+-- The `never` below is a constraint on stored records (Reference §21): a shipment is
 -- never on the books for a cancelled order. It is one sentence, but it
 -- rejects two different acts, and names the shipment either way:
 --
@@ -61,7 +61,7 @@ shape ShippedOrder = Order where exists (shipments)
 
 -- A shipment is never on the books for a cancelled order.
 -- velle: a `never` over a persistent act whose predicate reads
--- through `order` into another shape's records — a constraint, not a refusal
+-- through `order` into another shape's records — a constraint on stored records, not a constraint on a request
 -- (Reference §21). It binds every transaction that would leave a Shipment in
 -- this state, whichever record the transaction touched.
 never (Shipment where order is CancelledOrder)

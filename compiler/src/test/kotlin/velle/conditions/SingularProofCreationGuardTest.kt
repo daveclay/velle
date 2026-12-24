@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 /**
  * V12 accepts `(OpenDelinquencyFlag for account)` as one record only when the spec declares that an account has
  * at most one open flag, `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`. The check
- * reads no rule. The constraint is a constraint, held at the end of every transaction, so an accepted read never
+ * reads no rule. The constraint is a constraint on stored records, held at the end of every transaction, so an accepted read never
  * finds two flags; where the rules would open a second, the request that sets them off is refused (checks.md V12).
  */
 class SingularProofCreationGuardTest {

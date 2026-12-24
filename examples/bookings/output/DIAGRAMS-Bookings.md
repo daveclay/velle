@@ -56,7 +56,7 @@ classDiagram
 
 ## State flow
 
-A state is membership in a refinement, and memberships overlap — so each diagram below is one *axis* of membership, varying independently of its siblings. Arrow directions are proven from the spec (an `exists` can only be satisfied — v0 never deletes — and a fold moves one way when the door-checked constraints pin the sign of every contribution); where no proof exists, the edge says **may flip** and is drawn in both directions.
+A state is membership in a refinement, and memberships overlap — so each diagram below is one *axis* of membership, varying independently of its siblings. Arrow directions are proven from the spec (an `exists` can only be satisfied — v0 never deletes — and a fold moves one way when the door-checked prohibitions pin the sign of every contribution); where no proof exists, the edge says **may flip** and is drawn in both directions.
 
 ### Booking
 
@@ -124,7 +124,7 @@ sequenceDiagram
     actor Caller
     participant S as Bookings
     Caller->>S: commitBookNow(slot, bookedFor)
-    Note over Caller,S: boundary validation first — type checks, then the door: the constraints no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
+    Note over Caller,S: boundary validation first — type checks, then the door: the prohibitions no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
     critical T1 — the BookNow envelope
         S->>S: insert BookNow
         Note over S: transient act — its partitions are decided once, at this commit, and the instance is removed at the envelope's close (only consequences persist)
@@ -143,7 +143,7 @@ sequenceDiagram
     actor Caller
     participant S as Bookings
     Caller->>S: commitCancel(booking)
-    Note over Caller,S: boundary validation first — type checks, then the door: the constraints no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
+    Note over Caller,S: boundary validation first — type checks, then the door: the prohibitions no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
     critical T1 — the Cancel envelope
         S->>S: insert Cancel
         Note over S: transient act — its partitions are decided once, at this commit, and the instance is removed at the envelope's close (only consequences persist)
@@ -163,7 +163,7 @@ sequenceDiagram
     actor Caller
     participant S as Bookings
     Caller->>S: commitWaitlist(slot, name)
-    Note over Caller,S: boundary validation first — type checks, then the door: the constraints no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
+    Note over Caller,S: boundary validation first — type checks, then the door: the prohibitions no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
     critical T1 — the Waitlist envelope
         S->>S: insert Waitlist
         Note over S: no rules fire inside this envelope

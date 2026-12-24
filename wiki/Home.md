@@ -37,7 +37,7 @@ One page per numbered section. Every document, spec comment, and validator diagn
 - [[§18 Run-once guards|Reference-18-Run-once-guards]]
 - [[§19 Self-referential folds and tolerates|Reference-19-Self-referential-folds-and-tolerates]]
 - [[§20 State-change patterns|Reference-20-State-change-patterns]]
-- [[§21 never|Reference-21-never]]
+- [[§21 Constraints (never, requires)|Reference-21-never]]
 - [[§22 Open / unresolved|Reference-22-Open-unresolved]]
 
 ## Normative documents

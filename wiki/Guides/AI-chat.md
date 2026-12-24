@@ -136,5 +136,5 @@ An act that needs an actor and gets none is answered with an error saying which 
 - [Serving a system](Serving-a-system), the same system over REST and GraphQL, and the configuration this page uses.
 - [The API layer](API-layer), how the MCP server is built from the model.
 - [Authorization](Authorization), who may commit and see what, which the assistant is held to as you are.
-- [§21 never](Reference-21-never), the constraints whose refusals the assistant reports.
+- [§21 Constraints](Reference-21-never), the constraints whose refusals the assistant reports.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), the language the `query` tool's `where` is written in.

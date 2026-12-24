@@ -23,7 +23,7 @@ import velle.conditionsolver.conditions.normalize
 import velle.conditionsolver.conditions.unresolvedReasons
 
 /**
- * A fact about the books, written as a constraint that no constraint of the spec states: no record of [base] meets [forbidden]. The condition is expanded and is
+ * A fact about the books, written as a constraint that the spec does not state: no record of [base] meets [forbidden]. The condition is expanded and is
  * written about `this`, the record of [base]. [text] writes the same constraint for a reader, as `never (Shape where ...)`.
  */
 class Invariant(val base: String, val forbidden: Condition, val text: String)

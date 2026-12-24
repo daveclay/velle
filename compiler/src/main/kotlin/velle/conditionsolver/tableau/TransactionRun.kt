@@ -29,7 +29,7 @@ import velle.ThenMarker
  * - A transient act, and the parts that arrive with the act, take part only in the commit of their arrival (the act is partitioned once). The run
  *   removes the act and the parts when that commit closes.
  *
- * At the end, the run reads every constraint (a constraint over a kept shape) on the settled state, and the required references of the deleted records.
+ * At the end, the run reads every constraint on stored records (a constraint over a kept shape) on the settled state, and the required references of the deleted records.
  * The run never guesses. A statement that the run cannot work out (a `for each` block, a value that the evaluator cannot decide) ends the run as
  * [TransactionResult.CannotRun] with the reason. A run that goes deeper or longer than the bounds ends as [TransactionResult.CutShort].
  */
