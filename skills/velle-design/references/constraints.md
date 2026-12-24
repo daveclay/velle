@@ -18,7 +18,7 @@ Open this file when deciding how a "must not" is enforced, when a request may be
 
 A constraint is one of two kinds, decided by the shape it names. The author chooses by choosing which shape to name.
 
-- A **constraint on a request** binds the caller. The constraint names a transient act. The constraint is checked once, when the request arrives, and the request is refused if the constraint fails. That failure is a *refusal*. Nothing of the request is kept, and the record a rule creates from an accepted request carries no trace of the check.
+- A **constraint on a transient act** binds the caller. The constraint names a transient act. The constraint is checked once, when the request arrives, and the request is refused if the constraint fails. That failure is a *refusal*. Nothing of the request is kept, and the record a rule creates from an accepted request carries no trace of the check.
 - A **constraint on stored records** binds the records. The constraint names a kept shape or a kept act. The constraint holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
 
 A rule that a request sets off works within a constraint on stored records. When the rule would leave a record in the forbidden state, the request is turned away at the end of the transaction. The compiler asks no proof of the rule, and refuses only a rule that could never fire without leaving such a record (§5).
@@ -50,9 +50,9 @@ A rejection reaches the caller as data: the act, the records that would be in th
 
 ## 2. When a constraint is checked
 
-A constraint on a request is read when the request arrives, before any rule runs. A constraint on stored records holds over the state when the transaction settles, never at a step inside it, and a rule inside the transaction may briefly see the forbidden state.
+A constraint on a transient act is read when the request arrives, before any rule runs. A constraint on stored records holds over the state when the transaction settles, never at a step inside it, and a rule inside the transaction may briefly see the forbidden state.
 
-- **At the door**, before any rule runs: every constraint on a request, over the request and the records as the request finds them. No rule runs on a request that such a constraint turns away. A constraint on stored records is checked here too when its condition reads nothing a rule writes, creates, or deletes, since the verdict cannot change.
+- **At the door**, before any rule runs: every constraint on a transient act, over the request and the records as the request finds them. No rule runs on a request that such a constraint turns away. A constraint on stored records is checked here too when its condition reads nothing a rule writes, creates, or deletes, since the verdict cannot change.
 - **At the end of the transaction**, after the rules ran: every other constraint.
 
 ```velle
@@ -69,9 +69,9 @@ rule RecordFill when FillPrescription {
 never (Prescription where remaining < 0)
 ```
 
-- With 8 remaining, a fill of 5 goes through and leaves 3. The constraint on the request read the 8 the request found. A fill of 9 is turned away and `RecordFill` does not run.
-- The constraint on the request binds the request only. A later request that corrects `remaining` leaves the fills already accepted as they are.
-- A sentence about what the request leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and a fill that would leave less than nothing is turned away there. The sentence needs no constraint on the request beside it. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
+- With 8 remaining, a fill of 5 goes through and leaves 3. The constraint on the transient act read the 8 the request found. A fill of 9 is turned away and `RecordFill` does not run.
+- The constraint on the transient act binds the request only. A later request that corrects `remaining` leaves the fills already accepted as they are.
+- A sentence about what the request leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and a fill that would leave less than nothing is turned away there. The sentence needs no constraint on the transient act beside it. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
 - "A fill's number is the next in its prescription's series" may be said either way: on the request, against the count of fills before it, or on `Fill`, against a count that includes the new fill.
 
 A required link is checked at the end of the transaction too: a request that would leave one pointing at a deleted record is turned away, with no `never` written for it ([relationships.md](relationships.md), "Deleting a record others point at").
@@ -234,7 +234,7 @@ Three answers to a request, which are not interchangeable:
 
 | The sentence is about | Write |
 |---|---|
-| data that is wrong on arrival and stays wrong | a constraint on a request: `never` or `requires` over the transient request |
+| data that is wrong on arrival and stays wrong | a constraint on a transient act: `never` or `requires` over the transient request |
 | the situation, which the caller must read back with a reason | a refusal kept as a record, as above |
 | the records the request's handling produces | a constraint on the produced record (§2) |
 

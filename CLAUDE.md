@@ -239,13 +239,14 @@ default and are not applied back over existing choices without his say.
   or recorded as a finding; the language never decides that. A rejection,
   from an act or from a tick, must reach a human with what was rejected and
   why.
-- A `never` declares a constraint: a constraint on a request (binds the
-  caller, over a transient act, and its failure is a refusal), or a
-  constraint on stored records (binds the books, over a persistent shape).
-  The shape the constraint names decides the kind. Use those words. In the
-  compiler's code the constraint on stored records is `StoredRecordConstraint`
-  where a name must tell the kinds apart, and the compiler's `Invariant`
-  keeps its own meaning (Dave, 2026-12-24).
+- A `never` or a `requires` declares a constraint. The system's state
+  changes only through an act or a scheduled tick, and every constraint is
+  checked inside the transaction that the act or the tick starts. The docs
+  name two kinds, a constraint on a transient act and a constraint on
+  stored records; use those words. In the compiler's code the constraint on
+  stored records is `StoredRecordConstraint` where a name must tell the
+  kinds apart, and the compiler's `Invariant` keeps its own meaning (Dave,
+  2026-12-24).
 - A text is read as another type only by a function with an absent result,
   `number(value)`, never by a comparison that reads it silently.
 - An extension type is one value and its mapping; a value with parts is a
