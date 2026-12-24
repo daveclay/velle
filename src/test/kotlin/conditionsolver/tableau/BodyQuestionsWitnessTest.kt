@@ -197,7 +197,7 @@ class BodyQuestionsWitnessTest {
             val answer = q.takesOwnRecordInto("Forgive", cleared, chosenWith, limit = 1)
             assertIs<TakingInAnswer.CanTakeIn>(answer, answer.toString())
             val witness = assertNotNull(answer.witness)
-            assertTrue("broke" in witness.finalRun || "break" in witness.finalRun, "the last step breaks the limit: ${witness.finalRun}")
+            assertTrue("1: never (Account where count(OpenDelinquencyFlag where account == this) > 1)" in witness.finalRun, "the last step breaks the limit: ${witness.finalRun}")
         }
     }
 

@@ -236,7 +236,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * prohibition has throws [IllegalArgumentException].
      *
      * The failure that Velle's check of a limit of one record reports is a request that the runtime refuses, because the rules created two records under the limit.
-     * A run that shows the failure therefore always ends with the limit broken, and a search that accepts only transactions without a broken constraint can never find it.
+     * A run that shows the failure therefore always ends with the limit broken, and a search that accepts only transactions without a broken constraint can never find the run.
      * With [limit] given, the search also accepts a transaction whose settled end breaks constraints, provided every broken constraint is that limit. The move itself must
      * still happen as before. The runtime rolls a refused transaction back, so the transaction changes no stored records, and the run stays one that the runtime produces
      * from no stored records. Every other question of this class, and this question without [limit], still ignores a transaction that breaks any constraint.
