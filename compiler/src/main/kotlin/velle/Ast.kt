@@ -87,7 +87,7 @@ data class RuleDecl(
 data class RuleActor(val shape: String, val optional: Boolean, val name: String, val named: Boolean = false)
 
 /**
- * A prohibition (Reference §21). Spelled `never <condition>`, or as a requirement,
+ * A constraint (Reference §21). Spelled `never <condition>`, or as a requirement,
  * `Subject requires <predicate>`, which means `never (Subject where not <predicate>)`:
  * [target] is always the forbidden configuration, and [requirement] keeps the
  * declaration as the author wrote it, so rejections and diagnostics quote the
@@ -98,7 +98,7 @@ data class NeverDecl(
     /** `tolerates contention` — the author accepts the wide serialization domain
      *  this invariant's read creates (OQ40; advisory A5). */
     val toleratesContention: Boolean = false,
-    /** Non-null when the prohibition was written `Subject requires <predicate>`. */
+    /** Non-null when the constraint was written `Subject requires <predicate>`. */
     val requirement: Requirement? = null,
     /** True for the requirement an act's `by <Refinement>` clause desugars to
      *  (`Act requires actor to be Refinement`, Reference §22): the role gate in the header. */
@@ -116,7 +116,7 @@ data class NeverDecl(
     }
 }
 
-/** The requirement spelling of a prohibition, as written: `subject requires predicate`. */
+/** The requirement spelling of a constraint, as written: `subject requires predicate`. */
 data class Requirement(val subject: String, val predicate: Expr)
 
 /**

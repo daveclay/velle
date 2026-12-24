@@ -77,7 +77,7 @@ object DiagramGen {
             sb.appendLine("    actor Caller")
             sb.appendLine("    participant S as $systemName")
             sb.appendLine("    Caller->>S: commit$act(${params()})")
-            sb.appendLine("    Note over Caller,S: boundary validation first — type checks, then the door: the prohibitions no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins")
+            sb.appendLine("    Note over Caller,S: boundary validation first — type checks, then the door: the constraints no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins")
 
             val deferred = mutableListOf<Pair<RuleDecl, String>>() // after-commit firings this envelope caused
             renderEnvelope("the $act envelope", deferred, noteIfQuiet = true) {
@@ -112,7 +112,7 @@ object DiagramGen {
 
         /** One transaction frame: the opening block renders its own lines and returns
          *  the commit kinds that seed the in-envelope cascade; the frame closes with a
-         *  transaction-end note for each prohibition one of its commit kinds can break. */
+         *  transaction-end note for each constraint one of its commit kinds can break. */
         private fun renderEnvelope(
             label: String,
             deferred: MutableList<Pair<RuleDecl, String>>,
@@ -150,9 +150,9 @@ object DiagramGen {
             for (never in model.nevers) {
                 if (kindsOfTheFrame.none { kind -> canBreak(kind, never) }) continue
                 val spelled = when {
-                    never.keyDeclaration != null -> Printer.prohibitionBody(never)
+                    never.keyDeclaration != null -> Printer.constraintBody(never)
                     never.requirement == null -> "never " + Printer.refExpr(never.target)
-                    else -> Printer.prohibition(never)
+                    else -> Printer.constraint(never)
                 }
                 sb.appendLine("        Note over S: transaction-end check — ${esc(spelled)}")
             }
@@ -216,9 +216,9 @@ object DiagramGen {
         }
 
         /** Whether a commit of [kind] can make a record break [never]: it creates a record of the
-         *  shape the prohibition is over, or it changes what the prohibition's condition reads of a
+         *  shape the constraint is over, or it changes what the constraint's condition reads of a
          *  record that was already there. A request that is not kept is there in its own commit
-         *  alone, so only that commit can break a prohibition over it. The same test [affects]
+         *  alone, so only that commit can break a constraint over it. The same test [affects]
          *  makes for a rule. */
         private fun canBreak(kind: CommitKind, never: NeverDecl): Boolean {
             val subjects = model.basesOfExpr(never.target)

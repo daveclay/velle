@@ -42,7 +42,7 @@ object Printer {
             body(d.body, "    ")
             append("}")
         }
-        is NeverDecl -> prohibition(d) +
+        is NeverDecl -> constraint(d) +
             if (d.toleratesContention) " tolerates contention" else ""
         is VisibilityDefault -> visible(d.clause)
         is UsesDecl -> "uses ${d.qualified}" + (d.alias?.let { " as $it" } ?: "")
@@ -58,17 +58,17 @@ object Printer {
 
     private fun fieldVisibility(cs: List<VisibleClause>): String = cs.joinToString("") { " " + visible(it) }
 
-    /** The prohibition as the author wrote it, without its tolerance clause:
+    /** The constraint as the author wrote it, without its tolerance clause:
      *  `never (X where P)` or `X requires P`. */
-    fun prohibition(d: NeverDecl): String =
+    fun constraint(d: NeverDecl): String =
         d.keyDeclaration
             ?: d.requirement?.let { "${it.subject} requires ${expr(it.predicate)}" }
             ?: "never ${condition(d.target)}"
 
-    /** The prohibition's body for a label: the forbidden configuration of a `never`
+    /** The constraint's body for a label: the forbidden configuration of a `never`
      *  (`X where P`, as diagnostics have always quoted it), a requirement as written,
      *  or a key as written with the shape it is on. */
-    fun prohibitionBody(d: NeverDecl): String =
+    fun constraintBody(d: NeverDecl): String =
         d.keyDeclaration?.let { "$it on ${(d.target as RefName).name}" }
             ?: d.requirement?.let { "${it.subject} requires ${expr(it.predicate)}" }
             ?: refExpr(d.target)

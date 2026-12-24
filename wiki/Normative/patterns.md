@@ -144,7 +144,7 @@ The transient act *was* fully handled at its commit: its handling produced the p
 
 ## An act that names a record by its values
 
-An act often carries values a person uses to say which record they mean: the key printed on a plot's tag, or a field's name together with the name of its kind. The person filling in the act does not have the record itself. This section shows how a spec turns those values into a stored reference. A [key](Reference-21-never#keys) on the target shape and a [`never`](Reference-21-never) on the act say what the values mean, and a rule finds the record once and keeps the reference on a record of its own. Afterwards you can write any rule or prohibition that needs "the entry this submission is about" without searching for it again.
+An act often carries values a person uses to say which record they mean: the key printed on a plot's tag, or a field's name together with the name of its kind. The person filling in the act does not have the record itself. This section shows how a spec turns those values into a stored reference. A [key](Reference-21-never#keys) on the target shape and a [`never`](Reference-21-never) on the act say what the values mean, and a rule finds the record once and keeps the reference on a record of its own. Afterwards you can write any rule or constraint that needs "the entry this submission is about" without searching for it again.
 
 A field team surveys plots. Every plot has a key printed on its tag, such as PLOT-0417, and no two tags carry the same key. A surveyor's submission says which plot it is about by that key, and may ask for the plot's label to change. The office wants a submission naming a key no plot has refused, and every accepted submission tied to its plot.
 
@@ -206,7 +206,7 @@ What the compiler checks, and what happens at run time:
 - The compiler rejects `(Entry where key == this.entryKey)` where one record is expected when the filter names only part of a key, or when `entryKey` could be absent, since two absent values compare equal ([checks.md, V36](checks#v36--a-filter-over-a-key-is-one-record)). An optional `entryKey` is tested with `entryKey is some` in the refinement the rule is declared on, as the test "a refinement's is some makes the compared value present in the rule's body" in `compiler/src/test/kotlin/velle/shapes/UniqueKeyTest.kt` shows.
 - Without the `never`, a submission naming a key no entry has makes the filter absent. The firing fails, the commit is undone, and the committer is told ([§14](Reference-14-for)). The key and the `never` together keep both the duplicate and the missing entry out at the door.
 
-The office may want the refusal to say what the business wants, that every submission is tied to its plot. State that as the prohibition, and let the rule fire only when an entry has the key:
+The office may want the refusal to say what the business wants, that every submission is tied to its plot. State that as the constraint, and let the rule fire only when an entry has the key:
 
 ```
 never (Unpaired)
@@ -216,8 +216,8 @@ rule RecordArrival when (Unpaired where exists (Entry where key == this.entryKey
 }
 ```
 
-- `never (Unpaired)` replaces the `never` on `Submission`. Every submission is `Unpaired` when it arrives and the rule changes that, so the prohibition is checked when the commit ends, after the rule has fired.
-- The rule's condition holds only when an entry has the key. For a key no entry has, the rule does not fire, the submission is still `Unpaired` when the commit ends, and the prohibition refuses it: `Submission refused: this Submission would be an Unpaired`.
+- `never (Unpaired)` replaces the `never` on `Submission`. Every submission is `Unpaired` when it arrives and the rule changes that, so the constraint is checked when the commit ends, after the rule has fired.
+- The rule's condition holds only when an entry has the key. For a key no entry has, the rule does not fire, the submission is still `Unpaired` when the commit ends, and the constraint refuses it: `Submission refused: this Submission would be an Unpaired`.
 - Write both lines or neither. The condition without the `never` accepts a submission that names no entry and leaves it unpaired, with nobody told. The `never` without the condition is never heard, because the failed firing refuses the submission first.
 
 The test "a never on Unpaired with a guarded rule over a unique key" in `compiler/src/test/kotlin/velle/runtime/LookupProbeTest.kt` runs this spelling.

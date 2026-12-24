@@ -31,10 +31,10 @@ internal class SpecFacts(val version: SpecVersion) {
         return if (source.startsWith("env") && act in model.exposed) "commit$act" else source
     }
 
-    /** The prohibitions checked once, when the act arrives, before any rule runs. */
+    /** The constraints checked once, when the act arrives, before any rule runs. */
     val checkedAtTheDoor: Set<NeverDecl> = Validator(model).doorNevers.map { index -> model.nevers[index] }.toSet()
 
-    val prohibitions: Set<String> = model.nevers.map { prohibition -> Printer.prohibition(prohibition) }.toSet()
+    val constraints: Set<String> = model.nevers.map { constraint -> Printer.constraint(constraint) }.toSet()
 
     /** What each act's work waits in line behind: its queue keys, and the shapes it queues on system-wide. */
     val queues: Map<String, String> = DomainAnalysis(model).actDomains.mapValues { (act, domain) -> queuePhrase(act, domain) }
@@ -144,27 +144,27 @@ internal object Consequences {
 
     // ── the door, the queues, the advisories, the generated cases ──────────────
 
-    /** A prohibition both specs keep, moved into or out of the door set by a change elsewhere. A
-     *  prohibition added or removed is an edit, and said there. */
+    /** A constraint both specs keep, moved into or out of the door set by a change elsewhere. A
+     *  constraint added or removed is an edit, and said there. */
     private fun door(before: SpecFacts, after: SpecFacts): List<Consequence> {
-        val kept = before.prohibitions.intersect(after.prohibitions)
-        val nowAtTheDoor = (after.checkedAtTheDoor - before.checkedAtTheDoor).filter { prohibition -> Printer.prohibition(prohibition) in kept }.map { prohibition ->
-            doorConsequence(prohibition, after, "is now checked when it arrives, before any rule runs")
+        val kept = before.constraints.intersect(after.constraints)
+        val nowAtTheDoor = (after.checkedAtTheDoor - before.checkedAtTheDoor).filter { constraint -> Printer.constraint(constraint) in kept }.map { constraint ->
+            doorConsequence(constraint, after, "is now checked when it arrives, before any rule runs")
         }
-        val noLonger = (before.checkedAtTheDoor - after.checkedAtTheDoor).filter { prohibition -> Printer.prohibition(prohibition) in kept }.map { prohibition ->
-            doorConsequence(prohibition, before, "is no longer checked when it arrives; it is checked when its work is done")
+        val noLonger = (before.checkedAtTheDoor - after.checkedAtTheDoor).filter { constraint -> Printer.constraint(constraint) in kept }.map { constraint ->
+            doorConsequence(constraint, before, "is no longer checked when it arrives; it is checked when its work is done")
         }
         return nowAtTheDoor + noLonger
     }
 
-    private fun doorConsequence(prohibition: NeverDecl, facts: SpecFacts, timing: String): Consequence {
-        val written = Printer.prohibition(prohibition)
-        val subject = prohibition.requirement?.subject ?: Sentences.leftmostName(prohibition.target)
-        val forbidden = DeclarationSentences.forbidden(prohibition, facts.version)
+    private fun doorConsequence(constraint: NeverDecl, facts: SpecFacts, timing: String): Consequence {
+        val written = Printer.constraint(constraint)
+        val subject = constraint.requirement?.subject ?: Sentences.leftmostName(constraint.target)
+        val forbidden = DeclarationSentences.forbidden(constraint, facts.version)
         val sentence = if (forbidden != null) {
             "Whether ${Sentences.withArticle(subject)} is refused when $forbidden $timing."
         } else {
-            "The prohibition `$written` $timing. This report has no words for the prohibition yet."
+            "The constraint `$written` $timing. This report has no words for the constraint yet."
         }
         return Consequence(facts.baseOf(subject), sentence, namesIn(written))
     }

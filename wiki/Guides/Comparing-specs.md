@@ -89,7 +89,7 @@ Each sentence names only what the spec names: a shape, an act, a refinement, a r
 | Which commit can move a record into or out of a refinement | "A new LineItem can now make an Invoice stop being an OverdueInvoice." |
 | Which commit can move a record through a part that arrives with the act | "A new Member arriving with a Loan can now make a Branch become a BranchWithLateLoan." |
 | Which commit can cause which rule to run | "A new UnarchiveRequest can no longer cause RemindOverdue to run." |
-| Which prohibitions are checked when the act arrives, before any rule runs | "Whether a LineItem is refused when its quantity is at most 0 is now checked when it arrives, before any rule runs." |
+| Which constraints are checked when the act arrives, before any rule runs | "Whether a LineItem is refused when its quantity is at most 0 is now checked when it arrives, before any rule runs." |
 | What an act's work waits its turn behind | "A new SubmitPayment now waits its turn behind other work on the same SubmitPayment.invoice." |
 | The compiler's advisories | "The compiler now advises: ..." |
 | The generated cases | "The compiler no longer writes 2 of the example tests it writes from the spec. They checked that a LineItem whose price is below 0.00 is refused, and that a LineItem whose price is 0.00 is accepted." |

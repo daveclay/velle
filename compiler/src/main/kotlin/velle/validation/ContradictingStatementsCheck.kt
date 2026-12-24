@@ -17,8 +17,8 @@ import velle.translation.ConditionAnswer
 //
 // A spec is inconsistent when two of its statements cannot both hold. V39 is a condition against itself: a
 // refinement, or a rule's own condition, that no record can meet, so that everything written over it is dead.
-// V40 is an act against the prohibitions over it: every record of the act meets one of them, so no request is
-// ever accepted. A prohibition that turns some requests away is the logic its author wrote, and draws nothing.
+// V40 is an act against the constraints over it: every record of the act meets one of them, so no request is
+// ever accepted. A constraint that turns some requests away is the logic its author wrote, and draws nothing.
 // The solver is asked through V9, and only its answer that no record exists is an error. A spec that already
 // has an error is not asked.
 
@@ -65,7 +65,7 @@ private fun Validator.ruleNeverFiresMessage(rule: RuleDecl): String {
 }
 
 /**
- * V40 for one [act]: the prohibitions over it that are checked at its own commit, before any rule runs
+ * V40 for one [act]: the constraints over it that are checked at its own commit, before any rule runs
  * ([Validator.doorNevers]), all read one state, so a record that meets none of them is a request they accept.
  */
 private fun Validator.checkSomeRequestIsAccepted(act: String) {
@@ -76,14 +76,14 @@ private fun Validator.checkSomeRequestIsAccepted(act: String) {
     diagnostics.add(Diagnostic("V40", noRequestAcceptedMessage(act, checkedAtTheDoor)))
 }
 
-private fun noRequestAcceptedMessage(act: String, prohibitions: List<NeverDecl>): String {
-    val forbidden = prohibitions.joinToString(" or ") { never -> "(${Printer.prohibitionBody(never)})" }
-    val whichToChange = if (prohibitions.size == 1) "change it" else "change one of them"
-    val meetsNone = when (prohibitions.size) {
+private fun noRequestAcceptedMessage(act: String, constraints: List<NeverDecl>): String {
+    val forbidden = constraints.joinToString(" or ") { never -> "(${Printer.constraintBody(never)})" }
+    val whichToChange = if (constraints.size == 1) "change it" else "change one of them"
+    val meetsNone = when (constraints.size) {
         1 -> "does not meet it"
         2 -> "meets neither"
         else -> "meets none of them"
     }
-    val eachForbidden = if (prohibitions.size == 1) "which the spec forbids" else "each of which the spec forbids"
+    val eachForbidden = if (constraints.size == 1) "which the spec forbids" else "each of which the spec forbids"
     return "no '$act' can ever be accepted: every $act meets $forbidden, $eachForbidden; $whichToChange so that some $act $meetsNone"
 }

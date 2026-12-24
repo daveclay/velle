@@ -4,7 +4,7 @@ import velle.conditionsolver.conditions.Conditions
 import velle.conditionsolver.map.BlockedPair
 import velle.conditionsolver.map.Inventory
 import velle.conditionsolver.map.RefinementMap
-import velle.conditionsolver.tableau.ProhibitionUse
+import velle.conditionsolver.tableau.ConstraintUse
 import velle.conditionsolver.tableau.Tableau
 import java.io.File
 
@@ -12,7 +12,7 @@ private const val INVENTORY_EXAMPLES = ReportFolders.VELLE_EXAMPLES
 private const val INVENTORY_REPORT = "${ReportFolders.REPORTS}/unsettled-inventory.md"
 
 /**
- * Maps every example spec (or the one spec named) with every prohibition in use, and writes
+ * Maps every example spec (or the one spec named) with every constraint in use, and writes
  * `reports/unsettled-inventory.md`, which sorts the pairs that remain "not settled" by what blocks them.
  */
 fun inventoryUnsettled(specPath: String?) {
@@ -22,7 +22,7 @@ fun inventoryUnsettled(specPath: String?) {
     val names = mutableListOf<String>()
     for (spec in specs) {
         val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) { continue }
-        val tableau = Tableau(conditions, prohibitionUse = ProhibitionUse.ALL)
+        val tableau = Tableau(conditions, constraintUse = ConstraintUse.ALL)
         val map = RefinementMap.build(conditions, spec.nameWithoutExtension, tableau, useFacts = false)
         names += map.spec
         all += Inventory.build(conditions, map.spec, tableau, map)

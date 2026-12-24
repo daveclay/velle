@@ -22,13 +22,13 @@ class AgreedSpelling(private val version: SpecVersion) {
 
     fun of(declaration: Decl): Decl = when (declaration) {
         is RefinementDecl -> declaration.copy(expr = refinement(declaration.expr))
-        is NeverDecl -> prohibition(declaration)
+        is NeverDecl -> constraint(declaration)
         is RuleDecl -> declaration.copy(condition = refinement(declaration.condition))
         is ShapeDecl -> declaration.copy(members = declaration.members.map { member -> member(member, declaration.name) })
         else -> declaration
     }
 
-    private fun prohibition(declaration: NeverDecl): NeverDecl {
+    private fun constraint(declaration: NeverDecl): NeverDecl {
         val requirement = declaration.requirement ?: return declaration.copy(target = refinement(declaration.target))
         val scope = requirement.subject
         return declaration.copy(

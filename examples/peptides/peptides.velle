@@ -278,7 +278,7 @@ act GreenhousePlot {
 -- Treatment day: the plants are inoculated and the peptide applied. The
 -- record is the fact; a trial is treated once.
 -- velle: an act rather than an assignment into the trial, so the
--- prohibitions that read the treatment stay door-checked (Reference §21);
+-- constraints that read the treatment stay door-checked (Reference §21);
 -- "treated once" is the key on `trial` (Reference §21, "Keys")
 act Treatment {
     trial: one GreenhouseTrial unique

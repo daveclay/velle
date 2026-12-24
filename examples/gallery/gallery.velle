@@ -20,7 +20,7 @@ act Member {
 shape Contribution {
     author: one Member
     -- A contribution may come from an outside source, with a line saying how. A
-    -- line without the source is refused at the door by one prohibition over
+    -- line without the source is refused at the door by one constraint over
     -- Content (below), and the compiler reads that promise wherever the line is
     -- tested, so `credit` reads `source.name` with a plain dot (Reference §21).
     source: one Source?
@@ -58,7 +58,7 @@ act Comment {
 }
 -- inferred inverse: Post.comments, Photo.comments, and Content.comments, from Comment.target
 
--- A credit line names its source. One prohibition over the union is enforced
+-- A credit line names its source. One constraint over the union is enforced
 -- on every post and every photo, and is the fact `credit` reads from.
 never (Content where creditLine is some and source is none)
 

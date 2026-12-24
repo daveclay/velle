@@ -193,12 +193,12 @@ class PresenceThroughPathTest {
             units: text?
             PROPERTY
         }
-        PROHIBITION
+        CONSTRAINT
     """
 
-    private fun withProperty(declaration: String) = valueWithAttr.replace("PROPERTY", declaration).replace("PROHIBITION", "")
+    private fun withProperty(declaration: String) = valueWithAttr.replace("PROPERTY", declaration).replace("CONSTRAINT", "")
 
-    private fun withProhibition(prohibition: String) = valueWithAttr.replace("PROPERTY", "").replace("PROHIBITION", prohibition)
+    private fun withConstraint(constraint: String) = valueWithAttr.replace("PROPERTY", "").replace("CONSTRAINT", constraint)
 
     private fun v11ThroughAttr(spec: String) {
         val diags = diagnostics(spec)
@@ -208,13 +208,13 @@ class PresenceThroughPathTest {
 
     @Test
     fun `an equality on a question-dot path holding shows every step present in the rest of the conjunction`() {
-        assertEquals(emptyList(), diagnostics(withProhibition("""never (Value where attr?.kind == "relation" and x not in attr.relations)""")))
+        assertEquals(emptyList(), diagnostics(withConstraint("""never (Value where attr?.kind == "relation" and x not in attr.relations)""")))
     }
 
     @Test
     fun `an in test and an ordered comparison on a question-dot path holding show the step present`() {
-        assertEquals(emptyList(), diagnostics(withProhibition("""never (Value where attr?.kind in ["relation", "link"] and x not in attr.relations)""")))
-        assertEquals(emptyList(), diagnostics(withProhibition("""never (Value where attr?.weight > 3 and not attr.hasUnits)""")))
+        assertEquals(emptyList(), diagnostics(withConstraint("""never (Value where attr?.kind in ["relation", "link"] and x not in attr.relations)""")))
+        assertEquals(emptyList(), diagnostics(withConstraint("""never (Value where attr?.weight > 3 and not attr.hasUnits)""")))
     }
 
     @Test
@@ -225,14 +225,14 @@ class PresenceThroughPathTest {
 
     @Test
     fun `an inequality or a not-in holding shows nothing, since both hold on an absent value`() {
-        v11ThroughAttr(withProhibition("""never (Value where attr?.kind != "relation" and x not in attr.relations)"""))
-        v11ThroughAttr(withProhibition("""never (Value where attr?.kind not in ["relation"] and x not in attr.relations)"""))
+        v11ThroughAttr(withConstraint("""never (Value where attr?.kind != "relation" and x not in attr.relations)"""))
+        v11ThroughAttr(withConstraint("""never (Value where attr?.kind not in ["relation"] and x not in attr.relations)"""))
     }
 
     @Test
     fun `an equality with a side that may be absent shows nothing, since two absent values compare equal`() {
-        v11ThroughAttr(withProhibition("""never (Value where attr?.kind == units and not attr.hasUnits)"""))
-        assertEquals(emptyList(), diagnostics(withProhibition("""never (Value where attr?.kind == x and not attr.hasUnits)""")))
+        v11ThroughAttr(withConstraint("""never (Value where attr?.kind == units and not attr.hasUnits)"""))
+        assertEquals(emptyList(), diagnostics(withConstraint("""never (Value where attr?.kind == x and not attr.hasUnits)""")))
     }
 
     @Test
@@ -242,12 +242,12 @@ class PresenceThroughPathTest {
 
     @Test
     fun `the right side of an or is read where its left side failed`() {
-        assertEquals(emptyList(), diagnostics(withProhibition("""never (Value where units is some and (attr is none or not attr.hasUnits))""")))
+        assertEquals(emptyList(), diagnostics(withConstraint("""never (Value where units is some and (attr is none or not attr.hasUnits))""")))
     }
 
     @Test
     fun `the right side of an or after a presence test is refused, since it runs where the step is absent`() {
-        v11ThroughAttr(withProhibition("""never (Value where units is some and (attr is some or attr.hasUnits))"""))
+        v11ThroughAttr(withConstraint("""never (Value where units is some and (attr is some or attr.hasUnits))"""))
     }
 
     @Test
@@ -264,7 +264,7 @@ class PresenceThroughPathTest {
 
     @Test
     fun `at run time the right side of an or is not evaluated where its left side held`() {
-        val sys = VelleSystem(Model(Parser.parse(withProhibition("""never (Value where units is some and (attr is none or not attr.hasUnits))""").trimIndent())))
+        val sys = VelleSystem(Model(Parser.parse(withConstraint("""never (Value where units is some and (attr is none or not attr.hasUnits))""").trimIndent())))
         sys.scope {
             val unitless = assertIs<CommitResult.Accepted>(sys.commit("Attr", mapOf("hasUnits" to false, "relations" to emptyList<String>()))).id
             val withUnits = assertIs<CommitResult.Accepted>(sys.commit("Attr", mapOf("hasUnits" to true, "relations" to emptyList<String>()))).id

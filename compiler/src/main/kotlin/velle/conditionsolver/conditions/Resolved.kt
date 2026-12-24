@@ -12,7 +12,7 @@ sealed interface RecordRef {
     val shape: String
 }
 
-/** The record that the refinement, rule, or prohibition is defined over (`this`). */
+/** The record that the refinement, rule, or constraint is defined over (`this`). */
 data class Subject(override val shape: String) : RecordRef
 
 /**

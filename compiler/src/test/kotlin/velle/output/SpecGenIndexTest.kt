@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Every prohibition appears in the spec index (testgen.md, "Organization"): as a generated case,
+ * Every constraint appears in the spec index (testgen.md, "Organization"): as a generated case,
  * or under "Not yet generated" with the reason. A `never` over a shape that two parts take with
  * `is`, over a static union, or over a composite with no common base has no single base shape;
  * it is listed with a reason rather than dropped.
@@ -49,7 +49,7 @@ class SpecGenIndexTest {
     }
 
     @Test
-    fun `every example lists each of its prohibitions, generated or not`() {
+    fun `every example lists each of its constraints, generated or not`() {
         for (spec in File("../examples").listFiles()!!.flatMap { dir -> dir.listFiles { file -> file.extension == "velle" }?.toList() ?: emptyList() }) {
             val source = spec.readText()
             val declared = Model(Parser.parse(source)).nevers.size

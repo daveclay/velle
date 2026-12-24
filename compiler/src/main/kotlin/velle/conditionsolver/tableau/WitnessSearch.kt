@@ -11,7 +11,7 @@ import velle.StoredProp
 import velle.VType
 
 /*
- * A witness search. A finding of the checker rests on an example: books that meet the shapes and the prohibitions and nothing more. Nothing shows that
+ * A witness search. A finding of the checker rests on an example: books that meet the shapes and the constraints and nothing more. Nothing shows that
  * acts and rules can produce those books. The search looks for a witness: a sequence of transactions that starts from empty books and reaches a state from
  * which the start of the finding ends forbidden, with every step run by `TransactionRun` and the independent `Evaluator`, and never by the tableau.
  *
@@ -22,7 +22,7 @@ import velle.VType
  *   actors of the same shape can create.
  *
  * The rules of the world that the search follows:
- * - At the door, an act that a prohibition over requests refuses is turned away and changes nothing. `TransactionRun` does not check the door, so the search does.
+ * - At the door, an act that a constraint over requests refuses is turned away and changes nothing. `TransactionRun` does not check the door, so the search does.
  * - A transaction whose settled end breaks a constraint is rolled back and changes nothing. A seed must meet every constraint, or the seed is not allowed.
  * - A firing behind `after commit` runs as a transaction of its own, after the first transaction is saved. The firing re-checks its condition on the saved state.
  * - A transaction that the run cannot run, or cuts short, ends the branch as unknown. The search never guesses what such a transaction would have done.
@@ -286,7 +286,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
      *
      * The Reference (section 22, "The actor"): "a missing actor, or one of the wrong base shape, is a type-level refusal, and one outside the named refinement is
      * the requirement's refusal". The search therefore offers only records of the right base shape, and prefers records inside the named refinement. The
-     * requirement itself (`Act requires actor to be Role`) is a prohibition over requests that the door check of the search reads like any other.
+     * requirement itself (`Act requires actor to be Role`) is a constraint over requests that the door check of the search reads like any other.
      */
     private fun isMemberOfRefinement(books: Example, record: ExampleRecord, name: String): Boolean? {
         if (name !in model.refinements || model.isStaticUnion(name)) return null
@@ -301,7 +301,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
      *
      * The Reference (section 22, "The actor") settles where such a record comes from: "Bootstrapping is not the language's problem: the first administrator of a
      * system whose hiring act is gated on an administrator is seeded by the engineer outside the trust boundary, as a migration or fixture row is --
-     * `VelleSystem.seed` is the in-memory form, no door, no rule, no prohibition". The search seeds a record of such a shape only when the books hold no record
+     * `VelleSystem.seed` is the in-memory form, no door, no rule, no constraint". The search seeds a record of such a shape only when the books hold no record
      * inside any of the gates yet, and only a record inside a gate, so that every later actor is hired by the acts of the spec. A shape that some tick, or some
      * act without a gate on the actor, can create is not a bootstrap shape, because the spec reaches such a record without help.
      */
@@ -637,15 +637,15 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private fun doorRefusal(books: Example, records: List<ExampleRecord>): String? {
         val withArrival = Example(books.records + records, books.now, books.today, books.showClock)
-        for (prohibition in conditions.prohibitions) {
-            if (!model.isOverRequestsOnly(prohibition.decl)) continue
-            val expanded = conditions.expanded(prohibition.condition)
+        for (constraint in conditions.constraints) {
+            if (!model.isOverRequestsOnly(constraint.decl)) continue
+            val expanded = conditions.expanded(constraint.condition)
             for (record in records) {
-                if (prohibition.bases.none { sameShape(record.shape, it) }) continue
+                if (constraint.bases.none { sameShape(record.shape, it) }) continue
                 when (evaluator.holds(withArrival, record.id, expanded)) {
-                    true -> return "the door refuses the act: ${prohibition.written}"
+                    true -> return "the door refuses the act: ${constraint.written}"
                     false -> {}
-                    null -> return "?" + (evaluator.why ?: "the door check could not be decided for ${prohibition.written}")
+                    null -> return "?" + (evaluator.why ?: "the door check could not be decided for ${constraint.written}")
                 }
             }
         }
@@ -729,7 +729,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
         private fun runSeed(books: Example, move: SeedMove): Outcome {
             val withSeed = Example(books.records + move.record, books.now, books.today, books.showClock)
-            // A seed meets every prohibition about its shape: the settled books must break nothing.
+            // A seed meets every constraint about its shape: the settled books must break nothing.
             val check = runner.run(withSeed, TransactionStart.Arrival(emptyList()))
             return when (check) {
                 is TransactionResult.CutShort -> Outcome.Unknown("the check of the seed was cut short: ${check.why}")

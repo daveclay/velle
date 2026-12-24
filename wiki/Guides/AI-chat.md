@@ -120,7 +120,7 @@ An act that needs an actor and gets none is answered with an error saying which 
 ## Good habits
 
 - Let the read tools run without asking, and keep the act tools on "ask every time". Every act records something on the books.
-- Ask for a dry run before an act you are unsure of. It runs every rule the act would start and checks every prohibition, and leaves nothing behind.
+- Ask for a dry run before an act you are unsure of. It runs every rule the act would start and checks every constraint, and leaves nothing behind.
 - When the assistant reports a refusal, the refusal is the system working. The rule it names is in `velle://spec`; ask the assistant to show you it.
 - After the spec changes and the application restarts, reconnect the client. The tools are the acts of the spec that is running.
 
@@ -136,5 +136,5 @@ An act that needs an actor and gets none is answered with an error saying which 
 - [Serving a system](Serving-a-system), the same system over REST and GraphQL, and the configuration this page uses.
 - [The API layer](API-layer), how the MCP server is built from the model.
 - [Authorization](Authorization), who may commit and see what, which the assistant is held to as you are.
-- [§21 never](Reference-21-never), the prohibitions whose refusals the assistant reports.
+- [§21 never](Reference-21-never), the constraints whose refusals the assistant reports.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), the language the `query` tool's `where` is written in.

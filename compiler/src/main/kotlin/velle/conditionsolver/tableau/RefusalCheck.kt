@@ -13,7 +13,7 @@ import velle.VType
  * ApplyWrite, and asks the evaluator about the real state after the write.
  *
  * The steps, which a failure names by number:
- * 1. Every prohibition that the question used as a fact holds for every record of its shape in the state before the write.
+ * 1. Every constraint that the question used as a fact holds for every record of its shape in the state before the write.
  * 2. The trigger of the rule holds for the subject, which is the record with the id 0.
  * 3. The writes of the rule can be worked out in the state before the write and applied.
  * 4. In the state after the write, the forbidden configuration holds for some record (for a witness of a refused state), or holds for no
@@ -46,8 +46,8 @@ internal sealed interface Goal {
 
 /** Everything that the check needs to know about one question. */
 internal class CheckPlan(
-    /** The prohibitions that the tableau used as facts in the question. */
-    val facts: ProhibitionSet,
+    /** The constraints that the tableau used as facts in the question. */
+    val facts: ConstraintSet,
     /** The parts of the question that say the rule fires. */
     val trigger: List<Condition>,
     val writes: List<PlannedWrite>,
@@ -122,14 +122,14 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
 
     // ── Steps 1, 2, and 5 ───────────────────────────────────────────────────
 
-    private fun facts(example: Example, facts: ProhibitionSet): String? {
+    private fun facts(example: Example, facts: ConstraintSet): String? {
         var unknown: Undecided? = null
         for (record in example.records) {
-            for (prohibition in facts.appliesTo(model, record.shape)) {
+            for (constraint in facts.appliesTo(model, record.shape)) {
                 try {
-                    if (!decided(example, record.id, prohibition.negated)) return "the ${prohibition.noun} ${prohibition.label} is broken by record #${record.id} (${record.shape}), which the question assumed to meet the ${prohibition.noun}"
+                    if (!decided(example, record.id, constraint.negated)) return "the ${constraint.noun} ${constraint.label} is broken by record #${record.id} (${record.shape}), which the question assumed to meet the ${constraint.noun}"
                 } catch (undecided: Undecided) {
-                    if (unknown == null) unknown = Undecided("the ${prohibition.noun} ${prohibition.label} for record #${record.id}: ${undecided.message}")
+                    if (unknown == null) unknown = Undecided("the ${constraint.noun} ${constraint.label} for record #${record.id}: ${undecided.message}")
                 }
             }
         }

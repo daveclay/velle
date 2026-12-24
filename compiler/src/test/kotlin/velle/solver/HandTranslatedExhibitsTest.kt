@@ -55,7 +55,7 @@ class HandTranslatedExhibitsTest {
     }
 
     /**
-     * V29, the return to stock of `NeverProofTest`, "the return to stock as written ...". The prohibition is
+     * V29, the return to stock of `NeverProofTest`, "the return to stock as written ...". The constraint is
      * `never (StockLot where onHand < 0)` with `onHand = received - sum(fills, quantity) + sum(returns, quantity)`, and
      * `rule ReturnUncollected` creates a `Return` with `lot: lot, quantity: quantity` for an uncollected Fill `f`. The
      * sums are unknowns, one per lot before and one after. The one fact about the body: the created Return `x` is new,
@@ -82,7 +82,7 @@ class HandTranslatedExhibitsTest {
     """.trimIndent()
 
     @Test
-    fun `V29 - the return to stock as the survey file spells it can break the prohibition, through a Fill of negative quantity`() {
+    fun `V29 - the return to stock as the survey file spells it can break the constraint, through a Fill of negative quantity`() {
         val answered = asked(returnToStock(""))
         println("V29 exhibit, as spelled: ${answered.satisfiability} in ${answered.steps} steps")
         assertTrue(answered.satisfiability is Satisfiability.CanHold, "expected an example, got ${answered.satisfiability}")
@@ -91,7 +91,7 @@ class HandTranslatedExhibitsTest {
     }
 
     @Test
-    fun `V29 - the return to stock never breaks the prohibition once a Fill's quantity is never negative`() {
+    fun `V29 - the return to stock never breaks the constraint once a Fill's quantity is never negative`() {
         val answered = asked(returnToStock("(assert (forall ((fill Int)) (>= (quantityOfFill fill) 0)))"))
         println("V29 exhibit, with a Fill's quantity never negative: ${answered.satisfiability} in ${answered.steps} steps")
         assertEquals(Satisfiability.NeverHolds, answered.satisfiability)

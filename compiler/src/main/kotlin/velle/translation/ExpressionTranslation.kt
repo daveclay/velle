@@ -1188,7 +1188,7 @@ class ExpressionTranslation(
      * A collection that holds one record or more holds some record. That record is named for the collection [name]
      * names, counted as [count] in the state as it is: a record of the collection's one shape, the same one for the
      * same parameters, which is there exactly when the count is one or more, and is then one of the collection's
-     * records. It joins [recordsHeld], and each prohibition taken to hold is stated of it ([AssumedProhibitions]).
+     * records. It joins [recordsHeld], and each constraint taken to hold is stated of it ([AssumedConstraints]).
      * None is named for a collection over records of several shapes, nor in a state after a body, where a record may
      * have left the collection. None is named for a collection read on a record that was itself named for a
      * collection, or read from one, nor for a collection first counted while what always holds is stated, so that the
@@ -1207,7 +1207,7 @@ class ExpressionTranslation(
     /**
      * Runs [reading] with no record named for a collection it is the first to count. Records are named only for the
      * collections a question itself reads of the state as it is. What states a fact of every record named, such as a
-     * prohibition taken to hold, reads this way, so that stating what holds of one record named for a collection
+     * constraint taken to hold, reads this way, so that stating what holds of one record named for a collection
      * does not name more of them; and so does a state after a body when it reads the state before it.
      */
     fun <Read> namingNoRecordHeld(reading: () -> Read): Read {

@@ -130,7 +130,7 @@ class RecordIdentityTest {
     /** A branch about a Member, and the comparison that the predicate writes, with `this` replaced by the root node and no field followed. */
     private fun leftover(predicate: String): Triple<Branch, Compare, Field> {
         val probeConditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Member where $predicate")))
-        val branch = Branch(probeConditions, 40, "Member", AbsentMembership.NOT_IN_ANY, ProhibitionSet(probeConditions, ProhibitionUse.ALL), null)
+        val branch = Branch(probeConditions, 40, "Member", AbsentMembership.NOT_IN_ANY, ConstraintSet(probeConditions, ConstraintUse.ALL), null)
         val compare = branch.ground(probeConditions.expanded(probeConditions.refinement("Probe")!!.condition), branch.root) as Compare
         var at: Value = compare.left
         while (at is Field && at.of is Field) at = at.of

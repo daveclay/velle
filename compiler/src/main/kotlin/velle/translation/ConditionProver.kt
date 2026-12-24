@@ -8,10 +8,10 @@ import velle.solver.Solver
 /** One question about a rule's body alone: the name of the rule. */
 private data class RuleBodyQuestion(val rule: String)
 
-/** One question about a prohibition and a rule's body: the rule, the prohibition's place in the spec, and when the rule fires. */
-private data class ProhibitionQuestion(val rule: String, val never: Int, val moment: FiringMoment)
+/** One question about a constraint and a rule's body: the rule, the constraint's place in the spec, and when the rule fires. */
+private data class ConstraintQuestion(val rule: String, val never: Int, val moment: FiringMoment)
 
-/** One question whether every firing of a rule leaves its record in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
+/** One question whether every firing of a rule leaves its record in the state a constraint forbids: the rule's name and the constraint's place in the spec. */
 private data class EveryFiringQuestion(val rule: String, val never: Int, val pointing: RecordsPointingAtTheRule? = null)
 
 /**
@@ -21,7 +21,7 @@ private data class EveryFiringQuestion(val rule: String, val never: Int, val poi
  */
 private data class OwnRecordTakingInQuestion(val rule: String, val entered: String, val chosenWith: String?)
 
-/** One question about the records a rule leaves in the state a prohibition forbids: the rule's name and the prohibition's place in the spec. */
+/** One question about the records a rule leaves in the state a constraint forbids: the rule's name and the constraint's place in the spec. */
 private sealed interface PutRightQuestion {
     /** Does every such record enter the condition of the rule named [entered] at that commit, or with [entered] null, is none left? */
     data class EveryRecordLeftForbiddenEnters(val rule: String, val never: Int, val entered: String?) : PutRightQuestion
@@ -73,7 +73,7 @@ class ConditionProver(
 
     private val conditionAnswers = KeptAnswers<ConditionQuestion, ConditionAnswer>()
     private val bodyAnswers = KeptAnswers<RuleBodyQuestion, ConditionAnswer>()
-    private val prohibitionAnswers = KeptAnswers<ProhibitionQuestion, ConditionAnswer>()
+    private val constraintAnswers = KeptAnswers<ConstraintQuestion, ConditionAnswer>()
     private val ownRecordTakingInAnswers = KeptAnswers<OwnRecordTakingInQuestion, TakingIn>()
     private val everyFiringAnswers = KeptAnswers<EveryFiringQuestion, Boolean>()
     private val transactionAnswers = KeptAnswers<TransactionAsked, TransactionAnswer>()
@@ -87,7 +87,7 @@ class ConditionProver(
      * evaluator disagrees with. Each is a diagnostic of its own, so the spec does not compile, and the check that asked
      * adds nothing of its own, since the fault is Velle's and not the author's.
      */
-    val faults: Set<String> get() = (conditionAnswers.answers + bodyAnswers.answers + prohibitionAnswers.answers).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
+    val faults: Set<String> get() = (conditionAnswers.answers + bodyAnswers.answers + constraintAnswers.answers).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =
@@ -109,13 +109,13 @@ class ConditionProver(
         bodyAnswers.answerTo(RuleBodyQuestion(rule.name)) { askingOfBody(rule) }
 
     /**
-     * Does firing [rule] at [moment] keep [never]? Asked as "the prohibitions [assumed] held before the body; can a
+     * Does firing [rule] at [moment] keep [never]? Asked as "the constraints [assumed] held before the body; can a
      * record [never] forbids be there after it?" ([NeverQuestions]): proven means the firing keeps it, and a confirmed
      * example is a firing that breaks it. Asked of a solver of its own the first time and kept.
      */
-    fun keepsTheProhibition(rule: velle.RuleDecl, never: velle.NeverDecl, moment: FiringMoment, assumed: List<velle.NeverDecl>): ConditionAnswer =
-        prohibitionAnswers.answerTo(ProhibitionQuestion(rule.name, model.nevers.indexOf(never), moment)) {
-            Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, never, moment, assumed).answer }
+    fun keepsTheConstraint(rule: velle.RuleDecl, never: velle.NeverDecl, moment: FiringMoment, assumed: List<velle.NeverDecl>): ConditionAnswer =
+        constraintAnswers.answerTo(ConstraintQuestion(rule.name, model.nevers.indexOf(never), moment)) {
+            Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheConstraint(rule, never, moment, assumed).answer }
         }
 
     /**
@@ -164,12 +164,12 @@ class ConditionProver(
         }
 
     /**
-     * Do the firings [asked] names, in one act's transaction, always leave a record the prohibition forbids
+     * Do the firings [asked] names, in one act's transaction, always leave a record the constraint forbids
      * ([TransactionQuestions])? Asked of a solver of its own the first time and kept.
      */
-    fun firingsAgainstTheProhibition(asked: TransactionAsked): TransactionAnswer =
+    fun firingsAgainstTheConstraint(asked: TransactionAsked): TransactionAnswer =
         transactionAnswers.answerTo(asked) {
-            Solver.forOneQuestion().use { solver -> TransactionQuestions(model, solver).firingsAgainstTheProhibition(asked) }
+            Solver.forOneQuestion().use { solver -> TransactionQuestions(model, solver).firingsAgainstTheConstraint(asked) }
         }
 
     /** The answer to [question], asked of a solver of its own the first time and kept. */

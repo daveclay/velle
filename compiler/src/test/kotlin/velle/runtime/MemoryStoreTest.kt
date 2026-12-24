@@ -84,7 +84,7 @@ class MemoryStoreTest {
     """.trimIndent()
 
     @Test
-    fun `acts whose rule commits one unique value take turns - the prohibition holds under contention`() {
+    fun `acts whose rule commits one unique value take turns - the constraint holds under contention`() {
         // the Reservation is created by the rule, not by the act; the envelope keys on the slot the rule
         // will copy from the act (AdmissionKeysTest), so two bookings of one slot never run together
         val model = Model(Parser.parse(bookings))
@@ -97,7 +97,7 @@ class MemoryStoreTest {
         gate.countDown()
         threads.forEach { it.join(30_000) }
         assertEquals(1, results.count { it is CommitResult.Accepted }, "one booking of the slot is accepted: $results")
-        assertEquals(7, results.count { it is CommitResult.Refused }, "the rest are refused by the prohibition")
+        assertEquals(7, results.count { it is CommitResult.Refused }, "the rest are refused by the constraint")
         sys.scope { assertEquals(1, sys.instancesOf("Reservation").size) }
     }
 

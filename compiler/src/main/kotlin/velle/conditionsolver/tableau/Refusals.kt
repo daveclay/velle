@@ -100,7 +100,7 @@ data class RefusalFinding(
     val witness: String? = null,
     /** For [RefusalKind.REFUSED_AT_END]: whether the tableau showed that some firing succeeds (true) or could not tell (false). */
     val someFiringSucceeds: Boolean = true,
-    /** The prohibitions that the tableau assumed about the state that the rule reads: "all" or "between". */
+    /** The constraints that the tableau assumed about the state that the rule reads: "all" or "between". */
     val readState: String = "",
     /** For [RefusalKind.REFUSED_AT_END]: how much attention the case deserves. See [Attention]. */
     val attention: Attention? = null,
@@ -152,11 +152,11 @@ data class DuplicatedRefusal(val refusal: String, val act: String, val rule: Str
 /** A place where an advisory could not be decided, with the reason. */
 data class AdvisoryNote(val subject: String, val why: String)
 
-/** Every finding of one spec, with the prohibitions that the tableau could not read. */
+/** Every finding of one spec, with the constraints that the tableau could not read. */
 data class SpecRefusals(
     val spec: String,
     val findings: List<RefusalFinding>,
-    val unreadable: List<SkippedProhibition>,
+    val unreadable: List<SkippedConstraint>,
     val millis: Long,
     val guaranteed: List<GuaranteedConstraint> = emptyList(),
     val duplicated: List<DuplicatedRefusal> = emptyList(),
@@ -172,7 +172,7 @@ data class SpecRefusals(
     val facts: ProvenInvariants = ProvenInvariants.NONE,
     /** The answers about required fields that a rule fills with a selection, which may match nothing. */
     val fills: List<RequiredFieldFinding> = emptyList(),
-    /** The advisories about what the prohibitions allow: a constraint that allows at most one record of a shape, or forbids every record. */
+    /** The advisories about what the constraints allow: a constraint that allows at most one record of a shape, or forbids every record. */
     val allowances: List<ConstraintAllowance> = emptyList(),
     /** The advisories about a rule that can create a second record for the same member. Empty when no witness search ran. */
     val secondRecords: List<SecondRecordAdvisory> = emptyList(),
@@ -200,7 +200,7 @@ private class Unsupported(why: String) : RuntimeException(why, null, false, fals
  * Finds the rules that can leave a state that a constraint refuses at the end of a transaction.
  *
  * A constraint is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of the
- * transaction. A refusal is a prohibition over a transient act, and Velle checks the refusal once, when the act arrives, before any rule runs, so no
+ * transaction. A refusal is a constraint over a transient act, and Velle checks the refusal once, when the act arrives, before any rule runs, so no
  * rule can break a refusal. The required references that hold their target are constraints of the same kind.
  *
  * For each rule and each constraint that the rule moves, the analysis asks the tableau one question about the state that the
@@ -208,8 +208,8 @@ private class Unsupported(why: String) : RuntimeException(why, null, false, fals
  * - the trigger of the rule holds;
  * - the written state meets the forbidden configuration of the constraint.
  *
- * The state that the rule reads holds the prohibitions of [ProhibitionUse.ALL] when the input sets the rule off directly, and holds
- * the prohibitions of [ProhibitionUse.BETWEEN_COMMITS] otherwise. See [readsBooks].
+ * The state that the rule reads holds the constraints of [ConstraintUse.ALL] when the input sets the rule off directly, and holds
+ * the constraints of [ConstraintUse.BETWEEN_COMMITS] otherwise. See [readsBooks].
  *
  * How the written state is described, without a new kind of node in the tableau:
  * - An assignment `w.f = e` changes the field `f` of the record `w`. The forbidden configuration of the constraint is read
@@ -242,7 +242,7 @@ class Refusals(
     private val model = conditions.model
     private val searchBounds get() = witness!!.copy(cascadeDepth = cascadeDepth)
     private val writes = RuleWrites(model)
-    private val movement = ProhibitionMovement(model, writes)
+    private val movement = ConstraintMovement(model, writes)
     private val checker = RefusalChecker(conditions)
     /** The bounds that the rules keep (see [InductiveFacts]), which hold in every state that the acts and the rules can produce, so the questions use them as facts. */
     private val bounds: ProvenBounds by lazy {
@@ -255,7 +255,7 @@ class Refusals(
 
     /**
      * The facts that several rules keep together (see [InvariantFacts]). A fact holds in the settled books, and a fact that every commit keeps holds between commits too.
-     * The questions about rules and about writes use the facts like prohibitions. The map and the advisories never use them, so that a fact never rests on itself.
+     * The questions about rules and about writes use the facts like constraints. The map and the advisories never use them, so that a fact never rests on itself.
      */
     private var facts: List<ProvenInvariant> = emptyList()
 
@@ -263,17 +263,17 @@ class Refusals(
     private var givenBounds: ProvenBounds? = null
     private var settledTableau: Tableau? = null
     private var betweenTableau: Tableau? = null
-    private val settled: Tableau get() = settledTableau ?: Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, provenBounds = bounds.proven, provenFacts = facts).also { settledTableau = it }
+    private val settled: Tableau get() = settledTableau ?: Tableau(conditions, constraintUse = ConstraintUse.ALL, provenBounds = bounds.proven, provenFacts = facts).also { settledTableau = it }
 
     /**
-     * The tableau for the proof that a constraint already follows from the rules. The proof uses no bound from the rules: the proof of a bound may rest on a prohibition,
-     * and a prohibition that rests on a bound would then rest on itself.
+     * The tableau for the proof that a constraint already follows from the rules. The proof uses no bound from the rules: the proof of a bound may rest on a constraint,
+     * and a constraint that rests on a bound would then rest on itself.
      */
-    private val settledPlain by lazy { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL) }
+    private val settledPlain by lazy { Tableau(conditions, constraintUse = ConstraintUse.ALL) }
     private val arriving by lazy {
         ArrivingRecord(conditions, writes, movement, ::firesOnCommit) { rule -> conditions.rules.map { it.name }.filter { it != rule && rule in cascadeOf(it) }.toSet() }
     }
-    private val betweenCommits: Tableau get() = betweenTableau ?: Tableau(conditions, prohibitionUse = ProhibitionUse.BETWEEN_COMMITS, provenBounds = bounds.proven, provenFacts = facts).also { betweenTableau = it }
+    private val betweenCommits: Tableau get() = betweenTableau ?: Tableau(conditions, constraintUse = ConstraintUse.BETWEEN_COMMITS, provenBounds = bounds.proven, provenFacts = facts).also { betweenTableau = it }
 
     /** Answers that are worked out once and then kept, one for each question. */
     private class KeptAnswers<Question, Answer> {
@@ -289,7 +289,7 @@ class Refusals(
     private val constraints = mutableListOf<Constraint>()
 
     private companion object {
-        /** The numbers of the candidates under test start here, apart from the numbers of the prohibitions. */
+        /** The numbers of the candidates under test start here, apart from the numbers of the constraints. */
         const val PROOF_NUMBER_BASE = 3_000_000
 
         /** The most states that one witness search for an advisory keeps (see SecondRecords.kt and UnrefusedPaths.kt). */
@@ -304,18 +304,18 @@ class Refusals(
 
     /** Whether this checker runs the induction step for candidate facts. In that run, the answer "some firing ends forbidden" needs no example and no run of the transaction. */
     private val inProof: Boolean get() = proofConstraints != null
-    private val unreadable = mutableListOf<SkippedProhibition>()
+    private val unreadable = mutableListOf<SkippedConstraint>()
 
     init {
-        conditions.prohibitions.forEachIndexed { index, prohibition ->
-            if (model.isOverRequestsOnly(prohibition.decl)) return@forEachIndexed
-            val expanded = conditions.expanded(prohibition.condition)
-            val base = prohibition.bases.singleOrNull()
+        conditions.constraints.forEachIndexed { index, constraint ->
+            if (model.isOverRequestsOnly(constraint.decl)) return@forEachIndexed
+            val expanded = conditions.expanded(constraint.condition)
+            val base = constraint.bases.singleOrNull()
             val unresolved = expanded.unresolvedReasons()
             when {
-                base == null -> unreadable += SkippedProhibition(index + 1, prohibition.written, "the prohibition has no single base shape")
-                unresolved.isNotEmpty() -> unreadable += SkippedProhibition(index + 1, prohibition.written, "the condition has an unresolved part: ${unresolved.first()}")
-                else -> constraints += Constraint(index + 1, "${index + 1}: ${prohibition.written}", base, expanded)
+                base == null -> unreadable += SkippedConstraint(index + 1, constraint.written, "the constraint has no single base shape")
+                unresolved.isNotEmpty() -> unreadable += SkippedConstraint(index + 1, constraint.written, "the condition has an unresolved part: ${unresolved.first()}")
+                else -> constraints += Constraint(index + 1, "${index + 1}: ${constraint.written}", base, expanded)
             }
         }
     }
@@ -497,7 +497,7 @@ class Refusals(
         val body = bodyOf(decl.body)
         val trigger: Condition = conditions.expanded(resolved.condition)
         val booksRead = subject != null && readsBooks(this)
-        val use get() = if (booksRead) ProhibitionUse.ALL else ProhibitionUse.BETWEEN_COMMITS
+        val use get() = if (booksRead) ConstraintUse.ALL else ConstraintUse.BETWEEN_COMMITS
 
         /**
          * The tableau that answers the questions about the rule. While a proof that a constraint already follows from the rules is running
@@ -592,14 +592,14 @@ class Refusals(
 
     // ── One question about a constraint ─────────────────────────────────────
 
-    private fun answer(ctx: RuleContext, label: String, constraint: Constraint, allMoves: List<ProhibitionMovement.Move>): RefusalFinding {
+    private fun answer(ctx: RuleContext, label: String, constraint: Constraint, allMoves: List<ConstraintMovement.Move>): RefusalFinding {
         var write = allMoves.first().written?.let { "the assignment $it" } ?: "a write of the rule"
         // A write that only adds records where the constraint needs fewer of them, or only removes records where the constraint needs more of them, cannot break the constraint.
         val (harmless, moves) = allMoves.partition { harmless(constraint, it) }
         if (moves.isEmpty()) {
             val move = harmless.first()
-            val what = if (move.kind == ProhibitionMovement.Move.Kind.DELETE) "deleting ${move.shape} records" else "creating ${move.shape} records"
-            val effect = if (move.kind == ProhibitionMovement.Move.Kind.DELETE) "only removes records that the forbidden configuration needs" else "only adds records that the forbidden configuration needs to be absent"
+            val what = if (move.kind == ConstraintMovement.Move.Kind.DELETE) "deleting ${move.shape} records" else "creating ${move.shape} records"
+            val effect = if (move.kind == ConstraintMovement.Move.Kind.DELETE) "only removes records that the forbidden configuration needs" else "only adds records that the forbidden configuration needs to be absent"
             return RefusalFinding(ctx.name, label, what, RefusalKind.SAFE,
                 "The forbidden configuration reads ${move.shape} records only in a way that $what $effect, so the write cannot produce the forbidden configuration.", readState = ctx.readState)
         }
@@ -620,10 +620,10 @@ class Refusals(
      * absent, and the constraint is not about the created shape itself. A deletion is harmless when the configuration reads the shape only where the
      * configuration needs the records to exist, and the configuration does not read the shape through a link of another record.
      */
-    private fun harmless(constraint: Constraint, move: ProhibitionMovement.Move): Boolean {
+    private fun harmless(constraint: Constraint, move: ConstraintMovement.Move): Boolean {
         val deleting = when (move.kind) {
-            ProhibitionMovement.Move.Kind.DELETE -> true
-            ProhibitionMovement.Move.Kind.CREATE -> false
+            ConstraintMovement.Move.Kind.DELETE -> true
+            ConstraintMovement.Move.Kind.CREATE -> false
             else -> return false
         }
         val shapes = shapesNamed(move.shape)
@@ -717,10 +717,10 @@ class Refusals(
         }
     }
 
-    private fun askedForConstraint(ctx: RuleContext, constraint: Constraint, moves: List<ProhibitionMovement.Move>): Asked {
-        val creations = ctx.body.creates.filter { statement -> moves.any { it.kind == ProhibitionMovement.Move.Kind.CREATE && it.shape == statement.item.shape } }
-        val assigns = ctx.body.assigns.filter { statement -> moves.any { it.kind == ProhibitionMovement.Move.Kind.ASSIGN && it.written == Printer.expr(statement.item.target) } }
-        if (moves.any { it.kind == ProhibitionMovement.Move.Kind.DELETE }) throw Unsupported("The rule deletes records that the constraint reads")
+    private fun askedForConstraint(ctx: RuleContext, constraint: Constraint, moves: List<ConstraintMovement.Move>): Asked {
+        val creations = ctx.body.creates.filter { statement -> moves.any { it.kind == ConstraintMovement.Move.Kind.CREATE && it.shape == statement.item.shape } }
+        val assigns = ctx.body.assigns.filter { statement -> moves.any { it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == Printer.expr(statement.item.target) } }
+        if (moves.any { it.kind == ConstraintMovement.Move.Kind.DELETE }) throw Unsupported("The rule deletes records that the constraint reads")
         if ((creations + assigns).any { it.inLoop }) throw Unsupported("The write sits inside a for each block, so the rule writes many records, and the first version follows one record")
         if (assigns.any { it.item.filter != null }) throw Unsupported("The assignment has a filtered left side, so the rule writes many records")
         return when {
@@ -923,7 +923,7 @@ class Refusals(
          * The sum after the new record joins the books. The new value is the old sum plus what the new record adds, and the new record adds the value of the summed
          * field when the record belongs to the collection, and nothing otherwise. The old sum is read over the same collection as before, so the old sum is the value
          * that the books of the firing hold. This is sound only while the new record is the one change to the collection, which holds when no write of the transaction
-         * changes a record of the collection, the link that the collection follows, or a field that the filter or the sum reads. The checks of [ProhibitionMovement]
+         * changes a record of the collection, the link that the collection follows, or a field that the filter or the sum reads. The checks of [ConstraintMovement]
          * stop the question in each of those cases ([Move.unsupported]), and a second creation of the same shape is a second pass of [lowerers].
          */
         private fun grownSum(sum: Sum): Value {
@@ -1236,7 +1236,7 @@ class Refusals(
 
     /**
      * The cases of a question that has no writes to apply (a write gate, a required field): a case counts when the independent evaluator accepted the concrete state that was built from
-     * the branch, which means that the state meets every part of the question and every prohibition that the question used as a fact.
+     * the branch, which means that the state meets every part of the question and every constraint that the question used as a fact.
      */
     private fun questionCases(ctx: RuleContext, triggers: Int, parts: List<Condition>, arrival: ArrivalFacts): RefusedCases? =
         casesOf(ctx, triggers, parts.size - triggers, parts, arrival) { true }
@@ -1280,7 +1280,7 @@ class Refusals(
     private fun checkExample(ctx: RuleContext, sketch: Sketch, checking: Checking, succeeds: Boolean, input: Condition?, arrival: ArrivalFacts): CheckOutcome {
         val example = sketch.example ?: sketch.unchecked?.example
             ?: return CheckOutcome.unchecked(sketch.unchecked?.why ?: "the tableau built no example for this answer")
-        val plan = CheckPlan(ctx.tableau.prohibitionSet, ctx.triggerParts, checking.writes, checking.goal, input, arrival.links)
+        val plan = CheckPlan(ctx.tableau.constraintSet, ctx.triggerParts, checking.writes, checking.goal, input, arrival.links)
         val outcome = try {
             checker.check(example, plan, succeeds)
         } catch (exception: RuntimeException) {
@@ -1295,7 +1295,7 @@ class Refusals(
      * Sorts an input that is refused when the transaction ends, for the default report. The rule must be set off directly by an act (a transient act, or a kept
      * act that arrives from outside), and the state that the rule reads must be the settled books, so that the refusals of the act are facts about the input.
      *
-     * - The refusals of the act are the prohibitions over the act: the refusals over a transient act, and the prohibitions over a kept act.
+     * - The refusals of the act are the constraints over the act: the refusals over a transient act, and the constraints over a kept act.
      * - A refusal is relevant when the refusal reads at least one field of the act that the refused configuration reads after the write.
      * - With a relevant refusal, the case is [Attention.DOOR_GAP]: the tableau already found an input that passes every refusal and is still refused at the end.
      *   (Listed here before the next point, which is checked first.)
@@ -1312,8 +1312,8 @@ class Refusals(
         val written = directReads(post)
         // A refused configuration that reads the books cannot move to the door, whatever the refusals of the act say.
         if (written.isEmpty() || !dependsOnScalarFieldsOnly(post)) return neutral
-        val doors = conditions.prohibitions
-            .filter { prohibition -> prohibition.bases == setOf(act) && (model.isOverRequestsOnly(prohibition.decl) || act in model.exposed) }
+        val doors = conditions.constraints
+            .filter { constraint -> constraint.bases == setOf(act) && (model.isOverRequestsOnly(constraint.decl) || act in model.exposed) }
             .map { conditions.expanded(it.condition) }
             .filter { it.unresolvedReasons().isEmpty() }
         val relevant = doors.filter { door -> directReads(door).any { it in written } }
@@ -1464,7 +1464,7 @@ class Refusals(
         val own = RecordValue(Subject(subject))
         if (rule.body.assigns.any { it.inLoop || it.item.filter != null || runCatching { rule.value(splitTarget(it.item).first) }.getOrNull() != own }) return true
         val moves = movement.moves(rule.trigger)?.filter { it.rule == rule.name } ?: return true
-        if (moves.any { it.unsupported != null || it.kind != ProhibitionMovement.Move.Kind.ASSIGN }) return true
+        if (moves.any { it.unsupported != null || it.kind != ConstraintMovement.Move.Kind.ASSIGN }) return true
         return triggerReadsBeyondThis(rule)
     }
 
@@ -1800,7 +1800,7 @@ class Refusals(
         all.firstOrNull { it.rule == commit.rule && it.shape == "?" }?.let { throw Unsupported("the rule ${commit.rule} has a write that the tableau cannot resolve") }
         val texts = commit.assigns.map { it.written to it.field } + commit.updates.map { it.written to it.field }
         for ((text, field) in texts) {
-            all.filter { it.rule == commit.rule && it.kind == ProhibitionMovement.Move.Kind.ASSIGN && it.written == text }.firstNotNullOfOrNull { it.unsupported }?.let { unsupportedReason ->
+            all.filter { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == text }.firstNotNullOfOrNull { it.unsupported }?.let { unsupportedReason ->
                 throw Unsupported("the constraint reads $field in a way that the tree does not follow: $unsupportedReason")
             }
         }
@@ -1874,13 +1874,13 @@ class Refusals(
         val out = mutableListOf<Candidate>()
         fun add(candidate: Candidate) { if (out.none { it == candidate || (it is Existing && candidate is Existing && sameRecord(it.record, candidate.record)) }) out += candidate }
         for (entry in commit.assigns) {
-            val mine = moves.filter { it.kind == ProhibitionMovement.Move.Kind.ASSIGN && it.written == entry.written }
+            val mine = moves.filter { it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == entry.written }
             if (mine.isEmpty()) continue
             mine.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported("the trigger of ${firingRule.name} reads ${entry.field} through another record or a collection ($it), so ${firingRule.name} could fire for records other than the written record") }
             if (sameShape(entry.shape, subjectShape)) add(Existing(entry.target))
         }
         for (update in commit.updates) {
-            val mine = moves.filter { it.kind == ProhibitionMovement.Move.Kind.ASSIGN && it.written == update.written }
+            val mine = moves.filter { it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == update.written }
             if (mine.isEmpty()) continue
             mine.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported("the trigger of ${firingRule.name} reads ${update.field} through another record or a collection ($it)") }
             if (sameShape(after.made[update.index].created.shape, subjectShape)) add(NewOne(update.index))
@@ -2476,17 +2476,17 @@ class Refusals(
     /** The constraint whose proof is running, or null. See [RuleContext.tableau]. */
     private var proving: Constraint? = null
 
-    /** The tableau for a state between commits without one prohibition, by the number of the prohibition that is left out. */
+    /** The tableau for a state between commits without one constraint, by the number of the constraint that is left out. */
     private val betweenCommitsTableauWithout = KeptAnswers<Int, Tableau>()
 
-    /** The tableau for the settled books without one prohibition, by the number of the prohibition that is left out. */
+    /** The tableau for the settled books without one constraint, by the number of the constraint that is left out. */
     private val settledTableauWithout = KeptAnswers<Int, Tableau>()
 
     private fun betweenCommitsWithout(number: Int) =
-        betweenCommitsTableauWithout.answerTo(number) { Tableau(conditions, prohibitionUse = ProhibitionUse.BETWEEN_COMMITS, excludedProhibitions = setOf(number)) }
+        betweenCommitsTableauWithout.answerTo(number) { Tableau(conditions, constraintUse = ConstraintUse.BETWEEN_COMMITS, excludedConstraints = setOf(number)) }
 
     private fun settledWithout(number: Int) =
-        settledTableauWithout.answerTo(number) { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, excludedProhibitions = setOf(number)) }
+        settledTableauWithout.answerTo(number) { Tableau(conditions, constraintUse = ConstraintUse.ALL, excludedConstraints = setOf(number)) }
 
     /** The rules that the commit of [rule] can set off in the same transaction, and the rules that those set off, without [rule] itself. */
     private fun chainOf(rule: String): Set<String> = chainByRule.answerTo(rule) {
@@ -2548,7 +2548,7 @@ class Refusals(
         proofConstraints = under.mapIndexed { index, invariant -> Constraint(PROOF_NUMBER_BASE + index, invariant.text, invariant.base, invariant.forbidden, invariant) }
     }
 
-    private val plainSettled by lazy { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL, provenBounds = bounds.proven) }
+    private val plainSettled by lazy { Tableau(conditions, constraintUse = ConstraintUse.ALL, provenBounds = bounds.proven) }
 
     /** The rules that read the settled books, which are the rules that can start a transaction. */
     private val startRules: List<String> by lazy { conditions.rules.map { it.name }.filter { RuleContext(it).booksRead } }
@@ -2592,7 +2592,7 @@ class Refusals(
 
     /**
      * The base case for records that no rule creates. A record that arrives with an act, or a record of a shape that no rule creates, or an actor that a seed puts in
-     * the books, meets the prohibitions of the spec and nothing else, so the prohibitions must rule out the forbidden configuration for such a record. Another shape that
+     * the books, meets the constraints of the spec and nothing else, so the constraints must rule out the forbidden configuration for such a record. Another shape that
      * the fact reads and that can arrive from outside Velle makes the proof fail, because such an arrival can change what the fact reads.
      */
     private fun baseCaseReason(constraint: Constraint): String? {
@@ -2601,7 +2601,7 @@ class Refusals(
         read.firstOrNull { !sameShape(it, constraint.base) && comesFromOutside(it) }?.let { return "records of $it can come from outside the rules (an arriving act or part, a record that no rule creates, or a seeded actor), and such a record can change what the fact reads" }
         if (comesFromOutside(constraint.base)) {
             val verdict = plainSettled.canAllHold(constraint.base, listOf(constraint.expanded))
-            if (verdict !is Verdict.Contradictory) return "records of ${constraint.base} can come from outside the rules, and the prohibitions of the spec do not rule out the forbidden configuration for such a record"
+            if (verdict !is Verdict.Contradictory) return "records of ${constraint.base} can come from outside the rules, and the constraints of the spec do not rule out the forbidden configuration for such a record"
         }
         return null
     }
@@ -2622,7 +2622,7 @@ class Refusals(
     internal fun commitStep(): Map<Invariant, String?> =
         proofConstraints!!.associate { constraint -> constraint.invariant!! to guardedReason { commitReason(constraint) } }
 
-    private fun moversOf(constraint: Constraint): List<ProhibitionMovement.Move> {
+    private fun moversOf(constraint: Constraint): List<ConstraintMovement.Move> {
         val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("The tableau cannot tell which rules move what the fact reads")
         all.firstOrNull { it.shape == "?" }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, so the write might change what the fact reads") }
         return all.filterNot { harmless(constraint, it) }
@@ -2741,7 +2741,7 @@ class Refusals(
             if (open) seen += finding.constraint
         }
         return constraints.filter { it.label in seen }.map { constraint ->
-            FailedConstraint(constraint.label, constraint.base, constraint.expanded, conditions.prohibitions[constraint.number - 1].condition, relevantRules(constraint))
+            FailedConstraint(constraint.label, constraint.base, constraint.expanded, conditions.constraints[constraint.number - 1].condition, relevantRules(constraint))
         }
     }
 
@@ -3237,11 +3237,11 @@ class Refusals(
      *   S must not be an act (the system takes in a kept act from outside), and S must not arrive as a part of an act's closure (which also comes from
      *   outside). A shape that nothing in Velle creates holds records that only the constraints promise, and no rule can speak for those records.
      * - Step: every write of every rule that can move the constraint is safe in the sense of [answer], and that includes the creation of a record of S,
-     *   which [ProhibitionMovement.moves] counts when it is given the base shape. The state before the write may meet the constraint, since the step
+     *   which [ConstraintMovement.moves] counts when it is given the base shape. The state before the write may meet the constraint, since the step
      *   assumes the constraint there. The state after the write may not, and the proof never states the constraint about the written state: the written
      *   state is described from the state before the write, and a rule that reads a state between commits does not use the constraint at all (see [RuleContext.tableau]).
      *
-     * An answer of "could not tell" for any rule, and a write that [ProhibitionMovement] cannot place, gives no advisory and a note.
+     * An answer of "could not tell" for any rule, and a write that [ConstraintMovement] cannot place, gives no advisory and a note.
      */
     private fun findGuaranteed(out: MutableList<GuaranteedConstraint>, notes: MutableList<AdvisoryNote>) {
         val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
@@ -3263,7 +3263,7 @@ class Refusals(
         all.firstOrNull { it.shape == "?" }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, and the write may create or change a record") }
         val byRule = all.groupBy { it.rule }
         for (rule in creators) {
-            if (byRule[rule].orEmpty().none { it.kind == ProhibitionMovement.Move.Kind.CREATE }) {
+            if (byRule[rule].orEmpty().none { it.kind == ConstraintMovement.Move.Kind.CREATE }) {
                 throw Unsupported("The rule $rule creates records of ${constraint.base}, and the tableau did not place the creation among the writes that move the constraint")
             }
         }
@@ -3306,13 +3306,13 @@ class Refusals(
      * different reason, and the advisory would mislead.
      */
     private fun findDuplicated(out: MutableList<DuplicatedRefusal>, notes: MutableList<AdvisoryNote>) {
-        conditions.prohibitions.forEachIndexed { index, prohibition ->
-            if (!model.isOverRequestsOnly(prohibition.decl)) return@forEachIndexed
-            val act = prohibition.bases.singleOrNull() ?: return@forEachIndexed
+        conditions.constraints.forEachIndexed { index, constraint ->
+            if (!model.isOverRequestsOnly(constraint.decl)) return@forEachIndexed
+            val act = constraint.bases.singleOrNull() ?: return@forEachIndexed
             if (model.transientClosureOf[act] != act) return@forEachIndexed
             val number = index + 1
-            val label = "$number: ${prohibition.written}"
-            val forbidden = conditions.expanded(prohibition.condition)
+            val label = "$number: ${constraint.written}"
+            val forbidden = conditions.expanded(constraint.condition)
             if (forbidden.unresolvedReasons().isNotEmpty()) return@forEachIndexed
             val tableau = settledWithout(number)
             val setOff = conditions.rules.filter { it.bases.singleOrNull() == act && firesOnCommit(it.decl) && !it.decl.trigger.exit }
@@ -3354,7 +3354,7 @@ class Refusals(
         forbidden: Condition,
         tableau: Tableau,
         constraint: Constraint,
-        moves: List<ProhibitionMovement.Move>,
+        moves: List<ConstraintMovement.Move>,
         arrivalRules: List<String>,
         notes: MutableList<AdvisoryNote>,
     ): DuplicatedRefusal? {

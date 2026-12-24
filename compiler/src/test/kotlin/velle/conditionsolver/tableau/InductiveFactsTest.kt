@@ -96,13 +96,13 @@ class InductiveFactsTest {
             %s
         """
         assertTrue(bounds(spec.format("")).proven("Deposit.amount >= 0") == null)
-        assertTrue("prohibitions" in bounds(spec.format("")).why("Deposit.amount >= 0").orEmpty())
+        assertTrue("constraints" in bounds(spec.format("")).why("Deposit.amount >= 0").orEmpty())
         val refused = bounds(spec.format("never (Deposit where amount < 0)"))
         assertNotNull(refused.proven("Deposit.amount >= 0"), refused.toString())
     }
 
     @Test
-    fun `a shape that nothing creates meets the prohibitions and nothing else`() {
+    fun `a shape that nothing creates meets the constraints and nothing else`() {
         val spec = """
             shape Vendor { score: integer initially 0 }
             %s
@@ -115,7 +115,7 @@ class InductiveFactsTest {
     }
 
     @Test
-    fun `a shape from outside Velle keeps a bound that its prohibition states when every write keeps the bound`() {
+    fun `a shape from outside Velle keeps a bound that its constraint states when every write keeps the bound`() {
         val spec = """
             shape Vendor { score: integer initially 0 }
             never (Vendor where score < 0)

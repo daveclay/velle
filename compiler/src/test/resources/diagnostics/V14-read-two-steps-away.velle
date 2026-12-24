@@ -1,4 +1,4 @@
--- A property that reads itself two steps away, `parent?.parent?.locationHolder`, with the prohibition present.
+-- A property that reads itself two steps away, `parent?.parent?.locationHolder`, with the constraint present.
 act Kind {
     name: text unique
     hasLocation: boolean

@@ -70,18 +70,18 @@ class MutantRunsTest {
     }
 
     /**
-     * Whether a refusal of the door turns the arriving act away: some prohibition over requests only, whose base is the shape of the act, holds for the act.
+     * Whether a refusal of the door turns the arriving act away: some constraint over requests only, whose base is the shape of the act, holds for the act.
      * The door is not part of `TransactionRun`, so a test that wants the original to refuse an input asks this first.
      */
     private fun doorRefuses(spec: Conditions, state: Example, actId: Int): Boolean {
         val evaluator = Evaluator(spec)
         val shape = state.record(actId)!!.shape
         var refused = false
-        for (prohibition in spec.prohibitions) {
-            if (!spec.model.isOverRequestsOnly(prohibition.decl)) continue
-            if (prohibition.bases.singleOrNull() != shape) continue
-            val answer = evaluator.holds(state, actId, spec.expanded(prohibition.condition))
-            assertTrue(answer != null, "the evaluator could not read ${prohibition.written}: ${evaluator.why}")
+        for (constraint in spec.constraints) {
+            if (!spec.model.isOverRequestsOnly(constraint.decl)) continue
+            if (constraint.bases.singleOrNull() != shape) continue
+            val answer = evaluator.holds(state, actId, spec.expanded(constraint.condition))
+            assertTrue(answer != null, "the evaluator could not read ${constraint.written}: ${evaluator.why}")
             if (answer) refused = true
         }
         return refused
@@ -267,8 +267,8 @@ class MutantRunsTest {
         val referred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = 1)), now = clock.now, today = clock.today)
         val unreferred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = null)), now = clock.now, today = clock.today)
         fun forbidden(spec: Conditions, example: Example): Boolean {
-            val prohibition = spec.prohibitions.single { "SelfReferral" in it.written }
-            return Evaluator(spec).holds(example, 2, spec.expanded(prohibition.condition))!!
+            val constraint = spec.constraints.single { "SelfReferral" in it.written }
+            return Evaluator(spec).holds(example, 2, spec.expanded(constraint.condition))!!
         }
         val mutantSpec = mutant("membership", "mem-selfreferral-widened")
         assertTrue(forbidden(mutantSpec, referred))

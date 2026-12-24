@@ -12,7 +12,7 @@ import velle.solver.Satisfiability
  * The questions that let a constraint be checked where the transaction closes (checks.md V10), each through the
  * translation of one rule's body and each from any state a transaction can be in: the constraint itself is not taken
  * to hold before the body, since a record may be waiting for the rule that puts it right. [heldBefore] are the
- * prohibitions that do hold in every such state. Each answer is true only when the solver proved it.
+ * constraints that do hold in every such state. Each answer is true only when the solver proved it.
  */
 class PutRightQuestions(private val model: Model, private val solver: RunningSolver, private val heldBefore: List<NeverDecl>) {
     private val booleans = solver.formulas.booleanFormulaManager
@@ -85,7 +85,7 @@ class PutRightQuestions(private val model: Model, private val solver: RunningSol
     /** Whether the body commits with [conditions] holding in no state at all. Only that answer is a proof. */
     private fun neverHolds(body: TranslatedBody, conditions: List<BooleanFormula>): Boolean {
         // stated last, once every record the question names is known
-        val held = AssumedProhibitions(model, body.before, heldBefore).statedForEveryRecord()
+        val held = AssumedConstraints(model, body.before, heldBefore).statedForEveryRecord()
         return solver.ask(body.succeeded + conditions + held + body.facts, emptyMap()).satisfiability == Satisfiability.NeverHolds
     }
 }

@@ -10,7 +10,7 @@ import velle.Model
 import velle.Parser
 
 /**
- * The advisory that says what a constraint allows. The advisory looks at the prohibitions themselves: it says "allows at most one S at a time" or "forbids every S" when the spelling
+ * The advisory that says what a constraint allows. The advisory looks at the constraints themselves: it says "allows at most one S at a time" or "forbids every S" when the spelling
  * of a constraint hides such a limit, and stays quiet when the spec says the limit in plain words.
  */
 class ConstraintAllowancesTest {

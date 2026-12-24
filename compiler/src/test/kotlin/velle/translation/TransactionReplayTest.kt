@@ -12,8 +12,8 @@ import kotlin.test.assertTrue
 
 /**
  * The replay of an example of an act's whole transaction ([Replay.ofTransaction]), which lets checks.md V41 say a
- * rule and a prohibition can both take effect: only a run the runtime accepts, from stored records every
- * prohibition allows, in which the rule fired, counts.
+ * rule and a constraint can both take effect: only a run the runtime accepts, from stored records every
+ * constraint allows, in which the rule fired, counts.
  */
 class TransactionReplayTest {
 
@@ -66,7 +66,7 @@ class TransactionReplayTest {
     }
 
     @Test
-    fun `stored records a prohibition already forbids confirm nothing`() {
+    fun `stored records a constraint already forbids confirm nothing`() {
         assertFalse(replayed(example("5", storedTotals = listOf("-1")), "MarkIt"))
     }
 

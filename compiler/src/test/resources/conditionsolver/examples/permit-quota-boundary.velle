@@ -6,7 +6,7 @@
 -- suspends a permit that is over quota. Buying more entries (a reset) sets the use
 -- count back to zero, and a rule reinstates a permit that has room again.
 --
--- The flaw: the refinement OverQuota says `used > quota`, but the prohibition says
+-- The flaw: the refinement OverQuota says `used > quota`, but the constraint says
 -- `used >= quota and not suspended`. An entry that takes a permit exactly to its
 -- quota leaves the permit forbidden, and Suspend does not fire for it. That entry
 -- is turned away at the end of the transaction. This is the same off-by-one as the

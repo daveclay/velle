@@ -99,7 +99,7 @@ class WitnessSearchTest {
     """
 
     @Test
-    fun `a record from outside Velle is seeded, and a seed that breaks a prohibition is not allowed`() {
+    fun `a record from outside Velle is seeded, and a seed that breaks a constraint is not allowed`() {
         val spec = inline(gadgets)
         val target = WitnessTarget.forFinding("Apply", "1: never (Gadget where weight < 0)", scheduled = false)
         val found = assertIs<WitnessResult.Found>(search(spec, target, null, scheduled = false))

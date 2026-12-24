@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 class SkillReferenceTest {
 
     private val referenceFolder = File("../skills/velle-design/references")
-    private val referenceFileNames = listOf("language.md", "expressions.md", "relationships.md", "prohibitions.md", "time-and-repetition.md")
+    private val referenceFileNames = listOf("language.md", "expressions.md", "relationships.md", "constraints.md", "time-and-repetition.md")
 
     /**
      * Reserved words the reference leaves out on purpose, each with the reason. A keyword added to

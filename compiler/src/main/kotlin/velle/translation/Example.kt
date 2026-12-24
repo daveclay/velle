@@ -449,7 +449,7 @@ internal object ExampleOfTheRecordsThere {
 
     /**
      * Reads every required field of every record [translation] names, so that the example gives each a value the
-     * prohibitions allow, and a required reference a record that is named too. The records those references name
+     * constraints allow, and a required reference a record that is named too. The records those references name
      * are read in turn, [REQUIRED_FIELD_ROUNDS] deep; past that the replay gives a field any value.
      */
     fun readRequiredFieldsOfTheRecordsNamed(model: Model, translation: ExpressionTranslation) {

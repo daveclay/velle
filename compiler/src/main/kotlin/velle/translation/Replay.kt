@@ -17,22 +17,22 @@ sealed interface Replayed {
     data class Disagreed(val condition: Condition, val said: String) : Replayed
 }
 
-/** What a question about a prohibition and a rule's body asked, for its replay. */
+/** What a question about a constraint and a rule's body asked, for its replay. */
 data class NeverReplay(val rule: RuleDecl, val never: velle.NeverDecl, val conditionHeld: Boolean, val assumed: List<velle.NeverDecl>)
 
-/** What the evaluator said of an example for a prohibition and a rule's body. */
-sealed interface ProhibitionReplayed {
-    /** The firing leaves a record the prohibition forbids. */
-    data object Confirmed : ProhibitionReplayed
+/** What the evaluator said of an example for a constraint and a rule's body. */
+sealed interface ConstraintReplayed {
+    /** The firing leaves a record the constraint forbids. */
+    data object Confirmed : ConstraintReplayed
 
-    /** The example starts from records some prohibition already forbids, [why], which no transaction leaves. */
-    data class NotAStateTheRuntimeReaches(val why: String) : ProhibitionReplayed
+    /** The example starts from records some constraint already forbids, [why], which no transaction leaves. */
+    data class NotAStateTheRuntimeReaches(val why: String) : ConstraintReplayed
 
     /** The evaluator disagrees with the question's own part of the example, as [said]. */
-    data class Disagreed(val said: String) : ProhibitionReplayed
+    data class Disagreed(val said: String) : ConstraintReplayed
 }
 
-/** What a question about an act's whole transaction asked, for its replay: the rule that must fire, and the prohibition that must be kept. */
+/** What a question about an act's whole transaction asked, for its replay: the rule that must fire, and the constraint that must be kept. */
 data class TransactionReplay(val rule: RuleDecl, val never: velle.NeverDecl)
 
 /**
@@ -68,22 +68,22 @@ object Replay {
     }
 
     /**
-     * The replay of an example for a prohibition and a rule's body: the example's records are made; the rule's
+     * The replay of an example for a constraint and a rule's body: the example's records are made; the rule's
      * condition holds for the subject when [NeverReplay.conditionHeld] says the question took it to; no record meets
-     * any of the assumed prohibitions; the body's mutations are applied with no other rule fired; and some record
-     * that is still there meets the asked prohibition. Confirmed means the firing leaves the books in a state the
-     * prohibition forbids, from one every prohibition allowed.
+     * any of the assumed constraints; the body's mutations are applied with no other rule fired; and some record
+     * that is still there meets the asked constraint. Confirmed means the firing leaves the books in a state the
+     * constraint forbids, from one every constraint allowed.
      */
-    fun ofProhibition(model: Model, example: Example, asked: NeverReplay): ProhibitionReplayed {
+    fun ofConstraint(model: Model, example: Example, asked: NeverReplay): ConstraintReplayed {
         val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
         return system.scope {
             val subjectHandle = madeRecords(system, example).getValue(example.subject)
             val condition = Condition.Membership(asked.rule.condition)
             val conditionFails = if (asked.conditionHeld) disagreement(system, condition, subjectHandle) else null
             when {
-                conditionFails != null -> ProhibitionReplayed.Disagreed(conditionFails.said)
-                else -> brokenBefore(system, asked.assumed)?.let { broken -> ProhibitionReplayed.NotAStateTheRuntimeReaches(broken) }
-                    ?: prohibitionAfterTheBody(system, asked, subjectHandle)
+                conditionFails != null -> ConstraintReplayed.Disagreed(conditionFails.said)
+                else -> brokenBefore(system, asked.assumed)?.let { broken -> ConstraintReplayed.NotAStateTheRuntimeReaches(broken) }
+                    ?: constraintAfterTheBody(system, asked, subjectHandle)
             }
         }
     }
@@ -92,9 +92,9 @@ object Replay {
      * The replay of an example of an act's whole transaction, in which [TransactionReplay.rule] fires and
      * [TransactionReplay.never] is kept. The example's subject is the act's request, and its other records are the
      * records stored before. Each stored record is seeded as an engineer seeds one, so the runtime refuses a record no
-     * store can hold; no stored record may meet any prohibition; the act is then read at its door and committed as a
+     * store can hold; no stored record may meet any constraint; the act is then read at its door and committed as a
      * dry run, with every rule its commit sets off. True only when the runtime accepts the commit, the rule was among
-     * the rules that fired inside it, and no record meets the prohibition when the last of them has run. Anything
+     * the rules that fired inside it, and no record meets the constraint when the last of them has run. Anything
      * else, a failure of the runtime included, is false: the example shows nothing.
      */
     fun ofTransaction(model: Model, example: Example, asked: TransactionReplay): Boolean {
@@ -127,29 +127,29 @@ object Replay {
         return committed.isSuccess && keptAtClose && asked.rule.name in rulesFired
     }
 
-    /** Which assumed prohibition a record of the example already meets, in words; null when none does. */
+    /** Which assumed constraint a record of the example already meets, in words; null when none does. */
     private fun brokenBefore(system: VelleSystem, assumed: List<velle.NeverDecl>): String? {
         val broken = try {
             assumed.firstOrNull { never -> forbiddenRecords(system, never).isNotEmpty() } ?: return null
         } catch (failure: Exception) {
             return "the runtime failed on the records it found before the rule fires: ${failure.message}"
         }
-        return "the records it found already meet the prohibition (${velle.Printer.prohibitionBody(broken)}) before the rule fires"
+        return "the records it found already meet the constraint (${velle.Printer.constraintBody(broken)}) before the rule fires"
     }
 
-    private fun prohibitionAfterTheBody(system: VelleSystem, asked: NeverReplay, subjectHandle: Long): ProhibitionReplayed {
+    private fun constraintAfterTheBody(system: VelleSystem, asked: NeverReplay, subjectHandle: Long): ConstraintReplayed {
         try {
             system.commitProcessor.applyWithNothingFired(system.ruleFiring.mutationsOf(asked.rule, subjectHandle))
         } catch (failure: Exception) {
-            return ProhibitionReplayed.Disagreed("the body failed: ${failure.message}")
+            return ConstraintReplayed.Disagreed("the body failed: ${failure.message}")
         }
         val forbidden = try {
             forbiddenRecords(system, asked.never)
         } catch (failure: Exception) {
-            return ProhibitionReplayed.Disagreed("the runtime failed: ${failure.message}")
+            return ConstraintReplayed.Disagreed("the runtime failed: ${failure.message}")
         }
-        return if (forbidden.isNotEmpty()) ProhibitionReplayed.Confirmed
-        else ProhibitionReplayed.Disagreed("the runtime finds no record the prohibition forbids after the body")
+        return if (forbidden.isNotEmpty()) ConstraintReplayed.Confirmed
+        else ConstraintReplayed.Disagreed("the runtime finds no record the constraint forbids after the body")
     }
 
     /**
@@ -308,7 +308,7 @@ private class SeededRecords(private val system: VelleSystem, private val example
     }
 
     /**
-     * [value] as a caller supplies it, a text made one no other record was given and a number made 1: a prohibition
+     * [value] as a caller supplies it, a text made one no other record was given and a number made 1: a constraint
      * more often forbids an empty text, a zero, or two records with one text than it forbids these.
      */
     private fun ofItsOwn(value: Value): Any? = when (value) {

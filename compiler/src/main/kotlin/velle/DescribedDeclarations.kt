@@ -46,7 +46,7 @@ class DescribedDeclarations(private val compared: Compared, private val lines: D
         is ShapeDecl -> shape(declaration)
         is RefinementDecl -> refinement(declaration)
         is RuleDecl -> rule(declaration)
-        is NeverDecl -> prohibition(declaration)
+        is NeverDecl -> constraint(declaration)
         is EnumDecl, is UsesDecl -> whole(DeclarationSentences.described(compared))
         is VisibilityDefault -> whole(DeclarationSentences.described(compared), "a `visible to` line for the whole spec")
     }
@@ -223,11 +223,11 @@ class DescribedDeclarations(private val compared: Compared, private val lines: D
         else -> item.fields.firstNotNullOfOrNull { field -> FormsWithoutWords.of(field.value, bodySubject) } ?: "a creation"
     }
 
-    // ── Prohibitions ─────────────────────────────────────────────────────────
+    // ── Constraints ─────────────────────────────────────────────────────────
 
-    private fun prohibition(declaration: NeverDecl): DescribedDeclaration {
+    private fun constraint(declaration: NeverDecl): DescribedDeclaration {
         if (declaration.keyDeclaration != null || declaration.fromActorClause) return whole(null)
-        val opening = Sentences.capitalized(DeclarationSentences.prohibitionOpening(declaration, version))
+        val opening = Sentences.capitalized(DeclarationSentences.constraintOpening(declaration, version))
         val requirement = declaration.requirement
         if (requirement == null) {
             val condition = conditionPhrases(opening, declaration.target, version.baseShapes + compared.subject)
@@ -244,7 +244,7 @@ class DescribedDeclarations(private val compared: Compared, private val lines: D
         is ShapeDecl -> if (declaration.exposed) "the act ${declaration.name}" else "the shape ${declaration.name}"
         is RefinementDecl -> "the refinement ${declaration.name}"
         is RuleDecl -> "the rule ${declaration.name}"
-        is NeverDecl -> "this prohibition over ${compared.subject}"
+        is NeverDecl -> "this constraint over ${compared.subject}"
         is EnumDecl -> "the list of words ${declaration.name}"
         is UsesDecl -> "this `uses` line"
         is VisibilityDefault -> "this `visible` line"

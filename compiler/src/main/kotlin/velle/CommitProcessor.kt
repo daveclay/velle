@@ -35,7 +35,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
             // this commit's footprint alone, with the act named — and not again
             // at the end. A refusal reaches the caller before any rule runs.
             transaction.act = createdIds.first()
-            system.prohibitions.checkAtDoor(transaction, footprint)
+            system.constraints.checkAtDoor(transaction, footprint)
         }
 
         val change = MembershipChange(before, active.associateWith { watcher -> watchers.membersOf(watcher) })
@@ -51,7 +51,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
 
     /**
      * [mutations] applied to the working set as a commit applies them, with no rule fired, no capture taken, and no
-     * prohibition checked: the state one body leaves, for the replay of a solver's example (`velle.translation.Replay`).
+     * constraint checked: the state one body leaves, for the replay of a solver's example (`velle.translation.Replay`).
      */
     fun applyWithNothingFired(mutations: List<Mutation>): List<Long> = applyMutations(mutations, Transaction(), emptyMap())
 

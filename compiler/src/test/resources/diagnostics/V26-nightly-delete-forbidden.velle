@@ -1,4 +1,4 @@
--- A nightly rule deletes a record a `never` reads, for a record the prohibition forbids the delete for: `DropDisputed`
+-- A nightly rule deletes a record a `never` reads, for a record the constraint forbids the delete for: `DropDisputed`
 -- deletes every disputed payment, and a shipped order always has a payment.
 act Order {
     shipped: boolean

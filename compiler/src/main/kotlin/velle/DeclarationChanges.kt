@@ -63,7 +63,7 @@ object DeclarationSentences {
         when (val declaration = compared.declaration) {
             is RefinementDecl ->
                 "${presence.label}: ${baseArticle(declaration, compared.version)} ${presence.verb} ${Sentences.withArticle(declaration.name)} when $description."
-            is NeverDecl -> Sentences.capitalized(prohibitionSentence(declaration, compared.version, presence.timing, description))
+            is NeverDecl -> Sentences.capitalized(constraintSentence(declaration, compared.version, presence.timing, description))
             else -> "${presence.label}: ${compared.name?.let { name -> "$name, " } ?: ""}$description."
         }
 
@@ -72,7 +72,7 @@ object DeclarationSentences {
         when (val declaration = compared.declaration) {
             is RefinementDecl ->
                 "${Sentences.capitalized(baseArticle(declaration, compared.version))} is ${Sentences.withArticle(declaration.name)} when $description."
-            is NeverDecl -> Sentences.capitalized(prohibitionSentence(declaration, compared.version, null, description))
+            is NeverDecl -> Sentences.capitalized(constraintSentence(declaration, compared.version, null, description))
             is RuleDecl -> "${declaration.name}: $description."
             is UsesDecl -> "$description."
             is VisibilityDefault -> "${Sentences.capitalized(description)}."
@@ -95,7 +95,7 @@ object DeclarationSentences {
         return Sentences.clause(declaration.expr, version.baseShapes)
     }
 
-    /** What the prohibition forbids, as a clause about the record it is over, for a `never`; what it
+    /** What the constraint forbids, as a clause about the record it is over, for a `never`; what it
      *  demands, for a requirement. */
     fun forbidden(declaration: NeverDecl, version: SpecVersion): String? = forbidden(declaration, version.baseShapes)
 
@@ -112,11 +112,11 @@ object DeclarationSentences {
      * constraint on the books: such a record is forbidden. A requirement says the opposite way
      * round, "unless". [timing] is "now" or "no longer" for an edit, and null for what a spec says.
      */
-    private fun prohibitionSentence(declaration: NeverDecl, version: SpecVersion, timing: String?, description: String): String =
-        "${prohibitionOpening(declaration, version, timing)} $description."
+    private fun constraintSentence(declaration: NeverDecl, version: SpecVersion, timing: String?, description: String): String =
+        "${constraintOpening(declaration, version, timing)} $description."
 
     /** The sentence up to what is forbidden: "a LineItem is refused when", "a Fill is forbidden unless". */
-    fun prohibitionOpening(declaration: NeverDecl, version: SpecVersion, timing: String? = null): String {
+    fun constraintOpening(declaration: NeverDecl, version: SpecVersion, timing: String? = null): String {
         val subject = declaration.requirement?.subject ?: Sentences.leftmostName(declaration.target)
         val base = version.baseOf(subject)
         val verdict = if (base in version.acts) "refused" else "forbidden"

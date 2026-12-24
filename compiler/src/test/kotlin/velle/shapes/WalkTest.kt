@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 /**
  * Walks (Reference §7, "Walks"): `walk R`, `walk R for N steps`, `walk R until P`.
  * The parser's reading of the contextual words, the validator's checks, and the
- * runtime over a social ring, a parent chain, and the loop prohibition that reads
+ * runtime over a social ring, a parent chain, and the loop constraint that reads
  * a named walk.
  */
 class WalkTest {
@@ -212,7 +212,7 @@ class WalkTest {
 
     @Test
     fun `a walk holds its start when a step reaches it, so this in a walk is true on a ring`() {
-        // the loop prohibition `never (S where this in W)` reads exactly this
+        // the loop constraint `never (S where this in W)` reads exactly this
         val sys = system("""
             act Profile {
                 name: text
@@ -267,7 +267,7 @@ class WalkTest {
     }
 
     @Test
-    fun `the loop prohibition over a creation-fixed relationship validates and holds over a chain`() {
+    fun `the loop constraint over a creation-fixed relationship validates and holds over a chain`() {
         val sys = system(kinds)
         sys.scope {
             val site = sys.mustCommit("Kind", "name" to "site", "hasLocation" to true)
@@ -278,7 +278,7 @@ class WalkTest {
     }
 
     @Test
-    fun `the loop prohibition over a relationship a rule a request sets off writes compiles, and the request that would close a ring is turned away`() {
+    fun `the loop constraint over a relationship a rule a request sets off writes compiles, and the request that would close a ring is turned away`() {
         val reparenting = """
             act Kind {
                 name: text
@@ -470,7 +470,7 @@ class WalkTest {
     """
 
     @Test
-    fun `a prohibition reads a walk written in place`() {
+    fun `a constraint reads a walk written in place`() {
         val sys = system(noNamesake)
         sys.scope {
             val ada = sys.mustCommit("Member", "name" to "Ada", "referrer" to null)
@@ -481,7 +481,7 @@ class WalkTest {
     }
 
     @Test
-    fun `a prohibition over a walk written in place draws the contention advisory until it tolerates it`() {
+    fun `a constraint over a walk written in place draws the contention advisory until it tolerates it`() {
         val untolerated = noNamesake.trimIndent().replace(" tolerates contention", "")
         assertTrue(Validator.advisories(untolerated).any { advisory -> advisory.code == "A5" && "'walk referrer'" in advisory.message })
         assertTrue(Validator.advisories(noNamesake.trimIndent()).none { advisory -> advisory.code == "A5" })

@@ -32,9 +32,9 @@ import java.util.TreeMap
 /**
  * One fact that the linear reasoning uses: a comparison of the branch, or a background fact such as "a count is never
  * negative". A background fact has a [note] that says in words what the fact is. A background fact may also cite one
- * [entry] of the branch that the fact depends on, and the numbers of the [prohibitions] that the fact was derived from.
+ * [entry] of the branch that the fact depends on, and the numbers of the [constraints] that the fact was derived from.
  */
-internal class Fact(val entry: Entry?, val note: String?, val rows: List<Row>, val prohibitions: List<Int> = emptyList())
+internal class Fact(val entry: Entry?, val note: String?, val rows: List<Row>, val constraints: List<Int> = emptyList())
 
 /** The answer of the linear reasoning for one branch. */
 private class Analysis(
@@ -436,7 +436,7 @@ internal class ValueAnalysis(
         val facts = core.sorted().map { branchAnalysis.facts[it] }
         val shown = facts.filter { it.entry != null }.map { it.entry!! }.distinct()
         val notes = facts.mapNotNull { it.note }.distinct()
-        facts.forEach { branch.involved.addAll(it.prohibitions) }
+        facts.forEach { branch.involved.addAll(it.constraints) }
         simpleBounds(branchAnalysis, facts)?.let { return Clash(listOf(it)) }
 
         val namer = DerivedNamer()

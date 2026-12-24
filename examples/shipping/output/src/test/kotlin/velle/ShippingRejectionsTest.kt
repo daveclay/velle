@@ -20,7 +20,7 @@ import velle.generated.ShippingSystem
  * CancelledOrder)`, and the two acts it rejects: a shipment for a cancelled
  * order, and a cancellation for a shipped order. Each refusal comes back as a
  * [Rejection]: the act, the records that would be in the forbidden state, the
- * record the act references that the prohibition read through (the order,
+ * record the act references that the constraint read through (the order,
  * which is what the person was acting on), any other record it read, and the
  * evaluation step by step — plus the rendered message, so no binding code is
  * needed to get a readable one. Nothing here is fetched from the state by
@@ -28,7 +28,7 @@ import velle.generated.ShippingSystem
  *
  * A rejection with no act behind it — a scheduled rule's firing — is not
  * reachable from this spec: the validator refuses a scheduled rule whose
- * record the prohibition consults (checks.md V29). The runtime's thrown
+ * record the constraint consults (checks.md V29). The runtime's thrown
  * rejection for the case that remains, a constraint that reads the clock, is
  * pinned in the compiler's `TickRejectionTest.kt`.
  */
@@ -58,9 +58,9 @@ class ShippingRejectionsTest {
         // The refusal is whole: nothing landed.
         assertEquals(emptyList(), sys.cancellations(), "the cancellation did not land")
 
-        // The prohibition, in the author's words.
+        // The constraint, in the author's words.
         assertEquals(1, r.never)
-        assertEquals("Shipment where order is CancelledOrder", r.prohibition)
+        assertEquals("Shipment where order is CancelledOrder", r.constraint)
 
         // The act refused, with its fields as submitted.
         val act = assertNotNull(r.act)
@@ -75,7 +75,7 @@ class ShippingRejectionsTest {
         assertEquals(RecordRef("Order", order.key), shipment.fields["order"])
 
         // The pivot: the order, the one record the act references that the
-        // prohibition read through — what the person was acting on.
+        // constraint read through — what the person was acting on.
         val pivot = r.pivots.single()
         assertEquals(RecordRef("Order", order.key), pivot.ref)
         assertEquals("4471", pivot.fields["reference"])
@@ -142,7 +142,7 @@ class ShippingRejectionsTest {
     }
 
     @Test
-    fun `the prohibition reaches only the order it is about`() {
+    fun `the constraint reaches only the order it is about`() {
         val shipped = order("4471")
         val other = order("4472")
         accept(sys.commit(NewShipment(shipped, sixth)))

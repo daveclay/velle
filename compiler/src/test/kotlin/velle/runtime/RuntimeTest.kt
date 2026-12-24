@@ -68,7 +68,7 @@ class RuntimeTest {
     }
 
     @Test
-    fun `door-checked prohibitions refuse the act and commit nothing`() {
+    fun `door-checked constraints refuse the act and commit nothing`() {
         val sys = newSystem()
         sys.scope {
             val cust = sys.signUp("Ada", "a@x.com")

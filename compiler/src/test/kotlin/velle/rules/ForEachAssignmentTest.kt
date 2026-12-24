@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
  * An assignment inside a `for each` block (Reference §14, "Writing a field of each element"):
  * `name.field = value` through the name of the block it stands directly in, accepted where
  * the declarations show no record's field is written twice in one commit; what the runtime
- * writes; how the one-writer check, the comparison, and a prohibition see the write; and
+ * writes; how the one-writer check, the comparison, and a constraint see the write; and
  * each refusal's message.
  */
 class ForEachAssignmentTest {
@@ -244,7 +244,7 @@ class ForEachAssignmentTest {
     }
 
     @Test
-    fun `a prohibition over a field a block writes is a limit the rule works within, as over any assigned field`() {
+    fun `a constraint over a field a block writes is a limit the rule works within, as over any assigned field`() {
         assertEquals(emptyList(), messagesOf(RENEW_LATE_LOANS + "\n\nnever (Loan where renewals > 1)"))
     }
 

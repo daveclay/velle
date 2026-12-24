@@ -1,6 +1,6 @@
 # Concurrency
 
-A Velle system handles many commits and reads at the same time, and the author writes no locks for it. The compiler reads each act's rules and prohibitions and works out which records and which values the commit is about. Two commits about the same record or the same value take turns. Every other pair runs together. After this page you can say which commits in your spec wait for which, read the queue keys the compiler reports, answer the warning it gives when a commit would hold up everything on a shape, and know what a read sees while commits are running.
+A Velle system handles many commits and reads at the same time, and the author writes no locks for it. The compiler reads each act's rules and constraints and works out which records and which values the commit is about. Two commits about the same record or the same value take turns. Every other pair runs together. After this page you can say which commits in your spec wait for which, read the queue keys the compiler reports, answer the warning it gives when a commit would hold up everything on a shape, and know what a read sees while commits are running.
 
 ## The situation
 
@@ -67,7 +67,7 @@ rule TellWaitlist when Untold on Hourly {
 
 - `BookNow` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): a request decided at its own commit and not kept. `Book` is the [rule](Reference-11-rule-when-on) that turns it into a `Booking`.
 - A `Cancellation` is a record beside the booking it gives back. `booking: one Booking unique` is a [key](Reference-21-never#keys): a booking is given back once at most. `StandingBooking` is a [refinement](Reference-08-Refinements): a booking with no cancellation.
-- The `never` over `StandingBooking` is a [prohibition](Reference-21-never): no two standing bookings hold one slot. The commit that would create the second is refused.
+- The `never` over `StandingBooking` is a [constraint](Reference-21-never): no two standing bookings hold one slot. The commit that would create the second is refused.
 - `Cancel` and `ApplyCancel` give a booking back by writing its cancellation.
 - `Waitlist` is an act that stays on record. The `never` over it caps the list at twenty names, and [`tolerates contention`](Reference-19-Self-referential-folds-and-tolerates#a-read-over-a-whole-shape-tolerates-contention) says the author knows what the cap costs, which the next sections explain.
 - `Unserved` is an entry whose slot no standing booking holds. `Untold` is one not yet told. `TellWaitlist` runs on the hourly [schedule](Reference-17-Schedule-triggers) and writes a `Notice` for each.
@@ -94,7 +94,7 @@ A key can name a value rather than a record, as `Booking.slot=...` does. Velle r
 
 ## When one commit holds up a whole shape
 
-A rule or prohibition sometimes reads records with nothing to tie them to the commit. The waitlist cap is one: `count(Waitlist)` reads every entry, and no entry in particular. The compiler cannot name a record for such a read, so the commit queues on the whole shape. Every `Waitlist` commit waits for every other `Waitlist` commit, which is the row marked `Waitlist` in the table above. Bookings and cancellations are not held up, since they touch no waitlist entry.
+A rule or constraint sometimes reads records with nothing to tie them to the commit. The waitlist cap is one: `count(Waitlist)` reads every entry, and no entry in particular. The compiler cannot name a record for such a read, so the commit queues on the whole shape. Every `Waitlist` commit waits for every other `Waitlist` commit, which is the row marked `Waitlist` in the table above. Bookings and cancellations are not held up, since they touch no waitlist entry.
 
 The compiler warns when this happens, naming the read and the rule or `never` carrying it. There are three answers, and each is a line in the spec:
 
@@ -122,7 +122,7 @@ Nothing beyond calling the system. The generated commit functions and the API la
 
 ## What the compiler checks
 
-- The compiler warns when a rule's or prohibition's read ties to no record, so the commit would queue on a whole shape, and lists the three answers above ([A5](checks#a5--contention-width)).
+- The compiler warns when a rule's or constraint's read ties to no record, so the commit would queue on a whole shape, and lists the three answers above ([A5](checks#a5--contention-width)).
 - The compiler warns when `tolerates contention` is written on a declaration whose reads cause no such wait ([A5](checks#a5--contention-width)).
 
 ## Related pages
@@ -133,4 +133,4 @@ Nothing beyond calling the system. The generated commit functions and the API la
 - [The API layer](API-layer), `scope` and how one request runs end to end.
 - [Act API](Act-API), the generated commit function and the queue keys in its documentation comment.
 - [§17 Schedule triggers](Reference-17-Schedule-triggers), the rules a tick runs.
-- [§21 `never`](Reference-21-never), the prohibitions a commit must hold.
+- [§21 `never`](Reference-21-never), the constraints a commit must hold.

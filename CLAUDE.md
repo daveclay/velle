@@ -239,7 +239,7 @@ default and are not applied back over existing choices without his say.
   or recorded as a finding; the language never decides that. A rejection,
   from an act or from a tick, must reach a human with what was rejected and
   why.
-- A `never` declares a prohibition: a refusal (binds the caller, over a
+- A `never` declares a constraint: a refusal (binds the caller, over a
   transient act), a constraint (binds the books, over a persistent shape),
   or a guarantee (binds the spec's own rules, proven). Use those words.
 - A text is read as another type only by a function with an absent result,

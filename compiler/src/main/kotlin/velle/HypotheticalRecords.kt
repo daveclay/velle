@@ -174,16 +174,16 @@ object HypotheticalRecords {
     // ── a constraint added ───────────────────────────────────────────────────────
 
     /** A `never` added over a shape or kept act the earlier version, [before], already declared: a
-     *  record stored under it may already break the prohibition, and while it does, every commit that
+     *  record stored under it may already break the constraint, and while it does, every commit that
      *  adds a record of the same base is refused, naming it. A transient act stores nothing. */
     private fun constraintAdded(added: Compared, before: SpecVersion): List<RecordChange> {
-        val prohibition = added.declaration as? NeverDecl ?: return emptyList()
+        val constraint = added.declaration as? NeverDecl ?: return emptyList()
         val version = added.version
-        val subject = prohibition.requirement?.subject ?: Sentences.leftmostName(prohibition.target)
+        val subject = constraint.requirement?.subject ?: Sentences.leftmostName(constraint.target)
         val base = version.baseOf(subject)
         if (base !in before.keptBaseShapes || base !in version.keptBaseShapes) return emptyList()
-        val forbidden = DeclarationSentences.forbidden(prohibition, version) ?: return emptyList()
-        val connective = if (prohibition.requirement != null) "unless" else "when"
+        val forbidden = DeclarationSentences.forbidden(constraint, version) ?: return emptyList()
+        val connective = if (constraint.requirement != null) "unless" else "when"
         val sentence = "${Sentences.capitalized(Sentences.withArticle(subject))} stored before this change is now forbidden " +
             "$connective $forbidden. While such ${Sentences.withArticle(subject)} is stored, every new $base is refused, " +
             "and the refusal names the stored one."

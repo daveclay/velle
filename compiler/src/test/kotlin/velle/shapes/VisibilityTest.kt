@@ -152,7 +152,7 @@ class VisibilityTest {
             val product = (rej.pivots + rej.witnesses).single { it.shape == "Product" }
             assertFalse("cost" in product.fields, "the staff member learns the price was refused, not the cost: $rej")
             assertTrue(rej.evaluation.none { it is EvalStep.Read && it.member == "cost" }, rej.evaluation.toString())
-            assertTrue("cost = " !in rej.message, rej.message) // the prohibition's text names the field; the data never shows its value
+            assertTrue("cost = " !in rej.message, rej.message) // the constraint's text names the field; the data never shows its value
             // the same refusal for an administrator assigned to the vendor carries the cost
             assertIs<CommitResult.Accepted>(sys.commit("AssignVendor", mapOf("staff" to w.admin, "vendor" to w.acme), actor = w.admin))
             val r2 = sys.commit("ChangePrice", mapOf("product" to w.widget, "price" to BigDecimal("3")), actor = w.admin)

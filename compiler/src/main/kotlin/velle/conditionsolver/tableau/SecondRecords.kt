@@ -56,7 +56,7 @@ data class SecondRecordResult(val advisories: List<SecondRecordAdvisory>, val dr
 internal class SecondRecords(private val conditions: Conditions, private val search: WitnessSearch) {
     private val model = conditions.model
     private val resolver = ConditionResolver(model, readHeld = true)
-    private val tableau by lazy { Tableau(conditions, prohibitionUse = ProhibitionUse.ALL) }
+    private val tableau by lazy { Tableau(conditions, constraintUse = ConstraintUse.ALL) }
 
     private class Candidate(val rule: String, val subject: String, val trigger: String, val created: String, val field: String)
 

@@ -3,9 +3,9 @@ package velle.validation
 import velle.*
 import velle.spec.partsJoinedByOr
 
-// ── A8 (advisory): a prohibition that is a required declaration (Reference §21) ──
+// ── A8 (advisory): a constraint that is a required declaration (Reference §21) ──
 //
-// A prohibition over a base shape that only forbids optional fields absent
+// A constraint over a base shape that only forbids optional fields absent
 // on every record admits nothing the required declaration does not; the
 // author almost certainly meant the declaration.
 
@@ -18,8 +18,8 @@ internal fun Validator.checkNeverMakesRequired() {
         val fields = forbiddenTests.map { disjunct -> optionalFieldForbiddenAbsent(disjunct, shape) ?: continue }
         val fieldNames = fields.joinToString(" and ") { field -> "'${field.name}'" }
         val requiredDeclarations = fields.joinToString(" and ") { field -> "'${field.name}: ${Printer.type(requiredType(field.type))}'" }
-        val declarationKind = if (never.requirement != null) "requirement" else "prohibition"
-        diagnostics.add(Diagnostic("A8", "${Printer.prohibition(never)} only makes $fieldNames required on every ${shape.name}; " +
+        val declarationKind = if (never.requirement != null) "requirement" else "constraint"
+        diagnostics.add(Diagnostic("A8", "${Printer.constraint(never)} only makes $fieldNames required on every ${shape.name}; " +
             "declare $requiredDeclarations and drop the $declarationKind", advisory = true))
     }
 }

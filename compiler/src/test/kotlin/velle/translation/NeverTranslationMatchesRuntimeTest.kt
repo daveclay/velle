@@ -12,11 +12,11 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Small prohibitions and rule bodies built at random, each asked whether the rule's firing keeps the prohibition
+ * Small constraints and rule bodies built at random, each asked whether the rule's firing keeps the constraint
  * ([NeverQuestions], the question of checks.md V10, V26, and V29), and committed through the real runtime on records
- * built at random (`Replay.ofProhibition`, which applies the mutations `RuleFiring` computes through
- * `CommitProcessor`). The translation must never prove a firing keeps a prohibition when the runtime finds records,
- * allowed by every prohibition taken to hold, that the firing leaves in the forbidden state. The seed is fixed and
+ * built at random (`Replay.ofConstraint`, which applies the mutations `RuleFiring` computes through
+ * `CommitProcessor`). The translation must never prove a firing keeps a constraint when the runtime finds records,
+ * allowed by every constraint taken to hold, that the firing leaves in the forbidden state. The seed is fixed and
  * printed, so a failure is found again by its seed.
  */
 class NeverTranslationMatchesRuntimeTest {
@@ -25,7 +25,7 @@ class NeverTranslationMatchesRuntimeTest {
     private val cases = 900
     private val worldsPerCase = 40
 
-    private val prohibitions = listOf(
+    private val constraints = listOf(
         "Task where count < 0", "Task where count > 3", "Task where done and label is none",
         "Task where count(notes) > 2", "Task where exists (Note where task == this and kind == \"b\")",
         "Note where kind == \"b\"", "Task where sum(notes, size) < 0", "Task where done and not exists Note for this",
@@ -35,7 +35,7 @@ class NeverTranslationMatchesRuntimeTest {
         "Task where notes is empty and done", "Task where sum(Note where task == this and kind == \"a\", size) > 3",
         "Task where count(notes) > 0 and notes is empty", "Person where this is held and name == \"x\"",
         "Task where done and exists (Note where task == this and size > 2)",
-        // a collection that holds a record holds one every prohibition over its shape speaks of, and a limit of one makes two found in it one record
+        // a collection that holds a record holds one every constraint over its shape speaks of, and a limit of one makes two found in it one record
         "Note where task.done", "Note where size > task.count", "Task where notes is not empty and count > 2",
         "Task where count(notes) > 1",
         "Task where exists (Note where task == this and size < 0)", "Person where this is held and name != \"x\"",
@@ -86,13 +86,13 @@ class NeverTranslationMatchesRuntimeTest {
     """.trimIndent()
 
     @Test
-    fun `no firing is proven to keep a prohibition when the runtime finds one it breaks`() {
+    fun `no firing is proven to keep a constraint when the runtime finds one it breaks`() {
         println("NeverTranslationMatchesRuntimeTest seed: $seed")
         val random = Random(seed)
         val tally = linkedMapOf("proven" to 0, "shown wrong" to 0, "not proven" to 0)
         repeat(cases) { case ->
-            val never = prohibitions.random(random)
-            val assumed = (prohibitions - never).random(random)
+            val never = constraints.random(random)
+            val assumed = (constraints - never).random(random)
             val onSchedule = random.nextBoolean()
             val body = List(random.nextInt(1, 4)) { statements.random(random) }
             val source = spec(never, assumed, conditions.random(random), onSchedule, body)
@@ -100,10 +100,10 @@ class NeverTranslationMatchesRuntimeTest {
             if (model.diagnostics.isNotEmpty()) return@repeat
             val rule = model.rules.getValue("Work")
             val asked = model.nevers[0]
-            // a firing without a request may take every prohibition as holding before it; any other, only the one asked
+            // a firing without a request may take every constraint as holding before it; any other, only the one asked
             val held = if (onSchedule) model.nevers.toList() else listOf(asked)
             val moment = if (onSchedule) FiringMoment.NO_CALLER else FiringMoment.ANY
-            val answer = Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheProhibition(rule, asked, moment, held).answer }
+            val answer = Solver.forOneQuestion().use { solver -> NeverQuestions(model, solver).keepsTheConstraint(rule, asked, moment, held).answer }
             tally.merge(nameOf(answer), 1, Int::plus)
             if (answer is ConditionAnswer.NotProven && answer.reason is NotProvenReason.FaultInVelle) fail("case $case, seed $seed: ${answer.reason}\n$source")
             if (answer == ConditionAnswer.Proven) checkNoWorldBreaks(model, NeverReplay(rule, asked, onSchedule, held), random, case, source)
@@ -121,8 +121,8 @@ class NeverTranslationMatchesRuntimeTest {
     private fun checkNoWorldBreaks(model: Model, asked: NeverReplay, random: Random, case: Int, source: String) {
         repeat(worldsPerCase) {
             val example = randomWorld(random)
-            if (Replay.ofProhibition(model, example, asked) == ProhibitionReplayed.Confirmed) {
-                fail("case $case, seed $seed: proven, but firing for ${example.describedInWords("Task")} breaks the prohibition\n$source")
+            if (Replay.ofConstraint(model, example, asked) == ConstraintReplayed.Confirmed) {
+                fail("case $case, seed $seed: proven, but firing for ${example.describedInWords("Task")} breaks the constraint\n$source")
             }
         }
     }

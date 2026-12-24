@@ -32,11 +32,11 @@ class SumTest {
     private fun probe(
         extra: String,
         predicate: String,
-        use: ProhibitionUse = ProhibitionUse.ALL,
+        use: ConstraintUse = ConstraintUse.ALL,
         useSumFacts: Boolean = true,
     ): Verdict {
         val conditions = Conditions(Model(Parser.parse("$base\n$extra\nshape Probe = Invoice where $predicate")))
-        return Tableau(conditions, prohibitionUse = use, useSumFacts = useSumFacts, closeCollections = false)
+        return Tableau(conditions, constraintUse = use, useSumFacts = useSumFacts, closeCollections = false)
             .canHold("Invoice", conditions.expanded(conditions.refinement("Probe")!!.condition))
     }
 
@@ -45,14 +45,14 @@ class SumTest {
     private fun assertNoClash(verdict: Verdict) = assertIs<Verdict.NoClashFound>(verdict, verdict.lines().joinToString("\n"))
 
     @Test
-    fun `positive amounts from a prohibition keep a sum from going below zero`() {
-        for (use in listOf(ProhibitionUse.BETWEEN_COMMITS, ProhibitionUse.ALL)) {
+    fun `positive amounts from a constraint keep a sum from going below zero`() {
+        for (use in listOf(ConstraintUse.BETWEEN_COMMITS, ConstraintUse.ALL)) {
             val text = explanation(probe(positivePayments, "sum(payments, amount) < 0", use))
             println(text)
             assertTrue(Regex("sum\\(.*, amount\\) >= 0 \\* count\\(").containsMatchIn(text), text)
-            assertTrue("every Payment has amount > 0 (prohibition 1)" in text, text)
+            assertTrue("every Payment has amount > 0 (constraint 1)" in text, text)
         }
-        assertNoClash(probe(positivePayments, "sum(payments, amount) < 0", ProhibitionUse.OFF))
+        assertNoClash(probe(positivePayments, "sum(payments, amount) < 0", ConstraintUse.OFF))
         assertNoClash(probe(positivePayments, "sum(payments, amount) >= 0"))
     }
 
@@ -62,14 +62,14 @@ class SumTest {
             shape Adjustment { payment: one Payment }
             rule Zero when Adjustment { payment.amount = 0 }
         """
-        assertNoClash(probe(rule, "sum(payments, amount) < 0", ProhibitionUse.BETWEEN_COMMITS))
-        assertIs<Verdict.Contradictory>(probe(rule, "sum(payments, amount) < 0", ProhibitionUse.ALL))
-        // A rule that creates payments does not move a prohibition about the amount of one payment.
+        assertNoClash(probe(rule, "sum(payments, amount) < 0", ConstraintUse.BETWEEN_COMMITS))
+        assertIs<Verdict.Contradictory>(probe(rule, "sum(payments, amount) < 0", ConstraintUse.ALL))
+        // A rule that creates payments does not move a constraint about the amount of one payment.
         val creating = positivePayments + """
             shape Pay { invoice: one Invoice }
             rule Charge when Pay { Payment from { invoice: invoice, amount: 5 } }
         """
-        assertIs<Verdict.Contradictory>(probe(creating, "sum(payments, amount) < 0", ProhibitionUse.BETWEEN_COMMITS))
+        assertIs<Verdict.Contradictory>(probe(creating, "sum(payments, amount) < 0", ConstraintUse.BETWEEN_COMMITS))
     }
 
     @Test
@@ -99,15 +99,15 @@ class SumTest {
     }
 
     @Test
-    fun `a part of the filter gives the limit even with prohibitions off`() {
-        val verdict = probe("", "sum(payments where amount > 0, amount) < 0", ProhibitionUse.OFF)
+    fun `a part of the filter gives the limit even with constraints off`() {
+        val verdict = probe("", "sum(payments where amount > 0, amount) < 0", ConstraintUse.OFF)
         val text = explanation(verdict)
         println(text)
         assertTrue("from the filter of the collection" in text, text)
         // A filter that does not bound the amount gives nothing.
-        assertNoClash(probe("", "sum(payments where amount != 3, amount) < 0", ProhibitionUse.OFF))
+        assertNoClash(probe("", "sum(payments where amount != 3, amount) < 0", ConstraintUse.OFF))
         // A part that reads another record is not used.
-        assertNoClash(probe("", "sum(payments where invoice.customer == \"a\", amount) < 0", ProhibitionUse.OFF))
+        assertNoClash(probe("", "sum(payments where invoice.customer == \"a\", amount) < 0", ConstraintUse.OFF))
     }
 
     @Test

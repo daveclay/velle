@@ -28,10 +28,10 @@ internal fun Validator.checkRulesKeepOneRecordLimits() {
     for ((never, limit) in oneMemberLimitsByNever()) checkRulesKeep(DeclaredLimit(never, limit))
 }
 
-/** A limit of one record with the prohibition that declares it. */
+/** A limit of one record with the constraint that declares it. */
 internal class DeclaredLimit(val never: NeverDecl, val limit: OneMemberLimit) {
-    /** The prohibition as the author wrote it, between quotes. */
-    val written: String get() = "'${never.keyword} (${Printer.prohibitionBody(never)})'"
+    /** The constraint as the author wrote it, between quotes. */
+    val written: String get() = "'${never.keyword} (${Printer.constraintBody(never)})'"
 }
 
 /** A rule that creates a record the limit counts, for its own record, and the shape it creates. */

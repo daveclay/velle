@@ -63,7 +63,7 @@ class TryCommandTest {
         assertEquals(CommandOutcome.DONE, outcome.exitCode, outcome.text)
         assertTrue(
             "Refused.\n\n" +
-                "The prohibition that refused it:\n\n" +
+                "The constraint that refused it:\n\n" +
                 "- A LineItem is refused when its quantity is at most 0.\n" +
                 "  In the spec: billing.velle, line 89, `never (LineItem where quantity <= 0)`\n\n" +
                 "The reason the system gave:\n" in outcome.text,

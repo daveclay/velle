@@ -93,7 +93,7 @@ class ActorTest {
         val model = Model(Parser.parse(spec))
         val gate = model.nevers.filter { it.fromActorClause }
         assertEquals(listOf("HireStaff requires actor to be Administrator", "Renewal requires admin to be Administrator"),
-            gate.map { Printer.prohibition(it) })
+            gate.map { Printer.constraint(it) })
     }
 
     @Test
@@ -222,7 +222,7 @@ class ActorTest {
     }
 
     @Test
-    fun `a durable act stores its actor under the bound name, read by a prohibition and a scheduled rule`() {
+    fun `a durable act stores its actor under the bound name, read by a constraint and a scheduled rule`() {
         val sys = newSystem()
         sys.scope {
             val ada = sys.admin()
@@ -235,7 +235,7 @@ class ActorTest {
             sys.tick("Daily")
             val reminder = sys.instancesOf("Reminder").single()
             assertEquals(ada, sys.get(reminder, "sentTo"), "the daily sweep read the renewal's stored actor")
-            // never again: the own-renewal prohibition reads the actor in the act's scope
+            // never again: the own-renewal constraint reads the actor in the act's scope
             val own = sys.commit("Renewal", mapOf("pharmacist" to priya, "expiresOn" to LocalDate.of(2028, 1, 1)), actor = priya)
             assertIs<CommitResult.Refused>(own)
         }

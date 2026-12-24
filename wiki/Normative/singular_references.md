@@ -15,7 +15,7 @@ first(Shape where field == expr)
 
 - **`(Shape where key == expr)`** is one record or absent when the filter names every field of a key of `Shape` with `==` and compares each with a value that is present ([Reference §10, "Reading the one related record"](Reference-10-Predicate-expressions#reading-the-one-related-record); check [V36](checks#v36--a-filter-over-a-key-is-one-record)). The key is the proof, declared on the shape.
 
-- **`(Shape for expr)`** says there is at most one matching record. It matches by type: the one to-one field of `Shape` whose type matches `expr`'s type is the field compared. It is legal only when exactly one field type-matches (otherwise [V13](checks#v13--ambiguity-is-a-connected-diagnostic), and the `where`-filtered form is the fix). When `Shape` is a refinement, the spec must also declare that there is at most one, with a prohibition (otherwise [V12](checks#v12--singular-reference-proofs), and `latest` or `first` is the fix). The read says at most one, not one: when no record matches, the read is absent, as `latest`/`first` and the key filter are.
+- **`(Shape for expr)`** says there is at most one matching record. It matches by type: the one to-one field of `Shape` whose type matches `expr`'s type is the field compared. It is legal only when exactly one field type-matches (otherwise [V13](checks#v13--ambiguity-is-a-connected-diagnostic), and the `where`-filtered form is the fix). When `Shape` is a refinement, the spec must also declare that there is at most one, with a constraint (otherwise [V12](checks#v12--singular-reference-proofs), and `latest` or `first` is the fix). The read says at most one, not one: when no record matches, the read is absent, as `latest`/`first` and the key filter are.
 - **`latest(...)`/`first(...)`** say nothing about how many records match. They pick one by order, and the order is named with `by`. Whenever the spec does not say there is at most one, this is the spelling to write.
 
 One spelling that is **not** a value: a bare parenthesized filter, `(Shape where field == expr)`, standing alone. `Shape where ...` is Velle's set-denotation — what you write inside `exists (...)`, `count(...)`, `latest(...)` — and a set expression can't stand in element position; nothing in it says "there is one." Wrap it in a selector (`latest(...)`) or, where the proof holds, use the `for` form.
@@ -32,7 +32,7 @@ A key on the reference field, `batch: one Batch unique` on `BatchSubmission` ([R
 
 *(v0 note: base-shape singularity is currently enforced at runtime — a non-singular match fails the evaluation — rather than proven at compile time; a key makes the runtime check unreachable.)*
 
-## Refinements: a prohibition says there is at most one
+## Refinements: a constraint says there is at most one
 
 The record read may be a member of a **refinement**. This is the most common use, because "at most one" is usually true of a state and not of a shape: an account has at most one **open** flag, and many flags over the years.
 
@@ -42,13 +42,13 @@ shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResoluti
 flag: (OpenDelinquencyFlag for this)         -- the one open flag for this account
 ```
 
-The compiler accepts the read when the spec declares the limit as a prohibition ([Reference §21](Reference-21-never)):
+The compiler accepts the read when the spec declares the limit as a constraint ([Reference §21](Reference-21-never)):
 
 ```
 never (Account where count(OpenDelinquencyFlag where account == this) > 1)
 ```
 
-The prohibition is read in three parts.
+The constraint is read in three parts.
 
 - `Account` is the shape of the record after `for`: the shape the field `account` is declared to hold.
 - `OpenDelinquencyFlag` is the refinement the read names.
@@ -56,17 +56,17 @@ The prohibition is read in three parts.
 
 `>= 2` in place of `> 1` is accepted. So is the same limit written as a requirement, `Account requires count(OpenDelinquencyFlag where account == this) <= 1`.
 
-The prohibition is a constraint. It is checked at the end of every transaction, and a transaction that would leave an account with two open flags is refused whole. So the read never finds two, whatever the rules of the spec do.
+The constraint is a constraint. It is checked at the end of every transaction, and a transaction that would leave an account with two open flags is refused whole. So the read never finds two, whatever the rules of the spec do.
 
-To accept the read, the compiler looks for the prohibition and reads no rule. Separately, it rejects rules that it finds opening two flags for one account inside one transaction ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record)). A spec in which a request can try to open a second flag for an account that already has one is accepted. The request that would open the second flag is refused when the system runs, with a reason that names the prohibition.
+To accept the read, the compiler looks for the constraint and reads no rule. Separately, it rejects rules that it finds opening two flags for one account inside one transaction ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record)). A spec in which a request can try to open a second flag for an account that already has one is accepted. The request that would open the second flag is refused when the system runs, with a reason that names the constraint.
 
-A read by another field needs its own prohibition. With `reviewer: one Member` also on the flag, `(OpenDelinquencyFlag for member)` needs `never (Member where count(OpenDelinquencyFlag where reviewer == this) > 1)`.
+A read by another field needs its own constraint. With `reviewer: one Member` also on the flag, `(OpenDelinquencyFlag for member)` needs `never (Member where count(OpenDelinquencyFlag where reviewer == this) > 1)`.
 
 These do not earn the read:
 
-- a prohibition over a refinement of the shape, such as `never (Delinquent where count(...) > 1)`, since it limits only some accounts;
-- a prohibition with a further condition beside the count;
-- a prohibition over a transient act, which refuses a request and says nothing about the flags an account holds;
+- a constraint over a refinement of the shape, such as `never (Delinquent where count(...) > 1)`, since it limits only some accounts;
+- a constraint with a further condition beside the count;
+- a constraint over a transient act, which refuses a request and says nothing about the flags an account holds;
 - a count written another way, such as `count(OpenDelinquencyFlag for this) > 1`.
 
 ## Worked example: episodes
@@ -103,17 +103,17 @@ rule OpenDelinquencyEpisode
 -- when the account recovers, close the episode by resolving its one open flag
 rule CloseDelinquencyEpisode when leaving Delinquent {
     DelinquencyResolution from {
-        flag: (OpenDelinquencyFlag for this)      -- ✔ accepted: the prohibition says there is at most one
+        flag: (OpenDelinquencyFlag for this)      -- ✔ accepted: the constraint says there is at most one
         resolvedOn: today
     }
 }
 ```
 
-The opening rule tests that the account has no open flag before it creates one. The prohibition states the same limit for the whole spec, and it is the prohibition the compiler reads.
+The opening rule tests that the account has no open flag before it creates one. The constraint states the same limit for the whole spec, and it is the constraint the compiler reads.
 
 ## What's illegal, and the fix
 
-**A refinement with no prohibition.** Nothing in the spec says an account has at most one open flag:
+**A refinement with no constraint.** Nothing in the spec says an account has at most one open flag:
 
 ```
 rule Remind when Reminder {
@@ -158,7 +158,7 @@ flag: latest(DelinquencyFlag for this by flaggedOn)   -- ✔ picks one
 
 ```
 flag: (OpenDelinquencyFlag where account == this)     -- ✘ not a value: a set expression (V36), unless `account` is a key
-flag: (OpenDelinquencyFlag for this)                  -- ✔ where a prohibition says there is at most one
+flag: (OpenDelinquencyFlag for this)                  -- ✔ where a constraint says there is at most one
 flag: latest(OpenDelinquencyFlag where account == this)  -- ✔ always, with `by` naming the order
 ```
 
@@ -166,9 +166,9 @@ With `account: one Account unique` on `DelinquencyFlag` the first line is legal:
 
 **A transient act as the subject.** `(TransientShape for x)` is illegal everywhere outside the act's own transaction — a transient act is not kept after its commit, so there is no instance to select (check [V17](checks#v17--transient-isolation); [Reference §4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). Read the durable outcomes its rules produced instead.
 
-## `exists` needs no prohibition
+## `exists` needs no constraint
 
-The same refinements work after `exists` with no prohibition at all, since `exists` does not care how many there are:
+The same refinements work after `exists` with no constraint at all, since `exists` does not care how many there are:
 
 ```
 not exists OpenDelinquencyFlag for this

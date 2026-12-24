@@ -128,7 +128,7 @@ once"; Dave, 2026-11-28).
 
 - Opening paragraphs state the rules and the next free tag
   (`next free: OQ<n>`). `tools/work open` raises the number.
-- Sections are the part of Velle an OQ changes (Calibration, Prohibitions,
+- Sections are the part of Velle an OQ changes (Calibration, Constraints,
   Validator proofs, Expressions, Acts, Serialization domains, Describing
   and comparing a spec, Compiler messages, Spec generation, Reads, Serving,
   Velle UI, Runtime, Deletion, Larger language questions, Examples and

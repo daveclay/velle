@@ -10,7 +10,7 @@ package velle
 class ActDescription(private val model: Model) {
     private val catalog = KindCatalog(model)
     private val mayFire by lazy { RuleGraphGen.mayFire(model, catalog) }
-    private val doorProhibitions by lazy { Validator(model).doorNevers.map { index -> model.nevers[index] } }
+    private val doorConstraints by lazy { Validator(model).doorNevers.map { index -> model.nevers[index] } }
 
     /** The description of the act named [act], one sentence per line. */
     fun of(act: String): String {
@@ -27,14 +27,14 @@ class ActDescription(private val model: Model) {
     }
 
     private fun refusals(act: String, record: String): List<String> =
-        doorProhibitions.filter { prohibition -> subjectOf(prohibition) == act }.map { prohibition ->
-            val forbidden = DeclarationSentences.forbidden(prohibition, model.shapes.keys)
+        doorConstraints.filter { constraint -> subjectOf(constraint) == act }.map { constraint ->
+            val forbidden = DeclarationSentences.forbidden(constraint, model.shapes.keys)
             if (forbidden != null) "${Sentences.capitalized(record)} is refused when $forbidden."
-            else "${Sentences.capitalized(record)} is refused by `${Printer.prohibition(prohibition)}`."
+            else "${Sentences.capitalized(record)} is refused by `${Printer.constraint(constraint)}`."
         }
 
-    private fun subjectOf(prohibition: NeverDecl): String {
-        val subject = prohibition.requirement?.subject ?: Sentences.leftmostName(prohibition.target)
+    private fun subjectOf(constraint: NeverDecl): String {
+        val subject = constraint.requirement?.subject ?: Sentences.leftmostName(constraint.target)
         return model.baseOf(subject) ?: subject
     }
 
@@ -65,5 +65,5 @@ class ActDescription(private val model: Model) {
     }
 
     private fun closing(): String =
-        "Every prohibition in the spec is checked when its work is done; a refusal names the prohibition it broke."
+        "Every constraint in the spec is checked when its work is done; a refusal names the constraint it broke."
 }

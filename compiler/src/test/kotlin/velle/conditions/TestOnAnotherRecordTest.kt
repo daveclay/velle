@@ -83,7 +83,7 @@ class TestOnAnotherRecordTest {
     }
 
     @Test
-    fun `a test on the filter's record is not matched against a prohibition on the subject`() {
+    fun `a test on the filter's record is not matched against a constraint on the subject`() {
         assertEquals(listOf("V11"), codesOf(presenceShapes, """
             never (Thread where owner is some and reviewer is none)
             shape ThreadReviewedByAda = Thread where exists (comments where owner is some and this.reviewer.name == "Ada")
@@ -189,7 +189,7 @@ class TestOnAnotherRecordTest {
     }
 
     @Test
-    fun `a prohibition on the subject is matched against a test on the subject from inside a filter`() {
+    fun `a constraint on the subject is matched against a test on the subject from inside a filter`() {
         assertEquals(emptyList(), codesOf(presenceShapes, """
             never (Thread where owner is some and reviewer is none)
             shape ThreadReviewedByAda = Thread where owner is some and exists (comments where words == this.reviewer.name)
@@ -226,7 +226,7 @@ class TestOnAnotherRecordTest {
     }
 
     @Test
-    fun `a comparison on the subject written inside a filter is matched against a prohibition on the subject`() {
+    fun `a comparison on the subject written inside a filter is matched against a constraint on the subject`() {
         val shapes = """
             act Member { name: text }
             act Thread { state: text, reviewer: one Member? }
@@ -242,7 +242,7 @@ class TestOnAnotherRecordTest {
     }
 
     @Test
-    fun `a comparison that reads the filter's record is not matched against a prohibition on the subject`() {
+    fun `a comparison that reads the filter's record is not matched against a constraint on the subject`() {
         assertEquals(listOf("V11"), codesOf("""
             act Member { name: text }
             act Thread { state: text, reviewer: one Member? }

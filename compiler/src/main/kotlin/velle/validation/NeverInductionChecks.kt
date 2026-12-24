@@ -7,7 +7,7 @@ import velle.translation.FiringMoment
 //
 // A constraint holds after every commit only if every kind of
 // state change keeps it. V26 adds the deleters (OQ37); V29 adds the
-// firings with no caller. A refusal, a prohibition over a transient act
+// firings with no caller. A refusal, a constraint over a transient act
 // (Reference §21), binds the caller at the request and nothing afterwards:
 // no act instance exists at a tick or behind the after-commit boundary for
 // the firing to leave in the forbidden state, so neither check reads it.
@@ -15,7 +15,7 @@ import velle.translation.FiringMoment
 /** The base shape [never] forbids records of, null when it has none. */
 private fun Validator.forbiddenBase(never: NeverDecl): String? = model.baseOfExpr(never.target)
 
-/** Whether [never] is a refusal: a prohibition over a transient act. */
+/** Whether [never] is a refusal: a constraint over a transient act. */
 internal fun Validator.isRefusal(never: NeverDecl): Boolean =
     forbiddenBase(never)?.let { base -> base in model.transients } == true
 
@@ -27,7 +27,7 @@ private fun Validator.consultedBases(summary: ReadSummary): Set<String> =
 // an instance of the `never`'s own base only shrinks the forbidden set;
 // deleting an instance of any other shape the predicate consults can flip
 // membership either way, so the solver is asked whether the deleting rule's
-// firing keeps the prohibition (NeverProofs.kt).
+// firing keeps the constraint (NeverProofs.kt).
 internal fun Validator.checkNeverDeleters() {
     if (model.deleteSites.isEmpty()) return
     for (never in model.nevers) {
@@ -36,11 +36,11 @@ internal fun Validator.checkNeverDeleters() {
         val consultedOtherBases = consultedBases(summary) - setOfNotNull(forbiddenBase(never))
         for (site in model.deleteSites) {
             if (site.shape !in consultedOtherBases && !summary.opaque) continue
-            // a delete that a request sets off works within the prohibition: the runtime turns the request away
+            // a delete that a request sets off works within the constraint: the runtime turns the request away
             if (!firesWithoutARequest(site.rule)) continue
-            val verdict = keepsTheProhibition(site.rule, never, FiringMoment.NO_CALLER)
+            val verdict = keepsTheConstraint(site.rule, never, FiringMoment.NO_CALLER)
             val whatTheRuleDoes = "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}"
-            reportFiringWithoutARequest("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, prohibition -> fieldsLeftOpenInWords(rule, prohibition) }
+            reportFiringWithoutARequest("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, constraint -> fieldsLeftOpenInWords(rule, constraint) }
         }
     }
 }
@@ -51,10 +51,10 @@ internal fun Validator.checkNeverDeleters() {
 // the firing has no caller to answer, the rule's guard never disarms, and
 // the same subject is refused at every tick. The spec instructs and
 // forbids the same record. A record the firing creates whose shape the
-// prohibition consults (its own base included: creation can grow the
+// constraint consults (its own base included: creation can grow the
 // forbidden set, where deletion only shrinks it, V26) is the case, and the
 // solver is asked whether the firing without a request keeps the
-// prohibition (NeverProofs.kt). A commit-triggered rule is not here: its
+// constraint (NeverProofs.kt). A commit-triggered rule is not here: its
 // rejection answers the act that triggered it, and the caller is told
 // (Reference §21).
 internal fun Validator.checkUncalledCreations() {
@@ -74,7 +74,7 @@ private fun Validator.checkUncalledCreationsOf(rule: RuleDecl, never: NeverDecl,
     for (creation in rule.body.statements().filterIsInstance<Creation>()) {
         val createdBase = model.baseOf(creation.shape) ?: creation.shape
         if (createdBase !in consultedBases && !readsOpaquely) continue
-        val verdict = keepsTheProhibition(rule, never, FiringMoment.NO_CALLER)
+        val verdict = keepsTheConstraint(rule, never, FiringMoment.NO_CALLER)
         val whatTheRuleDoes = "rule '${rule.name}' creates a '${creation.shape}' ${whenTheRuleFiresWithoutARequest(rule)}"
         reportFiringWithoutARequest("V29", whatTheRuleDoes, rule, never, verdict)
     }

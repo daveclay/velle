@@ -59,7 +59,7 @@ private fun Validator.sentenceReadBeforeItsRule(never: NeverDecl, assignment: Wr
     val request = model.basesOfExpr(never.target).joinToString(" or ")
     val article = if (request.first().lowercaseChar() in "aeiou") "an" else "a"
     val record = assignment.owner
-    return "the '${never.keyword}' (${Printer.prohibitionBody(never)}) is read when $article $request arrives, before rule " +
+    return "the '${never.keyword}' (${Printer.constraintBody(never)}) is read when $article $request arrives, before rule " +
         "'${assignment.rule.name}' assigns '$record.${assignment.member.name}'. The sentence turns away $article $request that finds " +
         "the $record in that state, and does not stop $article $request that leaves the $record in that state. If the sentence " +
         "is about the $record once the $request is handled, write the sentence over '$record' (Reference §21)"

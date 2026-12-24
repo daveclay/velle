@@ -158,7 +158,7 @@ class DescribePartsTest {
     }
 
     @Test
-    fun `the record a prohibition is over is not said again in its condition`() {
+    fun `the record a constraint is over is not said again in its condition`() {
         val gallery = "../examples/gallery/gallery.velle"
         val text = Cli.run(listOf("describe", gallery)).text
 

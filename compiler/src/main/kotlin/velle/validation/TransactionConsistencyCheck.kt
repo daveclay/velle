@@ -14,28 +14,28 @@ import velle.translation.TransactionAsked
 import velle.translation.TransactionVerdict
 import velle.translation.UnknownMet
 
-// ── V41: a rule and a prohibition that cannot both take effect ───────────
+// ── V41: a rule and a constraint that cannot both take effect ───────────
 //
-// A rule says "do this when that holds" and a prohibition says "this is never so". They contradict each other
+// A rule says "do this when that holds" and a constraint says "this is never so". They contradict each other
 // when the rule cannot fire inside an act's transaction without the transaction closing in the state the
-// prohibition forbids. A prohibition that turns some requests away is the logic its author wrote: the rule
+// constraint forbids. A constraint that turns some requests away is the logic its author wrote: the rule
 // fires for the others, and both statements take effect.
 //
-// For each rule that fires only inside an act's transaction, and each prohibition the rule's body can change,
+// For each rule that fires only inside an act's transaction, and each constraint the rule's body can change,
 // the compiler follows every way the rule can come to fire: an act's commit, then each rule its commit sets
 // off in turn, up to [MOST_RULES_IN_A_ROW]. The solver is asked of each such row whether a record the
 // transaction named is always in the forbidden state once the rule's body has committed
 // (`translation/TransactionQuestions.kt`). The row follows one order of firings; rules chosen at one commit
 // whose order matters are V15's to refuse.
 //
-// The rule and the prohibition contradict each other when every row that can happen always leaves a
+// The rule and the constraint contradict each other when every row that can happen always leaves a
 // forbidden record and nothing the compiler did not follow could change that, which is an error. Otherwise,
 // when some row always leaves one, or the solver could not tell, the compiler says so in a note and the
 // spec compiles.
 //
-// A row that keeps the prohibition only through a value the translation did not work out, such as a `count`
+// A row that keeps the constraint only through a value the translation did not work out, such as a `count`
 // over stored records, is run: the runtime is given an example of the row and commits the act as a dry run
-// (`translation/Replay.kt`, `ofTransaction`). A run in which the rule fired and the prohibition was kept
+// (`translation/Replay.kt`, `ofTransaction`). A run in which the rule fired and the constraint was kept
 // shows that both take effect, whatever the translation left out, and nothing is reported. With no such run
 // the compiler says in a note that it could not tell.
 
@@ -47,26 +47,26 @@ private class RowsFromAnAct(val act: String, val rows: List<List<RuleDecl>>, val
 /** One row of rules from [act]'s commit, with what the solver said of it. */
 private class RowAnswered(val act: String, val answer: TransactionAnswer)
 
-/** What the rows of one rule against one prohibition came to. */
+/** What the rows of one rule against one constraint came to. */
 private class RowsAnswered(val rows: List<RowAnswered>, val cutShort: Boolean) {
     private fun rowsWith(verdict: TransactionVerdict) = rows.filter { row -> row.answer.verdict == verdict }
 
-    val canKeepIt: Boolean get() = rowsWith(TransactionVerdict.CAN_KEEP_THE_PROHIBITION).isNotEmpty()
+    val canKeepIt: Boolean get() = rowsWith(TransactionVerdict.CAN_KEEP_THE_CONSTRAINT).isNotEmpty()
     val alwaysLeavesOne: Boolean get() = rowsWith(TransactionVerdict.ALWAYS_LEAVES_A_FORBIDDEN_RECORD).isNotEmpty()
     val solverCouldNotTell: Boolean get() = rowsWith(TransactionVerdict.COULD_NOT_TELL).isNotEmpty()
     val actsThatAlwaysLeaveOne: List<String> get() = rowsWith(TransactionVerdict.ALWAYS_LEAVES_A_FORBIDDEN_RECORD).map { row -> row.act }.distinct()
 
     /**
-     * The values the translation did not work out in the rows that keep the prohibition; empty when one of them
+     * The values the translation did not work out in the rows that keep the constraint; empty when one of them
      * met none, since that row keeps it whatever those values are.
      */
     val unknownsOnTheWayToKeepingIt: Set<UnknownMet> get() {
-        val keeping = rowsWith(TransactionVerdict.CAN_KEEP_THE_PROHIBITION).map { row -> row.answer.unknowns }
+        val keeping = rowsWith(TransactionVerdict.CAN_KEEP_THE_CONSTRAINT).map { row -> row.answer.unknowns }
         return if (keeping.any { unknowns -> unknowns.isEmpty() }) emptySet() else keeping.flatten().toSet()
     }
 }
 
-internal fun Validator.checkRulesAgainstProhibitions() {
+internal fun Validator.checkRulesAgainstConstraints() {
     // a spec another check refuses is not asked: its conditions may have no reading for the solver to give
     if (diagnostics.any { diagnostic -> !diagnostic.advisory }) return
     val rulesInside = rulesFiringOnlyInsideATransaction()
@@ -74,7 +74,7 @@ internal fun Validator.checkRulesAgainstProhibitions() {
     val firedBy = rulesInside.associateWith { rule -> rulesFiredByCommitsOf(rule, rulesInside) }
     for (never in model.nevers.filterNot { never -> model.summaryOfRefExpr(never.target).readsTime || isARefusalReadBeforeAnyRule(never) }) {
         for (rule in rulesInside.filter { rule -> changesWhatItReads(rule, never) }) {
-            checkRuleAgainstProhibition(rule, never, rulesInside, firedBy)
+            checkRuleAgainstConstraint(rule, never, rulesInside, firedBy)
         }
     }
 }
@@ -101,16 +101,16 @@ private fun Validator.rulesFiringOnlyInsideATransaction(): List<RuleDecl> =
 
 /** [never] read as a rule's condition, so that what can move a record into or out of it is asked as it is of a rule. */
 private fun Validator.asACondition(never: NeverDecl, trigger: Trigger): RuleDecl =
-    RuleDecl("the prohibition ${model.nevers.indexOf(never)} ${trigger.name}", trigger, never.target, null, emptyList(), false, emptyList())
+    RuleDecl("the constraint ${model.nevers.indexOf(never)} ${trigger.name}", trigger, never.target, null, emptyList(), false, emptyList())
 
 internal fun Validator.changesWhatItReads(rule: RuleDecl, never: NeverDecl): Boolean {
     val entering = asACondition(never, Trigger.ENTRY)
     return possibleCommits.any { commit -> commit.byRule === rule && affects(commit, entering) }
 }
 
-private fun Validator.checkRuleAgainstProhibition(rule: RuleDecl, never: NeverDecl, rulesInside: List<RuleDecl>, firedBy: Map<RuleDecl, List<RuleDecl>>) {
+private fun Validator.checkRuleAgainstConstraint(rule: RuleDecl, never: NeverDecl, rulesInside: List<RuleDecl>, firedBy: Map<RuleDecl, List<RuleDecl>>) {
     val answered = rowsAnswered(rule, never, rulesInside, firedBy)
-    val pair = "rule '${rule.name}' and the '${never.keyword}' (${Printer.prohibitionBody(never)})"
+    val pair = "rule '${rule.name}' and the '${never.keyword}' (${Printer.constraintBody(never)})"
     val couldNotTell = "the compiler could not tell whether $pair can both take effect, because"
     if (answered.canKeepIt) {
         val unknowns = answered.unknownsOnTheWayToKeepingIt
@@ -125,8 +125,8 @@ private fun Validator.checkRuleAgainstProhibition(rule: RuleDecl, never: NeverDe
 
 private fun contradiction(pair: String, rule: RuleDecl, acts: List<String>): String =
     "$pair cannot both take effect: whenever ${actsInWords(acts)} is committed and '${rule.name}' fires, a record is left in the state the " +
-        "prohibition forbids, so '${rule.name}' never fires without its request being turned away; change the condition of '${rule.name}' " +
-        "so that it does not fire then, or change the prohibition"
+        "constraint forbids, so '${rule.name}' never fires without its request being turned away; change the condition of '${rule.name}' " +
+        "so that it does not fire then, or change the constraint"
 
 private fun actsInWords(acts: List<String>): String = acts.joinToString(" or ") { act -> "${if (act.first().lowercaseChar() in "aeiou") "an" else "a"} $act" }
 
@@ -137,21 +137,21 @@ private fun Validator.rowsAnswered(rule: RuleDecl, never: NeverDecl, rulesInside
         val checkedAtItsCommit = doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { door -> fromAct.act in model.basesOfExpr(door.target) }
         fromAct.rows.map { row -> TransactionAsked(fromAct.act, row, never, heldBefore, checkedAtItsCommit) }
     }
-    val answered = askedOfEachRow.map { asked -> RowAnswered(asked.act, conditions.firingsAgainstTheProhibition(asked)) }
+    val answered = askedOfEachRow.map { asked -> RowAnswered(asked.act, conditions.firingsAgainstTheConstraint(asked)) }
     return RowsAnswered(withASecondExampleSought(askedOfEachRow, answered), cutShort = fromEachAct.any { fromAct -> fromAct.cutShort })
 }
 
 /**
- * When every row that keeps the prohibition rests on values the compiler did not work out, each such row is asked
+ * When every row that keeps the constraint rests on values the compiler did not work out, each such row is asked
  * once more for an example the runtime is likelier to agree with, until one row keeps it in a run. That search
  * takes more work, so it is made only when the first answers settled nothing.
  */
 private fun Validator.withASecondExampleSought(askedOfEachRow: List<TransactionAsked>, answered: List<RowAnswered>): List<RowAnswered> {
     if (answered.any { row -> row.answer.keepsItWithNothingUnknown }) return answered
     for ((place, row) in answered.withIndex()) {
-        if (row.answer.verdict != TransactionVerdict.CAN_KEEP_THE_PROHIBITION) continue
+        if (row.answer.verdict != TransactionVerdict.CAN_KEEP_THE_CONSTRAINT) continue
         val askedAgain = askedOfEachRow[place].copy(exampleSought = ExampleSought.TIED_TO_THE_RECORDS_IT_NAMES)
-        val answer = conditions.firingsAgainstTheProhibition(askedAgain)
+        val answer = conditions.firingsAgainstTheConstraint(askedAgain)
         if (answer.keepsItWithNothingUnknown) return answered.take(place) + RowAnswered(row.act, answer) + answered.drop(place + 1)
     }
     return answered
@@ -189,7 +189,7 @@ private fun Validator.whatWasNotFollowed(
     firesInsideAnotherTransaction(rule, rulesInside, firedBy) ->
         "'${rule.name}' can also fire from the commit of a rule that runs on a schedule or after a commit, in a transaction the compiler does not follow"
     else -> ruleThatCanPutItRight(never, rulesInside.filter { other -> other !== rule })?.let { other ->
-        "rule '${other.name}' can change what the prohibition reads before the transaction closes, and the compiler does not yet follow that"
+        "rule '${other.name}' can change what the constraint reads before the transaction closes, and the compiler does not yet follow that"
     }
 }
 

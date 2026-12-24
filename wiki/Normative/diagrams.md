@@ -364,14 +364,14 @@ One diagram per act, showing the act's **may-fire cascade**:
   shape that can arrive with it, such as "insert each OrderLine that arrives
   with the Order". The rules and the checks in the frame are those any of
   these records can reach.
-- **A frame lists the prohibitions its commit can break.** A prohibition is
-  listed when the frame creates a record of the shape the prohibition is
+- **A frame lists the constraints its commit can break.** A constraint is
+  listed when the frame creates a record of the shape the constraint is
   over, or changes what its condition reads of a record that was already
   there, by the test the state-flow diagram makes. In
   `examples/gallery/gallery.velle`, `never (Comment where target is Post and
   target.author == author)` is listed in the frame of a new Comment. It is
   not listed in the frame of a new Post, because no comment that exists names
-  the new post. A prohibition over a transient act is listed in the frame of
+  the new post. A constraint over a transient act is listed in the frame of
   that act alone, since the act's record is there in no other commit.
 - **`after commit` is an async arrow** — UML's open arrowhead means "the
   sender does not wait for this," which is exactly the declared boundary: the

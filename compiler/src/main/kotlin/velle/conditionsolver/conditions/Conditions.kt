@@ -24,12 +24,12 @@ data class ResolvedRule(
 )
 
 /**
- * A prohibition: [condition] describes the forbidden configuration, that is, the records that break the prohibition.
+ * A constraint: [condition] describes the forbidden configuration, that is, the records that break the constraint.
  * For `never (X where c)`, the forbidden configuration is `X where c`. For `X requires c`, the forbidden
  * configuration is `X where not c`, and a role gate such as `act A by Administrator` is the requirement
  * `A requires actor to be Administrator`, so that the gate gets the same treatment.
  */
-data class ResolvedProhibition(
+data class ResolvedConstraint(
     val keyword: String,
     val written: String,
     val bases: Set<String>,
@@ -53,10 +53,10 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
         ResolvedRule(decl.name, resolver.basesOf(decl.condition), resolver.resolve(decl.condition), decl)
     }
 
-    val prohibitions: List<ResolvedProhibition> = model.nevers.map { decl ->
-        ResolvedProhibition(
+    val constraints: List<ResolvedConstraint> = model.nevers.map { decl ->
+        ResolvedConstraint(
             keyword = decl.keyword,
-            written = Printer.prohibition(decl),
+            written = Printer.constraint(decl),
             bases = resolver.basesOf(decl.target),
             condition = resolver.resolve(forbidden(decl)),
             decl = decl,
@@ -64,7 +64,7 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
     }
 
     /**
-     * The forbidden configuration of a prohibition. A `never` states the configuration itself. For a requirement,
+     * The forbidden configuration of a constraint. A `never` states the configuration itself. For a requirement,
      * the configuration is the subject with the whole predicate negated by the resolver, which knows that a
      * comparison with an absent value fails both ways. The parser's own complement of the predicate turns
      * `a < b` into `a >= b`, which is not the opposite when `a` or `b` may be absent: with `a` absent, the
@@ -93,7 +93,7 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
     fun derived(shape: String, name: String): ResolvedDerived? = derivedProperties.find(shape, name)
 
     /** Every top-level condition of the spec. */
-    val all: List<Condition> get() = refinements.map { it.condition } + rules.map { it.condition } + prohibitions.map { it.condition }
+    val all: List<Condition> get() = refinements.map { it.condition } + rules.map { it.condition } + constraints.map { it.condition }
 
     private val expansion = Expansion(this)
     private val expandedConditions = ExpandedConditions()

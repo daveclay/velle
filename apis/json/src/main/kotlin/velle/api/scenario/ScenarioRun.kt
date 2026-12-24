@@ -29,7 +29,7 @@ import java.time.ZoneOffset
  * clock only the scenario moves, from the moment a system starts at, so a scenario prints the same
  * report on every run. Every step goes through the API layer ([VelleApi]), as a caller's request would.
  * The report says, per step, what was asked, whether it was accepted, the compiler's sentence for the
- * prohibition that refused it, and the records it created or changed, as the store holds them.
+ * constraint that refused it, and the records it created or changed, as the store holds them.
  */
 class ScenarioRun(private val version: SpecVersion, private val scenarioName: String) {
 
@@ -159,9 +159,9 @@ class ScenarioRun(private val version: SpecVersion, private val scenarioName: St
         appendLine("Refused.")
         (answer["rejection"] as? Map<*, *>)?.let { rejection ->
             appendLine()
-            appendLine("The prohibition that refused it:")
+            appendLine("The constraint that refused it:")
             appendLine()
-            append(prohibitionWords(rejection))
+            append(constraintWords(rejection))
         }
         appendLine()
         appendLine("The reason the system gave:")
@@ -172,7 +172,7 @@ class ScenarioRun(private val version: SpecVersion, private val scenarioName: St
     }
 
     /** What `velle describe` says of the `never` a rejection names, or its Velle as written when describe has no entry for it. */
-    private fun prohibitionWords(rejection: Map<*, *>): String {
+    private fun constraintWords(rejection: Map<*, *>): String {
         val ordinal = rejection["never"] as Int
         val never = model.nevers.getOrNull(ordinal - 1)
         val described = never?.let { declaration -> SpecDescription.ofDeclaration(version, declaration) }
@@ -267,9 +267,9 @@ class ScenarioRun(private val version: SpecVersion, private val scenarioName: St
             rejections.forEach { rejection ->
                 val refused = rejection as Map<*, *>
                 appendLine()
-                appendLine("A firing of ${refused["rule"]} was refused. The prohibition that refused it:")
+                appendLine("A firing of ${refused["rule"]} was refused. The constraint that refused it:")
                 appendLine()
-                append(prohibitionWords(refused))
+                append(constraintWords(refused))
                 appendLine()
                 appendLine("The reason the system gave:")
                 appendLine()

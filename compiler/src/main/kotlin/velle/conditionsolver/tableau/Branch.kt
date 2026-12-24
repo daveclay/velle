@@ -36,8 +36,8 @@ import velle.conditionsolver.conditions.negate
 import velle.conditionsolver.conditions.foldLiterals
 import velle.conditionsolver.conditions.mayBeAbsent
 
-/** The word that introduces a prohibition in a clash sentence. The search reads the number after the word. */
-internal const val PROHIBITION_WORD = "prohibition"
+/** The word that introduces a constraint in a clash sentence. The search reads the number after the word. */
+internal const val CONSTRAINT_WORD = "constraint"
 
 /**
  * One condition in the label of a node, together with where the condition came from.
@@ -92,7 +92,7 @@ internal class Branch private constructor(
     private val conditions: Conditions,
     private val nodeLimit: Int,
     private val reading: AbsentMembership,
-    private val prohibitions: ProhibitionSet,
+    private val constraints: ConstraintSet,
     /** The source of the limits on the elements of a summed collection, or null when the tableau does not use such limits. */
     val bounds: CollectionBounds?,
 ) {
@@ -133,13 +133,13 @@ internal class Branch private constructor(
     private val nameCounts = NameCounts()
 
     /**
-     * The numbers of the prohibitions that a rule of this branch relied on without naming them in a clash: the prohibitions behind a
-     * limit on a collection that led the tableau to merge two records. The search adds these to the prohibitions that a clash names.
+     * The numbers of the constraints that a rule of this branch relied on without naming them in a clash: the constraints behind a
+     * limit on a collection that led the tableau to merge two records. The search adds these to the constraints that a clash names.
      */
     val involved = HashSet<Int>()
 
-    /** The pairs `(node, prohibition number)` for which the negated prohibition has already been added to the node. */
-    private val appliedProhibitions = HashSet<Pair<Int, Int>>()
+    /** The pairs `(node, constraint number)` for which the negated constraint has already been added to the node. */
+    private val appliedConstraints = HashSet<Pair<Int, Int>>()
 
     /** How many members the closing step added to collections on this branch, and the index of the collection that received the last one. */
     var extraMembers = 0
@@ -153,16 +153,16 @@ internal class Branch private constructor(
         nodeLimit: Int,
         subjectShape: String,
         reading: AbsentMembership,
-        prohibitions: ProhibitionSet,
+        constraints: ConstraintSet,
         bounds: CollectionBounds?,
-    ) : this(conditions, nodeLimit, reading, prohibitions, bounds) {
+    ) : this(conditions, nodeLimit, reading, constraints, bounds) {
         newNode(subjectShape, "this", null, ordinal = false)
     }
 
     val root: Placeholder get() = placeholder(0)
 
     fun copy(): Branch {
-        val copied = Branch(conditions, nodeLimit, reading, prohibitions, bounds)
+        val copied = Branch(conditions, nodeLimit, reading, constraints, bounds)
         copied.nextId = nextId
         copied.nextSeq = nextSeq
         copied.nodes.putAll(nodes)
@@ -178,7 +178,7 @@ internal class Branch private constructor(
         copied.creators.copyFrom(creators)
         copied.mergedNodes.copyFrom(mergedNodes)
         copied.nameCounts.copyFrom(nameCounts)
-        copied.appliedProhibitions.addAll(appliedProhibitions)
+        copied.appliedConstraints.addAll(appliedConstraints)
         copied.involved.addAll(involved)
         copied.extraMembers = extraMembers
         copied.lastExtraIndex = lastExtraIndex
@@ -648,28 +648,28 @@ internal class Branch private constructor(
         else -> labels.hasCondition(homeOf(cond, find(at)), cond)
     }
 
-    // ── Prohibitions ────────────────────────────────────────────────────────
+    // ── Constraints ────────────────────────────────────────────────────────
 
     /**
-     * Adds, to every node whose shape a prohibition is about, the negation of the prohibition's forbidden configuration,
+     * Adds, to every node whose shape a constraint is about, the negation of the constraint's forbidden configuration,
      * written about that node. A node that already has the negation is left alone, so the function can be called again
      * after the branch grows, and it then reaches the nodes that were made in the meantime. A node whose shape is a
-     * refinement, or a shape that shares its only base shape with the prohibition, receives the prohibition as well;
-     * a node of any other shape does not, because the prohibition might not be about the record. Returns true when a
-     * node received a prohibition.
+     * refinement, or a shape that shares its only base shape with the constraint, receives the constraint as well;
+     * a node of any other shape does not, because the constraint might not be about the record. Returns true when a
+     * node received a constraint.
      *
      * When the negation reads an optional record field that the branch has not decided, [NeedsPresence] is thrown
      * before the node is marked, so the search can split the branch and call the function again.
      */
-    fun applyProhibitions(): Boolean {
+    fun applyConstraints(): Boolean {
         var changed = false
         for (id in nodes.keys.toList()) {
             if (find(id) != id) continue
-            for (prohibition in prohibitions.appliesTo(conditions.model, nodes.getValue(id).shape)) {
-                val key = id to prohibition.index
-                if (key in appliedProhibitions) continue
-                add(id, ground(prohibition.lowered, placeholder(id)), "${prohibition.noun} ${prohibition.label}", emptyList())
-                appliedProhibitions.add(key)
+            for (constraint in constraints.appliesTo(conditions.model, nodes.getValue(id).shape)) {
+                val key = id to constraint.index
+                if (key in appliedConstraints) continue
+                add(id, ground(constraint.lowered, placeholder(id)), "${constraint.noun} ${constraint.label}", emptyList())
+                appliedConstraints.add(key)
                 changed = true
             }
         }
@@ -702,9 +702,9 @@ internal class Branch private constructor(
         return member
     }
 
-    /** Whether some node has not yet received a prohibition that applies to the node. */
-    fun hasUnappliedProhibitions(): Boolean = nodes.keys.any { id ->
-        find(id) == id && prohibitions.appliesTo(conditions.model, nodes.getValue(id).shape).any { (id to it.index) !in appliedProhibitions }
+    /** Whether some node has not yet received a constraint that applies to the node. */
+    fun hasUnappliedConstraints(): Boolean = nodes.keys.any { id ->
+        find(id) == id && constraints.appliesTo(conditions.model, nodes.getValue(id).shape).any { (id to it.index) !in appliedConstraints }
     }
 
     // ── Optional record fields ──────────────────────────────────────────────
@@ -826,10 +826,10 @@ internal class Branch private constructor(
         return Clash(listOf("${say(positive)} must hold${tail(pos)}, and ${say(neg.cond)} must hold${tail(neg)}, but the two cannot both be true."))
     }
 
-    /** Records that the entry [entry] came from a prohibition, directly or through the entries that it grew from. */
+    /** Records that the entry [entry] came from a constraint, directly or through the entries that it grew from. */
     fun noteInvolved(entry: Entry) {
         fun walk(current: Entry) {
-            if (current.rule.startsWith("prohibition ")) involved.add(current.rule.removePrefix("prohibition ").substringBefore(':').toInt())
+            if (current.rule.startsWith("constraint ")) involved.add(current.rule.removePrefix("constraint ").substringBefore(':').toInt())
             current.causes.forEach { walk(it) }
         }
         walk(entry)
@@ -843,7 +843,7 @@ internal class Branch private constructor(
         fun walk(current: Entry) {
             current.part?.let { parts.add(it) }
             if (current.rule.startsWith("the definition of") || current.rule.startsWith("the negation of the definition of")) through.add(current.rule)
-            if (current.rule.startsWith("prohibition ")) prohibited.add("the $PROHIBITION_WORD ${current.rule.removePrefix("prohibition ")}")
+            if (current.rule.startsWith("constraint ")) prohibited.add("the $CONSTRAINT_WORD ${current.rule.removePrefix("constraint ")}")
             current.causes.forEach { walk(it) }
         }
         walk(entry)
@@ -911,8 +911,8 @@ internal class Branch private constructor(
         nodes.keys.removeAll { find(it) != it }
         labels.keepOnlyNodes { find(it) == it }
         labels.clearEveryLabel()
-        val movedProhibitions = appliedProhibitions.map { find(it.first) to it.second }
-        appliedProhibitions.clear(); appliedProhibitions.addAll(movedProhibitions)
+        val movedConstraints = appliedConstraints.map { find(it.first) to it.second }
+        appliedConstraints.clear(); appliedConstraints.addAll(movedConstraints)
         val renamer = Renamer { placeholder(it.id) }
         for ((node, entry) in oldEntries) {
             val renamed = renamer.condition(entry.cond)

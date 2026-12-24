@@ -50,7 +50,7 @@ class LookupProbeTest {
     }
 
     @Test
-    fun `first with both prohibitions, a key that exists, pairs the submission with its entry`() {
+    fun `first with both constraints, a key that exists, pairs the submission with its entry`() {
         val sys = system(entryAndSubmission + """
             never (Submission where not exists (Entry where key == this.entryKey))
             never (Entry where count(Entry where key == this.key) > 1)
@@ -70,7 +70,7 @@ class LookupProbeTest {
     }
 
     @Test
-    fun `first with both prohibitions, a key no entry has, is refused at the door`() {
+    fun `first with both constraints, a key no entry has, is refused at the door`() {
         val sys = system(entryAndSubmission + """
             never (Submission where not exists (Entry where key == this.entryKey))
             never (Entry where count(Entry where key == this.key) > 1)
@@ -87,7 +87,7 @@ class LookupProbeTest {
     }
 
     @Test
-    fun `first with no existence prohibition, a key no entry has`() {
+    fun `first with no existence constraint, a key no entry has`() {
         val sys = system(entryAndSubmission + """
             never (Entry where count(Entry where key == this.key) > 1)
             rule RecordArrival when Unpaired {
@@ -109,7 +109,7 @@ class LookupProbeTest {
     }
 
     @Test
-    fun `first with no uniqueness prohibition and two entries sharing the key`() {
+    fun `first with no uniqueness constraint and two entries sharing the key`() {
         val sys = system(entryAndSubmission + """
             never (Submission where not exists (Entry where key == this.entryKey))
             rule RecordArrival when Unpaired {

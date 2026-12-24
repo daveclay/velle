@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 /**
  * V12 accepts `(OpenDelinquencyFlag for account)` as one record only when the spec declares that an account has
  * at most one open flag, `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`. The check
- * reads no rule. The prohibition is a constraint, held at the end of every transaction, so an accepted read never
+ * reads no rule. The constraint is a constraint, held at the end of every transaction, so an accepted read never
  * finds two flags; where the rules would open a second, the request that sets them off is refused (checks.md V12).
  */
 class SingularProofCreationGuardTest {
@@ -102,7 +102,7 @@ class SingularProofCreationGuardTest {
         }
     }
 
-    // ── without the prohibition the read is refused, however the rules are written ──
+    // ── without the constraint the read is refused, however the rules are written ──
 
     @Test
     fun `V12 - two rules that each open a flag for this account are refused the read, which run all the same finds two flags`() {
@@ -169,7 +169,7 @@ class SingularProofCreationGuardTest {
         assertV29SpeaksOfTheRule(limited.replace(creation, "for each other in (Account where balance > 100) { $creation }"))
     }
 
-    // ── with the prohibition the read is accepted, the rules that break it are refused (V38), and the runtime keeps every account to one open flag ──
+    // ── with the constraint the read is accepted, the rules that break it are refused (V38), and the runtime keeps every account to one open flag ──
 
     /** The one message of [spec], which is V38's and opens with [opening]. */
     private fun assertRulesBreakTheLimit(spec: String, opening: String) {
@@ -233,7 +233,7 @@ class SingularProofCreationGuardTest {
         assertEquals(listOf(false to 0, true to 1), accountBelowZeroByFiringOrder(spec))
     }
 
-    // ── how the prohibition is spelled ──
+    // ── how the constraint is spelled ──
 
     @Test
     fun `V12 - the limit written with two or more, as a requirement, or with this on the left earns the read`() {

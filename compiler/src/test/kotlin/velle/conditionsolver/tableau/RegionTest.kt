@@ -114,10 +114,10 @@ class RegionTest {
 
     @Test
     fun `a sum subset is not provable when a record outside the filter can be negative`() {
-        // With no prohibition on the amount, a record outside the filter may subtract from the whole sum.
+        // With no constraint on the amount, a record outside the filter may subtract from the whole sum.
         val (_, verdict) = tableauFor("", "sum(items where ok, amount) > sum(items, amount)")
         assertTrue(verdict !is Verdict.Contradictory, verdict.lines().joinToString("\n"))
-        // A prohibition that covers only the records inside the filter does not help either.
+        // A constraint that covers only the records inside the filter does not help either.
         val (_, inside) = tableauFor("never (Item where ok and amount < 0)", "sum(items where ok, amount) > sum(items, amount)")
         assertTrue(inside !is Verdict.Contradictory, inside.lines().joinToString("\n"))
     }

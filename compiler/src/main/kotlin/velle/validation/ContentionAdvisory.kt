@@ -45,7 +45,7 @@ private fun Validator.adviseOnWidening(declaration: String, widening: Widening) 
         advisory = true))
 }
 
-/** Every rule and prohibition that declares `tolerates contention`, named as the widenings name them. */
+/** Every rule and constraint that declares `tolerates contention`, named as the widenings name them. */
 private fun Validator.tolerantDeclarations(): List<String> = buildList {
     model.rules.values.filter { rule -> rule.toleratesContention }.forEach { rule -> add("rule ${rule.name}") }
     model.nevers.forEachIndexed { index, never -> if (never.toleratesContention) add("${never.keyword} #${index + 1}") }
