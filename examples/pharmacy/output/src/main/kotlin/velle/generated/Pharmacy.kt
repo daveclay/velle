@@ -2971,7 +2971,7 @@ class PharmacySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 --     refinement, and a nested `exists` over the drug's interaction view
 --   · who may do what — the actor an act is committed by, declared in its
 --     header (`by LicensedPharmacist`, `by Staff as filledBy`), the role gate
---     the header states, and constraints on the request reading the actor:
+--     the header states, and constraints on the transient act reading the actor:
 --     only a licensed pharmacist verifies, nobody verifies their own
 --     controlled fill, nobody fills from an expired or quarantined lot;
 --     who may see what — a spec-wide `visible to Staff`, and the claims
@@ -3489,7 +3489,7 @@ shape FilledPrescription = Prescription where fills is not empty {
 -- new order is needed. A fill is turned away when it asks for more than the
 -- prescription's quantity as it stands when the fill is requested.
 -- velle: the writer partitioned on the freeze's syntactic complement (checks V5);
--- the constraint on the correction request is what proves the corrected quantity keeps
+-- the constraint on the transient correction act is what proves the corrected quantity keeps
 -- `never (Prescription where quantity <= 0)` (checks V10)
 transient act CorrectEntry by Staff {
     prescription: one Prescription
@@ -3634,7 +3634,7 @@ shape MultiplePrescribers = Patient where
 -- the shelf as it stands — and answered on record. The lot's own
 -- constraint, `never (StockLot where onHand < 0)`, is what the partition
 -- keeps.
--- velle: constraints on a request (`requires` and `never` over the transient act) beside a constraint on the
+-- velle: constraints on a transient act (`requires` and `never` over the transient act) beside a constraint on the
 -- record it produces, beside a rejection-as-data partition on one act whose
 -- two sides are a derived boolean and its negation (checks V18's complement
 -- slice); the correlation key lets the counter find the answer
@@ -3661,7 +3661,7 @@ Fill requires fillNumber == count(prescription.fills where fillNumber <= this.fi
 
 -- A controlled fill needs a clear monitoring-programme check by a pharmacist
 -- within the last day.
--- velle: a windowed `exists` over `now` inside a constraint on a request
+-- velle: a windowed `exists` over `now` inside a constraint on a transient act
 act MonitoringCheck by Pharmacist {
     prescription: one Prescription
     checkedAt: DateTime
