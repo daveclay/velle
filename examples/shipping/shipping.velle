@@ -61,7 +61,7 @@ shape ShippedOrder = Order where exists (shipments)
 
 -- A shipment is never on the books for a cancelled order.
 -- velle: a `never` over a persistent act whose predicate reads
--- through `order` into another shape's records — a constraint on stored records, not a constraint on a request
+-- through `order` into another shape's records — a constraint on stored records, not a constraint on a transient act
 -- (Reference §21). It binds every transaction that would leave a Shipment in
 -- this state, whichever record the transaction touched.
 never (Shipment where order is CancelledOrder)
