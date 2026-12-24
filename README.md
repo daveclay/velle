@@ -1098,6 +1098,18 @@ let the check ask, no answer says `CanTakeIn` where Velle proves that the record
 `Notice` or a log record and the condition `Uncollected`, Velle answers "not proven" and this question answers `ProvenCannot`, because the body writes no field that the condition
 reads. The tests are in `src/test/kotlin/conditionsolver/tableau/TakesOwnRecordIntoTest.kt`, and port tests 17, 18, and 19 of Velle's `RulesKeepOneRecordLimitTest`.
 
+### The parameter `limit`
+
+The failure that Velle's check of a limit of one record reports is a request that the runtime refuses, because the rules created two records under a limit such as
+`never (Account where count(OpenDelinquencyFlag where account == this) > 1)`. A run that shows the failure therefore ends with the limit broken, and the witness search, which
+accepts only transactions without a broken constraint, can never find the run. The optional parameter `limit` names the limit that the question comes from. The caller passes
+the number of the prohibition, counted from 1 in the order of the spec (the numbering of `AssumedProhibitions.Only`), and the function maps the number to the label that the run
+gives the broken constraint. With `limit` given, the search also accepts a transaction whose settled end breaks constraints, provided every broken constraint is that limit.
+The move itself must still happen as before. The runtime rolls the refused transaction back, so the transaction changes no stored records, and the run is still one that the
+runtime produces from no stored records. With `limit = null` (the default), a transaction with any broken constraint does not count, and every other question is unchanged.
+No check passes `limit` yet. The tests are in `src/test/kotlin/conditionsolver/tableau/BodyQuestionsWitnessTest.kt` (Velle's example 7, where `Forgive` takes the account into the
+condition of `OpenClearedEpisode` and two creating rules then break the limit).
+
 ### What is not followed yet
 
 The question follows the same forms as the guard question, so a body with a filtered left side, a `then`, or a delete of another record gives `CouldNotTell`. The short creation `Shape for x` is followed, as the guard question follows the form (in the effects and in the confirming run). A `for each` block that may run and writes a

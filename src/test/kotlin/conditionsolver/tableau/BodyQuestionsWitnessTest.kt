@@ -154,4 +154,84 @@ class BodyQuestionsWitnessTest {
         assertIs<CreatingInAnswer.CanCreateInto>(answer, answer.toString())
         assertNull(answer.witness)
     }
+
+    // The two specs below come from Velle's test RulesKeepOneRecordLimitTest.kt (example 7 and its fix that removes the first creating rule). Two rules create a flag for the same
+    // account, so one request can leave two open flags under the limit of one, and the runtime refuses the request.
+    private val clearedSpec = """
+        act Account { balance: decimal }
+        shape Cleared = Account where balance >= 0
+        rule Forgive when Delinquent { balance = 0 }
+        rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "second" }
+        }
+        shape DelinquencyFlag { account: one Account, note: text }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "opened" }
+        }
+        never (Account where count(OpenDelinquencyFlag where account == this) > 1)
+    """
+
+    private val clearedFixedSpec = """
+        act Account { balance: decimal }
+        shape Cleared = Account where balance >= 0
+        rule Forgive when Delinquent { balance = 0 }
+        rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
+            DelinquencyFlag from { account: this, note: "second" }
+        }
+        shape DelinquencyFlag { account: one Account, note: text }
+        shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
+        shape Delinquent = Account where balance < 0
+        shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
+        never (Account where count(OpenDelinquencyFlag where account == this) > 1)
+    """
+
+    @Test
+    fun `with the limit given, a run that ends with the limit broken confirms the taking-in answer`() {
+        val (model, q) = questions(clearedSpec)
+        val cleared = model.rules.getValue("OpenClearedEpisode").condition
+        val delinquent = model.rules.getValue("OpenDelinquencyEpisode").condition
+        for (chosenWith in listOf(null, delinquent)) {
+            val answer = q.takesOwnRecordInto("Forgive", cleared, chosenWith, limit = 1)
+            assertIs<TakingInAnswer.CanTakeIn>(answer, answer.toString())
+            val witness = assertNotNull(answer.witness)
+            assertTrue("broke" in witness.finalRun || "break" in witness.finalRun, "the last step breaks the limit: ${witness.finalRun}")
+        }
+    }
+
+    @Test
+    fun `without the limit, the same question stays unconfirmed`() {
+        val (model, q) = questions(clearedSpec)
+        val cleared = model.rules.getValue("OpenClearedEpisode").condition
+        val answer = q.takesOwnRecordInto("Forgive", cleared)
+        assertIs<TakingInAnswer.CouldNotTell>(answer, answer.toString())
+        assertNotNull(answer.suspected)
+    }
+
+    @Test
+    fun `with one creating rule left, the limit changes nothing`() {
+        val (model, q) = questions(clearedFixedSpec)
+        val cleared = model.rules.getValue("OpenClearedEpisode").condition
+        val answer = q.takesOwnRecordInto("Forgive", cleared, limit = 1)
+        assertIs<TakingInAnswer.CanTakeIn>(answer, answer.toString())
+        assertNotNull(answer.witness)
+    }
+
+    @Test
+    fun `a transaction that breaks another constraint does not count even with the limit given`() {
+        // The second prohibition forbids the note that OpenClearedEpisode writes, so every run that moves the record also breaks a constraint that is not the limit.
+        val (model, q) = questions(clearedSpec + "\n        never (DelinquencyFlag where note == \"second\")")
+        val cleared = model.rules.getValue("OpenClearedEpisode").condition
+        val answer = q.takesOwnRecordInto("Forgive", cleared, limit = 1)
+        assertIs<TakingInAnswer.CouldNotTell>(answer, answer.toString())
+    }
+
+    @Test
+    fun `a limit number that no prohibition has is refused`() {
+        val (model, q) = questions(clearedSpec)
+        val cleared = model.rules.getValue("OpenClearedEpisode").condition
+        assertTrue(runCatching { q.takesOwnRecordInto("Forgive", cleared, limit = 2) }.exceptionOrNull() is IllegalArgumentException)
+    }
 }

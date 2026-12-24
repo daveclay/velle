@@ -228,8 +228,24 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * The body is read as in [guardOf], including a `for each` block (an empty source, and a source with elements), a creation named with `as`, and a created field that
      * the checker cannot read. By default the state before the body meets the prohibitions of the moment of the rule, as in [guardOf]. Pass [assumed] to choose other prohibitions,
      * such as [AssumedProhibitions.None] for Velle's current reading.
+     *
+     * [limit] names the limit of one record that the question comes from, as the number of the prohibition counted from 1 in the order that the spec declares the
+     * prohibitions (the numbering of [AssumedProhibitions.Only]). The default null keeps the search as described above. The number is the form that a caller can supply
+     * most reliably: the caller already holds the prohibition's position in the spec, whereas the label of a broken constraint in a run is text that the checker builds from
+     * the number and the written prohibition, and a caller that spelled the text itself could mismatch it. The function maps the number to that label. A number that no
+     * prohibition has throws [IllegalArgumentException].
+     *
+     * The failure that Velle's check of a limit of one record reports is a request that the runtime refuses, because the rules created two records under the limit.
+     * A run that shows the failure therefore always ends with the limit broken, and a search that accepts only transactions without a broken constraint can never find it.
+     * With [limit] given, the search also accepts a transaction whose settled end breaks constraints, provided every broken constraint is that limit. The move itself must
+     * still happen as before. The runtime rolls a refused transaction back, so the transaction changes no stored records, and the run stays one that the runtime produces
+     * from no stored records. Every other question of this class, and this question without [limit], still ignores a transaction that breaks any constraint.
      */
-    fun takesOwnRecordInto(rule: String, condition: velle.RefExpr, chosenWith: velle.RefExpr? = null, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): TakingInAnswer {
+    fun takesOwnRecordInto(rule: String, condition: velle.RefExpr, chosenWith: velle.RefExpr? = null, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment, limit: Int? = null): TakingInAnswer {
+        val tolerated = limit?.let {
+            val p = conditions.prohibitions.getOrNull(it - 1) ?: throw IllegalArgumentException("the spec has no prohibition number $it")
+            "$it: ${p.written}"
+        }
         val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
         if (chosenWith != null && chosenWith == condition) return TakingInAnswer.ProvenCannot
         if (resolved.decl.trigger.exit) {
@@ -253,7 +269,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
                 else if (bodyLeavesConditionAlone(q, entered)) TakingInAnswer.ProvenCannot
                 else when (val settled = staysIn(q, listOfNotNull(trigger, Not(entered), chosen), entered, tableau, atTheCommit = true)) {
                     Settled.Excluded -> TakingInAnswer.ProvenCannot
-                    is Settled.Stays -> confirmTakeIn(rule, condition, entered, TakingInAnswer.CanTakeIn(settled.example, base))
+                    is Settled.Stays -> confirmTakeIn(rule, condition, entered, TakingInAnswer.CanTakeIn(settled.example, base), tolerated)
                     is Settled.Unknown -> TakingInAnswer.CouldNotTell(settled.reason)
                 }
             } catch (e: Unsupported) {
@@ -456,9 +472,9 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         }
     }
 
-    private fun confirmTakeIn(rule: String, condition: velle.RefExpr, entered: Condition, answer: TakingInAnswer): TakingInAnswer {
+    private fun confirmTakeIn(rule: String, condition: velle.RefExpr, entered: Condition, answer: TakingInAnswer, tolerated: String?): TakingInAnswer {
         if (search == null || answer !is TakingInAnswer.CanTakeIn) return answer
-        val target = WitnessTarget.forTakeIn(rule, kindsOf(rule), { effects.sameShape(it, answer.base) }, rulesOf(condition), holdsIn(entered))
+        val target = WitnessTarget.forTakeIn(rule, kindsOf(rule), { effects.sameShape(it, answer.base) }, rulesOf(condition), tolerated, holdsIn(entered))
         return when (val result = searchFor(rule, target, answer.example)) {
             is WitnessResult.Found -> answer.copy(witness = result)
             else -> TakingInAnswer.CouldNotTell(unconfirmedReason("a firing of the rule can take a record into the other condition", result), answer)

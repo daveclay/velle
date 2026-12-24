@@ -115,17 +115,23 @@ class WitnessTarget(
         }
 
         /**
-         * The own start of a taking-in answer: some transaction that settles with no broken constraint, in which the rule [rule] fires for a record [x] whose shape passes
+         * The own start of a taking-in answer: some transaction that settles with no broken constraint (see [tolerated] for the one exception), in which the rule [rule] fires for a record [x] whose shape passes
          * [shapeOk], [x] is not deleted, the other condition does not hold for [x] in the stored records before the transaction (a record that was absent before does not
          * count), and the other condition holds for [x] in the settled state. [holds] decides the other condition, with null for "cannot tell", which does not count.
          * The test looks at the whole transaction, so another rule of the same transaction may be the one that moves the record into the condition. The search accepts
          * that approximation.
+         *
+         * [tolerated] is the label of one constraint (as the broken constraints of a run label it) that the settled end may break. It is for the question that Velle's check
+         * of a limit of one record asks. The failure that check reports is a request that the runtime refuses, because the rules created two records under the limit. A run
+         * that shows the failure therefore always ends with the limit broken. The runtime rolls such a transaction back, so the transaction changes no stored records, and the
+         * run is still one that the runtime produces from no stored records. With [tolerated] given, a transaction counts when every broken constraint is that one. With
+         * [tolerated] null, a transaction with any broken constraint does not count.
          */
-        fun forTakeIn(rule: String, kinds: Set<StepKind>?, shapeOk: (String) -> Boolean, entering: Set<String>, holds: (Example, Int) -> Boolean?) = WitnessTarget(
+        fun forTakeIn(rule: String, kinds: Set<StepKind>?, shapeOk: (String) -> Boolean, entering: Set<String>, tolerated: String? = null, holds: (Example, Int) -> Boolean?) = WitnessTarget(
             "the rule $rule fires for a record that is outside the other condition before the transaction and inside the other condition after the transaction, or a rule of the other condition fires for the record after $rule" + kindWords(kinds),
             hitCutShort = { _, kind, result -> kindOk(kinds, kind) && takenInBy(result.firings, rule, shapeOk, entering) },
         ) { before, kind, result ->
-            kindOk(kinds, kind) && result.broken.isEmpty() && (takenInBy(result.firings, rule, shapeOk, entering) || result.firings.any { f ->
+            kindOk(kinds, kind) && result.broken.all { it.label == tolerated } && (takenInBy(result.firings, rule, shapeOk, entering) || result.firings.any { f ->
                 f.rule == rule && shapeOk(f.shape) && f.record !in result.deleted && before.record(f.record) != null &&
                     holds(before, f.record) == false && holds(result.state, f.record) == true
             })
