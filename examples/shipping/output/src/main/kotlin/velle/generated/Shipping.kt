@@ -112,11 +112,11 @@ class ShippingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     companion object {
         private val SPEC = """
 -- Shipping: orders, shipments, and cancellations. A deliberately small spec
--- whose only point is one prohibition and the rejections it produces, written
+-- whose only point is one constraint and the rejections it produces, written
 -- to explore what a rejection message can say (Reference §21; `evaluation.md`,
 -- "Errors, refusals, and retry").
 --
--- The prohibition is a constraint on the books (Reference §21): a shipment is
+-- The `never` below is a constraint on stored records (Reference §21): a shipment is
 -- never on the books for a cancelled order. It is one sentence, but it
 -- rejects two different acts, and names the shipment either way:
 --
@@ -131,7 +131,7 @@ class ShippingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 --
 -- A third rejection would have no person behind it: a nightly rule that
 -- cancels orders gone unpaid would put its own cancellation in front of the
--- same prohibition for an unpaid order that has shipped, with no caller to
+-- same constraint for an unpaid order that has shipped, with no caller to
 -- hand the refusal to. That rule is not here, because the validator refuses
 -- it (checks.md V29: the spec would instruct and forbid the same record);
 -- the compiler's `ValidatorTest.kt` keeps it as the fixture.
@@ -166,15 +166,15 @@ act Shipment {
     shippedOn: Date
 }
 
--- Named for the same reason as CancelledOrder: not read by the prohibition,
+-- Named for the same reason as CancelledOrder: not read by the constraint,
 -- but the state the rejection of a cancellation is really about.
 shape ShippedOrder = Order where exists (shipments)
 
--- ── The prohibition ──────────────────────────────────────────────────────────
+-- ── The constraint ──────────────────────────────────────────────────────────
 
 -- A shipment is never on the books for a cancelled order.
 -- velle: a `never` over a persistent act whose predicate reads
--- through `order` into another shape's records — a constraint, not a refusal
+-- through `order` into another shape's records — a constraint on stored records, not a constraint on a request
 -- (Reference §21). It binds every transaction that would leave a Shipment in
 -- this state, whichever record the transaction touched.
 never (Shipment where order is CancelledOrder)

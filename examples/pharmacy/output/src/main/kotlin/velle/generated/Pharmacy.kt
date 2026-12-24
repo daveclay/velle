@@ -2959,7 +2959,7 @@ class PharmacySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 -- What the domain asks of the language, and where each answer lives:
 --   · a prescriber's order arriving with several prescriptions at once — the
 --     exposure closure (Reference §6, "Inline part creation"), with the
---     prohibitions on a prescription refusing the whole order
+--     constraints on a prescription refusing the whole order
 --   · a drug interacting with another drug, in either direction — a shape
 --     with two fields of one type, so no inverse is inferred and the drug
 --     declares its view with an `or` in the formula (Reference §6, "Renamed and
@@ -2971,7 +2971,7 @@ class PharmacySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 --     refinement, and a nested `exists` over the drug's interaction view
 --   · who may do what — the actor an act is committed by, declared in its
 --     header (`by LicensedPharmacist`, `by Staff as filledBy`), the role gate
---     the header states, and refusals over the request reading the actor:
+--     the header states, and constraints on the request reading the actor:
 --     only a licensed pharmacist verifies, nobody verifies their own
 --     controlled fill, nobody fills from an expired or quarantined lot;
 --     who may see what — a spec-wide `visible to Staff`, and the claims
@@ -3413,7 +3413,7 @@ shape Notice {
 
 -- A prescriber's order arrives — electronically, or typed in from paper by a
 -- technician — carrying one or more prescriptions. The order and its
--- prescriptions are one commit: a prohibition on any one prescription turns
+-- prescriptions are one commit: a constraint on any one prescription turns
 -- the whole order away, and the prescriber is told to resend.
 -- velle: the exposure closure (`act ... with`); the part's back-reference
 -- is language-populated; a refusal rolls back container and parts together
@@ -3489,7 +3489,7 @@ shape FilledPrescription = Prescription where fills is not empty {
 -- new order is needed. A fill is turned away when it asks for more than the
 -- prescription's quantity as it stands when the fill is requested.
 -- velle: the writer partitioned on the freeze's syntactic complement (checks V5);
--- the refusal over the correction is what proves the corrected quantity keeps
+-- the constraint on the correction request is what proves the corrected quantity keeps
 -- `never (Prescription where quantity <= 0)` (checks V10)
 transient act CorrectEntry by Staff {
     prescription: one Prescription
@@ -3632,14 +3632,14 @@ shape MultiplePrescribers = Patient where
 -- never takes more than the lot holds: the fill is what lowers the balance,
 -- so that is decided in the partition — evaluated once, at the request, over
 -- the shelf as it stands — and answered on record. The lot's own
--- prohibition, `never (StockLot where onHand < 0)`, is what the partition
+-- constraint, `never (StockLot where onHand < 0)`, is what the partition
 -- keeps.
--- velle: refusals (`requires` and `never` over the transient act) beside a constraint on the
+-- velle: constraints on a request (`requires` and `never` over the transient act) beside a constraint on the
 -- record it produces, beside a rejection-as-data partition on one act whose
 -- two sides are a derived boolean and its negation (checks V18's complement
 -- slice); the correlation key lets the counter find the answer
 -- velle: `as filledBy` gives the actor the business name the fill record
--- and its prohibitions read it by
+-- and its constraints read it by
 transient act FillPrescription by Staff as filledBy {
     requestKey: text
     prescription: one Prescription
@@ -3661,7 +3661,7 @@ Fill requires fillNumber == count(prescription.fills where fillNumber <= this.fi
 
 -- A controlled fill needs a clear monitoring-programme check by a pharmacist
 -- within the last day.
--- velle: a windowed `exists` over `now` inside a refusal
+-- velle: a windowed `exists` over `now` inside a constraint on a request
 act MonitoringCheck by Pharmacist {
     prescription: one Prescription
     checkedAt: DateTime
@@ -3835,7 +3835,7 @@ rule RecordCounterExit when leaving ReadyForPickup {
 -- or was rejected, one already returned to stock, one that still owes
 -- counselling, or an underpaid one is not handed over; a fill is collected
 -- once. "At the counter" is not written as `fill is not ReadyForPickup`: the
--- pickup itself ends that membership, so the refusal would read its own
+-- pickup itself ends that membership, so the constraint would read its own
 -- consequence at the settled transaction. Its stable parts are spelled out,
 -- and "collected once" is a key on the pickup record (Reference §21, "Keys").
 transient act PickUp {

@@ -323,7 +323,7 @@ rule RecordProduct when ListProduct {
 -- to below its cost.
 -- velle: the gate reads the actor through the data graph (`this.actor` inside
 -- the nested `where`, where bare names resolve against the assignment); the
--- prohibition reads a cost the staff member may not see, and refuses all the same
+-- constraint reads a cost the staff member may not see, and refuses all the same
 transient act ChangePrice by Staff {
     product: one Product
     price: decimal
