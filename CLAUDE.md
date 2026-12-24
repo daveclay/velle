@@ -240,9 +240,9 @@ default and are not applied back over existing choices without his say.
   from an act or from a tick, must reach a human with what was rejected and
   why.
 - A `never` declares a constraint: a constraint on a request (binds the
-  caller, over a transient act, and its failure is a refusal), a constraint
-  on stored records (binds the books, over a persistent shape), or a
-  guarantee (binds the spec's own rules, proven). Use those words. In the
+  caller, over a transient act, and its failure is a refusal), or a
+  constraint on stored records (binds the books, over a persistent shape).
+  The shape the constraint names decides the kind. Use those words. In the
   compiler's code the constraint on stored records is `StoredRecordConstraint`
   where a name must tell the kinds apart, and the compiler's `Invariant`
   keeps its own meaning (Dave, 2026-12-24).
