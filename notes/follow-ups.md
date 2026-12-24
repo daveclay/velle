@@ -1,6 +1,6 @@
 # Every open follow-up, in one list
 
-**Status (2026-12-20): in progress.** This list counts every item that is still open across the notes, sorted by who or what each item waits on. Each item points to the note that holds its full record. When an item opens or closes anywhere, this list changes in the same commit.
+**Status (2026-12-24): in progress.** This list counts every item that is still open across the notes, sorted by who or what each item waits on. Each item points to the note that holds its full record. When an item opens or closes anywhere, this list changes in the same commit.
 
 ## The count
 
@@ -30,7 +30,7 @@ The questions that would give V16 its edges are built here (`guardOf`, `takesOwn
 
 ### 2. The check that limits a request to one record (V38), as a whole check
 
-The question is ready here, and the check around the question is Velle's. (notes/z3-parity-inventory.md, question 4)
+The question is ready here, and the check around the question is Velle's. The check must pass the number of its limit to `takesOwnRecordInto` (the parameter `limit`, built on 2026-12-24), or the witness search cannot find the run of a refused request, which is the failure that the check reports. (notes/z3-parity-inventory.md, question 4)
 
 ### 3. The four questions behind the proofs of the prohibition checks (V10), and the wording of their messages
 
@@ -88,7 +88,7 @@ The prohibition checks (the refusal checks, `Refusals.kt`) ask whether a rule ca
 
 **Depends on a pending decision: no, but the item ends in one.** The project owner reviews every changed verdict before the commit.
 
-### 4. The question whether a rule moves its record into another rule's condition often ends as "could not tell"
+### 4. Answers of "could not tell" to a question that no check asks: whether a rule moves its record into another rule's condition
 
 A run is a sequence of requests and clock ticks that starts with no stored records, that Velle's runtime accepts step by step, and that ends in the failure that a check reports. Under rule 2 a check of the running system gives an error only with such a run, and the witness search (`WitnessSearch.kt`) looks for one. Since commit b8ef392 the answer "moves the record in" needs such a run. Over 74 specs, 21 of 26 such answers became "could not tell", in expense-reimbursement, membership and its mutants, and payments. The question matters to any spec that limits a request to one record and has a rule that moves records into a condition, because there a real error becomes a notice.
 
@@ -109,7 +109,11 @@ So the insight is that half of the questions are about states no run produces, a
 
 The cause is in the target of the search, not in its budget. `WitnessTarget.forTakeIn` counts a transaction only when the transaction settles with no broken constraint (`result.broken.isEmpty()`). The failure that this check reports is a request that the runtime refuses because the request's rules created two records under the limit, so the run that shows the error always ends in a broken constraint, and the target rules that run out. A larger budget would never find the run. Exhibit ex07b, where only one creating rule is left, shows the other side: the move leaves one record, the transaction settles, and the search finds the run in 6 milliseconds. This is a reading of the code (WitnessSearch.kt, lines 124 to 131) that fits all four results; no probe has yet confirmed it by changing the target.
 
-**Effect on existing checks and decisions: small.** A proof of "cannot" from facts the rules prove changes answers from "could not tell" to "cannot". None of these answers is part of an error that Velle reports today, because none of the specs has a limit of one record that the move breaks. The proof is new reasoning in the questions about what a rule sets off, and the prohibition checks would not change.
+**What was built on 2026-12-24 (commits 38f40c3 and 2010156).** `takesOwnRecordInto` takes an optional `limit`, the number of the prohibition that the question comes from, counted from 1. With the limit given, the search also accepts a transaction whose broken constraints are all that limit, and the move must still happen. A refused transaction changes no stored records, so the run is still one that the runtime produces from no stored records, as rule 2 asks. With the limit given, the four lost answers of the measurement become "moves the record in" with a run of one request, and a run that also breaks another constraint still does not count. Without the limit nothing changes, and the snapshot of every spec is the same as before. No check passes the limit yet, because the check of a limit of one record waits for the fold (item 2 of the fold section).
+
+**What is left.** The 21 answers of the sweep stay "could not tell": the payments questions about an order that no run produces, which call for a proof of "cannot" from facts the rules prove, and the membership questions whose runs are longer than the search goes. No check asks any of these questions.
+
+**Effect on existing checks and decisions: none.** What is left changes only answers that no check asks for. A proof of "cannot" from facts would be new reasoning in the questions about what a rule sets off, and the prohibition checks would not change.
 
 **Depends on a pending decision: no.** Rule 2 already allows a proof to use the facts that the rules prove.
 
