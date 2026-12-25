@@ -197,9 +197,9 @@ internal class Unsupported(why: String) : RuntimeException(why, null, false, fal
 /**
  * Finds the rules that can leave a state that a constraint refuses at the end of a transaction.
  *
- * A constraint is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of the
- * transaction. A refusal is a constraint over a transient act, and Velle checks the refusal once, when the act arrives, before any rule runs, so no
- * rule can break a refusal. The required references that hold their target are constraints of the same kind.
+ * A constraint on stored records is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of the
+ * transaction. Velle checks a constraint on a transient act once, when the act arrives, before any rule runs, so no rule can break such a constraint,
+ * and the act is refused when the constraint fails. The required references that hold their target are constraints of the same kind.
  *
  * For each rule and each constraint that the rule moves, the analysis asks the tableau one question about the state that the
  * rule leaves behind. The question has these parts, all written about the record that the rule is about:

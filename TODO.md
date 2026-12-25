@@ -73,7 +73,7 @@ The constraint certainly holds at the end of the transaction that creates the Pi
 
 A constraint that reads only its own record's fields, such as `never (Drug where reorderPoint < 0)`, means the same thing under both readings, as long as the record's fields are checked whenever they change.
 
-Decided (Dave, 2026-12-10), following Velle's evaluation model (`Normative/evaluation.md`). A constraint over a transient act, such as the PickUp example (`transient act PickUp`), is a refusal: Velle checks it once, when the act arrives, over the books as the act finds them. A constraint over a kept shape is a constraint: it holds at the end of every transaction, so reading 1 applies, and reading 2 has no counterpart.
+Decided (Dave, 2026-12-10), following Velle's evaluation model (`Normative/evaluation.md`). A constraint on a transient act, such as the PickUp example (`transient act PickUp`), is checked once, when the act arrives, over the books as the act finds them, and a failure refuses the act. A constraint on stored records, which is a constraint over a kept shape, holds at the end of every transaction, so reading 1 applies, and reading 2 has no counterpart.
 
 So every constraint holds at the moment when Velle decides the conditions about its shape. A transient act's refinements are decided once, at arrival, and the map describes kept records in settled states. The tableau uses every constraint for the map. The only weaker moment is between two commits inside a transaction. There a constraint that a rule can change may be broken for a while, and only constraints that read nothing any rule writes, creates, or deletes hold. That moment matters to facts from rules (`notes/rules-as-facts.md`), not to the map.
 

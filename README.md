@@ -122,9 +122,9 @@ and a node of any other shape does not. The clash sentences name the constraint,
 (Shipment where order is CancelledOrder)", and a `Contradictory` verdict lists the numbers of the constraints that the
 clashes named.
 
-Velle decides the conditions about a shape at a moment when every constraint about the shape holds. A constraint over a
-transient act is a refusal, which Velle checks once, when the act arrives. A constraint over a kept shape is a constraint,
-which holds at the end of every transaction, including a constraint that reads other records, such as
+Velle decides the conditions about a shape at a moment when every constraint about the shape holds. A constraint on a
+transient act is checked once, when the act arrives, and the act is refused when the constraint fails. A constraint on stored records,
+which is a constraint over a kept shape, holds at the end of every transaction, including a constraint that reads other records, such as
 `never (PickUp where amountPaid < fill.amountDue)`. The map describes those moments, so the map uses every constraint. The
 only weaker moment lies between two commits inside one transaction, because a rule may change what a constraint reads, and
 the constraint may then be broken until the transaction ends. The class `Tableau` therefore takes the moment at which a record is looked at, as the
@@ -609,10 +609,10 @@ of a collection.
 ## Rules that can leave a refused state, and rules that always do
 
 `--refusals [spec] [--all-inputs]` asks, for each rule and each constraint that the rule moves, whether the rule can leave a state that the constraint refuses
-at the end of the transaction, and then whether the rule can also leave a state that the constraint accepts. A constraint is a `never` or a `requires` over a kept shape, and a required `one` reference that holds a record
+at the end of the transaction, and then whether the rule can also leave a state that the constraint accepts. A constraint on stored records is a `never` or a `requires` over a kept shape, and a required `one` reference that holds a record
 is a constraint of the same kind. Velle rolls the whole transaction back when a constraint fails, and keeps no record of the refusal. A
-constraint over a transient act is a refusal that Velle checks once, when the act arrives, so no rule can break a refusal, and the
-constraint is only a fact that the rule may use. A spec is invalid only when the spec contradicts itself whatever the input, so the report calls a rule an
+constraint on a transient act is checked once, when the act arrives, and the act is refused when the constraint fails. No rule can break such a
+constraint, so the constraint is only a fact that the rule may use. A spec is invalid only when the spec contradicts itself whatever the input, so the report calls a rule an
 error only when every firing of the rule leaves a refused state. An input that is refused when the transaction ends instead of at the door is not an error either, because whether that matters depends on what the author wanted, so
 the report sorts such inputs by what the author probably expected (see "Which refused inputs the report shows by default" below). Each spec gets `reports/refusals-<spec>.md`, and the run over every example also writes
 `reports/refusals-index.md`. The run over every example reads the Velle examples and the `examples/` folder of this project. With the flag `--all-inputs`, the files get the suffix
@@ -703,7 +703,7 @@ For such a case, the classification goes in this order:
 
 1. **The refused configuration depends on the books.** After the write, the refused configuration reads something other than scalar fields of the act and literals: a key, a count, a held reference, a field of another record, or `now` and `today`.
    The door cannot decide such a refusal from the input alone. The case is shown only with `--all-inputs`. A test of whether a link of the act holds a record at all (`this.referredBy is some`) is the one exception: the input decides the test, whichever record the link names, so such a refusal counts as a condition on the act itself, and the case goes to the second or the third group.
-2. **A door refusal with a gap** (listed by default). The refused configuration depends only on scalar fields of the act and on literals, and some constraint over the act (a refusal over a transient act, or a constraint over a kept act)
+2. **A door refusal with a gap** (listed by default). The refused configuration depends only on scalar fields of the act and on literals, and some constraint over the act (a constraint on the transient act, or a constraint on the stored records of a kept act)
    reads at least one of the act fields that the refused configuration reads. The tableau has already used every refusal of the act as a fact, so the refused input that the tableau found passes every refusal. The author checked the value at the door,
    and the check leaves part of what the constraint refuses, as when the door refuses `amount <= 0` and the stored loan needs `amount >= 100`.
 3. **A value check that the door could make** (listed by default). The same condition on the refused configuration, and no refusal of the act reads those fields. The input travels through the rules only to be refused at the end,
@@ -786,7 +786,7 @@ marked as a suspected error, with the bound that stopped the search. The finding
 
 Some answers stay "could not tell" because the tableau reads books that meet the shapes and the constraints and nothing more, and such books can hold a state that no act and no rule can produce. The membership example shows the problem. A member who is not delinquent yet holds an open delinquency flag is a state that the tableau accepts, because no constraint forbids the state. The rules never produce the state, because the rule that closes the flag runs in the same transaction in which the member leaves the delinquent state. A reader sees the fact at once, but the checker has to prove the fact. The code is `tableau/InvariantFacts.kt`, with the step of the proof in `tableau/Refusals.kt`.
 
-A fact is a constraint `never (S where C)` that no constraint of the spec states. The checker does not guess facts at random. A fact is tried only when an answer could not be made safe, and the candidates come from two places. The first place is the pair of a refinement and an exists-term over the same shape: when a trigger or a constraint names the refinement R of the shape S, and reads a collection T of records that belong to a record of S, the pair gives two candidates, "a member of R has a record in T" (`never (S where R and not exists T for this)`) and "a record outside R has none" (`never (S where not R and exists T for this)`). The second place is the goal that a failed check names. A write against an `undeletable` or `frozen` gate that is not safe gives the candidate `never (Base where <trigger of the rule> and this is Refinement)`, and a required field that a selection may leave empty gives `never (S where <trigger of the rule> and the selection is empty)`. A spec tries at most 24 candidates.
+A fact is a constraint `never (S where C)` that the spec does not state. The checker does not guess facts at random. A fact is tried only when an answer could not be made safe, and the candidates come from two places. The first place is the pair of a refinement and an exists-term over the same shape: when a trigger or a constraint names the refinement R of the shape S, and reads a collection T of records that belong to a record of S, the pair gives two candidates, "a member of R has a record in T" (`never (S where R and not exists T for this)`) and "a record outside R has none" (`never (S where not R and exists T for this)`). The second place is the goal that a failed check names. A write against an `undeletable` or `frozen` gate that is not safe gives the candidate `never (Base where <trigger of the rule> and this is Refinement)`, and a required field that a selection may leave empty gives `never (S where <trigger of the rule> and the selection is empty)`. A spec tries at most 24 candidates.
 
 The proof is an induction over transactions, and the candidates are proven together:
 

@@ -7,8 +7,8 @@ import velle.Model
 /**
  * A place where a condition is used, which decides the [Moment] at which the condition is looked at.
  *
- * Velle keeps a constraint over a kept shape true at the end of every transaction, and between two commits of one transaction
- * only the constraints that no rule can move stay true. A refusal over a transient act is checked once, when the act arrives.
+ * Velle keeps a constraint on stored records true at the end of every transaction, and between two commits of one transaction
+ * only the constraints that no rule can move stay true. A constraint on a transient act is checked once, when the act arrives.
  * A question about a condition is therefore only meaningful together with the place where the condition is used.
  */
 enum class UseSite(val moment: Moment, val description: String) {

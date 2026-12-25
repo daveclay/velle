@@ -38,8 +38,8 @@ import conditionsolver.conditions.unresolvedReasons
  * The moment at which a record is looked at. The caller names the moment, and the tableau works out which constraints and proven facts hold
  * at that moment.
  *
- * Velle decides the conditions about a shape at the moment when every constraint about the shape holds: a constraint over
- * a transient act is a refusal that is checked once, when the act arrives, and a constraint over a kept shape is a constraint that
+ * Velle decides the conditions about a shape at the moment when every constraint about the shape holds: a constraint on
+ * a transient act is checked once, when the act arrives, and a constraint on stored records, which is a constraint over a kept shape,
  * holds at the end of every transaction. The only weaker moment is between two commits inside one transaction, where a rule may have
  * changed what a constraint reads and the constraint may be broken for a while.
  */

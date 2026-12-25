@@ -405,7 +405,7 @@ object RefusalReport {
         appendLine("# Refusals: ${r.spec}")
         appendLine()
         appendLine(
-            "A constraint is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of a transaction. " +
+            "A constraint on stored records is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of a transaction. " +
                 "A required reference that points at a record also holds that record in place. A rule can write a state that a constraint refuses, " +
                 "and Velle then rolls the whole transaction back, including the act that started the transaction, and keeps no record of the refusal. " +
                 "A constraint over a transient act is different: Velle checks the constraint once, when the act arrives, so no rule can break the constraint. " +
@@ -519,7 +519,7 @@ object RefusalReport {
         val facts = r.facts
         if (facts.tried == 0) appendLine("None. No answer was left that a fact about the books could change.") else {
             appendLine(
-                "A fact is a constraint that no constraint of the spec states and that the rules keep together, such as \"a delinquent member holds an open flag\". The checker looked for such facts " +
+                "A fact is a constraint that the spec does not state and that the rules keep together, such as \"a delinquent member holds an open flag\". The checker looked for such facts " +
                     "because some answers above could not be made safe, and it tried ${facts.tried} ${if (facts.tried == 1) "candidate" else "candidates"} (${facts.millis} ms). A candidate is proven by induction over transactions: empty books meet the candidate, " +
                     "and, when the settled books at the start of a transaction meet every real constraint and every candidate that is left, every way that a transaction can start (an act that arrives, a tick, an `after commit` firing), " +
                     "with the whole tree of consequences that the start sets off, ends outside the forbidden configuration of the candidate. A transaction that ends by breaking a candidate is not rolled back, so the proof may not assume the candidates at the end. " +

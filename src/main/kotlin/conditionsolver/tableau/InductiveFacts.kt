@@ -91,7 +91,7 @@ data class ProvenBounds(val proven: List<ProvenBound>, val unproven: List<Unprov
  * Each candidate is proven alone: the proof assumes only its own bound on the old state. The bounds that a pass proves are then used as facts in the proofs of the
  * next pass, and the search repeats until a pass proves nothing new. Using a bound that is already proven is sound, and using candidates that are not proven is not.
  *
- * A proven bound holds in every state that the acts and the rules can produce, between commits too, because every write keeps the bound. A constraint over a kept shape
+ * A proven bound holds in every state that the acts and the rules can produce, between commits too, because every write keeps the bound. A constraint on stored records
  * holds only at the end of a transaction, so the proof never uses a constraint about S as a fact about a record that a rule creates, and a rule that reads a state between commits
  * is asked with the constraints that no rule moves.
  *
