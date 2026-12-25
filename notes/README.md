@@ -25,7 +25,7 @@ A discussion with the project owner has one hub note. The hub lists the other no
 | [z3-parity-choices.md](z3-parity-choices.md) | done | The items that were left, each with an example, the choice, and a recommendation. Items 1, 3, 4, and 5 are decided, and item 2 is not built yet and is sorted as esoteric in notes/follow-ups.md. |
 | [reentry-measurement.md](reentry-measurement.md) | done | How often a record could come back to the same rule in Velle's example specs, measured for OQ334. |
 | [z3-parity-inventory.md](z3-parity-inventory.md) | done | Every question that Velle asks Z3, the checks that ask the question, the counterpart here, the answers measured on Velle's example specs, and the questions that should wait until the validator is folded into Velle. |
-| [prohibitions-by-moment.md](prohibitions-by-moment.md) | decided | Asking each `--check` question with the prohibitions that hold at the moment where the condition is used (follow-up 13), the effect on every example spec, and the decisions that remain open. |
+| [constraints-by-moment.md](constraints-by-moment.md) | decided | Asking each `--check` question with the constraints that hold at the moment where the condition is used (follow-up 13), the effect on every example spec, and the decisions that remain open. |
 | [z3-parity-brief.md](z3-parity-brief.md) | reference | A copy of the brief that listed the gaps. |
 
 ## The discussion after the mutation test (2026-12-12 to 2026-12-14)

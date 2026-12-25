@@ -7,15 +7,15 @@ import velle.Model
 /**
  * A place where a condition is used, which decides the [Moment] at which the condition is looked at.
  *
- * Velle keeps a prohibition over a kept shape true at the end of every transaction, and between two commits of one transaction
- * only the prohibitions that no rule can move stay true. A refusal over a transient act is checked once, when the act arrives.
+ * Velle keeps a constraint over a kept shape true at the end of every transaction, and between two commits of one transaction
+ * only the constraints that no rule can move stay true. A refusal over a transient act is checked once, when the act arrives.
  * A question about a condition is therefore only meaningful together with the place where the condition is used.
  */
 enum class UseSite(val moment: Moment, val description: String) {
     /** The definition of a refinement, asked about as a statement of its own: can any record meet the definition at all? */
     Definition(Moment.Anytime, "the definition of a refinement"),
 
-    /** A rule that fires on a commit, in the middle of a transaction, where other rules may have moved what a prohibition reads. */
+    /** A rule that fires on a commit, in the middle of a transaction, where other rules may have moved what a constraint reads. */
     Commit(Moment.DuringTransaction, "a commit inside a transaction"),
 
     /** A rule that fires on a commit, when the input sets the rule off directly (the same test as [Refusals] applies). */
@@ -35,7 +35,7 @@ data class MomentVerdict(val site: UseSite, val moment: Moment, val verdict: Ver
  * The checked answer for one refinement or one rule.
  * [reported] is the answer at the moment of use (at the weakest moment, for a rule with more than one), or null when the condition has no single base shape.
  * [neverAtTick] is set when the rule has a schedule and the condition can never hold at the tick; the question there is asked about a settled state.
- * [tickProhibitions] lists the prohibitions that make the condition impossible at the tick, as written in the spec.
+ * [tickConstraints] lists the constraints that make the condition impossible at the tick, as written in the spec.
  */
 data class CheckedItem(
     val name: String,
@@ -43,7 +43,7 @@ data class CheckedItem(
     val bases: Set<String>,
     val reported: MomentVerdict?,
     val neverAtTick: MomentVerdict? = null,
-    val tickProhibitions: List<String> = emptyList(),
+    val tickConstraints: List<String> = emptyList(),
     val scheduleOnly: Boolean = false,
 )
 
@@ -53,7 +53,7 @@ data class CheckedItem(
  * a refinement of a transient act is decided once, when the act arrives, and a refinement of a kept act counts only when no rule can move
  * what the refinement reads. Every other rule that fires on a commit reads a state between commits.
  */
-internal fun commitReadsBooks(model: Model, movement: ProhibitionMovement, bases: Set<String>, trigger: Condition): Boolean {
+internal fun commitReadsBooks(model: Model, movement: ConstraintMovement, bases: Set<String>, trigger: Condition): Boolean {
     // A transient act, and a part that arrives with one, is never in the state, so a refinement of it is decided once, when the act arrives.
     if (bases.all { it in model.transients }) return true
     val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
@@ -72,7 +72,7 @@ internal class RuleSites(val commit: UseSite?, val tick: UseSite?) {
 }
 
 /** The places of use of [rule], chosen from the triggers of the rule. [CheckByMoment] and [BodyQuestions] both use this one choice. */
-internal fun sitesOfRule(model: Model, movement: ProhibitionMovement, conditions: Conditions, rule: conditionsolver.conditions.ResolvedRule): RuleSites {
+internal fun sitesOfRule(model: Model, movement: ConstraintMovement, conditions: Conditions, rule: conditionsolver.conditions.ResolvedRule): RuleSites {
     val decl = rule.decl
     if (decl.preposition == "after") return RuleSites(UseSite.AfterCommit, null)
     val onCommit = "commit" in decl.triggers || decl.triggers.isEmpty()
@@ -82,16 +82,16 @@ internal fun sitesOfRule(model: Model, movement: ProhibitionMovement, conditions
 }
 
 /** The moment at which [rule] fires: the moment of the weakest place of use of the rule. */
-internal fun momentOfRule(model: Model, movement: ProhibitionMovement, conditions: Conditions, rule: conditionsolver.conditions.ResolvedRule): Moment =
+internal fun momentOfRule(model: Model, movement: ConstraintMovement, conditions: Conditions, rule: conditionsolver.conditions.ResolvedRule): Moment =
     sitesOfRule(model, movement, conditions, rule).weakest.moment
 
 /**
  * Asks, for each refinement and each rule of a spec, whether the condition can hold at the moment that belongs to the place where the condition is used.
  *
- * - A refinement is asked about by its definition ([UseSite.Definition]): no prohibition is assumed.
- * - A rule that fires on a commit is asked about at [UseSite.Commit] (the prohibitions that no rule can move), or at [UseSite.Arrival]
- *   when the input sets the rule off directly (every prohibition, as [Refusals] does).
- * - A rule behind `after commit` is asked about at [UseSite.AfterCommit], and a rule on a schedule at [UseSite.Tick]: every prohibition.
+ * - A refinement is asked about by its definition ([UseSite.Definition]): no constraint is assumed.
+ * - A rule that fires on a commit is asked about at [UseSite.Commit] (the constraints that no rule can move), or at [UseSite.Arrival]
+ *   when the input sets the rule off directly (every constraint, as [Refusals] does).
+ * - A rule behind `after commit` is asked about at [UseSite.AfterCommit], and a rule on a schedule at [UseSite.Tick]: every constraint.
  * - A rule that has both a commit and a schedule is reported at the weaker of its moments, because the rule can fire if the condition can hold at either.
  *   When the schedule alone can never fire, [CheckedItem.neverAtTick] says so.
  *
@@ -99,10 +99,10 @@ internal fun momentOfRule(model: Model, movement: ProhibitionMovement, condition
  */
 class CheckByMoment(private val conditions: Conditions, private val override: Moment? = null) {
     private val model = conditions.model
-    private val movement = ProhibitionMovement(model, RuleWrites(model))
-    private val tableaux = HashMap<ProhibitionUse, Tableau>()
+    private val movement = ConstraintMovement(model, RuleWrites(model))
+    private val tableaux = HashMap<ConstraintUse, Tableau>()
 
-    // Two moments that use the same prohibitions share one tableau.
+    // Two moments that use the same constraints share one tableau.
     private fun tableau(moment: Moment) = tableaux.getOrPut(moment.use) { Tableau(conditions, moment = moment) }
 
     private fun ask(site: UseSite, shape: String, condition: Condition): MomentVerdict {
@@ -124,8 +124,8 @@ class CheckByMoment(private val conditions: Conditions, private val override: Mo
         // The weaker moment decides: a rule that can fire at either moment can fire.
         val reported = listOfNotNull(commit, tick).minByOrNull { it.moment.use.ordinal }!!
         val tickContradiction = tick?.takeIf { override == null && it.verdict is Verdict.Contradictory }
-        val written = (tickContradiction?.verdict as? Verdict.Contradictory)?.prohibitions.orEmpty()
-            .mapNotNull { n -> conditions.prohibitions.getOrNull(n - 1)?.let { "prohibition $n: ${it.written}" } }
+        val written = (tickContradiction?.verdict as? Verdict.Contradictory)?.constraints.orEmpty()
+            .mapNotNull { n -> conditions.constraints.getOrNull(n - 1)?.let { "constraint $n: ${it.written}" } }
         CheckedItem(r.name, true, r.bases, reported, tickContradiction, written, scheduleOnly = commit == null)
     }
 }

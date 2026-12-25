@@ -29,7 +29,7 @@ The pharmacy question "can a prescription be Exhausted without being a FilledPre
 - An Exhausted prescription has `refillsRemaining <= 0`, and `never (Prescription where refillsAuthorized < 0)` makes `refillsAuthorized >= 0`. So the prescription has at least one consuming fill.
 - A consuming fill is a fill, so the prescription has a fill, which makes the prescription a FilledPrescription (`fills is not empty`).
 
-The reasoner fails at the third step. The reasoner already knows that "no fills" means `count(fills) <= 0`, but the reasoner treats `count(fills where ConsumingFill)` as an unrelated number. The single fact `count(fills where ConsumingFill) <= count(fills)` settles the question. That was verified by adding the fact to a copy of the spec as a prohibition: the question became a contradiction, with an explanation that names the four facts above.
+The reasoner fails at the third step. The reasoner already knows that "no fills" means `count(fills) <= 0`, but the reasoner treats `count(fills where ConsumingFill)` as an unrelated number. The single fact `count(fills where ConsumingFill) <= count(fills)` settles the question. That was verified by adding the fact to a copy of the spec as a constraint: the question became a contradiction, with an explanation that names the four facts above.
 
 ## How common the pattern is
 
@@ -58,7 +58,7 @@ The general construction treats a collection as split into regions. If a branch 
 1. Each region gets a count variable that is at least 0.
 2. `count(c)` is the total of all region variables, and `count(c where p)` is the total of the regions inside `p`.
 3. A region is set to 0 when a side question shows that no member can be in that region. The `CollectionBounds` side questions that the sum facts use already ask questions of this kind. For example, the side question shows that no fill can be consuming and also rejected.
-4. Records that the sketch already has as members give lower bounds on their regions. This covers the case where the subject itself is a member of the collection that the subject counts, as in the `fillNumber` prohibition.
+4. Records that the sketch already has as members give lower bounds on their regions. This covers the case where the subject itself is a member of the collection that the subject counts, as in the `fillNumber` constraint.
 5. Sums work the same way. Each region also gets a sum variable, bounded by the region's count times the bounds that the side questions prove for the region's members. So `sum(c where p, f) <= sum(c, f)` needs `f >= 0` only on the members that fail `p`.
 6. Fourier–Motzkin elimination, which is already in place, removes the region variables and leaves the facts between the counts and sums that the conditions actually read.
 
@@ -76,7 +76,7 @@ The region view only settles questions whose answer is "impossible". The "possib
 
 **Possible answers may rest on unresolved definitions.** In pharmacy, some answers of "possible" involving `AllergyConflict` print `this is AllergyConflict` without expanding the definition, because the definition is unresolved. If the tableau treats an unresolved definition as an exact fact, then those answers claim more than the reasoner knows: an unresolved refinement might have no members at all. This has not been checked yet. These answers are among the 417 "possible" answers that the evaluator cannot check.
 
-**Shapes as written, or states that rules can reach.** Some payments answers of "possible" use an Order with `amount = 0`. The spec forbids `PlaceOrder where amount <= 0`, and an Order is only ever created by a rule that copies the amount from a PlaceOrder. So in every state that the spec's rules can actually reach, every Order has `amount > 0`, but no prohibition on Order itself says so. Six answers in the 19 pairs change if the reasoner uses facts like this. This raises a broader question: should the map describe the shapes as written, or only the states that the rules can produce? Rules would then become a source of facts in the same way that prohibitions are.
+**Shapes as written, or states that rules can reach.** Some payments answers of "possible" use an Order with `amount = 0`. The spec forbids `PlaceOrder where amount <= 0`, and an Order is only ever created by a rule that copies the amount from a PlaceOrder. So in every state that the spec's rules can actually reach, every Order has `amount > 0`, but no constraint on Order itself says so. Six answers in the 19 pairs change if the reasoner uses facts like this. This raises a broader question: should the map describe the shapes as written, or only the states that the rules can produce? Rules would then become a source of facts in the same way that constraints are.
 
 ## Proposed order
 

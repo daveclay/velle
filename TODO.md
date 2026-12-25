@@ -56,30 +56,30 @@ Undecided (Dave, 2026-12-09: on the fence between the two readings).
 
 `--compare-readings` asks, for every refinement and rule that tests membership through an optional field, whether a record with that field empty can meet the condition under each reading. Over the 23 specs under `velle/examples`, no condition tests membership through an optional field, so the choice between the readings changes the meaning of none of the example specs. The specs declare many optional record fields (`assignee`, `referrer`, `card`, `previous`, `listing`, and others), but only test their presence, with `is some` and `is none`. Every `x is R` and `x is not R` test, including the complement pairs such as `ApplyDiscard` and `RefuseDiscard` in moderation, is on a required field. The question therefore arises only for new specs, such as the ticket example above. The report is in `reports/readings-comparison.md`.
 
-## When a prohibition that reads other records must hold (decided)
+## When a constraint that reads other records must hold (decided)
 
-Velle checks `never` and `requires` at the end of a transaction. Inside a transaction, each commit lands the results of the rules that one input set off, and those results can set off more rules and more commits. A state between two commits may break a prohibition for a while, and only the settled state at the end of the transaction has to satisfy every prohibition (Dave, 2026-12-09 and 2026-12-10).
+Velle checks `never` and `requires` at the end of a transaction. Inside a transaction, each commit lands the results of the rules that one input set off, and those results can set off more rules and more commits. A state between two commits may break a constraint for a while, and only the settled state at the end of the transaction has to satisfy every constraint (Dave, 2026-12-09 and 2026-12-10).
 
-The open question concerns a prohibition that reads records other than its own. An example from the pharmacy spec:
+The open question concerns a constraint that reads records other than its own. An example from the pharmacy spec:
 
 ```velle
 never (PickUp where amountPaid < fill.amountDue)
 ```
 
-The prohibition certainly holds at the end of the transaction that creates the PickUp. After that, `fill.amountDue` can change. There are two readings:
+The constraint certainly holds at the end of the transaction that creates the PickUp. After that, `fill.amountDue` can change. There are two readings:
 
-1. **Every transaction.** The prohibition holds at the end of every transaction, so a later transaction that would change the fill and break the prohibition is refused.
-2. **The record's own transaction only.** The prohibition guards the door: the prohibition holds when the PickUp is created, and later changes to the fill are not checked against it.
+1. **Every transaction.** The constraint holds at the end of every transaction, so a later transaction that would change the fill and break the constraint is refused.
+2. **The record's own transaction only.** The constraint guards the door: the constraint holds when the PickUp is created, and later changes to the fill are not checked against it.
 
-A prohibition that reads only its own record's fields, such as `never (Drug where reorderPoint < 0)`, means the same thing under both readings, as long as the record's fields are checked whenever they change.
+A constraint that reads only its own record's fields, such as `never (Drug where reorderPoint < 0)`, means the same thing under both readings, as long as the record's fields are checked whenever they change.
 
-Decided (Dave, 2026-12-10), following Velle's evaluation model (`Normative/evaluation.md`). A prohibition over a transient act, such as the PickUp example (`transient act PickUp`), is a refusal: Velle checks it once, when the act arrives, over the books as the act finds them. A prohibition over a kept shape is a constraint: it holds at the end of every transaction, so reading 1 applies, and reading 2 has no counterpart.
+Decided (Dave, 2026-12-10), following Velle's evaluation model (`Normative/evaluation.md`). A constraint over a transient act, such as the PickUp example (`transient act PickUp`), is a refusal: Velle checks it once, when the act arrives, over the books as the act finds them. A constraint over a kept shape is a constraint: it holds at the end of every transaction, so reading 1 applies, and reading 2 has no counterpart.
 
-So every prohibition holds at the moment when Velle decides the conditions about its shape. A transient act's refinements are decided once, at arrival, and the map describes kept records in settled states. The tableau uses every prohibition for the map. The only weaker moment is between two commits inside a transaction. There a constraint that a rule can change may be broken for a while, and only prohibitions that read nothing any rule writes, creates, or deletes hold. That moment matters to facts from rules (`notes/rules-as-facts.md`), not to the map.
+So every constraint holds at the moment when Velle decides the conditions about its shape. A transient act's refinements are decided once, at arrival, and the map describes kept records in settled states. The tableau uses every constraint for the map. The only weaker moment is between two commits inside a transaction. There a constraint that a rule can change may be broken for a while, and only constraints that read nothing any rule writes, creates, or deletes hold. That moment matters to facts from rules (`notes/rules-as-facts.md`), not to the map.
 
 ## `requires` turns `a < b` into `a >= b` even when a side may be absent
 
-The parser reads `X requires c` as the prohibition `never (X where <the opposite of c>)`, and builds the opposite by flipping the comparison. Flipping is wrong when a side of the comparison may be absent. With `bonus: decimal?` and `Item requires bonus > 0`, an item with no bonus breaks the requirement, but the flipped form `bonus <= 0` does not hold for an absent bonus, so the prohibition misses the item. The condition solver works around the problem by resolving the requirement as `not c` and doing its own negation. None of the example specs has an optional value in a `requires`, so no example is affected today.
+The parser reads `X requires c` as the constraint `never (X where <the opposite of c>)`, and builds the opposite by flipping the comparison. Flipping is wrong when a side of the comparison may be absent. With `bonus: decimal?` and `Item requires bonus > 0`, an item with no bonus breaks the requirement, but the flipped form `bonus <= 0` does not hold for an absent bonus, so the constraint misses the item. The condition solver works around the problem by resolving the requirement as `not c` and doing its own negation. None of the example specs has an optional value in a `requires`, so no example is affected today.
 
 ## Ties in `latest` and `first` belong to a separate check
 

@@ -12,7 +12,7 @@ private const val INVENTORY_EXAMPLES = "../velle/examples"
 private const val INVENTORY_REPORT = "reports/unsettled-inventory.md"
 
 /**
- * Maps every example spec (or the one spec named) with every prohibition in use, and writes
+ * Maps every example spec (or the one spec named) with every constraint in use, and writes
  * `reports/unsettled-inventory.md`, which sorts the pairs that remain "not settled" by what blocks them.
  */
 fun inventoryUnsettled(specPath: String?) {

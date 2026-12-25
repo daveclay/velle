@@ -17,10 +17,10 @@ import java.io.File
  * and prints the verdict for each one.
  * With the flag `--map`, the program maps how the refinements of one spec, or of every example spec, relate to each other.
  * The flags `--check` and `--map` accept `--moment anytime|during|rest|arrival`, which names the moment at which the tableau looks at a record
- * and so chooses the prohibitions that the tableau uses as background facts (`rest` when the flag is absent, except that `--check` chooses the moment of each use when the flag is absent,
- * and the flag then overrides every moment). The older flag `--prohibitions off|between|all` still works as a second spelling of the same choice
+ * and so chooses the constraints that the tableau uses as background facts (`rest` when the flag is absent, except that `--check` chooses the moment of each use when the flag is absent,
+ * and the flag then overrides every moment). The older flag `--constraints off|between|all` still works as a second spelling of the same choice
  * (`off` is `anytime`, `between` is `during`, and `all` is `rest`).
- * With the flag `--compare-prohibitions`, the program maps one spec, or every example spec, under each of the three settings
+ * With the flag `--compare-constraints`, the program maps one spec, or every example spec, under each of the three settings
  * and reports the pairs of refinements that the settings classify differently.
  * With the flag `--refusals`, the program looks for the rules that can leave a state that a constraint refuses at the end of a transaction,
  * and writes `reports/refusals-<specname>.md` for each spec. The report lists the inputs that the author probably did not see coming, and the flag `--all-inputs`
@@ -43,7 +43,7 @@ fun main(arguments: Array<String>) {
     val expand = "--expand" in arguments
     val check = "--check" in arguments
     val momentAt = arguments.indexOf("--moment")
-    val oldFlagAt = arguments.indexOf("--prohibitions")
+    val oldFlagAt = arguments.indexOf("--constraints")
     val flagAt = if (momentAt >= 0) momentAt else oldFlagAt
     // With no flag, `--check` chooses the moment by the use of each condition. The other commands keep the moment `rest`.
     val override = if (flagAt < 0) null else {
@@ -51,12 +51,12 @@ fun main(arguments: Array<String>) {
         val named = if (flagAt == momentAt) Moment.ofWord(word.orEmpty()) else Moment.ofOldWord(word.orEmpty())
         named ?: run {
             if (flagAt == momentAt) System.err.println("--moment needs one of: anytime, during, rest, arrival (got ${word ?: "nothing"}).")
-            else System.err.println("--prohibitions needs one of: off, between, all (got ${word ?: "nothing"}).")
+            else System.err.println("--constraints needs one of: off, between, all (got ${word ?: "nothing"}).")
             return
         }
     }
     val moment = override ?: Moment.AtRest
-    // The word after --moment or --prohibitions is the value of the flag, not the path of a spec.
+    // The word after --moment or --constraints is the value of the flag, not the path of a spec.
     val valueFlags = listOf("--witness-seconds", "--witness-steps", "--cascade-depth").map { arguments.indexOf(it) }.filter { it >= 0 }.map { it + 1 }
     val positional = arguments.filterIndexed { i, a -> !a.startsWith("--") && !(flagAt >= 0 && i == flagAt + 1) && !(oldFlagAt >= 0 && i == oldFlagAt + 1) && i !in valueFlags }
     val depthAt = arguments.indexOf("--cascade-depth")
@@ -98,8 +98,8 @@ fun main(arguments: Array<String>) {
         findRefusals(positional.firstOrNull(), "--all-inputs" in arguments, bounds, cascadeDepth)
         return
     }
-    if ("--compare-prohibitions" in arguments) {
-        compareProhibitions(positional.firstOrNull())
+    if ("--compare-constraints" in arguments) {
+        compareConstraints(positional.firstOrNull())
         return
     }
     val specPath = positional.firstOrNull() ?: "src/test.velle"
@@ -118,7 +118,7 @@ fun main(arguments: Array<String>) {
         println("\nrule ${r.name}, over ${r.bases.joinToString()}")
         println(show(r.condition))
     }
-    for (p in conditions.prohibitions) {
+    for (p in conditions.constraints) {
         println("\n${p.keyword}: ${p.written}, over ${p.bases.joinToString()}")
         println(show(p.condition))
     }
@@ -126,12 +126,12 @@ fun main(arguments: Array<String>) {
 
 /**
  * Asks the tableau whether each refinement and each rule of the spec can hold, and prints each answer.
- * With no [override], each answer uses the prohibitions that hold at the moment where the condition is used (see [CheckByMoment]).
+ * With no [override], each answer uses the constraints that hold at the moment where the condition is used (see [CheckByMoment]).
  */
 private fun check(conditions: Conditions, specPath: String, override: Moment?) {
     val checker = CheckByMoment(conditions, override)
     val how = if (override == null) "chosen by the moment of each use" else "set to ${override.use.word}"
-    println("Tableau verdicts for $specPath, with prohibitions $how")
+    println("Tableau verdicts for $specPath, with constraints $how")
     fun report(label: String, item: CheckedItem) {
         println("\n$label ${item.name}")
         val answer = item.reported
@@ -141,9 +141,9 @@ private fun check(conditions: Conditions, specPath: String, override: Moment?) {
         }
         answer.verdict.lines().forEachIndexed { i, line -> println(if (i == 0) "  $line" else line) }
         val tick = item.neverAtTick ?: return
-        val named = item.tickProhibitions.ifEmpty { listOf("a prohibition of the spec") }.joinToString("; ")
+        val named = item.tickConstraints.ifEmpty { listOf("a constraint of the spec") }.joinToString("; ")
         val consequence = if (item.scheduleOnly || answer.verdict is Verdict.Contradictory) "so the rule never fires" else "so the scheduled firing alone never happens, although the rule can fire on a commit"
-        println("  finding: the condition of the rule can never hold at a schedule tick, $consequence. A tick starts from a state at rest, where every prohibition holds, and $named rules out the condition.")
+        println("  finding: the condition of the rule can never hold at a schedule tick, $consequence. A tick starts from a state at rest, where every constraint holds, and $named rules out the condition.")
     }
     for (r in checker.refinements()) report("refinement", r)
     for (r in checker.rules()) report("rule", r)

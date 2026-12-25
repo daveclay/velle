@@ -17,14 +17,14 @@ import velle.Parser
  */
 class GuardOfTest {
     // These tests port the tableau's own questions from Velle, so the helper runs without the witness search (`witness = null`). The tests of the search are in BodyQuestionsWitnessTest.
-    private fun guard(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): GuardAnswer =
+    private fun guard(spec: String, rule: String, assumed: AssumedConstraints = AssumedConstraints.AtTheRulesMoment): GuardAnswer =
         BodyQuestions(Conditions(Model(Parser.parse(spec.trimIndent())), readHeld = true), witness = null).guardOf(rule, assumed)
 
     private fun assertGuarded(spec: String, rule: String) {
         assertEquals(GuardAnswer.Guarded, guard(spec, rule), rule)
     }
 
-    private fun notGuarded(spec: String, rule: String, assumed: AssumedProhibitions = AssumedProhibitions.AtTheRulesMoment): GuardAnswer.NotGuarded {
+    private fun notGuarded(spec: String, rule: String, assumed: AssumedConstraints = AssumedConstraints.AtTheRulesMoment): GuardAnswer.NotGuarded {
         val answer = guard(spec, rule, assumed)
         assertIs<GuardAnswer.NotGuarded>(answer, answer.toString())
         return answer
@@ -573,7 +573,7 @@ class GuardOfTest {
         assertIs<GuardAnswer.CouldNotTell>(answer, answer.toString())
     }
 
-    // ── The default about prohibitions ──
+    // ── The default about constraints ──
 
     private val topUp = """
         shape Account {
@@ -588,25 +588,25 @@ class GuardOfTest {
     """
 
     @Test
-    fun `16 the top up rule is not guarded when no prohibition is assumed, with an example that the never forbids`() {
-        // The purpose of the test is Velle's reading of V2, which assumes no prohibition, so the test passes None. The default now assumes the prohibitions of the rule's moment.
-        val answer = notGuarded(topUp, "TopUp", AssumedProhibitions.None)
+    fun `16 the top up rule is not guarded when no constraint is assumed, with an example that the never forbids`() {
+        // The purpose of the test is Velle's reading of V2, which assumes no constraint, so the test passes None. The default now assumes the constraints of the rule's moment.
+        val answer = notGuarded(topUp, "TopUp", AssumedConstraints.None)
         assertTrue("balance=-" in answer.example.toString(), answer.example.toString())
     }
 
     @Test
-    fun `17 the top up rule is guarded when every prohibition is assumed`() {
-        assertEquals(GuardAnswer.Guarded, guard(topUp, "TopUp", AssumedProhibitions.All))
+    fun `17 the top up rule is guarded when every constraint is assumed`() {
+        assertEquals(GuardAnswer.Guarded, guard(topUp, "TopUp", AssumedConstraints.All))
     }
 
     @Test
-    fun `18 the top up rule is guarded when the one prohibition is named by its number`() {
-        assertEquals(GuardAnswer.Guarded, guard(topUp, "TopUp", AssumedProhibitions.Only(setOf(1))))
+    fun `18 the top up rule is guarded when the one constraint is named by its number`() {
+        assertEquals(GuardAnswer.Guarded, guard(topUp, "TopUp", AssumedConstraints.Only(setOf(1))))
     }
 
     @Test
-    fun `19 naming a prohibition that the spec does not declare is could not tell`() {
-        assertIs<GuardAnswer.CouldNotTell>(guard(topUp, "TopUp", AssumedProhibitions.Only(setOf(2))))
+    fun `19 naming a constraint that the spec does not declare is could not tell`() {
+        assertIs<GuardAnswer.CouldNotTell>(guard(topUp, "TopUp", AssumedConstraints.Only(setOf(2))))
     }
 
     @Test

@@ -35,35 +35,35 @@ import conditionsolver.conditions.negate
 import conditionsolver.conditions.unresolvedReasons
 
 /**
- * The moment at which a record is looked at. The caller names the moment, and the tableau works out which prohibitions and proven facts hold
+ * The moment at which a record is looked at. The caller names the moment, and the tableau works out which constraints and proven facts hold
  * at that moment.
  *
- * Velle decides the conditions about a shape at the moment when every prohibition about the shape holds: a prohibition over
- * a transient act is a refusal that is checked once, when the act arrives, and a prohibition over a kept shape is a constraint that
+ * Velle decides the conditions about a shape at the moment when every constraint about the shape holds: a constraint over
+ * a transient act is a refusal that is checked once, when the act arrives, and a constraint over a kept shape is a constraint that
  * holds at the end of every transaction. The only weaker moment is between two commits inside one transaction, where a rule may have
- * changed what a prohibition reads and the prohibition may be broken for a while.
+ * changed what a constraint reads and the constraint may be broken for a while.
  */
-enum class Moment(internal val use: ProhibitionUse) {
+enum class Moment(internal val use: ConstraintUse) {
     /** The condition on its own, at no particular time. Nothing is assumed. */
-    Anytime(ProhibitionUse.OFF),
+    Anytime(ConstraintUse.OFF),
 
     /**
-     * Between two commits inside a transaction. Only what no rule can change is assumed: a prohibition is left out when a rule assigns,
-     * creates, or deletes something that the prohibition reads. See [ProhibitionMovement].
+     * Between two commits inside a transaction. Only what no rule can change is assumed: a constraint is left out when a rule assigns,
+     * creates, or deletes something that the constraint reads. See [ConstraintMovement].
      */
-    DuringTransaction(ProhibitionUse.BETWEEN_COMMITS),
+    DuringTransaction(ConstraintUse.BETWEEN_COMMITS),
 
-    /** A settled state: the end of a transaction, or the start of a scheduled tick. Every prohibition holds. */
-    AtRest(ProhibitionUse.ALL),
+    /** A settled state: the end of a transaction, or the start of a scheduled tick. Every constraint holds. */
+    AtRest(ConstraintUse.ALL),
 
     /**
      * An act at the door: the books are at rest, and the refusals of the act itself hold.
      *
-     * The tableau treats this moment exactly like [AtRest] today, because the refusals of the act are prohibitions over the act, and
-     * the tableau already uses every prohibition at rest. The two moments stay separate in the interface, so that a caller says which
+     * The tableau treats this moment exactly like [AtRest] today, because the refusals of the act are constraints over the act, and
+     * the tableau already uses every constraint at rest. The two moments stay separate in the interface, so that a caller says which
      * moment the caller means, and so that the tableau can tell the two apart later without a change to any caller.
      */
-    AtArrival(ProhibitionUse.ALL);
+    AtArrival(ConstraintUse.ALL);
 
     companion object {
         /** The moment that a command-line word names (`anytime`, `during`, `rest`, or `arrival`), or null when the word names none. */
@@ -75,61 +75,61 @@ enum class Moment(internal val use: ProhibitionUse) {
             else -> null
         }
 
-        /** The moment that the older command-line word of [ProhibitionUse] names (`off`, `between`, or `all`), or null when the word names none. */
-        fun ofOldWord(word: String): Moment? = ProhibitionUse.of(word)?.let { u -> entries.first { it.use == u } }
+        /** The moment that the older command-line word of [ConstraintUse] names (`off`, `between`, or `all`), or null when the word names none. */
+        fun ofOldWord(word: String): Moment? = ConstraintUse.of(word)?.let { u -> entries.first { it.use == u } }
     }
 }
 
 /**
- * Which prohibitions (`never` and `requires`, including role gates and keys) the tableau treats as background facts. The setting is the
+ * Which constraints (`never` and `requires`, including role gates and keys) the tableau treats as background facts. The setting is the
  * mechanism behind a [Moment], and the setting is not part of the public interface. The tableau offers three settings.
  */
-internal enum class ProhibitionUse(val word: String) {
-    /** No prohibition is used. The tableau behaves as it did before prohibitions were added. */
+internal enum class ConstraintUse(val word: String) {
+    /** No constraint is used. The tableau behaves as it did before constraints were added. */
     OFF("off"),
 
     /**
-     * Only the prohibitions that no rule can move are used, which are the facts between two commits of a transaction. A prohibition
-     * is left out when a rule assigns, creates, or deletes something that the prohibition reads. See [ProhibitionMovement].
+     * Only the constraints that no rule can move are used, which are the facts between two commits of a transaction. A constraint
+     * is left out when a rule assigns, creates, or deletes something that the constraint reads. See [ConstraintMovement].
      */
     BETWEEN_COMMITS("between"),
 
-    /** Every prohibition whose condition the tableau can read is used: the facts in settled states and at the arrival of an act. */
+    /** Every constraint whose condition the tableau can read is used: the facts in settled states and at the arrival of an act. */
     ALL("all");
 
     companion object {
         /** The setting that a command-line word names, or null when the word names none. */
-        fun of(word: String): ProhibitionUse? = entries.firstOrNull { it.word == word }
+        fun of(word: String): ConstraintUse? = entries.firstOrNull { it.word == word }
     }
 }
 
 /**
- * A prohibition that the tableau can add to a node. [negated] is the negation of the expanded forbidden configuration,
- * written about `this`, and [base] is the shape of the records that the prohibition is about.
+ * A constraint that the tableau can add to a node. [negated] is the negation of the expanded forbidden configuration,
+ * written about `this`, and [base] is the shape of the records that the constraint is about.
  */
-internal class UsableProhibition(val index: Int, val label: String, val base: String, val negated: Condition, val noun: String = "prohibition") {
+internal class UsableConstraint(val index: Int, val label: String, val base: String, val negated: Condition, val noun: String = "constraint") {
     /** The negation with every conditional value split into cases, which is the form that the branches of the tableau hold. [negated] is the form that the evaluator reads. */
     val lowered: Condition = Lowering.lower(negated)
 }
 
-/** A prohibition that the tableau does not use under the chosen setting, with the reason. */
-data class SkippedProhibition(val index: Int, val written: String, val reason: String)
+/** A constraint that the tableau does not use under the chosen setting, with the reason. */
+data class SkippedConstraint(val index: Int, val written: String, val reason: String)
 
 /**
- * The prohibitions of a spec, sorted by what the tableau can do with each one. A prohibition is left out of [usable]
- * when the prohibition has no single base shape, when the prohibition has a part that could not be resolved, or, under
- * [Moment.DuringTransaction], when a rule can move what the prohibition reads. The two reasons that hold
+ * The constraints of a spec, sorted by what the tableau can do with each one. A constraint is left out of [usable]
+ * when the constraint has no single base shape, when the constraint has a part that could not be resolved, or, under
+ * [Moment.DuringTransaction], when a rule can move what the constraint reads. The two reasons that hold
  * under every setting are listed in [unreadable]. The reason that holds only under [Moment.DuringTransaction] is
  * listed in [movable].
  *
- * The prohibitions whose numbers are in [excluded] are never used, under any setting. A proof that a prohibition already follows from the rules
- * has to leave that prohibition out, and so does a proof that a refusal at the door adds nothing, because a prohibition that is used as a fact
- * about every node of its own shape would make the prohibition true of the very state that the proof asks about. The prohibition then
- * appears in none of the lists, because the prohibition was left out on purpose.
+ * The constraints whose numbers are in [excluded] are never used, under any setting. A proof that a constraint already follows from the rules
+ * has to leave that constraint out, and so does a proof that a refusal at the door adds nothing, because a constraint that is used as a fact
+ * about every node of its own shape would make the constraint true of the very state that the proof asks about. The constraint then
+ * appears in none of the lists, because the constraint was left out on purpose.
  */
-internal class ProhibitionSet(
+internal class ConstraintSet(
     conditions: Conditions,
-    val use: ProhibitionUse,
+    val use: ConstraintUse,
     val excluded: Set<Int> = emptySet(),
     /** Bounds proven from the rules (see [InductiveFacts]). Each bound is used as a fact about every record of its shape, under every setting. */
     bounds: List<ProvenBound> = emptyList(),
@@ -139,31 +139,31 @@ internal class ProhibitionSet(
      */
     invariants: List<ProvenInvariant> = emptyList(),
     /**
-     * Whether to leave out the prohibitions whose negation reads an optional link that holds a record (a `referredBy` that must not point at the record itself, for example).
-     * Such a prohibition lets the search chain new records without end, and a question that the search could settle without the prohibition runs out of nodes instead.
-     * A set without these prohibitions has fewer facts, so a clash that it finds is a clash with every prohibition; the set can never show that a state is possible.
+     * Whether to leave out the constraints whose negation reads an optional link that holds a record (a `referredBy` that must not point at the record itself, for example).
+     * Such a constraint lets the search chain new records without end, and a question that the search could settle without the constraint runs out of nodes instead.
+     * A set without these constraints has fewer facts, so a clash that it finds is a clash with every constraint; the set can never show that a state is possible.
      */
     val withoutChains: Boolean = false,
 ) {
-    /** Whether the set has a prohibition that [withoutChains] would leave out. */
+    /** Whether the set has a constraint that [withoutChains] would leave out. */
     var hasChains: Boolean = false
         private set
 
-    internal val usable: List<UsableProhibition>
+    internal val usable: List<UsableConstraint>
 
-    /** Prohibitions that no setting can use, because the tableau cannot read them. Empty under [Moment.Anytime]. */
-    val unreadable: List<SkippedProhibition>
+    /** Constraints that no setting can use, because the tableau cannot read them. Empty under [Moment.Anytime]. */
+    val unreadable: List<SkippedConstraint>
 
-    /** Prohibitions that [Moment.DuringTransaction] leaves out because a rule can move them, each with the rule and what the rule moves. Empty under any other setting. */
-    val movable: List<SkippedProhibition>
+    /** Constraints that [Moment.DuringTransaction] leaves out because a rule can move them, each with the rule and what the rule moves. Empty under any other setting. */
+    val movable: List<SkippedConstraint>
 
     init {
-        val usableList = mutableListOf<UsableProhibition>()
-        val unreadableList = mutableListOf<SkippedProhibition>()
-        val movableList = mutableListOf<SkippedProhibition>()
-        if (use != ProhibitionUse.OFF) {
-            val movement = if (use == ProhibitionUse.BETWEEN_COMMITS) ProhibitionMovement(conditions.model, RuleWrites(conditions.model)) else null
-            conditions.prohibitions.forEachIndexed { i, p ->
+        val usableList = mutableListOf<UsableConstraint>()
+        val unreadableList = mutableListOf<SkippedConstraint>()
+        val movableList = mutableListOf<SkippedConstraint>()
+        if (use != ConstraintUse.OFF) {
+            val movement = if (use == ConstraintUse.BETWEEN_COMMITS) ConstraintMovement(conditions.model, RuleWrites(conditions.model)) else null
+            conditions.constraints.forEachIndexed { i, p ->
                 val number = i + 1
                 if (number in excluded) return@forEachIndexed
                 val written = p.written
@@ -171,24 +171,24 @@ internal class ProhibitionSet(
                 val unresolved = expanded.unresolvedReasons()
                 val base = p.bases.singleOrNull()
                 when {
-                    base == null -> unreadableList += SkippedProhibition(number, written, "the prohibition has no single base shape")
-                    unresolved.isNotEmpty() -> unreadableList += SkippedProhibition(number, written, "the condition has an unresolved part: ${unresolved.first()}")
+                    base == null -> unreadableList += SkippedConstraint(number, written, "the constraint has no single base shape")
+                    unresolved.isNotEmpty() -> unreadableList += SkippedConstraint(number, written, "the condition has an unresolved part: ${unresolved.first()}")
                     else -> {
                         val moved = movement?.reasonMoved(expanded)
-                        if (moved != null) movableList += SkippedProhibition(number, written, moved)
+                        if (moved != null) movableList += SkippedConstraint(number, written, moved)
                         else {
                             val negated = negate(expanded)
                             if (readsOptionalRecord(negated)) { hasChains = true; if (withoutChains) return@forEachIndexed }
-                            usableList += UsableProhibition(number, "$number: $written", base, negated)
+                            usableList += UsableConstraint(number, "$number: $written", base, negated)
                         }
                     }
                 }
             }
         }
-        bounds.forEachIndexed { i, b -> usableList += UsableProhibition(BOUND_INDEX_BASE + i, b.text, b.bound.shape, b.bound.holds(), "proven bound") }
-        if (use != ProhibitionUse.OFF) {
+        bounds.forEachIndexed { i, b -> usableList += UsableConstraint(BOUND_INDEX_BASE + i, b.text, b.bound.shape, b.bound.holds(), "proven bound") }
+        if (use != ConstraintUse.OFF) {
             invariants.forEachIndexed { i, f ->
-                if ((use == ProhibitionUse.ALL || f.everyCommit) && !(withoutChains && readsOptionalRecord(f.invariant.forbidden))) usableList += UsableProhibition(FACT_INDEX_BASE + i, f.text, f.invariant.base, negate(f.invariant.forbidden), "proven fact")
+                if ((use == ConstraintUse.ALL || f.everyCommit) && !(withoutChains && readsOptionalRecord(f.invariant.forbidden))) usableList += UsableConstraint(FACT_INDEX_BASE + i, f.text, f.invariant.base, negate(f.invariant.forbidden), "proven fact")
             }
         }
         usable = usableList
@@ -197,15 +197,15 @@ internal class ProhibitionSet(
     }
 
     companion object {
-        /** The numbers of the proven bounds start here, so that the numbers never meet the numbers of the prohibitions of a spec. */
+        /** The numbers of the proven bounds start here, so that the numbers never meet the numbers of the constraints of a spec. */
         const val BOUND_INDEX_BASE = 1_000_000
 
-        /** The numbers of the proven facts start here, apart from the numbers of the prohibitions and of the bounds. */
+        /** The numbers of the proven facts start here, apart from the numbers of the constraints and of the bounds. */
         const val FACT_INDEX_BASE = 2_000_000
     }
 
-    /** The prohibitions that apply to a record of the shape [shape]. */
-    internal fun appliesTo(model: velle.Model, shape: String): List<UsableProhibition> =
+    /** The constraints that apply to a record of the shape [shape]. */
+    internal fun appliesTo(model: velle.Model, shape: String): List<UsableConstraint> =
         usable.filter { it.base == shape || model.basesOf(shape) == setOf(it.base) }
 }
 

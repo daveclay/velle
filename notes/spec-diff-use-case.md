@@ -39,5 +39,5 @@ The checker already has what the comparison needs: the refusal analysis gives ea
 ## Open questions
 
 - How a finding is matched across versions when a rule or a constraint is renamed or split.
-- Whether "a state that both versions allow" should be judged with each version's own prohibitions, or with the prohibitions that both versions share.
+- Whether "a state that both versions allow" should be judged with each version's own constraints, or with the constraints that both versions share.
 - Whether a wider refusal should ever be more than information: an edit that widens a refusal is often exactly what the author meant.

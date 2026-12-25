@@ -168,7 +168,7 @@ class TableauTest {
             val items = conditions.refinements.map { Triple("refinement ${it.name}", it.bases, it.condition) } +
                 conditions.rules.map { Triple("rule ${it.name}", it.bases, it.condition) }
             // A refinement that a `never` forbids by name (`never SelfReferral`) can never hold, so the contradiction is the right answer.
-            val forbidden = conditions.prohibitions.mapNotNull { ((it.decl.target as? velle.RefName)?.takeIf { r -> r.where == null })?.name }.toSet()
+            val forbidden = conditions.constraints.mapNotNull { ((it.decl.target as? velle.RefName)?.takeIf { r -> r.where == null })?.name }.toSet()
             for ((label, bases, condition) in items) {
                 if (label.removePrefix("refinement ") in forbidden) continue
                 val shape = bases.firstOrNull() ?: continue

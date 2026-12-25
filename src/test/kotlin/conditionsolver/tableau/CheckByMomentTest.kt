@@ -37,7 +37,7 @@ class CheckByMomentTest {
     private fun item(items: List<CheckedItem>, name: String) = items.single { it.name == name }
 
     @Test
-    fun `a refinement that a never forbids is possible, because the definition is asked without prohibitions`() {
+    fun `a refinement that a never forbids is possible, because the definition is asked without constraints`() {
         val c = checker(chase)
         assertIs<Verdict.Possible>(item(c.refinements(), "OverdrawnOpen").reported!!.verdict)
         assertEquals(UseSite.Definition, item(c.refinements(), "OverdrawnOpen").reported!!.site)
@@ -58,8 +58,8 @@ class CheckByMomentTest {
         assertEquals(UseSite.Tick, rule.reported!!.site)
         assertNotNull(rule.neverAtTick)
         assertTrue(rule.scheduleOnly)
-        assertEquals(1, rule.tickProhibitions.size, rule.tickProhibitions.toString())
-        assertTrue(rule.tickProhibitions.single().startsWith("prohibition 1: never"), rule.tickProhibitions.toString())
+        assertEquals(1, rule.tickConstraints.size, rule.tickConstraints.toString())
+        assertTrue(rule.tickConstraints.single().startsWith("constraint 1: never"), rule.tickConstraints.toString())
     }
 
     @Test

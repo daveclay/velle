@@ -1,6 +1,6 @@
 # Refusals: ph-reorder-write-minus-one
 
-A constraint is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of a transaction. A required reference that points at a record also holds that record in place. A rule can write a state that a constraint refuses, and Velle then rolls the whole transaction back, including the act that started the transaction, and keeps no record of the refusal. A prohibition over a transient act is different: Velle checks the prohibition once, when the act arrives, so no rule can break the prohibition. For each rule and each constraint that the rule moves, the tableau asked two questions, starting from a state that the rule can read with the trigger of the rule holding. The first question is whether the state that the rule writes can meet the forbidden configuration. When the answer is yes, the second question is whether the rule can also write a state outside the forbidden configuration. A spec is invalid only when the spec contradicts itself whatever the input, so only a rule for which the second answer is no is an error: every firing of the rule leaves a state that the constraint refuses, and the rule can never succeed. When the second answer is yes, some input is refused when the transaction ends instead of at the door, and the report sorts those inputs by what the author probably expected. The report lists two kinds by default, because the author may not have seen them coming. In the first kind, a refusal of the act checks a value that the constraint also reads, and some inputs pass that refusal and are still refused at the end. In the second kind, no refusal reads the value, although the constraint depends only on fields of the act and on literals, so the door could decide the answer from the input alone. Every other input that is refused at the end depends on the books, for example on a key, a count, a held reference, or a field of another record. Such a refusal cannot move to the door, and a spec often means it. The report counts those inputs and lists them only when the command runs with `--all-inputs`. None of these cases is an error.
+A constraint is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of a transaction. A required reference that points at a record also holds that record in place. A rule can write a state that a constraint refuses, and Velle then rolls the whole transaction back, including the act that started the transaction, and keeps no record of the refusal. A constraint over a transient act is different: Velle checks the constraint once, when the act arrives, so no rule can break the constraint. For each rule and each constraint that the rule moves, the tableau asked two questions, starting from a state that the rule can read with the trigger of the rule holding. The first question is whether the state that the rule writes can meet the forbidden configuration. When the answer is yes, the second question is whether the rule can also write a state outside the forbidden configuration. A spec is invalid only when the spec contradicts itself whatever the input, so only a rule for which the second answer is no is an error: every firing of the rule leaves a state that the constraint refuses, and the rule can never succeed. When the second answer is yes, some input is refused when the transaction ends instead of at the door, and the report sorts those inputs by what the author probably expected. The report lists two kinds by default, because the author may not have seen them coming. In the first kind, a refusal of the act checks a value that the constraint also reads, and some inputs pass that refusal and are still refused at the end. In the second kind, no refusal reads the value, although the constraint depends only on fields of the act and on literals, so the door could decide the answer from the input alone. Every other input that is refused at the end depends on the books, for example on a key, a count, a held reference, or a field of another record. Such a refusal cannot move to the door, and a spec often means it. The report counts those inputs and lists them only when the command runs with `--all-inputs`. None of these cases is an error.
 
 ## Summary
 
@@ -56,7 +56,7 @@ For each case below, the act that sets off the rule has a refusal that reads at 
   #2 Staff (this.actor): name="text 4", email="text 5", identityId="text 6", role="admin"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds, and the example meets the condition printed above.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds, and the example meets the condition printed above.
 
   Confirmed by the concrete run: the transaction settles with the constraint broken.
 
@@ -68,11 +68,11 @@ For each case below, the act that sets off the rule has a refusal that reads at 
   #2 Staff (this.actor): name="text 4", email="text 5", identityId="text 6", role="admin"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
 
   Confirmed by the concrete run: the transaction settles without breaking the constraint anew.
 
-  The refused inputs, in the terms of the spec: the rule is refused exactly when one of these holds (`this` is the record that starts the rule, and the books meet every prohibition):
+  The refused inputs, in the terms of the spec: the rule is refused exactly when one of these holds (`this` is the record that starts the rule, and the books meet every constraint):
 
   - refused when one less than this.reorderPoint is below 0
 
@@ -104,7 +104,7 @@ Each input described below is refused when the transaction ends, by the named co
   #1 Staff (this.actor): name="text 4", email="text 2", identityId="text 5", role="admin"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
 
   Confirmed by the concrete run: the transaction settles with the constraint broken.
 
@@ -115,11 +115,11 @@ Each input described below is refused when the transaction ends, by the named co
   #1 Staff (this.actor): name="text 4", email="text 5", identityId="text 6", role="admin"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
 
   Confirmed by the concrete run: the transaction settles without breaking the constraint anew.
 
-  The refused inputs, in the terms of the spec: the rule is refused exactly when one of these holds (`this` is the record that starts the rule, and the books meet every prohibition):
+  The refused inputs, in the terms of the spec: the rule is refused exactly when one of these holds (`this` is the record that starts the rule, and the books meet every constraint):
 
   - refused when this.actor.email equals this.email
   - refused when an existing Staff has an email equal to this.email
@@ -142,7 +142,7 @@ Each input described below is refused when the transaction ends, by the named co
   #1 Staff (this.actor): name="text 4", email="text 5", identityId="text 3", role="admin"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
 
   Confirmed by the concrete run: the transaction settles with the constraint broken.
 
@@ -153,11 +153,11 @@ Each input described below is refused when the transaction ends, by the named co
   #1 Staff (this.actor): name="text 4", email="text 5", identityId="text 6", role="admin"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
 
   Confirmed by the concrete run: the transaction settles without breaking the constraint anew.
 
-  The refused inputs, in the terms of the spec: the rule is refused exactly when one of these holds (`this` is the record that starts the rule, and the books meet every prohibition):
+  The refused inputs, in the terms of the spec: the rule is refused exactly when one of these holds (`this` is the record that starts the rule, and the books meet every constraint):
 
   - refused when this.actor.identityId equals this.identityId
   - refused when an existing Staff has an identityId equal to this.identityId
@@ -189,7 +189,7 @@ Each input described below is refused when the transaction ends, by the named co
   now = 1970-01-01T12:00
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
 
   Not confirmed by the concrete run: the run cannot go on: the rule RefuseFill reads if prescription is Expired then "prescription expired" else if prescription is Discontinued then "prescription discontinued" else if prescription is Exhausted then "no refills remaining" else if prescription is not Cleared then "unresolved allergy or interaction conflict" else "lot ${lot.lotNumber} holds ${lot.onHand}, fewer than the ${quantity} asked for", which is not resolved: expression form not handled as a value.
 
@@ -209,11 +209,11 @@ Each input described below is refused when the transaction ends, by the named co
   now = 1970-01-01T12:00
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
 
   Not confirmed by the concrete run: the run cannot go on: the rule RefuseFill reads if prescription is Expired then "prescription expired" else if prescription is Discontinued then "prescription discontinued" else if prescription is Exhausted then "no refills remaining" else if prescription is not Cleared then "unresolved allergy or interaction conflict" else "lot ${lot.lotNumber} holds ${lot.onHand}, fewer than the ${quantity} asked for", which is not resolved: expression form not handled as a value.
 
-  Some of the refused inputs, in the terms of the spec, for example (the list may be incomplete: more than 12 cases; `this` is the record that starts the rule, and the books meet every prohibition):
+  Some of the refused inputs, in the terms of the spec, for example (the list may be incomplete: more than 12 cases; `this` is the record that starts the rule, and the books meet every constraint):
 
   - refused when one more than the number of Fill records whose prescription is this.prescription and whose fillNumber is at or below this.fillNumber differs from this.fillNumber
 
@@ -249,7 +249,7 @@ Each input described below is refused when the transaction ends, by the named co
   now = 1970-01-01T12:00
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
 
   Not confirmed by the concrete run: the run cannot go on: the condition of the rule NoticeRecall for record #1: the field lot of record #1 is not set in the example.
 
@@ -267,11 +267,11 @@ Each input described below is refused when the transaction ends, by the named co
   now = 1970-01-01T12:00
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
 
   Not confirmed by the concrete run: the run cannot go on: the condition of the rule NoticeRecall for record #1: the field lot of record #1 is not set in the example.
 
-  Some of the refused inputs, in the terms of the spec, for example (the list may be incomplete: more than 12 cases; `this` is the record that starts the rule, and the books meet every prohibition):
+  Some of the refused inputs, in the terms of the spec, for example (the list may be incomplete: more than 12 cases; `this` is the record that starts the rule, and the books meet every constraint):
 
   - refused when an existing Verification has this.fill as its fill
 
@@ -311,7 +311,7 @@ Each input described below is refused when the transaction ends, by the named co
   #9 Staff (a Counselling of this.fill.actor): name="text 10", email="text 11", identityId="text 12", role="pharmacist"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the refused state holds.
 
   Not confirmed by the concrete run: the run cannot go on: the condition of the rule NoticeRecall for record #1: the field lot of record #1 is not set in the example.
 
@@ -329,11 +329,11 @@ Each input described below is refused when the transaction ends, by the named co
   #8 Staff (a Counselling of this.fill.actor): name="text 9", email="text 10", identityId="text 11", role="pharmacist"
   ```
 
-  Checked by the evaluator: the example meets every prohibition and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
+  Checked by the evaluator: the example meets every constraint and every proven bound that the question used as a fact, and the trigger of the rule, and after the writes of the rule are applied, the state is not refused.
 
   Not confirmed by the concrete run: the run cannot go on: the condition of the rule NoticeRecall for record #1: the field lot of record #1 is not set in the example.
 
-  Some of the refused inputs, in the terms of the spec, for example (the list may be incomplete: a limit of the closing step was reached; `this` is the record that starts the rule, and the books meet every prohibition):
+  Some of the refused inputs, in the terms of the spec, for example (the list may be incomplete: a limit of the closing step was reached; `this` is the record that starts the rule, and the books meet every constraint):
 
   - refused when an existing Pickup has this.fill as its fill
 
@@ -359,7 +359,7 @@ A refinement can declare `undeletable`, which forbids every rule to delete a rec
 
 ## Required fields that a selection may leave empty
 
-A rule may fill a required field with a selection (`first(...)`, `latest(...)`, `(Shape for expr)`, or a key filter), by a `from` block, by an assignment, or through the `initially` of the field. When the selection matches nothing, the value is absent, and a required field cannot hold an absence, so the firing fails (Reference section 14). A firing inside the transaction of an act undoes the commit, and the act comes back refused. A firing `after commit` starts a transaction of its own: that transaction is undone, the commit of the act is kept, and the result of the act reports the failure. A firing on a schedule fails again at the next tick. The selection is read in the state before the commit of the firing, so the question for the tableau is whether the trigger of the rule can hold together with an empty selection in that state, with the prohibitions and the facts proven from the rules assumed. A rule that names a schedule (with or without `after commit`) gets the strict test, and so does a rule that fires inside a transaction that such a rule started: one reachable failing firing is an error, because the whole transaction is undone and the start fails again at its next try. Any other rule, including a rule with only `after commit`, is an error only when every firing fails; otherwise the answer is neutral, "the act can come back refused". An error needs a witness: a sequence of transactions from empty books that reaches a failing firing. Without a witness the answer is "could not tell".
+A rule may fill a required field with a selection (`first(...)`, `latest(...)`, `(Shape for expr)`, or a key filter), by a `from` block, by an assignment, or through the `initially` of the field. When the selection matches nothing, the value is absent, and a required field cannot hold an absence, so the firing fails (Reference section 14). A firing inside the transaction of an act undoes the commit, and the act comes back refused. A firing `after commit` starts a transaction of its own: that transaction is undone, the commit of the act is kept, and the result of the act reports the failure. A firing on a schedule fails again at the next tick. The selection is read in the state before the commit of the firing, so the question for the tableau is whether the trigger of the rule can hold together with an empty selection in that state, with the constraints and the facts proven from the rules assumed. A rule that names a schedule (with or without `after commit`) gets the strict test, and so does a rule that fires inside a transaction that such a rule started: one reachable failing firing is an error, because the whole transaction is undone and the start fails again at its next try. Any other rule, including a rule with only `after commit`, is an error only when every firing fails; otherwise the answer is neutral, "the act can come back refused". An error needs a witness: a sequence of transactions from empty books that reaches a failing firing. Without a witness the answer is "could not tell".
 
 2 of 2 fills are safe.
 
@@ -384,54 +384,54 @@ For each pair below, the tableau showed that the written state never meets the f
 
 ## Bounds proven from the rules
 
-Each bound below holds for every record of the shape in every state that the acts and the rules can produce, between the commits of a transaction too, although no prohibition states the bound. The proof is by induction: every way that a record of the shape comes to exist gives the field a value within the bound, and every write to the field keeps the bound when the old value meets the bound. A write that keeps the bound is asked with the trigger of the rule and the state that the rule reads. The questions above use each bound as a fact about the records involved, in the same way as a prohibition, and an example of the report meets every bound that the question used. A bound that is proven late may rest on a bound that is proven earlier.
+Each bound below holds for every record of the shape in every state that the acts and the rules can produce, between the commits of a transaction too, although no constraint states the bound. The proof is by induction: every way that a record of the shape comes to exist gives the field a value within the bound, and every write to the field keeps the bound when the old value meets the bound. A write that keeps the bound is asked with the trigger of the rule and the state that the rule reads. The questions above use each bound as a fact about the records involved, in the same way as a constraint, and an example of the report meets every bound that the question used. A bound that is proven late may rest on a bound that is proven earlier.
 
 - **Drug.schedule >= 0**
-  - Creator: the act Drug: the prohibitions about Drug give schedule >= 0.
+  - Creator: the act Drug: the constraints about Drug give schedule >= 0.
   - Writer: no rule writes Drug.schedule.
 
 - **Drug.schedule <= 5**
-  - Creator: the act Drug: the prohibitions about Drug give schedule <= 5.
+  - Creator: the act Drug: the constraints about Drug give schedule <= 5.
   - Writer: no rule writes Drug.schedule.
 
 - **PriceChange.unitPrice >= 0**
-  - Creator: the act PriceChange: the prohibitions about PriceChange give unitPrice >= 0.
+  - Creator: the act PriceChange: the constraints about PriceChange give unitPrice >= 0.
   - Writer: no rule writes PriceChange.unitPrice.
 
 - **StockLot.received >= 0**
-  - Creator: the act StockLot: the prohibitions about StockLot give received >= 0.
+  - Creator: the act StockLot: the constraints about StockLot give received >= 0.
   - Writer: no rule writes StockLot.received.
 
 - **Prescription.quantity >= 0**
-  - Creator: the part Prescription of an act: the prohibitions about Prescription give quantity >= 0.
-  - Writer: rule ApplyCorrection assigns prescription.quantity = quantity, which keeps the bound when the old value meets the bound (using the prohibition 18: never (CorrectEntry where quantity <= 0)).
+  - Creator: the part Prescription of an act: the constraints about Prescription give quantity >= 0.
+  - Writer: rule ApplyCorrection assigns prescription.quantity = quantity, which keeps the bound when the old value meets the bound (using the constraint 18: never (CorrectEntry where quantity <= 0)).
 
 - **Prescription.daysSupply >= 0**
-  - Creator: the part Prescription of an act: the prohibitions about Prescription give daysSupply >= 0.
+  - Creator: the part Prescription of an act: the constraints about Prescription give daysSupply >= 0.
   - Writer: no rule writes Prescription.daysSupply.
 
 - **Prescription.refillsAuthorized >= 0**
-  - Creator: the part Prescription of an act: the prohibitions about Prescription give refillsAuthorized >= 0.
+  - Creator: the part Prescription of an act: the constraints about Prescription give refillsAuthorized >= 0.
   - Writer: no rule writes Prescription.refillsAuthorized.
 
 - **Fill.quantity >= 0**
-  - Creator: rule RecordFill creates Fill with quantity = quantity, which never breaks the bound (using the prohibition 22: never (FillPrescription where (quantity <= 0) or (quantity > prescription.quantity))).
+  - Creator: rule RecordFill creates Fill with quantity = quantity, which never breaks the bound (using the constraint 22: never (FillPrescription where (quantity <= 0) or (quantity > prescription.quantity))).
   - Writer: no rule writes Fill.quantity.
 
 - **CountConfirmation.counted >= 0**
-  - Creator: rule ConfirmCount creates CountConfirmation with counted = counted, which never breaks the bound (using the prohibition 11: never (CountLot where counted < 0)).
+  - Creator: rule ConfirmCount creates CountConfirmation with counted = counted, which never breaks the bound (using the constraint 11: never (CountLot where counted < 0)).
   - Writer: no rule writes CountConfirmation.counted.
 
 - **Fill.unitPrice >= 0**
-  - Creator: rule RecordFill creates Fill with unitPrice = lot.drug.unitPrice, which never breaks the bound (using the prohibition 4: never (PriceChange where unitPrice < 0)).
+  - Creator: rule RecordFill creates Fill with unitPrice = lot.drug.unitPrice, which never breaks the bound (using the constraint 4: never (PriceChange where unitPrice < 0)).
   - Writer: no rule writes Fill.unitPrice.
 
 - **ClaimResponse.paidAmount >= 0**
-  - Creator: rule RecordAdjudication creates ClaimResponse with paidAmount = paidAmount, which never breaks the bound (using the prohibition 30: never (Adjudication where (paidAmount < 0) or (patientPays < 0))).
+  - Creator: rule RecordAdjudication creates ClaimResponse with paidAmount = paidAmount, which never breaks the bound (using the constraint 30: never (Adjudication where (paidAmount < 0) or (patientPays < 0))).
   - Writer: no rule writes ClaimResponse.paidAmount.
 
 - **ClaimResponse.patientPays >= 0**
-  - Creator: rule RecordAdjudication creates ClaimResponse with patientPays = patientPays, which never breaks the bound (using the prohibition 30: never (Adjudication where (paidAmount < 0) or (patientPays < 0))).
+  - Creator: rule RecordAdjudication creates ClaimResponse with patientPays = patientPays, which never breaks the bound (using the constraint 30: never (Adjudication where (paidAmount < 0) or (patientPays < 0))).
   - Writer: no rule writes ClaimResponse.patientPays.
 
 ## Facts proven from the rules
@@ -440,7 +440,7 @@ None. No answer was left that a fact about the books could change.
 
 ## Advisory: constraints that the rules already guarantee
 
-Each constraint below holds in every settled state because of the rules alone. Every rule that creates a record of the constrained shape gives the new record values outside the forbidden configuration, and every other write that can move the constraint keeps the record outside the forbidden configuration. The proof never used the constraint itself as a fact about the state after a write. A redundant constraint is not an error. The constraint still keeps the promise if a later change to the rules breaks the guarantee, and the constraint tells a reader of the spec what the author intends. The proof may rest on a refusal at the door, as on every other prohibition that holds before the write, so a constraint and the refusal that the constraint rests on should not both be removed.
+Each constraint below holds in every settled state because of the rules alone. Every rule that creates a record of the constrained shape gives the new record values outside the forbidden configuration, and every other write that can move the constraint keeps the record outside the forbidden configuration. The proof never used the constraint itself as a fact about the state after a write. A redundant constraint is not an error. The constraint still keeps the promise if a later change to the rules breaks the guarantee, and the constraint tells a reader of the spec what the author intends. The proof may rest on a refusal at the door, as on every other constraint that holds before the write, so a constraint and the refusal that the constraint rests on should not both be removed.
 
 - **25: never (Fill where quantity <= 0)**
   Records are created by RecordFill.

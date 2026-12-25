@@ -269,7 +269,7 @@ internal class BodyEffects(
          * The sum after the new record joins the books. The new value is the old sum plus what the new record adds, and the new record adds the value of the summed
          * field when the record belongs to the collection, and nothing otherwise. The old sum is read over the same collection as before, so the old sum is the value
          * that the books of the firing hold. This is sound only while the new record is the one change to the collection, which holds when no write of the transaction
-         * changes a record of the collection, the link that the collection follows, or a field that the filter or the sum reads. The checks of [ProhibitionMovement]
+         * changes a record of the collection, the link that the collection follows, or a field that the filter or the sum reads. The checks of [ConstraintMovement]
          * stop the question in each of those cases ([Move.unsupported]), and a second creation of the same shape is a second pass of [lowerers].
          */
         private fun grownSum(v: Sum): Value {

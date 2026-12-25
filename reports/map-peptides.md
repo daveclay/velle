@@ -1,6 +1,6 @@
 # Refinement map: peptides
 
-The map took 618 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 618 ms, with constraints set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
 Closing: 102 questions tried to close collections, 102 ended in a checked example, 0 did not, 11 members were added, 0 stopped at a cap, 246 ms.
 
@@ -497,52 +497,52 @@ graph TD
 The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 61 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
 
 - bound `AssayReading.inhibitionPercent >= 0` (id 1000000).
-  - the act AssayReading: the prohibitions about AssayReading give inhibitionPercent >= 0
+  - the act AssayReading: the constraints about AssayReading give inhibitionPercent >= 0
   - no rule writes AssayReading.inhibitionPercent
 - bound `AssayReading.inhibitionPercent <= 100` (id 1000001).
-  - the act AssayReading: the prohibitions about AssayReading give inhibitionPercent <= 100
+  - the act AssayReading: the constraints about AssayReading give inhibitionPercent <= 100
   - no rule writes AssayReading.inhibitionPercent
 - bound `AssayReading.hoursElapsed >= 0` (id 1000002).
-  - the act AssayReading: the prohibitions about AssayReading give hoursElapsed >= 0
+  - the act AssayReading: the constraints about AssayReading give hoursElapsed >= 0
   - no rule writes AssayReading.hoursElapsed
 - bound `PlotObservation.recordedSeverity >= 0` (id 1000003).
-  - the act PlotObservation: the prohibitions about PlotObservation give recordedSeverity >= 0
+  - the act PlotObservation: the constraints about PlotObservation give recordedSeverity >= 0
   - no rule writes PlotObservation.recordedSeverity
 - bound `PlotObservation.recordedSeverity <= 100` (id 1000004).
-  - the act PlotObservation: the prohibitions about PlotObservation give recordedSeverity <= 100
+  - the act PlotObservation: the constraints about PlotObservation give recordedSeverity <= 100
   - no rule writes PlotObservation.recordedSeverity
 - bound `PlotObservation.dayAfterTreatment >= 0` (id 1000005).
-  - the act PlotObservation: the prohibitions about PlotObservation give dayAfterTreatment >= 0
+  - the act PlotObservation: the constraints about PlotObservation give dayAfterTreatment >= 0
   - no rule writes PlotObservation.dayAfterTreatment
 - bound `Scouting.severity >= 0` (id 1000006).
-  - the act Scouting: the prohibitions about Scouting give severity >= 0
+  - the act Scouting: the constraints about Scouting give severity >= 0
   - no rule writes Scouting.severity
 - bound `Scouting.severity <= 100` (id 1000007).
-  - the act Scouting: the prohibitions about Scouting give severity <= 100
+  - the act Scouting: the constraints about Scouting give severity <= 100
   - no rule writes Scouting.severity
 - bound `Scouting.incidencePercent >= 0` (id 1000008).
-  - the act Scouting: the prohibitions about Scouting give incidencePercent >= 0
+  - the act Scouting: the constraints about Scouting give incidencePercent >= 0
   - no rule writes Scouting.incidencePercent
 - bound `Scouting.incidencePercent <= 100` (id 1000009).
-  - the act Scouting: the prohibitions about Scouting give incidencePercent <= 100
+  - the act Scouting: the constraints about Scouting give incidencePercent <= 100
   - no rule writes Scouting.incidencePercent
 - bound `Harvest.yieldKgPerHa >= 0` (id 1000010).
-  - the act Harvest: the prohibitions about Harvest give yieldKgPerHa >= 0
+  - the act Harvest: the constraints about Harvest give yieldKgPerHa >= 0
   - no rule writes Harvest.yieldKgPerHa
 - bound `PhytotoxicityReport.severity >= 1` (id 1000011).
-  - the act PhytotoxicityReport: the prohibitions about PhytotoxicityReport give severity >= 1
+  - the act PhytotoxicityReport: the constraints about PhytotoxicityReport give severity >= 1
   - no rule writes PhytotoxicityReport.severity
 - bound `PhytotoxicityReport.severity <= 5` (id 1000012).
-  - the act PhytotoxicityReport: the prohibitions about PhytotoxicityReport give severity <= 5
+  - the act PhytotoxicityReport: the constraints about PhytotoxicityReport give severity <= 5
   - no rule writes PhytotoxicityReport.severity
 - bound `CollectionTask.dayMark >= 0` (id 1000013).
-  - the act CollectionTask: the prohibitions about CollectionTask give dayMark >= 0
+  - the act CollectionTask: the constraints about CollectionTask give dayMark >= 0
   - no rule writes CollectionTask.dayMark
 - bound `ObservationCorrection.correctedSeverity >= 0` (id 1000014).
-  - rule ApplyCorrection creates ObservationCorrection with correctedSeverity = correctedSeverity, which never breaks the bound (using the prohibition 7: never (CorrectObservation where (correctedSeverity < 0) or (correctedSeverity > 100)))
+  - rule ApplyCorrection creates ObservationCorrection with correctedSeverity = correctedSeverity, which never breaks the bound (using the constraint 7: never (CorrectObservation where (correctedSeverity < 0) or (correctedSeverity > 100)))
   - no rule writes ObservationCorrection.correctedSeverity
 - bound `ObservationCorrection.correctedSeverity <= 100` (id 1000015).
-  - rule ApplyCorrection creates ObservationCorrection with correctedSeverity = correctedSeverity, which never breaks the bound (using the prohibition 7: never (CorrectObservation where (correctedSeverity < 0) or (correctedSeverity > 100)))
+  - rule ApplyCorrection creates ObservationCorrection with correctedSeverity = correctedSeverity, which never breaks the bound (using the constraint 7: never (CorrectObservation where (correctedSeverity < 0) or (correctedSeverity > 100)))
   - no rule writes ObservationCorrection.correctedSeverity
 - bound `ObservationCorrection.previousSeverity >= 0` (id 1000016).
   - rule ApplyCorrection creates ObservationCorrection with previousSeverity = observation.diseaseSeverity, which never breaks the bound

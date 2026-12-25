@@ -36,29 +36,29 @@ import conditionsolver.conditions.Value
 import velle.Model
 
 /**
- * Decides whether a rule can move a prohibition, for [Moment.DuringTransaction].
+ * Decides whether a rule can move a constraint, for [Moment.DuringTransaction].
  *
- * Inside a transaction, a state between two commits may break a prohibition for a while. A prohibition stays a fact
- * between commits only when no rule can change what the prohibition reads. The condition is expanded first, so a
- * refinement that the prohibition tests and a derived value that the prohibition reads are read through their definitions.
+ * Inside a transaction, a state between two commits may break a constraint for a while. A constraint stays a fact
+ * between commits only when no rule can change what the constraint reads. The condition is expanded first, so a
+ * refinement that the constraint tests and a derived value that the constraint reads are read through their definitions.
  *
- * The prohibition is moved by a rule when the rule:
- * - assigns a field that the prohibition reads, whether the field is read directly, through a path, as the field that a sum adds
+ * The constraint is moved by a rule when the rule:
+ * - assigns a field that the constraint reads, whether the field is read directly, through a path, as the field that a sum adds
  *   up, or as the link that a collection follows;
- * - creates a record of a shape that the prohibition counts, sums, tests with `exists`, or follows a collection to, and the same
+ * - creates a record of a shape that the constraint counts, sums, tests with `exists`, or follows a collection to, and the same
  *   for a deletion of such a record; or
- * - deletes a record that the prohibition reaches through a field of another record.
+ * - deletes a record that the constraint reaches through a field of another record.
  *
- * Two shapes count as the same when they share a base shape, so a created record of a refinement moves a prohibition about the
+ * Two shapes count as the same when they share a base shape, so a created record of a refinement moves a constraint about the
  * base shape and the reverse. The clock does not change inside a transaction, so `now` and `today` move nothing. When the tableau
- * cannot tell, for example when a rule has a write that [RuleWrites] could not resolve, the prohibition counts as movable.
+ * cannot tell, for example when a rule has a write that [RuleWrites] could not resolve, the constraint counts as movable.
  */
-internal class ProhibitionMovement(private val model: Model, private val writes: RuleWrites) {
+internal class ConstraintMovement(private val model: Model, private val writes: RuleWrites) {
 
-    /** A field that the prohibition reads. [reachedThrough] is true when the record that holds the field was reached through a link of another record. */
+    /** A field that the constraint reads. [reachedThrough] is true when the record that holds the field was reached through a link of another record. */
     private data class FieldRead(val owner: String, val name: String, val reachedThrough: Boolean, val onSubject: Boolean = false)
 
-    /** A collection that the prohibition reads, with the link that the collection follows when the collection follows one. */
+    /** A collection that the constraint reads, with the link that the collection follows when the collection follows one. */
     private data class CollectionRead(val elementShape: String, val relationship: Relationship?)
 
     private inner class Reads {
@@ -128,9 +128,9 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
     private fun updatedByAnyWrite(f: FieldRead) = model.membersOf(f.owner)[f.name]?.timestamp == true
 
     /**
-     * One write of a rule that moves a prohibition. [written] is the text of the assignment (for an assignment), [shape] is the shape of the
+     * One write of a rule that moves a constraint. [written] is the text of the assignment (for an assignment), [shape] is the shape of the
      * records that the write reads or changes, and [reason] is the sentence that [reasonMoved] would give. [unsupported] is not null when the
-     * write moves the prohibition in a way that the questions of [Refusals] do not follow, and then holds the sentence that says why.
+     * write moves the constraint in a way that the questions of [Refusals] do not follow, and then holds the sentence that says why.
      */
     internal data class Move(
         val rule: String,
@@ -145,10 +145,10 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
     }
 
     /**
-     * Every write that moves a prohibition whose expanded condition is [expanded], where [reasonMoved] names only the first.
+     * Every write that moves a constraint whose expanded condition is [expanded], where [reasonMoved] names only the first.
      * Unlike [reasonMoved], this list names a rule that has a write which [RuleWrites] could not resolve only for that rule.
-     * When the prohibition itself has a part that is not resolved, the answer is null. The prohibition is about records of [base], and a rule that
-     * creates a record of [base] moves the prohibition too, because the new record has to meet the prohibition at the end of the transaction.
+     * When the constraint itself has a part that is not resolved, the answer is null. The constraint is about records of [base], and a rule that
+     * creates a record of [base] moves the constraint too, because the new record has to meet the constraint at the end of the transaction.
      */
     internal fun moves(expanded: Condition, base: String? = null): List<Move>? {
         val reads = Reads().also { it.condition(expanded) }
@@ -162,35 +162,35 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
                 if (a.field == f.name && sameShape(f.owner, a.shapes)) {
                     val why = if (f.onSubject) null else "the constraint reads the field ${f.owner}.${f.name} of a record that it reaches through another record or a collection"
                     out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, and the prohibition reads the field ${f.owner}.${f.name}", why)
+                        "the rule ${a.rule} assigns ${a.written}, and the constraint reads the field ${f.owner}.${f.name}", why)
                 }
                 if (updatedByAnyWrite(f) && sameShape(f.owner, a.shapes)) {
                     out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, which updates the timestamp ${f.owner}.${f.name} that the prohibition reads",
+                        "the rule ${a.rule} assigns ${a.written}, which updates the timestamp ${f.owner}.${f.name} that the constraint reads",
                         "the constraint reads the timestamp ${f.owner}.${f.name}, which every write to the record updates")
                 }
             }
         }
         if (base != null) for (cr in writes.creates) if (sameShape(base, cr.shapes)) {
             out += Move(cr.rule, Move.Kind.CREATE, cr.shape, null, null,
-                "the rule ${cr.rule} creates ${cr.shape} records, and the prohibition is about ${base} records")
+                "the rule ${cr.rule} creates ${cr.shape} records, and the constraint is about ${base} records")
         }
         for (c in reads.collections) {
             val link = c.relationship
             if (link != null) for (a in writes.assigns) {
                 if (a.field == link.field && sameShape(link.declaredOn, a.shapes)) {
                     out += Move(a.rule, Move.Kind.ASSIGN, link.declaredOn, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, which changes the collection of ${c.elementShape} records that the prohibition reads",
+                        "the rule ${a.rule} assigns ${a.written}, which changes the collection of ${c.elementShape} records that the constraint reads",
                         "the assignment changes which records the constraint's collection of ${c.elementShape} records holds")
                 }
             }
             for (cr in writes.creates) if (sameShape(c.elementShape, cr.shapes)) {
                 out += Move(cr.rule, Move.Kind.CREATE, cr.shape, null, null,
-                    "the rule ${cr.rule} creates ${cr.shape} records, which the prohibition reads as a collection of ${c.elementShape} records")
+                    "the rule ${cr.rule} creates ${cr.shape} records, which the constraint reads as a collection of ${c.elementShape} records")
             }
             for (d in writes.deletes) if (sameShape(c.elementShape, d.shapes)) {
                 out += Move(d.rule, Move.Kind.DELETE, d.shape, null, null,
-                    "the rule ${d.rule} deletes ${d.shape} records, which the prohibition reads as a collection of ${c.elementShape} records",
+                    "the rule ${d.rule} deletes ${d.shape} records, which the constraint reads as a collection of ${c.elementShape} records",
                     "the rule deletes ${d.shape} records that the constraint reads as a collection")
             }
         }
@@ -198,7 +198,7 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
             if (!f.reachedThrough) continue
             for (d in writes.deletes) if (sameShape(f.owner, d.shapes)) {
                 out += Move(d.rule, Move.Kind.DELETE, d.shape, null, null,
-                    "the rule ${d.rule} deletes ${d.shape} records, and the prohibition reads the field ${f.owner}.${f.name} through a link to such a record",
+                    "the rule ${d.rule} deletes ${d.shape} records, and the constraint reads the field ${f.owner}.${f.name} through a link to such a record",
                     "the rule deletes ${d.shape} records that the constraint reads through a link")
             }
         }
@@ -206,21 +206,21 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
     }
 
     /**
-     * The reason that some rule can move a prohibition whose expanded condition is [expanded], or null when no rule can.
+     * The reason that some rule can move a constraint whose expanded condition is [expanded], or null when no rule can.
      * The reason names the rule and what the rule writes, creates, or deletes.
      */
     fun reasonMoved(expanded: Condition): String? {
-        writes.unresolved.firstOrNull()?.let { return "$it, so no prohibition is known to stay fixed" }
+        writes.unresolved.firstOrNull()?.let { return "$it, so no constraint is known to stay fixed" }
         val reads = Reads().also { it.condition(expanded) }
-        reads.unknown?.let { return "$it, so the prohibition may be moved by a rule" }
+        reads.unknown?.let { return "$it, so the constraint may be moved by a rule" }
 
         for (f in reads.fields) {
             writes.assigns.firstOrNull { it.field == f.name && sameShape(f.owner, it.shapes) }?.let {
-                return "the rule ${it.rule} assigns ${it.written}, and the prohibition reads the field ${f.owner}.${f.name}"
+                return "the rule ${it.rule} assigns ${it.written}, and the constraint reads the field ${f.owner}.${f.name}"
             }
             if (updatedByAnyWrite(f)) {
                 writes.assigns.firstOrNull { sameShape(f.owner, it.shapes) }?.let {
-                    return "the rule ${it.rule} assigns ${it.written}, which updates the timestamp ${f.owner}.${f.name} that the prohibition reads"
+                    return "the rule ${it.rule} assigns ${it.written}, which updates the timestamp ${f.owner}.${f.name} that the constraint reads"
                 }
             }
         }
@@ -228,20 +228,20 @@ internal class ProhibitionMovement(private val model: Model, private val writes:
             val link = c.relationship
             if (link != null) {
                 writes.assigns.firstOrNull { it.field == link.field && sameShape(link.declaredOn, it.shapes) }?.let {
-                    return "the rule ${it.rule} assigns ${it.written}, which changes the collection of ${c.elementShape} records that the prohibition reads"
+                    return "the rule ${it.rule} assigns ${it.written}, which changes the collection of ${c.elementShape} records that the constraint reads"
                 }
             }
             writes.creates.firstOrNull { sameShape(c.elementShape, it.shapes) }?.let {
-                return "the rule ${it.rule} creates ${it.shape} records, which the prohibition reads as a collection of ${c.elementShape} records"
+                return "the rule ${it.rule} creates ${it.shape} records, which the constraint reads as a collection of ${c.elementShape} records"
             }
             writes.deletes.firstOrNull { sameShape(c.elementShape, it.shapes) }?.let {
-                return "the rule ${it.rule} deletes ${it.shape} records, which the prohibition reads as a collection of ${c.elementShape} records"
+                return "the rule ${it.rule} deletes ${it.shape} records, which the constraint reads as a collection of ${c.elementShape} records"
             }
         }
         for (f in reads.fields) {
             if (!f.reachedThrough) continue
             writes.deletes.firstOrNull { sameShape(f.owner, it.shapes) }?.let {
-                return "the rule ${it.rule} deletes ${it.shape} records, and the prohibition reads the field ${f.owner}.${f.name} through a link to such a record"
+                return "the rule ${it.rule} deletes ${it.shape} records, and the constraint reads the field ${f.owner}.${f.name} through a link to such a record"
             }
         }
         return null

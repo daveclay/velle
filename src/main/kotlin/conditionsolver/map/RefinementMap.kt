@@ -6,9 +6,9 @@ import conditionsolver.conditions.InRefinement
 import conditionsolver.conditions.Not
 import conditionsolver.conditions.RecordValue
 import conditionsolver.conditions.Subject
-import conditionsolver.tableau.ProhibitionSet
+import conditionsolver.tableau.ConstraintSet
 import conditionsolver.tableau.Moment
-import conditionsolver.tableau.SkippedProhibition
+import conditionsolver.tableau.SkippedConstraint
 import conditionsolver.tableau.Tableau
 import conditionsolver.tableau.Verdict
 
@@ -16,23 +16,23 @@ import conditionsolver.tableau.Verdict
 enum class Fact { IMPOSSIBLE, SHOWN, NOT_SETTLED }
 
 /**
- * The answer to one question, with the evidence that the report quotes. [prohibitions] holds the numbers of the
- * prohibitions that the proof names, when the answer is a proof that the tableau drew with prohibitions in use.
+ * The answer to one question, with the evidence that the report quotes. [constraints] holds the numbers of the
+ * constraints that the proof names, when the answer is a proof that the tableau drew with constraints in use.
  */
 data class Answer(
     val fact: Fact,
     val evidence: String,
-    val prohibitions: List<Int> = emptyList(),
+    val constraints: List<Int> = emptyList(),
     val example: String? = null,
     /** The ids ([MapFact.id]) of the facts proven from the rules that the answer needs: no fact of the set can be left out and the question stays impossible. Empty for an answer that did not use facts. */
     val facts: List<Int> = emptyList(),
 )
 
-/** What a proven fact is: a bound on a stored number, or a prohibition that several rules keep together. */
+/** What a proven fact is: a bound on a stored number, or a constraint that several rules keep together. */
 enum class FactKind(val word: String) { BOUND("bound"), INVARIANT("fact") }
 
 /**
- * A fact that the rules keep, as the map used the fact. The tableau treats the fact like a prohibition, so [id] is the number that a proof names
+ * A fact that the rules keep, as the map used the fact. The tableau treats the fact like a constraint, so [id] is the number that a proof names
  * (1,000,000 and up for a bound, 2,000,000 and up for a fact about several rules). [text] is the fact written for a reader, and [source] holds the reasons of the proof by
  * induction: the rules that create or write the field for a bound, and the base and step of the proof for the other kind. [everyCommit] is true when the fact
  * holds between the commits of a transaction as well, and null for a bound, which always does.
@@ -40,7 +40,7 @@ enum class FactKind(val word: String) { BOUND("bound"), INVARIANT("fact") }
 data class MapFact(val id: Int, val kind: FactKind, val text: String, val source: List<String>, val everyCommit: Boolean? = null)
 
 /**
- * The answers for a pair when the facts that the rules keep are added to the prohibitions. Only an answer that the facts turned into a proof of impossibility
+ * The answers for a pair when the facts that the rules keep are added to the constraints. Only an answer that the facts turned into a proof of impossibility
  * differs from the answer as written, because a fact can only remove possibilities. [facts] holds the ids of the facts that the stronger answers name.
  */
 data class RuleAnswers(
@@ -159,11 +159,11 @@ data class BaseMap(
     val notSettled get() = count(Relationship.NOT_SETTLED)
 }
 
-/** A refinement that no record can be in, with the tableau's explanation and the prohibitions that the explanation names. */
-data class EmptyRefinement(val name: String, val explanation: String, val prohibitions: List<Int> = emptyList(), val facts: List<Int> = emptyList())
+/** A refinement that no record can be in, with the tableau's explanation and the constraints that the explanation names. */
+data class EmptyRefinement(val name: String, val explanation: String, val constraints: List<Int> = emptyList(), val facts: List<Int> = emptyList())
 
-/** A base shape that no record can have at rest, because the prohibitions together forbid every record of the shape. */
-data class EmptyShape(val name: String, val explanation: String, val prohibitions: List<Int>)
+/** A base shape that no record can have at rest, because the constraints together forbid every record of the shape. */
+data class EmptyShape(val name: String, val explanation: String, val constraints: List<Int>)
 
 /**
  * How often the search met a limit while one map was built. [questions] is the number of questions that the tableau
@@ -196,7 +196,7 @@ data class SkippedRefinement(val name: String, val bases: Set<String>)
 
 /**
  * The map of one spec. [millis] is the time that building the map took. [moment] is the moment for which the map was built,
- * [emptyShapes] lists the base shapes that no record can have, [skippedProhibitions] lists the prohibitions that the tableau
+ * [emptyShapes] lists the base shapes that no record can have, [skippedConstraints] lists the constraints that the tableau
  * did not use at the moment, and [limits] counts the questions that met a limit.
  */
 data class SpecMap(
@@ -206,7 +206,7 @@ data class SpecMap(
     val millis: Long,
     val moment: Moment = Moment.Anytime,
     val emptyShapes: List<EmptyShape> = emptyList(),
-    val skippedProhibitions: List<SkippedProhibition> = emptyList(),
+    val skippedConstraints: List<SkippedConstraint> = emptyList(),
     val limits: LimitCounts = LimitCounts(0, 0, 0),
     val closing: ClosingCounts = ClosingCounts(),
     /** Whether the map asked its questions a second time with the facts that the rules keep. */
@@ -243,8 +243,8 @@ object RefinementMap {
 
     /**
      * Builds the map for [conditions]. [spec] is the name that the reports use for the spec. With [useFacts] set (the default), the map also proves the
-     * facts that the rules keep (the same search that the refusal report makes) and asks the questions a second time with the facts added to the prohibitions.
-     * The answers as written stay the primary answers. The option has no effect when the tableau uses no prohibitions ([Moment.Anytime]).
+     * facts that the rules keep (the same search that the refusal report makes) and asks the questions a second time with the facts added to the constraints.
+     * The answers as written stay the primary answers. The option has no effect when the tableau uses no constraints ([Moment.Anytime]).
      */
     fun build(conditions: Conditions, spec: String, tableau: Tableau = Tableau(conditions), useFacts: Boolean = true): SpecMap {
         val started = System.nanoTime()
@@ -265,7 +265,7 @@ object RefinementMap {
         )
         return SpecMap(
             spec, bases, skipped, (System.nanoTime() - started) / 1_000_000,
-            tableau.moment, emptyShapes, tableau.skippedProhibitions, limits, closingCounts(tableau) - closingBefore,
+            tableau.moment, emptyShapes, tableau.skippedConstraints, limits, closingCounts(tableau) - closingBefore,
             factsOn, rules?.facts.orEmpty(), rules?.unproven ?: 0, rules?.millis ?: 0,
         )
     }
@@ -288,7 +288,7 @@ object RefinementMap {
     private fun emptyShapes(conditions: Conditions, tableau: Tableau): List<EmptyShape> =
         conditions.model.shapes.keys.mapNotNull { name ->
             val verdict = try { tableau.canHold(name, Always) } catch (e: Exception) { return@mapNotNull null }
-            (verdict as? Verdict.Contradictory)?.let { EmptyShape(name, shorten(it.explanation.joinToString(" ")), it.prohibitions) }
+            (verdict as? Verdict.Contradictory)?.let { EmptyShape(name, shorten(it.explanation.joinToString(" ")), it.constraints) }
         }
 
     private fun buildBase(conditions: Conditions, tableau: Tableau, base: String, names: List<String>, rules: RuleFacts?): BaseMap {
@@ -301,7 +301,7 @@ object RefinementMap {
         val live = mutableListOf<String>()
         for (name in names) {
             val verdict = tableau.canHold(base, inside(name))
-            if (verdict is Verdict.Contradictory) empty += EmptyRefinement(name, shorten(verdict.explanation.joinToString(" ")), verdict.prohibitions)
+            if (verdict is Verdict.Contradictory) empty += EmptyRefinement(name, shorten(verdict.explanation.joinToString(" ")), verdict.constraints)
             else live += name
         }
         // A refinement that is not empty as written may be empty once the facts that the rules keep are known.
@@ -309,7 +309,7 @@ object RefinementMap {
         if (withFacts != null) for (name in live) {
             val verdict = withFacts.canHold(base, inside(name))
             if (verdict is Verdict.Contradictory) {
-                val real = splitFacts(verdict.prohibitions).first
+                val real = splitFacts(verdict.constraints).first
                 emptyGiven += EmptyRefinement(name, shorten(verdict.explanation.joinToString(" ")), real, rules!!.neededFor(base, listOf(inside(name))))
             }
         }
@@ -346,12 +346,12 @@ object RefinementMap {
         return BaseMap(base, live, empty, pairs, hierarchy, emptyGiven, hierarchyGiven ?: hierarchy)
     }
 
-    /** Splits the numbers that a proof names into the numbers of prohibitions and the ids of facts. */
+    /** Splits the numbers that a proof names into the numbers of constraints and the ids of facts. */
     private fun splitFacts(numbers: List<Int>): Pair<List<Int>, List<Int>> =
-        numbers.filter { it < ProhibitionSet.BOUND_INDEX_BASE } to numbers.filter { it >= ProhibitionSet.BOUND_INDEX_BASE }.distinct().sorted()
+        numbers.filter { it < ConstraintSet.BOUND_INDEX_BASE } to numbers.filter { it >= ConstraintSet.BOUND_INDEX_BASE }.distinct().sorted()
 
     private fun answer(v: Verdict): Answer = when (v) {
-        is Verdict.Contradictory -> splitFacts(v.prohibitions).let { (real, used) -> Answer(Fact.IMPOSSIBLE, shorten(v.explanation.joinToString(" ")), real, facts = used) }
+        is Verdict.Contradictory -> splitFacts(v.constraints).let { (real, used) -> Answer(Fact.IMPOSSIBLE, shorten(v.explanation.joinToString(" ")), real, facts = used) }
         is Verdict.Possible -> Answer(
             Fact.SHOWN,
             "${if (v.sketch.example != null) "a checked example" else "a sketch"} of ${recordsWord(v.sketch.nodes.size)} (${v.sketch.nodes.joinToString(", ") { it.shape }})",

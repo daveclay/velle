@@ -9,7 +9,7 @@ data class SettingRun(val moment: Moment, val map: SpecMap)
 
 /**
  * A pair of refinements whose classification is not the same under every setting. [labels] gives the classification
- * under each setting, [prohibitions] the numbers of the prohibitions that the proofs name for the later settings,
+ * under each setting, [constraints] the numbers of the constraints that the proofs name for the later settings,
  * [evidence] one line for each question whose answer changed, and [effect] whether the change gained a proof, lost
  * certainty (an answer that was shown possible is now not settled), or both.
  */
@@ -18,15 +18,15 @@ data class PairChange(
     val a: String,
     val b: String,
     val labels: Map<Moment, String>,
-    val prohibitions: List<Int>,
+    val constraints: List<Int>,
     val evidence: List<String>,
     val effect: String,
 )
 
 /** The maps of one spec under the three settings, and the pairs that the settings classify differently. */
-data class ProhibitionComparisonResult(
+data class ConstraintComparisonResult(
     val spec: String,
-    val prohibitions: List<String>,
+    val constraints: List<String>,
     val runs: List<SettingRun>,
     val changes: List<PairChange>,
 ) {
@@ -38,21 +38,21 @@ data class ProhibitionComparisonResult(
 }
 
 /**
- * Builds the refinement map of a spec three times, with prohibitions off, with the prohibitions that no rule can move
- * (between commits), and with every prohibition, and lists the pairs of refinements that the settings classify differently.
+ * Builds the refinement map of a spec three times, with constraints off, with the constraints that no rule can move
+ * (between commits), and with every constraint, and lists the pairs of refinements that the settings classify differently.
  */
-object ProhibitionComparison {
+object ConstraintComparison {
     private const val EMPTY = "involves an empty refinement"
 
     /** The three moments that the comparison covers, from the weakest to the strongest. [Moment.AtArrival] behaves like [Moment.AtRest], so the comparison leaves the moment out. */
     private val COMPARED = listOf(Moment.Anytime, Moment.DuringTransaction, Moment.AtRest)
 
-    fun compare(conditions: Conditions, spec: String): ProhibitionComparisonResult {
+    fun compare(conditions: Conditions, spec: String): ConstraintComparisonResult {
         val runs = COMPARED.map { moment ->
             SettingRun(moment, RefinementMap.build(conditions, spec, Tableau(conditions, moment = moment), useFacts = false))
         }
-        val written = conditions.prohibitions.mapIndexed { i, p -> "${i + 1}: ${p.written}" }
-        return ProhibitionComparisonResult(spec, written, runs, changes(runs))
+        val written = conditions.constraints.mapIndexed { i, p -> "${i + 1}: ${p.written}" }
+        return ConstraintComparisonResult(spec, written, runs, changes(runs))
     }
 
     private fun changes(runs: List<SettingRun>): List<PairChange> {
@@ -96,7 +96,7 @@ object ProhibitionComparison {
             if (labels[now] == EMPTY && labels[before] != EMPTY) {
                 for (e in empties) {
                     evidence += "${now.use.word}: ${e.name} is empty, because ${terse(e.explanation)}"
-                    numbers += e.prohibitions
+                    numbers += e.constraints
                     gained = true
                 }
                 continue
@@ -117,7 +117,7 @@ object ProhibitionComparison {
                     Fact.NOT_SETTLED -> "now not settled"
                 }
                 evidence += "${now.use.word}: $what, $word: ${terse(y.evidence)}"
-                numbers += y.prohibitions
+                numbers += y.constraints
                 if (y.fact == Fact.IMPOSSIBLE) gained = true
                 if (y.fact == Fact.NOT_SETTLED) lost = true
             }

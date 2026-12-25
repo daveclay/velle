@@ -67,14 +67,14 @@ class MutantRunsTest {
     }
 
     /**
-     * Whether a refusal of the door turns the arriving act away: some prohibition over requests only, whose base is the shape of the act, holds for the act.
+     * Whether a refusal of the door turns the arriving act away: some constraint over requests only, whose base is the shape of the act, holds for the act.
      * The door is not part of `TransactionRun`, so a test that wants the original to refuse an input asks this first.
      */
     private fun doorRefuses(spec: Conditions, state: Example, actId: Int): Boolean {
         val evaluator = Evaluator(spec)
         val shape = state.record(actId)!!.shape
         var refused = false
-        for (p in spec.prohibitions) {
+        for (p in spec.constraints) {
             if (!spec.model.isOverRequestsOnly(p.decl)) continue
             if (p.bases.singleOrNull() != shape) continue
             val answer = evaluator.holds(state, actId, spec.expanded(p.condition))
@@ -264,7 +264,7 @@ class MutantRunsTest {
         val referred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = 1)), now = clock.first, today = clock.second)
         val unreferred = Example(listOf(plan0, member(1, 0), member(2, 0, referredBy = null)), now = clock.first, today = clock.second)
         fun forbidden(spec: Conditions, example: Example): Boolean {
-            val p = spec.prohibitions.single { "SelfReferral" in it.written }
+            val p = spec.constraints.single { "SelfReferral" in it.written }
             return Evaluator(spec).holds(example, 2, spec.expanded(p.condition))!!
         }
         val m = mutant("membership", "mem-selfreferral-widened")

@@ -16,7 +16,7 @@
 -- What the domain asks of the language, and where each answer lives:
 --   · a prescriber's order arriving with several prescriptions at once — the
 --     exposure closure (Reference §6, "Inline part creation"), with the
---     prohibitions on a prescription refusing the whole order
+--     constraints on a prescription refusing the whole order
 --   · a drug interacting with another drug, in either direction — a shape
 --     with two fields of one type, so no inverse is inferred and the drug
 --     declares its view with an `or` in the formula (Reference §6, "Renamed and
@@ -470,7 +470,7 @@ shape Notice {
 
 -- A prescriber's order arrives — electronically, or typed in from paper by a
 -- technician — carrying one or more prescriptions. The order and its
--- prescriptions are one commit: a prohibition on any one prescription turns
+-- prescriptions are one commit: a constraint on any one prescription turns
 -- the whole order away, and the prescriber is told to resend.
 -- velle: the exposure closure (`act ... with`); the part's back-reference
 -- is language-populated; a refusal rolls back container and parts together
@@ -689,14 +689,14 @@ shape MultiplePrescribers = Patient where
 -- never takes more than the lot holds: the fill is what lowers the balance,
 -- so that is decided in the partition — evaluated once, at the request, over
 -- the shelf as it stands — and answered on record. The lot's own
--- prohibition, `never (StockLot where onHand < 0)`, is what the partition
+-- constraint, `never (StockLot where onHand < 0)`, is what the partition
 -- keeps.
 -- velle: refusals (`requires` and `never` over the transient act) beside a constraint on the
 -- record it produces, beside a rejection-as-data partition on one act whose
 -- two sides are a derived boolean and its negation (checks V18's complement
 -- slice); the correlation key lets the counter find the answer
 -- velle: `as filledBy` gives the actor the business name the fill record
--- and its prohibitions read it by
+-- and its constraints read it by
 transient act FillPrescription by Staff as filledBy {
     requestKey: text
     prescription: one Prescription

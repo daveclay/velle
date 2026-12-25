@@ -111,10 +111,10 @@ class BodyQuestionsWitnessTest {
     fun `a CanTakeIn answer without a witness becomes CouldNotTell with the suspected answer`() {
         val (model, off) = questions(neverUndone, witness = null)
         val entered = model.rules.getValue("Notice").condition
-        val plain = off.takesOwnRecordInto("Finish", entered, assumed = AssumedProhibitions.None)
+        val plain = off.takesOwnRecordInto("Finish", entered, assumed = AssumedConstraints.None)
         assertIs<TakingInAnswer.CanTakeIn>(plain, plain.toString())
         val (_, q) = questions(neverUndone)
-        val answer = q.takesOwnRecordInto("Finish", entered, assumed = AssumedProhibitions.None)
+        val answer = q.takesOwnRecordInto("Finish", entered, assumed = AssumedConstraints.None)
         assertIs<TakingInAnswer.CouldNotTell>(answer, answer.toString())
         assertNotNull(answer.suspected)
     }
@@ -221,7 +221,7 @@ class BodyQuestionsWitnessTest {
 
     @Test
     fun `a transaction that breaks another constraint does not count even with the limit given`() {
-        // The second prohibition forbids the note that OpenClearedEpisode writes, so every run that moves the record also breaks a constraint that is not the limit.
+        // The second constraint forbids the note that OpenClearedEpisode writes, so every run that moves the record also breaks a constraint that is not the limit.
         val (model, q) = questions(clearedSpec + "\n        never (DelinquencyFlag where note == \"second\")")
         val cleared = model.rules.getValue("OpenClearedEpisode").condition
         val answer = q.takesOwnRecordInto("Forgive", cleared, limit = 1)
@@ -229,7 +229,7 @@ class BodyQuestionsWitnessTest {
     }
 
     @Test
-    fun `a limit number that no prohibition has is refused`() {
+    fun `a limit number that no constraint has is refused`() {
         val (model, q) = questions(clearedSpec)
         val cleared = model.rules.getValue("OpenClearedEpisode").condition
         assertTrue(runCatching { q.takesOwnRecordInto("Forgive", cleared, limit = 2) }.exceptionOrNull() is IllegalArgumentException)

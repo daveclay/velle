@@ -1,6 +1,6 @@
 # Refinement map: 02-discounts
 
-The map took 57 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 57 ms, with constraints set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
 Closing: 26 questions tried to close collections, 26 ended in a checked example, 0 did not, 27 members were added, 0 stopped at a cap, 19 ms.
 
@@ -96,10 +96,10 @@ The map also asked its questions with the facts that the rules keep, which the c
   - rule AdmitCustomer creates Customer with the starting value 0, which never breaks the bound
   - rule TrackLargestPayment assigns invoice.customer.largestPayment = max(invoice.customer.largestPayment, amount), which keeps the bound when the old value meets the bound
 - bound `LineItem.quantity > 0` (id 1000001).
-  - the act LineItem: the prohibitions about LineItem give quantity > 0
+  - the act LineItem: the constraints about LineItem give quantity > 0
   - no rule writes LineItem.quantity
 - bound `Payment.amount > 0` (id 1000002).
-  - rule RecordPayment creates Payment with amount = amount, which never breaks the bound (using the prohibition 2: never (SubmitPayment where amount <= 0))
+  - rule RecordPayment creates Payment with amount = amount, which never breaks the bound (using the constraint 2: never (SubmitPayment where amount <= 0))
   - no rule writes Payment.amount
 
 ## Relationships that the rules make stronger

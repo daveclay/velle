@@ -45,12 +45,12 @@ class SumTest {
     private fun assertNoClash(v: Verdict) = assertIs<Verdict.NoClashFound>(v, v.lines().joinToString("\n"))
 
     @Test
-    fun `positive amounts from a prohibition keep a sum from going below zero`() {
+    fun `positive amounts from a constraint keep a sum from going below zero`() {
         for (use in listOf(Moment.DuringTransaction, Moment.AtRest)) {
             val text = explanation(probe(positivePayments, "sum(payments, amount) < 0", use))
             println(text)
             assertTrue(Regex("sum\\(.*, amount\\) >= 0 \\* count\\(").containsMatchIn(text), text)
-            assertTrue("every Payment has amount > 0 (prohibition 1)" in text, text)
+            assertTrue("every Payment has amount > 0 (constraint 1)" in text, text)
         }
         assertNoClash(probe(positivePayments, "sum(payments, amount) < 0", Moment.Anytime))
         assertNoClash(probe(positivePayments, "sum(payments, amount) >= 0"))
@@ -64,7 +64,7 @@ class SumTest {
         """
         assertNoClash(probe(rule, "sum(payments, amount) < 0", Moment.DuringTransaction))
         assertIs<Verdict.Contradictory>(probe(rule, "sum(payments, amount) < 0", Moment.AtRest))
-        // A rule that creates payments does not move a prohibition about the amount of one payment.
+        // A rule that creates payments does not move a constraint about the amount of one payment.
         val creating = positivePayments + """
             shape Pay { invoice: one Invoice }
             rule Charge when Pay { Payment from { invoice: invoice, amount: 5 } }
@@ -99,7 +99,7 @@ class SumTest {
     }
 
     @Test
-    fun `a part of the filter gives the limit even with prohibitions off`() {
+    fun `a part of the filter gives the limit even with constraints off`() {
         val v = probe("", "sum(payments where amount > 0, amount) < 0", Moment.Anytime)
         val text = explanation(v)
         println(text)

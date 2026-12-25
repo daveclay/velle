@@ -126,15 +126,15 @@ class AdvisoriesTest {
     }
 
     @Test
-    fun `leaving a prohibition out of a tableau removes the prohibition from the facts`() {
+    fun `leaving a constraint out of a tableau removes the constraint from the facts`() {
         val model = Model(Parser.parse("""
             shape Item { qty: integer }
             never (Item where qty <= 0)
         """.trimIndent()))
         val conditions = Conditions(model, readHeld = true)
-        val question = conditions.expanded(conditions.prohibitions.single().condition)
+        val question = conditions.expanded(conditions.constraints.single().condition)
         assertTrue(Tableau(conditions).canHold("Item", question) is Verdict.Contradictory)
-        assertTrue(Tableau(conditions, excludedProhibitions = setOf(1)).canHold("Item", question) is Verdict.Possible)
+        assertTrue(Tableau(conditions, excludedConstraints = setOf(1)).canHold("Item", question) is Verdict.Possible)
     }
 
     // ── A refusal that duplicates a constraint ──────────────────────────────────────────────────────────

@@ -38,10 +38,10 @@ class RefusalCheckTest {
     private fun value(name: String): Value = conditions.writtenValue(PathExpr(name), "RequestLoan")
 
     private val trigger: List<Condition> = listOf(conditions.expanded(conditions.rules.single().condition))
-    private val forbidden = conditions.expanded(conditions.prohibitions[1].condition)
+    private val forbidden = conditions.expanded(conditions.constraints[1].condition)
 
     private fun plan(input: Condition? = null) = CheckPlan(
-        facts = Tableau(conditions).prohibitionSet,
+        facts = Tableau(conditions).constraintSet,
         trigger = trigger,
         writes = listOf(PlannedWrite.Create("Loan", mapOf("applicant" to value("applicant"), "amount" to value("amount")))),
         goal = Goal.Forbidden("Loan", forbidden),

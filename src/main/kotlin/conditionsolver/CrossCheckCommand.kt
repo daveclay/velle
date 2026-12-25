@@ -13,7 +13,7 @@ private const val CROSS_CHECK_EXAMPLES = "../velle/examples"
 
 /**
  * Asks the questions of the refinement map, and the question of whether each refinement and each rule can hold, under every setting
- * of the prohibitions, for one spec or for every example spec. Every `Possible` verdict of a branch with no count or sum is turned into
+ * of the constraints, for one spec or for every example spec. Every `Possible` verdict of a branch with no count or sum is turned into
  * an example from the sketch and the witness of the comparisons, and the independent evaluator checks the example. The program prints
  * every verdict that the evaluator disagrees with, together with the example.
  */
@@ -38,7 +38,7 @@ fun crossCheck(specPath: String?) {
             disagreements += s.exactDisagreements.size
             unchecked += s.exactUnchecked.size
             s.exactUncheckedWhy.forEach { reasons.merge(it.replace(Regex("record #\\d+|#\\d+|\\bpart \\d+ of the question"), "").replace(Regex("the refinement \\w+"), "the refinement").take(110), 1, Int::plus) }
-            println("${spec.nameWithoutExtension} (prohibitions ${moment.use.word}): ${s.questions} questions, ${s.exactChecked} exact Possible verdicts checked, " +
+            println("${spec.nameWithoutExtension} (constraints ${moment.use.word}): ${s.questions} questions, ${s.exactChecked} exact Possible verdicts checked, " +
                 "${s.closingSucceeded} verdicts closed by an example, ${s.exactDisagreements.size} disagreements, ${s.exactUnchecked.size} unchecked")
             s.exactDisagreements.forEach { println("  DISAGREEMENT: $it") }
         }

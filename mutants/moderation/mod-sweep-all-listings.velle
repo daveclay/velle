@@ -2,7 +2,7 @@
 -- What changed: the guard conjunct 'where isDraft' is dropped from the sweep trigger, so published listings that lost their seller are swept too.
 -- Original line: rule SweepOrphanedDrafts when (OrphanedListing where isDraft) {
 -- New line: rule SweepOrphanedDrafts when OrphanedListing {
--- Expected effect: breaks: the sweep can now delete a PublishedListing, and PublishedListing is declared 'undeletable'. Example: a published listing whose seller was closed (seller is none) is deleted by the sweep. This is a prohibition of the deletion kind and not a never, a requires, or a required reference, so the claim is by reasoning only.
+-- Expected effect: breaks: the sweep can now delete a PublishedListing, and PublishedListing is declared 'undeletable'. Example: a published listing whose seller was closed (seller is none) is deleted by the sweep. This is a constraint of the deletion kind and not a never, a requires, or a required reference, so the claim is by reasoning only.
 
 -- Moderation: a marketplace's listings — drafts discarded, sellers closing
 -- their accounts, reports outliving what they report. The sixth Velle spec,

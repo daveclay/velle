@@ -1,6 +1,6 @@
 # Refinement map: batches
 
-The map took 182 ms, with prohibitions set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
+The map took 182 ms, with constraints set to all. Every relationship below is proven by the tableau, or shown by one of the tableau's sketches. Anything else is reported as not settled.
 
 Closing: 26 questions tried to close collections, 26 ended in a checked example, 0 did not, 7 members were added, 0 stopped at a cap, 47 ms.
 
@@ -44,10 +44,10 @@ graph TD
 The map also asked its questions with the facts that the rules keep, which the checker proves by induction over the transactions (the same search that the refusal report makes). The search took 63 ms. A fact holds in every state that the acts and the rules can produce. Candidates that the search could not prove are left out (0 of them). The answers as written stay the primary answers.
 
 - bound `Component.amountMg > 0` (id 1000000).
-  - the part Component of an act: the prohibitions about Component give amountMg > 0
+  - the part Component of an act: the constraints about Component give amountMg > 0
   - no rule writes Component.amountMg
 - bound `PeptideBatch.quantityMg > 0` (id 1000001).
-  - the act PeptideBatch: the prohibitions about PeptideBatch give quantityMg > 0
+  - the act PeptideBatch: the constraints about PeptideBatch give quantityMg > 0
   - no rule writes PeptideBatch.quantityMg
 
 ## Relationships that the rules make stronger

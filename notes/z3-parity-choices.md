@@ -157,7 +157,7 @@ The same run found a small, separate gap: in the case where `selfIfX` is none, t
 
 ## 3. Explaining an `or` that a spec writes (the rest of follow-up 5) — done
 
-**Decided and built on 2026-12-18.** The project owner chose the second form, "None of the cases can hold:", as a list with a label for each case. The verdict keeps the sentence of the last case in `explanation`, because the reports quote that sentence, and carries the list in a new typed field `cases`. Only an `or` that the spec wrote adds a case: an `if` that the author wrote counts, while the cases of a prohibition, a background fact, and a built-in function such as `abs` or `max` do not. The examples are in `examples/z3-parity/or-cases.velle`. No output of the other example specs changed. The record of the discussion follows.
+**Decided and built on 2026-12-18.** The project owner chose the second form, "None of the cases can hold:", as a list with a label for each case. The verdict keeps the sentence of the last case in `explanation`, because the reports quote that sentence, and carries the list in a new typed field `cases`. Only an `or` that the spec wrote adds a case: an `if` that the author wrote counts, while the cases of a constraint, a background fact, and a built-in function such as `abs` or `max` do not. The examples are in `examples/z3-parity/or-cases.velle`. No output of the other example specs changed. The record of the discussion follows.
 
 
 **What happens today.** When a condition can never hold, the checker explains why with a sentence. If the condition contains an `or`, the tableau closes each case of the `or` on its own, but the sentence names only the case that closed last.
@@ -264,7 +264,7 @@ rule FollowUp when OpenTask {
 
 - Velle's validator accepted the spec, with only an advisory about contention (A5).
 - At runtime, Velle stops after 500 nested commits, throws `VelleRuntimeError`, and rolls back the whole transaction. So no task can ever be created.
-- Here, `guardOf("FollowUp")` answers Guarded, and that answer is right for the question that `guardOf` asks. `--refusals` reports nothing, because the spec has no prohibition.
+- Here, `guardOf("FollowUp")` answers Guarded, and that answer is right for the question that `guardOf` asks. `--refusals` reports nothing, because the spec has no constraint.
 - A transaction run here from one arriving task is cut short: "the firing of FollowUp for #5 would be commit 5 of the cascade, and the bound is 4 commits".
 
 The Velle agent also found the opposite case. Velle refuses a loop of Reply and ReReply that the data stops after one round, because V16 does not follow field values.

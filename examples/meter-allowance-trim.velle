@@ -13,9 +13,9 @@
 -- What the checker SHOULD report: rule Trim, constraint
 -- `never (Meter where allowance < 0)`: SAFE.
 --
--- What this checker may do: it judges the books as written plus the prohibitions,
+-- What this checker may do: it judges the books as written plus the constraints,
 -- and the books do not say that the peak is non-negative. A state with peak -5,
--- allowance 100 and no trim satisfies every prohibition, and Trim would write
+-- allowance 100 and no trim satisfies every constraint, and Trim would write
 -- allowance -5. A SCHEDULED_ERROR here is the false alarm that this spec
 -- is written to look for. The author's remedy, `never (Meter where peak < 0)`,
 -- is not part of the spec on purpose.

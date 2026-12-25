@@ -4,8 +4,8 @@ package conditionsolver.tableau
 sealed interface Verdict {
     /**
      * Every branch ended in a clash. [explanation] is the clash of the last branch closed, in words.
-     * [prohibitions] holds the numbers of the prohibitions (counting from 1, in the order of `Conditions.prohibitions`) that
-     * the clash of some branch names as a source of a requirement. A prohibition that shaped a branch without being named
+     * [constraints] holds the numbers of the constraints (counting from 1, in the order of `Conditions.constraints`) that
+     * the clash of some branch names as a source of a requirement. A constraint that shaped a branch without being named
      * in the words of the clash is not listed, so the list can be shorter than the set that the proof relied on.
      * [cases] lists every case of the `or` choices that the spec wrote, each with its own explanation. The list stays empty when the
      * condition has no such `or`, when only one case closed, when some branch closed before any choice, or when there are more than 12 cases.
@@ -13,7 +13,7 @@ sealed interface Verdict {
      */
     data class Contradictory(
         val explanation: List<String>,
-        val prohibitions: List<Int> = emptyList(),
+        val constraints: List<Int> = emptyList(),
         val cases: List<CaseExplanation> = emptyList(),
     ) : Verdict
 

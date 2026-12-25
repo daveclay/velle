@@ -15,7 +15,7 @@ private const val REPORTS = "reports"
 /**
  * Maps the refinements of one spec, or of every spec under the Velle examples when [specPath] is null. Each map
  * is printed and written to `reports/map-<specname>.md`. When every example is mapped, the index
- * `reports/map-index.md` is written as well. [moment] chooses the prohibitions that the tableau treats as background facts.
+ * `reports/map-index.md` is written as well. [moment] chooses the constraints that the tableau treats as background facts.
  */
 fun mapRefinements(specPath: String?, moment: Moment = Moment.AtRest) {
     val specs = if (specPath != null) listOf(File(specPath))

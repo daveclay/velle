@@ -116,7 +116,7 @@ internal class Regions(
         val entries = ArrayList<Entry>()
     }
 
-    private class Empty(val note: String, val prohibitions: List<Int>)
+    private class Empty(val note: String, val constraints: List<Int>)
 
     fun addTo(facts: MutableList<Fact>, known: () -> List<Atom>, row: (Lin, Boolean, Int) -> Row): List<ZeroTest> {
         if (bounds == null) return emptyList()
@@ -195,9 +195,9 @@ internal class Regions(
         fun term(a: Atom, c: Rational = Rational.ONE) = Lin(Kind.NUM, Rational.ZERO, if (c.isZero) emptyMap() else mapOf(a to c))
         val zero = Lin(Kind.NUM, Rational.ZERO, emptyMap())
         fun total(atoms: List<Atom>) = atoms.fold(zero) { acc, a -> acc + term(a) }
-        fun fact(entry: Entry?, note: String?, prohibitions: List<Int> = emptyList(), rows: (Int) -> List<Row>) {
+        fun fact(entry: Entry?, note: String?, constraints: List<Int> = emptyList(), rows: (Int) -> List<Row>) {
             val i = facts.size
-            facts.add(Fact(entry, note, rows(i), prohibitions))
+            facts.add(Fact(entry, note, rows(i), constraints))
         }
 
         // Regions that the filters show to be empty, and regions that a side question shows to be empty.
@@ -220,7 +220,7 @@ internal class Regions(
             val parts = partsFor(m)
             if (parts.isEmpty()) continue
             val proof = bounds.regionEmpty(shape, parts) ?: continue
-            empty[m] = Empty("there are no ${describe(m)}, because no $shape can meet those parts${prohibitionText(proof)}", proof)
+            empty[m] = Empty("there are no ${describe(m)}, because no $shape can meet those parts${constraintText(proof)}", proof)
         }
 
         // A region that is empty has no unknown. The fact that the region is empty has no row of its own, and every row that would have
@@ -229,7 +229,7 @@ internal class Regions(
         for (m in 0 until n) {
             val e = empty[m] ?: continue
             emptyFact[m] = facts.size
-            facts.add(Fact(null, e.note, emptyList(), e.prohibitions))
+            facts.add(Fact(null, e.note, emptyList(), e.constraints))
         }
         fun emptyIn(masks: kotlin.collections.Collection<Int>): Set<Int> = masks.filter { emptyFact[it] >= 0 }.map { emptyFact[it] }.toSet()
         fun rowOf(lin: Lin, i: Int, masks: kotlin.collections.Collection<Int>): Row {
@@ -292,13 +292,13 @@ internal class Regions(
                 if (limits != null) {
                     limits.lower?.let { lim ->
                         val reason = limitReason(limits, lim, lower = true)
-                        fact(null, "the total of $f over the ${describe(m)} is at least ${lim.value.toPlain()} for each record, because $reason", lim.prohibitions) { i ->
+                        fact(null, "the total of $f over the ${describe(m)} is at least ${lim.value.toPlain()} for each record, because $reason", lim.constraints) { i ->
                             listOf(row(term(s) - term(r, lim.value), false, i))
                         }
                     }
                     limits.upper?.let { lim ->
                         val reason = limitReason(limits, lim, lower = false)
-                        fact(null, "the total of $f over the ${describe(m)} is at most ${lim.value.toPlain()} for each record, because $reason", lim.prohibitions) { i ->
+                        fact(null, "the total of $f over the ${describe(m)} is at most ${lim.value.toPlain()} for each record, because $reason", lim.constraints) { i ->
                             listOf(row(term(r, lim.value) - term(s), false, i))
                         }
                     }
@@ -443,10 +443,10 @@ internal class Regions(
             val upper = limits.upper
             if (lower != null && lower.value.signum() >= 0) {
                 val i = facts.size
-                facts.add(Fact(null, "$said, because every record in the whole collection adds nothing negative (${limitReason(limits, lower, lower = true)}) and the filtered collection is part of the whole collection", listOf(row(big - small, false, i)), lower.prohibitions))
+                facts.add(Fact(null, "$said, because every record in the whole collection adds nothing negative (${limitReason(limits, lower, lower = true)}) and the filtered collection is part of the whole collection", listOf(row(big - small, false, i)), lower.constraints))
             } else if (upper != null && upper.value.signum() <= 0) {
                 val i = facts.size
-                facts.add(Fact(null, "${b.say(wholeValue)} <= ${b.say(v)}, because every record in the whole collection adds nothing positive (${limitReason(limits, upper, lower = false)}) and the filtered collection is part of the whole collection", listOf(row(small - big, false, i)), upper.prohibitions))
+                facts.add(Fact(null, "${b.say(wholeValue)} <= ${b.say(v)}, because every record in the whole collection adds nothing positive (${limitReason(limits, upper, lower = false)}) and the filtered collection is part of the whole collection", listOf(row(small - big, false, i)), upper.constraints))
             }
         }
     }
@@ -475,9 +475,9 @@ internal class Regions(
     }
 }
 
-/** The words " (prohibition 3)" or " (prohibitions 1 and 3)" for a proof, or nothing when the proof names no prohibition. */
-internal fun prohibitionText(numbers: List<Int>): String = when {
+/** The words " (constraint 3)" or " (constraints 1 and 3)" for a proof, or nothing when the proof names no constraint. */
+internal fun constraintText(numbers: List<Int>): String = when {
     numbers.isEmpty() -> ""
-    numbers.size == 1 -> " (prohibition ${numbers.single()})"
-    else -> " (prohibitions ${numbers.dropLast(1).joinToString(", ")} and ${numbers.last()})"
+    numbers.size == 1 -> " (constraint ${numbers.single()})"
+    else -> " (constraints ${numbers.dropLast(1).joinToString(", ")} and ${numbers.last()})"
 }

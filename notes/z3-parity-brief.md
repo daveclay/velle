@@ -62,7 +62,7 @@ Velle's checks V2 and V4 ask the SMT solver one question of a rule, and V8, V16,
 
 **What to build.** A function that asks this question of a rule, with the condition solver's model of a rule's writes (`ApplyWrite.kt`, `TransactionRun.kt`). The function answers one of three: the rule is guarded, the rule is not guarded (with an example), or the function could not tell.
 
-**What the answer must get right.** `/Users/daveclay/code/velle/compiler/src/test/kotlin/velle/prohibitions/GuardProofTest.kt` has 15 tests that pin what the SMT solver proves today:
+**What the answer must get right.** `/Users/daveclay/code/velle/compiler/src/test/kotlin/velle/constraints/GuardProofTest.kt` has 15 tests that pin what the SMT solver proves today:
 - a flag that the body sets to `true` is a guard;
 - a record that the body creates for `this` is a guard;
 - deleting the record is a guard;
@@ -80,7 +80,7 @@ Velle's check V38 makes sure that the rules keep a limit of one record, such as 
 
 > The rule fired for its record. The record was outside the creating rule's condition before the body. The body committed, and the record was not deleted. Can the record be inside the creating rule's condition afterwards?
 
-When the question names `chosenWith`, the record was also in that rule's condition when the rules were chosen. The definition is the KDoc of `canTakeItsOwnRecordInto` in `RuleBodyQuestions.kt` (near line 52). The answers are the enum `TakingIn` in the same file: proven that the body cannot take the record in, not proven, or could not tell. The tests are in `/Users/daveclay/code/velle/compiler/src/test/kotlin/velle/prohibitions/RulesKeepOneRecordLimitTest.kt` (19 tests). The tests pin all of V38, so port only the tests whose answer depends on this question.
+When the question names `chosenWith`, the record was also in that rule's condition when the rules were chosen. The definition is the KDoc of `canTakeItsOwnRecordInto` in `RuleBodyQuestions.kt` (near line 52). The answers are the enum `TakingIn` in the same file: proven that the body cannot take the record in, not proven, or could not tell. The tests are in `/Users/daveclay/code/velle/compiler/src/test/kotlin/velle/constraints/RulesKeepOneRecordLimitTest.kt` (19 tests). The tests pin all of V38, so port only the tests whose answer depends on this question.
 
 Gap 3 and Gap 4 are the same kind of question about a body's effect, asked of a different condition. One function with a parameter for the condition may serve both.
 

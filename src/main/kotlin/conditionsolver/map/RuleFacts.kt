@@ -5,12 +5,12 @@ import conditionsolver.conditions.Conditions
 import conditionsolver.tableau.ProvenBound
 import conditionsolver.tableau.ProvenInvariant
 import conditionsolver.tableau.Verdict
-import conditionsolver.tableau.ProhibitionSet
+import conditionsolver.tableau.ConstraintSet
 import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Refusals
 import conditionsolver.tableau.Tableau
 
-/** The facts that the rules keep in one spec, and a tableau that uses the facts as if the facts were prohibitions. */
+/** The facts that the rules keep in one spec, and a tableau that uses the facts as if the facts were constraints. */
 internal class RuleFacts(
     val facts: List<MapFact>,
     val unproven: Int,
@@ -37,14 +37,14 @@ internal class RuleFacts(
     }
 
     private fun tableauWith(ids: List<Int>): Tableau {
-        val b = bounds.filterIndexed { i, _ -> ProhibitionSet.BOUND_INDEX_BASE + i in ids }
-        val f = invariants.filterIndexed { i, _ -> ProhibitionSet.FACT_INDEX_BASE + i in ids }
+        val b = bounds.filterIndexed { i, _ -> ConstraintSet.BOUND_INDEX_BASE + i in ids }
+        val f = invariants.filterIndexed { i, _ -> ConstraintSet.FACT_INDEX_BASE + i in ids }
         return Tableau(conditions, moment = moment, provenBounds = b, provenFacts = f)
     }
 
     companion object {
         /**
-         * Proves the facts with the search that the refusal report makes (see [Refusals.proveFacts]) and builds a tableau that uses every prohibition that
+         * Proves the facts with the search that the refusal report makes (see [Refusals.proveFacts]) and builds a tableau that uses every constraint that
          * [moment] allows, together with the facts. The proof reads the conditions with `is held` resolved, as the refusal report does. A search that fails gives no facts.
          */
         fun prove(conditions: Conditions, moment: Moment): RuleFacts {
@@ -57,9 +57,9 @@ internal class RuleFacts(
             val bounds = found?.bounds?.proven.orEmpty()
             val invariants = found?.invariants?.proven.orEmpty()
             val facts = bounds.mapIndexed { i, b ->
-                MapFact(ProhibitionSet.BOUND_INDEX_BASE + i, FactKind.BOUND, b.text, b.creators + b.writers)
+                MapFact(ConstraintSet.BOUND_INDEX_BASE + i, FactKind.BOUND, b.text, b.creators + b.writers)
             } + invariants.mapIndexed { i, f ->
-                MapFact(ProhibitionSet.FACT_INDEX_BASE + i, FactKind.INVARIANT, f.text, f.reasons, f.everyCommit)
+                MapFact(ConstraintSet.FACT_INDEX_BASE + i, FactKind.INVARIANT, f.text, f.reasons, f.everyCommit)
             }
             val unproven = found?.invariants?.unproven?.size ?: 0
             val tableau = Tableau(conditions, moment = moment, provenBounds = bounds, provenFacts = invariants)
