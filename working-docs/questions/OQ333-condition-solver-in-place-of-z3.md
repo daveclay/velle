@@ -462,6 +462,16 @@ The options:
 - [ ] Decide whether the condition solver's report commands are a test tool, since code under `condition-solver/src/main/` reads the specs under `condition-solver/examples/` and `condition-solver/mutants/`.
 - [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
 - [x] Write D2's proposed changes from the comparison.
+- [ ] Move A12 and A13 into the notices, with a section for the notices in `checks.md` and the third kind in `compiler/CLAUDE.md` (§6, item 1).
+- [ ] Confirm the prover's examples, refused inputs, and witnesses through the runtime, and measure the witness search before and after (§6, item 2).
+- [ ] Run a short search for a witness on every compile, and give `velle validate` a switch for a longer search (§6, item 3).
+- [ ] Make a failure in a state of the books an error with its witness, or a notice that names the limit and the switch (§6, item 4).
+- [ ] Move V5 and V27 to the prover's gate question, measured with the comparison (§6, item 5).
+- [ ] Move V41 to the prover's constraint question, measured with the comparison (§6, item 6).
+- [ ] Move V10, V26, and V29 to the prover's constraint question, with each message worded from the refused inputs, measured with the comparison (§6, item 7).
+- [ ] Rewrite `checks.md`, Reference §1, the glossary, the pages under `wiki/Implementation/`, and `wiki/CLAUDE.md` for the prover (§6, items 8 to 10).
+- [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
+- [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
 
 ## 6. The build
