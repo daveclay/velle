@@ -199,7 +199,7 @@ Under D1, a spec for which the condition solver can neither prove the delete saf
 
 **Decided:** where the validator cannot prove a spec valid, the compile does not fail. The validator gives a notice that does not fail the compile, says that the validator could not check, and names the conditions that the validator could not check, where the validator can name them. `checks.md` changes to allow a spec that cannot be proved (Dave, 2026-12-15). Dave's reasoning: the solver project's rule, that a false alarm is worse than "not checked", was specific to building the condition solver. The rule protected an author who wrote a spec that a human can read as valid, and whom a failure would stop from running the spec only because the proving mechanism is limited. For Velle, the goal is to tell the author as much as possible about whether the spec is valid. Where the validator could not tell, the author can choose to run the spec or to restructure the spec. The principle that replaces "Fail-closed" is therefore not "an error has a witness". D5 decides what counts as an error when the condition solver finds a failing state but no witness, and D6 decides what kind of message a notice is.
 
-### D2. The condition solver answers every question that the checks ask the SMT solver, so that the SMT solver leaves Velle
+### D2. The condition solver answers every question that the checks ask the SMT solver, so that the SMT solver leaves Velle · Decided 2026-12-27
 
 Does the condition solver answer every question that a check asks the SMT solver today, including the questions that no part of the condition solver asks yet (the guard question of V2, V4, V8, V16, and A4, and the question of V38 about a rule's body), so that the SMT solver, JavaSMT, and Z3's native libraries leave the build?
 
@@ -234,6 +234,8 @@ The comparison of stage 2 is in §2.5. Over the questions that the tableau answe
 - `compiler/src/test/kotlin/velle/`: `FrozenFieldTakenShapeTest` expects V5's example; `GuardProofTest` pins the tableau's answer for the conditional record field and names item 2 of `z3-parity-choices.md`; the test of a solver that cannot start uses a spec that still asks Z3.
 - `compiler/src/test/resources/diagnostics/`: one spec each for V1, V2, and V18 that the tableau also leaves open, so the catalogue keeps the "cannot prove" wording, and `wiki/Normative/diagnostics.md` regenerated.
 - `skills/velle-design/references/language.md`: the V5 message quoted at line 471 becomes the message with an example.
+
+**Decided:** yes (Dave, 2026-12-27). The condition solver is meant to replace the SMT solver, and the condition solver is taught to read every form that the SMT solver reads today. No question that the SMT solver settles is accepted as a loss, so the conditional record field and `is held` on a text are taught as well, where the recommendation accepted them as losses.
 
 ### D3. Which of the condition solver's findings become checks
 
