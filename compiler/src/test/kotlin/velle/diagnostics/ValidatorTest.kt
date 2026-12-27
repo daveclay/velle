@@ -46,8 +46,10 @@ class ValidatorTest {
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertEquals(
             "rule 'CancelUnpaid' creates a 'Cancellation' on the schedule Nightly, which no request sets off, and the 'never' " +
-                "(Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a " +
-                "Shipment with order the Order above. No request is there to be turned away, so the firing would be refused " +
+                "(Shipment where order is CancelledOrder) forbids that for a record the rule applies to, and these steps from " +
+                "an empty system lead to such a firing: (1) an Order request with reference \"text 1\" and placedOn 1970-01-01; " +
+                "(2) a Shipment request with shippedOn 2024-10-04 and order the Order from step 1; (3) the schedule Nightly ticks " +
+                "at 1970-01-09T12:00. No request is there to be turned away, so the firing would be refused " +
                 "at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the " +
                 "record alone, or add a constraint under which the record cannot exist (Reference §21)",
             d.single().message)

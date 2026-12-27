@@ -42,7 +42,7 @@ private fun Validator.checkFirstWriterWithoutARequest(never: NeverDecl, shape: S
         .filter { writer -> firesWithoutARequest(writer) }
     for (writer in writersWithoutARequest) {
         val whatTheRuleDoes = "rule '${writer.name}' assigns '$shape.$field' ${whenTheRuleFiresWithoutARequest(writer)}"
-        when (askTheProver("V10", whatTheRuleDoes, writer, never)) {
+        when (askTheProver("V10", whatTheRuleDoes, writer, never, ::problemInWords)) {
             ProverOutcome.KEPT -> continue
             ProverOutcome.REPORTED -> return
             ProverOutcome.LEFT_TO_THE_CHECK -> {}

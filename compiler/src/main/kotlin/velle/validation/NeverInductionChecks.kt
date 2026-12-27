@@ -39,7 +39,7 @@ internal fun Validator.checkNeverDeleters() {
             // a delete that a request sets off works within the constraint: the runtime turns the request away
             if (!firesWithoutARequest(site.rule)) continue
             val whatTheRuleDoes = "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}"
-            if (askTheProver("V26", whatTheRuleDoes, site.rule, never) != ProverOutcome.LEFT_TO_THE_CHECK) continue
+            if (askTheProver("V26", whatTheRuleDoes, site.rule, never) { rule, constraint -> fieldsLeftOpenInWords(rule, constraint) } != ProverOutcome.LEFT_TO_THE_CHECK) continue
             val verdict = keepsTheConstraint(site.rule, never, FiringMoment.NO_CALLER)
             reportFiringWithoutARequest("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, constraint -> fieldsLeftOpenInWords(rule, constraint) }
         }

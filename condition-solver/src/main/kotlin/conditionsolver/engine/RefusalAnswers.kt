@@ -87,7 +87,7 @@ internal class RefusalAnswers(
     private fun constraintReachedOrNot(finding: RefusalFinding, constraintNumber: Int): ConstraintVerdict {
         val steps = confirmedSteps(finding.witnessSearch, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber))
             ?: return ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber)), searchLength)
-        return ConstraintVerdict.Reached(steps, finding.refusedCases?.cases.orEmpty())
+        return ConstraintVerdict.Reached(steps)
     }
 
     /** The steps of the sequence [search] found, in words, when the runtime runs every step as the search said; otherwise null. */
