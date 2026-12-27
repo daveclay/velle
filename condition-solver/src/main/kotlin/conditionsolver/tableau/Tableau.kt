@@ -428,7 +428,8 @@ private class Search(
     /** The closing step stopped because it used up its budget of branches or attempts. */
     private class StopClosing : RuntimeException(null, null, false, false)
 
-    fun run(subjectShape: String, parts: List<Condition>): Verdict {
+    fun run(subjectShape: String, writtenParts: List<Condition>): Verdict {
+        val parts = OrderedExtensionConstants(conditions.model).rewrite(writtenParts)
         this.parts = parts
         while (true) {
             closingBranches = 0
@@ -1036,7 +1037,8 @@ private class Search(
             val atom = if (c is Not) c.inner else c
             when (atom) {
                 is InRefinement -> false
-                is Present -> !values.isExactPresence(atom.value)
+                // A record of the branch always exists, so a test that the record is present holds in every world. A test that the record is absent stays opaque.
+                is Present -> !(c !is Not && atom.value is RecordValue) && !values.isExactPresence(atom.value)
                 // A comparison that reads a call is never exact, even when the other side is a boolean literal.
                 is Compare -> values.readsUnknownCall(plainValue(atom.left)) || values.readsUnknownCall(plainValue(atom.right)) ||
                     !(isBooleanTest(atom) || (if (c is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))

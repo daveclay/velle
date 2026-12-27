@@ -1,0 +1,14 @@
+-- Two rules assign one field over the length of a text, which the compiler does not reason about exactly: `MarkLong` labels a
+-- product whose code is longer than three letters, and `MarkShort` one whose code is shorter than five.
+act Product {
+    code: text
+    label: text?
+}
+
+rule MarkLong when (Product where length(code) > 3) {
+    this.label = "long"
+}
+
+rule MarkShort when (Product where length(code) < 5) {
+    this.label = "short"
+}

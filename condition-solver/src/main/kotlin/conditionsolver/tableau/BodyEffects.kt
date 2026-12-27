@@ -127,6 +127,9 @@ internal class Unshift : Unnamed() {
 /** A field that a commit writes: the record [target] (named by links that no rule changes), the shape of the record, the field, the new value, and the text of the statement. */
 internal class AssignEntry(val target: Value, val shape: String, val field: String, val value: Value, val written: String)
 
+/** A record that a commit deletes: [target] names the record in values that read the state before the first commit, and [shape] is its shape. */
+internal class DeletedRecord(val target: Value, val shape: String, val written: String)
+
 /** A write to a field of a record that an earlier commit of the path created. */
 internal class NewUpdate(val index: Int, val field: String, val value: Value, val written: String)
 
@@ -160,6 +163,12 @@ internal class BodyEffects(
      * the tableau already splits into cases. Only the guard question and the V38 question set the option, so the refusal checks still stop at such a read.
      */
     private val splitAliasedWrites: Boolean = false,
+    /**
+     * Whether a `delete` of a record other than the rule's own record, outside every `for each` block, is followed. A link that leads to the deleted record reads as absent
+     * after the commit, as Velle's runtime reads a reference to a deleted record. A condition that counts, sums, or selects from records of the deleted record's shape is not
+     * followed. Only the guard question and the V38 question set the option, so the refusal checks still stop at a delete.
+     */
+    private val followDeletes: Boolean = false,
 ) {
     private val model = conditions.model
 
@@ -374,12 +383,19 @@ internal class BodyEffects(
     inner class Made(val created: Created, val creator: BodyRule)
 
     /** What the commits of a path did to the books: the fields written and the records created, in values that read the state before the first commit. */
-    inner class StateMap(val assigns: List<AssignEntry>, val made: List<Made>)
+    inner class StateMap(val assigns: List<AssignEntry>, val made: List<Made>, val deleted: List<DeletedRecord> = emptyList())
 
     val emptyState = StateMap(emptyList(), emptyList())
 
     /** The writes of one commit, with values that read the state before the commit and are then lowered to the state before the first commit. */
-    inner class Commit(val rule: String, val assigns: List<AssignEntry>, val updates: List<NewUpdate>, val creations: List<Made>, val planned: List<PlannedWrite>) {
+    inner class Commit(
+        val rule: String,
+        val assigns: List<AssignEntry>,
+        val updates: List<NewUpdate>,
+        val creations: List<Made>,
+        val planned: List<PlannedWrite>,
+        val deletions: List<DeletedRecord> = emptyList(),
+    ) {
         fun applyTo(state: StateMap): StateMap {
             val made = state.made.toMutableList()
             for (u in updates) {
@@ -389,7 +405,7 @@ internal class BodyEffects(
             made += creations
             var entries = state.assigns
             for (a in assigns) entries = withEntry(entries, a)
-            return StateMap(entries, made)
+            return StateMap(entries, made, state.deleted + deletions)
         }
     }
 
@@ -453,8 +469,26 @@ internal class BodyEffects(
             }
         }
 
+        /**
+         * [read], the value of the link [link] after the commits, with each deleted record that the link may lead to read as absent: when the link leads to a deleted record,
+         * the link holds no record after the commit.
+         */
+        fun withoutDeleted(link: Field, read: Value): Value {
+            val linkShape = link.type.instanceShape() ?: return read
+            val mayBeDeleted = state.deleted.filter { deleted -> sameShape(deleted.shape, linkShape) || sameShape(linkShape, deleted.shape) }
+            return mayBeDeleted.fold(read) { value, deleted -> Conditional(Compare(CompareOp.EQ, deleted.target, value), Literal("none", "none"), value) }
+        }
+
+        /** A commit of the path that deletes records of the shape that a collection holds changes which records the collection holds, which the tree does not follow. */
+        private fun deletedFrom(c: Collection) {
+            state.deleted.firstOrNull { deleted -> sameShape(deleted.shape, c.elementShape) || sameShape(c.elementShape, deleted.shape) }?.let { deleted ->
+                throw Unsupported("a commit of the path deletes ${deleted.written}, and the condition reads a collection of ${c.elementShape} records")
+            }
+        }
+
         /** A commit that writes the link that a collection follows changes which records the collection holds, which the tree does not follow. */
         fun source(c: Collection) {
+            deletedFrom(c)
             val s = c.source as? Related ?: return
             val link = s.relationship
             state.assigns.firstOrNull { it.field == link.field && sameShape(link.declaredOn, it.shape) }?.let {
@@ -470,7 +504,7 @@ internal class BodyEffects(
                 is Count -> reads.source(v.collection)
                 is Sum -> { reads.source(v.collection); reads.summed(v) }
                 is Latest -> reads.source(v.collection)
-                is Field -> reads.field(v) { value(it) }?.let { return it }
+                is Field -> return reads.withoutDeleted(v, reads.field(v) { value(it) } ?: super.value(v))
                 else -> {}
             }
             return super.value(v)
@@ -502,7 +536,7 @@ internal class BodyEffects(
                 is Count -> reads.source(v.collection)
                 is Sum -> { reads.source(v.collection); reads.summed(v) }
                 is Latest -> reads.source(v.collection)
-                is Field -> if (!newRecord(v.of)) reads.field(v) { value(it) }?.let { return it }
+                is Field -> if (!newRecord(v.of)) return reads.withoutDeleted(v, reads.field(v) { value(it) } ?: super.value(v))
                 else -> {}
             }
             return super.value(v)
@@ -622,7 +656,8 @@ internal class BodyEffects(
         if (q.decl.body.any { it == ThenMarker }) throw Unsupported("the rule ${q.name} orders its writes with then")
         val assignStatements = q.body.assigns.filter { !skipLoops || !it.inLoop }
         val createStatements = q.body.creates.filter { !skipLoops || !it.inLoop }
-        if (q.body.deletes.any { !skipLoops || !it.inLoop }) throw Unsupported("the rule ${q.name} deletes records")
+        val deleteStatements = q.body.deletes.filter { !skipLoops || !it.inLoop }
+        if (deleteStatements.any { !followDeletes || it.inLoop }) throw Unsupported("the rule ${q.name} deletes records")
         if (assignStatements.any { it.inLoop || it.item.filter != null } || createStatements.any { it.inLoop || (it.item.forExpr != null && !readCompactFor) || (it.item.alias != null && !followNames) }) {
             throw Unsupported("the rule ${q.name} writes inside a for each block, through a filtered left side, or names a created record with as")
         }
@@ -670,7 +705,17 @@ internal class BodyEffects(
             creations += Made(Created(cr.shape, values), q)
             planned += PlannedWrite.Create(cr.shape, values)
         }
-        return Commit(q.name, assigns, updates, creations, planned)
+        val deletions = deleteStatements.map { statement -> deletedRecord(q, statement.item, ::low) }
+        return Commit(q.name, assigns, updates, creations, planned, deletions)
+    }
+
+    /** The record that [delete] removes, named by a path that no rule can change. */
+    private fun deletedRecord(q: BodyRule, delete: DeleteStmt, lowered: (Value) -> Value): DeletedRecord {
+        val written = Printer.expr(delete.target)
+        val target = lowered(q.value(delete.target))
+        if (!stable(target)) throw Unsupported("the rule ${q.name} deletes $written, a record that no fixed path of links names")
+        val shape = shapeOf(target) ?: throw Unsupported("the record that ${q.name} deletes is not a plain record")
+        return DeletedRecord(target, shape, written)
     }
 
     /**

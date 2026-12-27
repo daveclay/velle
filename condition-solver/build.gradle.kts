@@ -38,3 +38,12 @@ application {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Validates every spec of the repository with Z3 and with the tableau, and writes the differences to reports/validation-comparison.md.
+tasks.register<JavaExec>("compareValidation") {
+    description = "Compare the validator's diagnostics with Z3 and with the tableau over every spec of the repository"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("conditionsolver.engine.ValidationComparisonKt")
+    args("..", "reports/validation-comparison.md")
+    maxHeapSize = "4g"
+}

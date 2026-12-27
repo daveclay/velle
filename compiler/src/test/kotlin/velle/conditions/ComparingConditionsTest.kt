@@ -291,6 +291,20 @@ class ComparingConditionsTest {
     }
 
     @Test
+    fun `V18 - an is held on a text answers nothing, so the request is refused with an example`() {
+        // the runtime reads 'is held' on a text as false, so neither the never nor the rule answers a CloseAccount
+        val source = """
+            act Seller { name: text }
+            act Listing { title: text, seller: one Seller }
+            transient act CloseAccount { seller: one Seller }
+            never (CloseAccount where seller.name is held)
+            rule ApplyClose when (CloseAccount where seller is not held) { delete seller }
+        """.trimIndent()
+        val v18 = assertRefusedBy("V18", source)
+        assertTrue(v18.single().startsWith("[V18] a CloseAccount with seller the Seller below"), v18.single())
+    }
+
+    @Test
     fun `V18 - answers that leave a request unanswered are refused with the request`() {
         assertEquals(
             listOf("[V18] a Withdraw with amount 50 can arrive that no rule or 'never' answers, and it is transient, so an unanswered " +
@@ -374,7 +388,9 @@ class ComparingConditionsTest {
 
     @Test
     fun `a solver that cannot start stops the command with exit code 3 and says nothing of the spec`() {
-        val spec = Files.createTempFile("orders", ".velle").also { file -> Files.writeString(file, orders("amount <= 100")) }
+        // the V10 question of a scheduled write against a never still goes to Z3, so the spec needs the solver whichever engine answers the rest
+        val nightlyClose = Path.of("src/test/resources/diagnostics/V10-nightly-assignment-forbidden.velle")
+        val spec = Files.createTempFile("nightly", ".velle").also { file -> Files.writeString(file, Files.readString(nightlyClose)) }
         val outcome = Solver.askingAsOn(Platform("SunOS", "sparcv9")) { Cli.run(listOf("validate", spec.toString())) }
         assertEquals(3, outcome.exitCode)
         assertEquals(

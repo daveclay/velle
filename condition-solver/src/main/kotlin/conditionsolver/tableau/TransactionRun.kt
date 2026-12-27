@@ -340,7 +340,7 @@ class TransactionRun(
             firings += Firing(rule.name, id, record.shape, depth)
             val before = state
             if (runEmptyLoops) {
-                for (empty in emptyLoopsOf(rule)) {
+                for (empty in emptyLoopsOf(rule, record.shape)) {
                     when (evaluator.holds(state, id, empty)) {
                         true -> {}
                         false -> throw Cannot("the rule ${rule.name} has a `for each` block that runs for record #$id, and the run reads only a block that runs no times")
@@ -349,7 +349,7 @@ class TransactionRun(
                 }
             }
             val writes0 = try {
-                checker.resolve(before, planOf(rule), id)
+                checker.resolve(before, planOf(rule, record.shape), id)
             } catch (u: RefusalChecker.Undecided) {
                 throw Cannot("the body of ${rule.name} for record #$id: ${u.message}")
             }
@@ -459,8 +459,17 @@ class TransactionRun(
             }
         }
 
-        private fun emptyLoopsOf(rule: ResolvedRule): List<Condition> = emptyLoops.getOrPut(rule.name) {
-            val subject = rule.bases.singleOrNull() ?: throw Cannot("the rule ${rule.name} has no single base shape, so the run cannot tell what the rule writes")
+        /**
+         * The base shape of [rule] that the record the rule fires for counts as, which is the shape the body is read on. A rule over a shape that several
+         * shapes take has several bases, and the record's own shape picks one of them.
+         */
+        private fun subjectOf(rule: ResolvedRule, recordShape: String): String =
+            rule.bases.singleOrNull()
+                ?: rule.bases.firstOrNull { base -> base == recordShape || base in model.basesOf(recordShape) }
+                ?: throw Cannot("the rule ${rule.name} fires for a $recordShape, which is none of the shapes the rule is about, so the run cannot tell what the rule writes")
+
+        private fun emptyLoopsOf(rule: ResolvedRule, recordShape: String): List<Condition> = emptyLoops.getOrPut("${rule.name} for $recordShape") {
+            val subject = subjectOf(rule, recordShape)
             rule.decl.body.filterIsInstance<ForEach>().map { block ->
                 val empty = emptyBlockExpr(block) ?: throw Cannot("the rule ${rule.name} has a `for each` block whose first source the run cannot read")
                 val c = try {
@@ -473,8 +482,8 @@ class TransactionRun(
             }
         }
 
-        private fun planOf(rule: ResolvedRule): List<PlannedWrite> = plans.getOrPut(rule.name) {
-            val subject = rule.bases.singleOrNull() ?: throw Cannot("the rule ${rule.name} has no single base shape, so the run cannot tell what the rule writes")
+        private fun planOf(rule: ResolvedRule, recordShape: String): List<PlannedWrite> = plans.getOrPut("${rule.name} for $recordShape") {
+            val subject = subjectOf(rule, recordShape)
             val refinedAs = (rule.decl.condition as? RefName)?.name?.takeIf { it in model.refinements }
             fun value(expr: velle.Expr): Value {
                 val v = try {

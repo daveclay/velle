@@ -3,6 +3,8 @@ package velle.translation
 import velle.Model
 import velle.NotExpr
 import velle.RefNot
+import velle.proof.ConditionEngine
+import velle.proof.ConditionEngines
 import velle.solver.Solver
 
 /** One question about a rule's body alone: the name of the rule. */
@@ -62,13 +64,15 @@ data class ConditionQuestion(val base: String, val conditions: List<Condition>)
  */
 class ConditionProver(
     private val model: Model,
+    /** The engine that answers the questions about conditions, a rule's body, and a rule taking its own record in. */
+    engine: ConditionEngine = ConditionEngines.forModel(model),
     /** How a question about a rule's body is answered the first time. */
-    private val askingOfBody: (velle.RuleDecl) -> ConditionAnswer = { rule -> bodyAskedOfAFreshSolver(model, rule) },
+    private val askingOfBody: (velle.RuleDecl) -> ConditionAnswer = { rule -> engine.staysInItsCondition(rule) },
     /** How the question whether a rule's body takes its own record into another rule's condition is answered the first time. */
     private val askingOfOwnRecordTakingIn: (velle.RuleDecl, velle.RuleDecl, velle.RuleDecl?) -> TakingIn =
-        { rule, entered, chosenWith -> ownRecordTakingInAskedOfAFreshSolver(model, rule, entered, chosenWith) },
-    /** How a question is answered the first time; a test may stand in for the solver to force an answer. */
-    private val asking: (ConditionQuestion) -> ConditionAnswer = { question -> askedOfAFreshSolver(model, question) },
+        { rule, entered, chosenWith -> engine.canTakeItsOwnRecordInto(rule, entered, chosenWith) },
+    /** How a question is answered the first time; a test may stand in for the engine to force an answer. */
+    private val asking: (ConditionQuestion) -> ConditionAnswer = { question -> engine.canAllHold(question) },
 ) {
 
     private val conditionAnswers = KeptAnswers<ConditionQuestion, ConditionAnswer>()
@@ -180,19 +184,22 @@ class ConditionProver(
         ((answer as? ConditionAnswer.NotProven)?.reason as? NotProvenReason.FaultInVelle)?.message
 
     companion object {
-        private fun askedOfAFreshSolver(model: Model, question: ConditionQuestion): ConditionAnswer =
-            Solver.forOneQuestion().use { solver -> ConditionQuestions(model, solver).canAllHold(question.base, question.conditions).answer }
-
-        private fun bodyAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl): ConditionAnswer =
-            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).staysInItsCondition(rule).answer }
-
-        private fun ownRecordTakingInAskedOfAFreshSolver(model: Model, rule: velle.RuleDecl, entered: velle.RuleDecl, chosenWith: velle.RuleDecl?): TakingIn =
-            Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).canTakeItsOwnRecordInto(rule, entered.condition, chosenWith?.condition) }
-
         /** The condition that holds exactly when [condition] does not. */
         fun negated(condition: Condition): Condition = when (condition) {
             is Condition.Membership -> Condition.Membership(RefNot(condition.condition))
             is Condition.Predicate -> Condition.Predicate(NotExpr(condition.expression), condition.scope)
         }
     }
+}
+
+/** The engine that answers each question with Z3, through the translation of expressions, each question asked of a solver of its own. */
+class Z3ConditionEngine(private val model: Model) : ConditionEngine {
+    override fun canAllHold(question: ConditionQuestion): ConditionAnswer =
+        Solver.forOneQuestion().use { solver -> ConditionQuestions(model, solver).canAllHold(question.base, question.conditions).answer }
+
+    override fun staysInItsCondition(rule: velle.RuleDecl): ConditionAnswer =
+        Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).staysInItsCondition(rule).answer }
+
+    override fun canTakeItsOwnRecordInto(rule: velle.RuleDecl, entered: velle.RuleDecl, chosenWith: velle.RuleDecl?): TakingIn =
+        Solver.forOneQuestion().use { solver -> RuleBodyQuestions(model, solver).canTakeItsOwnRecordInto(rule, entered.condition, chosenWith?.condition) }
 }

@@ -116,8 +116,8 @@ class GuardOfTest {
     }
 
     @Test
-    fun `3c deleting another record is not a guard that the checker can show`() {
-        couldNotTell(
+    fun `3c deleting another record that the condition does not read leaves the record in the condition, so the rule is not guarded`() {
+        notGuarded(
             """
             act Note {
                 words: text
@@ -131,7 +131,46 @@ class GuardOfTest {
                 delete this.note
             }
             """,
-            "SweepNote", "deletes records",
+            "SweepNote",
+        )
+    }
+
+    @Test
+    fun `3e deleting the record that an optional link leads to leaves the link absent, which is a guard`() {
+        assertGuarded(
+            """
+            act Shelf {
+                label: text
+            }
+            act Note {
+                shelf: one Shelf?
+                words: text
+            }
+            rule DropShelf when (Note where shelf is some) after commit, Hourly {
+                delete shelf
+            }
+            """,
+            "DropShelf",
+        )
+    }
+
+    @Test
+    fun `3f deleting a record of the shape that the condition counts is not followed`() {
+        couldNotTell(
+            """
+            act Shelf {
+                label: text
+            }
+            act Note {
+                shelf: one Shelf?
+                words: text
+            }
+            shape Shelved = Note where shelf is some and count(Shelf) > 0
+            rule DropShelf when Shelved after commit, Hourly {
+                delete shelf
+            }
+            """,
+            "DropShelf", "collection of Shelf",
         )
     }
 
@@ -252,8 +291,10 @@ class GuardOfTest {
      * record value inside a collection filter. When the tableau reads such a value, this test expects NotGuarded.
      */
     @Test
-    fun `8 a body that makes the record for another shape is refused in Velle, and could not be told today`() {
-        couldNotTell(asks("(if note == \"x\" then this else none)"), "TellOwner", "no clash")
+    fun `8 a body that makes the record for another shape is not a guard, shown by an Ask whose note is not x`() {
+        val answer = notGuarded(asks("(if note == \"x\" then this else none)"), "TellOwner")
+        val shown = answer.example.toString()
+        assertTrue("note=\"x\"" !in shown, shown)
     }
 
     private fun remind(doneValue: String) = """

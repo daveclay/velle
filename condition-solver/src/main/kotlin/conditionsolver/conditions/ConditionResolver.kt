@@ -330,7 +330,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     private fun held(e: IsExpr, scope: Scope): Condition {
         val subject = value(e.subject, scope)
         if (subject is UnresolvedValue) return unresolved(e, subject.why)
-        val shape = shapeOf(subject) ?: return unresolved(e, "'is held' on something that is not a record")
+        // Velle's runtime reads `is held` on a value that is not a record, such as a text, as false, because no record points at a value.
+        val shape = shapeOf(subject) ?: return if (typeOf(subject) != null) Never else unresolved(e, "'is held' on something that is not a record")
         val holders = model.holdingFields(shape)
         val parts = holders.map { h ->
             atLeast(1, Collection(Related(subject, Relationship(h.shape, h.field, shape, Direction.BACKWARD, false)), h.shape, null))
@@ -631,12 +632,15 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             else -> return unresolvedCollection(written, "collection source not handled")
         }
 
+        // A filter that names a refinement of the element's shape as one of its conjuncts reads the refinement's own properties on the element, as Velle's validator does.
+        // The conjunct itself still reads as the test that the element is in the refinement, so the refinement adds no test of its own.
+        val readAs = sourceRefinement ?: refinementNamedIn(c.where, elementShape)
         // Inside the where, one more collection encloses the place being read, and that collection binds the element.
         val element = Anchor(scope.depth + 1, elementShape)
         val inner = scope.copy(
             depth = scope.depth + 1,
             current = element,
-            refined = sourceRefinement?.let { scope.refined + (element to it) } ?: scope.refined,
+            refined = readAs?.let { scope.refined + (element to it) } ?: scope.refined,
             aliases = binding.alias?.let { scope.aliases + (it to element) } ?: scope.aliases,
         )
         var conjuncts = c.where?.let { conjunctsOf(it) } ?: emptyList()
@@ -657,7 +661,19 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         return Collection(source, elementShape, where.takeUnless { it == Always })
     }
 
-    /** The single base shape of a refinement, or the name itself for a base shape or a union. */
+    /**
+     * The refinement of [elementShape] that a conjunct of [where] names alone, such as `LateLoan` in `loans where LateLoan and penalty > 10`, or null when no conjunct
+     * does. The conjunct still reads as a test that the element is in the refinement.
+     */
+    private fun refinementNamedIn(where: Expr?, elementShape: String): String? {
+        val conjuncts = where?.let { conjunctsOf(it) } ?: return null
+        return conjuncts.filterIsInstance<PathExpr>()
+            .filter { path -> path.segs.isEmpty() }
+            .map { path -> path.root }
+            .firstOrNull { name -> name in model.refinements && baseOf(name) == elementShape }
+    }
+
+        /** The single base shape of a refinement, or the name itself for a base shape or a union. */
     private fun baseOf(name: String): String = if (name in model.refinements) model.basesOf(name).singleOrNull() ?: name else name
 
     private fun conjunctsOf(e: Expr): List<Expr> =
