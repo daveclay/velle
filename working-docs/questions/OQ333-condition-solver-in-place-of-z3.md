@@ -470,6 +470,7 @@ The options:
 - [x] Move V5 and V27 to the prover's gate question, measured with the comparison (§6, item 5).
 - [x] Move V41 to the prover's constraint question, measured with the comparison (§6, item 6).
 - [ ] Move V10, V26, and V29 to the prover's constraint question, with each message worded from the refused inputs, measured with the comparison (§6, item 7).
+- [ ] Print the prover's refused cases in the author's terms, as a condition over the rule's refinement ("a DormantAccount where balance > 0"), so that the messages of V10, V26, and V29 (constraints and the rules beside them) can be worded from them. Today the cases print in the tableau solver's terms, such as "this.balance is above 0" and "#1 Fill related to this.lot by Fill.lot". The work so far for item 7 is on the branch `oq333-v10-wip` (commit message lists the 17 tests it fails).
 - [ ] Rewrite `checks.md`, Reference §1, the glossary, the pages under `wiki/Implementation/`, and `wiki/CLAUDE.md` for the prover (§6, items 8 to 10).
 - [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
 - [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
