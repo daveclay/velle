@@ -405,7 +405,7 @@ Dave raised the switch while deciding D4 (2026-12-27): the compiler reports a pr
 
 The switch meets D5. Under D5, a failure that the condition solver shows in a state of the books is an error only when a witness reaches the state, and is a notice otherwise. With no search, no failure of that kind has a witness. So where the search runs decides whether such a failure can ever be an error on a plain compile. The failures in question come from three categories of `wiki/Normative/checks.md`: a rule touches a record that it may not touch (V5, V27), constraints and the rules beside them (V10, V26, V29, V41), and, once OQ335 decides, the new checks proposed there. A failure that needs no state of the books, such as a condition no record can meet (V39, a statement never takes effect), is an error under every option.
 
-The solver project measured the search on 2026-12-12 and 2026-12-19 (`condition-solver/notes/witness-measurement.md`): with the default limits of 12 steps and 10 seconds, the search added nothing noticeable to the default reports of the example specs, and about 20 seconds to the pharmacy spec with every input listed.
+The search's default limits are 12 steps and 10 seconds for each finding. A finding with a witness is usually settled quickly, and a finding with no witness takes the whole limit: `mem-open-guard-dropped` and the pharmacy rule `RecordPickup` each took 10 seconds and found none (`condition-solver/notes/witness-measurement.md`). D1 records the solver project's total: the search added nothing to the default reports of the example specs, and about 20 seconds to the pharmacy spec with every input listed.
 
 The options:
 
