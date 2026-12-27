@@ -86,7 +86,9 @@ class TableauConditionEngine(private val model: Model) : ConditionEngine {
     private fun answerOf(answer: GuardAnswer, rule: RuleDecl, read: Set<String>): ConditionAnswer = when (answer) {
         GuardAnswer.Guarded -> ConditionAnswer.Proven
         is GuardAnswer.NotGuarded -> confirmed(answer.example, read) { converted -> Replay.ofBody(model, converted, rule) }
-        is GuardAnswer.CouldNotTell -> couldNotTell("the condition solver cannot follow the rule: ${answer.reason}")
+        is GuardAnswer.CouldNotTell ->
+            if (answer.notReasonedAbout.isNotEmpty()) couldNotTell(notReasonedAbout(answer.notReasonedAbout))
+            else couldNotTell("the condition solver cannot follow the rule: ${answer.reason}")
     }
 
     /** Shown wrong when the runtime confirms [example] by [replay]; otherwise not proven, with the reason. */

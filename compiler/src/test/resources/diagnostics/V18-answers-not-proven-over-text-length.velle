@@ -1,0 +1,12 @@
+-- A transient act answered by two rules over the length of a text, which the compiler does not reason about exactly:
+-- `Accept` takes a code longer than three letters, and `Refuse` one shorter than three.
+act Product { code: text }
+transient act Register { code: text }
+shape Registration { code: text }
+shape Rejection { code: text }
+rule Accept when (Register where length(code) > 3) {
+    Registration from { code: code }
+}
+rule Refuse when (Register where length(code) < 3) {
+    Rejection from { code: code }
+}

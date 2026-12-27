@@ -1,0 +1,12 @@
+-- A guarded rule whose body changes a text that its condition reads through its length, which the compiler does not reason
+-- about exactly: `Shorten` fires for a product whose code is not yet short and sets the code to the product's short code.
+act Product {
+    code: text
+    shortCode: text
+}
+
+shape LongCode = Product where not (length(code) <= 3)
+
+rule Shorten when LongCode on Daily {
+    code = shortCode
+}

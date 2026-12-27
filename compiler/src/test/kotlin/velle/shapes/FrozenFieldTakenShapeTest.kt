@@ -26,10 +26,10 @@ class FrozenFieldTakenShapeTest {
     @Test
     fun `V5 - a frozen field set on the invoice is refused`() {
         assertEquals(
-            listOf("rule 'Apply' writes Invoice.due, frozen while a member of 'IssuedInvoice', and the compiler cannot prove it " +
-                "never writes one that is a member, because it does not work out the value of `exists Issuance for this`, since it " +
-                "looks only at the records it can name, and there may be others. Condition the rule so the record it writes is never in 'IssuedInvoice', " +
-                "such as 'not (invoice is IssuedInvoice)' (Reference §8, \"Frozen fields\")"),
+            listOf("rule 'Apply' writes Invoice.due, frozen while a member of 'IssuedInvoice', and it can write one that is a member, " +
+                "for example when the rule fires for a ChangeDue with invoice the Invoice below, and an Invoice with due 2024-10-04 and " +
+                "number \"text 1\", and an Issuance with invoice the Invoice above. Condition the rule so the record it writes is never in " +
+                "'IssuedInvoice', such as 'not (invoice is IssuedInvoice)' (Reference §8, \"Frozen fields\")"),
             freezeMessages(issuedInvoices("invoice")),
         )
     }

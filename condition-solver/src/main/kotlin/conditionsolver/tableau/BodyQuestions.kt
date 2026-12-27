@@ -1,6 +1,7 @@
 package conditionsolver.tableau
 
 import conditionsolver.conditions.Condition
+import conditionsolver.conditions.ConditionPrinter
 import conditionsolver.conditions.Conditions
 import conditionsolver.conditions.Expansion
 import conditionsolver.conditions.Not
@@ -78,8 +79,9 @@ sealed interface GuardAnswer {
     /**
      * The question has no answer that the checker can stand behind. [reason] names what the checker could not follow, or what stopped the question. [suspected] is the
      * [NotGuarded] answer that the tableau and the confirming run reached but that the witness search could not confirm, and is null for every other reason.
+     * [notReasonedAbout] holds the parts of the question, as written for the author, that the tableau does not reason about exactly, when those parts are the reason.
      */
-    data class CouldNotTell(val reason: String, val suspected: NotGuarded? = null) : GuardAnswer
+    data class CouldNotTell(val reason: String, val suspected: NotGuarded? = null, val notReasonedAbout: List<String> = emptyList()) : GuardAnswer
 }
 
 /** The answer to "can the body of a rule take the record that the rule fires for into another condition?". */
@@ -520,7 +522,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         return when (val settled = staysIn(q, listOf(trigger), trigger, tableau)) {
             Settled.Excluded -> GuardAnswer.Guarded
             is Settled.Stays -> GuardAnswer.NotGuarded(settled.example, q.subject)
-            is Settled.Unknown -> GuardAnswer.CouldNotTell(settled.reason)
+            is Settled.Unknown -> GuardAnswer.CouldNotTell(settled.reason, notReasonedAbout = settled.notReasonedAbout)
         }
     }
 
@@ -532,8 +534,8 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         /** A record can, and a concrete run of the rule on [example] confirms it. */
         class Stays(val example: Example) : Settled
 
-        /** The checker cannot say, for the reason [reason]. */
-        class Unknown(val reason: String) : Settled
+        /** The checker cannot say, for the reason [reason]. [notReasonedAbout] holds the parts that the tableau does not reason about exactly, when those parts are the reason. */
+        class Unknown(val reason: String, val notReasonedAbout: List<String> = emptyList()) : Settled
     }
 
     /**
@@ -591,7 +593,10 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
     private fun settled(verdict: Verdict, q: GuardRule, before: List<Condition>, target: Condition, whenContradictory: String, atTheCommit: Boolean): Settled = when (verdict) {
         is Verdict.Possible -> confirm(q, before, target, verdict.sketch, atTheCommit)
         is Verdict.Contradictory -> Settled.Unknown(whenContradictory)
-        is Verdict.NoClashFound -> Settled.Unknown("the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}")
+        is Verdict.NoClashFound -> Settled.Unknown(
+            "the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}",
+            verdict.blockers.map { blocker -> ConditionPrinter.print(blocker.condition) },
+        )
         is Verdict.CouldNotTell -> Settled.Unknown("the tableau stopped: ${verdict.why}")
     }
 

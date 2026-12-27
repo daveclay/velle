@@ -388,7 +388,9 @@ class ComparingConditionsTest {
 
     @Test
     fun `a solver that cannot start stops the command with exit code 3 and says nothing of the spec`() {
-        val spec = Files.createTempFile("orders", ".velle").also { file -> Files.writeString(file, orders("amount <= 100")) }
+        // the V10 question of a scheduled write against a never still goes to Z3, so the spec needs the solver whichever engine answers the rest
+        val nightlyClose = Path.of("src/test/resources/diagnostics/V10-nightly-assignment-forbidden.velle")
+        val spec = Files.createTempFile("nightly", ".velle").also { file -> Files.writeString(file, Files.readString(nightlyClose)) }
         val outcome = Solver.askingAsOn(Platform("SunOS", "sparcv9")) { Cli.run(listOf("validate", spec.toString())) }
         assertEquals(3, outcome.exitCode)
         assertEquals(
