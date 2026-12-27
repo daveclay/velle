@@ -264,4 +264,19 @@ class ConditionsTest {
         assertEquals(no, f("flag != true"))
         assertIs<Not>(f("not opt"))
     }
+
+    @Test
+    fun `a filter that names a refinement reads the refinement's own properties on the element`() {
+        val spec = """
+            act Member { name: text, flagged: boolean initially false }
+            act Loan { member: one Member, fee: integer }
+            shape LateLoan = Loan where fee > 0 {
+                penalty: integer = fee * 2
+            }
+            shape Probe = Member where exists (loans where LateLoan and penalty > 10)
+        """.trimIndent()
+        val condition = Conditions(Model(Parser.parse(spec))).refinement("Probe")!!.condition
+        val printed = ConditionPrinter.print(condition)
+        assertTrue("penalty" in printed && "UNRESOLVED" !in printed, printed)
+    }
 }
