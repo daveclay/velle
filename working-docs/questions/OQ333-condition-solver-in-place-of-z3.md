@@ -476,7 +476,7 @@ The options:
 - [ ] Confirm the condition in the errors of V10 and V26 (constraints and the rules beside them) through the prover, in place of the SMT solver: `confirmedProblemCondition` in `compiler/src/main/kotlin/velle/validation/ProblemOfAFiring.kt` writes the condition from the constraint and the rule, and asks the SMT solver three questions to confirm the condition. Stage 4 needs the prover to answer them first.
 - [x] Number the records of a notice with correct English ordinals: the records of notice N1 read "21th", "22th", and "23th" (`describedInWords` of the example).
 - [x] Measure what removing Z3 would lose (`./gradlew :condition-solver:measureWithoutZ3`, §6.4).
-- [ ] Teach the refusal analysis a constraint that reads a field through another record (V10 and V41, constraints and the rules beside them; §6.4).
+- [x] Teach the refusal analysis a constraint that reads a field through another record (V10 and V41, constraints and the rules beside them; §6.4).
 - [ ] Teach the refusal analysis a delete of records that the constraint reads as a collection (V26, constraints and the rules beside them; §6.4).
 - [ ] Teach the refusal analysis a rule with several creations, within its limit of branches (V41; §6.4).
 - [ ] Teach the refusal analysis a new record that may join a collection a many field holds (V41; §6.4).
