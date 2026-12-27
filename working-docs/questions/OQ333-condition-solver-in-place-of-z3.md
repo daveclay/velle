@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D4, D5, D6, and D8 are decided, D3 moved to OQ335, and D7 and D9 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D4, D5, D6, D8, and D9 are decided, D3 moved to OQ335, and D7 awaits him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -397,7 +397,7 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 
 **Decided:** yes (Dave, 2026-12-27). The seven checks ask the refusal analysis in place of the SMT solver.
 
-### D9. The search for a witness runs by default within a short limit, and the author can ask the compiler to search longer
+### D9. The search for a witness runs by default within a short limit, and the author can ask the compiler to search longer · Decided 2026-12-27
 
 Does the compiler search for a witness on every compile, within a short limit, and let the author ask for a longer search with a switch, or does the search run only when the author gives the switch?
 
@@ -428,6 +428,8 @@ The options:
 - Each notice of D5 names the limit that stopped the search and the switch that searches longer.
 - `wiki/Normative/checks.md`: the opening section says what the search is, when the search runs, and what the switch does.
 - OQ271, whether the validator replays examples through the runtime on every compile, is read beside this decision: the replay of one example is cheap, and the search is what costs time.
+
+**Decided:** option A (Dave, 2026-12-27). The compiler runs a short search for a witness on every compile, and the author can give a switch for a longer search.
 
 ## 4. The stages
 
