@@ -428,7 +428,8 @@ private class Search(
     /** The closing step stopped because it used up its budget of branches or attempts. */
     private class StopClosing : RuntimeException(null, null, false, false)
 
-    fun run(subjectShape: String, parts: List<Condition>): Verdict {
+    fun run(subjectShape: String, writtenParts: List<Condition>): Verdict {
+        val parts = OrderedExtensionConstants(conditions.model).rewrite(writtenParts)
         this.parts = parts
         while (true) {
             closingBranches = 0

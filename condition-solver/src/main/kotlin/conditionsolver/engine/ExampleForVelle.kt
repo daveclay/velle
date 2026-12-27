@@ -101,8 +101,16 @@ class ExampleForVelle(private val model: Model) {
     }
 
     private fun numberOf(value: ExNumber, declared: VType?): Value {
-        if (declared is VType.Ext) throw ExampleNotConverted("the example holds a number for the field of the type ${declared.qualifiedName}")
-        return Value.VNum(value.value)
+        if (declared !is VType.Ext) return Value.VNum(value.value)
+        // A type that reads a number constant reads the example's number the same way, so the number becomes a value of the type.
+        val type = model.registry[declared.qualifiedName]
+        val fromNumber = type?.literals?.fromNumber ?: throw ExampleNotConverted("the example holds a number for the field of the type ${declared.qualifiedName}")
+        val converted = try {
+            fromNumber(value.value)
+        } catch (rejected: Exception) {
+            throw ExampleNotConverted("the type ${declared.qualifiedName} does not read the number ${value.value.toPlainString()}")
+        }
+        return Value.VExt(type, converted)
     }
 
     private fun textOf(value: ExText, declared: VType?): Value {
