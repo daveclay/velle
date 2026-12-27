@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision on one build question, B1 in §6. Every decision, D1 to D9, is decided, and D3 moved to OQ335. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs no decision: every decision, D1 to D9, and the build question B1 are decided, and D3 moved to OQ335. The build of §6 awaits Dave's word to start. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -492,8 +492,9 @@ Each move is measured with `./gradlew :condition-solver:compareValidation` befor
 ### 6.4 Stage 4
 
 11. Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed, once no check asks the SMT solver. The glossary entries for the SMT solver and its terms go with them.
+12. The module `:condition-solver` becomes `:prover`, the package `conditionsolver` becomes `velle.prover`, and the classes, the README, the notes, and every path that cites the module follow (B1).
 
-### B1. Is the module renamed from "condition solver" to "prover"?
+### B1. Is the module renamed from "condition solver" to "prover"? · Decided 2026-12-27
 
 D7 names the behaviour "the prover" in the wiki. The code still says "condition solver": the module `:condition-solver`, the package `conditionsolver`, and the class `TableauConditionEngine`. The compiler's own class `velle.translation.ConditionProver`, which asks the SMT solver today, leaves in stage 4. Does the build rename the module to `:prover` and the package to `velle.prover`, with the tableau solver as a part inside the package, or does the code keep the name "condition solver"?
 
@@ -506,3 +507,5 @@ D7 names the behaviour "the prover" in the wiki. The code still says "condition 
 **If we don't**
 - Pro: no rename.
 - Con: a reader who follows the wiki's "the prover" into the code finds a module with another name.
+
+**Decided:** yes (Dave, 2026-12-27). The code uses "prover", because "condition" is overused and "prover" is more specific and distinct. The module becomes `:prover` and the package `velle.prover`, after stage 4 removes `ConditionProver`.
