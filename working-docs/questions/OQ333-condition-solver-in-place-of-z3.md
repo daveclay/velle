@@ -539,6 +539,19 @@ In each case the prover's refusal analysis declines the question and the check f
 
 The measurement covers the diagnostics only. The diagrams of `StateFlowGen.kt` ask `canAllHold`, which the prover already answers. Z3 leaves when each of the ten reaches zero.
 
+**Measured again on 2026-12-27, after round 5.** Of 306 specs, 300 give the same diagnostics and 6 differ, and no spec changes verdict. What changed, each pinned in `condition-solver/src/test/kotlin/conditionsolver/engine/ConstraintVerdictTest.kt`:
+
+- The constraint question follows a write of a field that the constraint reads on another record, through a link or inside a collection, by splitting each read on whether the read record is the written record. The V10 spec that reads `customer.suspended` is refused with the steps that lead to the firing; the permit spec and survey 73's count of open loans are settled.
+- The constraint question follows a delete of a record that the constraint reads as a collection, by reading each collection without the deleted record. `V26-nightly-delete-forbidden.velle` had no request that ships an order, so no sequence of requests reached the forbidden delete, and under D5 the prover reported a notice. The spec gained a `Ship` request, and the error now lists the five steps that lead to the delete.
+- The tree follows a rule that fires on commit when a record leaves its condition, which settles survey 43. The reason the earlier measurement gave for survey 43 was wrong: the tree refused every rule that fires on leaving.
+
+What still differs:
+
+- **Several creations.** In `mem-open-flag-created-twice.velle`, `OpenDelinquencyEpisode` creates two open flags, and the tree passes 300 branches on the path where the rule fires once. A budget of 5000 branches ran for minutes without an answer, so the cost is the question's shape, not the budget.
+- **A new record that may join a collection a many field holds**, survey 03. Creating an `Outcome` changes the derived `Entry.label` through a `latest` of the entry's outcomes, which changes which entry a submission's derived `parent` selects. V41 needs only one firing that keeps the constraint to stay silent, so a confirmed run of one such firing would settle the question.
+- **The records named in the spec's terms**, the two V10 catalogue specs: `confirmedProblemCondition` still asks Z3.
+- **A11**, the two advisories of survey 73.
+
 
 11. Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed, once no check asks the SMT solver. The glossary entries for the SMT solver and its terms go with them.
 12. The module `:condition-solver` becomes `:prover`, the package `conditionsolver` becomes `velle.prover`, and the classes, the README, the notes, and every path that cites the module follow (B1).
