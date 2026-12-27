@@ -7,9 +7,9 @@ takes its record out of its condition, and whether a body takes its own record i
 
 ## Summary
 
-- Specs compared: 303.
+- Specs compared: 306.
 - Specs whose diagnostics are the same under both engines: 291.
-- Specs whose diagnostics differ: 12.
+- Specs whose diagnostics differ: 15.
 - Specs that did not reach the validator under one engine or both: 3.
   - With Z3, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
   - With the tableau, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
@@ -17,7 +17,7 @@ takes its record out of its condition, and whether a body takes its own record i
   - With the tableau, `working-docs/examples/survey/43-tolerates-names-oq-tag-refused.velle`: VelleSyntaxError: a never signs 'tolerates contention' only (OQ40), found LIDENT('loss') (at 12:44)
   - With Z3, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
   - With the tableau, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
-- Time spent validating: 19 seconds with Z3, 8 seconds with the tableau.
+- Time spent validating: 19 seconds with Z3, 7 seconds with the tableau.
 
 ## Specs whose verdict changes
 
@@ -33,9 +33,12 @@ A message that says "cannot prove" is one where the engine settled the question 
 | Check | What differs | Diagnostics |
 |---|---|---|
 | V1 | the tableau settles a question Z3 could not | 1 |
+| V1 | neither settles the question, and the reasons differ | 1 |
 | V18 | the tableau settles a question Z3 could not | 1 |
-| V18 | Z3 settles a question the tableau could not | 1 |
+| V18 | neither settles the question, and the reasons differ | 1 |
+| V18 | both settle the question, and the wording differs | 1 |
 | V2 | the tableau settles a question Z3 could not | 1 |
+| V2 | neither settles the question, and the reasons differ | 1 |
 | V27 | both settle the question, and the wording differs | 3 |
 | V39 | only the tableau gives the diagnostic | 4 |
 | V5 | both settle the question, and the wording differs | 1 |
@@ -44,9 +47,15 @@ A message that says "cannot prove" is one where the engine settled the question 
 
 ### `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle`
 
-- V18, Z3 settles a question the tableau could not:
+- V18, both settle the question, and the wording differs:
   - With Z3, error: [V18] a CloseAccount with seller the Seller below, and a Seller with name "" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'CloseAccount' with no condition, refuse the rest with 'never (CloseAccount where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
-  - With the tableau, error: [V18] the compiler cannot prove that a rule or a 'never' answers every 'CloseAccount', because it does not reason exactly about `not UNRESOLVED [seller.name is held] ('is held' on something that is not a record)`, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'CloseAccount' with no condition, refuse the rest with 'never (CloseAccount where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
+  - With the tableau, error: [V18] a CloseAccount with seller the Seller below, and a Seller with name "text 1", and a Listing with seller the Seller above can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'CloseAccount' with no condition, refuse the rest with 'never (CloseAccount where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
+
+### `compiler/src/test/resources/diagnostics/V1-rules-not-proven-apart-by-text-length.velle`
+
+- V1, neither settles the question, and the reasons differ:
+  - With Z3, error: [V1] rules 'MarkLong' and 'MarkShort' both assign Product.label, and the compiler cannot prove they never fire for the same record, because it does not work out the value of `length(code)`, since it does not reason about the order or the length of texts. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Product.label in one rule (Reference §12)
+  - With the tableau, error: [V1] rules 'MarkLong' and 'MarkShort' both assign Product.label, and the compiler cannot prove they never fire for the same record, because it does not reason exactly about `length(Product#0.code) > 3`, `length(Product#0.code) < 5`. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Product.label in one rule (Reference §12)
 
 ### `compiler/src/test/resources/diagnostics/V1-rules-not-proven-apart.velle`
 
@@ -54,11 +63,23 @@ A message that says "cannot prove" is one where the engine settled the question 
   - With Z3, error: [V1] rules 'MarkPaid' and 'MarkFew' both assign Invoice.status, and the compiler cannot prove they never fire for the same record, because it does not work out the value of one of `count(Payment where invoice == this)`, `exists Payment for this`. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Invoice.status in one rule (Reference §12)
   - With the tableau, error: [V1] rules 'MarkPaid' and 'MarkFew' both assign Invoice.status, and both can fire for one record, for example an Invoice, and a Payment with invoice the Invoice above. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Invoice.status in one rule (Reference §12)
 
+### `compiler/src/test/resources/diagnostics/V18-answers-not-proven-over-text-length.velle`
+
+- V18, neither settles the question, and the reasons differ:
+  - With Z3, error: [V18] the compiler cannot prove that a rule or a 'never' answers every 'Register', because it does not work out the value of `length(code)`, since it does not reason about the order or the length of texts, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Register' with no condition, refuse the rest with 'never (Register where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
+  - With the tableau, error: [V18] the compiler cannot prove that a rule or a 'never' answers every 'Register', because it does not reason exactly about `length(Register#0.code) <= 3`, `length(Register#0.code) >= 3`, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Register' with no condition, refuse the rest with 'never (Register where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
+
 ### `compiler/src/test/resources/diagnostics/V18-answers-not-proven.velle`
 
 - V18, the tableau settles a question Z3 could not:
   - With Z3, error: [V18] the compiler cannot prove that a rule or a 'never' answers every 'Withdraw', because it does not work out the value of one of `count(account.deposits)`, `sum(account.deposits, amount)`, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Withdraw' with no condition, refuse the rest with 'never (Withdraw where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
   - With the tableau, error: [V18] a Withdraw with amount 1 and account the Account below, and an Account with name "text 1", and a Deposit with amount 0 and account the Account above can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Withdraw' with no condition, refuse the rest with 'never (Withdraw where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
+
+### `compiler/src/test/resources/diagnostics/V2-guard-not-proven-over-text-length.velle`
+
+- V2, neither settles the question, and the reasons differ:
+  - With Z3, error: [V2] rule 'Shorten' may never leave its trigger state, so it may fire again for the same record: the compiler cannot prove its body takes the record out of its condition, because it does not work out the value of `length(code)`, since it does not reason about the order or the length of texts; write the guard as a condition the compiler can follow, such as a 'not exists' of a record the body creates or a field the body sets (Reference §18)
+  - With the tableau, error: [V2] rule 'Shorten' may never leave its trigger state, so it may fire again for the same record: the compiler cannot prove its body takes the record out of its condition, because it does not reason exactly about `length(Product#0.shortCode) > 3`, `length(Product#0.code) > 3`; write the guard as a condition the compiler can follow, such as a 'not exists' of a record the body creates or a field the body sets (Reference §18)
 
 ### `compiler/src/test/resources/diagnostics/V2-guard-not-proven.velle`
 
