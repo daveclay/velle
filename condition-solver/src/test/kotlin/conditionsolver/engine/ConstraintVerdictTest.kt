@@ -80,6 +80,14 @@ class ConstraintVerdictTest {
         assertEquals(ConstraintVerdict.Kept, verdictOf(model, "DropDisputed"))
     }
 
+    @Test
+    fun `a rule that fires when a record leaves its condition is followed through the tree`() {
+        val model = specOf("../working-docs/examples/survey/43-advisory-names-oq-tag-accepted.velle")
+        // Resolving the open flag only takes the flag out of the member's open flags, so the count of open flags cannot grow.
+        val verdict = verdictOf(model, "ResolveFlag")
+        assertEquals(ConstraintVerdict.Kept, verdict, verdict.toString())
+    }
+
     private fun customersAndOrders(rule: String) = """
         act Customer {
             name: text

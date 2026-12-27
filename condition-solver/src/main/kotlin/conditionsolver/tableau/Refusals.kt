@@ -1693,7 +1693,9 @@ class Refusals(
     }
 
     private fun builtTree(ctx: RuleContext, c: StoredRecordConstraint, withSiblings: Boolean): Tree {
-        if (ctx.decl.trigger.exit) throw Unsupported("the rule ${ctx.name} fires when a record leaves a state or is deleted, so the first firing has no state to read")
+        // A rule that fires when a record leaves its condition reads the record as it stands after the commit, which the tree reads with no fact about the record.
+        // A rule that fires when a record is deleted reads a record that is gone, which the tree does not follow.
+        if (ctx.decl.trigger.onDeletion) throw Unsupported("the rule ${ctx.name} fires when a record is deleted, so the first firing has no state to read")
         val rel = relevantRules(c)
         val subject = RecordValue(Subject(ctx.subject!!))
         val first = effects.effectsOf(ctx, Existing(subject), effects.emptyState)
@@ -1708,7 +1710,10 @@ class Refusals(
         val answers = mutableListOf<PathAnswer>()
         val followed = linkedSetOf(ctx.name)
         val work = ArrayDeque<Node>()
-        work.addFirst(Node(afterFirst, emptyList(), decisions, listOf("${ctx.name} fires for the record that the rule is about"), first.planned))
+        // A rule that fires on commit when a record leaves its condition reads the record outside the condition, since the commit that set the rule off took the record out.
+        val leftItsCondition = ctx.decl.trigger.onPredicateExit && !ctx.decl.trigger.onDeletion && firesOnCommit(ctx.decl)
+        val startingFacts = if (leftItsCondition) listOf(normalize(Not(ctx.trigger))) else emptyList()
+        work.addFirst(Node(afterFirst, startingFacts, decisions, listOf("${ctx.name} fires for the record that the rule is about"), first.planned))
         var count = 0
         fun cut(words: List<String>, why: String) {
             count++
