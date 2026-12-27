@@ -1,0 +1,49 @@
+-- Support tickets whose priority rises up a chain of parents (case 7: a rule that fires again through a link).
+--
+-- What the spec models: a ticket may have a parent ticket. The books say a parent
+-- is never less urgent than any of its children. An escalation raises the
+-- priority of one ticket. When a ticket now outranks its parent, a rule raises
+-- the parent to the same priority. That write can make the parent outrank the
+-- grandparent, so the same rule fires again one level up, and so on to the root.
+--
+-- There is no flaw. The escalation only ever raises a priority, so the children
+-- of the escalated ticket stay below it, and the chain of refirings repairs every
+-- ancestor. The refire is what makes the transaction settle: one firing of
+-- RaiseParent alone leaves the grandparent outranked.
+--
+-- What the checker SHOULD report:
+--   rule ApplyEscalation, constraint
+--   `never (Ticket where (parent is some) and (parent.priority < priority))`: SAFE.
+--   The repair needs an unbounded number of refirings of RaiseParent, so a correct
+--   answer rests on following the self-referential refire, or on an induction.
+--   rule RaiseParent: SAFE for the same reason.
+--   COULD_NOT_TELL (the constraint reads another record through a link, and the
+--   refire is deeper than a fixed depth) is an honest answer from a checker with
+--   limits, but it is not the correct answer. ERROR would be a false alarm.
+
+act Ticket {
+    title: text
+    parent: one Ticket?
+    priority: integer
+}
+
+transient act Escalate {
+    ticket: one Ticket
+    priority: integer
+}
+
+-- an escalation that really raises the priority
+shape RaisingEscalation = Escalate where priority > ticket.priority
+
+-- a ticket that is more urgent than its parent
+shape OutrankedParent = Ticket where parent is some and parent.priority < priority
+
+never (Ticket where parent is some and parent.priority < priority)
+
+rule ApplyEscalation when RaisingEscalation {
+    ticket.priority = priority
+}
+
+rule RaiseParent when OutrankedParent {
+    parent.priority = priority
+}

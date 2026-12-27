@@ -1,0 +1,55 @@
+-- Invoices that are voided and zeroed: a valid spec that must not get an error.
+--
+-- The spec is valid. The rule ZeroVoided writes the total of every voided invoice, and the total of an
+-- issued invoice is frozen. If the trigger of the rule is read alone, a voided invoice can also be
+-- issued (isIssued true and voided true), so the rule looks as if it could write a frozen field. That
+-- state never occurs, because a voided invoice is never issued:
+--   - only an invoice that is not issued can be voided, since the refusal over Void turns away an issued
+--     invoice, and an invoice starts as not issued;
+--   - a voided invoice cannot be issued, since the refusal over Issue turns away a voided invoice.
+-- The fact ties two fields of one record together (voided implies not issued). No constraint states the
+-- fact, so the tableau cannot prove the rule safe, and the witness rule decides: the finding is an error
+-- only when a sequence of transactions from empty books reaches a voided invoice that is issued, and no
+-- such sequence exists. Expected result: no error, and a suspected "could not tell" for ZeroVoided.
+
+shape Invoice {
+    total: integer initially 0
+    isIssued: boolean initially false
+    voided: boolean initially false
+}
+
+shape IssuedInvoice = Invoice where isIssued {
+    frozen total
+}
+
+transient act Draw {
+    total: integer
+}
+
+rule ApplyDraw when Draw {
+    Invoice from { total: total }
+}
+
+transient act Issue {
+    invoice: one Invoice
+}
+
+never (Issue where invoice.voided)
+
+rule ApplyIssue when Issue {
+    invoice.isIssued = true
+}
+
+transient act Void {
+    invoice: one Invoice
+}
+
+never (Void where invoice.isIssued)
+
+rule ApplyVoid when Void {
+    invoice.voided = true
+}
+
+rule ZeroVoided when (Invoice where voided) {
+    total = 0
+}

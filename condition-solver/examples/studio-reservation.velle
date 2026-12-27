@@ -1,0 +1,27 @@
+-- Studio reservations: a studio takes a reservation for a stretch of days. This
+-- spec is an example for the refusals report of this project.
+--
+-- Intended finding (a value check missing at the door): the act carries a first
+-- day and a last day, and the stored reservation requires that the first day
+-- comes before the last day. No refusal of the act reads either day. A request
+-- whose last day is not after the first day travels through ReserveStudio and is
+-- refused only when the transaction ends. The door could decide the answer from
+-- the request alone, so the report shows this case by default.
+
+transient act ReserveStudio {
+    guest: text
+    firstDay: integer
+    lastDay: integer
+}
+
+shape Reservation {
+    guest: text
+    firstDay: integer
+    lastDay: integer
+}
+
+Reservation requires firstDay < lastDay
+
+rule ReserveStudio when ReserveStudio {
+    Reservation from { guest: guest, firstDay: firstDay, lastDay: lastDay }
+}

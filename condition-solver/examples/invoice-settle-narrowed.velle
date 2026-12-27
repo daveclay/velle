@@ -1,0 +1,29 @@
+-- Invoice payments with a narrowed refinement: a payment that pays an invoice exactly ends in a forbidden state.
+-- This spec comes from Reference section 21 (../velle/wiki/Reference/Reference-21-never.md), "A constraint is read where the transaction closes",
+-- in the sentence that narrows PaidUnsettled to `paid > total and not settled`.
+-- Settle no longer fires for an invoice paid exactly, so the constraint is broken when the transaction closes and the payment is turned away.
+
+act Invoice {
+    total: decimal                    -- what the invoice asks for
+    paid: decimal initially 0         -- what has been paid so far
+    settled: boolean initially false  -- set once the invoice is paid in full
+}
+
+act Payment {
+    invoice: one Invoice              -- the invoice the payment is for
+    amount: decimal                   -- what it pays
+}
+
+-- an invoice paid beyond its total that nobody has settled yet
+shape PaidUnsettled = Invoice where paid > total and not settled
+
+rule ApplyPayment when Payment {
+    invoice.paid = invoice.paid + amount
+}
+
+rule Settle when PaidUnsettled {
+    settled = true
+}
+
+-- a constraint: no transaction closes with such an invoice
+never (Invoice where paid >= total and not settled)
