@@ -1,5 +1,5 @@
 -- Invoice payments with a narrowed refinement: a payment that pays an invoice exactly ends in a forbidden state.
--- This spec comes from Reference section 21 (../velle/wiki/Reference/Reference-21-never.md), "A constraint is read where the transaction closes",
+-- This spec comes from Reference section 21 (../wiki/Reference/Reference-21-never.md), "A constraint is read where the transaction closes",
 -- in the sentence that narrows PaidUnsettled to `paid > total and not settled`.
 -- Settle no longer fires for an invoice paid exactly, so the constraint is broken when the transaction closes and the payment is turned away.
 

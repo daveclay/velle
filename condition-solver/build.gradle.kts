@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.2.20"
+    kotlin("jvm")
     application
 }
 
@@ -9,12 +9,14 @@ repositories {
     mavenCentral()
 }
 
+// The condition solver decides whether a Velle condition can ever hold, by the tableau method, without Z3.
+// The module reads the compiler's parser and Model and nothing else of the compiler, and nothing in the
+// compiler or the runtime depends on this module.
 dependencies {
-    // Velle's parser and Model, built from ../velle by the composite build in settings.gradle.kts
-    implementation("velle:compiler")
+    implementation(project(":compiler"))
     // The `Money` extension type library (a ServiceLoader type registration, no checking code). Without the library, the Model reads
     // every `Money` field as an unknown type, and the tableau cannot read the amounts in the billing example.
-    runtimeOnly("velle:finance")
+    runtimeOnly(project(":extensions:finance"))
     testImplementation(kotlin("test"))
 }
 

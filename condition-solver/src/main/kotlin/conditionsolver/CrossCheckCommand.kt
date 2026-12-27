@@ -9,7 +9,7 @@ import conditionsolver.tableau.Refusals
 import conditionsolver.tableau.Tableau
 import java.io.File
 
-private const val CROSS_CHECK_EXAMPLES = "../velle/examples"
+private const val CROSS_CHECK_EXAMPLES = "../examples"
 
 /**
  * Asks the questions of the refinement map, and the question of whether each refinement and each rule can hold, under every setting

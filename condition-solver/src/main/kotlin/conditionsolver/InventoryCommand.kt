@@ -8,7 +8,7 @@ import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Tableau
 import java.io.File
 
-private const val INVENTORY_EXAMPLES = "../velle/examples"
+private const val INVENTORY_EXAMPLES = "../examples"
 private const val INVENTORY_REPORT = "reports/unsettled-inventory.md"
 
 /**

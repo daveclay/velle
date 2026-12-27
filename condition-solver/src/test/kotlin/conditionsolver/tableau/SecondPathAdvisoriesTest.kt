@@ -21,9 +21,9 @@ class SecondPathAdvisoriesTest {
 
     @Test
     fun `the run reports the advisories only when the option is on`() {
-        val billing = file("../velle/examples/billing/billing.velle")
+        val billing = file("../examples/billing/billing.velle")
         assertEquals(emptyList(), Refusals(billing, WitnessBounds(millis = 500)).run("billing").secondRecords)
-        val vendors = file("../velle/examples/vendors/vendors.velle")
+        val vendors = file("../examples/vendors/vendors.velle")
         val on = Refusals(vendors, WitnessBounds(millis = 6_000)).also { it.advisories = true }.run("vendors")
         assertEquals(1, on.unrefusedPaths.size)
     }
@@ -38,7 +38,7 @@ class SecondPathAdvisoriesTest {
 
     @Test
     fun `billing reports that SendReceipt can create a second Receipt for the same Invoice`() {
-        val result = second(file("../velle/examples/billing/billing.velle"))
+        val result = second(file("../examples/billing/billing.velle"))
         val advisory = result.advisories.single()
         assertEquals("SendReceipt", advisory.rule)
         assertEquals(
@@ -51,7 +51,7 @@ class SecondPathAdvisoriesTest {
 
     @Test
     fun `the guard in FlagThinMargin keeps the vendors spec quiet`() {
-        val result = second(file("../velle/examples/vendors/vendors.velle"), short)
+        val result = second(file("../examples/vendors/vendors.velle"), short)
         assertEquals(emptyList(), result.advisories.map { it.sentence })
         assertEquals(emptyList(), result.dropped)
     }
@@ -59,8 +59,8 @@ class SecondPathAdvisoriesTest {
     @Test
     fun `a trigger that already looks at the records of the created shape keeps the rule quiet`() {
         // One open flag at a time (membership) and a budget of three attempts (payments): the author has written the guard in terms of the records that exist.
-        assertEquals(emptyList(), second(file("../velle/examples/membership/membership.velle"), short).advisories)
-        assertEquals(emptyList(), second(file("../velle/examples/payments/payments.velle"), short).advisories.filter { it.rule == "RetryCharge" })
+        assertEquals(emptyList(), second(file("../examples/membership/membership.velle"), short).advisories)
+        assertEquals(emptyList(), second(file("../examples/payments/payments.velle"), short).advisories.filter { it.rule == "RetryCharge" })
     }
 
     private val receipts = """
@@ -111,7 +111,7 @@ class SecondPathAdvisoriesTest {
 
     @Test
     fun `vendors reports that a Product can be created with a price below its cost`() {
-        val result = unrefused(file("../velle/examples/vendors/vendors.velle"))
+        val result = unrefused(file("../examples/vendors/vendors.velle"))
         val advisory = result.advisories.single()
         assertEquals("ChangePrice", advisory.act)
         assertEquals("Product", advisory.shape)

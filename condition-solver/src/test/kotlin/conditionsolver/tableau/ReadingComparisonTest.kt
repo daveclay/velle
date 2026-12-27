@@ -128,7 +128,7 @@ class ReadingComparisonTest {
 
     @Test
     fun `the comparison over every example runs`() {
-        val results = File("../velle/examples").walkTopDown().filter { it.extension == "velle" }.sorted().mapNotNull {
+        val results = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().mapNotNull {
             try { ReadingComparison.compare(Conditions(loadModel(it)), it.name) } catch (e: java.io.IOException) { null } catch (e: RuntimeException) {
                 if (e.javaClass.name.startsWith("conditionsolver")) throw e else null
             }

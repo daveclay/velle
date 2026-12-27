@@ -6,7 +6,7 @@ import conditionsolver.map.ConstraintComparisonResult
 import conditionsolver.map.ConstraintReport
 import java.io.File
 
-private const val EXAMPLES = "../velle/examples"
+private const val EXAMPLES = "../examples"
 private const val REPORTS = "reports"
 
 /**

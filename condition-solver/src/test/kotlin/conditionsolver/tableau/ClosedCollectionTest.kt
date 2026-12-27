@@ -66,7 +66,7 @@ class ClosedCollectionTest {
 
     @Test
     fun `the paid invoice of the billing example is possible, with a line item and a payment`() {
-        val billing = Conditions(loadModel(File("../velle/examples/billing/billing.velle")))
+        val billing = Conditions(loadModel(File("../examples/billing/billing.velle")))
         val tableau = Tableau(billing)
         val verdict = tableau.canHold("Invoice", billing.expanded(billing.refinement("PaidInvoice")!!.condition))
         val e = example(verdict)
@@ -191,7 +191,7 @@ class ClosedCollectionTest {
     fun `the evaluator accepts every example that the tableau builds for the example specs`() {
         val disagreements = ArrayList<String>()
         var checked = 0
-        for (spec in File("../velle/examples").walkTopDown().filter { it.extension == "velle" }.sorted()) {
+        for (spec in File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted()) {
             val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) { continue }
             val tableau = Tableau(conditions)
             conditionsolver.map.RefinementMap.build(conditions, spec.nameWithoutExtension, tableau)

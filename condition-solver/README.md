@@ -1,22 +1,26 @@
-# velle-condition-solver
+# condition-solver
 
-A place to investigate ideas on Velle's Model, kept apart from the Velle repository.
+The module `:condition-solver` decides whether a Velle condition can ever hold, by the tableau method,
+without Z3. The module began as the separate repository velle-condition-solver, whose history was merged
+here on 2026-12-27.
 
-The project is meant to become part of Velle. If this way of checking specs works better than Velle's
-current validation, and tells spec authors more, the checks here will be integrated into Velle. Until
-that decision, the project stays apart from Velle's current validation code and does not borrow from it.
+If this way of checking specs works better than Velle's current validation, and tells spec authors more,
+the checks here will take the place of the Z3 proofs. Until that decision, the module stays apart from
+Velle's current validation code and does not borrow from it.
 
-The project reuses Velle's own parser and Model. The Gradle build includes the Velle checkout at
-`../velle` as a build of its own, so Gradle compiles Velle's `:compiler` module from that checkout
-and puts the module on this project's classpath. A change on Velle's `main` is picked up at the next
-build, and nothing in the Velle repository changes.
+The module reuses Velle's own parser and Model through a dependency on `:compiler`. Nothing in the
+compiler, the runtime, the stores, or the APIs depends on this module, so a system that runs a spec never
+carries the solver.
 
 `loadModel` in `src/main/kotlin/conditionsolver/LoadSpec.kt` reads a spec file, parses the text with
 `velle.Parser.parse`, and resolves the declarations into a `velle.Model`.
 
-- `./gradlew test` runs the tests.
-- `./gradlew run --args="../velle/examples/billing/billing.velle"` loads a spec and lists its shapes.
-  With no argument, the program loads `../velle/examples/orders/orders.velle`.
+The commands below run from the root of the repository. The program reads paths relative to
+`condition-solver/`, so the Velle examples are at `../examples`.
+
+- `./gradlew :condition-solver:test` runs the tests.
+- `./gradlew :condition-solver:run --args="../examples/billing/billing.velle"` loads a spec and lists its shapes.
+  With no argument, the program loads `../examples/orders/orders.velle`.
 
 ## Resolved conditions
 
@@ -31,7 +35,7 @@ equal wherever the set appears. Counts against whole numbers become `AtLeast` an
 layer cannot read is kept as an unresolved item with its original text. The layer does not reason
 about contradiction yet, and the layer does not use Velle's validation or solver code.
 
-`./gradlew run` prints every resolved condition of `src/test.velle`; pass a spec path to print another.
+`./gradlew :condition-solver:run` prints every resolved condition of `src/test.velle`; pass a spec path to print another.
 
 ## Re-anchoring
 
@@ -49,7 +53,7 @@ always ends. Each substituted record is shifted by one for every collection that
 the `this` and the top of the definition, so that the element indices in the record keep pointing at
 the same collections. No renumbering is needed afterwards, and the printer shows friendly labels
 `#1`, `#2`, ... that it assigns in print order. `Conditions.expanded(condition)`
-returns the expanded form, and `./gradlew run --args="--expand <spec>"` prints every condition expanded.
+returns the expanded form, and `./gradlew :condition-solver:run --args="--expand <spec>"` prints every condition expanded.
 
 ## The tableau
 
@@ -168,7 +172,7 @@ when constraints are on, even though nothing new is proven impossible.
 
 `--map <spec> --moment anytime` chooses the moment for the map (`anytime`, `during`, `rest`, or `arrival`; the default is `rest`). The older flag `--constraints off|between|all` still works as a second spelling for the first three moments. The refinement map also lists the refinements that no record can be in and the
 base shapes that no record can have, because the constraints together forbid every record of the shape.
-`./gradlew run --args="--compare-constraints [spec]"` builds the map at the three moments `Anytime`, `DuringTransaction`, and `AtRest` and writes
+`./gradlew :condition-solver:run --args="--compare-constraints [spec]"` builds the map at the three moments `Anytime`, `DuringTransaction`, and `AtRest` and writes
 `reports/constraints-<spec>.md`, plus `reports/constraints-index.md` when no spec is named. Each report lists every
 refinement pair whose classification differs between settings, with the constraints that the proof names, the empty
 refinements and shapes, the constraints that were left out, the node-limit counts, and the time.
@@ -418,7 +422,7 @@ count(c)`. `CollectionFacts.addTo` asks the regions for those facts after the fa
 
 `Tableau` takes the parameter `useSumFacts` (true by default) so that the behaviour without the sum facts can be compared.
 
-`./gradlew run --args="--check <spec>"` asks the tableau about every refinement and every rule of a spec, and
+`./gradlew :condition-solver:run --args="--check <spec>"` asks the tableau about every refinement and every rule of a spec, and
 prints the verdict, with the explanation or the sketch, for each.
 
 #### The constraints that `--check` assumes: chosen by the moment of each use
@@ -599,9 +603,9 @@ The tests of these forms are in `ExpressionFormsTest.kt`.
 
 `TODO.md` describes two readings of `x is R` when the record `x` is absent. The `Tableau` takes a parameter,
 `absentMembership`, that chooses between them: `NOT_IN_ANY` is reading 1 (the default), and `FAILS_EITHER_WAY` is
-reading 2. `./gradlew run --args="--compare-readings"` asks, for every refinement and rule that has one base shape and
+reading 2. `./gradlew :condition-solver:run --args="--compare-readings"` asks, for every refinement and rule that has one base shape and
 a membership test on an optional record path, whether a record with that path absent can meet the condition under each
-reading. The flag accepts one spec path, or no path to mean every spec under `../velle/examples`. The program prints a
+reading. The flag accepts one spec path, or no path to mean every spec under `../examples`. The program prints a
 report and writes the same report as Markdown to `reports/readings-comparison.md`. The report lists the pairs whose
 verdict differs, the pairs whose verdict is the same, and the tests that are not checked because they read an element
 of a collection.
@@ -863,8 +867,8 @@ The two advisories below name a pattern that a valid spec may mean. Each of them
 
 ## The refinement map
 
-`./gradlew run --args="--map [spec]"` builds a map of how the refinements of a spec relate to each other. With no spec,
-the flag maps every spec under `../velle/examples`. The code lives in the package `conditionsolver.map`:
+`./gradlew :condition-solver:run --args="--map [spec]"` builds a map of how the refinements of a spec relate to each other. With no spec,
+the flag maps every spec under `../examples`. The code lives in the package `conditionsolver.map`:
 `RefinementMap.build` returns a `SpecMap`, and `MapReport` turns the `SpecMap` into text and Markdown.
 
 For each base shape, the map takes the refinements whose single base is that shape, and lists a refinement that has
@@ -927,7 +931,7 @@ The commands `--inventory`, `--compare-constraints`, and `--cross-check` call th
 
 ### What blocks the pairs that are not settled
 
-`./gradlew run --args="--inventory [spec]"` maps every example spec with every constraint in use, asks the open questions of each
+`./gradlew :condition-solver:run --args="--inventory [spec]"` maps every example spec with every constraint in use, asks the open questions of each
 "not settled" pair again, and sorts each condition that the tableau does not reason about exactly into a category: (a) two
 collections over the same records related by filtering, (b) a count or a sum that needs a witness, (c) equality between records or
 texts, (d) a product, division, or remainder, (e) a comparison with `now` or `today` that cannot be read, and (f) something else,

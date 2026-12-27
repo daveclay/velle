@@ -36,7 +36,7 @@ class WriteGatesTest {
 
     @Test
     fun `the original moderation spec stays quiet`() {
-        val gates = gatesOf(file("../velle/examples/moderation/moderation.velle"), "moderation")
+        val gates = gatesOf(file("../examples/moderation/moderation.velle"), "moderation")
         assertTrue(gates.isNotEmpty())
         assertTrue(gates.all { it.answer == GateAnswer.SAFE }, gates.filter { it.answer != GateAnswer.SAFE }.toString())
     }

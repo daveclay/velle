@@ -33,8 +33,8 @@ class TableauTest {
     }
 
     private fun load(path: String) = Conditions(loadModel(File(path)))
-    private val billing by lazy { load("../velle/examples/billing/billing.velle") }
-    private val bookings by lazy { load("../velle/examples/bookings/bookings.velle") }
+    private val billing by lazy { load("../examples/billing/billing.velle") }
+    private val bookings by lazy { load("../examples/bookings/bookings.velle") }
 
     @Test
     fun `invoice with an approved refund is possible, as a chain of four nodes`() {
@@ -157,7 +157,7 @@ class TableauTest {
         val counts = sortedMapOf<String, Int>()
         val contradictions = mutableListOf<String>()
         val skipped = mutableListOf<String>()
-        val specs = File("../velle/examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()
+        val specs = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()
         assertTrue(specs.isNotEmpty())
         for (spec in specs) {
             val conditions = try { load(spec.path) } catch (e: Exception) {

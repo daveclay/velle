@@ -11,7 +11,7 @@ import velle.Model
 import velle.Parser
 
 class ExpansionTest {
-    private fun load(path: String) = Conditions(loadModel(File("../velle/examples/$path")))
+    private fun load(path: String) = Conditions(loadModel(File("../examples/$path")))
     private val billing by lazy { load("billing/billing.velle") }
     private val bookings by lazy { load("bookings/bookings.velle") }
 
@@ -286,7 +286,7 @@ class ExpansionTest {
     fun `every example spec expands every condition`() {
         var specs = 0
         var expanded = 0
-        File("../velle/examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
+        File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
             val cs = try { Conditions(loadModel(file)) } catch (e: Throwable) { return@forEach }
             specs++
             for (c in cs.all) {

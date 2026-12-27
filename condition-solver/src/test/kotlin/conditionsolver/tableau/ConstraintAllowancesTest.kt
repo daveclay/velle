@@ -92,7 +92,7 @@ class ConstraintAllowancesTest {
     @Test
     fun `the flipped comparison of the bookings mutant is reported, and the original bookings spec is quiet`() {
         assertEquals(listOf("Constraint 1 allows at most one StandingBooking at a time."), fileSentences("mutants/bookings/bk-slot-compare-flipped.velle"))
-        assertEquals(emptyList(), fileSentences("../velle/examples/bookings/bookings.velle"))
+        assertEquals(emptyList(), fileSentences("../examples/bookings/bookings.velle"))
     }
 
     @Test

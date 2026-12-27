@@ -138,7 +138,7 @@ class CreatesIntoTest {
 
     @Test
     fun `6 admitting a member creates a member that SendWelcome fires for, an edge that has no cycle`() {
-        val text = File("../velle/examples/membership/membership.velle").readText()
+        val text = File("../examples/membership/membership.velle").readText()
         val model = Model(Parser.parse(text))
         val q = BodyQuestions(Conditions(model, readHeld = true))
         val answer = q.createsInto("AdmitMember", model.rules.getValue("SendWelcome").condition)

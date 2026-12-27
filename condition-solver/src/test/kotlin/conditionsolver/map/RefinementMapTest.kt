@@ -79,7 +79,7 @@ class RefinementMapTest {
 
     @Test
     fun `billing splits the due date changes and orders the invoices`() {
-        val map = mapOfFile("../velle/examples/billing/billing.velle")
+        val map = mapOfFile("../examples/billing/billing.velle")
         val change = map.bases.single { it.base == "ChangeDueDate" }
         assertEquals(Relationship.SPLIT, pair(change, "ApplicableDueChange", "RefusedDueChange").relationship)
         val invoice = map.bases.single { it.base == "Invoice" }
@@ -89,7 +89,7 @@ class RefinementMapTest {
 
     @Test
     fun `membership splits the tickets and orders the members by balance`() {
-        val map = mapOfFile("../velle/examples/membership/membership.velle")
+        val map = mapOfFile("../examples/membership/membership.velle")
         val ticket = map.bases.single { it.base == "Ticket" }
         assertEquals(Relationship.SPLIT, pair(ticket, "OpenTicket", "ClosedTicket").relationship)
         val overdueIsOpen = pair(ticket, "OverdueTicket", "OpenTicket").relationship
@@ -125,7 +125,7 @@ class RefinementMapTest {
 
     @Test
     fun `mapping every example spec runs and reports the totals`() {
-        val specs = File("../velle/examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()
+        val specs = File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().toList()
         assertTrue(specs.isNotEmpty())
         val maps = specs.map { mapOfFile(it.path) }
         for (r in Relationship.entries) println("${r.label}: ${maps.sumOf { it.count(r) }}")

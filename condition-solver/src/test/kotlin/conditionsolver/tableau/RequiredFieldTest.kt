@@ -25,7 +25,7 @@ class RequiredFieldTest {
 
     @Test
     fun `the original membership spec is safe because a delinquent member holds an open flag`() {
-        val result = Refusals(file("../velle/examples/membership/membership.velle"), witness = null).run("membership")
+        val result = Refusals(file("../examples/membership/membership.velle"), witness = null).run("membership")
         val fill = result.fills.single { it.rule == "CloseDelinquencyEpisode" }
         assertEquals(FillAnswer.SAFE, fill.answer, fill.reason)
         // The answer rests on the facts that the rules keep together: a settled-only fact (the member who leaves Delinquent held a flag at the start of the transaction).
@@ -35,7 +35,7 @@ class RequiredFieldTest {
 
     @Test
     fun `without the facts the same question is not safe, so the fact is what makes the original safe`() {
-        val conditions = file("../velle/examples/membership/membership.velle")
+        val conditions = file("../examples/membership/membership.velle")
         val noFacts = Refusals(conditions, witness = null).also { it.findFacts = false }.run("membership")
         assertTrue(noFacts.fills.single { it.rule == "CloseDelinquencyEpisode" }.answer != FillAnswer.SAFE)
     }
@@ -286,6 +286,6 @@ class RequiredFieldTest {
 
     @Test
     fun `a spec with no selection in a required field has no fill`() {
-        assertTrue(Refusals(file("../velle/examples/billing/billing.velle"), witness = null).run("billing").fills.isEmpty())
+        assertTrue(Refusals(file("../examples/billing/billing.velle"), witness = null).run("billing").fills.isEmpty())
     }
 }

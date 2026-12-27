@@ -10,7 +10,9 @@ digital computer with functions, variables, stack frames and memory.
 
 The 
 repo holds the compiler and runtime
-(`compiler/`), stores (`stores/`), the API layer (`apis/`), the console
+(`compiler/`), the condition solver that checks conditions by the tableau
+method without Z3 and that nothing else depends on (`condition-solver/`),
+stores (`stores/`), the API layer (`apis/`), the console
 (`console/`), extension
 libraries (`extensions/`), the skill an AI assistant loads to run a design
 session (`skills/`), the example systems (`examples/`), the

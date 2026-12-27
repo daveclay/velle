@@ -13,7 +13,7 @@ import velle.Printer
  * once threw a ClassCastException, because the expansion of a condition that was already expanded cast a derived property to a field.
  */
 class DeleteReachTest {
-    private val model = loadModel(File("../velle/examples/peptides/peptides.velle"))
+    private val model = loadModel(File("../examples/peptides/peptides.velle"))
     private val conditions = Conditions(model)
 
     private fun reaches(name: String): Verdict {

@@ -123,7 +123,7 @@ class ComparisonTest {
 
     @Test
     fun `a comparison with a derived value stays opaque but still clashes`() {
-        val billing = Conditions(loadModel(File("../velle/examples/billing/billing.velle")))
+        val billing = Conditions(loadModel(File("../examples/billing/billing.velle")))
         val tableau = Tableau(billing, closeCollections = false)
         fun expanded(name: String) = billing.expanded(billing.refinement(name)!!.condition)
         val paid = expanded("PaidInvoice")

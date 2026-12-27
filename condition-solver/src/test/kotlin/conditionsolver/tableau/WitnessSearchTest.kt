@@ -52,7 +52,7 @@ class WitnessSearchTest {
         }
         assertIs<WitnessResult.Found>(search(spec, target, null, scheduled = false))
         // In the original example the sweep only fires for a draft, so the same target is out of reach.
-        val original = file("../velle/examples/moderation/moderation.velle")
+        val original = file("../examples/moderation/moderation.velle")
         val none = search(original, WitnessTarget("the sweep fires for a listing that is published") { before, _, result ->
             result.firings.any { it.rule == "SweepOrphanedDrafts" && before.record(it.record)?.values?.get("isDraft") == ExBool(false) }
         }, null, scheduled = false, millis = 3_000)

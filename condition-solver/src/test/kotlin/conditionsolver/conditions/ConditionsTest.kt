@@ -143,7 +143,7 @@ class ConditionsTest {
         var total = 0
         var unresolved = 0
         val reasons = mutableMapOf<String, Int>()
-        File("../velle/examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
+        File("../examples").walkTopDown().filter { it.extension == "velle" }.sorted().forEach { file ->
             val model = try {
                 Model(Parser.parse(file.readText()))
             } catch (e: Throwable) {

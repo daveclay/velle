@@ -322,7 +322,7 @@ class TakesOwnRecordIntoTest {
 
     @Test
     fun `the adjustment of a count in the pharmacy example cannot take the count into the confirmation`() {
-        val model = Model(Parser.parse(java.io.File("../velle/examples/pharmacy/pharmacy.velle").readText()))
+        val model = Model(Parser.parse(java.io.File("../examples/pharmacy/pharmacy.velle").readText()))
         val answer = BodyQuestions(Conditions(model, readHeld = true))
             .takesOwnRecordInto("AdjustCount", model.rules.getValue("ConfirmCount").condition)
         assertEquals(TakingInAnswer.ProvenCannot, answer)

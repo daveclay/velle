@@ -8,7 +8,7 @@ import conditionsolver.tableau.ReadingFinding
 import conditionsolver.tableau.Verdict
 import java.io.File
 
-private const val EXAMPLES = "../velle/examples"
+private const val EXAMPLES = "../examples"
 private const val REPORT_PATH = "reports/readings-comparison.md"
 
 /**

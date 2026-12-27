@@ -9,7 +9,7 @@ import conditionsolver.tableau.RegionStats
 import conditionsolver.tableau.Tableau
 import java.io.File
 
-private const val MAP_EXAMPLES = "../velle/examples"
+private const val MAP_EXAMPLES = "../examples"
 private const val REPORTS = "reports"
 
 /**

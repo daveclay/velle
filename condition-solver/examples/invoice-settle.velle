@@ -1,5 +1,5 @@
 -- Invoice payments: a payment in full goes through, because a rule settles the invoice before the transaction closes.
--- This spec comes from Reference section 21 (../velle/wiki/Reference/Reference-21-never.md), "A constraint is read where the transaction closes".
+-- This spec comes from Reference section 21 (../wiki/Reference/Reference-21-never.md), "A constraint is read where the transaction closes".
 -- It is the case for the transaction run of this project: ApplyPayment leaves an invoice paid and not settled, that invoice enters PaidUnsettled
 -- at the same commit, and Settle fires inside the same transaction, so the constraint is read after both rules.
 

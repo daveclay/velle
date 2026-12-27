@@ -99,7 +99,7 @@ class RefusalExamplesTest {
     @Test
     fun `the refusals that the Velle examples mean to have are not reported by default`() {
         for (name in listOf("bookings/bookings", "moderation/moderation", "pharmacy/pharmacy")) {
-            val file = File("../velle/examples/$name.velle")
+            val file = File("../examples/$name.velle")
             val r = Refusals(Conditions(loadModel(file), readHeld = true)).run(file.nameWithoutExtension)
             assertTrue(r.count(RefusalKind.REFUSED_AT_END) > 0, name)
             assertTrue(r.unexpected.isEmpty(), "$name: ${r.unexpected}")

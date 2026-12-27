@@ -21,7 +21,7 @@ internal fun witnessSpecs(path: String?): List<File> {
         val file = File(path)
         return if (file.isDirectory) file.walkTopDown().filter { it.extension == "velle" }.sorted().toList() else listOf(file)
     }
-    return listOf("../velle/examples", "examples", MUTANTS).flatMap { folder ->
+    return listOf("../examples", "examples", MUTANTS).flatMap { folder ->
         File(folder).walkTopDown().filter { it.extension == "velle" }.sorted().toList()
     }
 }

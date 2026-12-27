@@ -41,7 +41,7 @@ class CleanupFindingsTest {
     @Test
     fun `a count of the records that name a record is written in words`() {
         val cases = assertNotNull(
-            fileRun("../velle/examples/pharmacy/pharmacy.velle").findings.single { it.rule == "RecordFill" && it.constraint.startsWith("23") }.refusedCases,
+            fileRun("../examples/pharmacy/pharmacy.velle").findings.single { it.rule == "RecordFill" && it.constraint.startsWith("23") }.refusedCases,
         )
         assertEquals(
             listOf("one more than the number of Fill records whose prescription is this.prescription and whose fillNumber is at or below this.fillNumber differs from this.fillNumber"),

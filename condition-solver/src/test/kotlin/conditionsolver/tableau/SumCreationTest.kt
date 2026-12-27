@@ -17,7 +17,7 @@ import velle.Parser
  * new record adds, and the old value is the value in the settled books, where the constraint held.
  */
 class SumCreationTest {
-    private fun original(example: String) = Conditions(loadModel(File("../velle/examples/$example/$example.velle")), readHeld = true)
+    private fun original(example: String) = Conditions(loadModel(File("../examples/$example/$example.velle")), readHeld = true)
     private fun mutant(example: String, name: String) = Conditions(loadModel(File("mutants/$example/$name.velle")), readHeld = true)
 
     private fun answer(conditions: Conditions, rule: String, constraintStart: String, witness: WitnessBounds? = null, search: (RefusalFinding) -> Boolean = { false }): RefusalFinding {

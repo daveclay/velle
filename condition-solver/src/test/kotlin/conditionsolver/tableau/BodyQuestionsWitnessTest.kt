@@ -130,7 +130,7 @@ class BodyQuestionsWitnessTest {
 
     @Test
     fun `a CanCreateInto answer carries a witness for a one-step cascade that settles`() {
-        val model = Model(Parser.parse(File("../velle/examples/membership/membership.velle").readText()))
+        val model = Model(Parser.parse(File("../examples/membership/membership.velle").readText()))
         val q = BodyQuestions(Conditions(model, readHeld = true))
         val answer = q.createsInto("AdmitMember", model.rules.getValue("SendWelcome").condition)
         assertIs<CreatingInAnswer.CanCreateInto>(answer, answer.toString())

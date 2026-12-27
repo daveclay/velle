@@ -4,16 +4,16 @@
 #
 # Usage: scripts/check-snapshot.sh <installed binary> <output folder>
 # Example, comparing the last commit with the working tree:
-#   git worktree add ../base HEAD && (cd ../base && ./gradlew -q installDist)
-#   scripts/check-snapshot.sh ../base/build/install/velle-condition-solver/bin/velle-condition-solver /tmp/before
-#   ./gradlew -q installDist
-#   scripts/check-snapshot.sh build/install/velle-condition-solver/bin/velle-condition-solver /tmp/after
+#   git worktree add ../base HEAD && base=../base/condition-solver && (cd ../base && ./gradlew -q :condition-solver:installDist)
+#   scripts/check-snapshot.sh $base/build/install/condition-solver/bin/condition-solver /tmp/before
+#   ../gradlew -q :condition-solver:installDist
+#   scripts/check-snapshot.sh build/install/condition-solver/bin/condition-solver /tmp/after
 #   diff -r /tmp/before /tmp/after
 set -eu
 bin=$1
 out=$2
 root=$(cd "$(dirname "$0")/.." && pwd)
-velle=$(cd "$root/../velle" && pwd)
+velle=$(cd "$root/.." && pwd)
 mkdir -p "$out"
 for spec in "$root"/examples/*.velle "$root"/examples/z3-parity/*.velle "$root"/mutants/*/*.velle "$velle"/examples/*/*.velle; do
     [ -f "$spec" ] || continue

@@ -24,7 +24,7 @@ class RefusedCasesTest {
 
     @Test
     fun `the handover of the original moderation spec is refused when the successor is the departing seller or another payout names the departing seller`() {
-        val c = casesOf(fileRun("../velle/examples/moderation/moderation.velle"), "ApplyHandOver", "required reference Payout.seller")
+        val c = casesOf(fileRun("../examples/moderation/moderation.velle"), "ApplyHandOver", "required reference Payout.seller")
         assertEquals(
             listOf("this.departing is the same record as this.successor", "an existing Payout has this.departing as its seller and is a different record from this.payout"),
             c.cases,
@@ -99,7 +99,7 @@ class RefusedCasesTest {
     @Test
     fun `describing the cases never changes the kind of a finding`() {
         val kinds = { w: Boolean ->
-            val checker = Refusals(Conditions(loadModel(File("../velle/examples/moderation/moderation.velle")), readHeld = true), witness = null).also { it.withCases = w }
+            val checker = Refusals(Conditions(loadModel(File("../examples/moderation/moderation.velle")), readHeld = true), witness = null).also { it.withCases = w }
             checker.run("test").findings.map { Triple(it.rule, it.constraint, it.kind) }
         }
         assertEquals(kinds(false), kinds(true))

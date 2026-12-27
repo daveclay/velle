@@ -8,7 +8,7 @@ The scorecard measures `--refusals` on bugs that the checker was not shaped for.
 
 The ground truth comes from concrete runs, which use `TransactionRun` and the `Evaluator`. Neither of them uses the tableau. The runs are in `src/test/kotlin/conditionsolver/tableau/MutantRunsTest.kt`. A run starts the same transaction on hand-built books under the original spec and under the mutant. Where a run could not be built, the table says "by reasoning only" or names the part that the run could not do. The checker ran as `--refusals <mutant> --all-inputs`, and the report of each mutant (kept in `mutants/reports/`) was compared with the report of the original spec (kept in `mutants/reports/baseline/`). The command `--refusals --cross-check <mutant>` also accepts a mutant path, and the command ran on all 21 mutants.
 
-The reading rules held. Only the project, the `.velle` files under `../velle/examples`, the Reference pages, and the model classes were read. No stopping short was needed.
+The reading rules held. Only the project, the `.velle` files under `../examples`, the Reference pages, and the model classes were read. No stopping short was needed.
 
 Two cautions. First, the specs came out of the Velle examples, which have few places where a rule writes a field that a constraint reads. The mutants therefore cluster where such places exist, and the scorecard measures those places, not the language as a whole. Second, three of the catches are of a kind that the checker was built for (a door refusal with a gap, a dropped refusal, a refusal turned into a constraint), so those catches are easy ones.
 

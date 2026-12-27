@@ -204,7 +204,7 @@ class RegionTest {
 
     @Test
     fun `an exhausted prescription is a filled prescription`() {
-        val conditions = Conditions(loadModel(File("../velle/examples/pharmacy/pharmacy.velle")))
+        val conditions = Conditions(loadModel(File("../examples/pharmacy/pharmacy.velle")))
         val tableau = Tableau(conditions)
         val subject = RecordValue(Subject("Prescription"))
         val verdict = tableau.canAllHold(

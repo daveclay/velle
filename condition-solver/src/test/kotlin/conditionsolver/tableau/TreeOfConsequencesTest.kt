@@ -300,7 +300,7 @@ class TreeOfConsequencesTest {
     @Test
     fun `admitting a member ends allowed, with the welcome note created by the consequence`() {
         // The run does not read the compact `for` creation form, so the welcome note is written out in full for this hand-built run.
-        val text = File("../velle/examples/membership/membership.velle").readText().replace("WelcomeNote for this sentOn: now", "WelcomeNote from { member: this, sentOn: now }")
+        val text = File("../examples/membership/membership.velle").readText().replace("WelcomeNote for this sentOn: now", "WelcomeNote from { member: this, sentOn: now }")
         val plan = ExampleRecord(0, "Plan", "the plan", mapOf("name" to ExText("basic"), "price" to n(10)))
         val signUp = ExampleRecord(1, "SignUp", "the sign-up", mapOf("name" to ExText("a"), "signupEmail" to ExText("a@b.c")), mapOf("plan" to 0))
         val clock = ExDateTime(BigDecimal("100.5")) to ExDate(BigDecimal(100))

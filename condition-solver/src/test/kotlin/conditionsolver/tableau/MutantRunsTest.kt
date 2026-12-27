@@ -22,7 +22,7 @@ class MutantRunsTest {
 
     private fun books(vararg records: ExampleRecord) = Example(records.toList(), now = clock.first, today = clock.second)
 
-    private fun original(example: String) = Conditions(loadModel(File("../velle/examples/$example/$example.velle")), readHeld = true)
+    private fun original(example: String) = Conditions(loadModel(File("../examples/$example/$example.velle")), readHeld = true)
     private fun mutant(example: String, name: String) = Conditions(loadModel(File("mutants/$example/$name.velle")), readHeld = true)
 
     private fun arrive(vararg records: ExampleRecord) = TransactionStart.Arrival(records.toList())

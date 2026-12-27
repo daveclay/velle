@@ -9,7 +9,7 @@ import conditionsolver.tableau.WitnessBounds
 import conditionsolver.tableau.SpecRefusals
 import java.io.File
 
-private const val EXAMPLES = "../velle/examples"
+private const val EXAMPLES = "../examples"
 
 /** The example specs of this project, which show the cases that the Velle examples do not have. */
 private const val OWN_EXAMPLES = "examples"
