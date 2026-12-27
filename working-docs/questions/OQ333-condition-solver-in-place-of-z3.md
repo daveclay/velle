@@ -1,10 +1,10 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1 is decided, and D3, D4, D5, D6, and D7 await him. D2 also awaits him, and its recommendation rests on the comparison of stage 2 (§4). Stage 1, which moved the condition solver's code into the compiler and changed no check, was merged on 2026-12-15.
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1 is decided, and D2 to D8 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
-**See:** `wiki/Normative/checks.md`, the opening principles ("Fail-closed") and V9, which every check that compares conditions asks; `compiler/src/main/kotlin/velle/translation/ConditionProver.kt`, the one class through which every check asks the SMT solver; `compiler/src/main/kotlin/velle/conditionsolver/README.md`, the design of the condition solver; OQ271 (whether the validator replays the SMT solver's examples through the runtime on every compile), OQ53 (legitimate specs a check refuses), OQ54 (V9 and V18), OQ328 (conditions that read `count`, `sum`, or `length`), OQ81, OQ278, OQ283, OQ296, OQ299, and OQ325, each about what the checks that ask the SMT solver prove or fail to prove today.
+**See:** `wiki/Normative/checks.md`, the opening principles ("Fail-closed") and V9, which every check that compares conditions asks; `compiler/src/main/kotlin/velle/translation/ConditionProver.kt`, the one class through which every check asks the SMT solver; `condition-solver/README.md`, the design of the condition solver; OQ271 (whether the validator replays the SMT solver's examples through the runtime on every compile), OQ53 (legitimate specs a check refuses), OQ54 (V9 and V18), OQ328 (conditions that read `count`, `sum`, or `length`), OQ81, OQ278, OQ283, OQ296, OQ299, and OQ325, each about what the checks that ask the SMT solver prove or fail to prove today.
 
 ---
 
@@ -15,7 +15,7 @@ Each of these words means exactly one thing in this file.
 - **The validator** is everything Velle checks when Velle compiles a spec: every numbered check (V1, V2, ...) and every advisory (A1, A2, ...) in `wiki/Normative/checks.md`. Some checks ask the SMT solver a question. The other checks read the spec directly and ask no engine.
 - **A check** is one numbered entry of `checks.md`, such as V27.
 - **The SMT solver** is Z3, the general-purpose logic engine that the validator uses today. Z3 is a library written in C, which the compiler reaches through the Java library JavaSMT. The code that writes a Velle condition in Z3's terms is in `compiler/src/main/kotlin/velle/translation/`, and the code that starts Z3 is in `compiler/src/main/kotlin/velle/solver/`. Every question goes through the class `ConditionProver`.
-- **The condition solver** is the engine Dave built in the separate repository `velle-condition-solver` from 2026-12-09, and which stage 1 moved into the compiler on 2026-12-15 as the package `velle.conditionsolver`. The name is a working name until D7 is decided. The condition solver has these parts, each named in this file by the name below:
+- **The condition solver** is the engine Dave built in the separate repository `velle-condition-solver` from 2026-12-09, and which lives in the module `:condition-solver` since 2026-12-27: the directory `condition-solver/` and the Kotlin package `conditionsolver`. Nothing in the compiler or the runtime depends on the module. The name is a working name until D7 is decided. The condition solver has these parts, each named in this file by the name below:
   - **The tableau** answers one question: can one record meet every one of these conditions? The tableau answers by trying to draw a small sketch of records in which the conditions hold.
   - **The refusal analysis** asks, for each rule and each prohibition, whether the rule's firing can leave the books in a state that the prohibition forbids at the end of the transaction.
   - **The proof of facts from the rules** proves a fact that no prohibition states but every rule keeps, such as "a rejected listing is always a draft", so that the refusal analysis can use the fact.
@@ -46,7 +46,7 @@ When the SMT solver gives an example of a failure, the validator runs the exampl
 
 ### 2.2 The condition solver
 
-The condition solver is about 25,400 lines of Kotlin. The solver project built the condition solver against Velle's parser and `Model`, and on purpose without any of the validator's code. Besides the parts named in §1, the condition solver has a layer that resolves each condition once, so that `exists Payment for this`, `count(payments) > 0`, and `payments is not empty` become the same object.
+The condition solver is about 20,700 lines of Kotlin, not counting its tests. The solver project built the condition solver against Velle's parser and `Model`, and on purpose without any of the validator's code. Besides the parts named in §1, the condition solver has a layer that resolves each condition once, so that `exists Payment for this`, `count(payments) > 0`, and `payments is not empty` become the same object.
 
 The tableau gives one of four answers: the conditions are contradictory; the conditions can hold; no clash was found, but the sketch holds facts the tableau does not read exactly; or the tableau could not tell within its limits. The tableau reasons about comparisons of numbers, dates, and durations, about whole numbers, about counts and sums of collections, and about equality of texts. The tableau does not read the content of a text (`contains`, `matches`, `length`).
 
@@ -75,9 +75,49 @@ What the condition solver finds that no check finds:
 
 ### 2.4 A case where the condition solver proves a spec that the validator refuses
 
-`working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle` (on the branch `oq333`) is a valid spec. A rule deletes every rejected listing, and a published listing is `undeletable`. Read alone, the sweep's condition allows a listing that is both rejected and published. The rules never produce such a listing, because only a draft can be rejected and a rejected listing cannot be published.
+`working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle` is a valid spec. A rule deletes every rejected listing, and a published listing is `undeletable`. Read alone, the sweep's condition allows a listing that is both rejected and published. The rules never produce such a listing, because only a draft can be rejected and a rejected listing cannot be published.
 
 The validator refuses the spec today, with V27: "rule 'SweepRejected' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with rejected true and isDraft false." The condition solver proves the fact "a rejected listing is a draft" from the rules, and then proves the sweep safe.
+
+### 2.5 What changes when the tableau answers the validator's questions
+
+On 2026-12-27 the branch `tableau-prover` made the validator ask the tableau the three questions that the tableau answers one for one: whether some conditions can hold together for one record, whether a rule's body takes its record out of the rule's condition, and whether a body takes its own record into another rule's condition. The compiler asks through the interface `velle.proof.ConditionEngine` (`compiler/src/main/kotlin/velle/proof/ConditionEngine.kt`). The module `:condition-solver` registers the tableau as the engine (`condition-solver/src/main/kotlin/conditionsolver/engine/TableauConditionEngine.kt`), and Z3 answers whenever the module is not on the classpath. The compiler's tests, the skill's jar, and each example's `generate` task carry the module. The questions of V10, V26, V29, A12, and V41 still go to Z3, because nothing in the condition solver answers those questions one for one (D8).
+
+The tableau is asked the question that Z3 is asked. The tableau assumes no constraint and runs no witness search. The runtime confirms each example of the tableau before an author sees the example, as the runtime confirms Z3's examples (`Replay`). Where the tableau settles a question neither way, the answer is "not proven", with a reason of its own (`NotProvenReason.ConditionSolverCouldNotTell`), so every check treats the answer as the check treats Z3's "not proven" today. D1 is not built yet.
+
+Two artifacts on the branch `tableau-prover` show what changes:
+
+- `condition-solver/reports/validation-comparison.md`, written by `./gradlew :condition-solver:compareValidation`, validates 303 specs with each engine: every example spec, every survey spec, every spec of the diagnostics catalogue, and the condition solver's own examples and mutants. The diagnostics of 291 specs are the same under both engines. The validator took 8 seconds over the 303 specs with the tableau, and 19 seconds with Z3.
+- The compiler's own tests, run with the tableau as the engine. Of 1,651 tests, 8 fail.
+
+| What changes | Where the change shows | Count |
+|---|---|---|
+| A spec that compiled is refused, rightly | survey file 76, V39 | 1 |
+| The tableau proves a condition empty that Z3 does not | V39, in survey file 76 and in three specs under `condition-solver/examples/z3-parity/` | 4 |
+| The tableau shows an example where Z3 could not prove anything | V1, V2, and V18 in the diagnostics catalogue; V5 in `FrozenFieldTakenShapeTest` and in the skill's `language.md` (`SkillReferenceTest`) | 5 |
+| Z3 settles a question that the tableau leaves open, as `condition-solver/notes/z3-parity-choices.md` expected | `GuardProofTest`, `NeverProofTest` | 2 |
+| Z3 settles a question that the tableau leaves open, and nothing expected the loss | `ComparingConditionsTest` (V1), `PathResolutionDisagreementTest` (V16), the V18 question of `F2-is-held-on-a-value.velle` | 3 |
+| Only the wording of an example changes | V5 and V27, in four specs | 4 |
+| Z3 is never started | `ComparingConditionsTest` | 1 |
+
+**The spec that changes verdict.** `working-docs/examples/survey/76-depth-3-count-same-records-accepted.velle` states one count of the invoice's payments above zero, and a second count of the same payments, spelled differently, at zero. No invoice can meet both. Z3 gives each count an unknown value keyed by the count's text, so Z3 misses the contradiction (OQ328 §1). The tableau resolves both counts to the same set of records and proves the refinement empty, so V39 refuses the spec.
+
+**The examples where Z3 could not prove anything.** One case shows what the change gives an author. In `compiler/src/test/resources/diagnostics/V2-guard-not-proven.velle`, the rule `Settle` records a payment for each of an invoice's charges, and the rule's condition reads the sum of the invoice's payments. Z3 says that the compiler cannot prove the guard, because Z3 does not work out the sum or follow the `for each`. The tableau says that "an Invoice with total 1 still meets its condition after the body runs". An invoice with no charges gets no payment, so the rule fires for the invoice again every day. One side effect follows: the diagnostics catalogue has no spec left that draws the "cannot prove" wording of V1, V2, or V18.
+
+**The losses that `condition-solver/notes/z3-parity-choices.md` expected.**
+
+- `GuardProofTest`, "a guard over a shape several shapes take is refused when the body makes the record for another one", is item 2 of that note. A body creates a record whose field holds `if note == "x" then this else none`. Z3 shows an ask whose note is not "x", and the tableau cannot tell.
+- `NeverProofTest`, "a reference to a deleted record reads as absent afterwards", asks the guard question of a rule that deletes a record other than the rule's own record. That form belongs to item 1 of the note, and the guard question does not follow the form yet. Z3 proves the guard, and the tableau cannot tell. Because V2 still refuses what the compiler cannot prove, a guarded rule with such a delete is now refused.
+
+**The losses that nothing expected.**
+
+- `ComparingConditionsTest`, "V1 - two rules over a Price above 100 and at most 99_99 validate, since the type orders its constants". The amount is of an extension type whose constants are ordered (`velle.test.Price`). Z3 orders the constants and proves that no amount is both above 100 and at most 99.99. The tableau keeps both comparisons as facts that the tableau does not reason about, so V1 refuses a valid spec.
+- `PathResolutionDisagreementTest`, "the serialization domain reads a filter that names a refinement on that refinement's own properties, as the validator does". The rule `Flag` fires for `Member where not flagged and exists (loans where LateLoan and penalty > 10)`, and `penalty` is a property of the refinement `LateLoan`. The tableau's resolver looks for `penalty` on `Loan` and fails, so the guard question cannot be asked, and V16 refuses a spec whose body sets `flagged = true`.
+- `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle` writes `is held` on a text, which F2 refuses. Z3 still shows V18's example beside the F2 error. The tableau cannot read that `is held`, so V18's question stays open. The spec is refused under both engines.
+
+**Z3 is never started.** `ComparingConditionsTest`, "a solver that cannot start stops the command with exit code 3 and says nothing of the spec", expects the command to stop when Z3 cannot start on the machine. The tableau answers every question that the test's spec asks, so Z3 is never started, and the command validates the spec.
+
+**What the swap does not change.** `condition-solver/examples/invoice-void-frozen.velle` and `condition-solver/examples/listing-rejected-sweep.velle`, which holds the spec of §2.4, are still refused with V5 and V27 under both engines. The tableau proves both writes safe only with the facts that the proof of facts from the rules gives, and the swap asks the tableau the question that Z3 is asked, without those facts. Judging a gate in a state the rules can reach is a change to V5 and V27 (D8). Item 5 of `condition-solver/notes/z3-parity-choices.md`, a loop through records that a body creates, needs a question that V16 does not ask, and no decision in this file proposes the question yet.
 
 ## 3. What to decide
 
@@ -165,13 +205,15 @@ Does the condition solver answer every question that a check asks the SMT solver
 
 The recommendation waits on the comparison of stage 2 (§4). The comparison asks the SMT solver and the condition solver the same questions over every example spec, every survey spec, and every spec of the diagnostics catalogue. The comparison then lists each question that one of the two settles and the other does not. Two gaps are known before the comparison:
 
-- The tableau does not read several forms that the SMT solver reads. Two survey specs on the branch `oq333` show the forms, and the validator refuses every refinement in both with V39, while the tableau answers "no clash found":
+- The tableau does not read several forms that the SMT solver reads. Two survey specs show the forms, and the validator refuses every refinement in both with V39, while the tableau answers "no clash found":
   - `working-docs/examples/survey/79-text-conditions-the-tableau-cannot-read-refused.velle`: `starts with` and `contains`, which the SMT solver reads as operations on text, and `length(code) > 3 and length(code) < 2`. The SMT solver does not read a text's length either. The SMT solver treats both mentions of `length(code)` as the same unknown number, so the two comparisons contradict each other. The tableau keeps both comparisons as facts that the tableau does not reason about, and never compares them.
   - `working-docs/examples/survey/80-number-functions-the-tableau-cannot-read-refused.velle`: `abs`, `max`, and `weeks`, which the SMT solver works out and the tableau does not read.
   The comparison of stage 2 looks for the rest of such forms.
 - No part of the condition solver asks the guard question of V2 and V4, which V8, V16, and A4 also ask, or the question of V38 about what a rule's body does to another rule's condition. Each question must be written new, on the condition solver's model of a rule's writes (`ApplyWrite.kt`).
 
-**Recommendation, pending the comparison:** yes. Each question that the SMT solver settles and the condition solver does not is either taught to the condition solver before the SMT solver leaves, or listed here as a loss that Dave accepts.
+The comparison of stage 2 is in §2.5. Over the questions that the tableau answers one for one, the tableau settles more than Z3, and loses five questions. Two of the five are items 1 and 2 of `condition-solver/notes/z3-parity-choices.md`. The other three are listed in no note: an extension type with ordered constants, a refinement's property read inside a filter, and `is held` on a text. The questions of V10, V26, V29, A12, and V41 are not part of the comparison, because the condition solver answers those checks only through the refusal analysis (D8).
+
+**Recommendation:** yes, for the questions of §2.5. Before the branch `tableau-prover` is merged, teach the tableau the three losses that refuse a valid spec: the delete of a record other than the rule's own, the extension type with ordered constants, and the refinement's property inside a filter. Accept the conditional record field and `is held` on a text as losses, since neither refuses a spec that compiles today, and each draws D1's notice once D1 is built. Z3 leaves the build only after D8 moves the remaining checks.
 
 **If we do it**
 - Pro: one engine, which reasons in Velle's own terms, answers every check.
@@ -186,7 +228,12 @@ The recommendation waits on the comparison of stage 2 (§4). The comparison asks
 
 #### Proposed changes
 
-- Written after the comparison of stage 2.
+- `condition-solver/src/main/kotlin/conditionsolver/tableau/BodyQuestions.kt` and `BodyEffects.kt`: the guard question follows a delete of a record other than the rule's own record.
+- `condition-solver/src/main/kotlin/conditionsolver/`: the tableau orders the constants of an extension type, and the resolver reads a refinement's property inside a filter that names the refinement.
+- Merge the branch `tableau-prover`: the interface `velle.proof.ConditionEngine`, the tableau as the engine whenever `:condition-solver` is on the classpath, and the comparison report.
+- `compiler/src/test/kotlin/velle/`: `FrozenFieldTakenShapeTest` expects V5's example; `GuardProofTest` pins the tableau's answer for the conditional record field and names item 2 of `z3-parity-choices.md`; the test of a solver that cannot start uses a spec that still asks Z3.
+- `compiler/src/test/resources/diagnostics/`: one spec each for V1, V2, and V18 that the tableau also leaves open, so the catalogue keeps the "cannot prove" wording, and `wiki/Normative/diagnostics.md` regenerated.
+- `skills/velle-design/references/language.md`: the V5 message quoted at line 471 becomes the message with an example.
 
 ### D3. Which of the condition solver's findings become checks
 
@@ -203,7 +250,7 @@ The recommendation for each finding follows the split in `compiler/CLAUDE.md`: a
 | The refinement map | Not a check. A matter for `velle describe` and the diagrams, to be opened as its own OQ | The map describes the spec and finds nothing wrong. |
 
 **If we do it**
-- Pro: the validator reports failures that no check finds today. `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle` (on the branch `oq333`) is the membership example with one trigger narrowed, so that a rule fills the required reference `flag` from an empty selection. The validator compiles the spec today with no message, and the condition solver reports the empty selection.
+- Pro: the validator reports failures that no check finds today. `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle` is the membership example with one trigger narrowed, so that a rule fills the required reference `flag` from an empty selection. The validator compiles the spec today with no message, and the condition solver reports the empty selection.
 - Con: each new check is a new message, with a spec in the diagnostics catalogue and a section in `checks.md`.
 
 **If we don't**
@@ -221,7 +268,7 @@ Once the checks ask the condition solver, does the condition solver confirm each
 Today, two pieces of code confirm an example before the author sees the example, because an engine can be wrong about what a spec means:
 
 - **For the SMT solver,** the validator confirms through the runtime. When the SMT solver gives an example, `Replay` in `compiler/src/main/kotlin/velle/translation/Replay.kt` puts the example's records into a running system and works out each condition with the runtime's own `eval`. The validator shows the example only when the runtime agrees, so every example the author sees is one that a deployed system would produce.
-- **For the condition solver,** the condition solver confirms through the condition solver's evaluator (`compiler/src/main/kotlin/velle/conditionsolver/tableau/Evaluator.kt`), which the solver project wrote apart from the runtime and apart from the tableau. The witness search (`tableau/WitnessSearch.kt`) and the check of each refused input (`tableau/RefusalCheck.kt`, `tableau/TransactionRun.kt`) also run acts, rules, and ticks through the condition solver's evaluator, never through the runtime. The condition solver's evaluator follows the tableau's rules for an absent value, which the solver project wrote down, and not the runtime's code.
+- **For the condition solver,** the condition solver confirms through the condition solver's evaluator (`condition-solver/src/main/kotlin/conditionsolver/tableau/Evaluator.kt`), which the solver project wrote apart from the runtime and apart from the tableau. The witness search (`tableau/WitnessSearch.kt`) and the check of each refused input (`tableau/RefusalCheck.kt`, `tableau/TransactionRun.kt`) also run acts, rules, and ticks through the condition solver's evaluator, never through the runtime. The condition solver's evaluator follows the tableau's rules for an absent value, which the solver project wrote down, and not the runtime's code.
 
 Once the condition solver is part of the validator, two pieces of code would say what a condition means: the runtime and the condition solver's evaluator. Where the two differ, the condition solver could confirm an example, or a witness, that a deployed system would never produce.
 
@@ -242,7 +289,7 @@ OQ271 asks a broader question: whether the validator confirms examples on every 
 
 #### Proposed changes
 
-- `compiler/src/main/kotlin/velle/conditionsolver/tableau/`: the check of each example, the check of each refused input, and the witness search run through the runtime, through `Replay` or a part of `Replay` that both share. `Evaluator.kt` is removed, or stays only for the places the build lists.
+- `condition-solver/src/main/kotlin/conditionsolver/tableau/`: the check of each example, the check of each refused input, and the witness search run through the runtime, through `Replay` or a part of `Replay` that both share. `Evaluator.kt` is removed, or stays only for the places the build lists.
 - A measurement of the witness search's time over the example specs, before and after the change, written into this section.
 
 ### D5. A failure that the condition solver shows in one state of the books, but finds no witness for, is a notice and not an error
@@ -251,7 +298,7 @@ When the condition solver finds a state of the books in which a rule breaks a pr
 
 A failure that the condition solver proves without any state of the books stays an error under every answer. `shape Odd = Coupon where length(code) > 3 and length(code) < 2` is one: no record can ever meet the condition, so there is nothing to reach.
 
-The question matters because a state of the books can meet every shape and every prohibition and still never occur, because no act and no rule produces the state. The solver project measured both kinds on 2026-12-12 (`working-docs/condition-solver/notes/open-work.md`, "The witness rule is in place"). Of 8 findings that the refusal analysis called errors, 6 had a witness and 2 had none. One of the 2 was a false alarm, in the mutated spec `compiler/src/test/resources/conditionsolver/mutants/membership/mem-open-guard-dropped.velle`. The other was true only because no booking could ever be saved, in `compiler/src/test/resources/conditionsolver/mutants/bookings/bk-dropped-other-not-self.velle`.
+The question matters because a state of the books can meet every shape and every prohibition and still never occur, because no act and no rule produces the state. The solver project measured both kinds on 2026-12-12 (`working-docs/condition-solver/notes/open-work.md`, "The witness rule is in place"). Of 8 findings that the refusal analysis called errors, 6 had a witness and 2 had none. One of the 2 was a false alarm, in the mutated spec `condition-solver/mutants/membership/mem-open-guard-dropped.velle`. The other was true only because no booking could ever be saved, in `condition-solver/mutants/bookings/bk-dropped-other-not-self.velle`.
 
 **Recommendation:** a notice. The notice shows the state, says that the witness search found no sequence of acts that reaches the state, and names the limit that stopped the search. The recommendation follows D1: the compile does not fail where the validator cannot tell, and the author decides.
 
@@ -301,7 +348,7 @@ A notice names what the validator could not check, where the condition solver ca
 
 What does Velle call the engine from the solver project, in the code, in the wiki, and in messages to an author?
 
-The name matters in three places: the package (`velle.conditionsolver` since stage 1), the pages for compiler engineers under `wiki/Implementation/`, which today describe the SMT solver, and `GLOSSARY.md`, which defines "SMT solver" today. An author never needs the name, because a message names the check, never the engine.
+The name matters in three places: the package (`conditionsolver` since 2026-12-27), the pages for compiler engineers under `wiki/Implementation/`, which today describe the SMT solver, and `GLOSSARY.md`, which defines "SMT solver" today. An author never needs the name, because a message names the check, never the engine.
 
 The options:
 
@@ -322,25 +369,64 @@ The options:
 #### Proposed changes
 
 - `wiki/Normative/GLOSSARY.md`: an entry for the chosen name, which the pages under `wiki/Implementation/` cite.
-- A rename of the package and of `compiler/src/main/kotlin/velle/conditionsolver/README.md`, only if another name is chosen.
+- A rename of the package and of `condition-solver/README.md`, only if another name is chosen.
+
+### D8. V5, V10, V26, V27, V29, A12, and V41 ask the refusal analysis in place of the SMT solver
+
+Do the checks that judge what a rule does to a constraint (V10, V26, V29, A12, V41) and the checks of a `frozen` field and an `undeletable` record (V5, V27) ask the refusal analysis, with the facts that the proof of facts from the rules gives, in place of the questions they ask the SMT solver today?
+
+The SMT solver answers ten kinds of question for the validator (`condition-solver/notes/z3-parity-inventory.md`). The tableau answers three of them one for one, and stage 2 moved those three (§2.5). The other seven have no counterpart in the condition solver. Each is one step inside a check: V10 proves a constraint kept through three proofs about the state in the middle of a transaction, and V41 follows a fixed list of firings that an act's commit sets off. The refusal analysis answers the whole check instead. The analysis follows one tree of everything the transaction sets off, decides whether the transaction can end in a state that the constraint forbids, and asks the proof of facts from the rules for a fact when the constraints alone do not settle the answer. For V5 and V27, the refusal analysis judges a gate only in a state that the rules can produce. The spec of D1, in which a rule sweeps rejected listings while a published listing is `undeletable`, is such a case.
+
+The solver project measured the two sides on 2026-12-19 (`condition-solver/notes/z3-parity-inventory.md`, sections 5 and 10 and "The gate findings against V5 and V27"):
+
+- On Velle's 23 example specs, neither side reports an error.
+- On the 18 specs under `condition-solver/examples/`, the validator reports 9 errors in 8 specs. The refusal analysis agrees on the V41 error and on two of the three V10 errors. The refusal analysis says the third V10 error is safe: `condition-solver/examples/meter-allowance-trim.velle`, where the rules keep the meter's peak from going below zero, and the validator's error is a false alarm. The refusal analysis also says the two gate errors of §2.5 are safe.
+- The validator's V16 and V18 errors have no counterpart in the refusal analysis, and stay with the tableau's questions of §2.5.
+
+**Recommendation:** yes, one check at a time, each move measured with `./gradlew :condition-solver:compareValidation` before the move merges. V5 and V27 go first, since the gate findings are small and Dave decided on 2026-12-12 that a gate is judged in a state the rules can produce. V41 goes next, then V10, V26, and V29 with their messages. Z3 leaves the build after the last move (stage 4).
+
+**If we do it**
+- Pro: Z3, JavaSMT, and Z3's native libraries leave the build. The machines that the compiler cannot run on today (OQ272) stop mattering.
+- Pro: one engine answers every check, in Velle's own terms.
+- Pro: the listing spec of D1 and the invoice spec compile, and the false alarm of the meter spec goes.
+- Pro: the refusal analysis follows every firing that a transaction sets off, where V41 stops after four rules in a row.
+- Con: the messages of V10, V26, and V29 are written anew. Today the compiler rewrites the rule to name the records that are the problem (`ProblemOfAFiring.kt`), and the refusal analysis describes the refused inputs as conditions instead (`RefusedCases.kt`). Each changed message needs its spec in the diagnostics catalogue.
+- Con: the refusal analysis runs acts and rules through the condition solver's evaluator, not the runtime, until D4 is built.
+- Con: the refusal analysis takes longer on a large spec. In the solver project, the pharmacy spec with every input listed took about 20 seconds more.
+
+**If we don't**
+- Pro: the checks keep the messages and the proofs they have today.
+- Con: Z3 stays in the build as a second engine for seven checks, with its native libraries and its machine limits.
+- Con: the listing spec, the invoice spec, and the meter spec stay refused, and an author must add a guard that the rules make redundant.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/proof/ConditionEngine.kt`: the engine answers the gate question of V5 and V27 and the constraint question of V10, V26, V29, and V41, and the condition solver answers both through the refusal analysis.
+- `compiler/src/main/kotlin/velle/validation/FreezeCheck.kt` and the delete checks of V27: ask the gate question.
+- `compiler/src/main/kotlin/velle/validation/TransactionConsistencyCheck.kt` (V41), `NeverObligationCheck.kt` (V10), and `NeverInductionChecks.kt` (V26, V29): ask the constraint question, and word each message from the refused inputs.
+- `wiki/Normative/checks.md`: each moved check says what the check asks and when the check reports an error, as D1 and D5 decide.
+- Stage 4: Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed.
 
 ## 4. The stages
 
-1. Move the condition solver's code into the compiler, under `velle.conditionsolver`, cleaned to the repo's Kotlin rules, with no change to any check. Merged on 2026-12-15 as 106d149e.
-2. Add a checked-in comparison that asks the SMT solver and the condition solver the same questions over every example spec, every survey spec, and every spec of the diagnostics catalogue, and lists each question that one of the two settles and the other does not. The comparison is the evidence for D2.
-3. Move each check to the condition solver as D1 to D7 decide.
+1. Move the condition solver's code into Velle, with no change to any check. Merged into the compiler on 2026-12-15 as 106d149e, cleaned to the repo's Kotlin rules. Redone on 2026-12-27 as the module `:condition-solver`, with the solver project's history and its work after 2026-12-15. The branch `tableau-prover` removes the copy inside the compiler.
+2. Add a checked-in comparison that asks the SMT solver and the condition solver the same questions over every example spec, every survey spec, and every spec of the diagnostics catalogue, and lists each question that one of the two settles and the other does not. The comparison is built on the branch `tableau-prover` (§2.5) and is the evidence for D2.
+3. Move each check to the condition solver as D1 to D8 decide.
 4. Remove the SMT solver: Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver`, once no check asks the SMT solver.
 
 ## 5. Work items
 
-- [x] Build stage 1, the move of the condition solver into the compiler (merged on 2026-12-15 as 106d149e).
-- [ ] Build stage 2, the comparison of the SMT solver and the condition solver.
-- [ ] Remove the private function `chainOf` and its cache in `compiler/src/main/kotlin/velle/conditionsolver/tableau/Refusals.kt`, which nothing calls.
+- [x] Build stage 1, the move of the condition solver into Velle (merged on 2026-12-15 as 106d149e, and redone on 2026-12-27 as the module `:condition-solver`).
+- [x] Build stage 2, the comparison of the SMT solver and the condition solver (the branch `tableau-prover`, 2026-12-27).
+- [ ] Merge the branch `tableau-prover` as D2 decides.
+- [ ] Remove the private function `chainOf` and its cache in `condition-solver/src/main/kotlin/conditionsolver/tableau/Refusals.kt`, which nothing calls.
 - [ ] Correct the KDoc of `describe` in `tableau/RefusedCases.kt`, which says the function returns null, and stop `CaseDescriber` from keeping the shortest paths between calls, which makes `nameOf` depend on the branch described last.
 - [ ] Remove the discarded lookup `info0` in `CollectionBounds.find` in `tableau/CollectionFacts.kt`, and the subtraction of zero in `RefusedCases.weaker`.
 - [ ] Make `crossCheck` in `CrossCheckCommand.kt` report a spec that does not load, as the other report commands do.
-- [ ] Finish the cleanup to the Kotlin rules that stage 1 left: the deep blocks that return or reassign outer values in `Refusals.kt`, `WitnessSearch.kt`, `FourierMotzkin.kt`, `RefusalCheck.kt`, `UnrefusedPaths.kt`, and `CollectionFacts.kt`, and the `Pair`, `Triple`, and `Map` values in signatures that are not private in `Branch.kt`, `Closing.kt`, and five other files.
-- [ ] Move the specs that the condition solver's report commands read out of `compiler/src/test/resources/conditionsolver/`, since code under `main` reads them there, or decide that the report commands are a test tool.
-- [ ] Write D2's proposed changes from the comparison.
+- [ ] Clean the module `:condition-solver` to the repo's Kotlin rules, since the cleaned copy inside the compiler is removed, and finish what that cleanup left: the deep blocks that return or reassign outer values in `Refusals.kt`, `WitnessSearch.kt`, `FourierMotzkin.kt`, `RefusalCheck.kt`, `UnrefusedPaths.kt`, and `CollectionFacts.kt`, and the `Pair`, `Triple`, and `Map` values in signatures that are not private in `Branch.kt`, `Closing.kt`, and five other files.
+- [ ] Decide whether the condition solver's report commands are a test tool, since code under `condition-solver/src/main/` reads the specs under `condition-solver/examples/` and `condition-solver/mutants/`.
+- [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
+- [ ] Write a decision for the V16 question about records that a body creates (item 5 of `condition-solver/notes/z3-parity-choices.md`).
+- [x] Write D2's proposed changes from the comparison.
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
 - [ ] Open an OQ for the refinement map as part of `velle describe` or the diagrams, if D3 agrees.
