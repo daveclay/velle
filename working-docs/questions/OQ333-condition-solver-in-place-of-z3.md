@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1 is decided, and D2 to D8 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1 and D2 are decided, D3 moved to OQ335, and D4 to D8 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -117,7 +117,7 @@ Two artifacts on the branch `tableau-prover` show what changes:
 
 **Z3 is never started.** `ComparingConditionsTest`, "a solver that cannot start stops the command with exit code 3 and says nothing of the spec", expects the command to stop when Z3 cannot start on the machine. The tableau answers every question that the test's spec asks, so Z3 is never started, and the command validates the spec.
 
-**What the swap does not change.** `condition-solver/examples/invoice-void-frozen.velle` and `condition-solver/examples/listing-rejected-sweep.velle`, which holds the spec of §2.4, are still refused with V5 and V27 under both engines. The tableau proves both writes safe only with the facts that the proof of facts from the rules gives, and the swap asks the tableau the question that Z3 is asked, without those facts. Judging a gate in a state the rules can reach is a change to V5 and V27 (D8). Item 5 of `condition-solver/notes/z3-parity-choices.md`, a loop through records that a body creates, needs a question that V16 does not ask, which D3 proposes.
+**What the swap does not change.** `condition-solver/examples/invoice-void-frozen.velle` and `condition-solver/examples/listing-rejected-sweep.velle`, which holds the spec of §2.4, are still refused with V5 and V27 under both engines. The tableau proves both writes safe only with the facts that the proof of facts from the rules gives, and the swap asks the tableau the question that Z3 is asked, without those facts. Judging a gate in a state the rules can reach is a change to V5 and V27 (D8). Item 5 of `condition-solver/notes/z3-parity-choices.md`, a loop through records that a body creates, needs a question that V16 does not ask, which OQ335 proposes.
 
 ## 3. What to decide
 
@@ -239,30 +239,7 @@ The comparison of stage 2 is in §2.5. Over the questions that the tableau answe
 
 ### D3. Which of the condition solver's findings become checks
 
-Which of the findings that the condition solver makes and no check makes become checks, and is each one an error or an advisory?
-
-The recommendation for each finding follows the split in `compiler/CLAUDE.md`: an error when the spec leaves a statement's meaning undefined, and an advisory when the meaning is defined and the author may not have intended the meaning.
-
-| Finding | Recommendation | Why |
-|---|---|---|
-| A required field filled by a selection that may be empty | An error when a witness exists (D5) | The firing fails, so the rule's statement never takes effect for that record. |
-| What a constraint allows ("at most one `StandingBooking` at a time") | An advisory | The constraint has a defined meaning, which the author may not have intended. |
-| A rule that can create a second record for the same member | An advisory, beside A13 | The author may want one record each time. |
-| The refused inputs as conditions | Part of the message of each error and advisory, not a check | The list explains a finding and adds no finding. |
-| The refinement map | Not a check. A matter for `velle describe` and the diagrams, to be opened as its own OQ | The map describes the spec and finds nothing wrong. |
-| A rule whose body creates a record that sets the same rule off again, round and round, as the rule `FollowUp` of `condition-solver/examples/z3-parity/endless-follow-up.velle` does (item 5 of `condition-solver/notes/z3-parity-choices.md`) | An error when a witness exists (D5), checked by V16 | The rules never stop, and the runtime refuses the whole transaction after 500 nested commits, so no record of the act is ever stored. |
-
-**If we do it**
-- Pro: the validator reports failures that no check finds today. `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle` is the membership example with one trigger narrowed, so that a rule fills the required reference `flag` from an empty selection. The validator compiles the spec today with no message, and the condition solver reports the empty selection.
-- Con: each new check is a new message, with a spec in the diagnostics catalogue and a section in `checks.md`.
-
-**If we don't**
-- Pro: the checks stay as they are, and the move changes only the engine that the checks ask.
-- Con: what the condition solver finds and no check finds stays unreported, and the solver project's work on those findings is lost.
-
-#### Proposed changes
-
-- Written once D1 and D3 are decided.
+Moved to OQ335 on 2026-12-27.
 
 ### D4. The condition solver confirms its examples and its witnesses through the runtime, not through the condition solver's evaluator
 
@@ -431,4 +408,3 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 - [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
 - [x] Write D2's proposed changes from the comparison.
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
-- [ ] Open an OQ for the refinement map as part of `velle describe` or the diagrams, if D3 agrees.
