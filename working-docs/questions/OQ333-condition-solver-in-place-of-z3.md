@@ -468,7 +468,7 @@ The options:
 - [x] Run a short search for a witness on every compile, and give `velle validate` a switch for a longer search (§6, item 3).
 - [x] Make a failure in a state of the books an error with its witness, or a notice that names the limit and the switch (§6, item 4).
 - [x] Move V5 and V27 to the prover's gate question, measured with the comparison (§6, item 5).
-- [ ] Move V41 to the prover's constraint question, measured with the comparison (§6, item 6).
+- [x] Move V41 to the prover's constraint question, measured with the comparison (§6, item 6).
 - [ ] Move V10, V26, and V29 to the prover's constraint question, with each message worded from the refused inputs, measured with the comparison (§6, item 7).
 - [ ] Rewrite `checks.md`, Reference §1, the glossary, the pages under `wiki/Implementation/`, and `wiki/CLAUDE.md` for the prover (§6, items 8 to 10).
 - [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
@@ -496,6 +496,8 @@ Each move is measured with `./gradlew :condition-solver:compareValidation` befor
 7. V10, V26, and V29 (constraints and the rules beside them: a rule with no request that writes, deletes, or creates a forbidden record) ask the constraint question in `NeverObligationCheck.kt` and `NeverInductionChecks.kt`, and each message is worded from the refused inputs. The false alarm of `condition-solver/examples/meter-allowance-trim.velle` goes.
 
 **Measured 2026-12-27, items 3 to 5 (commit d622ffac).** V5 and V27 (a rule touches a record that it may not touch) now ask the prover's gate question. Every compile searches sequences of up to 6 steps and 4,000 sets of records, and `velle validate --search-longer` searches up to 12 steps and 50,000 sets; neither limit is a time, so the answer is the same on every machine. `./gradlew :condition-solver:compareValidation` over 306 specs: three specs change from refused to compiles, `condition-solver/examples/invoice-void-frozen.velle`, `condition-solver/examples/listing-rejected-sweep.velle`, and `working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle`, each a gate that the rules keep. The catalogue's V5 and V27 specs and `mod-sweep-all-listings` stay refused, and each message now lists the steps from an empty system. Validation took 18 seconds with Z3 alone and 11 seconds with the prover. Survey 77 leaves the survey folder when OQ333 settles.
+
+**Measured 2026-12-27, item 6 (commit b1a5f1ad).** V41 (constraints and the rules beside them: a rule that leaves a forbidden record on every firing) asks the prover's constraint question, and asks the compiler's own rows of rules when the prover cannot follow the rule or the constraint. The comparison over 306 specs: the prover settles 20 V41 notices that Z3 left open, among them every notice of `examples/pharmacy/pharmacy.velle`, `examples/peptides/peptides.velle`, and survey 65, so no example or survey spec draws a V41 notice. Both V41 errors stay. One verdict changes: the mutant `condition-solver/mutants/bookings/bk-dropped-other-not-self.velle`, which breaks a constraint, is now refused with a sequence of steps that the runtime confirms. Validation took 18 seconds with Z3 alone and 26 seconds with the prover; the slowest spec, `mem-flag-offbyone`, takes 10 seconds, most of the time in the search for its scheduled firing, which V10 will read.
 
 ### 6.3 The wiki
 
