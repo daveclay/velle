@@ -68,6 +68,13 @@ sealed interface ConstraintVerdict {
     data class Reached(val steps: List<String>) : ConstraintVerdict
 
     /**
+     * Some firings of the rule end their transaction in a state the constraint forbids and some do not. The prover
+     * searched for no sequence of requests, since a request that the constraint turns away is what the constraint is
+     * for when a request sets the rule off.
+     */
+    data object SomeFiringsRefused : ConstraintVerdict
+
+    /**
      * The prover found records for which the rule's firing ends in a state the constraint forbids, [state] when the
      * records can be shown, but no sequence of requests and ticks from empty books leads to them within [limit].
      */

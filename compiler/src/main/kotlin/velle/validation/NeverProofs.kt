@@ -1,6 +1,8 @@
 package velle.validation
 
 import velle.*
+import velle.proof.ConstraintVerdict
+import velle.proof.RuleAgainstConstraint
 import velle.translation.ConditionAnswer
 import velle.translation.FiringMoment
 import velle.translation.ProverVerdict
@@ -151,6 +153,54 @@ internal fun Validator.reportFiringWithoutARequest(
         "${forWhichRecords(problem(rule, never), rule, recordsOfTheCase)} No request is there to be turned away, so the firing would be refused at every tick. Say what happens " +
         "to such a record: condition '${rule.name}' so that the rule leaves the record alone, or add a constraint under which the " +
         "record cannot exist (Reference §21)"))
+}
+
+/**
+ * What the prover says of [rule], which fires without a request, beside [never], reported under [code]: an error when
+ * a sequence of requests from an empty system leads to a firing the constraint forbids, notice N1 when the prover
+ * finds such a firing only in records that no sequence it tried leads to. The error names the records in the spec's
+ * own terms, as [problem] words them, and lists the steps. The check asks its own question when the prover could not
+ * follow the rule or the constraint, searched for no sequence, or does not answer.
+ */
+internal fun Validator.askTheProver(
+    code: String, whatTheRuleDoes: String, rule: RuleDecl, never: NeverDecl,
+    problem: (RuleDecl, NeverDecl) -> ProblemInWords = { _, _ -> ProblemInWords.ShapesAlone },
+): ProverOutcome {
+    val constraint = "the '${never.keyword}' (${Printer.constraintBody(never)})"
+    return when (val verdict = conditions.constraintVerdict(RuleAgainstConstraint(rule.name, never))) {
+        ConstraintVerdict.Kept -> ProverOutcome.KEPT
+        is ConstraintVerdict.Reached -> ProverOutcome.REPORTED.also {
+            val records = RecordsOfTheFiring.of(problem(rule, never), rule)
+            diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $constraint forbids that for ${records.which}, and " +
+                "${stepsLeadInWords(verdict.steps, "such a firing")}.${records.afterTheSteps} No request is there to be turned away, so the firing " +
+                "would be refused at every tick. Say what happens to such a record: condition '${rule.name}' so that the rule leaves the record alone, " +
+                "or add a constraint under which the record cannot exist (Reference §21)"))
+        }
+        is ConstraintVerdict.NotReached -> ProverOutcome.REPORTED.also {
+            diagnostics.add(Diagnostic.notice("N1", "$whatTheRuleDoes, and $constraint may forbid that. " +
+                notReachedInWords(verdict.state, verdict.limit, "$constraint forbids what the rule does") +
+                " A firing the constraint forbids would be refused at every tick, with no request to turn away (Reference §21)"))
+        }
+        ConstraintVerdict.CouldNotTell, ConstraintVerdict.SomeFiringsRefused, ConstraintVerdict.NotAsked -> ProverOutcome.LEFT_TO_THE_CHECK
+    }
+}
+
+/** What became of a question asked of the prover: kept, reported as an error or a notice, or left to the check's own question. */
+internal enum class ProverOutcome { KEPT, REPORTED, LEFT_TO_THE_CHECK }
+
+/**
+ * The records an error of the prover names: [which] ends the error's first clause, such as "a DormantAccount where
+ * balance > 0", and [afterTheSteps] is a sentence after the steps, or nothing.
+ */
+private data class RecordsOfTheFiring(val which: String, val afterTheSteps: String) {
+    companion object {
+        fun of(problem: ProblemInWords, rule: RuleDecl): RecordsOfTheFiring = when (problem) {
+            is ProblemInWords.Records -> RecordsOfTheFiring(problem.words, "")
+            is ProblemInWords.FieldsLeftOpen -> RecordsOfTheFiring("a record the rule applies to", " The constraint reads ${listed(problem.fields)}, " +
+                "and the condition of '${rule.name}' says nothing about ${if (problem.fields.size == 1) "that field" else "those fields"}.")
+            ProblemInWords.ShapesAlone -> RecordsOfTheFiring("a record the rule applies to", "")
+        }
+    }
 }
 
 /** The end of the error's first sentence and what follows it about the records: which records the constraint forbids the firing for. */

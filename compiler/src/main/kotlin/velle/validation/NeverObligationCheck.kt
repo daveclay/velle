@@ -41,9 +41,14 @@ private fun Validator.checkFirstWriterWithoutARequest(never: NeverDecl, shape: S
         .distinct()
         .filter { writer -> firesWithoutARequest(writer) }
     for (writer in writersWithoutARequest) {
+        val whatTheRuleDoes = "rule '${writer.name}' assigns '$shape.$field' ${whenTheRuleFiresWithoutARequest(writer)}"
+        when (askTheProver("V10", whatTheRuleDoes, writer, never, ::problemInWords)) {
+            ProverOutcome.KEPT -> continue
+            ProverOutcome.REPORTED -> return
+            ProverOutcome.LEFT_TO_THE_CHECK -> {}
+        }
         val verdict = keepsTheConstraint(writer, never, FiringMoment.NO_CALLER)
         if (verdict.keeps || keptWhereTheTransactionCloses(writer, never)) continue
-        val whatTheRuleDoes = "rule '${writer.name}' assigns '$shape.$field' ${whenTheRuleFiresWithoutARequest(writer)}"
         reportFiringWithoutARequest("V10", whatTheRuleDoes, writer, never, verdict, ::problemInWords)
         return
     }

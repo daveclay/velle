@@ -38,8 +38,9 @@ internal fun Validator.checkNeverDeleters() {
             if (site.shape !in consultedOtherBases && !summary.opaque) continue
             // a delete that a request sets off works within the constraint: the runtime turns the request away
             if (!firesWithoutARequest(site.rule)) continue
-            val verdict = keepsTheConstraint(site.rule, never, FiringMoment.NO_CALLER)
             val whatTheRuleDoes = "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}"
+            if (askTheProver("V26", whatTheRuleDoes, site.rule, never) { rule, constraint -> fieldsLeftOpenInWords(rule, constraint) } != ProverOutcome.LEFT_TO_THE_CHECK) continue
+            val verdict = keepsTheConstraint(site.rule, never, FiringMoment.NO_CALLER)
             reportFiringWithoutARequest("V26", whatTheRuleDoes, site.rule, never, verdict) { rule, constraint -> fieldsLeftOpenInWords(rule, constraint) }
         }
     }
@@ -74,8 +75,9 @@ private fun Validator.checkUncalledCreationsOf(rule: RuleDecl, never: NeverDecl,
     for (creation in rule.body.statements().filterIsInstance<Creation>()) {
         val createdBase = model.baseOf(creation.shape) ?: creation.shape
         if (createdBase !in consultedBases && !readsOpaquely) continue
-        val verdict = keepsTheConstraint(rule, never, FiringMoment.NO_CALLER)
         val whatTheRuleDoes = "rule '${rule.name}' creates a '${creation.shape}' ${whenTheRuleFiresWithoutARequest(rule)}"
+        if (askTheProver("V29", whatTheRuleDoes, rule, never) != ProverOutcome.LEFT_TO_THE_CHECK) continue
+        val verdict = keepsTheConstraint(rule, never, FiringMoment.NO_CALLER)
         reportFiringWithoutARequest("V29", whatTheRuleDoes, rule, never, verdict)
     }
 }

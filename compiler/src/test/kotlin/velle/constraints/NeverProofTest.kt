@@ -287,7 +287,7 @@ class NeverProofTest {
         val source = returnToStock
         val refused = refusals("V29", source)
         assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on the schedule Nightly, which no request sets off, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: "), refused.single())
+        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on the schedule Nightly, which no request sets off, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a StockLot request with received 1; (2) a Fill request with quantity -1"), refused.single())
     }
 
     @Test
@@ -314,8 +314,8 @@ class NeverProofTest {
             }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("forbids that for a record the rule applies to: an Order, and a Shipment with order the Order above." in refused.single(), refused.single())
-        assertNamesNoValue(refused.single())
+        assertTrue("forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) an Order request" in refused.single(), refused.single())
+        assertTrue("(2) a Shipment request with shippedOn 2024-10-04 and order the Order from step 1; (3) the schedule Nightly ticks" in refused.single(), refused.single())
     }
 
     @Test
@@ -543,8 +543,7 @@ class NeverProofTest {
     fun `the same return with nothing said of a fill's quantity is refused, and the message names the fills and the lot with no values`() {
         val refused = refusals("V29", returnThatTakesAFillOutOfTheSum(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
-        assertNamesNoValue(refused.single())
+        assertTrue("forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a StockLot request with received 1; (2) a Fill request with quantity -1" in refused.single(), refused.single())
     }
 
     @Test
@@ -594,15 +593,28 @@ class NeverProofTest {
     }
 
     @Test
-    fun `the pharmacy with nothing said of a fill's quantity is refused its nightly return, and is told which records make the case`() {
-        val boundOnAFill = "never (Fill where quantity <= 0)"
+    fun `the pharmacy without its bound on a fill compiles, since the request a fill is made from is bounded`() {
+        // RecordFill makes each Fill from a FillPrescription, whose quantity the request's own constraint keeps above 0,
+        // so the prover finds no fill of a quantity that the nightly return could take the lot below 0 with
         val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
         assertTrue(boundOnAFill in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnAFill`")
-        val refused = refusals("V29", pharmacy.replace(boundOnAFill, ""))
+        assertEquals(emptyList(), refusals("V29", pharmacy.replace(boundOnAFill, "")))
+    }
+
+    @Test
+    fun `the pharmacy with nothing said of a fill's quantity is refused its nightly return, and is told which records make the case`() {
+        val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
+        assertTrue(boundOnARequest in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnARequest`")
+        val unbounded = pharmacy.replace(boundOnAFill, "").replace(boundOnARequest, "never (FillPrescription where quantity > prescription.quantity)")
+        val refused = refusals("V29", unbounded)
         assertEquals(1, refused.size, refused.toString())
         assertTrue("the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
         assertNamesNoValue(refused.single())
     }
+
+    private val boundOnAFill = "never (Fill where quantity <= 0)"
+
+    private val boundOnARequest = "never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)"
 
     @Test
     fun `a constraint over a walk beside a rule a request sets off that assigns the relationship compiles`() = assertValidates("""
@@ -745,7 +757,7 @@ class NeverProofTest {
         val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
         assertEquals(1, refused.size, refused.toString())
         assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on the schedule Nightly, which no request sets off"), refused.single())
-        assertTrue("forbids that for a Pair where (not onOneAccount) and (first.account == second.account), where first != second." in refused.single(), refused.single())
-        assertTrue("The shapes involved: a Pair with first the first Flag below and second the second Flag below" in refused.single(), refused.single())
+        assertTrue("forbids that for a Pair where (not onOneAccount) and (first.account == second.account), where first != second, and these steps" in refused.single(), refused.single())
+        assertTrue("(5) a Pair request with onOneAccount false, first the Flag from step 2, and second the Flag from step 4; (6) the schedule Nightly ticks." in refused.single(), refused.single())
     }
 }

@@ -49,7 +49,8 @@ internal class RefusalAnswers(
 
     /**
      * The findings of the rule against the constraint, one for each write of the rule that moves the constraint, come to
-     * one verdict: a reached failure first, then a failure not reached, then a question the analysis could not settle.
+     * one verdict: a reached failure first, then a failure not reached, then a question the analysis could not settle,
+     * then a rule some of whose firings the constraint turns away.
      * A rule with no finding against a constraint the analysis reads does not move the constraint.
      */
     fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict {
@@ -62,6 +63,7 @@ internal class RefusalAnswers(
         return verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.Reached }
             ?: verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.NotReached }
             ?: verdicts.firstOrNull { verdict -> verdict == ConstraintVerdict.CouldNotTell }
+            ?: verdicts.firstOrNull { verdict -> verdict == ConstraintVerdict.SomeFiringsRefused }
             ?: ConstraintVerdict.Kept
     }
 
@@ -72,6 +74,7 @@ internal class RefusalAnswers(
         finding.kind == RefusalKind.COULD_NOT_TELL && finding.suspected != null ->
             ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber)), searchLength)
         finding.kind == RefusalKind.COULD_NOT_TELL -> ConstraintVerdict.CouldNotTell
+        finding.kind == RefusalKind.REFUSED_AT_END -> ConstraintVerdict.SomeFiringsRefused
         else -> ConstraintVerdict.Kept
     }
 

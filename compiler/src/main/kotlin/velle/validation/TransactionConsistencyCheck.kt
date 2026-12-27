@@ -124,7 +124,8 @@ private fun Validator.checkRuleAgainstConstraint(rule: RuleDecl, never: NeverDec
     val pair = "rule '${rule.name}' and the '${never.keyword}' (${Printer.constraintBody(never)})"
     val everyFiringForbidden = "every firing of '${rule.name}' leaves a record in the state the constraint forbids"
     when (val verdict = conditions.constraintVerdict(RuleAgainstConstraint(rule.name, never))) {
-        ConstraintVerdict.Kept -> return
+        // a request that the constraint turns away is what the constraint is for, and the rule fires for the others
+        ConstraintVerdict.Kept, ConstraintVerdict.SomeFiringsRefused -> return
         is ConstraintVerdict.Reached -> diagnostics.add(Diagnostic("V41", "$pair cannot both take effect: $everyFiringForbidden, so " +
             "'${rule.name}' never fires without its request being turned away, and ${stepsLeadInWords(verdict.steps, "such a firing")}. " +
             "Change the condition of '${rule.name}' so that it does not fire then, or change the constraint"))

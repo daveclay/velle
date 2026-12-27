@@ -10,7 +10,8 @@ import kotlin.test.assertEquals
  * constraint forbids the assignment for, as the rule's own condition followed by the constraint's condition with
  * each assigned field replaced by the value assigned. A constraint over another shape, which reads the assigned
  * field through a reference, is told the rule's record and the record that points at it. Where no such condition is confirmed, the error names the
- * fields the constraint reads and the rule's condition says nothing about. The shapes involved are in every error.
+ * fields the constraint reads and the rule's condition says nothing about. When the prover finds steps from an empty
+ * system that lead to such a firing, the error lists them.
  */
 class ProblemOfAFiringInWordsTest {
 
@@ -199,16 +200,19 @@ class ProblemOfAFiringInWordsTest {
         }
     """.trimIndent()
 
-    /** What the one error of [spec] says between "forbids that for" and the sentence about the request. */
+    /**
+     * What the one error of [spec] says between "forbids that for" and the steps that lead to the firing, or, when the
+     * prover left the question to the check, the sentence about the request.
+     */
     private fun forWhichRecords(spec: String): String {
         val error = Validator.validate(spec).single().toString()
-        return error.substringAfter("forbids that for ").substringBefore(" No request is there to be turned away")
+        return error.substringAfter("forbids that for ").substringBefore(", and these steps from an empty system").substringBefore(" No request is there to be turned away")
     }
 
     @Test
     fun `a rule that sets a flag is told which of its records the constraint forbids that for`() {
         assertEquals(
-            "a DormantAccount where balance > 0. The shapes involved: an Account.",
+            "a DormantAccount where balance > 0",
             forWhichRecords(closingDormantAccounts),
         )
     }
@@ -216,7 +220,7 @@ class ProblemOfAFiringInWordsTest {
     @Test
     fun `a rule that assigns a value worked out from other fields is told the condition over those fields`() {
         assertEquals(
-            "an UnbilledAccount where (used + fee) > creditLimit. The shapes involved: an Account.",
+            "an UnbilledAccount where (used + fee) > creditLimit",
             forWhichRecords(billingEachMonth),
         )
     }
@@ -224,7 +228,7 @@ class ProblemOfAFiringInWordsTest {
     @Test
     fun `a rule whose condition reads the field the constraint reads is told both limits`() {
         assertEquals(
-            "an Account where (not closed) and (balance < 100), where balance > 0. The shapes involved: an Account.",
+            "an Account where (not closed) and (balance < 100), where balance > 0",
             forWhichRecords(closingSmallAccounts),
         )
     }
@@ -232,7 +236,7 @@ class ProblemOfAFiringInWordsTest {
     @Test
     fun `a constraint that names refinements keeps the name of the one the rule does not change`() {
         assertEquals(
-            "a Voucher where (not expired) and (issuedOn < (today - 365 days)), where this is UnusedPaidVoucher. The shapes involved: a Voucher.",
+            "a Voucher where (not expired) and (issuedOn < (today - 365 days)), where this is UnusedPaidVoucher",
             forWhichRecords(expiringOldVouchers),
         )
     }
@@ -240,7 +244,7 @@ class ProblemOfAFiringInWordsTest {
     @Test
     fun `the half of an or that the rule's condition rules out is left out of the error`() {
         assertEquals(
-            "a Project where (idle and (not archived)) and (openTasks == 0), where unpaidInvoices > 0. The shapes involved: a Project.",
+            "a Project where (idle and (not archived)) and (openTasks == 0), where unpaidInvoices > 0",
             forWhichRecords(archivingIdleProjects),
         )
     }
@@ -248,7 +252,7 @@ class ProblemOfAFiringInWordsTest {
     @Test
     fun `a rule that assigns a value read from another record is told the condition through that record`() {
         assertEquals(
-            "a Member where limit != plan.limit, where plan.limit < borrowed. The shapes involved: a Member with plan the Plan below, and a Plan.",
+            "a Member where limit != plan.limit, where plan.limit < borrowed",
             forWhichRecords(applyingThePlanLimit),
         )
     }
@@ -271,10 +275,17 @@ class ProblemOfAFiringInWordsTest {
     }
 
     @Test
-    fun `a rule that creates is told the shapes involved and nothing more`() {
+    fun `a rule that creates is told the steps that lead to the firing and nothing more of the records`() {
+        assertEquals("a record the rule applies to", forWhichRecords(cancellingUnpaidOrders))
+    }
+
+    @Test
+    fun `the error lists the steps from an empty system that lead to the forbidden firing`() {
+        val error = Validator.validate(closingDormantAccounts).single().toString()
         assertEquals(
-            "a record the rule applies to: an Order, and a Shipment with order the Order above.",
-            forWhichRecords(cancellingUnpaidOrders),
+            "forbids that for a DormantAccount where balance > 0, and these steps from an empty system lead to such a firing: " +
+                "(1) an Account request with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks.",
+            error.substringAfter("(Account where closed and (balance > 0)) ").substringBefore(" No request is there"),
         )
     }
 
