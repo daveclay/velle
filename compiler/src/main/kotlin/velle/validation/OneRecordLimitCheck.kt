@@ -21,7 +21,7 @@ import velle.translation.TakingIn
 // Both are decided from the conditions and the bodies, by the solver: (a) asks whether one record can meet both
 // conditions at one commit, and (b) asks whether the rule's body can take its own record, chosen with the creating
 // rule, into the other creating rule's condition. A record shown is an error; an answer the solver could not give
-// is advisory A13. Rules that fire without a request are not looked at: each reads its condition again before its
+// is notice N2. Rules that fire without a request are not looked at: each reads its condition again before its
 // body (V29). The words of the messages are in `OneRecordLimitInWords.kt`.
 
 internal fun Validator.checkRulesKeepOneRecordLimits() {
@@ -78,7 +78,7 @@ private fun Validator.reportedTwoCreatingRules(declared: DeclaredLimit, pair: Tw
     val verdict = (firingTogether(pair.first.rule, pair.second.rule) as? FiringTogether.Asked)?.verdict ?: return false
     if (verdict.checkAddsNothing) return false
     if (verdict.answer !is ConditionAnswer.ShownWrong) {
-        diagnostics.add(Diagnostic("A13", twoRulesCouldNotTellInWords(declared, pair.first, pair.second, verdict), advisory = true))
+        diagnostics.add(Diagnostic.notice("N2", twoRulesCouldNotTellInWords(declared, pair.first, pair.second, verdict)))
         return true
     }
     val bothChosen = BothChosen(verdict.base, pair.first, pair.second, oneInsideTheOther(verdict.base, pair.first, pair.second))
@@ -112,7 +112,7 @@ private fun Validator.reportRuleRunningFirst(declared: DeclaredLimit, creatingRu
     val base = model.baseOfExpr(creatingRule.rule.condition) ?: declared.limit.owner
     val runningFirst = RunningFirst(base, sibling, found.rule, creatingRule, found.entered)
     when (found.answer) {
-        TakingIn.COULD_NOT_TELL -> diagnostics.add(Diagnostic("A13", ruleRunningFirstCouldNotTellInWords(declared, runningFirst), advisory = true))
+        TakingIn.COULD_NOT_TELL -> diagnostics.add(Diagnostic.notice("N2", ruleRunningFirstCouldNotTellInWords(declared, runningFirst)))
         else -> diagnostics.add(Diagnostic("V38", ruleRunningFirstInWords(declared, runningFirst)))
     }
 }

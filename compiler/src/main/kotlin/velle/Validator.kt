@@ -18,7 +18,7 @@ import velle.validation.*
  * keep that constraint inside a commit, where a firing runs without its
  * condition read again: it is an error when the solver shows one record that
  * two creating rules are chosen for, or that a rule chosen with a creating rule
- * takes into a second creating rule's condition, and advisory A13 where the
+ * takes into a second creating rule's condition, and notice N2 where the
  * solver could not tell; it runs no rule (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
  * meet a condition, and whether any record of an act meets none of the
  * constraints checked at its own commit, and are errors only on the solver's
@@ -30,8 +30,8 @@ import velle.validation.*
  * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 for a read of a base shape, which is
- * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A12 are advisory, via
- * Validator.advisories.
+ * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A11 are advisory, via
+ * Validator.advisories, and N1 and N2 are notices, via Validator.notices.
  *
  * This class holds what the checks share: the model, the diagnostics they add
  * to, the state of the expression being checked, and the analyses worked out

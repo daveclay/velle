@@ -3,7 +3,7 @@ package velle.validation
 import velle.*
 import velle.translation.ProverVerdict
 
-// ── What V38 and A13 say ─────────────────────────────────────────────────
+// ── What V38 and N2 say ─────────────────────────────────────────────────
 //
 // The error says, in this order: the records that get two members, as one condition in the author's words; the
 // rules that each create one; the limit that allows one; why each rule's own test for a member does not stop it;

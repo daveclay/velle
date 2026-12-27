@@ -39,7 +39,7 @@ internal data class ProvenClaims(
     val constraintsThatRefuseNoAct: List<Int> = emptyList(),
     /**
      * Whether the validator checked every rule that fires without a request against every constraint the rule can
-     * move (V10, V26, V29). A spec that draws advisory A12 has a pair the compiler could not decide, so a firing of
+     * move (V10, V26, V29). A spec that draws notice N1 has a pair the compiler could not decide, so a firing of
      * such a spec that a constraint refuses breaks no claim.
      */
     val everyFiringWithoutARequestWasChecked: Boolean = true,
@@ -59,7 +59,7 @@ internal fun provenClaims(source: String): ProvenClaims {
         val never = model.nevers[index]
         !validator.isRefusal(never) && model.summaryOfRefExpr(never.target).fields.none { field -> field in transientFields }
     }
-    val everyFiringWasChecked = validator.diagnostics.none { diagnostic -> diagnostic.code == "A12" }
+    val everyFiringWasChecked = validator.diagnostics.none { diagnostic -> diagnostic.code == "N1" }
     return ProvenClaims(rulesThatDisarm.toSet(), singularReads, constraints, everyFiringWithoutARequestWasChecked = everyFiringWasChecked)
 }
 

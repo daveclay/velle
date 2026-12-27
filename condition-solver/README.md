@@ -1095,7 +1095,7 @@ created field that the checker cannot read. Both questions run on the same code 
 - `CouldNotTell(reason, suspected)` is every other case. When the witness search finds none, `suspected` holds the `CanTakeIn` answer that the search could not confirm, and `reason` says
   what stopped the search. In the other cases `suspected` is null: the tableau stopped or found no clash but built no example, the run did not confirm the example, the rule fires when a record
   leaves its condition (the question does not apply, where Velle's check reports an error), or the body has a form that the effects do not follow yet. Velle's check turns this
-  answer into the advisory A13, and turns a possible answer that no run confirmed into the same advisory, not an error.
+  answer into the notice N2, and turns a possible answer that no run confirmed into the same notice, not an error.
 
 Where Velle's solver answers "not proven" for any satisfying assignment, this question answers `CanTakeIn` only with a confirmed example. Of the questions that Velle's example specs
 let the check ask, no answer says `CanTakeIn` where Velle proves that the record cannot be taken in. In five questions of the pharmacy example, about a body that only creates a

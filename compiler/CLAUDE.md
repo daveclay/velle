@@ -38,8 +38,11 @@ in `stores/sql` behind `SqlDialect`.
 
 An error is for a statement whose meaning the spec leaves undefined. An
 advisory is for a statement with a defined meaning the author may not have
-intended, and is silenced by an explicit spelling, not by a marker. Use that
-split for every new check. It has not been applied back over the existing
+intended, and is silenced by an explicit spelling, not by a marker. A notice
+only informs: it says what the compiler could not settle about a spec that
+compiles, and no spelling silences a notice, since the spec is not at fault
+(`Diagnostic.notice`). An error halts the compile, an advisory warns the
+author, and a notice informs. Use that split for every new check. It has not been applied back over the existing
 checks; do not claim they follow it.
 
 ## Diagnostics

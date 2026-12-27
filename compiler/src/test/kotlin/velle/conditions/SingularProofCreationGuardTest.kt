@@ -149,11 +149,11 @@ class SingularProofCreationGuardTest {
 
     /**
      * V29 speaks of the never of [spec] beside `OpenDelinquencyEpisode`: an error when the solver shows a record the
-     * rule's creation is forbidden for, advisory A12 when the solver cannot show that the rule keeps a count.
+     * rule's creation is forbidden for, notice N1 when the solver cannot show that the rule keeps a count.
      */
     private fun assertV29SpeaksOfTheRule(spec: String) {
         val errors = Validator.validate(spec).filter { diagnostic -> diagnostic.code == "V29" }
-        val couldNotTell = Validator.advisories(spec).filter { diagnostic -> diagnostic.code == "A12" }
+        val couldNotTell = Validator.notices(spec).filter { diagnostic -> diagnostic.code == "N1" }
         val messages = (errors + couldNotTell).map { diagnostic -> diagnostic.message }
         assertTrue(messages.isNotEmpty(), "V29 says nothing")
         val whatTheRuleDoes = "rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on the schedule Hourly, which no request sets off"
@@ -161,7 +161,7 @@ class SingularProofCreationGuardTest {
     }
 
     @Test
-    fun `V29 - a creating rule behind after commit that does not test for an open flag, creates two, or creates one in a for each block draws an error from V29 or advisory A12`() {
+    fun `V29 - a creating rule behind after commit that does not test for an open flag, creates two, or creates one in a for each block draws an error from V29 or notice N1`() {
         val limited = behindTheCommit + "\n" + atMostOneOpenFlag
         val creation = "DelinquencyFlag from { account: this, note: \"opened\" }"
         assertV29SpeaksOfTheRule(limited.replace("(Delinquent where not exists OpenDelinquencyFlag for this)", "Delinquent"))
