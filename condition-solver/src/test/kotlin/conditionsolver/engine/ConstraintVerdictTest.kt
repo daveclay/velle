@@ -39,6 +39,21 @@ class ConstraintVerdictTest {
         assertEquals(ConstraintVerdict.Kept, verdictOf(model, "SuspendLate"))
     }
 
+    @Test
+    fun `a rule set off inside a request that writes a field the constraint reads through another record follows the tree to its end`() {
+        val model = specOf("examples/permit-quota-boundary.velle")
+        // An entry that takes its permit over the quota sets Suspend off in the same transaction, and the suspended permit leaves the entry forbidden.
+        assertEquals(ConstraintVerdict.SomeFiringsRefused, verdictOf(model, "Suspend", constraintNumber = 4))
+        assertEquals(ConstraintVerdict.Kept, verdictOf(model, "Reinstate", constraintNumber = 4))
+    }
+
+    @Test
+    fun `a write of a field that the constraint reads inside a collection is followed`() {
+        val model = specOf("../working-docs/examples/survey/73-after-handling-count-over-tool-workaround.velle")
+        // Returning a loan only takes the loan out of the tool's open loans, so the count of open loans cannot grow.
+        assertEquals(ConstraintVerdict.Kept, verdictOf(model, "TakeBackTool"))
+    }
+
     private fun customersAndOrders(rule: String) = """
         act Customer {
             name: text

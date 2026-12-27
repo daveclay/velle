@@ -56,7 +56,7 @@ import velle.Model
 internal class ConstraintMovement(private val model: Model, private val writes: RuleWrites) {
 
     /** A field that the constraint reads. [reachedThrough] is true when the record that holds the field was reached through a link of another record. */
-    private data class FieldRead(val owner: String, val name: String, val reachedThrough: Boolean, val onSubject: Boolean = false)
+    private data class FieldRead(val owner: String, val name: String, val reachedThrough: Boolean, val onSubject: Boolean = false, val readDirectly: Boolean = false)
 
     /** A collection that the constraint reads, with the link that the collection follows when the collection follows one. */
     private data class CollectionRead(val elementShape: String, val relationship: Relationship?)
@@ -92,7 +92,7 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
                 is RecordValue, is Literal, Now, Today -> {}
                 is Field -> {
                     value(v.of)
-                    if (!v.derived) fields += FieldRead(v.owner, v.name, v.of !is RecordValue, (v.of as? RecordValue)?.record is conditionsolver.conditions.Subject)
+                    if (!v.derived) fields += FieldRead(v.owner, v.name, v.of !is RecordValue, (v.of as? RecordValue)?.record is conditionsolver.conditions.Subject, readDirectly = true)
                 }
                 is Arithmetic -> { value(v.left); value(v.right) }
                 is Call -> v.args.forEach { value(it) }
@@ -141,7 +141,8 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
         val reason: String,
         val unsupported: String? = null,
         /**
-         * Whether the write is an assignment of a field that the constraint reads on a record it reaches through a link of another record. The
+         * Whether the write is an assignment of a field that the constraint reads on a record other than the constrained record, reached through a link
+         * or as a member of a collection, and not as the field that a sum or a selection adds up. The
          * constraint question of [Refusals] follows such a write, splitting each read on whether the link leads to the written record, and the
          * other questions stop at the write with [unsupported].
          */
@@ -168,7 +169,7 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
                 if (a.field == f.name && sameShape(f.owner, a.shapes)) {
                     val why = if (f.onSubject) null else "the constraint reads the field ${f.owner}.${f.name} of a record that it reaches through another record or a collection"
                     out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, and the constraint reads the field ${f.owner}.${f.name}", why, readThroughLink = !f.onSubject)
+                        "the rule ${a.rule} assigns ${a.written}, and the constraint reads the field ${f.owner}.${f.name}", why, readThroughLink = f.readDirectly && !f.onSubject)
                 }
                 if (updatedByAnyWrite(f) && sameShape(f.owner, a.shapes)) {
                     out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,

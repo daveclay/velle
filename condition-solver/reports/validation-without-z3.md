@@ -6,8 +6,8 @@ Each spec is validated twice, both times with the prover. In the first run Z3 an
 ## Summary
 
 - Specs compared: 306.
-- Specs whose diagnostics are the same in both runs: 296.
-- Specs whose diagnostics differ: 10.
+- Specs whose diagnostics are the same in both runs: 298.
+- Specs whose diagnostics differ: 8.
 - Specs that did not reach the validator under one engine or both: 3.
   - With Z3 behind the prover, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
   - With the prover alone, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
@@ -15,16 +15,16 @@ Each spec is validated twice, both times with the prover. In the first run Z3 an
   - With the prover alone, `working-docs/examples/survey/43-tolerates-names-oq-tag-refused.velle`: VelleSyntaxError: a never signs 'tolerates contention' only (OQ40), found LIDENT('loss') (at 12:44)
   - With Z3 behind the prover, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
   - With the prover alone, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
-- Time spent validating: 27 seconds with Z3 behind the prover, 23 seconds with the prover alone.
+- Time spent validating: 26 seconds with Z3 behind the prover, 23 seconds with the prover alone.
 - The specs that took longest with the prover alone:
-  - `condition-solver/mutants/membership/mem-flag-offbyone.velle`: 9059 ms, against 9682 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1472 ms, against 1539 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-correction-dropped-write.velle`: 1369 ms, against 2188 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1318 ms, against 1278 ms with Z3 behind the prover.
-  - `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle`: 1296 ms, against 1314 ms with Z3 behind the prover.
-  - `condition-solver/mutants/membership/mem-open-trigger-narrowed.velle`: 1265 ms, against 1300 ms with Z3 behind the prover.
-  - `examples/pharmacy/pharmacy.velle`: 1258 ms, against 1295 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1256 ms, against 1281 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-flag-offbyone.velle`: 9256 ms, against 9628 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1396 ms, against 1455 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-correction-dropped-write.velle`: 1367 ms, against 1979 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1261 ms, against 1258 ms with Z3 behind the prover.
+  - `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle`: 1246 ms, against 1289 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-open-trigger-narrowed.velle`: 1227 ms, against 1308 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1209 ms, against 1206 ms with Z3 behind the prover.
+  - `examples/pharmacy/pharmacy.velle`: 1199 ms, against 1247 ms with Z3 behind the prover.
 
 ## Specs whose verdict changes
 
@@ -43,7 +43,7 @@ A message that says "cannot prove" is one where the run settled the question nei
 | N1 | only the prover alone gives the diagnostic | 1 |
 | V10 | both settle the question, and the wording differs | 2 |
 | V26 | only Z3 behind the prover gives the diagnostic | 1 |
-| V41 | only the prover alone gives the diagnostic | 6 |
+| V41 | only the prover alone gives the diagnostic | 3 |
 
 ## Differences by spec
 
@@ -66,13 +66,6 @@ A message that says "cannot prove" is one where the run settled the question nei
 - N1, only the prover alone gives the diagnostic:
   - With the prover alone, notice: [N1] rule 'DropDisputed' deletes a 'Payment' ('delete this') on the schedule Nightly, which no request sets off, and the compiler could not tell whether the 'never' (Order where shipped and (not (exists Payment for this))) forbids that for a record the rule applies to, because the question takes more work than the compiler allows itself. A firing the constraint forbids would be refused at every tick, with no request to turn away (Reference §21)
 
-### `condition-solver/examples/permit-quota-boundary.velle`
-
-- V41, only the prover alone gives the diagnostic:
-  - With the prover alone, notice: [V41] the compiler could not tell whether rule 'Suspend' and the 'never' (Entry where permit.suspended) can both take effect, because the question takes more work than the compiler allows itself
-- V41, only the prover alone gives the diagnostic:
-  - With the prover alone, notice: [V41] the compiler could not tell whether rule 'Reinstate' and the 'never' (Entry where permit.suspended) can both take effect, because the question takes more work than the compiler allows itself
-
 ### `condition-solver/mutants/membership/mem-open-flag-created-twice.velle`
 
 - V41, only the prover alone gives the diagnostic:
@@ -87,11 +80,6 @@ A message that says "cannot prove" is one where the run settled the question nei
 
 - V41, only the prover alone gives the diagnostic:
   - With the prover alone, notice: [V41] the compiler could not tell whether rule 'ResolveFlag' and the 'never' (Member where count(OpenFlag where member == this) > 1) can both take effect, because the question takes more work than the compiler allows itself
-
-### `working-docs/examples/survey/73-after-handling-count-over-tool-workaround.velle`
-
-- V41, only the prover alone gives the diagnostic:
-  - With the prover alone, notice: [V41] the compiler could not tell whether rule 'TakeBackTool' and the 'never' (Tool where count(loans where returnedOn is none) > 1) can both take effect, because the question takes more work than the compiler allows itself
 
 ### `working-docs/examples/survey/73-after-handling-on-request-accepted.velle`
 

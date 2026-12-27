@@ -241,6 +241,8 @@ class Refusals(
     private val searchBounds get() = witness!!.copy(cascadeDepth = cascadeDepth)
     private val writes = RuleWrites(model)
     private val effects = BodyEffects(conditions, writes)
+    /** The effects for the end of a path whose commits write a field that the constraint reads through a link: each read of the field splits on whether the link leads to the written record. */
+    private val linkedReadEffects = BodyEffects(conditions, writes, splitAliasedWrites = true)
     private val movement = ConstraintMovement(model, writes)
     private val checker = RefusalChecker(conditions)
     /** The bounds that the rules keep (see [InductiveFacts]), which hold in every state that the acts and the rules can produce, so the questions use them as facts. */
@@ -738,12 +740,12 @@ class Refusals(
         }
     }
 
-    /** Whether [expanded] reads one of the [fields] of a record of the [writtenShapes] that the condition reaches through a link, rather than on the constrained record itself. */
+    /** Whether [expanded] reads one of the [fields] of a record of the [writtenShapes] that the condition reaches through a link or as a member of a collection, rather than on the constrained record itself. */
     private fun readsThroughLink(expanded: Condition, fields: Set<String>, writtenShapes: Set<String>): Boolean {
         var found = false
         object : Rewriter() {
             override fun value(v: Value): Value {
-                if (v is Field && !v.derived && v.name in fields && v.owner in writtenShapes && v.of !is RecordValue) found = true
+                if (v is Field && !v.derived && v.name in fields && v.owner in writtenShapes && (v.of as? RecordValue)?.record !is Subject) found = true
                 return super.value(v)
             }
         }.condition(expanded)
@@ -1293,7 +1295,7 @@ class Refusals(
         all.firstOrNull { it.rule == commit.rule && it.shape == "?" }?.let { throw Unsupported("the rule ${commit.rule} has a write that the tableau cannot resolve") }
         val texts = commit.assigns.map { it.written to it.field } + commit.updates.map { it.written to it.field }
         for ((text, field) in texts) {
-            all.filter { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == text }.firstNotNullOfOrNull { it.unsupported }?.let {
+            all.filter { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == text && !it.readThroughLink }.firstNotNullOfOrNull { it.unsupported }?.let {
                 throw Unsupported("the constraint reads $field in a way that the tree does not follow: $it")
             }
         }
@@ -1499,6 +1501,8 @@ class Refusals(
      */
     private fun endCondition(ctx: RuleContext, c: StoredRecordConstraint, state: StateMap): Condition {
         val branches = mutableListOf<Condition>()
+        val throughLink = state.assigns.any { written -> readsThroughLink(c.expanded, setOf(written.field), shapesNamed(written.shape)) }
+        val lowering = if (throughLink) linkedReadEffects else effects
         val read = state.made.filter { effects.mentionsShape({ r -> r.condition(c.expanded) }, it.created.shapes) }
         if (read.isEmpty()) {
             // Only the records that a commit wrote can come to meet the configuration.
@@ -1506,7 +1510,14 @@ class Refusals(
             for (a in state.assigns) {
                 if (!sameShape(a.shape, c.base) || seen.any { sameRecord(it, a.target) }) continue
                 seen += a.target
-                branches += effects.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
+                branches += lowering.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
+            }
+            // A record of the constraint's shape that reaches a written record through a link can come to meet the configuration too.
+            if (throughLink) {
+                val anchored = Expansion.Substituter(RecordValue(Element(0, c.base))).condition(c.expanded)
+                val after = lowering.lower(state, anchored)
+                val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
+                branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
             }
         } else {
             // A record whose collection of created records grew can come to meet the configuration, whichever record the collection belongs to.
@@ -1520,14 +1531,14 @@ class Refusals(
                 for (a in state.assigns) {
                     if (!sameShape(a.shape, c.base) || seen.any { sameRecord(it, a.target) }) continue
                     seen += a.target
-                    branches += effects.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
+                    branches += lowering.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
                 }
                 val rest = effects.StateMap(state.assigns.filter { !sameShape(it.shape, c.base) }, state.made)
-                val others = and(listOf(effects.lower(rest, anchored)) + seen.map { normalize(Compare(CompareOp.NE, RecordValue(existing), it)) })
+                val others = and(listOf(lowering.lower(rest, anchored)) + seen.map { normalize(Compare(CompareOp.NE, RecordValue(existing), it)) })
                 val otherWhere = if (ctx.booksRead) others else and(listOf(others, normalize(Not(anchored))))
                 branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(otherWhere)))
                 state.made.forEachIndexed { i, m ->
-                    if (sameShape(c.base, m.created.shapes)) branches += effects.lower(state, c.expanded, i, subjectIsNew = true)
+                    if (sameShape(c.base, m.created.shapes)) branches += lowering.lower(state, c.expanded, i, subjectIsNew = true)
                 }
                 return normalize(or(branches))
             }
@@ -1535,14 +1546,14 @@ class Refusals(
             // ruled out (by the books, or by the question below), so only the new record can bring the configuration about.
             val delta = read.size == 1 && state.assigns.none { a -> effects.mentionsField({ r -> r.condition(c.expanded) }, a.field) } &&
                 Sites(read.single().created).also { it.condition(anchored) }.let { it.sites == 1 && it.topLevel }
-            val after = effects.lower(state, anchored, deltaOnly = delta)
+            val after = lowering.lower(state, anchored, deltaOnly = delta)
             // Between commits the constraint may already be broken before the commits, and the question is about the commits.
             val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
             branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
         }
         // A record that a commit created can meet the configuration itself.
         state.made.forEachIndexed { i, m ->
-            if (sameShape(c.base, m.created.shapes)) branches += effects.lower(state, c.expanded, i, subjectIsNew = true)
+            if (sameShape(c.base, m.created.shapes)) branches += lowering.lower(state, c.expanded, i, subjectIsNew = true)
         }
         return normalize(or(branches))
     }
