@@ -473,14 +473,14 @@ The options:
 - [x] Word the errors of V10, V26, and V29 (constraints and the rules beside them) in the author's terms, as a condition over the rule's refinement ("a DormantAccount where balance > 0"), and not in the tableau solver's terms (commit 316c7c2b).
 - [ ] Make each question that the prover leaves open a notice in place of an error, as D1 decides: the "cannot prove" messages of V1 (two changes meet at one commit), V2 (a rule fires too often, too late, or never), and V18 (acts and their requests), and every other check that refuses because the prover could not tell. The catalogue specs of those messages move to compiler tests that assert the notice.
 - [ ] Rewrite `checks.md`, Reference §1, the glossary, the pages under `wiki/Implementation/`, and `wiki/CLAUDE.md` for the prover (§6, items 8 to 10).
-- [ ] Confirm the condition in the errors of V10 and V26 (constraints and the rules beside them) through the prover, in place of the SMT solver: `confirmedProblemCondition` in `compiler/src/main/kotlin/velle/validation/ProblemOfAFiring.kt` writes the condition from the constraint and the rule, and asks the SMT solver three questions to confirm the condition. Stage 4 needs the prover to answer them first.
+- [x] Confirm the condition in the errors of V10 and V26 (constraints and the rules beside them) through the prover, in place of the SMT solver: `confirmedProblemCondition` in `compiler/src/main/kotlin/velle/validation/ProblemOfAFiring.kt` writes the condition from the constraint and the rule, and asks the SMT solver three questions to confirm the condition. Stage 4 needs the prover to answer them first.
 - [x] Number the records of a notice with correct English ordinals: the records of notice N1 read "21th", "22th", and "23th" (`describedInWords` of the example).
 - [x] Measure what removing Z3 would lose (`./gradlew :condition-solver:measureWithoutZ3`, §6.4).
 - [x] Teach the refusal analysis a constraint that reads a field through another record (V10 and V41, constraints and the rules beside them; §6.4).
 - [x] Teach the refusal analysis a delete of records that the constraint reads as a collection (V26, constraints and the rules beside them; §6.4).
 - [ ] Teach the refusal analysis a rule with several creations, within its limit of branches (V41; §6.4).
 - [ ] Teach the refusal analysis a new record that may join a collection a many field holds (V41; §6.4).
-- [ ] Teach the prover the question behind A11 (constraints and the rules beside them: a sentence about a stored record, written over a request), which draws two advisories in survey 73 only with Z3 (§6.4).
+- [x] Teach the prover the question behind A11 (constraints and the rules beside them: a sentence about a stored record, written over a request), which draws two advisories in survey 73 only with Z3 (§6.4).
 - [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
 - [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
@@ -551,6 +551,13 @@ What still differs:
 - **A new record that may join a collection a many field holds**, survey 03. Creating an `Outcome` changes the derived `Entry.label` through a `latest` of the entry's outcomes, which changes which entry a submission's derived `parent` selects. V41 needs only one firing that keeps the constraint to stay silent, so a confirmed run of one such firing would settle the question.
 - **The records named in the spec's terms**, the two V10 catalogue specs: `confirmedProblemCondition` still asks Z3.
 - **A11**, the two advisories of survey 73.
+
+**Measured again on 2026-12-27, after the first part of round 6.** Of 306 specs, 304 give the same diagnostics and 2 differ: `mem-open-flag-created-twice.velle` and survey 03. The two questions taught, each pinned with Z3 answering nothing:
+
+- **The records named in the spec's terms.** When a rule's body only assigns fields of its own record, from values that no other statement of the body assigns, the replacement of each assigned field by its value is exact: a firing leaves a record forbidden exactly when the written condition held before the firing. The three things Z3 confirmed then reduce to one question about a record before the firing, which halves of the condition can hold, and the prover answers that question. A constraint that reads an assigned field any other way, through a derived property or a collection, still goes to the old question. `ProblemOfAFiringInWordsTest`, "the prover names the records without Z3 when the rule assigns only fields of its own record", covers all seven assigning specs of that test.
+- **A11.** The same exact replacement, over the paths a rule's body assigns through its request, writes the sentence read at the close as a sentence read on arrival: `Withdraw where account.balance < 0` becomes `Withdraw where (account.balance - amount) < 0`. Whether the rule can fire and keep the sentence is then a question about one request, which the prover answers. `SentenceAboutTheBooksAfterARequestTest`, "the prover gives the advisory without Z3, for the withdrawal and for the prescription".
+
+A scan of every spec of the corpus under a machine that cannot start Z3 found only the two specs above asking Z3. The test of a solver that cannot start uses `mem-open-flag-created-twice.velle` until that question is taught, and leaves with Z3 in stage 4.
 
 
 11. Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed, once no check asks the SMT solver. The glossary entries for the SMT solver and its terms go with them.
