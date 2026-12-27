@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D5, and D8 are decided, D3 moved to OQ335, and D4, D6, and D7 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D5, D6, and D8 are decided, D3 moved to OQ335, and D4 and D7 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -297,7 +297,7 @@ The question matters because a state of the books can meet every shape and every
 
 **Decided:** yes (Dave, 2026-12-27). A failure that the condition solver shows in a state of the books, with no witness that reaches the state, is a notice and not an error.
 
-### D6. A notice is a third kind of message, beside errors and advisories, that no spelling silences
+### D6. A notice is a third kind of message, beside errors and advisories, that no spelling silences · Decided 2026-12-27
 
 Is a notice a third kind of message, printed apart from the errors and the advisories, which no spelling silences, or is a notice an advisory?
 
@@ -327,6 +327,8 @@ A notice names what the validator could not check, where the condition solver ca
 - `wiki/Normative/checks.md`: a section for the notices, with A12 and A13 moved into the section under new labels.
 - `compiler/CLAUDE.md`, "Errors and advisories": the third kind, and what the third kind is for.
 - The compiler's output, the skill under `skills/`, and `velle try` print the notices apart from the errors and the advisories.
+
+**Decided:** yes (Dave, 2026-12-27). A notice is a third kind of message. An error halts the compile, an advisory warns the author, and a notice only informs. A12 and A13 move into the notices.
 
 ### D7. The new engine is called "the condition solver"
 
