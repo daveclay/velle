@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D4, D5, D6, D8, and D9 are decided, D3 moved to OQ335, and D7 awaits him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision on one build question, B1 in §6. Every decision, D1 to D9, is decided, and D3 moved to OQ335. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -332,7 +332,7 @@ A notice names what the validator could not check, where the condition solver ca
 
 **Decided:** yes (Dave, 2026-12-27). A notice is a third kind of message. An error halts the compile, an advisory warns the author, and a notice only informs. A12 and A13 move into the notices. The kind the compiler calls a note today is renamed a notice everywhere (Dave, 2026-12-27).
 
-### D7. The new engine is called "the condition solver"
+### D7. The new engine is called "the condition solver" · Decided 2026-12-27
 
 What does Velle call the engine from the solver project, in the code, in the wiki, and in messages to an author?
 
@@ -358,6 +358,8 @@ The options:
 
 - `wiki/Normative/GLOSSARY.md`: an entry for the chosen name, which the pages under `wiki/Implementation/` cite.
 - A rename of the package and of `condition-solver/README.md`, only if another name is chosen.
+
+**Decided:** "the prover" (Dave, 2026-12-27). The wiki calls the behaviour as a whole "the prover", and says "the tableau solver" only where a page describes how the prover works inside. A reader learning Velle meets "the prover" first, and meets the tableau solver only when the reader wants the internal workings, or wants to dig into why an error, an advisory, or a notice came back.
 
 ### D8. V5, V10, V26, V27, V29, A12, and V41 ask the refusal analysis in place of the SMT solver · Decided 2026-12-27
 
@@ -461,3 +463,46 @@ The options:
 - [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
 - [x] Write D2's proposed changes from the comparison.
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
+
+## 6. The build
+
+This section gathers the proposed changes of the decided decisions into the order of the build. Stage 2 and D2's teaching are merged (§5). What follows is stage 3 and stage 4.
+
+### 6.1 The prover's answers
+
+1. The notices (D6). A12 (constraints and the rules beside them: a rule with no request that the compiler cannot decide) and A13 (a read of one record: two rules that may create two records under a limit of one) move from the advisories into the notices. `checks.md` gains a section for the notices, and `compiler/CLAUDE.md`, "Errors and advisories", describes the third kind: an error halts the compile, an advisory warns the author, and a notice only informs.
+2. The runtime confirms the prover's examples and witnesses (D4). The check of each example, the check of each refused input, and the witness search run through `Replay` or a part of `Replay`. The tableau solver's own evaluator, `Evaluator.kt`, is removed, or stays only where the build lists. The witness search is measured over the example specs before and after.
+3. The search for a witness (D9). Every compile runs a short search, and `velle validate` takes a switch that searches longer. The limits and the switch's name are chosen in the build and measured over the example specs.
+4. An error has a witness (D1, D5). A failure that the prover shows in a state of the books is an error when a witness reaches the state, with the witness in the message. Otherwise the failure is a notice that shows the state, names the limit that stopped the search, and names the switch.
+
+### 6.2 The checks that move (D8)
+
+Each move is measured with `./gradlew :condition-solver:compareValidation` before the move merges, and each changed message gets its spec in the diagnostics catalogue.
+
+5. V5 and V27 (a rule touches a record that it may not touch) ask the prover's gate question. `FreezeCheck.kt` and the delete checks of V27 change. The listing spec and the invoice spec of D1 compile.
+6. V41 (constraints and the rules beside them: a rule that leaves a forbidden record on every firing) asks the prover's constraint question in `TransactionConsistencyCheck.kt`.
+7. V10, V26, and V29 (constraints and the rules beside them: a rule with no request that writes, deletes, or creates a forbidden record) ask the constraint question in `NeverObligationCheck.kt` and `NeverInductionChecks.kt`, and each message is worded from the refused inputs. The false alarm of `condition-solver/examples/meter-allowance-trim.velle` goes.
+
+### 6.3 The wiki
+
+8. `wiki/Normative/checks.md`: the principle "Fail-closed" becomes "An error has a witness". The opening section says what the search for a witness is, when the search runs, and what the switch does. Each moved check says what the check asks, when the check reports an error, and when a notice. Each check that fails closed today (V2, V5, V9, V10, V23, V24, V25, V27, V28) says what the compiler reports when the prover cannot tell.
+9. `wiki/Reference/Reference-01-Principles.md` restates what compiling proves.
+10. The prover's name (D7). `GLOSSARY.md` gains an entry for "the prover", which every page for authors uses, and an entry for "the tableau solver", which only the pages that describe the prover's workings use. The pages under `wiki/Implementation/` that describe the SMT solver are rewritten for the prover. `wiki/CLAUDE.md` gains the rule of D7.
+
+### 6.4 Stage 4
+
+11. Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed, once no check asks the SMT solver. The glossary entries for the SMT solver and its terms go with them.
+
+### B1. Is the module renamed from "condition solver" to "prover"?
+
+D7 names the behaviour "the prover" in the wiki. The code still says "condition solver": the module `:condition-solver`, the package `conditionsolver`, and the class `TableauConditionEngine`. The compiler's own class `velle.translation.ConditionProver`, which asks the SMT solver today, leaves in stage 4. Does the build rename the module to `:prover` and the package to `velle.prover`, with the tableau solver as a part inside the package, or does the code keep the name "condition solver"?
+
+**Recommendation:** rename after stage 4, when `ConditionProver` is gone and no second "prover" stands in the code. A reader of the code then meets the same name the wiki uses.
+
+**If we rename**
+- Pro: the code and the wiki use one name.
+- Con: a rename of every file in the module, its tests, its notes, and every path that cites the module.
+
+**If we don't**
+- Pro: no rename.
+- Con: a reader who follows the wiki's "the prover" into the code finds a module with another name.
