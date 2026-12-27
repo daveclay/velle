@@ -5,8 +5,10 @@ import velle.NotExpr
 import velle.RefNot
 import velle.proof.ConditionEngine
 import velle.proof.ConditionEngines
+import velle.proof.ConstraintVerdict
 import velle.proof.GateQuestion
 import velle.proof.GateVerdict
+import velle.proof.RuleAgainstConstraint
 import velle.solver.Solver
 
 /** One question about a rule's body alone: the name of the rule. */
@@ -97,6 +99,9 @@ class ConditionProver(
 
     /** What the engine says of the write that [question] names against the gate of its refinement, asked once and kept by the engine. */
     fun gateVerdict(question: GateQuestion): GateVerdict = engine.gateVerdict(question)
+
+    /** What the engine says of a rule beside a constraint, asked once and kept by the engine. */
+    fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict = engine.constraintVerdict(question)
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =

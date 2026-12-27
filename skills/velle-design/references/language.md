@@ -791,7 +791,7 @@ rule ApplySuspend when Suspend {
 never (Account where suspended)
 ```
 
-> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: whenever a Suspend is committed and 'ApplySuspend' fires, a record is left in the state the constraint forbids, so 'ApplySuspend' never fires without its request being turned away; change the condition of 'ApplySuspend' so that it does not fire then, or change the constraint
+> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: every firing of 'ApplySuspend' leaves a record in the state the constraint forbids, so 'ApplySuspend' never fires without its request being turned away, and these steps from an empty system lead to such a firing: (1) an Account request with balance 0 and suspended false; (2) a Suspend request with account the Account from step 1. Change the condition of 'ApplySuspend' so that it does not fire then, or change the constraint
 
 `to be` outside a `requires`:
 

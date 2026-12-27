@@ -36,6 +36,13 @@ interface ConditionEngine {
      * the books that the requests and the rules can produce? An engine that does not answer says [GateVerdict.NotAsked].
      */
     fun gateVerdict(question: GateQuestion): GateVerdict = GateVerdict.NotAsked
+
+    /**
+     * Does a firing of the rule that [question] names end its transaction in a state that the constraint forbids, in a
+     * state of the books that the requests and the rules can produce? An engine that does not answer says
+     * [ConstraintVerdict.NotAsked].
+     */
+    fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict = ConstraintVerdict.NotAsked
 }
 
 /** Gives a [ConditionEngine] for a spec. A library registers one under `META-INF/services/velle.proof.ConditionEngineProvider`. */

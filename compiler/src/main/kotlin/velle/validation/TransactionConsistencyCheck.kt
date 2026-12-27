@@ -6,6 +6,8 @@ import velle.Printer
 import velle.RuleDecl
 import velle.Trigger
 import velle.Validator
+import velle.proof.ConstraintVerdict
+import velle.proof.RuleAgainstConstraint
 import velle.translation.AnswerInWords
 import velle.translation.ExampleSought
 import velle.translation.NotProvenReason
@@ -22,7 +24,11 @@ import velle.translation.UnknownMet
 // fires for the others, and both statements take effect.
 //
 // For each rule that fires only inside an act's transaction, and each constraint the rule's body can change,
-// the compiler follows every way the rule can come to fire: an act's commit, then each rule its commit sets
+// the prover is asked first (`velle.proof.ConstraintVerdict`): it follows every rule the act's commit sets off and
+// judges the rule in the records the requests and the rules can produce, and its error needs a sequence of
+// requests from an empty system. What follows is how the compiler answers a question the prover cannot follow.
+//
+// The compiler follows every way the rule can come to fire: an act's commit, then each rule its commit sets
 // off in turn, up to [MOST_RULES_IN_A_ROW]. The solver is asked of each such row whether a record the
 // transaction named is always in the forbidden state once the rule's body has committed
 // (`translation/TransactionQuestions.kt`). The row follows one order of firings; rules chosen at one commit
@@ -30,14 +36,14 @@ import velle.translation.UnknownMet
 //
 // The rule and the constraint contradict each other when every row that can happen always leaves a
 // forbidden record and nothing the compiler did not follow could change that, which is an error. Otherwise,
-// when some row always leaves one, or the solver could not tell, the compiler says so in a note and the
+// when some row always leaves one, or the solver could not tell, the compiler says so in a notice and the
 // spec compiles.
 //
 // A row that keeps the constraint only through a value the translation did not work out, such as a `count`
 // over stored records, is run: the runtime is given an example of the row and commits the act as a dry run
 // (`translation/Replay.kt`, `ofTransaction`). A run in which the rule fired and the constraint was kept
 // shows that both take effect, whatever the translation left out, and nothing is reported. With no such run
-// the compiler says in a note that it could not tell.
+// the compiler says in a notice that it could not tell.
 
 private const val MOST_RULES_IN_A_ROW = 4
 
@@ -108,9 +114,29 @@ internal fun Validator.changesWhatItReads(rule: RuleDecl, never: NeverDecl): Boo
     return possibleCommits.any { commit -> commit.byRule === rule && affects(commit, entering) }
 }
 
+/**
+ * The prover judges [rule] beside [never] in the records that the requests and the rules can produce: the two
+ * contradict each other when a sequence of requests from an empty system leads to a firing, and every firing of the
+ * rule ends its transaction in the state the constraint forbids. A question the engine does not answer, or cannot
+ * follow, is left to the rows of rules that the compiler follows itself.
+ */
 private fun Validator.checkRuleAgainstConstraint(rule: RuleDecl, never: NeverDecl, rulesInside: List<RuleDecl>, firedBy: Map<RuleDecl, List<RuleDecl>>) {
-    val answered = rowsAnswered(rule, never, rulesInside, firedBy)
     val pair = "rule '${rule.name}' and the '${never.keyword}' (${Printer.constraintBody(never)})"
+    val everyFiringForbidden = "every firing of '${rule.name}' leaves a record in the state the constraint forbids"
+    when (val verdict = conditions.constraintVerdict(RuleAgainstConstraint(rule.name, never))) {
+        ConstraintVerdict.Kept -> return
+        is ConstraintVerdict.Reached -> diagnostics.add(Diagnostic("V41", "$pair cannot both take effect: $everyFiringForbidden, so " +
+            "'${rule.name}' never fires without its request being turned away, and ${stepsLeadInWords(verdict.steps, "such a firing")}. " +
+            "Change the condition of '${rule.name}' so that it does not fire then, or change the constraint"))
+        is ConstraintVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V41", "$pair may not both take effect. " +
+            notReachedInWords(verdict.state, verdict.limit, everyFiringForbidden)))
+        // a question the prover cannot follow is asked as the rows of rules the compiler follows itself, which settle some of those
+        ConstraintVerdict.CouldNotTell, ConstraintVerdict.NotAsked -> checkRuleAgainstConstraintByRows(rule, never, rulesInside, firedBy, pair)
+    }
+}
+
+private fun Validator.checkRuleAgainstConstraintByRows(rule: RuleDecl, never: NeverDecl, rulesInside: List<RuleDecl>, firedBy: Map<RuleDecl, List<RuleDecl>>, pair: String) {
+    val answered = rowsAnswered(rule, never, rulesInside, firedBy)
     val couldNotTell = "the compiler could not tell whether $pair can both take effect, because"
     if (answered.canKeepIt) {
         val unknowns = answered.unknownsOnTheWayToKeepingIt

@@ -47,9 +47,9 @@ class TransactionConsistencyTest {
         assertEquals(
             listOf(
                 "[V41] rule 'Ship' and the 'never' (Order where (exists Shipment for this) and (not (exists Payment for this))) cannot both take " +
-                    "effect: whenever an Order is committed and 'Ship' fires, a record is left in the state the constraint forbids, so 'Ship' " +
-                    "never fires without its request being turned away; change the condition of 'Ship' so that it does not fire then, or change " +
-                    "the constraint",
+                    "effect: every firing of 'Ship' leaves a record in the state the constraint forbids, so 'Ship' never fires without its " +
+                    "request being turned away, and these steps from an empty system lead to such a firing: (1) an Order request with total 0. " +
+                    "Change the condition of 'Ship' so that it does not fire then, or change the constraint",
             ),
             Validator.validate(shippedUnpaid).map { diagnostic -> diagnostic.toString() },
         )
@@ -74,7 +74,7 @@ class TransactionConsistencyTest {
     }
 
     @Test
-    fun `a rule another rule can put right before the transaction closes is a notice that the compiler could not tell`() {
+    fun `a rule another rule puts right before the transaction closes takes effect beside the constraint, since the prover follows every rule the transaction sets off`() {
         val spec = orders(
             """
             shape Waiver { order: one Order }
@@ -89,13 +89,8 @@ class TransactionConsistencyTest {
             """.trimIndent(),
         )
 
-        val found = notices(spec)
-
-        assertEquals(emptyList(), Validator.validate(spec), "a notice is no error")
-        assertEquals(emptyList(), Validator.advisories(spec), "a notice is no advisory")
-        assertEquals(1, found.size, found.toString())
-        assertTrue(found.single().startsWith("[V41] the compiler could not tell whether rule 'Ship' and the 'never' ("), found.single())
-        assertTrue(found.single().endsWith("because rule 'Waive' can change what the constraint reads before the transaction closes, and the compiler does not yet follow that"), found.single())
+        assertEquals(emptyList(), Validator.validate(spec))
+        assertEquals(emptyList(), notices(spec))
     }
 
     private val cancelledOnce = """
@@ -237,11 +232,7 @@ class TransactionConsistencyTest {
 
         assertEquals(emptyList(), thrownByFile, "the validator threw on a spec the parser accepts")
         assertEquals(
-            listOf(
-                "peptides.velle: 1 not settled",
-                "pharmacy.velle: 3 not settled",
-                "65-ask-answer-silence-taken-three-times.velle: 1 not settled",
-            ),
+            emptyList(),
             noticesByFile,
         )
     }
