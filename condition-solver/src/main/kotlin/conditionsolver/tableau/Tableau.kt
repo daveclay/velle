@@ -1037,7 +1037,8 @@ private class Search(
             val atom = if (c is Not) c.inner else c
             when (atom) {
                 is InRefinement -> false
-                is Present -> !values.isExactPresence(atom.value)
+                // A record of the branch always exists, so a test that the record is present holds in every world. A test that the record is absent stays opaque.
+                is Present -> !(c !is Not && atom.value is RecordValue) && !values.isExactPresence(atom.value)
                 // A comparison that reads a call is never exact, even when the other side is a boolean literal.
                 is Compare -> values.readsUnknownCall(plainValue(atom.left)) || values.readsUnknownCall(plainValue(atom.right)) ||
                     !(isBooleanTest(atom) || (if (c is Not) values.isExactNegatedCompare(atom) else values.isExactCompare(atom)))

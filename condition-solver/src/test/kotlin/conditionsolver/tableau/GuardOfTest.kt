@@ -291,8 +291,10 @@ class GuardOfTest {
      * record value inside a collection filter. When the tableau reads such a value, this test expects NotGuarded.
      */
     @Test
-    fun `8 a body that makes the record for another shape is refused in Velle, and could not be told today`() {
-        couldNotTell(asks("(if note == \"x\" then this else none)"), "TellOwner", "no clash")
+    fun `8 a body that makes the record for another shape is not a guard, shown by an Ask whose note is not x`() {
+        val answer = notGuarded(asks("(if note == \"x\" then this else none)"), "TellOwner")
+        val shown = answer.example.toString()
+        assertTrue("note=\"x\"" !in shown, shown)
     }
 
     private fun remind(doneValue: String) = """

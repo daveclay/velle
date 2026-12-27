@@ -12,6 +12,7 @@ import conditionsolver.conditions.Literal
 import conditionsolver.conditions.Never
 import conditionsolver.conditions.Not
 import conditionsolver.conditions.Present
+import conditionsolver.conditions.RecordValue
 import conditionsolver.conditions.Rewriter
 import conditionsolver.conditions.Value
 import conditionsolver.conditions.mayBeAbsent
@@ -121,7 +122,13 @@ private class Lower : Rewriter() {
     private fun foldAbsent(c: Condition): Condition {
         // A derived value is present exactly when its definition is, so the test reads the definition, which the tableau can reason about.
         // The definition can be the literal `none` once the split has chosen the `none` arm of a conditional, so the test is folded again.
-        if (c is Present) return if (isAbsent(c.value)) Never else if (c.value is DerivedValue) foldAbsent(Present(plainValue(c.value))) else c
+        // A record that the question names (the subject, an element, a second record) always exists, so the record is present.
+        if (c is Present) return when {
+            isAbsent(c.value) -> Never
+            c.value is RecordValue -> Always
+            c.value is DerivedValue -> foldAbsent(Present(plainValue(c.value)))
+            else -> c
+        }
         if (c !is Compare) return c
         val leftAbsent = isAbsent(c.left)
         val rightAbsent = isAbsent(c.right)
