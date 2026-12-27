@@ -63,9 +63,17 @@ sealed interface ConstraintVerdict {
      * A sequence of requests and ticks from an empty system reaches a firing of the rule whose transaction the constraint
      * turns away: for a rule that a request sets off, every firing ends so; for a rule that fires without a request,
      * the one that the steps reach. Each of [steps] says what one step does, and the runtime ran every step as the
-     * prover said.
+     * prover said. [refusedWhen] says, as conditions in the spec's terms, which records the firing is refused for,
+     * when the prover could list them.
      */
-    data class Reached(val steps: List<String>) : ConstraintVerdict
+    data class Reached(val steps: List<String>, val refusedWhen: List<String> = emptyList()) : ConstraintVerdict
+
+    /**
+     * Some firings of the rule end their transaction in a state the constraint forbids and some do not. The prover
+     * searched for no sequence of requests, since a request that the constraint turns away is what the constraint is
+     * for when a request sets the rule off.
+     */
+    data object SomeFiringsRefused : ConstraintVerdict
 
     /**
      * The prover found records for which the rule's firing ends in a state the constraint forbids, [state] when the
