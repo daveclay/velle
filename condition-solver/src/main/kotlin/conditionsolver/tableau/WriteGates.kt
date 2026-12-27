@@ -73,4 +73,8 @@ data class GateFinding(
     val search: WitnessResult? = null,
     /** The inputs for which the rule meets a member, described as conditions, when the question could list them. */
     val refusedCases: RefusedCases? = null,
+    /** The written record as the rule names the record, printed: the target of the assignment, or the record that the rule deletes. */
+    val target: String = "",
+    /** The books in which the tableau found that the firing meets a member, when the tableau found such books. */
+    val state: Example? = null,
 )

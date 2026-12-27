@@ -389,6 +389,23 @@ class Refusals(
     }
 
     /**
+     * The answers about writes against `undeletable` and `frozen` alone, for the validator's gate question. The facts that the rules keep are proved first, from
+     * the writes that the tableau could not prove safe without them, so that a gate is judged only in the books that the rules can produce.
+     */
+    fun gateAnswers(): List<GateFinding> {
+        bounds
+        if (findFacts && !inProof) {
+            val proven = searchForFacts(emptyList())
+            if (proven.proven.isNotEmpty()) {
+                facts = proven.proven
+                settledTableau = null
+                betweenTableau = null
+            }
+        }
+        return gateFindings()
+    }
+
+    /**
      * The bounds and the facts that the rules keep, for a caller that wants them without the findings of the report (the refinement map). The search is the one
      * that [run] makes, so the map and the report show the same facts.
      */
@@ -2223,7 +2240,8 @@ class Refusals(
                 if (d.item.target.root in made) continue
                 val gates = declared.filter { it.kind == GateKind.UNDELETABLE }
                 val fromWrites = writes.deletes.filter { w -> w.rule == ctx.name && w.written == Printer.expr(d.item.target) }.flatMap { w -> w.shapes }.toSet()
-                out += askGates(ctx, text, null, gates) { ctx.value(d.item.target) } ?: unresolvedGate(ctx, text, null, gates, fromWrites)
+                val answers = askGates(ctx, text, null, gates) { ctx.value(d.item.target) } ?: unresolvedGate(ctx, text, null, gates, fromWrites)
+                out += answers.map { answer -> answer.copy(target = Printer.expr(d.item.target)) }
             }
             for (a in ctx.body.assigns) {
                 val (prefix, field) = splitTarget(a.item)
@@ -2231,7 +2249,8 @@ class Refusals(
                 if (prefix.root in made) continue
                 val gates = declared.filter { it.freezes(field) }
                 val fromWrites = writes.assigns.filter { w -> w.rule == ctx.name && w.written == Printer.expr(a.item.target) }.flatMap { w -> w.shapes }.toSet()
-                out += askGates(ctx, text, field, gates) { ctx.value(prefix) } ?: unresolvedGate(ctx, text, field, gates, fromWrites)
+                val answers = askGates(ctx, text, field, gates) { ctx.value(prefix) } ?: unresolvedGate(ctx, text, field, gates, fromWrites)
+                out += answers.map { answer -> answer.copy(target = Printer.expr(a.item.target)) }
             }
         }
         return out
@@ -2322,7 +2341,7 @@ class Refusals(
         return GateFinding(ctx.name, g.kind, g.refinement, text, field, GateAnswer.COULD_NOT_TELL,
             "The tableau suspects an error: the rule $gateWord when its trigger holds. $said The checker reports an error only when the witness search finds a sequence of transactions from empty books " +
                 "that reaches a state in which the rule fires on a member, and $stop. The books of the tableau may be a state that no act and no rule can produce, so the spec is allowed.",
-            suspected = true, example = sketch, search = result)
+            suspected = true, example = sketch, search = result, state = example)
     }
 
     // ── A required field that a selection may leave empty ───────────────────

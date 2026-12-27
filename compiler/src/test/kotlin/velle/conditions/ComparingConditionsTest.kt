@@ -188,8 +188,8 @@ class ComparingConditionsTest {
     fun `V27 - a delete that can reach an undeletable state is refused with the record`() {
         assertEquals(
             listOf("[V27] rule 'ApplyDiscard' deletes a 'Listing' ('delete listing'), but a member of 'PricedListing' is undeletable, " +
-                "and it can delete a member of 'PricedListing', for example when the rule fires for a Discard with listing the Listing " +
-                "below, and a Listing with price 101. Condition the rule so it deletes only records outside 'PricedListing', such as " +
+                "and these steps from an empty system lead to a firing that deletes a member: (1) a Listing request with price 101; " +
+                "(2) a Discard request with listing the Listing from step 1. Condition the rule so it deletes only records outside 'PricedListing', such as " +
                 "'not (listing is PricedListing)', so a refused delete is kept as data (Reference §8, \"Frozen fields\")"),
             assertRefusedBy("V27", gate("listing.price > 50")),
         )

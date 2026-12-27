@@ -5,6 +5,8 @@ import velle.NotExpr
 import velle.RefNot
 import velle.proof.ConditionEngine
 import velle.proof.ConditionEngines
+import velle.proof.GateQuestion
+import velle.proof.GateVerdict
 import velle.solver.Solver
 
 /** One question about a rule's body alone: the name of the rule. */
@@ -65,7 +67,7 @@ data class ConditionQuestion(val base: String, val conditions: List<Condition>)
 class ConditionProver(
     private val model: Model,
     /** The engine that answers the questions about conditions, a rule's body, and a rule taking its own record in. */
-    engine: ConditionEngine = ConditionEngines.forModel(model),
+    private val engine: ConditionEngine = ConditionEngines.forModel(model),
     /** How a question about a rule's body is answered the first time. */
     private val askingOfBody: (velle.RuleDecl) -> ConditionAnswer = { rule -> engine.staysInItsCondition(rule) },
     /** How the question whether a rule's body takes its own record into another rule's condition is answered the first time. */
@@ -92,6 +94,9 @@ class ConditionProver(
      * adds nothing of its own, since the fault is Velle's and not the author's.
      */
     val faults: Set<String> get() = (conditionAnswers.answers + bodyAnswers.answers + constraintAnswers.answers).mapNotNull { answer -> faultMessage(answer) }.toCollection(linkedSetOf())
+
+    /** What the engine says of the write that [question] names against the gate of its refinement, asked once and kept by the engine. */
+    fun gateVerdict(question: GateQuestion): GateVerdict = engine.gateVerdict(question)
 
     /** Can every one of [conditions] hold for one record of [base]? */
     fun canAllHold(base: String, conditions: List<Condition>): ConditionAnswer =

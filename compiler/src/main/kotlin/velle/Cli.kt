@@ -1,5 +1,7 @@
 package velle
 
+import velle.proof.ConditionEngines
+import velle.proof.WitnessSearchLength
 import velle.solver.SolverUnavailable
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -54,12 +56,13 @@ object Cli {
     val usage = listOf(
         "Usage:",
         "",
-        "    velle validate <draft.velle>",
+        "    velle validate <draft.velle> [--search-longer]",
         "    velle compare <before.velle> <after.velle>",
         "    velle describe <draft.velle> [<Name>]",
         "    velle try <draft.velle> <scenario.json>",
         "",
-        "`validate` says whether the draft validates, and if not, why.",
+        "`validate` says whether the draft validates, and if not, why. With `--search-longer` it tries longer sequences of",
+        "requests when it looks for one that leads to a problem.",
         "`compare` says what changed from one version of a spec to another. Both must validate.",
         "`describe` says what the draft says, or with a Name, what it says about that shape, act, refinement, or rule.",
         "`try` runs a scenario's steps on the draft, from an empty system, and says what each step did.",
@@ -84,7 +87,7 @@ object Cli {
         val subcommand = arguments.firstOrNull() ?: return usageOutcome()
         val operands = arguments.drop(1)
         return when (subcommand) {
-            "validate" -> if (operands.size == 1) validate(operands[0]) else usageOutcome()
+            "validate" -> validateCommand(operands)
             "compare" -> if (operands.size == 2) compare(operands[0], operands[1]) else usageOutcome()
             "describe" -> if (operands.size in 1..2) describe(operands[0], operands.getOrNull(1)) else usageOutcome()
             else -> usageOutcome()
@@ -92,6 +95,17 @@ object Cli {
     }
 
     private fun usageOutcome() = CommandOutcome(usage, CommandOutcome.USAGE)
+
+    /** `validate <draft>`, or `validate --search-longer <draft>`, which searches longer for a sequence of requests that leads to a problem. */
+    private fun validateCommand(operands: List<String>): CommandOutcome {
+        val searchLonger = SEARCH_LONGER in operands
+        val paths = operands.filter { operand -> operand != SEARCH_LONGER }
+        if (paths.size != 1) return usageOutcome()
+        val length = if (searchLonger) WitnessSearchLength.LONG else WitnessSearchLength.SHORT
+        return ConditionEngines.searching(length) { validate(paths.single()) }
+    }
+
+    private const val SEARCH_LONGER = "--search-longer"
 
     fun validate(path: String): CommandOutcome = validated(path, Draft.read(path))
 
