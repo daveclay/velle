@@ -103,7 +103,7 @@ class TableauConditionEngine(
         is GuardAnswer.NotGuarded -> confirmed(answer.example, read) { converted -> Replay.ofBody(model, converted, rule) }
         is GuardAnswer.CouldNotTell ->
             if (answer.notReasonedAbout.isNotEmpty()) couldNotTell(notReasonedAbout(answer.notReasonedAbout))
-            else couldNotTell("the condition solver cannot follow the rule: ${answer.reason}")
+            else couldNotTell(BODY_NOT_FOLLOWED)
     }
 
     /** Shown wrong when the runtime confirms [example] by [replay]; otherwise not proven, with the reason. */
@@ -120,8 +120,9 @@ class TableauConditionEngine(
     }
 
     private fun notReasonedAbout(opaque: List<String>): String {
-        val named = opaque.distinct().take(MOST_NAMED).joinToString(", ") { part -> "`$part`" }
-        val more = (opaque.distinct().size - MOST_NAMED).takeIf { count -> count > 0 }?.let { count -> ", and $count more" } ?: ""
+        val inAuthorsTerms = opaque.map { part -> inAuthorsTerms(part) }
+        val named = inAuthorsTerms.distinct().take(MOST_NAMED).joinToString(", ") { part -> "`$part`" }
+        val more = (inAuthorsTerms.distinct().size - MOST_NAMED).takeIf { count -> count > 0 }?.let { count -> ", and $count more" } ?: ""
         return if (named.isEmpty()) "it does not reason exactly about every part of the condition" else "it does not reason exactly about $named$more"
     }
 
@@ -132,7 +133,7 @@ class TableauConditionEngine(
         try {
             asking()
         } catch (failure: Exception) {
-            couldNotTell("the condition solver failed on the question (${failure::class.simpleName}: ${failure.message})")
+            couldNotTell("the prover failed on the question (${failure::class.simpleName}: ${failure.message})")
         }
 
     private companion object {
@@ -141,6 +142,20 @@ class TableauConditionEngine(
         const val TOO_MUCH_WORK = "the question takes more work than the compiler allows itself"
         const val LEAVING = "it fires when a record leaves its condition, and the compiler proves only that a firing takes a record out of a condition"
         const val NO_SHAPE = "its condition names no shape the compiler knows"
+        const val BODY_NOT_FOLLOWED = "it does not follow everything the body of the rule does to the record"
+
+        /** The record the question is about, printed as a shape and the number 0 before a field, such as `Product#0.` in `Product#0.code`. */
+        private val QUESTIONED_RECORD = Regex("""\b[A-Z][A-Za-z0-9_]*#0\.""")
+
+        /** Another record of the question, printed as a shape and a number, such as `Product#2`. */
+        private val OTHER_RECORD = Regex("""\b([A-Z][A-Za-z0-9_]*)#[1-9][0-9]*""")
+
+        /**
+         * A part of a condition, as the tableau solver prints the part, in the words an author writes: the record the question is
+         * about is the field's own record, so `length(Product#0.code)` reads `length(code)`, and another record reads by its shape.
+         */
+        fun inAuthorsTerms(printed: String): String =
+            OTHER_RECORD.replace(QUESTIONED_RECORD.replace(printed.replace("this.", ""), ""), "another $1")
         val NO_CONDITION = Condition.Predicate(velle.BoolLit(true), "")
     }
 }

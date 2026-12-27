@@ -302,6 +302,8 @@ class ComparingConditionsTest {
         """.trimIndent()
         val v18 = assertRefusedBy("V18", source)
         assertTrue(v18.single().startsWith("[V18] a CloseAccount with seller the Seller below"), v18.single())
+        // the Listing holds the Seller, so 'seller is not held' is false and ApplyClose does not answer: the example needs the Listing
+        assertTrue("a Listing with seller the Seller above" in v18.single(), v18.single())
     }
 
     @Test

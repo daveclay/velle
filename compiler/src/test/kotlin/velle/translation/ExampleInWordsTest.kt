@@ -45,6 +45,16 @@ class ExampleInWordsTest {
     }
 
     @Test
+    fun `records past the tenth of one shape take the English ordinal suffix`() {
+        val records = (1L..23L).map { place -> record("Fill", place) }
+        val manyFills = example(records.first(), linkedMapOf(*records.map { fill -> fill to mapOf("lot" to ExampleValue.Absent) }.toTypedArray()))
+        val words = manyFills.describedInWords("Fill")
+        listOf("an 11th Fill", "a 12th Fill", "a 13th Fill", "a 21st Fill", "a 22nd Fill", "a 23rd Fill").forEach { expected ->
+            assertEquals(true, expected in words, "expected \"$expected\" in: $words")
+        }
+    }
+
+    @Test
     fun `a record that refers to itself is said to, and one that refers to the first record names it`() {
         val manager = record("Employee", 1)
         val report = record("Employee", 2)
