@@ -176,6 +176,11 @@ message, and every chat message.
   exist, create it.
 - A document that uses labels (D3, probe J, finding C1) holds the complete
   roster resolving every label it uses, updated in the same edit.
+- A check is never named by its identifier alone (Dave, 2026-12-27: "V5"
+  means nothing to him). Name the check's category from
+  `wiki/Normative/checks.md` beside the identifier, and what the check found
+  where that helps: "V5 (a rule touches a record it may not touch: a write
+  to a frozen field)". A group of checks is named by the category alone.
 - Say "query" for one read request. "Question" is reserved for the
   questions for Dave.
 - No em-dashes. Start a new sentence instead. Dates are absolute.
