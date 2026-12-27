@@ -279,4 +279,15 @@ class ConditionsTest {
         val printed = ConditionPrinter.print(condition)
         assertTrue("penalty" in printed && "UNRESOLVED" !in printed, printed)
     }
+
+    @Test
+    fun `is held on a text reads as false, as Velle's runtime reads a value that is not a record`() {
+        val spec = """
+            act Seller { name: text }
+            act Listing { title: text, seller: one Seller }
+            shape Probe = Listing where seller.name is held
+        """.trimIndent()
+        val condition = Conditions(Model(Parser.parse(spec)), readHeld = true).refinement("Probe")!!.condition
+        assertEquals(Never, condition)
+    }
 }

@@ -330,7 +330,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     private fun held(e: IsExpr, scope: Scope): Condition {
         val subject = value(e.subject, scope)
         if (subject is UnresolvedValue) return unresolved(e, subject.why)
-        val shape = shapeOf(subject) ?: return unresolved(e, "'is held' on something that is not a record")
+        // Velle's runtime reads `is held` on a value that is not a record, such as a text, as false, because no record points at a value.
+        val shape = shapeOf(subject) ?: return if (typeOf(subject) != null) Never else unresolved(e, "'is held' on something that is not a record")
         val holders = model.holdingFields(shape)
         val parts = holders.map { h ->
             atLeast(1, Collection(Related(subject, Relationship(h.shape, h.field, shape, Direction.BACKWARD, false)), h.shape, null))
