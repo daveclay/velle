@@ -54,6 +54,32 @@ class ConstraintVerdictTest {
         assertEquals(ConstraintVerdict.Kept, verdictOf(model, "TakeBackTool"))
     }
 
+    @Test
+    fun `a nightly delete of a record that the constraint reads as a collection reaches a forbidden firing`() {
+        val model = specOf("../compiler/src/test/resources/diagnostics/V26-nightly-delete-forbidden.velle")
+        val verdict = verdictOf(model, "DropDisputed")
+        val reached = assertIs<ConstraintVerdict.Reached>(verdict, verdict.toString())
+        assertTrue(reached.steps.any { step -> "Dispute" in step }, reached.steps.toString())
+    }
+
+    @Test
+    fun `a nightly delete of a record that the constraint reads as a collection is kept when another record stays in the collection`() {
+        val model = Model(Parser.parse("""
+            act Order {
+                shipped: boolean
+            }
+            shape Payment {
+                order: one Order
+                disputed: boolean
+            }
+            never (Order where shipped and not exists Payment for this)
+            rule DropDisputed when (Payment where disputed and count(order.payments) > 1) on Nightly {
+                delete this
+            }
+        """.trimIndent()))
+        assertEquals(ConstraintVerdict.Kept, verdictOf(model, "DropDisputed"))
+    }
+
     private fun customersAndOrders(rule: String) = """
         act Customer {
             name: text

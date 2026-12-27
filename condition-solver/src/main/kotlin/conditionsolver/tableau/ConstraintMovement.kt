@@ -147,6 +147,11 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
          * other questions stop at the write with [unsupported].
          */
         val readThroughLink: Boolean = false,
+        /**
+         * Whether the write is a delete of records that the constraint reads as a collection. The constraint question of [Refusals] follows such a
+         * delete, reading each collection without the deleted record, and the other questions stop at the delete with [unsupported].
+         */
+        val deletesFromCollection: Boolean = false,
     ) {
         enum class Kind { ASSIGN, CREATE, DELETE }
     }
@@ -198,7 +203,7 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
             for (d in writes.deletes) if (sameShape(c.elementShape, d.shapes)) {
                 out += Move(d.rule, Move.Kind.DELETE, d.shape, null, null,
                     "the rule ${d.rule} deletes ${d.shape} records, which the constraint reads as a collection of ${c.elementShape} records",
-                    "the rule deletes ${d.shape} records that the constraint reads as a collection")
+                    "the rule deletes ${d.shape} records that the constraint reads as a collection", deletesFromCollection = true)
             }
         }
         for (f in reads.fields) {

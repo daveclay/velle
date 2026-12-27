@@ -3,6 +3,7 @@ package velle.constraints
 import velle.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * What the error for a rule that fires without a request says of the problem (Reference §21, "What the compiler
@@ -171,6 +172,14 @@ class ProblemOfAFiringInWordsTest {
             Payment from { order: order, amount: amount, disputed: false }
         }
 
+        transient act Ship {
+            order: one Order
+        }
+
+        rule ApplyShip when Ship {
+            order.shipped = true
+        }
+
         transient act Dispute {
             payment: one Payment
         }
@@ -267,9 +276,11 @@ class ProblemOfAFiringInWordsTest {
 
     @Test
     fun `a rule that deletes names the fields the rule's condition says nothing about`() {
-        assertEquals(
-            "a record the rule applies to: a Payment with order the Order below, and an Order. The constraint reads 'Order.shipped' and 'Payment.order', and the condition of 'DropDisputed' says nothing about those fields.",
-            forWhichRecords(droppingDisputedPayments),
+        assertEquals("a record the rule applies to", forWhichRecords(droppingDisputedPayments))
+        val error = Validator.validate(droppingDisputedPayments).single().toString()
+        assertTrue(
+            "The constraint reads 'Order.shipped' and 'Payment.order', and the condition of 'DropDisputed' says nothing about those fields." in error,
+            error,
         )
     }
 

@@ -569,7 +569,7 @@ class Refusals(
                 "The forbidden configuration reads ${m.shape} records only in a way that $what $effect, so the write cannot produce the forbidden configuration.", readState = ctx.readState)
         }
         return try {
-            moves.filterNot { move -> move.readThroughLink }.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
+            moves.filterNot { move -> move.readThroughLink || move.deletesFromCollection }.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
             val asked = askedForConstraint(ctx, c, moves)
             write = asked.write
             conclude(ctx, label, asked.write, listOf(asked.post), movers = { moversOfConstraint(c) }, classify = true,
@@ -685,7 +685,10 @@ class Refusals(
     private fun askedForConstraint(ctx: RuleContext, c: StoredRecordConstraint, moves: List<ConstraintMovement.Move>): Asked {
         val creations = ctx.body.creates.filter { s -> moves.any { it.kind == ConstraintMovement.Move.Kind.CREATE && it.shape == s.item.shape } }
         val assigns = ctx.body.assigns.filter { s -> moves.any { it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == Printer.expr(s.item.target) } }
-        if (moves.any { it.kind == ConstraintMovement.Move.Kind.DELETE }) throw Unsupported("The rule deletes records that the constraint reads")
+        if (moves.any { it.kind == ConstraintMovement.Move.Kind.DELETE }) {
+            if (creations.isNotEmpty() || assigns.isNotEmpty()) throw Unsupported("The rule deletes records that the constraint reads, and also writes what the constraint reads")
+            return deletedFromCollections(ctx, c)
+        }
         if ((creations + assigns).any { it.inLoop }) throw Unsupported("The write sits inside a for each block, so the rule writes many records, and the first version follows one record")
         if (assigns.any { it.item.filter != null }) throw Unsupported("The assignment has a filtered left side, so the rule writes many records")
         return when {
@@ -750,6 +753,50 @@ class Refusals(
             }
         }.condition(expanded)
         return found
+    }
+
+    // ── Deletion ────────────────────────────────────────────────────────────
+
+    /**
+     * The written state for a rule that deletes one record which the constraint reads as a member of a collection: some record of the constraint's shape meets the forbidden
+     * configuration once every collection of the deleted record's shape is read without the deleted record.
+     */
+    private fun deletedFromCollections(ctx: RuleContext, c: StoredRecordConstraint): Asked {
+        val statement = ctx.body.deletes.singleOrNull() ?: throw Unsupported("The rule deletes several records, and the first version follows one deletion")
+        if (statement.inLoop) throw Unsupported("The deletion sits inside a for each block, so the rule deletes many records, and the first version follows one record")
+        val deleted = ctx.value(statement.item.target)
+        val deletedShape = shapeOf(deleted) ?: throw Unsupported("The deleted record is not a plain record")
+        val constrained = RecordValue(Element(0, c.base))
+        val anchored = Expansion.Substituter(constrained).condition(c.expanded)
+        val parts = mutableListOf(WithoutRecord(deleted, shapesNamed(deletedShape)).condition(anchored))
+        // Between commits the constraint may already be broken before the delete, and the question is about the delete.
+        if (!ctx.booksRead) parts += normalize(Not(anchored))
+        // The deleted record itself leaves the books, so the constraint no longer judges the deleted record.
+        if (sameShape(c.base, shapesNamed(deletedShape))) parts += Compare(CompareOp.NE, constrained, deleted)
+        val post = atLeast(1, Collection(AllOf(c.base), c.base, normalize(and(parts))))
+        return Asked("the deletion of ${Printer.expr(statement.item.target)}", post, listOf(PlannedWrite.Delete(deleted)))
+    }
+
+    /** Reads every collection of the [deletedShapes] without the [deleted] record, as the books hold the collection after the delete. */
+    private inner class WithoutRecord(val deleted: Value, val deletedShapes: Set<String>) : Unnamed() {
+        override fun condition(c: Condition): Condition = when (val rebuilt = super.condition(c)) {
+            is AtLeast -> AtLeast(rebuilt.n, without(rebuilt.collection))
+            is AtMost -> AtMost(rebuilt.n, without(rebuilt.collection))
+            else -> rebuilt
+        }
+
+        override fun value(v: Value): Value = when (val rebuilt = super.value(v)) {
+            is Count -> Count(without(rebuilt.collection))
+            is Sum -> rebuilt.copy(collection = without(rebuilt.collection))
+            is Latest -> Latest(without(rebuilt.collection), rebuilt.keys, rebuilt.greatest)
+            else -> rebuilt
+        }
+
+        private fun without(collection: Collection): Collection {
+            if (!sameShape(collection.elementShape, deletedShapes)) return collection
+            val notDeleted = Compare(CompareOp.NE, RecordValue(Element(0, collection.elementShape)), deleted)
+            return Collection(collection.source, collection.elementShape, normalize(and(listOfNotNull(collection.where, notDeleted))))
+        }
     }
 
     // ── Creation ────────────────────────────────────────────────────────────
