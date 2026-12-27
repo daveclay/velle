@@ -6,8 +6,8 @@ Each spec is validated twice, both times with the prover. In the first run Z3 an
 ## Summary
 
 - Specs compared: 306.
-- Specs whose diagnostics are the same in both runs: 300.
-- Specs whose diagnostics differ: 6.
+- Specs whose diagnostics are the same in both runs: 304.
+- Specs whose diagnostics differ: 2.
 - Specs that did not reach the validator under one engine or both: 3.
   - With Z3 behind the prover, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
   - With the prover alone, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
@@ -15,16 +15,16 @@ Each spec is validated twice, both times with the prover. In the first run Z3 an
   - With the prover alone, `working-docs/examples/survey/43-tolerates-names-oq-tag-refused.velle`: VelleSyntaxError: a never signs 'tolerates contention' only (OQ40), found LIDENT('loss') (at 12:44)
   - With Z3 behind the prover, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
   - With the prover alone, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
-- Time spent validating: 24 seconds with Z3 behind the prover, 20 seconds with the prover alone.
+- Time spent validating: 22 seconds with Z3 behind the prover, 19 seconds with the prover alone.
 - The specs that took longest with the prover alone:
-  - `condition-solver/mutants/membership/mem-flag-offbyone.velle`: 9114 ms, against 10322 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1375 ms, against 1383 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-correction-dropped-write.velle`: 1264 ms, against 1792 ms with Z3 behind the prover.
-  - `examples/pharmacy/pharmacy.velle`: 1213 ms, against 1247 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1204 ms, against 1230 ms with Z3 behind the prover.
-  - `condition-solver/mutants/membership/mem-open-flag-created-twice.velle`: 1174 ms, against 1406 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1168 ms, against 1184 ms with Z3 behind the prover.
-  - `condition-solver/mutants/membership/mem-open-guard-dropped.velle`: 701 ms, against 734 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-flag-offbyone.velle`: 8574 ms, against 8873 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1389 ms, against 1400 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-correction-dropped-write.velle`: 1274 ms, against 1846 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1211 ms, against 1220 ms with Z3 behind the prover.
+  - `examples/pharmacy/pharmacy.velle`: 1197 ms, against 1247 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1187 ms, against 1209 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-open-flag-created-twice.velle`: 1183 ms, against 2164 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-open-guard-dropped.velle`: 716 ms, against 742 ms with Z3 behind the prover.
 
 ## Specs whose verdict changes
 
@@ -39,23 +39,9 @@ A message that says "cannot prove" is one where the run settled the question nei
 
 | Check | What differs | Diagnostics |
 |---|---|---|
-| A11 | only Z3 behind the prover gives the diagnostic | 2 |
-| V10 | both settle the question, and the wording differs | 2 |
 | V41 | only the prover alone gives the diagnostic | 2 |
 
 ## Differences by spec
-
-### `compiler/src/test/resources/diagnostics/V10-nightly-assignment-forbidden.velle`
-
-- V10, both settle the question, and the wording differs:
-  - With Z3 behind the prover, error: [V10] rule 'CloseDormant' assigns 'Account.closed' on the schedule Nightly, which no request sets off, and the 'never' (Account where closed and (balance > 0)) forbids that for a DormantAccount where balance > 0, and these steps from an empty system lead to such a firing: (1) an Account request with owner "text 1", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'CloseDormant' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
-  - With the prover alone, error: [V10] rule 'CloseDormant' assigns 'Account.closed' on the schedule Nightly, which no request sets off, and the 'never' (Account where closed and (balance > 0)) forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) an Account request with owner "text 1", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks. The constraint reads 'Account.balance', and the condition of 'CloseDormant' says nothing about that field. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'CloseDormant' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
-
-### `compiler/src/test/resources/diagnostics/V10-nightly-assignment-reads-another-shape.velle`
-
-- V10, both settle the question, and the wording differs:
-  - With Z3 behind the prover, error: [V10] rule 'SuspendLate' assigns 'Customer.suspended' on the schedule Nightly, which no request sets off, and the 'never' (Order where open and customer.suspended) forbids that for a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above, and these steps from an empty system lead to such a firing: (1) a Customer request with name "text 1" and suspended false; (2) an Invoice request with overdue true and customer the Customer from step 1; (3) an Order request with open true and customer the Customer from step 1; (4) the schedule Nightly ticks. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'SuspendLate' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
-  - With the prover alone, error: [V10] rule 'SuspendLate' assigns 'Customer.suspended' on the schedule Nightly, which no request sets off, and the 'never' (Order where open and customer.suspended) forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a Customer request with name "text 1" and suspended false; (2) an Invoice request with overdue true and customer the Customer from step 1; (3) an Order request with open true and customer the Customer from step 1; (4) the schedule Nightly ticks. The constraint reads 'Order.open' and 'Order.customer', and the condition of 'SuspendLate' says nothing about those fields. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'SuspendLate' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
 
 ### `condition-solver/mutants/membership/mem-open-flag-created-twice.velle`
 
@@ -66,14 +52,4 @@ A message that says "cannot prove" is one where the run settled the question nei
 
 - V41, only the prover alone gives the diagnostic:
   - With the prover alone, notice: [V41] the compiler could not tell whether rule 'ApplyRelabel' and the 'never' (Submission where (parentLabel is some) and (parent is none)) can both take effect, because the question takes more work than the compiler allows itself
-
-### `working-docs/examples/survey/73-after-handling-on-request-accepted.velle`
-
-- A11, only Z3 behind the prover gives the diagnostic:
-  - With Z3 behind the prover, advisory: [A11] the 'never' (Withdraw where account.balance < 0) is read when a Withdraw arrives, before rule 'ApplyWithdrawal' assigns 'Account.balance'. The sentence turns away a Withdraw that finds the Account in that state, and does not stop a Withdraw that leaves the Account in that state. If the sentence is about the Account once the Withdraw is handled, write the sentence over 'Account' (Reference §21)
-
-### `working-docs/examples/survey/73-after-handling-refusal-turns-nothing-away-accepted.velle`
-
-- A11, only Z3 behind the prover gives the diagnostic:
-  - With Z3 behind the prover, advisory: [A11] the 'never' (FillPrescription where prescription.remaining < 0) is read when a FillPrescription arrives, before rule 'RecordFill' assigns 'Prescription.remaining'. The sentence turns away a FillPrescription that finds the Prescription in that state, and does not stop a FillPrescription that leaves the Prescription in that state. If the sentence is about the Prescription once the FillPrescription is handled, write the sentence over 'Prescription' (Reference §21)
 

@@ -2,6 +2,8 @@ package velle.validation
 
 import velle.*
 import velle.spec.subExpressionsOf
+import velle.translation.Condition
+import velle.translation.ConditionAnswer
 import velle.translation.FiringMoment
 import velle.translation.RecordsPointingAtTheRule
 
@@ -33,11 +35,16 @@ import velle.translation.RecordsPointingAtTheRule
 private class NoConditionInWords : Exception()
 
 /** The value [rule] assigns to each field of its own record, by the field's name. A filtered or a longer left side is left out. */
-private class AssignedValues(rule: RuleDecl) {
-    private val valueByField: Map<String, Expr> = rule.body.filterIsInstance<Assignment>()
-        .filter { assignment -> assignment.filter == null }
-        .mapNotNull { assignment -> ownFieldOf(assignment.target)?.let { field -> field to assignment.value } }
-        .toMap()
+private class AssignedValues private constructor(private val valueByField: Map<String, Expr>) {
+    constructor(rule: RuleDecl) : this(
+        rule.body.filterIsInstance<Assignment>()
+            .filter { assignment -> assignment.filter == null }
+            .mapNotNull { assignment -> ownFieldOf(assignment.target)?.let { field -> field to assignment.value } }
+            .toMap(),
+    )
+
+    /** The values of every field but [field]. */
+    fun without(field: String): AssignedValues = AssignedValues(valueByField - field)
 
     val fields: Set<String> get() = valueByField.keys
 
@@ -63,6 +70,11 @@ private fun firstFieldOf(path: PathExpr): String? =
 internal fun Validator.confirmedProblemCondition(rule: RuleDecl, never: NeverDecl): Expr? {
     val base = model.baseOfExpr(rule.condition) ?: return null
     val written = problemConditionAsWritten(rule, never, base) ?: return null
+    val exact = ExactReplacement.of(model, rule, base)
+    if (exact != null && exact.isExactFor(never.target)) {
+        val halves = HalvesOfTheProblem(halvesOf(written)) { half -> canHoldBeforeAFiring(rule, base, Condition.Predicate(half, base)) }
+        if (halves.allSettled) return halves.thatCanHold()
+    }
     val halvesThatCanHold = halvesOf(written).filter { half -> appliesToAForbiddenRecord(rule.narrowedTo(half, "half ${Printer.expr(half)}", base), never) }
     if (halvesThatCanHold.isEmpty()) return null
     val condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) }
@@ -242,6 +254,13 @@ internal fun Validator.fieldsTheRuleSaysNothingAbout(rule: RuleDecl, never: Neve
 private fun Validator.confirmedProblemThroughAReference(rule: RuleDecl, never: NeverDecl): RecordsPointingAtTheRule? {
     val base = model.baseOfExpr(rule.condition) ?: return null
     val written = recordsPointingAsWritten(rule, never, base) ?: return null
+    val exact = ExactReplacement.of(model, rule, base)
+    if (exact != null && exact.isExactThroughTheReference(never.target, written.reference)) {
+        val halves = HalvesOfTheProblem(halvesOf(written.condition)) { half ->
+            canHoldBeforeAFiring(rule, base, Condition.Predicate(someRecordPointsAtIt(written.copy(condition = half)), base))
+        }
+        if (halves.allSettled) return halves.thatCanHold()?.let { condition -> written.copy(condition = condition) }
+    }
     val halvesThatCanHold = halvesOf(written.condition).filter { half -> appliesToAForbiddenRecord(rule.withOnePointing(written.copy(condition = half), base), never) }
     if (halvesThatCanHold.isEmpty()) return null
     val pointing = written.copy(condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) })
@@ -323,4 +342,116 @@ private fun Validator.recordsOfTheRuleAndThosePointingAtIt(rule: RuleDecl, point
     val base = model.baseOfExpr(rule.condition)
     val where = if (pointing.condition == BoolLit(true)) "" else " where ${Printer.expr(pointing.condition)}"
     return "${Sentences.withArticle(Printer.refExpr(rule.condition))}, and ${Sentences.withArticle(pointing.shape)}$where with ${pointing.reference} the $base above"
+}
+
+// ── The records named without a solver ───────────────────────────────────
+//
+// When a rule's body only assigns fields of the rule's own record, from values
+// read before the body, the replacement above is exact: a firing leaves a
+// record forbidden exactly when the written condition held of the record
+// before the firing, and the firing touches no other record. Then two of the
+// three things the solver confirms hold by construction, and the third, which
+// halves of the condition can hold of a record the rule fires for, is a
+// question about one record before the firing, which the prover answers.
+
+/**
+ * The fields that [rule] assigns, when the rule's body only assigns fields of its own record from values that read no
+ * field another statement assigns, and the rule fires for a record that meets its condition; otherwise no [ExactReplacement] is made.
+ */
+private class ExactReplacement private constructor(private val model: Model, private val base: String, private val assigned: AssignedValues) {
+
+    companion object {
+        fun of(model: Model, rule: RuleDecl, base: String): ExactReplacement? {
+            if (rule.leaving) return null
+            val assignsOnlyOwnFields = rule.body.all { statement ->
+                statement is Assignment && statement.filter == null && ownFieldOf(statement.target) != null
+            }
+            if (!assignsOnlyOwnFields) return null
+            val assigned = AssignedValues(rule)
+            val valuesReadAnotherAssignment = assigned.fields.any { field ->
+                val others = ExactReplacement(model, base, assigned.without(field))
+                others.readsAnAssignedField(assigned.valueOf(field)!!, base)
+            }
+            return if (valuesReadAnotherAssignment) null else ExactReplacement(model, base, assigned)
+        }
+    }
+
+    /** Whether [target], a constraint over the rule's own shape, reads an assigned field only where [Replacement] writes the assigned value. */
+    fun isExactFor(target: RefExpr): Boolean = when (target) {
+        is RefName -> isExactForNamed(target)
+        is RefNot -> isExactFor(target.inner)
+        is RefAnd -> isExactFor(target.left) && isExactFor(target.right)
+        is RefOr -> isExactFor(target.left) && isExactFor(target.right)
+    }
+
+    /** Whether [target], a constraint over another shape, reads an assigned field only as `reference.field`, where [ThroughAReference] writes the value. */
+    fun isExactThroughTheReference(target: RefExpr, reference: String): Boolean {
+        val named = target as? RefName ?: return false
+        val where = named.where ?: return false
+        return isExactExpression(where, named.name) { path -> path.root == reference && path.segs.size == 1 && path.segs.single().name in assigned.fields }
+    }
+
+    private fun isExactForNamed(target: RefName): Boolean {
+        val membershipIsExact = target.name == base || isExactMembership(target.name)
+        val scope = if (target.name in model.shapes || target.name in model.refinements) target.name else base
+        val whereIsExact = target.where?.let { where -> isExactExpression(where, scope) { path -> ownFieldOf(path) in assigned.fields } } ?: true
+        return membershipIsExact && whereIsExact
+    }
+
+    /** A refinement that reads no assigned field is unchanged by the body; one that does is replaced by its own condition, which must be exact too. */
+    private fun isExactMembership(refinementName: String): Boolean {
+        val refinement = model.refinements[refinementName] ?: return false
+        val readsAnAssignedField = model.predicateSummary(refinementName).fields.any { (shape, field) -> shape == base && field in assigned.fields }
+        return !readsAnAssignedField || isExactFor(refinement.expr)
+    }
+
+    private fun isExactExpression(expression: Expr, scope: String, isReplaced: (PathExpr) -> Boolean): Boolean = when (expression) {
+        is Binary -> isExactExpression(expression.left, scope, isReplaced) && isExactExpression(expression.right, scope, isReplaced)
+        is NotExpr -> isExactExpression(expression.inner, scope, isReplaced)
+        is UnaryMinus -> isExactExpression(expression.inner, scope, isReplaced)
+        is PathExpr -> isReplaced(expression) || !readsAnAssignedField(expression, scope)
+        is IsExpr -> isExactTest(expression, scope)
+        else -> !readsAnAssignedField(expression, scope)
+    }
+
+    /** `this is Refinement` is replaced as a membership is; any other test must read no assigned field. */
+    private fun isExactTest(test: IsExpr, scope: String): Boolean {
+        val refinement = test.refinement
+        val isOfTheRecordItself = test.subject == PathExpr("this") && test.kind == "refinement" && refinement != null && scope == base
+        return if (isOfTheRecordItself) isExactMembership(refinement!!) else !readsAnAssignedField(test, scope)
+    }
+
+    /** Whether [expression], read on a record of [scope], reads an assigned field of the rule's shape, through a derived property or a collection too. */
+    fun readsAnAssignedField(expression: Expr, scope: String): Boolean {
+        val reads = ReadSummary().also { summary -> model.collectExpr(expression, scope, summary) }
+        return reads.fields.any { (shape, field) -> shape == base && field in assigned.fields }
+    }
+}
+
+/** Each half of a written condition, with whether the half can hold of a record the rule fires for: true, false, or null when the prover cannot tell. */
+private class HalvesOfTheProblem(halves: List<Expr>, canHold: (Expr) -> Boolean?) {
+    private val answers: List<HalfAnswer> = halves.map { half -> HalfAnswer(half, canHold(half)) }
+
+    private data class HalfAnswer(val half: Expr, val canHold: Boolean?)
+
+    val allSettled: Boolean get() = answers.all { answer -> answer.canHold != null }
+
+    /** The halves that can hold, joined by `or`, or null when none can. */
+    fun thatCanHold(): Expr? =
+        answers.filter { answer -> answer.canHold == true }.map { answer -> answer.half }.reduceOrNull { left, right -> Binary("or", left, right) }
+}
+
+/**
+ * Whether [extra] can hold of a record that [rule] fires for, before the firing, with every constraint over the rule's
+ * shape kept: true when the prover shows such a record, false when none can be, and null when the prover cannot tell.
+ */
+private fun Validator.canHoldBeforeAFiring(rule: RuleDecl, base: String, extra: Condition): Boolean? {
+    val constraintsKept = model.nevers
+        .filter { never -> model.baseOfExpr(never.target) == base && !model.summaryOfRefExpr(never.target).readsTime }
+        .map { never -> Condition.Membership(RefNot(never.target)) }
+    return when (conditions.canAllHold(base, listOf(Condition.Membership(rule.condition), extra) + constraintsKept)) {
+        is ConditionAnswer.ShownWrong -> true
+        ConditionAnswer.Proven -> false
+        is ConditionAnswer.NotProven -> null
+    }
 }

@@ -41,7 +41,95 @@ private fun Validator.assignmentTheSentenceIsReadBefore(never: NeverDecl): Write
     val fieldsRead = reads.fields + reads.collFields
     return writes
         .filter { write -> (write.owner to write.member.name) in fieldsRead && isARuleOf(write.rule, requests) }
-        .firstOrNull { write -> canFireAndKeepWhenReadAtTheClose(write.rule, never) }
+        .firstOrNull { write -> canFireAndKeepByTheProver(write.rule, never, requests) ?: canFireAndKeepWhenReadAtTheClose(write.rule, never) }
+}
+
+// ── The third fact, asked of the prover ──────────────────────────────────
+//
+// When the rule's body only assigns fields of the records its request points
+// at, from values read before the body, and no other rule of the request
+// changes what the sentence reads, the sentence read where the transaction
+// closes is the sentence with each assigned path replaced by the value
+// assigned, read before the body. Whether the rule can fire and keep that
+// sentence is then a question about one request before the rule runs, which
+// the prover answers: `Withdraw where account.balance < 0` read at the close
+// is `Withdraw where (account.balance - amount) < 0` read on arrival.
+
+/**
+ * Whether [rule] can fire for one of [requests] and leave the request outside [never] read where the transaction
+ * closes, asked of the prover: true or false, or null when the question is not one the prover is asked this way or
+ * the prover cannot tell.
+ */
+private fun Validator.canFireAndKeepByTheProver(rule: RuleDecl, never: NeverDecl, requests: Set<String>): Boolean? {
+    val request = requests.singleOrNull() ?: return null
+    val sentence = never.target as? RefName ?: return null
+    val where = sentence.where ?: return null
+    if (sentence.name != request || model.baseOfExpr(rule.condition) != request) return null
+    val assigned = AssignedPaths.of(model, rule, request) ?: return null
+    if (anotherRuleOfTheRequestChangesWhatItReads(rule, never, requests)) return null
+    val readAtTheClose = assigned.replacedIn(where) ?: return null
+    val heldOnArrival = model.nevers
+        .filter { held -> model.baseOfExpr(held.target) == request && !model.summaryOfRefExpr(held.target).readsTime }
+        .map { held -> velle.translation.Condition.Membership(RefNot(held.target)) }
+    val asked = listOf(
+        velle.translation.Condition.Membership(rule.condition),
+        velle.translation.Condition.Predicate(NotExpr(readAtTheClose), request),
+    ) + heldOnArrival
+    return when (conditions.canAllHold(request, asked)) {
+        is velle.translation.ConditionAnswer.ShownWrong -> true
+        velle.translation.ConditionAnswer.Proven -> false
+        is velle.translation.ConditionAnswer.NotProven -> null
+    }
+}
+
+/** Whether a rule of [requests] other than [rule] assigns a field [never] reads, which the replacement would not see. */
+private fun Validator.anotherRuleOfTheRequestChangesWhatItReads(rule: RuleDecl, never: NeverDecl, requests: Set<String>): Boolean {
+    val reads = model.summaryOfRefExpr(never.target)
+    val fieldsRead = reads.fields + reads.collFields
+    return writes.any { write -> write.rule !== rule && isARuleOf(write.rule, requests) && (write.owner to write.member.name) in fieldsRead }
+}
+
+/**
+ * The paths a rule's body assigns, each with the value assigned, when every statement of the body assigns a path
+ * from the request with no filter, and no value reads a field that another statement of the body assigns, so that each value
+ * is the same read before the body or where the statement runs. Read on a record of [request].
+ */
+private class AssignedPaths private constructor(private val model: Model, private val request: String, private val assignments: List<Assignment>) {
+
+    companion object {
+        fun of(model: Model, rule: RuleDecl, request: String): AssignedPaths? {
+            val assignments = rule.body.map { statement -> statement as? Assignment ?: return null }
+            if (assignments.any { assignment -> assignment.filter != null }) return null
+            val valuesReadAnotherAssignment = assignments.any { assignment ->
+                val others = AssignedPaths(model, request, assignments.filter { other -> other !== assignment })
+                others.readsAnAssignedField(assignment.value)
+            }
+            return if (valuesReadAnotherAssignment) null else AssignedPaths(model, request, assignments)
+        }
+    }
+
+    /** What the assigned paths read, whose stored fields are the fields the body assigns. */
+    private val readsOfTheAssignedPaths: ReadSummary by lazy {
+        ReadSummary().also { summary -> assignments.forEach { assignment -> model.collectExpr(assignment.target, request, summary) } }
+    }
+
+    /** [where] with each assigned path replaced by the value assigned, or null when [where] reads an assigned field any other way. */
+    fun replacedIn(where: Expr): Expr? = when (where) {
+        is Binary -> replacedIn(where.left)?.let { left -> replacedIn(where.right)?.let { right -> Binary(where.op, left, right) } }
+        is NotExpr -> replacedIn(where.inner)?.let(::NotExpr)
+        is UnaryMinus -> replacedIn(where.inner)?.let(::UnaryMinus)
+        is PathExpr -> valueAssignedTo(where) ?: where.takeIf { !readsAnAssignedField(where) }
+        else -> where.takeIf { !readsAnAssignedField(where) }
+    }
+
+    private fun valueAssignedTo(path: PathExpr): Expr? =
+        assignments.firstOrNull { assignment -> withoutThis(assignment.target) == withoutThis(path) }?.value
+
+    private fun withoutThis(path: PathExpr): PathExpr =
+        if (path.root == "this" && path.segs.isNotEmpty()) PathExpr(path.segs.first().name, path.segs.drop(1)) else path
+
+    fun readsAnAssignedField(expression: Expr): Boolean =
+        ReadSummary().also { summary -> model.collectExpr(expression, request, summary) }.fields.any { field -> field in readsOfTheAssignedPaths.fields }
 }
 
 /** Whether every field of the request that [reads] names is a reference to another record, and never a value of the request's own. */

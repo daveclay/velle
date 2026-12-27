@@ -125,6 +125,16 @@ class SentenceAboutTheBooksAfterARequestTest {
         }
     }
 
+    @Test
+    fun `the prover gives the advisory without Z3, for the withdrawal and for the prescription`() {
+        val advisoriesWithoutZ3 = velle.solver.Solver.answeringNothing {
+            listOf("on-request-accepted", "refusal-turns-nothing-away-accepted").map { name ->
+                Validator.advisories(surveySpec(name)).map { advisory -> advisory.code }
+            }
+        }
+        assertEquals(listOf(listOf("A11"), listOf("A11")), advisoriesWithoutZ3)
+    }
+
     // ── the tool lending ──
 
     /** Whether each of three borrowings of one tool, with nothing returned between them, went through. */

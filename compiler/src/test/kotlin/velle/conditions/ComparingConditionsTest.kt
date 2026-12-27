@@ -390,9 +390,10 @@ class ComparingConditionsTest {
 
     @Test
     fun `a solver that cannot start stops the command with exit code 3 and says nothing of the spec`() {
-        // the V10 question of a scheduled write against a never still goes to Z3, so the spec needs the solver whichever engine answers the rest
-        val nightlyClose = Path.of("src/test/resources/diagnostics/V10-nightly-assignment-forbidden.velle")
-        val spec = Files.createTempFile("nightly", ".velle").also { file -> Files.writeString(file, Files.readString(nightlyClose)) }
+        // the V41 question of a rule that creates two records under a limit of one still goes to Z3, since the prover's tree
+        // does not finish it, so the spec needs the solver whichever engine answers the rest
+        val createdTwice = Path.of("../condition-solver/mutants/membership/mem-open-flag-created-twice.velle")
+        val spec = Files.createTempFile("created-twice", ".velle").also { file -> Files.writeString(file, Files.readString(createdTwice)) }
         val outcome = Solver.askingAsOn(Platform("SunOS", "sparcv9")) { Cli.run(listOf("validate", spec.toString())) }
         assertEquals(3, outcome.exitCode)
         assertEquals(
