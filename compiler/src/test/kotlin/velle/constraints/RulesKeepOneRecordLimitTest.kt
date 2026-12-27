@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 /**
  * V38 (checks.md): the compiler refuses a spec whose rules can create two records for one record where a constraint
- * limits it to one, decided from the conditions and the bodies by the solver; advisory A13 where the solver could not
+ * limits it to one, decided from the conditions and the bodies by the solver; notice N2 where the solver could not
  * tell. The last part of the class is what the solver answers when asked whether a rule's body can take its own record
  * into a creating rule's condition.
  */
@@ -37,7 +37,7 @@ class RulesKeepOneRecordLimitTest {
 
     /** The messages of this check and its advisory alone, for a spec other checks refuse for reasons that do not bear on the limit. */
     private fun limitMessages(spec: String): List<String> =
-        everyMessage(spec).filter { message -> message.startsWith("[V38]") || message.startsWith("[A13]") }
+        everyMessage(spec).filter { message -> message.startsWith("[V38]") || message.startsWith("[N2]") }
 
     // ── two creating rules chosen at one commit ──
 
@@ -136,12 +136,12 @@ class RulesKeepOneRecordLimitTest {
         val model = Model(Parser.parse(spec))
         val proverThatCannotTell = ConditionProver(model, asking = { _ -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell) })
         Validator(model, proverThatCannotTell).run()
-        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.notice }.map { diagnostic -> diagnostic.code }.filter { code -> code == "V38" || code == "A13" }
+        return model.diagnostics.distinct().map { diagnostic -> diagnostic.code }.filter { code -> code == "V38" || code == "N2" }
     }
 
     @Test
-    fun `two rules the solver cannot tell apart draw the advisory, not the error`() {
-        assertEquals(listOf("A13"), codesWhenTheSolverCannotTell(withTheLimit(pairSpec("balance > -5"))))
+    fun `two rules the solver cannot tell apart draw the notice, not the error`() {
+        assertEquals(listOf("N2"), codesWhenTheSolverCannotTell(withTheLimit(pairSpec("balance > -5"))))
     }
 
     // ── a rule chosen with a creating rule that runs first ──
@@ -259,18 +259,18 @@ class RulesKeepOneRecordLimitTest {
         val model = Model(Parser.parse(spec))
         val proverAtItsLimit = ConditionProver(model, askingOfOwnRecordTakingIn = { _, _, _ -> TakingIn.COULD_NOT_TELL })
         Validator(model, proverAtItsLimit).run()
-        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.notice }.map { diagnostic -> diagnostic.code }
+        return model.diagnostics.distinct().filter { diagnostic -> diagnostic.code != "V41" }.map { diagnostic -> diagnostic.code }
     }
 
     @Test
-    fun `a solver that reaches its step limit on a rule that runs first draws the advisory, not the error`() {
-        assertEquals(setOf("A13"), codesAtTheStepLimit(withTheLimit(clearedSpec)).toSet())
+    fun `a solver that reaches its step limit on a rule that runs first draws the notice, not the error`() {
+        assertEquals(setOf("N2"), codesAtTheStepLimit(withTheLimit(clearedSpec)).toSet())
     }
 
     @Test
     fun `no example spec draws the check`() {
         val exampleSpecs = java.io.File("../examples").walk().filter { file -> file.extension == "velle" }.toList()
-        val drawing = exampleSpecs.filter { file -> Validator.validate(file.readText()).any { diagnostic -> diagnostic.code == "V38" || diagnostic.code == "A13" } }
+        val drawing = exampleSpecs.filter { file -> Validator.validate(file.readText()).any { diagnostic -> diagnostic.code == "V38" || diagnostic.code == "N2" } }
         assertEquals(true, exampleSpecs.isNotEmpty())
         assertEquals(emptyList(), drawing.map { file -> file.name })
     }

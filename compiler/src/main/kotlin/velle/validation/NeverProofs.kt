@@ -141,10 +141,10 @@ internal fun Validator.reportFiringWithoutARequest(
     val constraint = "the '${never.keyword}' (${Printer.constraintBody(never)})"
     val recordsOfTheCase = verdict.recordsOfTheCaseInWords
     if (recordsOfTheCase == null) {
-        // advisory A12: the spec compiles, and the author is told which pair the compiler could not decide
-        diagnostics.add(Diagnostic("A12", "$whatTheRuleDoes, and the compiler could not tell whether $constraint forbids that for a " +
+        // notice N1: the spec compiles, and the author is told which pair the compiler could not decide
+        diagnostics.add(Diagnostic.notice("N1", "$whatTheRuleDoes, and the compiler could not tell whether $constraint forbids that for a " +
             "record the rule applies to, because ${verdict.notProvenInWords}. A firing the constraint forbids would be refused at " +
-            "every tick, with no request to turn away (Reference §21)", advisory = true))
+            "every tick, with no request to turn away (Reference §21)"))
         return
     }
     diagnostics.add(Diagnostic(code, "$whatTheRuleDoes, and $constraint forbids that for " +
