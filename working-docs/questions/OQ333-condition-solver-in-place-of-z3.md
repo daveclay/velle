@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, and D8 are decided, D3 moved to OQ335, and D4 to D7 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D5, and D8 are decided, D3 moved to OQ335, and D4, D6, and D7 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -272,7 +272,7 @@ OQ271 asks a broader question: whether the validator confirms examples on every 
 - `condition-solver/src/main/kotlin/conditionsolver/tableau/`: the check of each example, the check of each refused input, and the witness search run through the runtime, through `Replay` or a part of `Replay` that both share. `Evaluator.kt` is removed, or stays only for the places the build lists.
 - A measurement of the witness search's time over the example specs, before and after the change, written into this section.
 
-### D5. A failure that the condition solver shows in one state of the books, but finds no witness for, is a notice and not an error
+### D5. A failure that the condition solver shows in one state of the books, but finds no witness for, is a notice and not an error · Decided 2026-12-27
 
 When the condition solver finds a state of the books in which a rule breaks a prohibition or a gate, and the witness search finds no witness within the search's limits (12 steps and 10 seconds by default), does the validator report an error, or a notice that shows the state?
 
@@ -294,6 +294,8 @@ The question matters because a state of the books can meet every shape and every
 #### Proposed changes
 
 - `wiki/Normative/checks.md`: each check that reports a failure in a state of the books says that the failure is an error when a witness reaches the state, and a notice otherwise.
+
+**Decided:** yes (Dave, 2026-12-27). A failure that the condition solver shows in a state of the books, with no witness that reaches the state, is a notice and not an error.
 
 ### D6. A notice is a third kind of message, beside errors and advisories, that no spelling silences
 
