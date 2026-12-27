@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D5, D6, and D8 are decided, D3 moved to OQ335, and D4 and D7 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, D4, D5, D6, and D8 are decided, D3 moved to OQ335, and D7 and D9 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -241,7 +241,7 @@ The comparison of stage 2 is in §2.5. Over the questions that the tableau answe
 
 Moved to OQ335 on 2026-12-27.
 
-### D4. The condition solver confirms its examples and its witnesses through the runtime, not through the condition solver's evaluator
+### D4. The condition solver confirms its examples and its witnesses through the runtime, not through the condition solver's evaluator · Decided 2026-12-27
 
 Once the checks ask the condition solver, does the condition solver confirm each example, and run each witness search, through the runtime, in place of the condition solver's evaluator?
 
@@ -271,6 +271,8 @@ OQ271 asks a broader question: whether the validator confirms examples on every 
 
 - `condition-solver/src/main/kotlin/conditionsolver/tableau/`: the check of each example, the check of each refused input, and the witness search run through the runtime, through `Replay` or a part of `Replay` that both share. `Evaluator.kt` is removed, or stays only for the places the build lists.
 - A measurement of the witness search's time over the example specs, before and after the change, written into this section.
+
+**Decided:** yes (Dave, 2026-12-27). The runtime confirms the condition solver's examples and witnesses. Dave suspects that the search for a witness should be a switch the author gives the compiler, so that the author decides whether to spend the time on the search; D9 asks how the switch meets D5.
 
 ### D5. A failure that the condition solver shows in one state of the books, but finds no witness for, is a notice and not an error · Decided 2026-12-27
 
@@ -395,11 +397,43 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 
 **Decided:** yes (Dave, 2026-12-27). The seven checks ask the refusal analysis in place of the SMT solver.
 
+### D9. The search for a witness runs by default within a short limit, and the author can ask the compiler to search longer
+
+Does the compiler search for a witness on every compile, within a short limit, and let the author ask for a longer search with a switch, or does the search run only when the author gives the switch?
+
+Dave raised the switch while deciding D4 (2026-12-27): the compiler reports a problem with some part of the spec, and an author who wants to know how the problem can happen runs the compiler again and asks the compiler to find an example. The author then decides whether to spend the time on the search.
+
+The switch meets D5. Under D5, a failure that the condition solver shows in a state of the books is an error only when a witness reaches the state, and is a notice otherwise. With no search, no failure of that kind has a witness. So where the search runs decides whether such a failure can ever be an error on a plain compile. The failures in question come from three categories of `wiki/Normative/checks.md`: a rule touches a record that it may not touch (V5, V27), constraints and the rules beside them (V10, V26, V29, V41), and, once OQ335 decides, the new checks proposed there. A failure that needs no state of the books, such as a condition no record can meet (V39, a statement never takes effect), is an error under every option.
+
+The solver project measured the search on 2026-12-12 and 2026-12-19 (`condition-solver/notes/witness-measurement.md`): with the default limits of 12 steps and 10 seconds, the search added nothing noticeable to the default reports of the example specs, and about 20 seconds to the pharmacy spec with every input listed.
+
+The options:
+
+- **A. A short search on every compile, and a switch for a longer one.** A found witness makes the failure an error, with the witness in the message. A failure with no witness within the short limit is a notice that shows the state, names the limit, and names the switch that searches longer.
+  - Pro: a failure that a short sequence of acts reaches fails the compile with no switch, so an author who never gives a switch still learns of the problem as an error.
+  - Pro: the author chooses whether to spend more time, as Dave asked.
+  - Con: every compile pays for the short search, which is small on the example specs and longer on a large spec.
+- **B. No search unless the author gives the switch.** A plain compile reports every failure of these categories as a notice that shows the state and names the switch. With the switch, the search runs, and a found witness makes the failure an error.
+  - Pro: a plain compile is as fast as the tableau alone.
+  - Con: on a plain compile, no failure of these categories is ever an error, so a real failure compiles with a notice until the author asks.
+- **C. No search unless the author gives the switch, and the failure is an error on a plain compile.** The switch only finds the example that explains the error.
+  - Pro: every failure the condition solver shows fails the compile, which is the reading of Dave's words closest to the letter.
+  - Con: D5 is reversed: a state that no act can reach, such as the false alarm of `condition-solver/mutants/membership/mem-open-guard-dropped.velle`, fails the compile, and the author cannot run a valid spec.
+
+**Recommendation:** A. A keeps D5 and gives the author the choice Dave described, and a short search costs little on the example specs. The limits of the short search and the name of the switch are chosen in the build and measured over the example specs.
+
+#### Proposed changes
+
+- The compiler runs the witness search within a short limit on every compile, and `velle validate` takes a switch that runs the search with a longer limit.
+- Each notice of D5 names the limit that stopped the search and the switch that searches longer.
+- `wiki/Normative/checks.md`: the opening section says what the search is, when the search runs, and what the switch does.
+- OQ271, whether the validator replays examples through the runtime on every compile, is read beside this decision: the replay of one example is cheap, and the search is what costs time.
+
 ## 4. The stages
 
 1. Move the condition solver's code into Velle, with no change to any check. Merged into the compiler on 2026-12-15 as 106d149e, cleaned to the repo's Kotlin rules. Redone on 2026-12-27 as the module `:condition-solver`, with the solver project's history and its work after 2026-12-15. The branch `tableau-prover` removes the copy inside the compiler.
 2. Add a checked-in comparison that asks the SMT solver and the condition solver the same questions over every example spec, every survey spec, and every spec of the diagnostics catalogue, and lists each question that one of the two settles and the other does not. The comparison is built on the branch `tableau-prover` (§2.5) and is the evidence for D2.
-3. Move each check to the condition solver as D1 to D8 decide.
+3. Move each check to the condition solver as D1 to D9 decide.
 4. Remove the SMT solver: Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver`, once no check asks the SMT solver.
 
 ## 5. Work items
