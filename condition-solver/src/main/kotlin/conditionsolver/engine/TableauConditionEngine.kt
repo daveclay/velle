@@ -4,6 +4,11 @@ import conditionsolver.conditions.ConditionPrinter
 import conditionsolver.conditions.Conditions
 import conditionsolver.tableau.AssumedConstraints
 import conditionsolver.tableau.BodyQuestions
+import conditionsolver.tableau.GateAnswer
+import conditionsolver.tableau.GateFinding
+import conditionsolver.tableau.Refusals
+import conditionsolver.tableau.WitnessBounds
+import conditionsolver.tableau.WitnessResult
 import conditionsolver.tableau.GuardAnswer
 import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Tableau
@@ -13,6 +18,9 @@ import velle.Model
 import velle.RuleDecl
 import velle.proof.ConditionEngine
 import velle.proof.ConditionEngineProvider
+import velle.proof.GateQuestion
+import velle.proof.GateVerdict
+import velle.proof.WitnessSearchLength
 import velle.translation.Condition
 import velle.translation.ConditionAnswer
 import velle.translation.ConditionQuestion
@@ -23,7 +31,7 @@ import velle.translation.TakingIn
 
 /** Gives the validator the tableau as its engine, found on the classpath through `META-INF/services`. */
 class TableauConditionEngineProvider : ConditionEngineProvider {
-    override fun engineFor(model: Model): ConditionEngine = TableauConditionEngine(model)
+    override fun engineFor(model: Model, searchLength: WitnessSearchLength): ConditionEngine = TableauConditionEngine(model, searchLength)
 }
 
 /**
@@ -33,7 +41,11 @@ class TableauConditionEngineProvider : ConditionEngineProvider {
  * [AssumedConstraints.None]), and runs no witness search. An example the tableau gives is shown to the author only
  * when the runtime confirms it ([Replay]), as an example of Z3's is.
  */
-class TableauConditionEngine(private val model: Model) : ConditionEngine {
+class TableauConditionEngine(
+    private val model: Model,
+    /** How long the gate question searches for a sequence of requests from empty books that reaches a failure. */
+    private val searchLength: WitnessSearchLength = WitnessSearchLength.SHORT,
+) : ConditionEngine {
     private val conditions by lazy { Conditions(model, readHeld = true) }
     private val tableau by lazy { Tableau(conditions, moment = Moment.Anytime) }
     private val bodyQuestions by lazy { BodyQuestions(conditions, witness = null) }
@@ -59,6 +71,47 @@ class TableauConditionEngine(private val model: Model) : ConditionEngine {
             is TakingInAnswer.CanTakeIn -> TakingIn.NOT_PROVEN
             is TakingInAnswer.CouldNotTell -> TakingIn.COULD_NOT_TELL
         }
+    }
+
+    /**
+     * The gate question asks the refusal analysis, which judges a gate only in the books that the rules can produce. A write
+     * the analysis did not ask about, such as a write to a refinement that is a union of shapes, is left to the check's own
+     * question.
+     */
+    override fun gateVerdict(question: GateQuestion): GateVerdict {
+        val finding = gateFindings.firstOrNull { finding -> finding.rule == question.rule && finding.refinement == question.refinement && finding.target == question.target }
+            ?: return GateVerdict.NotAsked
+        return when (finding.answer) {
+            GateAnswer.SAFE -> GateVerdict.NeverMeetsAMember
+            GateAnswer.ERROR -> reachedOrNot(finding)
+            GateAnswer.COULD_NOT_TELL -> notReached(finding)
+        }
+    }
+
+    private val gateFindings: List<GateFinding> by lazy {
+        runCatching { Refusals(conditions, witness = searchBounds).gateAnswers() }.getOrElse { emptyList() }
+    }
+
+    private val searchBounds = WitnessBounds(maxSteps = searchLength.steps, maxStates = searchLength.states, millis = Long.MAX_VALUE)
+
+    /** Reached when the runtime runs every step of the sequence the search found as the search said; otherwise not reached. */
+    private fun reachedOrNot(finding: GateFinding): GateVerdict {
+        val found = finding.search as? WitnessResult.Found ?: return notReached(finding)
+        val confirmation = RuntimeWitness(model).confirm(found, ExpectedRefusal.ByGate(finding.refinement))
+        if (confirmation != RuntimeConfirmation.Confirmed) return notReached(finding)
+        return GateVerdict.Reached(WitnessInWords(found).steps())
+    }
+
+    /** Not reached, with the books the tableau found trimmed to the fields that the rule's condition and the refinement read. */
+    private fun notReached(finding: GateFinding): GateVerdict {
+        val state = finding.state?.let { books -> runCatching { examples.shown(examples.of(books), gateWordsRead(finding), books.showClock) }.getOrNull() }
+        return GateVerdict.NotReached(state, searchLength)
+    }
+
+    private fun gateWordsRead(finding: GateFinding): Set<String> {
+        val ruleCondition = model.rules[finding.rule]?.condition
+        val refinement = conditions.refinement(finding.refinement)?.condition
+        return wordsOf(listOfNotNull(ruleCondition?.let { condition -> conditions.resolve(condition) }, refinement).map { part -> conditions.expanded(part) })
     }
 
     /** [condition] in the tableau's terms, read on a record of [base]. */

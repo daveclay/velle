@@ -483,7 +483,7 @@ rule ApplyDueChange when ChangeDueDate {
 }
 ```
 
-> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and it can write one that is a member, for example when the rule fires for a ChangeDueDate with invoice the Invoice below, and an Invoice with due 2024-10-04, and an Issuance with invoice the Invoice above. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
+> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and these steps from an empty system lead to a firing that writes one that is a member: (1) an Invoice request with due 2024-10-04; (2) an Issuance request with invoice the Invoice from step 1; (3) a ChangeDueDate request with newDue 2024-10-04 and invoice the Invoice from step 1. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
 
 ## 9. Conditions
 

@@ -30,11 +30,18 @@ interface ConditionEngine {
      * condition before the body and, with [chosenWith] given, in the condition of [chosenWith] at the commit?
      */
     fun canTakeItsOwnRecordInto(rule: RuleDecl, entered: RuleDecl, chosenWith: RuleDecl?): TakingIn
+
+    /**
+     * Can the write that [question] names meet a member of the refinement whose gate forbids the write, in a state of
+     * the books that the requests and the rules can produce? An engine that does not answer says [GateVerdict.NotAsked].
+     */
+    fun gateVerdict(question: GateQuestion): GateVerdict = GateVerdict.NotAsked
 }
 
 /** Gives a [ConditionEngine] for a spec. A library registers one under `META-INF/services/velle.proof.ConditionEngineProvider`. */
 interface ConditionEngineProvider {
-    fun engineFor(model: Model): ConditionEngine
+    /** The engine for [model], which searches for a sequence of requests that reaches a failure within [searchLength]. */
+    fun engineFor(model: Model, searchLength: WitnessSearchLength): ConditionEngine
 }
 
 /** Chooses the engine the validator asks. */
@@ -43,6 +50,19 @@ object ConditionEngines {
         ServiceLoader.load(ConditionEngineProvider::class.java, ConditionEngineProvider::class.java.classLoader).firstOrNull()
     }
 
+    private val searchLength: ThreadLocal<WitnessSearchLength> = ThreadLocal.withInitial { WitnessSearchLength.SHORT }
+
     /** The engine a library on the classpath gives for [model], or Z3 when no library gives one. */
-    fun forModel(model: Model): ConditionEngine = provider?.engineFor(model) ?: Z3ConditionEngine(model)
+    fun forModel(model: Model): ConditionEngine = provider?.engineFor(model, searchLength.get()) ?: Z3ConditionEngine(model)
+
+    /** Runs [work] with every engine made on this thread searching within [length], as `velle validate --search-longer` asks. */
+    fun <T> searching(length: WitnessSearchLength, work: () -> T): T {
+        val before = searchLength.get()
+        searchLength.set(length)
+        try {
+            return work()
+        } finally {
+            searchLength.set(before)
+        }
+    }
 }

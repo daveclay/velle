@@ -93,7 +93,7 @@ shape IssuedInvoice = Invoice where exists Issuance for this {
 - When the record leaves the refinement, the fields unlock.
 - Under [composition](Reference-09-Composing-refinements), each refinement's freeze applies wherever that refinement holds.
 
-**The compiler checks every freeze against every writer.** Every write in Velle is an [assignment](Reference-12-Assignment) in a rule, so the compiler knows every rule that writes each field. It rejects the spec when a rule that writes a frozen field could fire while the record is a member, naming the rule and the freeze ([checks.md, V5](checks#v5--freeze-disjointness)). If it cannot prove they never coincide, it rejects. The message names a record the rule could write while it is a member, or the expression the compiler does not work out, such as an `exists`.
+**The compiler checks every freeze against every writer.** Every write in Velle is an [assignment](Reference-12-Assignment) in a rule, so the compiler knows every rule that writes each field. The compiler rejects the spec when a sequence of requests from an empty system leads to a firing of a rule that writes a frozen field while the record is a member, and the message names the rule, the freeze, and the steps ([checks.md, V5](checks#v5--freeze-disjointness)). A rule whose condition rules out membership in every set of records the requests and the rules can produce passes. When the compiler finds records for which the rule writes a member, but no sequence it tried leads to them, the spec compiles with a notice that shows the records and names `velle validate --search-longer`, which tries longer sequences.
 
 The fix is to make the edit a request sorted before it is applied. Declare it as a `transient act` ([§4](Reference-04-State-and-commits)) and split it into the edits that may apply and the edits that are refused. From `examples/billing/billing.velle`:
 
@@ -139,7 +139,7 @@ shape PublishedListing = Listing where not isDraft {
 
 "Cannot be edited" and "cannot be removed" are separate business sentences, so `frozen` and `undeletable` are separate declarations. Neither implies the other. A record may be deleted by default, in any state. Only the constraint is written.
 
-The compiler rejects the spec when a rule that deletes the base shape could fire while the record is a member, by the same proof as a freeze ([checks.md, V27](checks#v27--the-deletion-gate)). The fix is the same: sort the deletion request into the deletable and refused cases and trigger the deleting rule on the deletable one. The compiler warns when no rule could ever delete a member ([checks.md, A2](checks#a2--dead-machinery)).
+The compiler rejects the spec when a sequence of requests leads to a firing of a rule that deletes a member, and compiles the spec with a notice when it finds such a firing only in records no sequence it tried leads to, as for a freeze ([checks.md, V27](checks#v27--the-deletion-gate)). The fix is the same: sort the deletion request into the deletable and refused cases and trigger the deleting rule on the deletable one. The compiler warns when no rule could ever delete a member ([checks.md, A2](checks#a2--dead-machinery)).
 
 ## What the compiler checks
 

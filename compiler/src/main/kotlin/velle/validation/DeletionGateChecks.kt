@@ -1,6 +1,8 @@
 package velle.validation
 
 import velle.*
+import velle.proof.GateQuestion
+import velle.proof.GateVerdict
 
 // ── V27: the deletion gate, `undeletable` (OQ37-R1/R9) ───────────────────
 //
@@ -16,15 +18,32 @@ internal fun Validator.checkUndeletable() {
         if (refinement.members.none { member -> member is UndeletableClause }) continue
         val base = model.baseOf(refinementName) ?: continue
         val gatedSites = model.deleteSites.filter { site -> site.shape == base }
-        for (site in gatedSites) {
-            val whyReached = deleteReachingInWords(deleteReaching(site, refinementName), refinementName) ?: continue
-            diagnostics.add(Diagnostic("V27", "${deleteSiteLabel(site)}, but a member of '$refinementName' is undeletable, " +
-                "and $whyReached. Condition the rule so it deletes only records outside '$refinementName', such as " +
-                "'not (${Printer.expr(site.stmt.target)} is $refinementName)', so a refused delete is kept as data " +
-                "(Reference §8, \"Frozen fields\")"))
-        }
+        for (site in gatedSites) checkGatedDelete(site, refinementName)
         if (gatedSites.isEmpty() && model.deleteSites.isNotEmpty())
             diagnostics.add(Diagnostic("A2", "'$refinementName' declares `undeletable` but no rule deletes " +
                 "'$base' — the gate refuses nothing (dead machinery)", advisory = true))
+    }
+}
+
+/**
+ * The delete at [site] of a record [refinementName] makes undeletable is an error when a sequence of requests from
+ * empty books reaches a firing that deletes a member, and a notice when the prover finds such a firing in books that no
+ * sequence it tried reaches. An engine that does not answer the gate question leaves the check to [deleteReaching].
+ */
+private fun Validator.checkGatedDelete(site: DeleteSite, refinementName: String) {
+    val whatTheRuleDoes = "${deleteSiteLabel(site)}, but a member of '$refinementName' is undeletable"
+    val fix = "Condition the rule so it deletes only records outside '$refinementName', such as " +
+        "'not (${Printer.expr(site.stmt.target)} is $refinementName)', so a refused delete is kept as data " +
+        "(Reference §8, \"Frozen fields\")"
+    val gate = if (refinementName in model.shapes) GateVerdict.NotAsked
+        else conditions.gateVerdict(GateQuestion(site.rule.name, refinementName, Printer.expr(site.stmt.target)))
+    when (gate) {
+        GateVerdict.NeverMeetsAMember -> return
+        is GateVerdict.Reached -> diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and ${gateReachedInWords(gate, "deletes a member")}. $fix"))
+        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes. ${gateNotReachedInWords(gate, "deletes a member")}"))
+        GateVerdict.NotAsked -> {
+            val whyReached = deleteReachingInWords(deleteReaching(site, refinementName), refinementName) ?: return
+            diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and $whyReached. $fix"))
+        }
     }
 }

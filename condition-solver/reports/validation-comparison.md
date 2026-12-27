@@ -8,8 +8,8 @@ takes its record out of its condition, and whether a body takes its own record i
 ## Summary
 
 - Specs compared: 306.
-- Specs whose diagnostics are the same under both engines: 291.
-- Specs whose diagnostics differ: 15.
+- Specs whose diagnostics are the same under both engines: 289.
+- Specs whose diagnostics differ: 17.
 - Specs that did not reach the validator under one engine or both: 3.
   - With Z3, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
   - With the tableau, `working-docs/examples/survey/08-timestamp-field-name-refused.velle`: VelleSyntaxError: expected LIDENT, found KW('timestamp') (at 4:5)
@@ -17,13 +17,16 @@ takes its record out of its condition, and whether a body takes its own record i
   - With the tableau, `working-docs/examples/survey/43-tolerates-names-oq-tag-refused.velle`: VelleSyntaxError: a never signs 'tolerates contention' only (OQ40), found LIDENT('loss') (at 12:44)
   - With Z3, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
   - With the tableau, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
-- Time spent validating: 19 seconds with Z3, 7 seconds with the tableau.
+- Time spent validating: 18 seconds with Z3, 11 seconds with the tableau.
 
 ## Specs whose verdict changes
 
 A spec compiles when the validator reports no error. Advisories and notices do not stop a spec compiling.
 
+- `condition-solver/examples/invoice-void-frozen.velle`: refused with Z3, compiles with the tableau.
+- `condition-solver/examples/listing-rejected-sweep.velle`: refused with Z3, compiles with the tableau.
 - `working-docs/examples/survey/76-depth-3-count-same-records-accepted.velle`: compiles with Z3, refused with the tableau.
+- `working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle`: refused with Z3, compiles with the tableau.
 
 ## Differences by check
 
@@ -39,8 +42,10 @@ A message that says "cannot prove" is one where the engine settled the question 
 | V18 | both settle the question, and the wording differs | 1 |
 | V2 | the tableau settles a question Z3 could not | 1 |
 | V2 | neither settles the question, and the reasons differ | 1 |
-| V27 | both settle the question, and the wording differs | 3 |
+| V27 | only Z3 gives the diagnostic | 2 |
+| V27 | both settle the question, and the wording differs | 2 |
 | V39 | only the tableau gives the diagnostic | 4 |
+| V5 | only Z3 gives the diagnostic | 1 |
 | V5 | both settle the question, and the wording differs | 1 |
 
 ## Differences by spec
@@ -87,17 +92,27 @@ A message that says "cannot prove" is one where the engine settled the question 
   - With Z3, error: [V2] rule 'Settle' may never leave its trigger state, so it may fire again for the same record: the compiler cannot prove its body takes the record out of its condition, because it does not work out the value of one of `Payment from { ... } inside a `for each``, `sum(payments, amount)`; write the guard as a condition the compiler can follow, such as a 'not exists' of a record the body creates or a field the body sets (Reference §18)
   - With the tableau, error: [V2] rule 'Settle' never leaves its trigger state, so it would fire again for the same record: for example an Invoice with total 1 still meets its condition after the body runs; make the body change what its condition reads so the condition becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests (Reference §18)
 
-### `condition-solver/examples/invoice-void-frozen.velle`
+### `compiler/src/test/resources/diagnostics/V27-undeletable-reached.velle`
+
+- V27, both settle the question, and the wording differs:
+  - With Z3, error: [V27] rule 'ApplyDiscard' deletes a 'Listing' ('delete listing'), but a member of 'PricedListing' is undeletable, and it can delete a member of 'PricedListing', for example when the rule fires for a Discard with listing the Listing below, and a Listing with price 101. Condition the rule so it deletes only records outside 'PricedListing', such as 'not (listing is PricedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
+  - With the tableau, error: [V27] rule 'ApplyDiscard' deletes a 'Listing' ('delete listing'), but a member of 'PricedListing' is undeletable, and these steps from an empty system lead to a firing that deletes a member: (1) a Listing request with price 101; (2) a Discard request with listing the Listing from step 1. Condition the rule so it deletes only records outside 'PricedListing', such as 'not (listing is PricedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
+
+### `compiler/src/test/resources/diagnostics/V5-frozen-field-written.velle`
 
 - V5, both settle the question, and the wording differs:
+  - With Z3, error: [V5] rule 'ApplyDue' writes Invoice.due, frozen while a member of 'LargeInvoice', and it can write one that is a member, for example when the rule fires for a ChangeDue with invoice the Invoice below, and an Invoice with amount 101. Condition the rule so the record it writes is never in 'LargeInvoice', such as 'not (invoice is LargeInvoice)' (Reference §8, "Frozen fields")
+  - With the tableau, error: [V5] rule 'ApplyDue' writes Invoice.due, frozen while a member of 'LargeInvoice', and these steps from an empty system lead to a firing that writes one that is a member: (1) an Invoice request with amount 101 and due 2024-10-04; (2) a ChangeDue request with newDue 2024-10-04 and invoice the Invoice from step 1. Condition the rule so the record it writes is never in 'LargeInvoice', such as 'not (invoice is LargeInvoice)' (Reference §8, "Frozen fields")
+
+### `condition-solver/examples/invoice-void-frozen.velle`
+
+- V5, only Z3 gives the diagnostic:
   - With Z3, error: [V5] rule 'ZeroVoided' writes Invoice.total, frozen while a member of 'IssuedInvoice', and it can write one that is a member, for example when the rule fires for an Invoice with voided true and isIssued true. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (this is IssuedInvoice)' (Reference §8, "Frozen fields")
-  - With the tableau, error: [V5] rule 'ZeroVoided' writes Invoice.total, frozen while a member of 'IssuedInvoice', and it can write one that is a member, for example when the rule fires for an Invoice with isIssued true and voided true. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (this is IssuedInvoice)' (Reference §8, "Frozen fields")
 
 ### `condition-solver/examples/listing-rejected-sweep.velle`
 
-- V27, both settle the question, and the wording differs:
+- V27, only Z3 gives the diagnostic:
   - With Z3, error: [V27] rule 'SweepRejected' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with rejected true and isDraft false. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
-  - With the tableau, error: [V27] rule 'SweepRejected' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with isDraft false and rejected true. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
 
 ### `condition-solver/examples/z3-parity/arithmetic-forms.velle`
 
@@ -118,7 +133,7 @@ A message that says "cannot prove" is one where the engine settled the question 
 
 - V27, both settle the question, and the wording differs:
   - With Z3, error: [V27] rule 'SweepOrphanedDrafts' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with no seller and isDraft false. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
-  - With the tableau, error: [V27] rule 'SweepOrphanedDrafts' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with isDraft false and no seller. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
+  - With the tableau, error: [V27] rule 'SweepOrphanedDrafts' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and these steps from an empty system lead to a firing that deletes a member: (1) a Seller request with name "a"; (2) a Listing request with title "text 1", isDraft false, and seller the Seller from step 1; (3) a CloseAccount request with seller the Seller from step 1. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
 
 ### `working-docs/examples/survey/76-depth-3-count-same-records-accepted.velle`
 
@@ -127,7 +142,6 @@ A message that says "cannot prove" is one where the engine settled the question 
 
 ### `working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle`
 
-- V27, both settle the question, and the wording differs:
+- V27, only Z3 gives the diagnostic:
   - With Z3, error: [V27] rule 'SweepRejected' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with rejected true and isDraft false. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
-  - With the tableau, error: [V27] rule 'SweepRejected' deletes a 'Listing' ('delete this'), but a member of 'PublishedListing' is undeletable, and it can delete a member of 'PublishedListing', for example when the rule fires for a Listing with isDraft false and rejected true. Condition the rule so it deletes only records outside 'PublishedListing', such as 'not (this is PublishedListing)', so a refused delete is kept as data (Reference §8, "Frozen fields")
 
