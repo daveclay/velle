@@ -136,7 +136,7 @@ class RulesKeepOneRecordLimitTest {
         val model = Model(Parser.parse(spec))
         val proverThatCannotTell = ConditionProver(model, asking = { _ -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell) })
         Validator(model, proverThatCannotTell).run()
-        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.note }.map { diagnostic -> diagnostic.code }.filter { code -> code == "V38" || code == "A13" }
+        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.notice }.map { diagnostic -> diagnostic.code }.filter { code -> code == "V38" || code == "A13" }
     }
 
     @Test
@@ -259,7 +259,7 @@ class RulesKeepOneRecordLimitTest {
         val model = Model(Parser.parse(spec))
         val proverAtItsLimit = ConditionProver(model, askingOfOwnRecordTakingIn = { _, _, _ -> TakingIn.COULD_NOT_TELL })
         Validator(model, proverAtItsLimit).run()
-        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.note }.map { diagnostic -> diagnostic.code }
+        return model.diagnostics.distinct().filterNot { diagnostic -> diagnostic.notice }.map { diagnostic -> diagnostic.code }
     }
 
     @Test

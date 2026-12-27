@@ -23,7 +23,7 @@ class SentenceAboutTheBooksAfterARequestTest {
     private fun validatedSilently(spec: String): VelleSystem {
         assertEquals(emptyList(), messages(spec))
         assertEquals(emptyList(), Validator.advisories(spec).map { advisory -> advisory.message })
-        assertEquals(emptyList(), Validator.notes(spec).map { note -> note.message })
+        assertEquals(emptyList(), Validator.notices(spec).map { notice -> notice.message })
         return VelleSystem(Model(Parser.parse(spec)))
     }
 
@@ -33,7 +33,7 @@ class SentenceAboutTheBooksAfterARequestTest {
         val advisory = Validator.advisories(spec).single()
         assertEquals("A11", advisory.code)
         assertTrue(advisory.message.startsWith("the 'never' ($sentence) is read when"), advisory.message)
-        assertEquals(emptyList(), Validator.notes(spec).map { note -> note.message })
+        assertEquals(emptyList(), Validator.notices(spec).map { notice -> notice.message })
         return VelleSystem(Model(Parser.parse(spec)))
     }
 

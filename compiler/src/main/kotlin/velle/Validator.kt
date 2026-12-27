@@ -64,11 +64,11 @@ class Validator(internal val model: Model, internal val conditions: ConditionPro
 
         /** The advisory findings (checks.md A-series): guidance, never blocking. */
         fun advisories(source: String): List<Diagnostic> =
-            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.note })
+            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.advisory && !diagnostic.notice })
 
-        /** The notes: what the compiler could not settle about a spec that compiles. Never blocking. */
-        fun notes(source: String): List<Diagnostic> =
-            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.note })
+        /** The notices: what the compiler could not settle about a spec that compiles. Never blocking. */
+        fun notices(source: String): List<Diagnostic> =
+            placed(source, allDiagnostics(Parser.parse(source)).filter { diagnostic -> diagnostic.notice })
     }
 
     fun run() {
