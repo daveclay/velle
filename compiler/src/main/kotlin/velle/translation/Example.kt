@@ -98,7 +98,18 @@ data class Example(
         return "${ordinalOf(place)} ${record.shape}"
     }
 
-    private fun ordinalOf(place: Int): String = ORDINALS.getOrNull(place - 1) ?: "${place}th"
+    private fun ordinalOf(place: Int): String = ORDINALS.getOrNull(place - 1) ?: "$place${ordinalSuffixOf(place)}"
+
+    /** "st" for 21, "nd" for 22, "rd" for 23, and "th" for 11, 12, 13, and every other place. */
+    private fun ordinalSuffixOf(place: Int): String {
+        if (place % 100 in 11..13) return "th"
+        return when (place % 10) {
+            1 -> "st"
+            2 -> "nd"
+            3 -> "rd"
+            else -> "th"
+        }
+    }
 
     private fun valueInWords(
         field: String,
@@ -128,7 +139,16 @@ data class Example(
         return "the ${nameOf(record, placeAmongItsShape)} $belowOrAbove"
     }
 
-    private fun articleFor(name: String) = if (name.first().lowercaseChar() in "aeiou") "an" else "a"
+    private fun articleFor(name: String) = if (soundsLikeAVowel(name)) "an" else "a"
+
+    /** A name that starts with a vowel, or with a number said with a vowel sound first: 8, 11, 18, and 80 to 89. */
+    private fun soundsLikeAVowel(name: String): Boolean {
+        if (name.first().lowercaseChar() in "aeiou") return true
+        val leadingNumber = name.takeWhile { character -> character.isDigit() }
+        if (leadingNumber.isEmpty()) return false
+        return leadingNumber.startsWith("8") || leadingNumber in setOf("11", "18") ||
+            (leadingNumber.length % 3 == 2 && (leadingNumber.startsWith("11") || leadingNumber.startsWith("18")))
+    }
 
     /**
      * This example with each text the solver made up, such as "!2!", replaced by a letter: "A" for the first one
