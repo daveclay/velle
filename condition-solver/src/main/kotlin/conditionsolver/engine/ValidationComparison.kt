@@ -142,7 +142,7 @@ private class ComparisonReport(private val compared: List<Compared>) {
     private fun StringBuilder.verdictChanges() {
         appendLine("## Specs whose verdict changes")
         appendLine()
-        appendLine("A spec compiles when the validator reports no error. Advisories and notes do not stop a spec compiling.")
+        appendLine("A spec compiles when the validator reports no error. Advisories and notices do not stop a spec compiling.")
         appendLine()
         val changes = compared.filter { comparison -> compiles(comparison.z3) != compiles(comparison.tableau) }
         if (changes.isEmpty()) appendLine("None.")
@@ -225,7 +225,7 @@ private class ComparisonReport(private val compared: List<Compared>) {
     }
 
     private fun kindOf(diagnostic: Diagnostic): String = when {
-        diagnostic.note -> "note"
+        diagnostic.notice -> "notice"
         diagnostic.advisory -> "advisory"
         else -> "error"
     }

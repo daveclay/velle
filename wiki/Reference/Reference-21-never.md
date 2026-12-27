@@ -203,7 +203,7 @@ never (Order where exists Shipment for this and not exists Payment for this)
 
 > rule 'Ship' and the 'never' (Order where (exists Shipment for this) and (not (exists Payment for this))) cannot both take effect: whenever an Order is committed and 'Ship' fires, a record is left in the state the constraint forbids, so 'Ship' never fires without its request being turned away; change the condition of 'Ship' so that it does not fire then, or change the constraint
 
-A constraint that turns some requests away is not a contradiction. With `never (Order where exists Shipment for this and total > 1000)` in its place the spec compiles: `Ship` fires for an order of 50, and an order of 2000 is turned away, as its author wrote. Where the compiler cannot settle whether a rule and a constraint can both take effect, `velle validate` says so in a note and the spec compiles ([checks.md, V41](checks#v41--a-rule-and-a-constraint-that-cannot-both-take-effect)).
+A constraint that turns some requests away is not a contradiction. With `never (Order where exists Shipment for this and total > 1000)` in its place the spec compiles: `Ship` fires for an order of 50, and an order of 2000 is turned away, as its author wrote. Where the compiler cannot settle whether a rule and a constraint can both take effect, `velle validate` says so in a notice and the spec compiles ([checks.md, V41](checks#v41--a-rule-and-a-constraint-that-cannot-both-take-effect)).
 
 **Every constraint is compiled into the generated code.** No compile-time proof can stop tomorrow's request, so the generated system evaluates the constraint against incoming data and rejects a violating act. The check runs at one of two moments:
 

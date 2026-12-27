@@ -114,12 +114,12 @@ private fun Validator.checkRuleAgainstConstraint(rule: RuleDecl, never: NeverDec
     val couldNotTell = "the compiler could not tell whether $pair can both take effect, because"
     if (answered.canKeepIt) {
         val unknowns = answered.unknownsOnTheWayToKeepingIt
-        if (unknowns.isNotEmpty()) diagnostics.add(Diagnostic.note("V41", "$couldNotTell ${AnswerInWords.notProven(NotProvenReason.ThroughUnknowns(unknowns))}"))
+        if (unknowns.isNotEmpty()) diagnostics.add(Diagnostic.notice("V41", "$couldNotTell ${AnswerInWords.notProven(NotProvenReason.ThroughUnknowns(unknowns))}"))
         return
     }
     if (!answered.alwaysLeavesOne && !answered.solverCouldNotTell) return
     val notFollowed = whatWasNotFollowed(rule, never, rulesInside, firedBy, answered)
-    if (notFollowed != null) return run { diagnostics.add(Diagnostic.note("V41", "$couldNotTell $notFollowed")) }
+    if (notFollowed != null) return run { diagnostics.add(Diagnostic.notice("V41", "$couldNotTell $notFollowed")) }
     diagnostics.add(Diagnostic("V41", contradiction(pair, rule, answered.actsThatAlwaysLeaveOne)))
 }
 

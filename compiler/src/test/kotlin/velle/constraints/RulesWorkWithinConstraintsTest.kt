@@ -19,7 +19,7 @@ class RulesWorkWithinConstraintsTest {
     private fun validatedSilently(spec: String): VelleSystem {
         assertEquals(emptyList(), Validator.validate(spec).map { diagnostic -> diagnostic.toString() })
         assertEquals(emptyList(), Validator.advisories(spec).map { advisory -> advisory.message })
-        assertEquals(emptyList(), Validator.notes(spec).map { note -> note.message })
+        assertEquals(emptyList(), Validator.notices(spec).map { notice -> notice.message })
         return VelleSystem(Model(Parser.parse(spec)))
     }
 

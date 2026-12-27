@@ -21,7 +21,7 @@ takes its record out of its condition, and whether a body takes its own record i
 
 ## Specs whose verdict changes
 
-A spec compiles when the validator reports no error. Advisories and notes do not stop a spec compiling.
+A spec compiles when the validator reports no error. Advisories and notices do not stop a spec compiling.
 
 - `working-docs/examples/survey/76-depth-3-count-same-records-accepted.velle`: compiles with Z3, refused with the tableau.
 
