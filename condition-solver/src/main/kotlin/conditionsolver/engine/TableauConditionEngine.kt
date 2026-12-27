@@ -4,11 +4,6 @@ import conditionsolver.conditions.ConditionPrinter
 import conditionsolver.conditions.Conditions
 import conditionsolver.tableau.AssumedConstraints
 import conditionsolver.tableau.BodyQuestions
-import conditionsolver.tableau.GateAnswer
-import conditionsolver.tableau.GateFinding
-import conditionsolver.tableau.Refusals
-import conditionsolver.tableau.WitnessBounds
-import conditionsolver.tableau.WitnessResult
 import conditionsolver.tableau.GuardAnswer
 import conditionsolver.tableau.Moment
 import conditionsolver.tableau.Tableau
@@ -18,8 +13,10 @@ import velle.Model
 import velle.RuleDecl
 import velle.proof.ConditionEngine
 import velle.proof.ConditionEngineProvider
+import velle.proof.ConstraintVerdict
 import velle.proof.GateQuestion
 import velle.proof.GateVerdict
+import velle.proof.RuleAgainstConstraint
 import velle.proof.WitnessSearchLength
 import velle.translation.Condition
 import velle.translation.ConditionAnswer
@@ -73,46 +70,12 @@ class TableauConditionEngine(
         }
     }
 
-    /**
-     * The gate question asks the refusal analysis, which judges a gate only in the books that the rules can produce. A write
-     * the analysis did not ask about, such as a write to a refinement that is a union of shapes, is left to the check's own
-     * question.
-     */
-    override fun gateVerdict(question: GateQuestion): GateVerdict {
-        val finding = gateFindings.firstOrNull { finding -> finding.rule == question.rule && finding.refinement == question.refinement && finding.target == question.target }
-            ?: return GateVerdict.NotAsked
-        return when (finding.answer) {
-            GateAnswer.SAFE -> GateVerdict.NeverMeetsAMember
-            GateAnswer.ERROR -> reachedOrNot(finding)
-            GateAnswer.COULD_NOT_TELL -> notReached(finding)
-        }
-    }
+    /** The gate question and the constraint question ask the refusal analysis, which judges a rule only in the books that the requests and the rules can produce. */
+    override fun gateVerdict(question: GateQuestion): GateVerdict = refusalAnswers.gateVerdict(question)
 
-    private val gateFindings: List<GateFinding> by lazy {
-        runCatching { Refusals(conditions, witness = searchBounds).gateAnswers() }.getOrElse { emptyList() }
-    }
+    override fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict = refusalAnswers.constraintVerdict(question)
 
-    private val searchBounds = WitnessBounds(maxSteps = searchLength.steps, maxStates = searchLength.states, millis = Long.MAX_VALUE)
-
-    /** Reached when the runtime runs every step of the sequence the search found as the search said; otherwise not reached. */
-    private fun reachedOrNot(finding: GateFinding): GateVerdict {
-        val found = finding.search as? WitnessResult.Found ?: return notReached(finding)
-        val confirmation = RuntimeWitness(model).confirm(found, ExpectedRefusal.ByGate(finding.refinement))
-        if (confirmation != RuntimeConfirmation.Confirmed) return notReached(finding)
-        return GateVerdict.Reached(WitnessInWords(found).steps())
-    }
-
-    /** Not reached, with the books the tableau found trimmed to the fields that the rule's condition and the refinement read. */
-    private fun notReached(finding: GateFinding): GateVerdict {
-        val state = finding.state?.let { books -> runCatching { examples.shown(examples.of(books), gateWordsRead(finding), books.showClock) }.getOrNull() }
-        return GateVerdict.NotReached(state, searchLength)
-    }
-
-    private fun gateWordsRead(finding: GateFinding): Set<String> {
-        val ruleCondition = model.rules[finding.rule]?.condition
-        val refinement = conditions.refinement(finding.refinement)?.condition
-        return wordsOf(listOfNotNull(ruleCondition?.let { condition -> conditions.resolve(condition) }, refinement).map { part -> conditions.expanded(part) })
-    }
+    private val refusalAnswers by lazy { RefusalAnswers(model, conditions, examples, searchLength) }
 
     /** [condition] in the tableau's terms, read on a record of [base]. */
     private fun resolved(condition: Condition, base: String): conditionsolver.conditions.Condition = when (condition) {
@@ -125,8 +88,7 @@ class TableauConditionEngine(
         wordsOf(listOf(conditions.expanded(conditions.resolve(rule.condition)))) + WORD.findAll(velle.Printer.print(rule)).map { match -> match.value }
 
     /** Every word in the printed form of [parts], which holds the name of every field the parts read. */
-    private fun wordsOf(parts: List<conditionsolver.conditions.Condition>): Set<String> =
-        parts.flatMap { part -> WORD.findAll(ConditionPrinter.print(part)).map { match -> match.value }.toList() }.toSet()
+    private fun wordsOf(parts: List<conditionsolver.conditions.Condition>): Set<String> = wordsIn(parts)
 
     private fun answerOf(verdict: Verdict, asked: List<Condition>, read: Set<String>): ConditionAnswer = when (verdict) {
         is Verdict.Contradictory -> ConditionAnswer.Proven
@@ -182,3 +144,9 @@ class TableauConditionEngine(
         val NO_CONDITION = Condition.Predicate(velle.BoolLit(true), "")
     }
 }
+
+private val WORD_IN_A_CONDITION = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+/** Every word in the printed form of [parts], which holds the name of every field the parts read. */
+internal fun wordsIn(parts: List<conditionsolver.conditions.Condition>): Set<String> =
+    parts.flatMap { part -> WORD_IN_A_CONDITION.findAll(ConditionPrinter.print(part)).map { match -> match.value }.toList() }.toSet()

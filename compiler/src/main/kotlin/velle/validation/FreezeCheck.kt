@@ -31,8 +31,8 @@ private fun Validator.checkFrozenWrite(write: Write, refinementName: String, bas
         "'not (${Printer.expr(written)} is $refinementName)' (Reference §8, \"Frozen fields\")"
     when (val gate = conditions.gateVerdict(GateQuestion(write.rule.name, refinementName, Printer.expr(write.target)))) {
         GateVerdict.NeverMeetsAMember -> return
-        is GateVerdict.Reached -> diagnostics.add(Diagnostic("V5", "$whatTheRuleDoes, and ${gateReachedInWords(gate, "writes one that is a member")}. $fix"))
-        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V5", "$whatTheRuleDoes. ${gateNotReachedInWords(gate, "writes one that is a member")}"))
+        is GateVerdict.Reached -> diagnostics.add(Diagnostic("V5", "$whatTheRuleDoes, and ${stepsLeadInWords(gate.steps, "a firing that writes one that is a member")}. $fix"))
+        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V5", "$whatTheRuleDoes. ${notReachedInWords(gate.state, gate.limit, "the rule writes one that is a member")}"))
         GateVerdict.NotAsked -> checkFrozenWriteByConditions(write, written, whatTheRuleDoes, fix, refinementName)
     }
 }

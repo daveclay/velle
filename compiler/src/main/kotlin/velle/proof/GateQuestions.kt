@@ -1,5 +1,6 @@
 package velle.proof
 
+import velle.NeverDecl
 import velle.translation.Example
 
 /**
@@ -45,4 +46,36 @@ enum class WitnessSearchLength(val steps: Int, val states: Int) {
 
     /** The limit as a message names it. */
     val inWords: String get() = "$steps steps"
+}
+
+/**
+ * A rule beside a constraint on stored records: [rule] can change what [constraint] reads, and the constraint is read
+ * where the transaction that sets the rule off closes.
+ */
+data class RuleAgainstConstraint(val rule: String, val constraint: NeverDecl)
+
+/** What the prover says of a [RuleAgainstConstraint]. */
+sealed interface ConstraintVerdict {
+    /** The rule can fire and leave no record that the constraint forbids, or the rule never fires. */
+    data object Kept : ConstraintVerdict
+
+    /**
+     * A sequence of requests and ticks from an empty system reaches a firing of the rule whose transaction the constraint
+     * turns away: for a rule that a request sets off, every firing ends so; for a rule that fires without a request,
+     * the one that the steps reach. Each of [steps] says what one step does, and the runtime ran every step as the
+     * prover said.
+     */
+    data class Reached(val steps: List<String>) : ConstraintVerdict
+
+    /**
+     * The prover found records for which the rule's firing ends in a state the constraint forbids, [state] when the
+     * records can be shown, but no sequence of requests and ticks from empty books leads to them within [limit].
+     */
+    data class NotReached(val state: Example?, val limit: WitnessSearchLength) : ConstraintVerdict
+
+    /** The prover could not follow the rule or the constraint far enough to say. */
+    data object CouldNotTell : ConstraintVerdict
+
+    /** The engine does not answer the question, and the check asks its own question instead. */
+    data object NotAsked : ConstraintVerdict
 }

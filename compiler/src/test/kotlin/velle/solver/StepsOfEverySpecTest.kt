@@ -23,14 +23,14 @@ class StepsOfEverySpecTest {
     }
 
     @Test
-    fun `the pharmacy is the one example with a query at the step limit`() {
+    fun `no example has a query at the step limit, since the prover answers the pharmacy's transaction questions`() {
         val examples = specsUnder(Path.of("../examples"), depth = 2).map { spec -> measured(spec) }
         val survey = specsUnder(Path.of("../working-docs/examples/survey"), depth = 1).map { spec -> measured(spec) }
         println("spec | queries | steps of them all | steps of the hardest | at the limit")
         (examples + survey).forEach { spec -> println(spec.line()) }
         println("every spec | ${(examples + survey).sumOf { spec -> spec.stepsOfEachQuery.size }} | ${(examples + survey).sumOf { spec -> spec.stepsOfEachQuery.sum() }}")
         val atTheLimit = examples.filter { spec -> spec.reachedTheLimit > 0 }.map { spec -> spec.name }
-        assertEquals(listOf("pharmacy.velle"), atTheLimit, "examples with a query at the step limit")
+        assertEquals(emptyList(), atTheLimit, "examples with a query at the step limit")
     }
 
     private fun measured(spec: Path): Measured {

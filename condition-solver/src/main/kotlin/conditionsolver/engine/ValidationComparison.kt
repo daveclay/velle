@@ -81,6 +81,8 @@ private fun specsUnder(root: File): List<File> {
 
 private const val SECONDS_PER_SPEC = 180L
 
+private const val SLOWEST_SHOWN = 8
+
 private val worker = Executors.newCachedThreadPool { task -> Thread(task).apply { isDaemon = true } }
 
 /** The diagnostics of [source] with the engine [engineFor] gives, or why there are none. */
@@ -134,8 +136,14 @@ private class ComparisonReport(private val compared: List<Compared>) {
             failureItem("the tableau", comparison.spec, comparison.tableau)
         }
         appendLine("- Time spent validating: ${millis { comparison -> comparison.z3 } / 1000} seconds with Z3, ${millis { comparison -> comparison.tableau } / 1000} seconds with the tableau.")
+        appendLine("- The specs that took longest with the tableau:")
+        slowestWithTheTableau().forEach { comparison -> appendLine("  - `${comparison.spec}`: ${millisOf(comparison.tableau)} ms, against ${millisOf(comparison.z3)} ms with Z3.") }
         appendLine()
     }
+
+    private fun slowestWithTheTableau(): List<Compared> = compared.sortedByDescending { comparison -> millisOf(comparison.tableau) }.take(SLOWEST_SHOWN)
+
+    private fun millisOf(validated: Validated): Long = (validated as? Validated.Diagnostics)?.millis ?: 0L
 
     private fun millis(engine: (Compared) -> Validated): Long = compared.sumOf { comparison -> (engine(comparison) as? Validated.Diagnostics)?.millis ?: 0L }
 

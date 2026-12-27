@@ -40,16 +40,45 @@ class CliValidateTest {
 
     @Test
     fun `a spec that validates with something the compiler could not settle lists it under its own heading and exits 0`() {
-        val pharmacy = "../examples/pharmacy/pharmacy.velle"
-
-        val outcome = Cli.run(listOf("validate", pharmacy))
+        val outcome = Cli.run(listOf("validate", ticketsClosedAfterSevenBumps()))
 
         assertEquals(CommandOutcome.DONE, outcome.exitCode, outcome.text)
         assertTrue(
             "\n## What the compiler could not settle\n\n" +
-                "Each is something the compiler did not prove either way. None stops it validating.\n\n- [V41] the compiler could not tell whether rule 'RecordVerification'" in outcome.text,
+                "Each is something the compiler did not prove either way. None stops it validating.\n\n- [V5] rule 'Late' writes Ticket.note" in outcome.text,
             outcome.text,
         )
+    }
+
+    @Test
+    fun `--search-longer tries longer sequences of requests and refuses the spec a sequence of eight steps breaks`() {
+        val outcome = Cli.run(listOf("validate", "--search-longer", ticketsClosedAfterSevenBumps()))
+
+        assertEquals(CommandOutcome.REFUSED, outcome.exitCode, outcome.text)
+        assertTrue("- [V5] rule 'Late' writes Ticket.note" in outcome.text, outcome.text)
+    }
+
+    /** A spec file in which a rule writes the frozen note of a ticket bumped seven times, which only a sequence of eight steps reaches. */
+    private fun ticketsClosedAfterSevenBumps(): String {
+        val file = kotlin.io.path.createTempFile("tickets", ".velle").toFile()
+        file.deleteOnExit()
+        file.writeText(
+            """
+            shape Ticket {
+                bumps: integer initially 0
+                note: text initially ""
+            }
+            shape Closed = Ticket where bumps >= 7 {
+                frozen note
+            }
+            transient act Open { title: text }
+            rule ApplyOpen when Open { Ticket from { } }
+            transient act Bump { ticket: one Ticket }
+            rule ApplyBump when Bump { ticket.bumps = ticket.bumps + 1 }
+            rule Late when (Ticket where bumps >= 7) { note = "late" }
+            """.trimIndent(),
+        )
+        return file.path
     }
 
     @Test

@@ -314,6 +314,9 @@ class Refusals(
     /** The limits of the search for facts (see [InvariantFacts]). A checker that must not search for facts sets [findFacts] to false. */
     var findFacts: Boolean = true
 
+    /** Whether the run answers the questions about required fields that a rule fills with a selection. The validator's questions do not read them, and turn them off. */
+    var askFills: Boolean = true
+
     /** Whether the run also looks for the two advisories that rest on a witness (see SecondRecords.kt and UnrefusedPaths.kt). Off by default, because the searches are costly; the command turns the option on. */
     var advisories: Boolean = false
     var factBudgetMillis: Long = 20_000
@@ -351,7 +354,7 @@ class Refusals(
         val gateStarted = System.nanoTime()
         val gated = gateFindings()
         val gateMillis = gated.sumOf { it.search?.millis ?: 0L }
-        val filled = fillFindings()
+        val filled = if (askFills) fillFindings() else emptyList()
         val fillMillis = filled.sumOf { it.search?.millis ?: 0L }
         // The two advisories that rest on a witness (see SecondRecords.kt and UnrefusedPaths.kt) run only when the witness search is on.
         // The searches of the advisories may find no witness, and a search that finds none runs to its limit, so these searches keep fewer states than the searches of the findings.
@@ -374,7 +377,7 @@ class Refusals(
         searchGates = true
         searchFills = false
         failedFills.clear()
-        val fillsBefore = try { fillFindings() } catch (e: RuntimeException) { emptyList() }
+        val fillsBefore = if (!askFills) emptyList() else try { fillFindings() } catch (e: RuntimeException) { emptyList() }
         searchFills = true
         val failed = failuresOf(findings)
         val gates = failedGates.toList()
@@ -386,23 +389,6 @@ class Refusals(
         } catch (e: RuntimeException) {
             ProvenInvariants.NONE
         }
-    }
-
-    /**
-     * The answers about writes against `undeletable` and `frozen` alone, for the validator's gate question. The facts that the rules keep are proved first, from
-     * the writes that the tableau could not prove safe without them, so that a gate is judged only in the books that the rules can produce.
-     */
-    fun gateAnswers(): List<GateFinding> {
-        bounds
-        if (findFacts && !inProof) {
-            val proven = searchForFacts(emptyList())
-            if (proven.proven.isNotEmpty()) {
-                facts = proven.proven
-                settledTableau = null
-                betweenTableau = null
-            }
-        }
-        return gateFindings()
     }
 
     /**

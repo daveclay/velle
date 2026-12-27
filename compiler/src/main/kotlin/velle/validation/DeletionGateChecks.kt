@@ -39,8 +39,8 @@ private fun Validator.checkGatedDelete(site: DeleteSite, refinementName: String)
         else conditions.gateVerdict(GateQuestion(site.rule.name, refinementName, Printer.expr(site.stmt.target)))
     when (gate) {
         GateVerdict.NeverMeetsAMember -> return
-        is GateVerdict.Reached -> diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and ${gateReachedInWords(gate, "deletes a member")}. $fix"))
-        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes. ${gateNotReachedInWords(gate, "deletes a member")}"))
+        is GateVerdict.Reached -> diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and ${stepsLeadInWords(gate.steps, "a firing that deletes a member")}. $fix"))
+        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes. ${notReachedInWords(gate.state, gate.limit, "the rule deletes a member")}"))
         GateVerdict.NotAsked -> {
             val whyReached = deleteReachingInWords(deleteReaching(site, refinementName), refinementName) ?: return
             diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and $whyReached. $fix"))
