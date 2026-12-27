@@ -1,0 +1,39 @@
+-- A moderation-style spec for the witness search. A seller closes an account, and the sweep deletes every listing that lost its seller, drafts and published
+-- listings alike. The listing is published first, so the sweep fires for a published orphan, which is the state that `undeletable` is meant to protect.
+-- The sequence that reaches the firing is: create a seller, create a listing for the seller, publish the listing, close the seller.
+
+act Seller {
+    name: text
+}
+
+act Listing {
+    title: text
+    seller: one Seller? initially required
+    isDraft: boolean initially true
+}
+
+shape PublishedListing = Listing where not isDraft {
+    undeletable
+}
+
+transient act Publish {
+    listing: one Listing
+}
+
+rule ApplyPublish when Publish {
+    listing.isDraft = false
+}
+
+transient act CloseAccount {
+    seller: one Seller
+}
+
+rule ApplyClose when CloseAccount {
+    delete seller
+}
+
+shape OrphanedListing = Listing where seller is none
+
+rule SweepOrphans when OrphanedListing {
+    delete this
+}

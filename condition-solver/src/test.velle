@@ -1,0 +1,22 @@
+act Invoice {
+  total: decimal
+}
+
+act Payment {
+  invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
+  amount: decimal
+}
+
+act Refund {
+  payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
+  amount: decimal
+}
+
+act Approval {
+  refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
+}
+
+-- Depth 3: count(approvals) sits inside the condition of count(refunds ...),
+-- which sits inside the condition of count(payments ...).
+shape InvoiceWithApprovedRefund =
+  Invoice where count(payments where count(refunds where count(approvals) > 0) > 0) > 0

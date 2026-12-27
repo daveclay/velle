@@ -1,0 +1,45 @@
+-- Subscriptions where a write-off always fixes an overdrawn account (case 3: SAFE).
+--
+-- What the spec models: the same renewal as subscription-overdraw. The business
+-- decided that a charge never takes an account past its credit limit: when a
+-- charge would do so, the shortfall is written off and the balance stops at the
+-- limit.
+--
+-- There is no flaw. The write-off fires inside the renewal's own transaction and
+-- always leaves the balance exactly at minus the credit limit, so the transaction
+-- settles in an allowed state.
+--
+-- What the checker SHOULD report:
+--   rule Renew, constraint `never (Account where balance + creditLimit < 0)`:
+--   SAFE, because the rule WriteOffShortfall always changes the state back.
+--   Reporting SCHEDULED_ERROR would be a false alarm, and COULD_NOT_TELL would
+--   be a failure to follow the consequence.
+--   rule WriteOffShortfall: SAFE (the balance lands exactly on the limit).
+
+act Account {
+    owner: text
+    balance: integer initially 0
+    creditLimit: integer initially 0
+}
+
+act Subscription {
+    account: one Account
+    price: integer
+    paidThrough: Date
+}
+
+never (Account where balance + creditLimit < 0)
+never (Account where creditLimit < 0)
+never (Subscription where price <= 0)
+
+shape DueSubscription = Subscription where paidThrough <= today
+shape PastLimit = Account where balance + creditLimit < 0
+
+rule Renew when DueSubscription on Nightly {
+    account.balance = account.balance - price
+    this.paidThrough = today + 30 days
+}
+
+rule WriteOffShortfall when PastLimit {
+    balance = 0 - creditLimit
+}
