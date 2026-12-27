@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs no decision: every decision, D1 to D9, and the build question B1 are decided, and D3 moved to OQ335. The build of §6 awaits Dave's word to start. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision on the build question B2 in §6. Every decision, D1 to D9, and B1 are decided, and D3 moved to OQ335. The build is under way. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -451,8 +451,8 @@ The options:
 - [x] Teach the tableau the V18 question of `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle`, which reads `is held` on a text.
 - [x] Update the tests and the skill's `language.md` whose messages now carry an example, give the catalogue a spec each for V1, V2, and V18 that the tableau leaves open, and regenerate `wiki/Normative/diagnostics.md`.
 - [x] Merge the branch `tableau-prover` as D2 decides.
-- [ ] Word the V2 message (a rule fires too often, too late, or never) for a guard question the tableau leaves open for a reason other than parts it does not reason about, in the author's terms: today the message prints "the condition solver cannot follow the rule:" and the tableau's own reason, which `compiler/CLAUDE.md` ("Diagnostics") forbids.
-- [ ] Leave out of the tableau's examples a record that the conditions do not read: the V18 example (acts and their requests) of `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle` shows a Listing that Z3's example leaves out.
+- [x] Word the V2 message (a rule fires too often, too late, or never) for a guard question the tableau leaves open for a reason other than parts it does not reason about, in the author's terms: today the message prints "the condition solver cannot follow the rule:" and the tableau's own reason, which `compiler/CLAUDE.md` ("Diagnostics") forbids.
+- [x] Leave out of the tableau's examples a record that the conditions do not read: the V18 example (acts and their requests) of `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle` shows a Listing that Z3's example leaves out. No change: the Listing holds the Seller, which is why `ApplyClose` does not answer, so the Listing belongs in the example. `ComparingConditionsTest` pins the Listing.
 - [ ] Teach the tableau to show an example for the forms where Z3 shows one and the tableau cannot: `length` of a text, a `matches` pattern built from pieces, `not (code is blank)`, `lowercase`, a joined text compared with a joined text, and a product such as `quantity * price > 0` (`condition-solver/notes/z3-parity-inventory.md`, gap 3).
 - [ ] Remove the private function `chainOf` and its cache in `condition-solver/src/main/kotlin/conditionsolver/tableau/Refusals.kt`, which nothing calls.
 - [ ] Correct the KDoc of `describe` in `tableau/RefusedCases.kt`, which says the function returns null, and stop `CaseDescriber` from keeping the shortest paths between calls, which makes `nameOf` depend on the branch described last.
@@ -471,9 +471,10 @@ The options:
 - [x] Move V41 to the prover's constraint question, measured with the comparison (§6, item 6).
 - [x] Move V10, V26, and V29 to the prover's constraint question, with each message worded from the refused inputs, measured with the comparison (§6, item 7).
 - [x] Word the errors of V10, V26, and V29 (constraints and the rules beside them) in the author's terms, as a condition over the rule's refinement ("a DormantAccount where balance > 0"), and not in the tableau solver's terms (commit 316c7c2b).
+- [ ] Make each question that the prover leaves open a notice in place of an error, as D1 decides: the "cannot prove" messages of V1 (two changes meet at one commit), V2 (a rule fires too often, too late, or never), and V18 (acts and their requests), and every other check that refuses because the prover could not tell. The catalogue specs of those messages move to compiler tests that assert the notice.
 - [ ] Rewrite `checks.md`, Reference §1, the glossary, the pages under `wiki/Implementation/`, and `wiki/CLAUDE.md` for the prover (§6, items 8 to 10).
 - [ ] Confirm the condition in the errors of V10 and V26 (constraints and the rules beside them) through the prover, in place of the SMT solver: `confirmedProblemCondition` in `compiler/src/main/kotlin/velle/validation/ProblemOfAFiring.kt` writes the condition from the constraint and the rule, and asks the SMT solver three questions to confirm the condition. Stage 4 needs the prover to answer them first.
-- [ ] Number the records of a notice with correct English ordinals: the records of notice N1 read "21th", "22th", and "23th" (`describedInWords` of the example).
+- [x] Number the records of a notice with correct English ordinals: the records of notice N1 read "21th", "22th", and "23th" (`describedInWords` of the example).
 - [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
 - [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
@@ -513,7 +514,7 @@ The test of a solver that cannot start still passes with the V10 catalogue spec,
 
 ### 6.3 The wiki
 
-8. `wiki/Normative/checks.md`: the principle "Fail-closed" becomes "An error has a witness". The opening section says what the search for a witness is, when the search runs, and what the switch does. Each moved check says what the check asks, when the check reports an error, and when a notice. Each check that fails closed today (V2, V5, V9, V10, V23, V24, V25, V27, V28) says what the compiler reports when the prover cannot tell.
+8. `wiki/Normative/checks.md`: the principle "Fail-closed" is replaced as D1 decides: where the compiler cannot prove a spec valid, the compile does not fail, and a notice says what the compiler could not check. D1 rules out "An error has a witness" as the new principle. The opening section says what the search for a witness is, when the search runs, and what the switch does. Each moved check says what the check asks, when the check reports an error, and when a notice. Each check that fails closed today (V2, V5, V9, V10, V23, V24, V25, V27, V28) says what the compiler reports when the prover cannot tell.
 9. `wiki/Reference/Reference-01-Principles.md` restates what compiling proves.
 10. The prover's name (D7). `GLOSSARY.md` gains an entry for "the prover", which every page for authors uses, and an entry for "the tableau solver", which only the pages that describe the prover's workings use. The pages under `wiki/Implementation/` that describe the SMT solver are rewritten for the prover. `wiki/CLAUDE.md` gains the rule of D7.
 
@@ -537,3 +538,17 @@ D7 names the behaviour "the prover" in the wiki. The code still says "condition 
 - Con: a reader who follows the wiki's "the prover" into the code finds a module with another name.
 
 **Decided:** yes (Dave, 2026-12-27). The code uses "prover", because "condition" is overused and "prover" is more specific and distinct. The module becomes `:prover` and the package `velle.prover`, after stage 4 removes `ConditionProver`.
+
+### B2. Does D1 reach the coarse checks, which refuse a pattern by its form?
+
+D1 decided that where the compiler cannot prove a spec valid, the compile does not fail and a notice says what the compiler could not check. The build turns into notices the questions that the prover leaves open, such as the "cannot prove" messages of V1 (two changes meet at one commit), V2 (a rule fires too often, too late, or never), and V18 (acts and their requests). D1's proposed changes also list checks that fail closed by the form of the spec, with no question to the prover: V23, V24, V25, and V28 (deleting a record), which `checks.md` marks *coarse*. Those checks refuse a pattern that a finer analysis might accept, such as a delete inside a `for each` block. Does D1 turn the refusals of the coarse checks into notices too, or only the questions the prover leaves open?
+
+**Recommendation:** only the questions the prover leaves open. A coarse check refuses a form whose meaning the compiler does not define, which the design principle "the compiler errors when a statement's meaning is undefined" keeps an error. Each coarse check is widened later, one form at a time, as `checks.md` says calibration does.
+
+**If D1 reaches the coarse checks**
+- Pro: every refusal that a finer analysis might lift stops failing the compile.
+- Con: a spec whose meaning is undefined, such as a delete and a write of one record at one commit, compiles, and the runtime meets the case.
+
+**If D1 stays with the prover's questions**
+- Pro: a refusal of a form keeps telling the author to restructure, as today.
+- Con: a legitimate spec that a coarse check refuses still cannot run until the check is refined.
