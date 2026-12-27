@@ -462,7 +462,7 @@ The options:
 - [ ] Decide whether the condition solver's report commands are a test tool, since code under `condition-solver/src/main/` reads the specs under `condition-solver/examples/` and `condition-solver/mutants/`.
 - [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
 - [x] Write D2's proposed changes from the comparison.
-- [ ] Move A12 and A13 into the notices, with a section for the notices in `checks.md` and the third kind in `compiler/CLAUDE.md` (§6, item 1).
+- [x] Move A12 and A13 into the notices, with a section for the notices in `checks.md` and the third kind in `compiler/CLAUDE.md` (§6, item 1).
 - [ ] Confirm the prover's examples, refused inputs, and witnesses through the runtime, and measure the witness search before and after (§6, item 2).
 - [ ] Run a short search for a witness on every compile, and give `velle validate` a switch for a longer search (§6, item 3).
 - [ ] Make a failure in a state of the books an error with its witness, or a notice that names the limit and the switch (§6, item 4).
