@@ -71,6 +71,26 @@ class ExampleForVelle(private val model: Model) {
         }
     }
 
+    /** The value [value] of the field [field] of a record of [shape] as a caller supplies the value to the runtime: the scalar as Kotlin reads one. */
+    fun suppliedValueOf(shape: String, field: String, value: ExValue?): Any? {
+        if (value == null) return null
+        val declared = model.membersOf(shape)[field]?.type
+        return asSupplied(valueOf(value, (declared as? VType.Optional)?.inner ?: declared))
+    }
+
+    private fun asSupplied(value: Value): Any? = when (value) {
+        is Value.VNum -> value.v
+        is Value.VText -> value.v
+        is Value.VBool -> value.v
+        is Value.VDate -> value.v
+        is Value.VDateTime -> value.v
+        is Value.VTime -> value.v
+        is Value.VExt -> value.v
+        is Value.VVals -> value.values.map { element -> asSupplied(element) }
+        is Value.VDuration -> value.toJava()
+        else -> throw ExampleNotConverted("the example holds a value the runtime is not given directly: $value")
+    }
+
     private fun fieldsOf(record: conditionsolver.tableau.ExampleRecord, recordById: Map<Int, ExampleRecord>): Map<String, ExampleValue> {
         val members = model.membersOf(record.shape)
         val values = record.values.mapValues { (field, value) -> exampleValueOf(value, members[field]?.type) }

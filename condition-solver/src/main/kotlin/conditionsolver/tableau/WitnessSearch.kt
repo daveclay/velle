@@ -185,7 +185,22 @@ class WitnessTarget(
 }
 
 /** One step of a witness: the words that say what happens, and the books after the step. */
-data class WitnessStep(val text: String, val state: Example)
+/** One step of a witness: [move] is what happened, [text] says so with the rules the step set off, and [state] holds the books after the step. */
+data class WitnessStep(val text: String, val state: Example, val move: WitnessMove)
+
+/** What one step of a witness does: an act arrives, a schedule ticks, or a record is seeded. The runtime replays a witness move by move. */
+sealed interface WitnessMove {
+    val text: String
+
+    /** The act [act] arrives as the first of [records], with the parts that arrive with the act after it. */
+    class ActArrives(val act: String, val records: List<ExampleRecord>, override val text: String) : WitnessMove
+
+    /** The schedule [schedule] ticks, after the clock moves to [now] and [today] when they are not null. */
+    class Tick(val schedule: String, val now: ExDateTime?, val today: ExDate?, override val text: String) : WitnessMove
+
+    /** [record] is put into the books from outside Velle. */
+    class Seed(val record: ExampleRecord, override val text: String) : WitnessMove
+}
 
 /** What a search ended with. [millis] is the time that the search took. */
 sealed interface WitnessResult {
@@ -198,6 +213,10 @@ sealed interface WitnessResult {
         val finalRun: String,
         val before: Example,
         override val millis: Long,
+        /** The empty books the search started from, with the clock of the start. */
+        val start: Example = Example(emptyList(), null, null),
+        /** The move of the final step. */
+        val finalMove: WitnessMove? = null,
     ) : WitnessResult {
         /** The number of transactions-as-steps, counting the final one. */
         val length get() = steps.size + 1
@@ -593,13 +612,6 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     // ── The moves ───────────────────────────────────────────────────────────
 
-    private sealed interface Move {
-        val text: String
-    }
-
-    private class ActMove(val act: String, val records: List<ExampleRecord>, override val text: String) : Move
-    private class TickMove(val schedule: String, val now: ExDateTime?, val today: ExDate?, override val text: String) : Move
-    private class SeedMove(val record: ExampleRecord, override val text: String) : Move
 
     private fun describe(r: ExampleRecord) = buildString {
         append(r.shape).append(" #").append(r.id).append(" {")
@@ -611,11 +623,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         maxOf(books.records.maxOfOrNull { it.id } ?: -1, taken.maxOfOrNull { it.id } ?: -1) + 1
 
     /** The arrivals of an act: the act with its fields chosen, and the parts that arrive with the act. */
-    private fun actMoves(act: String, books: Example, guide: Guide?, limit: Int, why: MutableList<String>): List<ActMove> {
+    private fun actMoves(act: String, books: Example, guide: Guide?, limit: Int, why: MutableList<String>): List<WitnessMove.ActArrives> {
         val closure = model.closures[act].orEmpty()
         val actFields = fieldChoices(act, books, guide, capFor(limit), why, pending = closure.filter { it.byValue }.map { it.prop }.toSet()) ?: return emptyList()
         val own = combinations(actFields, limit)
-        val moves = mutableListOf<ActMove>()
+        val moves = mutableListOf<WitnessMove.ActArrives>()
         for (variantWithParts in if (closure.isEmpty()) listOf(false) else listOf(true, false)) {
             for (picked in own) {
                 val id = freshId(books)
@@ -641,7 +653,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 }
                 records += recordOf(id, act, "the arriving $act", actFields, picked, books, extra)
                 records += partRecords
-                moves += ActMove(act, records, "act ${describe(records.first())}" + if (records.size > 1) " with " + records.drop(1).joinToString(", ") { describe(it) } else "")
+                moves += WitnessMove.ActArrives(act, records, "act ${describe(records.first())}" + if (records.size > 1) " with " + records.drop(1).joinToString(", ") { describe(it) } else "")
             }
         }
         return moves.take(limit)
@@ -649,25 +661,25 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private fun capFor(limit: Int) = if (limit >= 16) 5 else 3
 
-    private fun seedMoves(shape: String, books: Example, guide: Guide?, limit: Int, why: MutableList<String>, keep: (ExampleRecord) -> Boolean = ANY): List<SeedMove> {
+    private fun seedMoves(shape: String, books: Example, guide: Guide?, limit: Int, why: MutableList<String>, keep: (ExampleRecord) -> Boolean = ANY): List<WitnessMove.Seed> {
         val fields = fieldChoices(shape, books, guide, capFor(limit), why) ?: return emptyList()
         // A bootstrap seed is filtered after the fields are chosen, so the search looks at more combinations than it keeps.
         val pool = if (keep === ANY) limit else limit * 12
         return combinations(fields, pool).map { picked ->
             val rec = recordOf(freshId(books), shape, "a seeded $shape", fields, picked, books)
-            SeedMove(rec, "seed ${describe(rec)}")
+            WitnessMove.Seed(rec, "seed ${describe(rec)}")
         }.filter { keep(it.record) }.take(limit)
     }
 
     private val ANY: (ExampleRecord) -> Boolean = { true }
 
-    private fun tickMoves(schedule: String, books: Example, guide: Guide?): List<TickMove> {
+    private fun tickMoves(schedule: String, books: Example, guide: Guide?): List<WitnessMove.Tick> {
         val (now, today) = clockOf(books)
-        val moves = mutableListOf(TickMove(schedule, null, null, "tick $schedule at the current clock"))
+        val moves = mutableListOf(WitnessMove.Tick(schedule, null, null, "tick $schedule at the current clock"))
         val later = mutableListOf<Pair<ExDateTime, ExDate>>()
         guide?.now?.let { g -> guide.today?.let { t -> if (g.days > now.days) later += g to t } }
         later += ExDateTime(now.days.setScale(0, java.math.RoundingMode.FLOOR).add(BigDecimal(31)).add(BigDecimal("0.5"))) to ExDate(today.days.add(BigDecimal(31)))
-        for ((n, t) in later.distinctBy { it.second }) moves += TickMove(schedule, n, t, "move the clock to $t, then tick $schedule")
+        for ((n, t) in later.distinctBy { it.second }) moves += WitnessMove.Tick(schedule, n, t, "move the clock to $t, then tick $schedule")
         return moves
     }
 
@@ -760,13 +772,13 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             return Outcome.Moved(state, log.toString())
         }
 
-        fun runMove(books: Example, move: Move): Outcome = when (move) {
-            is ActMove -> runAct(books, move)
-            is SeedMove -> runSeed(books, move)
-            is TickMove -> runTick(books, move)
+        fun runMove(books: Example, move: WitnessMove): Outcome = when (move) {
+            is WitnessMove.ActArrives -> runAct(books, move)
+            is WitnessMove.Seed -> runSeed(books, move)
+            is WitnessMove.Tick -> runTick(books, move)
         }
 
-        private fun runAct(books: Example, move: ActMove): Outcome {
+        private fun runAct(books: Example, move: WitnessMove.ActArrives): Outcome {
             when (val refusal = doorRefusal(books, move.records)) {
                 null -> {}
                 else -> return if (refusal.startsWith("?")) Outcome.Unknown(refusal.drop(1)) else Outcome.Unchanged
@@ -776,7 +788,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             return first
         }
 
-        private fun runSeed(books: Example, move: SeedMove): Outcome {
+        private fun runSeed(books: Example, move: WitnessMove.Seed): Outcome {
             val withSeed = Example(books.records + move.record, books.now, books.today, books.showClock)
             // A seed meets every constraint about its shape: the settled books must break nothing.
             val check = runner.run(withSeed, TransactionStart.Arrival(emptyList()))
@@ -787,7 +799,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             }
         }
 
-        private fun runTick(books: Example, move: TickMove): Outcome {
+        private fun runTick(books: Example, move: WitnessMove.Tick): Outcome {
             var state = if (move.now != null) Example(books.records, move.now, move.today, books.showClock) else books
             val plan = runner.scheduledFirings(state, move.schedule)
             if (plan.unsupported.isNotEmpty()) return Outcome.Unknown("a tick of ${move.schedule} is not run: ${plan.unsupported.first()}")
@@ -873,10 +885,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             for (move in moves) {
                 if (elapsed() > bounds.millis) { stoppedBy = "the time limit of ${bounds.millis / 1000} seconds"; break }
                 when (val out = session.runMove(node.books, move)) {
-                    is Outcome.Hit -> return WitnessResult.Found(node.steps, when (out.kind) { StepKind.ACT, StepKind.SEED -> move.text; StepKind.TICK -> "${move.text}: ${out.what}"; StepKind.AFTER_COMMIT -> "${move.text}, then ${out.what}" }, out.result.report(), out.before, elapsed())
+                    is Outcome.Hit -> return WitnessResult.Found(node.steps, when (out.kind) { StepKind.ACT, StepKind.SEED -> move.text; StepKind.TICK -> "${move.text}: ${out.what}"; StepKind.AFTER_COMMIT -> "${move.text}, then ${out.what}" }, out.result.report(), out.before, elapsed(), root, move)
                     is Outcome.Moved -> {
                         if (!seen.add(fingerprint(out.books))) continue
-                        val step = WitnessStep("${move.text} (${out.log})", out.books)
+                        val step = WitnessStep("${move.text} (${out.log})", out.books, move)
                         queue.add(Node(out.books, node.steps + step, score(out.books, guide)))
                     }
                     Outcome.Unchanged -> {}
@@ -900,8 +912,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         return WitnessResult.NoWitness(bound, expanded, session.unknown.toMap(), millis)
     }
 
-    private fun movesFor(books: Example, guide: Guide?, depth: Int): List<Move> {
-        val moves = mutableListOf<Move>()
+    private fun movesFor(books: Example, guide: Guide?, depth: Int): List<WitnessMove> {
+        val moves = mutableListOf<WitnessMove>()
         val why = mutableListOf<String>()
         val missing = guide?.records.orEmpty().filter { g -> books.records.none { r -> sameShape(r.shape, g.shape) && g.values.all { (k, v) -> r.values[k] == v } } }
         fun relevance(shape: String): Int {
