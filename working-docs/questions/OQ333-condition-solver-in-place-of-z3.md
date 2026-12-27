@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1 and D2 are decided, D3 moved to OQ335, and D4 to D8 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision: D1, D2, and D8 are decided, D3 moved to OQ335, and D4 to D7 await him. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -351,7 +351,7 @@ The options:
 - `wiki/Normative/GLOSSARY.md`: an entry for the chosen name, which the pages under `wiki/Implementation/` cite.
 - A rename of the package and of `condition-solver/README.md`, only if another name is chosen.
 
-### D8. V5, V10, V26, V27, V29, A12, and V41 ask the refusal analysis in place of the SMT solver
+### D8. V5, V10, V26, V27, V29, A12, and V41 ask the refusal analysis in place of the SMT solver · Decided 2026-12-27
 
 Do the checks that judge what a rule does to a constraint (V10, V26, V29, A12, V41) and the checks of a `frozen` field and an `undeletable` record (V5, V27) ask the refusal analysis, with the facts that the proof of facts from the rules gives, in place of the questions they ask the SMT solver today?
 
@@ -386,6 +386,8 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 - `compiler/src/main/kotlin/velle/validation/TransactionConsistencyCheck.kt` (V41), `NeverObligationCheck.kt` (V10), and `NeverInductionChecks.kt` (V26, V29): ask the constraint question, and word each message from the refused inputs.
 - `wiki/Normative/checks.md`: each moved check says what the check asks and when the check reports an error, as D1 and D5 decide.
 - Stage 4: Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed.
+
+**Decided:** yes (Dave, 2026-12-27). The seven checks ask the refusal analysis in place of the SMT solver.
 
 ## 4. The stages
 
