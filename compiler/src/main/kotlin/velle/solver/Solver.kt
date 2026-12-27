@@ -52,6 +52,25 @@ object Solver {
         }
     }
 
+    /** Whether the questions asked on this thread are answered [Satisfiability.CouldNotTell] without asking Z3. */
+    private val answeringNothing: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
+
+    /**
+     * Runs [work] with every question asked on this thread answered [Satisfiability.CouldNotTell], as if Z3 were gone.
+     * The comparison of the engines uses it to measure which questions only Z3 settles, before Z3 leaves the compiler.
+     */
+    fun <T> answeringNothing(work: () -> T): T {
+        val before = answeringNothing.get()
+        answeringNothing.set(true)
+        try {
+            return work()
+        } finally {
+            answeringNothing.set(before)
+        }
+    }
+
+    internal val isAnsweringNothing: Boolean get() = answeringNothing.get()
+
     /** While [measuringSteps] runs on a thread, the steps of every question asked on that thread, in the order asked. */
     private val stepsMeasured = ThreadLocal<MutableList<Long>?>()
 
@@ -152,7 +171,7 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
 
     /** Whether [conditions] can all hold together, each question asked of a prover of its own. */
     fun check(conditions: List<BooleanFormula>): Satisfiability =
-        context.newProverEnvironment(ProverOptions.GENERATE_MODELS).use { prover ->
+        if (Solver.isAnsweringNothing) Satisfiability.CouldNotTell else context.newProverEnvironment(ProverOptions.GENERATE_MODELS).use { prover ->
             conditions.forEach { condition -> prover.addConstraint(condition) }
             try {
                 if (prover.isUnsat) return Satisfiability.NeverHolds
@@ -172,7 +191,7 @@ class RunningSolver internal constructor(private val context: SolverContext) : A
      * example gives the value of each formula of [wanted] under its name, and nothing else.
      */
     fun ask(conditions: List<BooleanFormula>, wanted: Map<String, Formula>): Answered =
-        context.newProverEnvironment(ProverOptions.GENERATE_MODELS).use { prover ->
+        if (Solver.isAnsweringNothing) Answered(Satisfiability.CouldNotTell, 0) else context.newProverEnvironment(ProverOptions.GENERATE_MODELS).use { prover ->
             conditions.forEach { condition -> prover.addConstraint(condition) }
             val satisfiability = try {
                 if (prover.isUnsat) Satisfiability.NeverHolds

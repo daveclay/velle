@@ -7,6 +7,7 @@ import velle.Validator
 import velle.proof.ConditionEngine
 import velle.translation.ConditionProver
 import velle.translation.Z3ConditionEngine
+import velle.solver.Solver
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -18,24 +19,53 @@ private sealed interface Validated {
     data class Failed(val why: String) : Validated
 }
 
-/** How a diagnostic of one engine differs from the other engine's. */
-private enum class DifferenceKind(val inWords: String) {
-    ONLY_Z3("only Z3 gives the diagnostic"),
-    ONLY_TABLEAU("only the tableau gives the diagnostic"),
-    TABLEAU_SETTLES("the tableau settles a question Z3 could not"),
-    Z3_SETTLES("Z3 settles a question the tableau could not"),
-    NEITHER_SETTLES("neither settles the question, and the reasons differ"),
-    WORDING("both settle the question, and the wording differs"),
+/**
+ * The two runs a report compares: how each is named in the report, the report's title, and the paragraph that says
+ * what each run asks.
+ */
+private data class Runs(val first: String, val second: String, val title: String, val explanation: String)
+
+/** Z3 against the prover, which answers what it answers and leaves the rest to Z3. */
+private val Z3_AGAINST_THE_PROVER = Runs(
+    first = "Z3",
+    second = "the tableau",
+    title = "The validator with Z3 and with the tableau",
+    explanation = "Each spec is validated twice. The first run asks Z3 every question about conditions. The second run asks the prover " +
+        "every question the prover answers, and Z3 the rest.",
+)
+
+/** The prover with Z3 behind it against the prover with Z3 answering nothing, which measures what removing Z3 loses. */
+private val THE_PROVER_WITHOUT_Z3 = Runs(
+    first = "Z3 behind the prover",
+    second = "the prover alone",
+    title = "The validator with the prover, with and without Z3",
+    explanation = "Each spec is validated twice, both times with the prover. In the first run Z3 answers every question that the prover " +
+        "leaves to Z3. In the second run every question asked of Z3 is answered \"could not tell\", as if Z3 were gone. Every " +
+        "difference is a question that only Z3 settles today, which removing Z3 would lose.",
+)
+
+/** How a diagnostic of one run differs from the other run's. */
+private enum class DifferenceKind {
+    ONLY_FIRST, ONLY_SECOND, SECOND_SETTLES, FIRST_SETTLES, NEITHER_SETTLES, WORDING;
+
+    fun inWords(runs: Runs): String = when (this) {
+        ONLY_FIRST -> "only ${runs.first} gives the diagnostic"
+        ONLY_SECOND -> "only ${runs.second} gives the diagnostic"
+        SECOND_SETTLES -> "${runs.second} settles a question ${runs.first} could not"
+        FIRST_SETTLES -> "${runs.first} settles a question ${runs.second} could not"
+        NEITHER_SETTLES -> "neither settles the question, and the reasons differ"
+        WORDING -> "both settle the question, and the wording differs"
+    }
 }
 
 /** A diagnostic only one engine gives, paired with one of the same check only the other gives, where there is one. */
 private data class Difference(val code: String, val z3: Diagnostic?, val tableau: Diagnostic?) {
     val kind: DifferenceKind get() = when {
-        z3 == null -> DifferenceKind.ONLY_TABLEAU
-        tableau == null -> DifferenceKind.ONLY_Z3
+        z3 == null -> DifferenceKind.ONLY_SECOND
+        tableau == null -> DifferenceKind.ONLY_FIRST
         unsettled(z3) && unsettled(tableau) -> DifferenceKind.NEITHER_SETTLES
-        unsettled(z3) -> DifferenceKind.TABLEAU_SETTLES
-        unsettled(tableau) -> DifferenceKind.Z3_SETTLES
+        unsettled(z3) -> DifferenceKind.SECOND_SETTLES
+        unsettled(tableau) -> DifferenceKind.FIRST_SETTLES
         else -> DifferenceKind.WORDING
     }
 
@@ -49,20 +79,25 @@ private data class Compared(val spec: String, val z3: Validated, val tableau: Va
  * Validates every spec of the repository twice, once with Z3 and once with the tableau answering the validator's
  * questions about conditions, and writes every diagnostic that differs to a Markdown report.
  *
- * Usage: the program's arguments are the root of the repository and the path of the report. Run it with
- * `./gradlew :condition-solver:compareValidation`.
+ * Usage: the program's arguments are the root of the repository and the path of the report, and `--without-z3` as a
+ * third argument compares the prover with Z3 behind it to the prover with Z3 answering nothing. Run it with
+ * `./gradlew :condition-solver:compareValidation`, or `./gradlew :condition-solver:measureWithoutZ3`.
  */
 fun main(arguments: Array<String>) {
     val root = File(arguments.getOrElse(0) { ".." }).canonicalFile
     val report = File(arguments.getOrElse(1) { "reports/validation-comparison.md" })
+    val withoutZ3 = "--without-z3" in arguments
+    val runs = if (withoutZ3) THE_PROVER_WITHOUT_Z3 else Z3_AGAINST_THE_PROVER
     val specs = specsUnder(root)
     val compared = specs.map { spec ->
         System.err.println("comparing ${spec.relativeTo(root)}")
         val source = spec.readText()
-        Compared(spec.relativeTo(root).path, validated(source) { model -> Z3ConditionEngine(model) }, validated(source) { model -> TableauConditionEngine(model) })
+        val first = if (withoutZ3) validated(source) { model -> TableauConditionEngine(model) } else validated(source) { model -> Z3ConditionEngine(model) }
+        val second = if (withoutZ3) validated(source, z3AnswersNothing = true) { model -> TableauConditionEngine(model) } else validated(source) { model -> TableauConditionEngine(model) }
+        Compared(spec.relativeTo(root).path, first, second)
     }
     report.parentFile?.mkdirs()
-    report.writeText(ComparisonReport(compared).markdown())
+    report.writeText(ComparisonReport(compared, runs).markdown())
     System.err.println("wrote ${report.path}")
 }
 
@@ -86,11 +121,12 @@ private const val SLOWEST_SHOWN = 8
 private val worker = Executors.newCachedThreadPool { task -> Thread(task).apply { isDaemon = true } }
 
 /** The diagnostics of [source] with the engine [engineFor] gives, or why there are none. */
-private fun validated(source: String, engineFor: (Model) -> ConditionEngine): Validated {
+private fun validated(source: String, z3AnswersNothing: Boolean = false, engineFor: (Model) -> ConditionEngine): Validated {
     val started = System.currentTimeMillis()
     val future = worker.submit<Validated> {
         val model = Model(Parser.parse(source))
-        Validator(model, ConditionProver(model, engineFor(model))).run()
+        val validation = { Validator(model, ConditionProver(model, engineFor(model))).run() }
+        if (z3AnswersNothing) Solver.answeringNothing(validation) else validation()
         Validated.Diagnostics(model.diagnostics.distinct(), System.currentTimeMillis() - started)
     }
     return try {
@@ -105,15 +141,13 @@ private fun validated(source: String, engineFor: (Model) -> ConditionEngine): Va
 }
 
 /** The report of [compared]: a summary, the specs whose verdict changes, and each spec's differing diagnostics. */
-private class ComparisonReport(private val compared: List<Compared>) {
+private class ComparisonReport(private val compared: List<Compared>, private val runs: Runs) {
 
     fun markdown(): String = buildString {
-        appendLine("# The validator with Z3 and with the tableau")
+        appendLine("# ${runs.title}")
         appendLine()
-        appendLine("Written by `./gradlew :condition-solver:compareValidation` (`conditionsolver.engine.ValidationComparison`).")
-        appendLine("Each spec is validated twice. The first run asks Z3 every question about conditions. The second run asks the tableau")
-        appendLine("the three questions that the tableau answers one for one (whether conditions can hold together, whether a rule's body")
-        appendLine("takes its record out of its condition, and whether a body takes its own record into another rule's condition), and Z3 the rest.")
+        appendLine("Written by `conditionsolver.engine.ValidationComparison`.")
+        appendLine(runs.explanation)
         appendLine()
         summary()
         verdictChanges()
@@ -128,16 +162,16 @@ private class ComparisonReport(private val compared: List<Compared>) {
         appendLine("## Summary")
         appendLine()
         appendLine("- Specs compared: ${compared.size}.")
-        appendLine("- Specs whose diagnostics are the same under both engines: ${compared.size - differing.size}.")
+        appendLine("- Specs whose diagnostics are the same in both runs: ${compared.size - differing.size}.")
         appendLine("- Specs whose diagnostics differ: ${differing.size}.")
         appendLine("- Specs that did not reach the validator under one engine or both: $failures.")
         for (comparison in compared) {
-            failureItem("Z3", comparison.spec, comparison.z3)
-            failureItem("the tableau", comparison.spec, comparison.tableau)
+            failureItem(runs.first, comparison.spec, comparison.z3)
+            failureItem(runs.second, comparison.spec, comparison.tableau)
         }
-        appendLine("- Time spent validating: ${millis { comparison -> comparison.z3 } / 1000} seconds with Z3, ${millis { comparison -> comparison.tableau } / 1000} seconds with the tableau.")
-        appendLine("- The specs that took longest with the tableau:")
-        slowestWithTheTableau().forEach { comparison -> appendLine("  - `${comparison.spec}`: ${millisOf(comparison.tableau)} ms, against ${millisOf(comparison.z3)} ms with Z3.") }
+        appendLine("- Time spent validating: ${millis { comparison -> comparison.z3 } / 1000} seconds with ${runs.first}, ${millis { comparison -> comparison.tableau } / 1000} seconds with ${runs.second}.")
+        appendLine("- The specs that took longest with ${runs.second}:")
+        slowestWithTheTableau().forEach { comparison -> appendLine("  - `${comparison.spec}`: ${millisOf(comparison.tableau)} ms, against ${millisOf(comparison.z3)} ms with ${runs.first}.") }
         appendLine()
     }
 
@@ -155,7 +189,7 @@ private class ComparisonReport(private val compared: List<Compared>) {
         val changes = compared.filter { comparison -> compiles(comparison.z3) != compiles(comparison.tableau) }
         if (changes.isEmpty()) appendLine("None.")
         for (comparison in changes) {
-            appendLine("- `${comparison.spec}`: ${verdictInWords(comparison.z3)} with Z3, ${verdictInWords(comparison.tableau)} with the tableau.")
+            appendLine("- `${comparison.spec}`: ${verdictInWords(comparison.z3)} with ${runs.first}, ${verdictInWords(comparison.tableau)} with ${runs.second}.")
         }
         appendLine()
     }
@@ -163,15 +197,15 @@ private class ComparisonReport(private val compared: List<Compared>) {
     private fun StringBuilder.byCheck() {
         appendLine("## Differences by check")
         appendLine()
-        appendLine("A diagnostic that only one engine gives is paired with a diagnostic of the same check that only the other engine gives in the same spec, when there is one.")
-        appendLine("A message that says \"cannot prove\" is one where the engine settled the question neither way.")
+        appendLine("A diagnostic that only one run gives is paired with a diagnostic of the same check that only the other run gives in the same spec, when there is one.")
+        appendLine("A message that says \"cannot prove\" is one where the run settled the question neither way.")
         appendLine()
         appendLine("| Check | What differs | Diagnostics |")
         appendLine("|---|---|---|")
         val counted = differing.flatMap { comparison -> differencesOf(comparison) }
             .groupingBy { difference -> difference.code to difference.kind }.eachCount()
             .toSortedMap(compareBy<Pair<String, DifferenceKind>>({ key -> key.first }, { key -> key.second }))
-        for ((key, count) in counted) appendLine("| ${key.first} | ${key.second.inWords} | $count |")
+        for ((key, count) in counted) appendLine("| ${key.first} | ${key.second.inWords(runs)} | $count |")
         appendLine()
     }
 
@@ -181,12 +215,12 @@ private class ComparisonReport(private val compared: List<Compared>) {
         for (comparison in differing) {
             appendLine("### `${comparison.spec}`")
             appendLine()
-            failureLine("Z3", comparison.z3)
-            failureLine("the tableau", comparison.tableau)
+            failureLine(runs.first, comparison.z3)
+            failureLine(runs.second, comparison.tableau)
             for (difference in differencesOf(comparison)) {
-                appendLine("- ${difference.code}, ${difference.kind.inWords}:")
-                difference.z3?.let { diagnostic -> appendLine("  - With Z3, ${kindOf(diagnostic)}: ${oneLine(diagnostic)}") }
-                difference.tableau?.let { diagnostic -> appendLine("  - With the tableau, ${kindOf(diagnostic)}: ${oneLine(diagnostic)}") }
+                appendLine("- ${difference.code}, ${difference.kind.inWords(runs)}:")
+                difference.z3?.let { diagnostic -> appendLine("  - With ${runs.first}, ${kindOf(diagnostic)}: ${oneLine(diagnostic)}") }
+                difference.tableau?.let { diagnostic -> appendLine("  - With ${runs.second}, ${kindOf(diagnostic)}: ${oneLine(diagnostic)}") }
             }
             appendLine()
         }

@@ -47,3 +47,11 @@ tasks.register<JavaExec>("compareValidation") {
     args("..", "reports/validation-comparison.md")
     maxHeapSize = "4g"
 }
+
+tasks.register<JavaExec>("measureWithoutZ3") {
+    description = "Compare the validator's diagnostics with the prover, with Z3 behind it and with Z3 answering nothing, to list what removing Z3 loses"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("conditionsolver.engine.ValidationComparisonKt")
+    args("..", "reports/validation-without-z3.md", "--without-z3")
+    maxHeapSize = "4g"
+}
