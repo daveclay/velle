@@ -328,7 +328,7 @@ A notice names what the validator could not check, where the condition solver ca
 - `compiler/CLAUDE.md`, "Errors and advisories": the third kind, and what the third kind is for.
 - The compiler's output, the skill under `skills/`, and `velle try` print the notices apart from the errors and the advisories.
 
-**Decided:** yes (Dave, 2026-12-27). A notice is a third kind of message. An error halts the compile, an advisory warns the author, and a notice only informs. A12 and A13 move into the notices.
+**Decided:** yes (Dave, 2026-12-27). A notice is a third kind of message. An error halts the compile, an advisory warns the author, and a notice only informs. A12 and A13 move into the notices. The kind the compiler calls a note today is renamed a notice everywhere (Dave, 2026-12-27).
 
 ### D7. The new engine is called "the condition solver"
 
