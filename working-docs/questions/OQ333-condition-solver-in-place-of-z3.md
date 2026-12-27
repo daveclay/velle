@@ -465,9 +465,9 @@ The options:
 - [x] Move A12 and A13 into the notices, with a section for the notices in `checks.md` and the third kind in `compiler/CLAUDE.md` (§6, item 1).
 - [x] Confirm the prover's witnesses through the runtime (§6, item 2): `condition-solver/src/main/kotlin/conditionsolver/engine/RuntimeWitness.kt`, pinned by `RuntimeWitnessTest`.
 - [ ] Confirm through the runtime the example of each notice that the moved checks report, as each check moves (§6, item 2).
-- [ ] Run a short search for a witness on every compile, and give `velle validate` a switch for a longer search (§6, item 3).
-- [ ] Make a failure in a state of the books an error with its witness, or a notice that names the limit and the switch (§6, item 4).
-- [ ] Move V5 and V27 to the prover's gate question, measured with the comparison (§6, item 5).
+- [x] Run a short search for a witness on every compile, and give `velle validate` a switch for a longer search (§6, item 3).
+- [x] Make a failure in a state of the books an error with its witness, or a notice that names the limit and the switch (§6, item 4).
+- [x] Move V5 and V27 to the prover's gate question, measured with the comparison (§6, item 5).
 - [ ] Move V41 to the prover's constraint question, measured with the comparison (§6, item 6).
 - [ ] Move V10, V26, and V29 to the prover's constraint question, with each message worded from the refused inputs, measured with the comparison (§6, item 7).
 - [ ] Rewrite `checks.md`, Reference §1, the glossary, the pages under `wiki/Implementation/`, and `wiki/CLAUDE.md` for the prover (§6, items 8 to 10).
@@ -494,6 +494,8 @@ Each move is measured with `./gradlew :condition-solver:compareValidation` befor
 5. V5 and V27 (a rule touches a record that it may not touch) ask the prover's gate question. `FreezeCheck.kt` and the delete checks of V27 change. The listing spec and the invoice spec of D1 compile.
 6. V41 (constraints and the rules beside them: a rule that leaves a forbidden record on every firing) asks the prover's constraint question in `TransactionConsistencyCheck.kt`.
 7. V10, V26, and V29 (constraints and the rules beside them: a rule with no request that writes, deletes, or creates a forbidden record) ask the constraint question in `NeverObligationCheck.kt` and `NeverInductionChecks.kt`, and each message is worded from the refused inputs. The false alarm of `condition-solver/examples/meter-allowance-trim.velle` goes.
+
+**Measured 2026-12-27, items 3 to 5 (commit d622ffac).** V5 and V27 (a rule touches a record that it may not touch) now ask the prover's gate question. Every compile searches sequences of up to 6 steps and 4,000 sets of records, and `velle validate --search-longer` searches up to 12 steps and 50,000 sets; neither limit is a time, so the answer is the same on every machine. `./gradlew :condition-solver:compareValidation` over 306 specs: three specs change from refused to compiles, `condition-solver/examples/invoice-void-frozen.velle`, `condition-solver/examples/listing-rejected-sweep.velle`, and `working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle`, each a gate that the rules keep. The catalogue's V5 and V27 specs and `mod-sweep-all-listings` stay refused, and each message now lists the steps from an empty system. Validation took 18 seconds with Z3 alone and 11 seconds with the prover. Survey 77 leaves the survey folder when OQ333 settles.
 
 ### 6.3 The wiki
 
