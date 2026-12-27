@@ -400,7 +400,7 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 
 - [x] Build stage 1, the move of the condition solver into Velle (merged on 2026-12-15 as 106d149e, and redone on 2026-12-27 as the module `:condition-solver`).
 - [x] Build stage 2, the comparison of the SMT solver and the condition solver (the branch `tableau-prover`, 2026-12-27).
-- [ ] Teach the guard question to follow a delete of a record other than the rule's own record (`NeverProofTest`, "a reference to a deleted record reads as absent afterwards").
+- [x] Teach the guard question to follow a delete of a record other than the rule's own record (`NeverProofTest`, "a reference to a deleted record reads as absent afterwards").
 - [ ] Teach the tableau to order the constants of an extension type (`ComparingConditionsTest`, "V1 - two rules over a Price above 100 and at most 99_99 validate").
 - [ ] Teach the resolver to read a refinement's property inside a filter that names the refinement (`PathResolutionDisagreementTest`).
 - [ ] Teach the guard question to read a created record whose field holds a conditional record (`GuardProofTest`, "a guard over a shape several shapes take is refused when the body makes the record for another one").
