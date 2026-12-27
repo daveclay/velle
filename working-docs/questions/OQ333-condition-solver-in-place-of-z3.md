@@ -403,7 +403,7 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 - [x] Teach the guard question to follow a delete of a record other than the rule's own record (`NeverProofTest`, "a reference to a deleted record reads as absent afterwards").
 - [x] Teach the tableau to order the constants of an extension type (`ComparingConditionsTest`, "V1 - two rules over a Price above 100 and at most 99_99 validate").
 - [x] Teach the resolver to read a refinement's property inside a filter that names the refinement (`PathResolutionDisagreementTest`).
-- [ ] Teach the guard question to read a created record whose field holds a conditional record (`GuardProofTest`, "a guard over a shape several shapes take is refused when the body makes the record for another one").
+- [x] Teach the guard question to read a created record whose field holds a conditional record (`GuardProofTest`, "a guard over a shape several shapes take is refused when the body makes the record for another one").
 - [ ] Teach the tableau the V18 question of `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle`, which reads `is held` on a text.
 - [ ] Update the tests and the skill's `language.md` whose messages now carry an example, give the catalogue a spec each for V1, V2, and V18 that the tableau leaves open, and regenerate `wiki/Normative/diagnostics.md`.
 - [ ] Merge the branch `tableau-prover` as D2 decides.
