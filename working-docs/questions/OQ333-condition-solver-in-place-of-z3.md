@@ -476,8 +476,10 @@ The options:
 - [ ] Confirm the condition in the errors of V10 and V26 (constraints and the rules beside them) through the prover, in place of the SMT solver: `confirmedProblemCondition` in `compiler/src/main/kotlin/velle/validation/ProblemOfAFiring.kt` writes the condition from the constraint and the rule, and asks the SMT solver three questions to confirm the condition. Stage 4 needs the prover to answer them first.
 - [x] Number the records of a notice with correct English ordinals: the records of notice N1 read "21th", "22th", and "23th" (`describedInWords` of the example).
 - [x] Measure what removing Z3 would lose (`./gradlew :condition-solver:measureWithoutZ3`, §6.4).
-- [ ] Teach the prover to settle the V10 and V26 questions (constraints and the rules beside them) of `V10-nightly-assignment-reads-another-shape.velle` and `V26-nightly-delete-forbidden.velle`, on which the prover runs out of work (§6.4).
-- [ ] Teach the prover to settle the six V41 questions (constraints and the rules beside them) that only Z3's own V41 question settles today (§6.4).
+- [ ] Teach the refusal analysis a constraint that reads a field through another record (V10 and V41, constraints and the rules beside them; §6.4).
+- [ ] Teach the refusal analysis a delete of records that the constraint reads as a collection (V26, constraints and the rules beside them; §6.4).
+- [ ] Teach the refusal analysis a rule with several creations, within its limit of branches (V41; §6.4).
+- [ ] Teach the refusal analysis a new record that may join a collection a many field holds (V41; §6.4).
 - [ ] Teach the prover the question behind A11 (constraints and the rules beside them: a sentence about a stored record, written over a request), which draws two advisories in survey 73 only with Z3 (§6.4).
 - [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
 - [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
@@ -526,10 +528,14 @@ The test of a solver that cannot start still passes with the V10 catalogue spec,
 
 **Measured on 2026-12-27.** `./gradlew :condition-solver:measureWithoutZ3` validates every spec with the prover twice: once with Z3 behind the prover, and once with every question to Z3 answered "could not tell", as if Z3 were gone. The report is `condition-solver/reports/validation-without-z3.md`. Of 306 specs, 296 give the same diagnostics, and 10 differ. Each difference is a question only Z3 settles today:
 
-- V10 and V26 (constraints and the rules beside them): `compiler/src/test/resources/diagnostics/V10-nightly-assignment-reads-another-shape.velle` and `V26-nightly-delete-forbidden.velle` are refused with Z3 and compile with notice N1 without Z3. The prover runs out of work on both ("the question takes more work than the compiler allows itself").
-- V10: `V10-nightly-assignment-forbidden.velle` stays refused, but the message loses the records named in the spec's terms ("a DormantAccount where balance > 0" becomes "a record the rule applies to"), because Z3 confirms that condition (`confirmedProblemCondition` in `ProblemOfAFiring.kt`).
-- V41 (constraints and the rules beside them): six notices appear where Z3's own V41 question settled the pair, in `condition-solver/examples/permit-quota-boundary.velle` (two), `condition-solver/mutants/membership/mem-open-flag-created-twice.velle`, and survey 03, 43, and 73. The prover runs out of work on each.
-- A11 (constraints and the rules beside them: a sentence about a stored record, written over a request): two advisories disappear, in survey 73 (`73-after-handling-on-request-accepted.velle` and `73-after-handling-refusal-turns-nothing-away-accepted.velle`).
+In each case the prover's refusal analysis declines the question and the check falls back to its own question for Z3; with Z3 answering nothing, the check reports "the question takes more work than the compiler allows itself". The refusal analysis gives these reasons (`./gradlew :condition-solver:run --args="--refusals <spec>"`):
+
+- **A constraint that reads a field through another record.** `V10-nightly-assignment-reads-another-shape.velle` (V10, constraints and the rules beside them: refused with Z3, notice N1 without), where `never (Order where open and customer.suspended)` reads `Customer.suspended` through the order's customer; `condition-solver/examples/permit-quota-boundary.velle` (two V41 notices), which reads `Permit.suspended` through `permit`; and survey 73, `73-after-handling-count-over-tool-workaround.velle` (one V41 notice), which reads `Loan.returnedOn` through the tool's loans.
+- **A delete of records that the constraint reads as a collection.** `V26-nightly-delete-forbidden.velle` (V26, constraints and the rules beside them: refused with Z3, notice N1 without), where the rule deletes payments and the constraint reads `exists Payment for this`.
+- **Several creations, and a tree of more than 300 branches.** `condition-solver/mutants/membership/mem-open-flag-created-twice.velle` (one V41 notice), and survey 43, `43-advisory-names-oq-tag-accepted.velle` (one V41 notice).
+- **A new record that may join a collection a many field holds.** Survey 03, `03-assigned-field-workaround.velle` (one V41 notice).
+- **The records named in the spec's terms.** `V10-nightly-assignment-forbidden.velle` stays refused, but the message says "a record the rule applies to" in place of "a DormantAccount where balance > 0", because Z3 confirms that condition (`confirmedProblemCondition` in `ProblemOfAFiring.kt`).
+- **A11** (constraints and the rules beside them: a sentence about a stored record, written over a request). Two advisories of survey 73 (`73-after-handling-on-request-accepted.velle` and `73-after-handling-refusal-turns-nothing-away-accepted.velle`) come only from Z3.
 
 The measurement covers the diagnostics only. The diagrams of `StateFlowGen.kt` ask `canAllHold`, which the prover already answers. Z3 leaves when each of the ten reaches zero.
 
