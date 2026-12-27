@@ -405,7 +405,7 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 - [x] Teach the resolver to read a refinement's property inside a filter that names the refinement (`PathResolutionDisagreementTest`).
 - [x] Teach the guard question to read a created record whose field holds a conditional record (`GuardProofTest`, "a guard over a shape several shapes take is refused when the body makes the record for another one").
 - [x] Teach the tableau the V18 question of `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle`, which reads `is held` on a text.
-- [ ] Update the tests and the skill's `language.md` whose messages now carry an example, give the catalogue a spec each for V1, V2, and V18 that the tableau leaves open, and regenerate `wiki/Normative/diagnostics.md`.
+- [x] Update the tests and the skill's `language.md` whose messages now carry an example, give the catalogue a spec each for V1, V2, and V18 that the tableau leaves open, and regenerate `wiki/Normative/diagnostics.md`.
 - [ ] Merge the branch `tableau-prover` as D2 decides.
 - [ ] Teach the tableau to show an example for the forms where Z3 shows one and the tableau cannot: `length` of a text, a `matches` pattern built from pieces, `not (code is blank)`, `lowercase`, a joined text compared with a joined text, and a product such as `quantity * price > 0` (`condition-solver/notes/z3-parity-inventory.md`, gap 3).
 - [ ] Remove the private function `chainOf` and its cache in `condition-solver/src/main/kotlin/conditionsolver/tableau/Refusals.kt`, which nothing calls.
