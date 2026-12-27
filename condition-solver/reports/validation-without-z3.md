@@ -17,20 +17,19 @@ Each spec is validated twice, both times with the prover. In the first run Z3 an
   - With the prover alone, `working-docs/examples/survey/65-taker-without-body-refused.velle`: VelleSyntaxError: expected '{' after 'is Ask' — a shape that takes another's declarations has a body of its own, found NEWLINE('
 - Time spent validating: 27 seconds with Z3 behind the prover, 23 seconds with the prover alone.
 - The specs that took longest with the prover alone:
-  - `condition-solver/mutants/membership/mem-flag-offbyone.velle`: 9229 ms, against 10519 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1419 ms, against 1417 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-correction-dropped-write.velle`: 1308 ms, against 1776 ms with Z3 behind the prover.
-  - `condition-solver/mutants/membership/mem-open-trigger-narrowed.velle`: 1287 ms, against 1291 ms with Z3 behind the prover.
-  - `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle`: 1281 ms, against 1308 ms with Z3 behind the prover.
-  - `examples/pharmacy/pharmacy.velle`: 1253 ms, against 1263 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1240 ms, against 1257 ms with Z3 behind the prover.
-  - `condition-solver/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1209 ms, against 1219 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-flag-offbyone.velle`: 9059 ms, against 9682 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1472 ms, against 1539 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-correction-dropped-write.velle`: 1369 ms, against 2188 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1318 ms, against 1278 ms with Z3 behind the prover.
+  - `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle`: 1296 ms, against 1314 ms with Z3 behind the prover.
+  - `condition-solver/mutants/membership/mem-open-trigger-narrowed.velle`: 1265 ms, against 1300 ms with Z3 behind the prover.
+  - `examples/pharmacy/pharmacy.velle`: 1258 ms, against 1295 ms with Z3 behind the prover.
+  - `condition-solver/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1256 ms, against 1281 ms with Z3 behind the prover.
 
 ## Specs whose verdict changes
 
 A spec compiles when the validator reports no error. Advisories and notices do not stop a spec compiling.
 
-- `compiler/src/test/resources/diagnostics/V10-nightly-assignment-reads-another-shape.velle`: refused with Z3 behind the prover, compiles with the prover alone.
 - `compiler/src/test/resources/diagnostics/V26-nightly-delete-forbidden.velle`: refused with Z3 behind the prover, compiles with the prover alone.
 
 ## Differences by check
@@ -41,9 +40,8 @@ A message that says "cannot prove" is one where the run settled the question nei
 | Check | What differs | Diagnostics |
 |---|---|---|
 | A11 | only Z3 behind the prover gives the diagnostic | 2 |
-| N1 | only the prover alone gives the diagnostic | 2 |
-| V10 | only Z3 behind the prover gives the diagnostic | 1 |
-| V10 | both settle the question, and the wording differs | 1 |
+| N1 | only the prover alone gives the diagnostic | 1 |
+| V10 | both settle the question, and the wording differs | 2 |
 | V26 | only Z3 behind the prover gives the diagnostic | 1 |
 | V41 | only the prover alone gives the diagnostic | 6 |
 
@@ -57,10 +55,9 @@ A message that says "cannot prove" is one where the run settled the question nei
 
 ### `compiler/src/test/resources/diagnostics/V10-nightly-assignment-reads-another-shape.velle`
 
-- V10, only Z3 behind the prover gives the diagnostic:
-  - With Z3 behind the prover, error: [V10] rule 'SuspendLate' assigns 'Customer.suspended' on the schedule Nightly, which no request sets off, and the 'never' (Order where open and customer.suspended) forbids that for a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above. The shapes involved: a Customer, and an Order with customer the Customer above, and an Invoice with customer the Customer above. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'SuspendLate' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
-- N1, only the prover alone gives the diagnostic:
-  - With the prover alone, notice: [N1] rule 'SuspendLate' assigns 'Customer.suspended' on the schedule Nightly, which no request sets off, and the compiler could not tell whether the 'never' (Order where open and customer.suspended) forbids that for a record the rule applies to, because the question takes more work than the compiler allows itself. A firing the constraint forbids would be refused at every tick, with no request to turn away (Reference §21)
+- V10, both settle the question, and the wording differs:
+  - With Z3 behind the prover, error: [V10] rule 'SuspendLate' assigns 'Customer.suspended' on the schedule Nightly, which no request sets off, and the 'never' (Order where open and customer.suspended) forbids that for a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above, and these steps from an empty system lead to such a firing: (1) a Customer request with name "text 1" and suspended false; (2) an Invoice request with overdue true and customer the Customer from step 1; (3) an Order request with open true and customer the Customer from step 1; (4) the schedule Nightly ticks. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'SuspendLate' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
+  - With the prover alone, error: [V10] rule 'SuspendLate' assigns 'Customer.suspended' on the schedule Nightly, which no request sets off, and the 'never' (Order where open and customer.suspended) forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a Customer request with name "text 1" and suspended false; (2) an Invoice request with overdue true and customer the Customer from step 1; (3) an Order request with open true and customer the Customer from step 1; (4) the schedule Nightly ticks. The constraint reads 'Order.open' and 'Order.customer', and the condition of 'SuspendLate' says nothing about those fields. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'SuspendLate' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
 
 ### `compiler/src/test/resources/diagnostics/V26-nightly-delete-forbidden.velle`
 

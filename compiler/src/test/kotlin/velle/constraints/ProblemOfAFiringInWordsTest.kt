@@ -258,10 +258,9 @@ class ProblemOfAFiringInWordsTest {
     }
 
     @Test
-    fun `a constraint over another shape is told the rule's record and the record that points at it`() {
+    fun `a constraint over another shape is told the rule's record and the record that points at it, and the steps show the rest`() {
         assertEquals(
-            "a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above. " +
-                "The shapes involved: a Customer, and an Order with customer the Customer above, and an Invoice with customer the Customer above.",
+            "a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above",
             forWhichRecords(suspendingLateCustomers),
         )
     }

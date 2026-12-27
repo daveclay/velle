@@ -567,7 +567,7 @@ class Refusals(
                 "The forbidden configuration reads ${m.shape} records only in a way that $what $effect, so the write cannot produce the forbidden configuration.", readState = ctx.readState)
         }
         return try {
-            moves.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
+            moves.filterNot { move -> move.readThroughLink }.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
             val asked = askedForConstraint(ctx, c, moves)
             write = asked.write
             conclude(ctx, label, asked.write, listOf(asked.post), movers = { moversOfConstraint(c) }, classify = true,
@@ -701,22 +701,53 @@ class Refusals(
         if (prefixes.size > 1) throw Unsupported("The rule assigns fields of several records (${prefixes.joinToString(", ")}), and the first version follows one record")
         val record = ctx.value(splitTarget(assigns.first()).first)
         val shape = shapeOf(record) ?: throw Unsupported("The record that the assignment writes is not a plain record")
-        if (!sameShape(shape, c.base)) {
-            throw Unsupported("The constraint is about ${c.base} records, and the rule writes a field of a $shape record that the constraint reaches through a link")
-        }
         val values = linkedMapOf<String, Value>()
         for (a in assigns) values[splitTarget(a).second] = ctx.value(a.value)
-        val anchored = Expansion.Substituter(record).condition(c.expanded)
-        val post = normalize(ChangedFields(record, values).condition(anchored))
+        val written = ChangedFields(record, values, shapesNamed(shape))
+        val branches = mutableListOf<Condition>()
+        // The forbidden configuration holds for the written record itself.
+        if (sameShape(shape, c.base)) branches += normalize(written.condition(Expansion.Substituter(record).condition(c.expanded)))
+        // The forbidden configuration holds for another record of the constraint's shape, which reaches the written record through a link.
+        if (readsThroughLink(c.expanded, values.keys, shapesNamed(shape))) {
+            val anchored = Expansion.Substituter(RecordValue(Element(0, c.base))).condition(c.expanded)
+            val after = written.condition(anchored)
+            // Between commits the constraint may already be broken before the write, and the question is about the write.
+            val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
+            branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
+        }
+        if (branches.isEmpty()) throw Unsupported("The constraint is about ${c.base} records, and the rule writes a field of a $shape record that the constraint does not read")
+        val post = normalize(or(branches))
         val text = assigns.joinToString("; ") { "${Printer.expr(it.target)} = ${Printer.expr(it.value)}" }
         val planned = assigns.map { PlannedWrite.Assign(ctx.value(splitTarget(it).first), splitTarget(it).second, ctx.value(it.value)) }
         return Asked("the assignment $text", post, planned)
     }
 
-    /** Replaces each read of a changed field on the record by the value that the rule writes, and drops the names of refinements, whose definitions say the same. */
-    private class ChangedFields(val record: Value, val values: Map<String, Value>) : Unnamed() {
-        override fun value(v: Value): Value =
-            if (v is Field && v.of == record && v.name in values) values.getValue(v.name) else super.value(v)
+    /**
+     * Replaces each read of a changed field on the record by the value that the rule writes, and drops the names of refinements, whose definitions say the same.
+     * A read of the field on another record of the written shape becomes two cases, as a [Conditional] on the equality of the two records, which the tableau
+     * splits: the read record is the written record and sees the written value, or the read record is another record and is unchanged.
+     */
+    private class ChangedFields(val record: Value, val values: Map<String, Value>, val writtenShapes: Set<String>) : Unnamed() {
+        override fun value(v: Value): Value {
+            if (v !is Field || v.derived || v.name !in values) return super.value(v)
+            if (v.of == record) return values.getValue(v.name)
+            if (v.owner !in writtenShapes) return super.value(v)
+            val unchanged = super.value(v)
+            val readRecord = (unchanged as? Field)?.of ?: return unchanged
+            return Conditional(Compare(CompareOp.EQ, record, readRecord), values.getValue(v.name), unchanged)
+        }
+    }
+
+    /** Whether [expanded] reads one of the [fields] of a record of the [writtenShapes] that the condition reaches through a link, rather than on the constrained record itself. */
+    private fun readsThroughLink(expanded: Condition, fields: Set<String>, writtenShapes: Set<String>): Boolean {
+        var found = false
+        object : Rewriter() {
+            override fun value(v: Value): Value {
+                if (v is Field && !v.derived && v.name in fields && v.owner in writtenShapes && v.of !is RecordValue) found = true
+                return super.value(v)
+            }
+        }.condition(expanded)
+        return found
     }
 
     // ── Creation ────────────────────────────────────────────────────────────

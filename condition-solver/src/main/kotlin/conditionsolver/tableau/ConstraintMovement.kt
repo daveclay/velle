@@ -140,6 +140,12 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
         val written: String?,
         val reason: String,
         val unsupported: String? = null,
+        /**
+         * Whether the write is an assignment of a field that the constraint reads on a record it reaches through a link of another record. The
+         * constraint question of [Refusals] follows such a write, splitting each read on whether the link leads to the written record, and the
+         * other questions stop at the write with [unsupported].
+         */
+        val readThroughLink: Boolean = false,
     ) {
         enum class Kind { ASSIGN, CREATE, DELETE }
     }
@@ -162,7 +168,7 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
                 if (a.field == f.name && sameShape(f.owner, a.shapes)) {
                     val why = if (f.onSubject) null else "the constraint reads the field ${f.owner}.${f.name} of a record that it reaches through another record or a collection"
                     out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
-                        "the rule ${a.rule} assigns ${a.written}, and the constraint reads the field ${f.owner}.${f.name}", why)
+                        "the rule ${a.rule} assigns ${a.written}, and the constraint reads the field ${f.owner}.${f.name}", why, readThroughLink = !f.onSubject)
                 }
                 if (updatedByAnyWrite(f) && sameShape(f.owner, a.shapes)) {
                     out += Move(a.rule, Move.Kind.ASSIGN, f.owner, a.field, a.written,
