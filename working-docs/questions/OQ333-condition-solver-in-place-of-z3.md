@@ -117,7 +117,7 @@ Two artifacts on the branch `tableau-prover` show what changes:
 
 **Z3 is never started.** `ComparingConditionsTest`, "a solver that cannot start stops the command with exit code 3 and says nothing of the spec", expects the command to stop when Z3 cannot start on the machine. The tableau answers every question that the test's spec asks, so Z3 is never started, and the command validates the spec.
 
-**What the swap does not change.** `condition-solver/examples/invoice-void-frozen.velle` and `condition-solver/examples/listing-rejected-sweep.velle`, which holds the spec of §2.4, are still refused with V5 and V27 under both engines. The tableau proves both writes safe only with the facts that the proof of facts from the rules gives, and the swap asks the tableau the question that Z3 is asked, without those facts. Judging a gate in a state the rules can reach is a change to V5 and V27 (D8). Item 5 of `condition-solver/notes/z3-parity-choices.md`, a loop through records that a body creates, needs a question that V16 does not ask, and no decision in this file proposes the question yet.
+**What the swap does not change.** `condition-solver/examples/invoice-void-frozen.velle` and `condition-solver/examples/listing-rejected-sweep.velle`, which holds the spec of §2.4, are still refused with V5 and V27 under both engines. The tableau proves both writes safe only with the facts that the proof of facts from the rules gives, and the swap asks the tableau the question that Z3 is asked, without those facts. Judging a gate in a state the rules can reach is a change to V5 and V27 (D8). Item 5 of `condition-solver/notes/z3-parity-choices.md`, a loop through records that a body creates, needs a question that V16 does not ask, which D3 proposes.
 
 ## 3. What to decide
 
@@ -250,6 +250,7 @@ The recommendation for each finding follows the split in `compiler/CLAUDE.md`: a
 | A rule that can create a second record for the same member | An advisory, beside A13 | The author may want one record each time. |
 | The refused inputs as conditions | Part of the message of each error and advisory, not a check | The list explains a finding and adds no finding. |
 | The refinement map | Not a check. A matter for `velle describe` and the diagrams, to be opened as its own OQ | The map describes the spec and finds nothing wrong. |
+| A rule whose body creates a record that sets the same rule off again, round and round (item 5 of `condition-solver/notes/z3-parity-choices.md`) | An error when a witness exists (D5), checked by V16 | The rules never stop, and the runtime refuses the whole transaction after 500 nested commits, so no record of the act is ever stored. |
 
 **If we do it**
 - Pro: the validator reports failures that no check finds today. `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle` is the membership example with one trigger narrowed, so that a rule fills the required reference `flag` from an empty selection. The validator compiles the spec today with no message, and the condition solver reports the empty selection.
@@ -428,7 +429,6 @@ The solver project measured the two sides on 2026-12-19 (`condition-solver/notes
 - [ ] Clean the module `:condition-solver` to the repo's Kotlin rules, since the cleaned copy inside the compiler is removed, and finish what that cleanup left: the deep blocks that return or reassign outer values in `Refusals.kt`, `WitnessSearch.kt`, `FourierMotzkin.kt`, `RefusalCheck.kt`, `UnrefusedPaths.kt`, and `CollectionFacts.kt`, and the `Pair`, `Triple`, and `Map` values in signatures that are not private in `Branch.kt`, `Closing.kt`, and five other files.
 - [ ] Decide whether the condition solver's report commands are a test tool, since code under `condition-solver/src/main/` reads the specs under `condition-solver/examples/` and `condition-solver/mutants/`.
 - [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
-- [ ] Write a decision for the V16 question about records that a body creates (item 5 of `condition-solver/notes/z3-parity-choices.md`).
 - [x] Write D2's proposed changes from the comparison.
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
 - [ ] Open an OQ for the refinement map as part of `velle describe` or the diagrams, if D3 agrees.
