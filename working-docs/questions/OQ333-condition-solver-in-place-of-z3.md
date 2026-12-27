@@ -250,7 +250,7 @@ The recommendation for each finding follows the split in `compiler/CLAUDE.md`: a
 | A rule that can create a second record for the same member | An advisory, beside A13 | The author may want one record each time. |
 | The refused inputs as conditions | Part of the message of each error and advisory, not a check | The list explains a finding and adds no finding. |
 | The refinement map | Not a check. A matter for `velle describe` and the diagrams, to be opened as its own OQ | The map describes the spec and finds nothing wrong. |
-| A rule whose body creates a record that sets the same rule off again, round and round (item 5 of `condition-solver/notes/z3-parity-choices.md`) | An error when a witness exists (D5), checked by V16 | The rules never stop, and the runtime refuses the whole transaction after 500 nested commits, so no record of the act is ever stored. |
+| A rule whose body creates a record that sets the same rule off again, round and round, as the rule `FollowUp` of `condition-solver/examples/z3-parity/endless-follow-up.velle` does (item 5 of `condition-solver/notes/z3-parity-choices.md`) | An error when a witness exists (D5), checked by V16 | The rules never stop, and the runtime refuses the whole transaction after 500 nested commits, so no record of the act is ever stored. |
 
 **If we do it**
 - Pro: the validator reports failures that no check finds today. `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle` is the membership example with one trigger narrowed, so that a rule fills the required reference `flag` from an empty selection. The validator compiles the spec today with no message, and the condition solver reports the empty selection.
