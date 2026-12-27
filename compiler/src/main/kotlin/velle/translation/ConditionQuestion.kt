@@ -54,6 +54,9 @@ sealed interface NotProvenReason {
 
     /** The question is not one the compiler asks of this rule, for the reason [why], a clause that follows "because". */
     data class NotAsked(val why: String) : NotProvenReason
+
+    /** The condition solver settled the question neither way, for the reason [why], a clause that follows "because". */
+    data class ConditionSolverCouldNotTell(val why: String) : NotProvenReason
 }
 
 /** [answer], and the solver steps the question took. */

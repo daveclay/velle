@@ -42,6 +42,7 @@ object AnswerInWords {
         is NotProvenReason.ThroughUnknowns -> notWorkedOut(reason.unknowns)
         is NotProvenReason.FaultInVelle -> "of a fault in Velle itself"
         is NotProvenReason.NotAsked -> reason.why
+        is NotProvenReason.ConditionSolverCouldNotTell -> reason.why
     }
 
     /**
