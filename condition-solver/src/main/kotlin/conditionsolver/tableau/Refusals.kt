@@ -241,6 +241,8 @@ class Refusals(
     private val searchBounds get() = witness!!.copy(cascadeDepth = cascadeDepth)
     private val writes = RuleWrites(model)
     private val effects = BodyEffects(conditions, writes)
+    /** The effects for the end of a path whose commits write a field that the constraint reads through a link: each read of the field splits on whether the link leads to the written record. */
+    private val linkedReadEffects = BodyEffects(conditions, writes, splitAliasedWrites = true)
     private val movement = ConstraintMovement(model, writes)
     private val checker = RefusalChecker(conditions)
     /** The bounds that the rules keep (see [InductiveFacts]), which hold in every state that the acts and the rules can produce, so the questions use them as facts. */
@@ -567,7 +569,7 @@ class Refusals(
                 "The forbidden configuration reads ${m.shape} records only in a way that $what $effect, so the write cannot produce the forbidden configuration.", readState = ctx.readState)
         }
         return try {
-            moves.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
+            moves.filterNot { move -> move.readThroughLink || move.deletesFromCollection }.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
             val asked = askedForConstraint(ctx, c, moves)
             write = asked.write
             conclude(ctx, label, asked.write, listOf(asked.post), movers = { moversOfConstraint(c) }, classify = true,
@@ -683,7 +685,10 @@ class Refusals(
     private fun askedForConstraint(ctx: RuleContext, c: StoredRecordConstraint, moves: List<ConstraintMovement.Move>): Asked {
         val creations = ctx.body.creates.filter { s -> moves.any { it.kind == ConstraintMovement.Move.Kind.CREATE && it.shape == s.item.shape } }
         val assigns = ctx.body.assigns.filter { s -> moves.any { it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == Printer.expr(s.item.target) } }
-        if (moves.any { it.kind == ConstraintMovement.Move.Kind.DELETE }) throw Unsupported("The rule deletes records that the constraint reads")
+        if (moves.any { it.kind == ConstraintMovement.Move.Kind.DELETE }) {
+            if (creations.isNotEmpty() || assigns.isNotEmpty()) throw Unsupported("The rule deletes records that the constraint reads, and also writes what the constraint reads")
+            return deletedFromCollections(ctx, c)
+        }
         if ((creations + assigns).any { it.inLoop }) throw Unsupported("The write sits inside a for each block, so the rule writes many records, and the first version follows one record")
         if (assigns.any { it.item.filter != null }) throw Unsupported("The assignment has a filtered left side, so the rule writes many records")
         return when {
@@ -701,22 +706,97 @@ class Refusals(
         if (prefixes.size > 1) throw Unsupported("The rule assigns fields of several records (${prefixes.joinToString(", ")}), and the first version follows one record")
         val record = ctx.value(splitTarget(assigns.first()).first)
         val shape = shapeOf(record) ?: throw Unsupported("The record that the assignment writes is not a plain record")
-        if (!sameShape(shape, c.base)) {
-            throw Unsupported("The constraint is about ${c.base} records, and the rule writes a field of a $shape record that the constraint reaches through a link")
-        }
         val values = linkedMapOf<String, Value>()
         for (a in assigns) values[splitTarget(a).second] = ctx.value(a.value)
-        val anchored = Expansion.Substituter(record).condition(c.expanded)
-        val post = normalize(ChangedFields(record, values).condition(anchored))
+        val written = ChangedFields(record, values, shapesNamed(shape))
+        val branches = mutableListOf<Condition>()
+        // The forbidden configuration holds for the written record itself.
+        if (sameShape(shape, c.base)) branches += normalize(written.condition(Expansion.Substituter(record).condition(c.expanded)))
+        // The forbidden configuration holds for another record of the constraint's shape, which reaches the written record through a link.
+        if (readsThroughLink(c.expanded, values.keys, shapesNamed(shape))) {
+            val anchored = Expansion.Substituter(RecordValue(Element(0, c.base))).condition(c.expanded)
+            val after = written.condition(anchored)
+            // Between commits the constraint may already be broken before the write, and the question is about the write.
+            val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
+            branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
+        }
+        if (branches.isEmpty()) throw Unsupported("The constraint is about ${c.base} records, and the rule writes a field of a $shape record that the constraint does not read")
+        val post = normalize(or(branches))
         val text = assigns.joinToString("; ") { "${Printer.expr(it.target)} = ${Printer.expr(it.value)}" }
         val planned = assigns.map { PlannedWrite.Assign(ctx.value(splitTarget(it).first), splitTarget(it).second, ctx.value(it.value)) }
         return Asked("the assignment $text", post, planned)
     }
 
-    /** Replaces each read of a changed field on the record by the value that the rule writes, and drops the names of refinements, whose definitions say the same. */
-    private class ChangedFields(val record: Value, val values: Map<String, Value>) : Unnamed() {
-        override fun value(v: Value): Value =
-            if (v is Field && v.of == record && v.name in values) values.getValue(v.name) else super.value(v)
+    /**
+     * Replaces each read of a changed field on the record by the value that the rule writes, and drops the names of refinements, whose definitions say the same.
+     * A read of the field on another record of the written shape becomes two cases, as a [Conditional] on the equality of the two records, which the tableau
+     * splits: the read record is the written record and sees the written value, or the read record is another record and is unchanged.
+     */
+    private class ChangedFields(val record: Value, val values: Map<String, Value>, val writtenShapes: Set<String>) : Unnamed() {
+        override fun value(v: Value): Value {
+            if (v !is Field || v.derived || v.name !in values) return super.value(v)
+            if (v.of == record) return values.getValue(v.name)
+            if (v.owner !in writtenShapes) return super.value(v)
+            val unchanged = super.value(v)
+            val readRecord = (unchanged as? Field)?.of ?: return unchanged
+            return Conditional(Compare(CompareOp.EQ, record, readRecord), values.getValue(v.name), unchanged)
+        }
+    }
+
+    /** Whether [expanded] reads one of the [fields] of a record of the [writtenShapes] that the condition reaches through a link or as a member of a collection, rather than on the constrained record itself. */
+    private fun readsThroughLink(expanded: Condition, fields: Set<String>, writtenShapes: Set<String>): Boolean {
+        var found = false
+        object : Rewriter() {
+            override fun value(v: Value): Value {
+                if (v is Field && !v.derived && v.name in fields && v.owner in writtenShapes && (v.of as? RecordValue)?.record !is Subject) found = true
+                return super.value(v)
+            }
+        }.condition(expanded)
+        return found
+    }
+
+    // ── Deletion ────────────────────────────────────────────────────────────
+
+    /**
+     * The written state for a rule that deletes one record which the constraint reads as a member of a collection: some record of the constraint's shape meets the forbidden
+     * configuration once every collection of the deleted record's shape is read without the deleted record.
+     */
+    private fun deletedFromCollections(ctx: RuleContext, c: StoredRecordConstraint): Asked {
+        val statement = ctx.body.deletes.singleOrNull() ?: throw Unsupported("The rule deletes several records, and the first version follows one deletion")
+        if (statement.inLoop) throw Unsupported("The deletion sits inside a for each block, so the rule deletes many records, and the first version follows one record")
+        val deleted = ctx.value(statement.item.target)
+        val deletedShape = shapeOf(deleted) ?: throw Unsupported("The deleted record is not a plain record")
+        val constrained = RecordValue(Element(0, c.base))
+        val anchored = Expansion.Substituter(constrained).condition(c.expanded)
+        val parts = mutableListOf(WithoutRecord(deleted, shapesNamed(deletedShape)).condition(anchored))
+        // Between commits the constraint may already be broken before the delete, and the question is about the delete.
+        if (!ctx.booksRead) parts += normalize(Not(anchored))
+        // The deleted record itself leaves the books, so the constraint no longer judges the deleted record.
+        if (sameShape(c.base, shapesNamed(deletedShape))) parts += Compare(CompareOp.NE, constrained, deleted)
+        val post = atLeast(1, Collection(AllOf(c.base), c.base, normalize(and(parts))))
+        return Asked("the deletion of ${Printer.expr(statement.item.target)}", post, listOf(PlannedWrite.Delete(deleted)))
+    }
+
+    /** Reads every collection of the [deletedShapes] without the [deleted] record, as the books hold the collection after the delete. */
+    private inner class WithoutRecord(val deleted: Value, val deletedShapes: Set<String>) : Unnamed() {
+        override fun condition(c: Condition): Condition = when (val rebuilt = super.condition(c)) {
+            is AtLeast -> AtLeast(rebuilt.n, without(rebuilt.collection))
+            is AtMost -> AtMost(rebuilt.n, without(rebuilt.collection))
+            else -> rebuilt
+        }
+
+        override fun value(v: Value): Value = when (val rebuilt = super.value(v)) {
+            is Count -> Count(without(rebuilt.collection))
+            is Sum -> rebuilt.copy(collection = without(rebuilt.collection))
+            is Latest -> Latest(without(rebuilt.collection), rebuilt.keys, rebuilt.greatest)
+            else -> rebuilt
+        }
+
+        private fun without(collection: Collection): Collection {
+            if (!sameShape(collection.elementShape, deletedShapes)) return collection
+            val notDeleted = Compare(CompareOp.NE, RecordValue(Element(0, collection.elementShape)), deleted)
+            return Collection(collection.source, collection.elementShape, normalize(and(listOfNotNull(collection.where, notDeleted))))
+        }
     }
 
     // ── Creation ────────────────────────────────────────────────────────────
@@ -1262,7 +1342,7 @@ class Refusals(
         all.firstOrNull { it.rule == commit.rule && it.shape == "?" }?.let { throw Unsupported("the rule ${commit.rule} has a write that the tableau cannot resolve") }
         val texts = commit.assigns.map { it.written to it.field } + commit.updates.map { it.written to it.field }
         for ((text, field) in texts) {
-            all.filter { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == text }.firstNotNullOfOrNull { it.unsupported }?.let {
+            all.filter { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == text && !it.readThroughLink }.firstNotNullOfOrNull { it.unsupported }?.let {
                 throw Unsupported("the constraint reads $field in a way that the tree does not follow: $it")
             }
         }
@@ -1468,6 +1548,8 @@ class Refusals(
      */
     private fun endCondition(ctx: RuleContext, c: StoredRecordConstraint, state: StateMap): Condition {
         val branches = mutableListOf<Condition>()
+        val throughLink = state.assigns.any { written -> readsThroughLink(c.expanded, setOf(written.field), shapesNamed(written.shape)) }
+        val lowering = if (throughLink) linkedReadEffects else effects
         val read = state.made.filter { effects.mentionsShape({ r -> r.condition(c.expanded) }, it.created.shapes) }
         if (read.isEmpty()) {
             // Only the records that a commit wrote can come to meet the configuration.
@@ -1475,7 +1557,14 @@ class Refusals(
             for (a in state.assigns) {
                 if (!sameShape(a.shape, c.base) || seen.any { sameRecord(it, a.target) }) continue
                 seen += a.target
-                branches += effects.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
+                branches += lowering.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
+            }
+            // A record of the constraint's shape that reaches a written record through a link can come to meet the configuration too.
+            if (throughLink) {
+                val anchored = Expansion.Substituter(RecordValue(Element(0, c.base))).condition(c.expanded)
+                val after = lowering.lower(state, anchored)
+                val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
+                branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
             }
         } else {
             // A record whose collection of created records grew can come to meet the configuration, whichever record the collection belongs to.
@@ -1489,14 +1578,14 @@ class Refusals(
                 for (a in state.assigns) {
                     if (!sameShape(a.shape, c.base) || seen.any { sameRecord(it, a.target) }) continue
                     seen += a.target
-                    branches += effects.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
+                    branches += lowering.lower(state, Expansion.Substituter(a.target).condition(c.expanded))
                 }
                 val rest = effects.StateMap(state.assigns.filter { !sameShape(it.shape, c.base) }, state.made)
-                val others = and(listOf(effects.lower(rest, anchored)) + seen.map { normalize(Compare(CompareOp.NE, RecordValue(existing), it)) })
+                val others = and(listOf(lowering.lower(rest, anchored)) + seen.map { normalize(Compare(CompareOp.NE, RecordValue(existing), it)) })
                 val otherWhere = if (ctx.booksRead) others else and(listOf(others, normalize(Not(anchored))))
                 branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(otherWhere)))
                 state.made.forEachIndexed { i, m ->
-                    if (sameShape(c.base, m.created.shapes)) branches += effects.lower(state, c.expanded, i, subjectIsNew = true)
+                    if (sameShape(c.base, m.created.shapes)) branches += lowering.lower(state, c.expanded, i, subjectIsNew = true)
                 }
                 return normalize(or(branches))
             }
@@ -1504,14 +1593,14 @@ class Refusals(
             // ruled out (by the books, or by the question below), so only the new record can bring the configuration about.
             val delta = read.size == 1 && state.assigns.none { a -> effects.mentionsField({ r -> r.condition(c.expanded) }, a.field) } &&
                 Sites(read.single().created).also { it.condition(anchored) }.let { it.sites == 1 && it.topLevel }
-            val after = effects.lower(state, anchored, deltaOnly = delta)
+            val after = lowering.lower(state, anchored, deltaOnly = delta)
             // Between commits the constraint may already be broken before the commits, and the question is about the commits.
             val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
             branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
         }
         // A record that a commit created can meet the configuration itself.
         state.made.forEachIndexed { i, m ->
-            if (sameShape(c.base, m.created.shapes)) branches += effects.lower(state, c.expanded, i, subjectIsNew = true)
+            if (sameShape(c.base, m.created.shapes)) branches += lowering.lower(state, c.expanded, i, subjectIsNew = true)
         }
         return normalize(or(branches))
     }
@@ -1604,7 +1693,9 @@ class Refusals(
     }
 
     private fun builtTree(ctx: RuleContext, c: StoredRecordConstraint, withSiblings: Boolean): Tree {
-        if (ctx.decl.trigger.exit) throw Unsupported("the rule ${ctx.name} fires when a record leaves a state or is deleted, so the first firing has no state to read")
+        // A rule that fires when a record leaves its condition reads the record as it stands after the commit, which the tree reads with no fact about the record.
+        // A rule that fires when a record is deleted reads a record that is gone, which the tree does not follow.
+        if (ctx.decl.trigger.onDeletion) throw Unsupported("the rule ${ctx.name} fires when a record is deleted, so the first firing has no state to read")
         val rel = relevantRules(c)
         val subject = RecordValue(Subject(ctx.subject!!))
         val first = effects.effectsOf(ctx, Existing(subject), effects.emptyState)
@@ -1619,7 +1710,10 @@ class Refusals(
         val answers = mutableListOf<PathAnswer>()
         val followed = linkedSetOf(ctx.name)
         val work = ArrayDeque<Node>()
-        work.addFirst(Node(afterFirst, emptyList(), decisions, listOf("${ctx.name} fires for the record that the rule is about"), first.planned))
+        // A rule that fires on commit when a record leaves its condition reads the record outside the condition, since the commit that set the rule off took the record out.
+        val leftItsCondition = ctx.decl.trigger.onPredicateExit && !ctx.decl.trigger.onDeletion && firesOnCommit(ctx.decl)
+        val startingFacts = if (leftItsCondition) listOf(normalize(Not(ctx.trigger))) else emptyList()
+        work.addFirst(Node(afterFirst, startingFacts, decisions, listOf("${ctx.name} fires for the record that the rule is about"), first.planned))
         var count = 0
         fun cut(words: List<String>, why: String) {
             count++
