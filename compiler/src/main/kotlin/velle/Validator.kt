@@ -1,33 +1,28 @@
 package velle
 
-import velle.translation.ConditionProver
+import velle.proof.ConditionProver
 import velle.validation.*
 
 /**
  * The v0 validator: the coarse, fail-closed slices of checks.md.
  *
  * Every check that compares two conditions (V1, V5, V15, V18, V23, V24, V25,
- * V27, V28, A2, A6; A2 through `deleteExcludes` and `deleteReaching`) asks [conditions], which asks the SMT solver one question at a
- * time (checks.md V9). Only "proven" lets a check pass. The guard proof
- * that V2, V4, V8, V16, and A4 read asks the solver of the translation of a
- * rule's body (`translation/BodyTranslation.kt`), and so do the `never`
- * proofs of V10, V26, and V29, rule by rule (`translation/NeverQuestions.kt`).
- * V12 asks the solver nothing: it accepts a read of one record of a refinement
+ * V27, V28, A2, A6; A2 through `deleteExcludes` and `deleteReaching`) asks [conditions], which asks the prover one
+ * question at a time (checks.md V9). Only "proven" lets a check pass. The guard proof that V2, V4, V8, V16, and A4
+ * read asks the prover whether a rule's body takes its record out of its condition, and the `never` proofs of V10,
+ * V26, and V29 ask the prover whether a sequence of requests leads to a firing the constraint forbids
+ * (`validation/NeverProofs.kt`). V12 asks the prover nothing: it accepts a read of one record of a refinement
  * by the constraint that limits the record to one, found by its spelling.
  * V38 checks that the rules
  * keep that constraint inside a commit, where a firing runs without its
- * condition read again: it is an error when the solver shows one record that
+ * condition read again: it is an error when the prover shows one record that
  * two creating rules are chosen for, or that a rule chosen with a creating rule
  * takes into a second creating rule's condition, and notice N2 where the
- * solver could not tell; it runs no rule (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
+ * prover could not tell; it runs no rule (`validation/OneRecordLimitCheck.kt`). V39 and V40 ask whether any record can
  * meet a condition, and whether any record of an act meets none of the
- * constraints checked at its own commit, and are errors only on the solver's
+ * constraints checked at its own commit, and are errors only on the prover's
  * proof that none can (`validation/ContradictingStatementsCheck.kt`). V29 accepts such a limit beside a
  * creating rule that fires without a request by how the rule is written.
- * Still open: the body translation does
- * not follow a sum the body takes records from, a count or `exists` a
- * filter-field write changes, or anything a `for each` does, and the other
- * expressions the translation does not work out are listed in checks.md V9.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 for a read of a base shape, which is
  * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A11 are advisory, via

@@ -7,9 +7,8 @@ import velle.*
 // A rule that fires without a request reads its condition again just before its body (`TickRunner.fireFor`,
 // `Envelope.drainAfterQueue`). When that condition tests that its record has no member of the refinement, and
 // the body creates one member for that record and takes none of the others back in, the record has one member
-// afterwards and the limit `never (Owner where count(Refinement where field == this) > 1)` is kept. The solver
-// cannot show this, since the translation does not relate a count to an `exists` test, so V29 reads it from
-// the rule: the test, the field the new record is created with, and one creation for each firing.
+// afterwards and the limit `never (Owner where count(Refinement where field == this) > 1)` is kept. V29 reads
+// this from the rule, rather than asking the prover: the test, the field the new record is created with, and one creation for each firing.
 
 /** Whether [rule], fired with its condition holding, keeps the limit of one record [never] declares. */
 internal fun Validator.creatingRuleKeepsOneMemberLimit(rule: RuleDecl, never: NeverDecl): Boolean {

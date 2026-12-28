@@ -1,10 +1,10 @@
 package velle.validation
 
 import velle.*
-import velle.translation.Condition
-import velle.translation.ConditionAnswer
-import velle.translation.NotProvenReason
-import velle.translation.ProverVerdict
+import velle.proof.Condition
+import velle.proof.ConditionAnswer
+import velle.proof.NotProvenReason
+import velle.proof.ProverVerdict
 
 // ── V23–V28: delete (OQ37), the scope of a delete ────────────────────────
 //
@@ -14,7 +14,7 @@ import velle.translation.ProverVerdict
 // checks.md V23–V28): a delete errors when it can break
 // something the spec proves or declares — never merely because state
 // changes; recalculation is drift, the design working. Whether a delete
-// can reach a state is asked of the solver, as every comparison of
+// can reach a state is asked of the prover, as every comparison of
 // conditions is: the deleting rule's condition beside the state's. No
 // window arithmetic and no lifetime analysis. The discharge of a refusal
 // is restructure, never a signature (guard re-arming is not
@@ -33,7 +33,7 @@ internal fun isTheSubjectItself(target: PathExpr): Boolean = target.root == "thi
 internal fun Validator.deleteReaching(site: DeleteSite, name: String): ProverVerdict = ruleReaching(site.rule, site.stmt.target, name)
 
 /**
- * Whether, when [rule] acts, the record [target] names can be a member of [name], asked of the solver: can the
+ * Whether, when [rule] acts, the record [target] names can be a member of [name], asked of the prover: can the
  * rule's record meet what the rule fires on, and [target] be a member of [name]? A rule that enters its condition acts
  * while its record is in it; a rule that leaves its condition acts after its record has left it (Reference §11, §13).
  * The first base of the rule's condition not proven is the answer.

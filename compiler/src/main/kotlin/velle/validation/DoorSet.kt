@@ -1,7 +1,7 @@
 package velle.validation
 
 import velle.*
-import velle.translation.FiringMoment
+import velle.proof.FiringMoment
 
 // ── the door set: constraints checked at the act's own commit (Reference §21) ──
 //

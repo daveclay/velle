@@ -1,11 +1,9 @@
 package velle.conditions
 
 import velle.*
-import velle.solver.Platform
-import velle.solver.Solver
-import velle.translation.ConditionAnswer
-import velle.translation.ConditionProver
-import velle.translation.NotProvenReason
+import velle.proof.ConditionAnswer
+import velle.proof.ConditionProver
+import velle.proof.NotProvenReason
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -386,12 +384,12 @@ class ComparingConditionsTest {
         assertEquals(listOf("[V9] $faultMessage"), model.diagnostics.distinct().map { diagnostic -> diagnostic.toString() })
     }
 
-    // ── a solver that cannot start ───────────────────────────────────────────
+    // ── a rule that fires without a request, sets a field and creates a record ──
 
     @Test
-    fun `a solver that cannot start stops the command with exit code 3 and says nothing of the spec`() {
-        // the records of a V10 error are confirmed through Z3 when the rule's body does more than assign fields of its own record,
-        // so the spec needs the solver whichever engine answers the rest
+    fun `V10 - a nightly close that also writes a note is told which accounts the constraint forbids it for, and the steps`() {
+        // the note is a record the constraint does not read, so the body changes what the constraint reads only
+        // through the fields of the account, and the error names the accounts as a condition in the spec's terms
         val nightlyCloseThatAlsoNotes = """
             act Account {
                 owner: text
@@ -415,16 +413,13 @@ class ComparingConditionsTest {
                 ClosingNote from { account: this }
             }
         """.trimIndent()
-        val spec = Files.createTempFile("nightly", ".velle").also { file -> Files.writeString(file, nightlyCloseThatAlsoNotes) }
-        val outcome = Solver.askingAsOn(Platform("SunOS", "sparcv9")) { Cli.run(listOf("validate", spec.toString())) }
-        assertEquals(3, outcome.exitCode)
-        assertEquals(
-            "The Velle compiler cannot run on this machine, SunOS on sparcv9. " +
-                "It proves a spec with the Z3 solver, which it carries for other machines only. " +
-                "It runs on macOS 15 or later on Apple and Intel processors, on Linux on x64 and arm64, and on Windows on x64.\n",
-            outcome.text,
+        val errors = Validator.validate(nightlyCloseThatAlsoNotes).map { diagnostic -> diagnostic.toString() }
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(
+            "forbids that for a DormantAccount where balance > 0, and these steps from an empty system lead to such a firing: " +
+                "(1) an Account request with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks." in errors.single(),
+            errors.single(),
         )
-        Files.delete(spec)
     }
 
     // ── the same answer whatever was asked before ────────────────────────────

@@ -17,9 +17,9 @@ rootProject.name = "velle"
 //                               per act, the reads, the model and the spec as resources
 // :apis:spring                — the Spring Boot starter: REST and GraphQL endpoints, the store
 //                               from the application's DataSource, scheduled ticks, the console
-// :condition-solver           — decides whether a condition can ever hold, by the tableau method,
-//                               without Z3; reads the compiler's parser and Model, and nothing
-//                               in the compiler or the runtime depends on it
+// :condition-solver           — the prover: decides whether a condition can ever hold, by the
+//                               tableau method; reads the compiler's parser and Model, and the
+//                               compiler finds it at run time through ServiceLoader
 // :console                    — the console page the starter serves: a React and TypeScript
 //                               project, built into one HTML file
 // :examples:<system>:app      — each example system as a Spring Boot application over PostgreSQL

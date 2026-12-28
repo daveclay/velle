@@ -9,7 +9,7 @@ import velle.*
 // condition makes W's records load-bearing: deleting one re-arms the guard
 // and the rule re-fires (the double-apply hazard); (b) singularity proofs —
 // a `(R for ...)` reference relies on the member the guard maintains;
-// deleting it mid-episode strands the reference. Discharge is the solver's
+// deleting it mid-episode strands the reference. Discharge is the prover's
 // proof that the delete cannot reach the state (DeleteScope.kt); not `tolerates`-signable
 // (ruled): intentional re-triggering is reversal-as-data, and cleanup is
 // provable disjointness.

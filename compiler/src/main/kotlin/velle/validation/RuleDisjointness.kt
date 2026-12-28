@@ -1,15 +1,15 @@
 package velle.validation
 
 import velle.*
-import velle.translation.Condition
-import velle.translation.ProverVerdict
+import velle.proof.Condition
+import velle.proof.ProverVerdict
 import velle.spec.partsJoinedByAnd
 
 // ── can two rules fire for one record at one commit? ─────────────────────
 //
 // Two rules over distinct bases never fire for one record; they meet only
 // when one commit can affect both conditions. Two rules over one base are
-// asked of the solver, through the translation of their conditions: can one
+// asked of the prover: can one
 // record meet what both need at one commit? A rule entering its condition
 // needs the record in it after the commit, and a rule leaving its condition
 // needs the record in it before the commit and out of it after (Reference
@@ -46,7 +46,7 @@ internal sealed interface FiringTogether {
         override val checkAddsNothing get() = false
     }
 
-    /** The solver was asked about one record of [ProverVerdict.base], and did not prove them apart. */
+    /** The prover was asked about one record of [ProverVerdict.base], and did not prove them apart. */
     data class Asked(val verdict: ProverVerdict) : FiringTogether {
         override val checkAddsNothing get() = verdict.checkAddsNothing
     }
@@ -55,7 +55,7 @@ internal sealed interface FiringTogether {
 /**
  * Whether [first] and [second] can fire for one record at one commit. Over distinct bases they never fire for one
  * record, and are apart unless one commit can affect both conditions; a union overlaps each of its operands
- * (Reference §9). Over one base or one union, the solver is asked about a record of each base, and the first base not
+ * (Reference §9). Over one base or one union, the prover is asked about a record of each base, and the first base not
  * proven is the answer.
  */
 internal fun Validator.firingTogether(first: RuleDecl, second: RuleDecl): FiringTogether {
@@ -117,7 +117,7 @@ internal fun Validator.conditionConjuncts(condition: RefExpr): List<Expr> = when
 
 
 /**
- * V9: each fault in Velle a question found, as a diagnostic of its own. The solver's example ran through no unknown
+ * V9: each fault in Velle a question found, as a diagnostic of its own. The prover's example ran through no unknown
  * and the evaluator disagreed with it, so Velle cannot trust its own answer and the spec does not compile; the check
  * that asked added nothing, since the spec is not at fault.
  */

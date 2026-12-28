@@ -1,9 +1,9 @@
 package velle
 
 import velle.spec.partsJoinedByAnd
-import velle.translation.Condition
-import velle.translation.ConditionAnswer
-import velle.translation.ConditionProver
+import velle.proof.Condition
+import velle.proof.ConditionAnswer
+import velle.proof.ConditionProver
 import velle.spec.subExpressionsOf
 
 /**
@@ -13,7 +13,7 @@ import velle.spec.subExpressionsOf
  * A state is membership in a refinement — and memberships overlap (an Invoice
  * can be Issued and Overdue and Archived at once), so the honest rendering is
  * not one machine but one small machine per axis. Refinements share an axis
- * only when the solver proves no record is in both, the question the
+ * only when the prover proves no record is in both, the question the
  * validator asks ([RefinementComparison]); everything else gets its own
  * two-state axis. That is the state-flow analog of the
  * sequence diagrams' may-fire stance: where a proof is missing the diagram
@@ -32,7 +32,7 @@ import velle.spec.subExpressionsOf
  *
  * A transient act renders as UML's choice pseudostate instead: its partitions
  * are decided once, at the act's commit, and the instance is not kept — the
- * final state *is* the removal at the envelope's close. When the solver
+ * final state *is* the removal at the envelope's close. When the prover
  * proves the two partition guards exclude each other and cover every act,
  * the diagram states the totality outright: every commit takes exactly one
  * branch.
@@ -436,10 +436,10 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
 // Shared with RuleGraphGen, which asks the same questions of rule conditions.
 
 /**
- * What the diagrams ask about refinements of one shape, asked of the solver through a [ConditionProver] of their own,
+ * What the diagrams ask about refinements of one shape, asked of the prover through a [ConditionProver] of their own,
  * which asks the same questions the validator's does, so a diagram and the validator never disagree about whether two
  * states can hold together. It keeps its own answers; none are shared with the validator's.
- * Only a proof counts: where the solver does not prove it, the diagram draws the weaker picture.
+ * Only a proof counts: where the prover does not prove it, the diagram draws the weaker picture.
  */
 internal class RefinementComparison(private val model: Model) {
     private val conditions = ConditionProver(model)
@@ -464,10 +464,10 @@ internal class FlowAnalysis(val model: Model, val catalog: KindCatalog) {
 
     private val comparison = RefinementComparison(model)
 
-    /** No record is in both refinements, proven by the solver. */
+    /** No record is in both refinements, proven by the prover. */
     fun disjoint(a: RefinementDecl, b: RefinementDecl): Boolean = comparison.exclusive(a, b)
 
-    /** Every record of their shape is in exactly one of the two, proven by the solver. */
+    /** Every record of their shape is in exactly one of the two, proven by the prover. */
     fun splitTheirShape(a: RefinementDecl, b: RefinementDecl): Boolean = comparison.splitTheirShape(a, b)
 
     // ── monotonicity: can the predicate's truth value ever come back? ────────

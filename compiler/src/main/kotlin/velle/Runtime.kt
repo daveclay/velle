@@ -228,6 +228,15 @@ class VelleSystem(
     fun seed(shape: String, fields: Map<String, Any?>): Ref.Persisted = scope { refFor(actCommitter.seed(shape, fields)) }
 
     /**
+     * Gives a seeded [record] the values [refinement] captures, as a test's fixture states them: a record seeded into a
+     * refinement that captures values (Reference §8) holds none until a commit moves it in, so a fixture that starts
+     * with the record already a member says what the record captured.
+     */
+    fun seedCapture(record: Ref.Persisted, refinement: String, fields: Map<String, Any?>): Unit = scope {
+        envelope.seedCapture(idOf(record), refinement, actInput.prepareCapture(refinement, fields))
+    }
+
+    /**
      * Test-only ordering strategy for the choices evaluation.md leaves open:
      * step 6's "in any order" [S3] and the after-commit queue's append order
      * [S2] (FIFO of an order that was itself a step-6 choice). Production

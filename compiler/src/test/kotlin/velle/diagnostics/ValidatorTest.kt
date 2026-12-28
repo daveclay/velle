@@ -135,9 +135,10 @@ class ValidatorTest {
 
     @Test
     fun `V29 - an after-commit firing has no caller either`() {
+        // the review is kept, so the record is still there when the rule fires after commit, in a transaction of its own
         val src = shippingWithNightlyCancel + """
 
-            transient act Review { order: one Order }
+            act Review { order: one Order }
             rule CancelOnReview when (Review where order is UnpaidOrder) after commit {
                 Cancellation from { order: order, requestedOn: today }
             }

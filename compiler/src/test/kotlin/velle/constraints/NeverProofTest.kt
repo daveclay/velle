@@ -497,8 +497,8 @@ class NeverProofTest {
                 delete shelf
             }
         """.trimIndent()))
-        val answer = velle.translation.ConditionProver(model).leavesItsCondition(model.rules.getValue("DropShelf"))
-        assertEquals(velle.translation.ConditionAnswer.Proven, answer)
+        val answer = velle.proof.ConditionProver(model).leavesItsCondition(model.rules.getValue("DropShelf"))
+        assertEquals(velle.proof.ConditionAnswer.Proven, answer)
     }
 
     // ── what the never proofs answer of the exhibits other open questions hold ─
@@ -547,7 +547,7 @@ class NeverProofTest {
     }
 
     @Test
-    fun `a return of a fill that waited at the counter is refused, and the message names the fill, the lot, and the verification`() {
+    fun `a return of a fill that waited at the counter is refused, and the steps name the fill, the lot, and the verification`() {
         // the rule's condition reads a captured value and an `exists` over a filtered collection, as `rule ReturnUncollected` of examples/pharmacy/pharmacy.velle does
         val refused = refusals("V29", """
             act StockLot {
@@ -587,9 +587,12 @@ class NeverProofTest {
             }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
-        assertTrue("a Verification with fill the first Fill above" in refused.single(), refused.single())
-        assertNamesNoValue(refused.single())
+        // the prover cannot follow the sum over the fills that no return names, so the search finds the steps: a fill of negative quantity, its
+        // approved verification, a second fill, and the nightly tick that returns the first fill and takes the lot below 0
+        assertTrue("these steps from an empty system lead to such a firing" in refused.single(), refused.single())
+        assertTrue("a Fill request with quantity -1" in refused.single(), refused.single())
+        assertTrue("a Verification request with approved true and fill the Fill from step" in refused.single(), refused.single())
+        assertTrue("the schedule Nightly ticks" in refused.single(), refused.single())
     }
 
     @Test
@@ -602,14 +605,16 @@ class NeverProofTest {
     }
 
     @Test
-    fun `the pharmacy with nothing said of a fill's quantity is refused its nightly return, and is told which records make the case`() {
+    fun `the pharmacy with nothing said of a fill's quantity compiles with a notice, since the prover cannot tell and finds no sequence of requests`() {
+        // the prover cannot follow the sum over the fills that no return names, and the search for a sequence of requests cannot run the pharmacy's
+        // allergy rules, so the compiler cannot prove the nightly return keeps the lot at or above 0 and says so in a notice (OQ333 D1)
         val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
         assertTrue(boundOnARequest in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnARequest`")
         val unbounded = pharmacy.replace(boundOnAFill, "").replace(boundOnARequest, "never (FillPrescription where quantity > prescription.quantity)")
-        val refused = refusals("V29", unbounded)
-        assertEquals(1, refused.size, refused.toString())
-        assertTrue("the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to: a first Fill with lot the StockLot below" in refused.single(), refused.single())
-        assertNamesNoValue(refused.single())
+        assertEquals(emptyList(), refusals("V29", unbounded))
+        val notices = Validator.notices(unbounded).map { notice -> notice.toString() }.filter { notice -> "rule 'ReturnUncollected'" in notice }
+        assertEquals(1, notices.size, notices.toString())
+        assertTrue(notices.single().startsWith("[N1]") && "the 'never' (StockLot where onHand < 0)" in notices.single(), notices.single())
     }
 
     private val boundOnAFill = "never (Fill where quantity <= 0)"

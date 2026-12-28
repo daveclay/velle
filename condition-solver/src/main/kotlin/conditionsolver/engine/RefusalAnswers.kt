@@ -28,6 +28,8 @@ import velle.proof.WitnessSearchLength
  */
 internal class RefusalAnswers(
     private val model: Model,
+    /** The spec's constraints as the analysis reads them, a constraint over a union read per operand; [conditions] reads its spec. */
+    private val perOperand: ConstraintsPerOperand,
     private val conditions: Conditions,
     private val examples: ExampleForVelle,
     private val searchLength: WitnessSearchLength,
@@ -58,10 +60,11 @@ internal class RefusalAnswers(
     fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict {
         val refusals = analysis ?: return ConstraintVerdict.NotAsked
         val constraintNumber = model.nevers.indexOf(question.constraint) + 1
-        if (constraintNumber == 0 || refusals.unreadable.any { skipped -> skipped.index == constraintNumber }) return ConstraintVerdict.NotAsked
-        if (model.isOverRequestsOnly(question.constraint)) return ConstraintVerdict.NotAsked
-        val findings = refusals.findings.filter { finding -> finding.rule == question.rule && numberOf(finding) == constraintNumber }
-        val verdicts = findings.map { finding -> verdictOf(finding, constraintNumber) }
+        if (constraintNumber == 0 || model.isOverRequestsOnly(question.constraint)) return ConstraintVerdict.NotAsked
+        val readNumbers = perOperand.readNumbersOf(constraintNumber)
+        if (refusals.unreadable.any { skipped -> skipped.index in readNumbers }) return ConstraintVerdict.NotAsked
+        val findings = refusals.findings.filter { finding -> finding.rule == question.rule && numberOf(finding) in readNumbers }
+        val verdicts = findings.map { finding -> verdictOf(finding, ConstraintNumbers(read = numberOf(finding)!!, inTheSpec = constraintNumber)) }
         val verdict = verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.Reached }
             ?: verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.NotReached }
             ?: verdicts.firstOrNull { verdict -> verdict == ConstraintVerdict.CouldNotTell }
@@ -88,13 +91,42 @@ internal class RefusalAnswers(
 
     private fun numberOf(finding: RefusalFinding): Int? = finding.constraint.substringBefore(":").trim().toIntOrNull()
 
-    private fun verdictOf(finding: RefusalFinding, constraintNumber: Int): ConstraintVerdict = when {
+    private fun verdictOf(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict = when {
         finding.kind == RefusalKind.ERROR || finding.kind == RefusalKind.SCHEDULED_ERROR -> constraintReachedOrNot(finding, constraintNumber)
         finding.kind == RefusalKind.COULD_NOT_TELL && finding.suspected != null ->
-            ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber)), searchLength)
+            ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
+        finding.kind == RefusalKind.COULD_NOT_TELL && hasNoRequestToAnswer(finding.rule) ->
+            forbiddenFiringSearched(finding, constraintNumber) ?: ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.COULD_NOT_TELL -> ConstraintVerdict.CouldNotTell
+        finding.kind == RefusalKind.REFUSED_AT_END && firesAfterCommit(finding.rule) ->
+            forbiddenFiringSearched(finding, constraintNumber)
+                ?: ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
         finding.kind == RefusalKind.REFUSED_AT_END -> ConstraintVerdict.SomeFiringsRefused
         else -> ConstraintVerdict.Kept
+    }
+
+    /**
+     * Whether [rule] fires with no request waiting for its answer: on a schedule, or after the commit of a request, in a transaction of its own.
+     * One firing of such a rule that a constraint forbids is a failure, since nobody is there to be turned away (V10, V26, V29).
+     */
+    private fun hasNoRequestToAnswer(rule: String): Boolean {
+        val declared = model.rules[rule] ?: return false
+        return declared.preposition == "after" || declared.triggers.any { trigger -> trigger != "commit" }
+    }
+
+    private fun firesAfterCommit(rule: String): Boolean = model.rules[rule]?.preposition == "after"
+
+    /**
+     * The reached failure that the search finds for [finding] when the tableau leaves the question open or finds only some firings refused: a sequence of steps from
+     * empty books that ends in a firing of the rule that the constraint forbids, which the runtime runs as the search said. Null when the search finds none.
+     */
+    private fun forbiddenFiringSearched(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict.Reached? {
+        val declared = model.rules[finding.rule] ?: return null
+        val byTick = declared.triggers.any { trigger -> trigger != "commit" }
+        val target = WitnessTarget.forFinding(finding.rule, finding.constraint, byTick)
+        val search = runCatching { WitnessSearch(conditions, searchBounds).search(target, finding.witnessExample, byTick, finding.rule) }.getOrNull()
+        val steps = confirmedSteps(search, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec)) ?: return null
+        return ConstraintVerdict.Reached(steps)
     }
 
     private fun gateReachedOrNot(finding: GateFinding): GateVerdict {
@@ -103,9 +135,9 @@ internal class RefusalAnswers(
         return GateVerdict.Reached(steps)
     }
 
-    private fun constraintReachedOrNot(finding: RefusalFinding, constraintNumber: Int): ConstraintVerdict {
-        val steps = confirmedSteps(finding.witnessSearch, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber))
-            ?: return ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber)), searchLength)
+    private fun constraintReachedOrNot(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict {
+        val steps = confirmedSteps(finding.witnessSearch, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec))
+            ?: return ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
         return ConstraintVerdict.Reached(steps)
     }
 
@@ -117,7 +149,7 @@ internal class RefusalAnswers(
     }
 
     /** [books] as Velle's example, trimmed to the fields named in [read], or null when the books cannot be shown. */
-    private fun shownState(books: Example?, read: Set<String>): velle.translation.Example? =
+    private fun shownState(books: Example?, read: Set<String>): velle.proof.Example? =
         books?.let { found -> runCatching { examples.shown(examples.of(found), read, found.showClock) }.getOrNull() }
 
     private fun gateWordsRead(finding: GateFinding): Set<String> =
@@ -128,3 +160,6 @@ internal class RefusalAnswers(
 
     private fun ruleCondition(rule: String) = model.rules[rule]?.condition?.let { condition -> conditions.resolve(condition) }
 }
+
+/** The number of a constraint as the analysis reads the spec ([read]) and as the spec and the runtime number the constraint ([inTheSpec]), both counted from 1. */
+private data class ConstraintNumbers(val read: Int, val inTheSpec: Int)

@@ -1,7 +1,6 @@
 package velle.validation
 
 import velle.*
-import velle.translation.FiringMoment
 
 // ── V10: a rule without a request that assigns what a constraint reads ──
 //
@@ -9,15 +8,10 @@ import velle.translation.FiringMoment
 // §21). A rule that a request sets off and that assigns a field the `never`
 // reads is not asked to keep the constraint unaided: the runtime checks the
 // constraint where the transaction closes and turns the request away. A rule
-// that fires without a request has no request to turn away, so the solver is
+// that fires without a request has no request to turn away, so the prover is
 // asked whether the rule applies to a record the constraint forbids its
 // assignment for (NeverProofs.kt). A refusal, over transient acts only, asks
 // nothing of the rules: it binds its request when the request arrives.
-//
-// A rule whose firing leaves a record in the forbidden state keeps the
-// constraint when another rule, fired by that commit inside the same
-// transaction, always takes the record out again (NeverProofs.kt, "kept where
-// the transaction closes").
 
 internal fun Validator.checkNevers() {
     // a write and a read each name the base shape whose records hold the field (Reference §9)
@@ -45,11 +39,10 @@ private fun Validator.checkFirstWriterWithoutARequest(never: NeverDecl, shape: S
         when (askTheProver("V10", whatTheRuleDoes, writer, never, ::problemInWords)) {
             ProverOutcome.KEPT -> continue
             ProverOutcome.REPORTED -> return
-            ProverOutcome.LEFT_TO_THE_CHECK -> {}
+            ProverOutcome.LEFT_OPEN -> {
+                reportLeftOpen(whatTheRuleDoes, never)
+                return
+            }
         }
-        val verdict = keepsTheConstraint(writer, never, FiringMoment.NO_CALLER)
-        if (verdict.keeps || keptWhereTheTransactionCloses(writer, never)) continue
-        reportFiringWithoutARequest("V10", whatTheRuleDoes, writer, never, verdict, ::problemInWords)
-        return
     }
 }

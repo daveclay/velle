@@ -51,7 +51,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
 
     /**
      * [mutations] applied to the working set as a commit applies them, with no rule fired, no capture taken, and no
-     * constraint checked: the state one body leaves, for the replay of a solver's example (`velle.translation.Replay`).
+     * constraint checked: the state one body leaves, for the replay of a prover's example (`velle.proof.Replay`).
      */
     fun applyWithNothingFired(mutations: List<Mutation>): List<Long> = applyMutations(mutations, Transaction(), emptyMap())
 
@@ -245,6 +245,10 @@ internal class CommitProcessor(private val system: VelleSystem) {
         transaction.priorFieldValues.add(Triple(instance.id, field, instance.fields[field]))
         instance.fields[field] = value
     }
+
+    /** A fixture's captured values for one membership, written as a commit writes them. */
+    internal fun seedCapture(membership: Pair<Long, String>, values: Map<String, Value>, transaction: Transaction) =
+        setCapture(membership, values, transaction)
 
     /** The one writer of the capture map inside a transaction. */
     private fun setCapture(membership: Pair<Long, String>, values: Map<String, Value>?, transaction: Transaction) {

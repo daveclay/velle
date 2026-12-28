@@ -89,11 +89,11 @@ names the page alone, `[§5](Reference-05-Scalars)`, never a folder or `.md`.
   `Concurrency.md`, `Comparing-specs.md`, `Best-practices.md`, and
   `Binding-API.md`, a pointer kept so old links to it still land.
 - `Implementation/`: notes on how Velle is built, as opposed to what the
-  language means (Reference, Normative) or how to use it (Guides):
-  `Translation-for-the-solver.md` and `Calling-the-solver.md`. The reader is
+  language means (Reference, Normative) or how to use it (Guides). The
+  folder holds no page while the pages on the prover are written. The reader is
   someone working on the compiler, so these pages name source files,
-  functions, and tests, and may use a professional term (SMT, sort,
-  satisfiable) once it is glossed at first use and in `GLOSSARY.md`. They
+  functions, and tests, and may use a professional term once it is glossed
+  at first use and in `GLOSSARY.md`. They
   describe the code as it is, and state no language rule the Reference or
   the Normative pages do not already state; for what a check means, they
   link to `checks.md`.

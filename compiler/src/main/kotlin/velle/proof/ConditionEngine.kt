@@ -2,18 +2,15 @@ package velle.proof
 
 import velle.Model
 import velle.RuleDecl
-import velle.translation.ConditionAnswer
-import velle.translation.ConditionQuestion
-import velle.translation.TakingIn
-import velle.translation.Z3ConditionEngine
 import java.util.ServiceLoader
 
 /**
- * The engine that answers the questions the validator asks about conditions over one record. [velle.translation.ConditionProver]
+ * The engine that answers the questions the validator asks about conditions over one record. [velle.proof.ConditionProver]
  * asks each question of the engine once and keeps the answer.
  *
- * The compiler carries one engine, Z3 ([Z3ConditionEngine]). A library on the classpath may give another engine through
- * [ConditionEngineProvider], as an extension type library gives a type, and the validator then asks that engine.
+ * The engine is the prover, which the module `condition-solver` gives through [ConditionEngineProvider], as an
+ * extension type library gives a type. The compiler depends on that module at run time only, so the compiler's own
+ * code knows the prover through this interface alone.
  */
 interface ConditionEngine {
     /** Can every condition of [question] hold for one record of its base shape? */
@@ -59,8 +56,12 @@ object ConditionEngines {
 
     private val searchLength: ThreadLocal<WitnessSearchLength> = ThreadLocal.withInitial { WitnessSearchLength.SHORT }
 
-    /** The engine a library on the classpath gives for [model], or Z3 when no library gives one. */
-    fun forModel(model: Model): ConditionEngine = provider?.engineFor(model, searchLength.get()) ?: Z3ConditionEngine(model)
+    /** The engine a library on the classpath gives for [model]. Velle cannot check a spec without one. */
+    fun forModel(model: Model): ConditionEngine {
+        val found = provider ?: error("Velle found no prover on its classpath: the module condition-solver registers one under " +
+            "META-INF/services/velle.proof.ConditionEngineProvider, and every build of Velle carries it")
+        return found.engineFor(model, searchLength.get())
+    }
 
     /** Runs [work] with every engine made on this thread searching within [length], as `velle validate --search-longer` asks. */
     fun <T> searching(length: WitnessSearchLength, work: () -> T): T {

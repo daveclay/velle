@@ -1,4 +1,4 @@
-package velle.translation
+package velle.proof
 
 import velle.Value
 import java.math.BigInteger

@@ -21,7 +21,7 @@ import velle.*
 // after the rule, the sentence would forbid every request.
 
 internal fun Validator.checkSentencesReadBeforeTheirRule() {
-    // a spec another check refuses is not asked: its conditions may have no reading for the solver to give
+    // a spec another check refuses is not asked: its conditions may have no reading for the prover to give
     if (diagnostics.any { diagnostic -> !diagnostic.advisory }) return
     for (never in model.nevers.filter { never -> isASentenceOverARequestOnly(never) }) {
         val assignment = assignmentTheSentenceIsReadBefore(never) ?: continue
@@ -41,7 +41,8 @@ private fun Validator.assignmentTheSentenceIsReadBefore(never: NeverDecl): Write
     val fieldsRead = reads.fields + reads.collFields
     return writes
         .filter { write -> (write.owner to write.member.name) in fieldsRead && isARuleOf(write.rule, requests) }
-        .firstOrNull { write -> canFireAndKeepByTheProver(write.rule, never, requests) ?: canFireAndKeepWhenReadAtTheClose(write.rule, never) }
+        // a question the prover cannot answer leaves the third fact unshown, and the advisory is not given
+        .firstOrNull { write -> canFireAndKeepByTheProver(write.rule, never, requests) ?: false }
 }
 
 // ── The third fact, asked of the prover ──────────────────────────────────
@@ -70,15 +71,15 @@ private fun Validator.canFireAndKeepByTheProver(rule: RuleDecl, never: NeverDecl
     val readAtTheClose = assigned.replacedIn(where) ?: return null
     val heldOnArrival = model.nevers
         .filter { held -> model.baseOfExpr(held.target) == request && !model.summaryOfRefExpr(held.target).readsTime }
-        .map { held -> velle.translation.Condition.Membership(RefNot(held.target)) }
+        .map { held -> velle.proof.Condition.Membership(RefNot(held.target)) }
     val asked = listOf(
-        velle.translation.Condition.Membership(rule.condition),
-        velle.translation.Condition.Predicate(NotExpr(readAtTheClose), request),
+        velle.proof.Condition.Membership(rule.condition),
+        velle.proof.Condition.Predicate(NotExpr(readAtTheClose), request),
     ) + heldOnArrival
     return when (conditions.canAllHold(request, asked)) {
-        is velle.translation.ConditionAnswer.ShownWrong -> true
-        velle.translation.ConditionAnswer.Proven -> false
-        is velle.translation.ConditionAnswer.NotProven -> null
+        is velle.proof.ConditionAnswer.ShownWrong -> true
+        velle.proof.ConditionAnswer.Proven -> false
+        is velle.proof.ConditionAnswer.NotProven -> null
     }
 }
 
@@ -141,7 +142,7 @@ private fun Validator.isAReference(shape: String, field: String): Boolean =
 
 /** Whether [rule] fires for one of [requests] itself, inside the request's transaction. */
 private fun Validator.isARuleOf(rule: RuleDecl, requests: Set<String>): Boolean =
-    firingMomentOf(rule) == velle.translation.FiringMoment.ANY && model.basesOfExpr(rule.condition).any { base -> base in requests }
+    firingMomentOf(rule) == velle.proof.FiringMoment.ANY && model.basesOfExpr(rule.condition).any { base -> base in requests }
 
 private fun Validator.sentenceReadBeforeItsRule(never: NeverDecl, assignment: Write): String {
     val request = model.basesOfExpr(never.target).joinToString(" or ")

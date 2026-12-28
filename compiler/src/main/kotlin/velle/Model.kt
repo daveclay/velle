@@ -54,12 +54,24 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     /**
      * The same spec with every `transient act` read as a kept one, so a record of one outlives the commit that made it.
-     * The replay of a solver's example (`velle.translation.Replay`) makes its records this way and reads them after:
+     * The replay of a prover's example (`velle.proof.Replay`) makes its records this way and reads them after:
      * whether a record is kept changes no condition's value.
      */
     val withEveryActKept: Model by lazy {
         Model(rawDecls.map { declaration -> if (declaration is ShapeDecl && declaration.transient) declaration.copy(transient = false) else declaration }, baseRegistry)
     }
+
+    /** The declarations as the parser gave them, from which [withDeclarations] builds another reading of the spec. */
+    private val declarationsAsWritten: List<Decl> = rawDecls
+
+    /** The registry the spec was read against, before its own enums joined. */
+    private val registryBeforeEnums: TypeRegistry = baseRegistry
+
+    /**
+     * The spec with its declarations changed by [change], read against the same registered types. The prover reads a
+     * constraint over a union as one constraint over each operand this way.
+     */
+    fun withDeclarations(change: (List<Decl>) -> List<Decl>): Model = Model(change(declarationsAsWritten), registryBeforeEnums)
 
     val diagnostics = mutableListOf<Diagnostic>()
 
