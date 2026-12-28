@@ -54,43 +54,6 @@ class SiblingFiringsTest {
         }
     }
 
-    @Test
-    fun `asked of the solver, each of two rules that open a flag for one account keeps it to one flag only when its condition is known to hold`() {
-        val model = Model(Parser.parse("""
-            act Account { balance: decimal }
-            act BalanceReport { account: one Account, reported: decimal }
-            shape DelinquencyFlag { account: one Account, note: text }
-            shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
-            shape Delinquent = Account where balance < 0
-            shape Owing = Account where balance < 10
-            shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
-            rule RecordBalance when BalanceReport { account.balance = reported }
-            rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
-                DelinquencyFlag from { account: this, note: "opened" }
-            }
-            rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
-                DelinquencyFlag from { account: this, note: "owing" }
-            }
-            never (Account where count(OpenDelinquencyFlag where account == this) > 1)
-        """.trimIndent()))
-        val atMostOne = model.nevers.last()
-        for (ruleName in listOf("OpenDelinquencyEpisode", "OpenOwingEpisode")) {
-            for (moment in velle.translation.FiringMoment.entries) {
-                val answer = velle.solver.Solver.forOneQuestion().use { solver ->
-                    velle.translation.NeverQuestions(model, solver).keepsTheConstraint(model.rules.getValue(ruleName), atMostOne, moment, listOf(atMostOne)).answer
-                }
-                // the count of open flags and the rule's `exists` test are read from one count. A firing without a request
-                // reads its condition again, so there is no open flag before it and one after. A firing inside a commit's
-                // transaction runs after its sibling, which may already have opened one: the example is an account with
-                // one open flag, which the firing gives a second.
-                when (moment) {
-                    velle.translation.FiringMoment.NO_CALLER -> assertEquals(velle.translation.ConditionAnswer.Proven, answer, "$ruleName $moment")
-                    velle.translation.FiringMoment.ANY -> assertIs<velle.translation.ConditionAnswer.ShownWrong>(answer, "$ruleName $moment")
-                }
-            }
-        }
-    }
-
     // ── a sibling's write starts a firing while a chosen firing still runs on its old condition (OQ275) ──
 
     /** No flag and no read of one record: two rules count warnings, over conditions that never hold together. */

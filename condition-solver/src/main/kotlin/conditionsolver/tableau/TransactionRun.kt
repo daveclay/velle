@@ -249,6 +249,7 @@ class TransactionRun(
     /** One run: the current state, and everything that the run has seen so far. */
     private inner class Run(books: Example) {
         private val evaluator = Evaluator(conditions, reading)
+        private val capturedValues = CapturedValues(conditions, evaluator, ::sameShape)
         private var state = books
         private val firings = mutableListOf<Firing>()
         private val queued = mutableListOf<Firing>()
@@ -543,6 +544,7 @@ class TransactionRun(
         // ── The end of the transaction ──────────────────────────────────────
 
         private fun settle(): TransactionResult {
+            state = capturedValues.stamped(state)
             val broken = mutableListOf<BrokenConstraint>()
             val unreadable = mutableListOf<String>()
             conditions.constraints.forEachIndexed { i, p ->

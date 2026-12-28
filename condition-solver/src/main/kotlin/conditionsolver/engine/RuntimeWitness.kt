@@ -98,10 +98,24 @@ class RuntimeWitness(private val model: Model) {
             while (waiting.isNotEmpty()) {
                 val ready = waiting.firstOrNull { record -> record.links.values.all { linked -> linked == null || linked in handleOfRecord } }
                     ?: return "the books hold records that point at each other, which the runtime cannot seed one at a time"
-                handleOfRecord[ready.id] = system.idOf(system.seed(ready.shape, suppliedFieldsOf(ready)))
+                val seeded = system.seed(ready.shape, suppliedFieldsOf(ready))
+                handleOfRecord[ready.id] = system.idOf(seeded)
+                seedCapturedValues(ready, seeded)
                 waiting.remove(ready)
             }
             return null
+        }
+
+        /** Gives the seeded record the values that [record] holds for the refinements that capture them. */
+        private fun seedCapturedValues(record: ExampleRecord, seeded: velle.Ref.Persisted) {
+            for (schema in model.captureSchemas) {
+                if (schema.base != record.shape && schema.base !in model.basesOf(record.shape)) continue
+                val captured = schema.props.filter { property -> record.values.containsKey(property.name) }
+                if (captured.isEmpty()) continue
+                system.seedCapture(seeded, schema.refinement, captured.associate { property ->
+                    property.name to values.suppliedValueOf(schema.refinement, property.name, record.values[property.name])
+                })
+            }
         }
 
         fun perform(move: WitnessMove): Performed = when (move) {
@@ -121,7 +135,10 @@ class RuntimeWitness(private val model: Model) {
                 return Performed.StoppedAtAGate(gate.message.orEmpty())
             }
             return when (result) {
-                is CommitResult.Accepted -> Performed.Accepted
+                // A firing behind the act's `after commit` boundary runs in a transaction of its own, and its refusal comes back with the accepted act.
+                is CommitResult.Accepted -> if (result.afterCommitRejections.isEmpty()) Performed.Accepted
+                    else Performed.Refused(result.afterCommitRejections.joinToString("; ") { rejection -> rejection.message },
+                        result.afterCommitRejections.map { rejection -> RefusalOfAFiring(rejection.rule, rejection.never) })
                 is CommitResult.Refused -> Performed.Refused(result.reason, listOfNotNull(result.rejection?.let { rejection -> RefusalOfAFiring(null, rejection.never) }))
             }
         }

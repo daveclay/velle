@@ -60,6 +60,39 @@ internal class ActInput(private val system: VelleSystem) {
     }
 
     /**
+     * The values a test's fixture gives the captured properties of [refinement] for one record, converted as the
+     * refinement declares them: a captured property with no declared type takes the type of the value given. A property
+     * left out is absent.
+     */
+    fun prepareCapture(refinement: String, fields: Map<String, Any?>): Map<String, Value> {
+        val decl = model.refinements[refinement] ?: throw VelleRuntimeError("seed: unknown refinement '$refinement'")
+        val captured = decl.members.filterIsInstance<DerivedProp>().filter { prop -> prop.captured }
+        if (captured.isEmpty()) throw VelleRuntimeError("seed: refinement '$refinement' captures no value")
+        val unknown = fields.keys - captured.map { prop -> prop.name }.toSet()
+        if (unknown.isNotEmpty()) throw VelleRuntimeError("seed: refinement '$refinement' captures no ${unknown.joinToString(", ") { name -> "'$name'" }}")
+        return captured.associate { prop -> prop.name to capturedValueOf(refinement, prop, fields[prop.name]) }
+    }
+
+    private fun capturedValueOf(refinement: String, prop: DerivedProp, raw: Any?): Value {
+        if (raw == null) return Value.VNone
+        val typeName = (prop.type as? ScalarType)?.name ?: scalarTypeNameOf(raw)
+        return typeName?.let { name -> convertScalar(raw, name, "$refinement.${prop.name}") }
+            ?: throw VelleRuntimeError("seed: '$refinement.${prop.name}' cannot hold $raw")
+    }
+
+    /** The scalar type a Kotlin value is read as, for a captured property that declares no type. */
+    private fun scalarTypeNameOf(raw: Any): String? = when (raw) {
+        is String -> "text"
+        is Boolean -> "boolean"
+        is LocalDate -> "Date"
+        is Instant -> "DateTime"
+        is java.time.LocalTime -> "time"
+        is java.time.Duration -> "duration"
+        is Number -> "decimal"
+        else -> null
+    }
+
+    /**
      * The actor (Reference §22, "The actor") is required exactly when the act declares
      * `by` and refused otherwise. It is never a supplied field — a fact about the
      * commit the committer may not claim (Reference §5). A record outside the base

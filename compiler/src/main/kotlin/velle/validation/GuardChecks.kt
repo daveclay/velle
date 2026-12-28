@@ -1,13 +1,12 @@
 package velle.validation
 
 import velle.*
-import velle.translation.ProverVerdict
+import velle.proof.ProverVerdict
 
 // ── guards: a body that takes its record out of its condition (V2), boundary/apparatus (V4), captures (V7) ─
 
 /**
- * Whether firing [rule] takes its record out of the rule's own condition, asked of the solver through the
- * translation of the body (checks.md V2): the condition held before the body; can it hold after? Only "proven"
+ * Whether firing [rule] takes its record out of the rule's own condition, asked of the prover (checks.md V2): the condition held before the body; can it hold after? Only "proven"
  * makes the rule guarded. V2, V4, V8, V16, and A4 read this one answer.
  */
 internal fun Validator.leavesItsCondition(rule: RuleDecl): ProverVerdict =
@@ -76,7 +75,7 @@ internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
 
 /**
  * V2: a rule that can fire again for the same record, after a boundary or on a schedule, and whose condition says
- * something has not happened yet, must take its record out of its condition when it fires. The solver is asked
+ * something has not happened yet, must take its record out of its condition when it fires. The prover is asked
  * whether the condition can still hold for the record after the body; any condition the body provably makes false is
  * a guard, and deleting the record is one.
  */

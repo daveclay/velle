@@ -11,7 +11,7 @@ package velle
  * means "every edge whose guard holds fires, in no order" (V16), never a
  * choice being made. A decision diamond appears only where exclusivity is
  * proven: the accept/refuse split a door-checked `never` compiles to,
- * and a transient act's partitions the solver proves exclusive (with two
+ * and a transient act's partitions the prover proves exclusive (with two
  * that also cover every act: exactly one branch, always). Edge style carries the transaction structure — solid
  * fires inside the same envelope, dotted crosses a boundary (`after commit`,
  * or armed now and swept at the labeled tick).

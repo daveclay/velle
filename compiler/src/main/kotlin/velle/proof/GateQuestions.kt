@@ -1,7 +1,6 @@
 package velle.proof
 
 import velle.NeverDecl
-import velle.translation.Example
 
 /**
  * A write that a refinement's gate may stop (Reference §8, "Frozen fields"): the assignment of a field that [refinement]
@@ -41,7 +40,7 @@ sealed interface GateVerdict {
  * gets the same answer on every machine.
  */
 enum class WitnessSearchLength(val steps: Int, val states: Int) {
-    SHORT(steps = 6, states = 4_000),
+    SHORT(steps = 6, states = 1_000),
     LONG(steps = 12, states = 50_000);
 
     /** The limit as a message names it. */

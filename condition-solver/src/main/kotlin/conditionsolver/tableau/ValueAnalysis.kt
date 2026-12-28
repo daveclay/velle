@@ -464,13 +464,15 @@ internal class ValueAnalysis(
             val cond: Condition = namer.condition(it.cond)
             "${b.say(cond)}${b.tail(it)}"
         }
-        val said = names(parts)
         val defined = namer.definitions.entries.joinToString(" and ") { (f, d) -> "${b.say(f)} = ${b.say(d)}" }
+        val factsOfTheNotes = if (notes.isEmpty()) null else names(notes.map { "the fact that $it" })
+        // A clash among the notes alone has no comparison to name first, so the notes open the sentence.
+        val opening = if (parts.isEmpty()) factsOfTheNotes else names(parts)
         val extras = listOfNotNull(
-            if (notes.isNotEmpty()) "together with ${names(notes.map { "the fact that $it" })}" else null,
+            if (parts.isNotEmpty() && factsOfTheNotes != null) "together with $factsOfTheNotes" else null,
             if (defined.isNotEmpty()) "where $defined" else null,
         )
-        val subject = (listOf(said) + extras).joinToString(", ")
+        val subject = (listOfNotNull(opening) + extras).joinToString(", ")
         val unequal = facts.any { f -> f.entry != null && (f.entry.cond as? Compare)?.op == CompareOp.NE }
         val ending = when {
             parts.size == 1 && notes.isEmpty() && unequal -> "cannot hold, because both sides are the same value"

@@ -1,10 +1,10 @@
 package velle.constraints
 
 import velle.*
-import velle.translation.ConditionAnswer
-import velle.translation.ConditionProver
-import velle.translation.NotProvenReason
-import velle.translation.TakingIn
+import velle.proof.ConditionAnswer
+import velle.proof.ConditionProver
+import velle.proof.NotProvenReason
+import velle.proof.TakingIn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

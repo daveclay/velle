@@ -33,7 +33,7 @@ class GuardScopeTest {
             .map { rule -> "$name ${rule.name}: ${answerOf(validator.leavesItsCondition(rule))}" }
     }
 
-    private fun answerOf(verdict: velle.translation.ProverVerdict): String = when {
+    private fun answerOf(verdict: velle.proof.ProverVerdict): String = when {
         verdict.proven -> "proven"
         verdict.exampleInWords != null -> "shown wrong"
         else -> "not proven"

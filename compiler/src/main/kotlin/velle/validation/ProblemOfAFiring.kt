@@ -2,10 +2,10 @@ package velle.validation
 
 import velle.*
 import velle.spec.subExpressionsOf
-import velle.translation.Condition
-import velle.translation.ConditionAnswer
-import velle.translation.FiringMoment
-import velle.translation.RecordsPointingAtTheRule
+import velle.proof.Condition
+import velle.proof.ConditionAnswer
+import velle.proof.FiringMoment
+import velle.proof.RecordsPointingAtTheRule
 
 // ── What the problem is, for a rule that fires without a request ─────────
 //
@@ -21,15 +21,14 @@ import velle.translation.RecordsPointingAtTheRule
 // the condition is `balance > 0`, and the error says the constraint forbids
 // the assignment for "a DormantAccount where balance > 0".
 //
-// A condition is printed only when the solver confirms three things of it:
-// the rule narrowed to the condition applies to a record the constraint
-// forbids the assignment for, every firing of the rule so narrowed leaves its
-// record in the forbidden state, and the rule narrowed to the records outside
-// the condition keeps the constraint. So the condition names the records
-// that are the problem and no others, and an author who conditions the rule
-// on the opposite of what is printed has answered the error. When no
-// condition is confirmed, the error names the fields the constraint reads
-// and the rule's condition says nothing about.
+// A condition is printed only when the rule sets nothing but fields of its
+// own record, so that replacing each field by the value assigned is exact,
+// and the prover settles, for each half of the condition, whether a record
+// the rule applies to can meet the half before a firing. So the condition
+// names the records that are the problem and no others, and an author who
+// conditions the rule on the opposite of what is printed has answered the
+// error. When no condition is confirmed, the error names the fields the
+// constraint reads and the rule's condition says nothing about.
 
 /** The condition was not written: the constraint or the rule's body has a form the replacement does not cover. */
 private class NoConditionInWords : Exception()
@@ -64,37 +63,19 @@ private fun firstFieldOf(path: PathExpr): String? =
 
 /**
  * The records of [rule] that [never] forbids the rule's assignments for, as a condition over the rule's record, or
- * null when it is not written or the solver does not confirm it. The condition `true` says the constraint forbids
+ * null when it is not written or the prover does not confirm it. The condition `true` says the constraint forbids
  * the assignments for every record the rule applies to.
  */
 internal fun Validator.confirmedProblemCondition(rule: RuleDecl, never: NeverDecl): Expr? {
     val base = model.baseOfExpr(rule.condition) ?: return null
     val written = problemConditionAsWritten(rule, never, base) ?: return null
-    val exact = ExactReplacement.of(model, rule, base)
+    val exact = ExactReplacement.of(model, rule, base, never)
     if (exact != null && exact.isExactFor(never.target)) {
         val halves = HalvesOfTheProblem(halvesOf(written)) { half -> canHoldBeforeAFiring(rule, base, Condition.Predicate(half, base)) }
         if (halves.allSettled) return halves.thatCanHold()
     }
-    val halvesThatCanHold = halvesOf(written).filter { half -> appliesToAForbiddenRecord(rule.narrowedTo(half, "half ${Printer.expr(half)}", base), never) }
-    if (halvesThatCanHold.isEmpty()) return null
-    val condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) }
-    val insideTheCondition = rule.narrowedTo(condition, "inside", base)
-    val confirmed = appliesToAForbiddenRecord(insideTheCondition, never) &&
-        everyFiringLeavesItsRecordForbidden(insideTheCondition, never) &&
-        keepsTheConstraint(rule.narrowedTo(NotExpr(condition), "outside", base), never, FiringMoment.NO_CALLER).proven
-    return condition.takeIf { confirmed }
+    return null
 }
-
-private fun Validator.appliesToAForbiddenRecord(rule: RuleDecl, never: NeverDecl): Boolean =
-    keepsTheConstraint(rule, never, FiringMoment.NO_CALLER).recordsOfTheCaseInWords != null
-
-/** [this] with [extra] added to its condition, under a name of its own so that the answer is kept apart from the rule's. */
-private fun RuleDecl.narrowedTo(extra: Expr, what: String, base: String): RuleDecl =
-    copy(name = "$name narrowed to $what", condition = narrowed(condition, extra, base))
-
-private fun narrowed(condition: RefExpr, extra: Expr, base: String): RefExpr =
-    if (condition is RefName) RefName(condition.name, condition.where?.let { where -> Binary("and", where, extra) } ?: extra)
-    else RefAnd(condition, RefName(base, extra))
 
 /** Each half of an `or` at the top of [condition], or [condition] alone. */
 private fun halvesOf(condition: Expr): List<Expr> =
@@ -149,6 +130,8 @@ private class Replacement(private val model: Model, private val base: String, pr
     }
 
     private fun replacedPath(path: PathExpr): Expr {
+        val definition = model.ownDerivedDefinition(base, path)
+        if (definition != null && readsAnAssignedField(definition)) return replaced(definition)
         val value = firstFieldOf(path)?.let(assigned::valueOf) ?: return path
         if (ownFieldOf(path) != null) return value
         throw NoConditionInWords()
@@ -164,6 +147,17 @@ private class Replacement(private val model: Model, private val base: String, pr
 
     private fun readsAnAssignedField(expression: Expr): Boolean =
         (expression is PathExpr && firstFieldOf(expression) in assigned.fields) || subExpressionsOf(expression).any(::readsAnAssignedField)
+}
+
+/**
+ * The definition of the derived property of [base] that [path] names when [path] names a property of the record
+ * itself and nothing further, as `closedWithMoney` or `this.closedWithMoney`; null for any other path.
+ */
+private fun Model.ownDerivedDefinition(base: String, path: PathExpr): Expr? {
+    val name = ownFieldOf(path) ?: return null
+    val member = membersOf(base)[name] ?: return null
+    if (member.owner != base) return null
+    return member.derived?.expr
 }
 
 /** [condition] with `true` and `false` folded into `and`, `or`, and `not`. */
@@ -249,30 +243,20 @@ internal fun Validator.fieldsTheRuleSaysNothingAbout(rule: RuleDecl, never: Neve
 /**
  * The records of another shape that point at a record of [rule] and that [never] forbids the rule's assignments
  * for, or null when the constraint is not over one other shape that reads an assigned field through one required
- * reference to the rule's shape, or the solver does not confirm the records.
+ * reference to the rule's shape, or the prover does not confirm the records.
  */
 private fun Validator.confirmedProblemThroughAReference(rule: RuleDecl, never: NeverDecl): RecordsPointingAtTheRule? {
     val base = model.baseOfExpr(rule.condition) ?: return null
     val written = recordsPointingAsWritten(rule, never, base) ?: return null
-    val exact = ExactReplacement.of(model, rule, base)
+    val exact = ExactReplacement.of(model, rule, base, never)
     if (exact != null && exact.isExactThroughTheReference(never.target, written.reference)) {
         val halves = HalvesOfTheProblem(halvesOf(written.condition)) { half ->
             canHoldBeforeAFiring(rule, base, Condition.Predicate(someRecordPointsAtIt(written.copy(condition = half)), base))
         }
         if (halves.allSettled) return halves.thatCanHold()?.let { condition -> written.copy(condition = condition) }
     }
-    val halvesThatCanHold = halvesOf(written.condition).filter { half -> appliesToAForbiddenRecord(rule.withOnePointing(written.copy(condition = half), base), never) }
-    if (halvesThatCanHold.isEmpty()) return null
-    val pointing = written.copy(condition = halvesThatCanHold.reduce { left, right -> Binary("or", left, right) })
-    val confirmed = appliesToAForbiddenRecord(rule.withOnePointing(pointing, base), never) &&
-        everyFiringLeavesTheRecordsPointingAtItForbidden(rule, never, pointing) &&
-        keepsTheConstraint(rule.narrowedTo(NotExpr(someRecordPointsAtIt(pointing)), "no ${pointing.shape} pointing", base), never, FiringMoment.NO_CALLER).proven
-    return pointing.takeIf { confirmed }
+    return null
 }
-
-/** [this] narrowed to the records that one of [pointing] points at. */
-private fun RuleDecl.withOnePointing(pointing: RecordsPointingAtTheRule, base: String): RuleDecl =
-    narrowedTo(someRecordPointsAtIt(pointing), "one ${pointing.shape} where ${Printer.expr(pointing.condition)}", base)
 
 /** `exists (Order where customer == this and (open))`, read for a record of the rule's shape. */
 private fun someRecordPointsAtIt(pointing: RecordsPointingAtTheRule): Expr =
@@ -344,35 +328,50 @@ private fun Validator.recordsOfTheRuleAndThosePointingAtIt(rule: RuleDecl, point
     return "${Sentences.withArticle(Printer.refExpr(rule.condition))}, and ${Sentences.withArticle(pointing.shape)}$where with ${pointing.reference} the $base above"
 }
 
-// ── The records named without a solver ───────────────────────────────────
+// ── The records named when the replacement is exact ──────────────────────
 //
 // When a rule's body only assigns fields of the rule's own record, from values
 // read before the body, the replacement above is exact: a firing leaves a
 // record forbidden exactly when the written condition held of the record
-// before the firing, and the firing touches no other record. Then two of the
-// three things the solver confirms hold by construction, and the third, which
-// halves of the condition can hold of a record the rule fires for, is a
-// question about one record before the firing, which the prover answers.
+// before the firing, and the firing touches no other record. Then the
+// condition names the records that are the problem once the prover settles
+// which halves of the condition can hold of a record the rule fires for, a
+// question about one record before the firing.
 
 /**
  * The fields that [rule] assigns, when the rule's body only assigns fields of its own record from values that read no
  * field another statement assigns, and the rule fires for a record that meets its condition; otherwise no [ExactReplacement] is made.
+ * A body may also create records of a shape the constraint does not read, since such a record changes nothing the
+ * constraint reads.
  */
 private class ExactReplacement private constructor(private val model: Model, private val base: String, private val assigned: AssignedValues) {
 
     companion object {
-        fun of(model: Model, rule: RuleDecl, base: String): ExactReplacement? {
+        fun of(model: Model, rule: RuleDecl, base: String, never: NeverDecl): ExactReplacement? {
             if (rule.leaving) return null
-            val assignsOnlyOwnFields = rule.body.all { statement ->
-                statement is Assignment && statement.filter == null && ownFieldOf(statement.target) != null
+            val readByTheConstraint = model.summaryOfRefExpr(never.target)
+            val changesOnlyOwnFields = rule.body.all { statement ->
+                isAnAssignmentOfAnOwnField(statement) || createsWhatTheConstraintDoesNotRead(model, statement, readByTheConstraint, never)
             }
-            if (!assignsOnlyOwnFields) return null
+            if (!changesOnlyOwnFields) return null
             val assigned = AssignedValues(rule)
             val valuesReadAnotherAssignment = assigned.fields.any { field ->
                 val others = ExactReplacement(model, base, assigned.without(field))
                 others.readsAnAssignedField(assigned.valueOf(field)!!, base)
             }
             return if (valuesReadAnotherAssignment) null else ExactReplacement(model, base, assigned)
+        }
+
+        private fun isAnAssignmentOfAnOwnField(statement: BodyItem): Boolean =
+            statement is Assignment && statement.filter == null && ownFieldOf(statement.target) != null
+
+        /** Whether [statement] creates a record of a shape that [never], whose reads are [readByTheConstraint], neither is over nor reads. */
+        private fun createsWhatTheConstraintDoesNotRead(model: Model, statement: BodyItem, readByTheConstraint: ReadSummary, never: NeverDecl): Boolean {
+            if (statement !is Creation || readByTheConstraint.opaque) return false
+            val created = model.baseOf(statement.shape) ?: return false
+            val shapesRead = readByTheConstraint.fields.map { (shape, _) -> shape } + readByTheConstraint.collFields.map { (shape, _) -> shape } +
+                readByTheConstraint.existsShapes + readByTheConstraint.collShapes + model.basesOfExpr(never.target)
+            return created !in shapesRead
         }
     }
 
@@ -409,9 +408,16 @@ private class ExactReplacement private constructor(private val model: Model, pri
         is Binary -> isExactExpression(expression.left, scope, isReplaced) && isExactExpression(expression.right, scope, isReplaced)
         is NotExpr -> isExactExpression(expression.inner, scope, isReplaced)
         is UnaryMinus -> isExactExpression(expression.inner, scope, isReplaced)
-        is PathExpr -> isReplaced(expression) || !readsAnAssignedField(expression, scope)
+        is PathExpr -> isReplaced(expression) || !readsAnAssignedField(expression, scope) || isExactDerived(expression, scope, isReplaced)
         is IsExpr -> isExactTest(expression, scope)
         else -> !readsAnAssignedField(expression, scope)
+    }
+
+    /** A derived property of the rule's own record is replaced by its definition, which must be exact too. */
+    private fun isExactDerived(path: PathExpr, scope: String, isReplaced: (PathExpr) -> Boolean): Boolean {
+        if (scope != base) return false
+        val definition = model.ownDerivedDefinition(base, path) ?: return false
+        return isExactExpression(definition, scope, isReplaced)
     }
 
     /** `this is Refinement` is replaced as a membership is; any other test must read no assigned field. */

@@ -1,8 +1,8 @@
 package velle.validation
 
 import velle.*
-import velle.translation.Condition
-import velle.translation.ProverVerdict
+import velle.proof.Condition
+import velle.proof.ProverVerdict
 
 // ── V17/V18: transient acts (Reference §4, "Transient acts") ────────────────
 //
@@ -10,7 +10,7 @@ import velle.translation.ProverVerdict
 // input to the state, not a member of it. V17 (isolation): nothing durable
 // or later may depend on it. V18 (totality): every request gets a response
 // — an act no rule answers would be ignored with no record it ever
-// arrived. The solver is asked whether an act can arrive that meets none of
+// arrived. The prover is asked whether an act can arrive that meets none of
 // the answers' conditions; only a proof that none can passes.
 
 internal fun Validator.checkTransients() {

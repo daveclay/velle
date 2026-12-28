@@ -95,6 +95,23 @@ internal class Envelope(private val system: VelleSystem) {
         }
     }
 
+    /** Gives the record [id] the captured [values] of [refinement], as a fixture gives them, in a transaction of its own. */
+    fun seedCapture(id: Long, refinement: String, values: Map<String, Value>) {
+        val base = system.model.baseOf(refinement) ?: throw VelleRuntimeError("seed: refinement '$refinement' has no base shape")
+        val (writeUnit, transaction) = open(actor = null)
+        try {
+            writeUnit.serialize(setOf(AdmissionKey.Shape(base)))
+            workingSet.beginSnapshot()
+            system.commitProcessor.seedCapture(id to refinement, values, transaction)
+            writeCommitSet(transaction)
+            close(Outcome.Committed)
+            workingSet.beginSnapshot()
+        } catch (failure: Exception) {
+            abandon(transaction, Outcome.Failed(failure))
+            throw failure
+        }
+    }
+
     private fun open(actor: Long?): Pair<UnitOfWork, Transaction> {
         check(session.transaction == null) { "nested harness transaction" }
         workingSet.beginSnapshot()

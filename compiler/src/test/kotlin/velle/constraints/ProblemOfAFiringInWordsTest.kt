@@ -230,9 +230,19 @@ class ProblemOfAFiringInWordsTest {
     )
 
     @Test
-    fun `the prover names the records without Z3 when the rule assigns only fields of its own record`() {
-        val namedWithoutZ3 = velle.solver.Solver.answeringNothing { assigningOwnFields.map { (spec, _) -> forWhichRecords(spec) } }
-        assertEquals(assigningOwnFields.map { (_, records) -> records }, namedWithoutZ3)
+    fun `the prover names the records when the rule assigns only fields of its own record`() {
+        val named = assigningOwnFields.map { (spec, _) -> forWhichRecords(spec) }
+        assertEquals(assigningOwnFields.map { (_, records) -> records }, named)
+    }
+
+    @Test
+    fun `a constraint that reads the assigned field through a derived property is told the condition the property stands for`() {
+        // `closedWithMoney` is a derived property of the account that reads `closed`, so the constraint is read through its definition
+        val throughADerivedProperty = closingDormantAccounts
+            .replace("    closed: boolean initially false\n}", "    closed: boolean initially false\n    closedWithMoney: boolean = closed and balance > 0\n}")
+            .replace("never (Account where closed and balance > 0)", "never (Account where closedWithMoney)")
+        assertTrue("closedWithMoney: boolean = closed and balance > 0" in throughADerivedProperty, throughADerivedProperty)
+        assertEquals("a DormantAccount where balance > 0", forWhichRecords(throughADerivedProperty))
     }
 
     @Test
@@ -314,42 +324,6 @@ class ProblemOfAFiringInWordsTest {
                 "(1) an Account request with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks.",
             error.substringAfter("(Account where closed and (balance > 0)) ").substringBefore(" No request is there"),
         )
-    }
-
-    /** Whether every firing of the nightly rule of [spec] leaves the account it fired for in the state the spec's one `never` forbids. */
-    private fun everyNightlyFiringLeavesItsAccountForbidden(spec: String): Boolean {
-        val model = Model(Parser.parse(spec))
-        val nightlyRule = model.rules.values.single { rule -> "Nightly" in rule.triggers }
-        return Validator(model).conditions.everyFiringLeavesItsRecordForbidden(nightlyRule, model.nevers.single(), model.nevers)
-    }
-
-    @Test
-    fun `a condition wider than the problem is not confirmed, since some firing inside it keeps the constraint`() {
-        // closing a dormant account with no money is allowed, so "a DormantAccount" alone is too wide a condition
-        assertEquals(false, everyNightlyFiringLeavesItsAccountForbidden(closingDormantAccounts))
-    }
-
-    @Test
-    fun `the condition in the error is confirmed, since every firing inside it is forbidden`() {
-        val narrowed = closingDormantAccounts.replace("when DormantAccount on Nightly", "when (DormantAccount where balance > 0) on Nightly")
-        assertEquals(true, everyNightlyFiringLeavesItsAccountForbidden(narrowed))
-    }
-
-    /** Whether every nightly suspension leaves every order that points at the customer and meets [conditionOverTheOrder] forbidden. */
-    private fun everySuspensionLeavesTheOrdersForbidden(conditionOverTheOrder: String): Boolean {
-        val model = Model(Parser.parse(suspendingLateCustomers))
-        val pointing = velle.translation.RecordsPointingAtTheRule("Order", "customer", Parser.parsePredicate(conditionOverTheOrder))
-        return Validator(model).conditions.everyFiringLeavesTheRecordsPointingAtItForbidden(model.rules.values.single(), model.nevers.single(), model.nevers, pointing)
-    }
-
-    @Test
-    fun `every open order of a suspended customer is forbidden, so the condition over the order is confirmed`() {
-        assertEquals(true, everySuspensionLeavesTheOrdersForbidden("open"))
-    }
-
-    @Test
-    fun `an order that is not open is allowed for a suspended customer, so a condition that takes in every order is not confirmed`() {
-        assertEquals(false, everySuspensionLeavesTheOrdersForbidden("open or not open"))
     }
 
     @Test

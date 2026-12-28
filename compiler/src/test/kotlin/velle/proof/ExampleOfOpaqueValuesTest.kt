@@ -1,4 +1,4 @@
-package velle.translation
+package velle.proof
 
 import velle.Model
 import velle.Parser

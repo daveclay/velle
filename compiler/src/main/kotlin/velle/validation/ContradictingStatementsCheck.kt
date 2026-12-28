@@ -10,8 +10,8 @@ import velle.RefNot
 import velle.RefOr
 import velle.RuleDecl
 import velle.Validator
-import velle.translation.Condition
-import velle.translation.ConditionAnswer
+import velle.proof.Condition
+import velle.proof.ConditionAnswer
 
 // ── V39 and V40: statements that cannot both take effect ─────────────────
 //
@@ -19,11 +19,11 @@ import velle.translation.ConditionAnswer
 // refinement, or a rule's own condition, that no record can meet, so that everything written over it is dead.
 // V40 is an act against the constraints over it: every record of the act meets one of them, so no request is
 // ever accepted. A constraint that turns some requests away is the logic its author wrote, and draws nothing.
-// The solver is asked through V9, and only its answer that no record exists is an error. A spec that already
+// The prover is asked through V9, and only its answer that no record exists is an error. A spec that already
 // has an error is not asked.
 
 internal fun Validator.checkContradictingStatements() {
-    // a spec another check refuses is not asked: its conditions may have no reading for the solver to give
+    // a spec another check refuses is not asked: its conditions may have no reading for the prover to give
     if (diagnostics.any { diagnostic -> !diagnostic.advisory }) return
     val emptyRefinements = model.refinements.keys.filter { name -> noRecordMeets(RefName(name)) }
     emptyRefinements.forEach { name -> diagnostics.add(Diagnostic("V39", emptyRefinementMessage(name))) }
@@ -34,7 +34,7 @@ internal fun Validator.checkContradictingStatements() {
     model.exposed.forEach { act -> checkSomeRequestIsAccepted(act) }
 }
 
-/** Whether the solver proves no record of any base shape of [condition] can meet it. */
+/** Whether the prover proves no record of any base shape of [condition] can meet it. */
 private fun Validator.noRecordMeets(condition: RefExpr): Boolean {
     val bases = model.basesOfExpr(condition)
     if (bases.isEmpty()) return false

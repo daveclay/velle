@@ -46,15 +46,3 @@ subprojects {
         maxHeapSize = "512m"
     }
 }
-
-// Each example's `generate` validates the spec, and validates with the tableau in place of Z3: the module
-// `:condition-solver` is put on the classpath of `generate` alone, so the example's own code never carries it.
-subprojects {
-    if (path.startsWith(":examples:") && path.endsWith(":output")) {
-        val conditionEngine = configurations.create("conditionEngine")
-        dependencies.add(conditionEngine.name, project(":condition-solver"))
-        tasks.withType<JavaExec>().matching { task -> task.name == "generate" }.configureEach {
-            classpath += conditionEngine
-        }
-    }
-}

@@ -14,9 +14,9 @@ import velle.EnumType
 import velle.Model
 import velle.VType
 import velle.Value
-import velle.translation.Example
-import velle.translation.ExampleRecord
-import velle.translation.ExampleValue
+import velle.proof.Example
+import velle.proof.ExampleRecord
+import velle.proof.ExampleValue
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.time.Instant

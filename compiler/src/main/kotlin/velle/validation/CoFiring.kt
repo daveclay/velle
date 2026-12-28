@@ -21,7 +21,7 @@ internal fun Validator.canCoFire(first: RuleDecl, second: RuleDecl): Boolean =
 
 /** Can two sibling rules interfere: able to fire from one commit, not an
  *  entrant and leaver that exclude each other, and not proven never to fire
- *  for one record? The solver is asked last, when the others leave it open. */
+ *  for one record? The prover is asked last, when the others leave it open. */
 internal fun Validator.canInterfere(first: RuleDecl, second: RuleDecl): Boolean =
     canCoFire(first, second) && !enterLeaveExclusive(first, second) && !neverFireTogether(first, second)
 

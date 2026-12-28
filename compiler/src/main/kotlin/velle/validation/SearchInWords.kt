@@ -1,7 +1,7 @@
 package velle.validation
 
 import velle.proof.WitnessSearchLength
-import velle.translation.Example
+import velle.proof.Example
 
 // What a check says of the prover's search for a sequence of requests from an empty system that leads to a problem
 // (`velle.proof.GateVerdict`, `velle.proof.ConstraintVerdict`).

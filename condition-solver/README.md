@@ -1,16 +1,13 @@
 # condition-solver
 
-The module `:condition-solver` decides whether a Velle condition can ever hold, by the tableau method,
-without Z3. The module began as the separate repository velle-condition-solver, whose history was merged
-here on 2026-12-27.
+The module `:condition-solver` is Velle's prover. The module decides whether a Velle condition can ever hold,
+by the tableau method, and answers every question Velle's validator asks. The module began as the separate
+repository velle-condition-solver, whose history was merged here on 2026-12-27, and took the place of the Z3
+proofs in OQ333. The sections below that compare the tableau with Z3 are the history of that work.
 
-If this way of checking specs works better than Velle's current validation, and tells spec authors more,
-the checks here will take the place of the Z3 proofs. Until that decision, the module stays apart from
-Velle's current validation code and does not borrow from it.
-
-The module reuses Velle's own parser and Model through a dependency on `:compiler`. Nothing in the
-compiler, the runtime, the stores, or the APIs depends on this module, so a system that runs a spec never
-carries the solver.
+The module reuses Velle's own parser, Model and runtime through a dependency on `:compiler`. The compiler
+finds the module at run time through ServiceLoader (`velle.proof.ConditionEngines`), and every project that
+runs the compiler carries the module with it.
 
 `loadModel` in `src/main/kotlin/conditionsolver/LoadSpec.kt` reads a spec file, parses the text with
 `velle.Parser.parse`, and resolves the declarations into a `velle.Model`.

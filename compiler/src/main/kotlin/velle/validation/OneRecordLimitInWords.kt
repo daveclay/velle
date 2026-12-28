@@ -1,7 +1,7 @@
 package velle.validation
 
 import velle.*
-import velle.translation.ProverVerdict
+import velle.proof.ProverVerdict
 
 // ── What V38 and N2 say ─────────────────────────────────────────────────
 //

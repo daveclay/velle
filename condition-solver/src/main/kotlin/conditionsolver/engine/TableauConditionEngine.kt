@@ -18,13 +18,13 @@ import velle.proof.GateQuestion
 import velle.proof.GateVerdict
 import velle.proof.RuleAgainstConstraint
 import velle.proof.WitnessSearchLength
-import velle.translation.Condition
-import velle.translation.ConditionAnswer
-import velle.translation.ConditionQuestion
-import velle.translation.NotProvenReason
-import velle.translation.Replay
-import velle.translation.Replayed
-import velle.translation.TakingIn
+import velle.proof.Condition
+import velle.proof.ConditionAnswer
+import velle.proof.ConditionQuestion
+import velle.proof.NotProvenReason
+import velle.proof.Replay
+import velle.proof.Replayed
+import velle.proof.TakingIn
 
 /** Gives the validator the tableau as its engine, found on the classpath through `META-INF/services`. */
 class TableauConditionEngineProvider : ConditionEngineProvider {
@@ -75,7 +75,11 @@ class TableauConditionEngine(
 
     override fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict = refusalAnswers.constraintVerdict(question)
 
-    private val refusalAnswers by lazy { RefusalAnswers(model, conditions, examples, searchLength) }
+    private val refusalAnswers by lazy {
+        val perOperand = ConstraintsPerOperand(model)
+        val readConditions = if (perOperand.readModel === model) conditions else Conditions(perOperand.readModel, readHeld = true)
+        RefusalAnswers(model, perOperand, readConditions, examples, searchLength)
+    }
 
     /** [condition] in the tableau's terms, read on a record of [base]. */
     private fun resolved(condition: Condition, base: String): conditionsolver.conditions.Condition = when (condition) {
@@ -107,7 +111,7 @@ class TableauConditionEngine(
     }
 
     /** Shown wrong when the runtime confirms [example] by [replay]; otherwise not proven, with the reason. */
-    private fun confirmed(example: conditionsolver.tableau.Example, read: Set<String>, replay: (velle.translation.Example) -> Replayed): ConditionAnswer {
+    private fun confirmed(example: conditionsolver.tableau.Example, read: Set<String>, replay: (velle.proof.Example) -> Replayed): ConditionAnswer {
         val converted = try {
             examples.of(example)
         } catch (notConverted: ExampleNotConverted) {

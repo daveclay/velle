@@ -126,13 +126,11 @@ class SentenceAboutTheBooksAfterARequestTest {
     }
 
     @Test
-    fun `the prover gives the advisory without Z3, for the withdrawal and for the prescription`() {
-        val advisoriesWithoutZ3 = velle.solver.Solver.answeringNothing {
-            listOf("on-request-accepted", "refusal-turns-nothing-away-accepted").map { name ->
-                Validator.advisories(surveySpec(name)).map { advisory -> advisory.code }
-            }
+    fun `the prover gives the advisory for the withdrawal and for the prescription`() {
+        val advisories = listOf("on-request-accepted", "refusal-turns-nothing-away-accepted").map { name ->
+            Validator.advisories(surveySpec(name)).map { advisory -> advisory.code }
         }
-        assertEquals(listOf(listOf("A11"), listOf("A11")), advisoriesWithoutZ3)
+        assertEquals(listOf(listOf("A11"), listOf("A11")), advisories)
     }
 
     // ── the tool lending ──

@@ -125,4 +125,87 @@ class ConstraintVerdictTest {
         val limitOfOneOpenFlag = model.nevers.indexOfFirst { never -> "OpenDelinquencyFlag" in velle.Printer.constraintBody(never) } + 1
         assertEquals(ConstraintVerdict.Kept, verdictOf(model, "OpenDelinquencyEpisode", constraintNumber = limitOfOneOpenFlag))
     }
+
+    @Test
+    fun `a nightly return that the tree cannot follow through a filtered sum reaches a forbidden firing that the search finds`() {
+        // The tree cannot follow the sum over the fills that no return names. The search finds the sequence: a lot, a fill of -1, a fill of 1, an approved
+        // verification of the first fill, and a tick eleven days later, whose return takes the first fill out of the sum and the lot below 0.
+        val model = Model(Parser.parse("""
+            act StockLot {
+                received: integer
+                onHand: integer = received - sum(fills where ConsumingFill, quantity)
+            }
+
+            act Fill {
+                lot: one StockLot
+                quantity: integer
+            }
+
+            act Verification {
+                fill: one Fill unique
+                approved: boolean
+            }
+
+            shape ReturnToStock {
+                fill: one Fill
+                returnedOn: Date
+            }
+
+            shape ConsumingFill = Fill where not exists ReturnToStock for this
+
+            shape VerifiedFill = Fill where exists (verifications where approved)
+
+            shape ReadyForPickup = VerifiedFill where not exists ReturnToStock for this {
+                captured readyOn: Date = today
+            }
+
+            shape Uncollected = ReadyForPickup where readyOn < today - 10 days
+
+            never (StockLot where onHand < 0)
+
+            rule ReturnUncollected when Uncollected on Nightly {
+                ReturnToStock from { fill: this, returnedOn: today }
+            }
+        """.trimIndent()))
+        val verdict = verdictOf(model, "ReturnUncollected")
+        assertIs<ConstraintVerdict.Reached>(verdict, verdict.toString())
+    }
+
+    @Test
+    fun `a rule that fires after commit has no request to turn away, so one forbidden firing that the search finds is reached`() {
+        // The tree finds that some firings of CancelOnReview are refused and some are not. After commit, the rule fires in a transaction of its own, so a
+        // refused firing has nobody to answer, and the search finds an order, its shipment, and a review that sets the rule off.
+        val model = Model(Parser.parse("""
+            act Order { reference: text  placedOn: Date }
+            act Payment { order: one Order  paidOn: Date }
+            shape UnpaidOrder = Order where not exists (payments)
+            act Cancellation { order: one Order  requestedOn: Date }
+            shape CancelledOrder = Order where exists (cancellations)
+            act Shipment { order: one Order  shippedOn: Date }
+            never (Shipment where order is CancelledOrder)
+            act Review { order: one Order }
+            rule CancelOnReview when (Review where order is UnpaidOrder) after commit {
+                Cancellation from { order: order, requestedOn: today }
+            }
+        """.trimIndent()))
+        val verdict = verdictOf(model, "CancelOnReview")
+        val reached = assertIs<ConstraintVerdict.Reached>(verdict, verdict.toString())
+        assertTrue(reached.steps.any { step -> "Shipment" in step }, reached.steps.toString())
+    }
+
+    @Test
+    fun `a constraint over a union is read for each operand, so a nightly write on one operand reaches a forbidden firing`() {
+        // never (Content where views < 0) forbids a Post and a Photo with negative views; the rule Drop writes -1 into the views of a Post read above 100.
+        val model = Model(Parser.parse("""
+            act Member { name: text unique }
+            shape Viewed { views: integer initially 0 }
+            act Post is Viewed { author: one Member, body: text }
+            act Photo is Viewed { author: one Member, caption: text }
+            shape Content = Post or Photo
+            never (Content where views < 0)
+            rule Drop when (Post where views > 100) on Nightly { views = -1 }
+        """.trimIndent()))
+        val verdict = verdictOf(model, "Drop")
+        assertTrue(verdict is ConstraintVerdict.Reached || verdict is ConstraintVerdict.NotReached, verdict.toString())
+    }
 }

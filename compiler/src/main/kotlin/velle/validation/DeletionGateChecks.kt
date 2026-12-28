@@ -7,7 +7,7 @@ import velle.proof.GateVerdict
 // ── V27: the deletion gate, `undeletable` (OQ37-R1/R9) ───────────────────
 //
 // `undeletable` scopes deletion permission to a state exactly as `frozen`
-// scopes write permission: the solver is asked whether the deleting rule
+// scopes write permission: the prover is asked whether the deleting rule
 // can reach a member of the state (DeleteScope.kt), and only a proof
 // passes. The fix is to partition the deleter onto the deletable subset,
 // so a refusal lands as data. A gate no rule could trip is dead machinery
