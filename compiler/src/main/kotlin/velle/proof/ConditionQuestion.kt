@@ -48,8 +48,8 @@ sealed interface NotProvenReason {
     /** The question is not one the compiler asks of this rule, for the reason [why], a clause that follows "because". */
     data class NotAsked(val why: String) : NotProvenReason
 
-    /** The condition solver settled the question neither way, for the reason [why], a clause that follows "because". */
-    data class ConditionSolverCouldNotTell(val why: String) : NotProvenReason
+    /** The prover settled the question neither way, for the reason [why], a clause that follows "because". */
+    data class ProverCouldNotTell(val why: String) : NotProvenReason
 }
 
 /**

@@ -3,7 +3,7 @@ package velle.proof
 /**
  * An answer about conditions over one record of [base], read by a check: whether the check may pass, and what its
  * message says when it refuses. Only a proof lets a check pass. A fault in Velle also adds nothing to the check's own
- * diagnostics, because the fault is reported as a diagnostic of its own ([ConditionProver.faults]) and the spec does
+ * diagnostics, because the fault is reported as a diagnostic of its own ([ProverAnswers.faults]) and the spec does
  * not compile either way.
  */
 class ProverVerdict(val base: String, val answer: ConditionAnswer) {
@@ -38,6 +38,6 @@ object AnswerInWords {
         is NotProvenReason.ExampleNotBuilt -> "the only record it found to show otherwise holds a value no field can hold"
         is NotProvenReason.FaultInVelle -> "of a fault in Velle itself"
         is NotProvenReason.NotAsked -> reason.why
-        is NotProvenReason.ConditionSolverCouldNotTell -> reason.why
+        is NotProvenReason.ProverCouldNotTell -> reason.why
     }
 }

@@ -1,7 +1,7 @@
 package velle.shapes
 
 import velle.*
-import velle.proof.ConditionEngines
+import velle.proof.Provers
 import velle.proof.WitnessSearchLength
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,7 +51,7 @@ class GateJudgedInReachableBooksTest {
 
     @Test
     fun `V5 - the longer search finds the eight steps and refuses the spec`() {
-        val refused = ConditionEngines.searching(WitnessSearchLength.LONG) { codes(Validator.validate(frozenNote), "V5") }
+        val refused = Provers.searching(WitnessSearchLength.LONG) { codes(Validator.validate(frozenNote), "V5") }
         assertEquals(1, refused.size, "$refused")
         assertTrue("(8) a Bump request with ticket the Ticket from step 1" in refused.single().message, refused.single().message)
     }

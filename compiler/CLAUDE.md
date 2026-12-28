@@ -71,9 +71,9 @@ current.
 
 ## The prover
 
-A check asks its questions through `velle.proof.ConditionProver`, which
-asks the engine `velle.proof.ConditionEngines` finds through ServiceLoader:
-the prover in `condition-solver/`. The compiler depends on that module at
+A check asks its questions through `velle.proof.ProverAnswers`, which
+asks the engine `velle.proof.Provers` finds through ServiceLoader:
+the prover in `prover/`. The compiler depends on that module at
 run time only, so no code of the compiler names a class of the prover, and
 the prover reads the compiler through its public classes. The validator
 cannot check a spec without the prover, and stops with an error that says

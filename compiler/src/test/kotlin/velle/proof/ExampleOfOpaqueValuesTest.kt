@@ -15,7 +15,7 @@ class ExampleOfOpaqueValuesTest {
 
     private fun canHold(spec: String, base: String, refinement: String): ConditionAnswer {
         val model = Model(Parser.parse(spec.trimIndent()))
-        return ConditionProver(model).canAllHold(base, listOf(Condition.Membership(RefName(refinement))))
+        return ProverAnswers(model).canAllHold(base, listOf(Condition.Membership(RefName(refinement))))
     }
 
     @Test

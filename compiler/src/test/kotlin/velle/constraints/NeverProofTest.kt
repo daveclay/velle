@@ -497,7 +497,7 @@ class NeverProofTest {
                 delete shelf
             }
         """.trimIndent()))
-        val answer = velle.proof.ConditionProver(model).leavesItsCondition(model.rules.getValue("DropShelf"))
+        val answer = velle.proof.ProverAnswers(model).leavesItsCondition(model.rules.getValue("DropShelf"))
         assertEquals(velle.proof.ConditionAnswer.Proven, answer)
     }
 

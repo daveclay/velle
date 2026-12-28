@@ -1,0 +1,12 @@
+-- The reader of a word type, for Gap 2 of notes/z3-parity.md. Velle's validator (V39) refuses both refinements. On 2026-12-15
+-- the tableau answered Contradictory for TierOdd and NoClashFound for TierText.
+-- Since 2026-12-16 the prover answers Contradictory for TierText too: the resolver reads tier(text) as
+-- "if text is one of the words then text else none".
+
+Tier is one of "gold", "silver"
+shape Member {
+    tierText: text
+    tier: Tier
+}
+shape TierOdd = Member where tier(tierText) == "gold" and tier(tierText) == "silver"
+shape TierText = Member where tier(tierText) == "gold" and tierText == "silver"

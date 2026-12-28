@@ -2,7 +2,7 @@ package velle.conditions
 
 import velle.*
 import velle.proof.ConditionAnswer
-import velle.proof.ConditionProver
+import velle.proof.ProverAnswers
 import velle.proof.NotProvenReason
 import java.nio.file.Files
 import java.nio.file.Path
@@ -379,7 +379,7 @@ class ComparingConditionsTest {
             "Velle's own runtime says it does not. Until the fault is fixed Velle cannot trust its own answer, so the spec does not compile. " +
             "Please report this to the people who maintain Velle, with the spec."
         val model = Model(Parser.parse(orders("amount <= 100")))
-        val faultyProver = ConditionProver(model) { ConditionAnswer.NotProven(NotProvenReason.FaultInVelle(faultMessage)) }
+        val faultyProver = ProverAnswers(model) { ConditionAnswer.NotProven(NotProvenReason.FaultInVelle(faultMessage)) }
         Validator(model, faultyProver).run()
         assertEquals(listOf("[V9] $faultMessage"), model.diagnostics.distinct().map { diagnostic -> diagnostic.toString() })
     }
@@ -440,7 +440,7 @@ class ComparingConditionsTest {
         val firstModel = Model(declarations)
         val firstValidator = Validator(firstModel).also { validator -> validator.run() }
         val secondModel = Model(declarations)
-        val secondProver = ConditionProver(secondModel)
+        val secondProver = ProverAnswers(secondModel)
         firstValidator.conditions.asked.reversed().forEach { question -> secondProver.answer(question) }
         Validator(secondModel, secondProver).run()
         fun printed(model: Model) = model.diagnostics.distinct().map { diagnostic -> diagnostic.toString() }
