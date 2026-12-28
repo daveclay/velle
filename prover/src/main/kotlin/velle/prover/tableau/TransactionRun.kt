@@ -6,6 +6,9 @@ import velle.prover.conditions.ResolvedRule
 import velle.prover.conditions.Value
 import velle.prover.conditions.unresolvedReasons
 import velle.Assignment
+import velle.Binary
+import velle.ListLit
+import velle.VType
 import velle.Creation
 import velle.DeleteStmt
 import velle.ForEach
@@ -51,6 +54,12 @@ sealed interface TransactionStart {
     data class Direct(val rule: String, val record: Int) : TransactionStart
 
     /**
+     * A tick of a schedule fires [rule], a rule in the exit form (`when leaving R on <schedule>`), for [record], which belonged to R under the clock of the
+     * schedule's previous tick, [previousTick], and does not belong now. The runtime picks the leavers of a tick this way (`TickRunner.subjectsOf`).
+     */
+    data class ScheduledLeaving(val rule: String, val record: Int, val previousTick: TickMoment) : TransactionStart
+
+    /**
      * An arriving act: [records] holds the act and the parts that arrive with the act, all with ids that the books do not use. The records land together
      * in the commit of the arrival. The door (the refusals over the act, and the constraints that no rule moves) is not part of the run.
      */
@@ -58,6 +67,12 @@ sealed interface TransactionStart {
 }
 
 /** One firing of a rule for a record. [depth] counts the commits from the start of the cascade, so the first firing is at depth 1. */
+/** The clock at the moment a schedule last ticked: the reading of `now` and of `today`. */
+data class TickMoment(val now: ExDateTime, val today: ExDate)
+
+/** One firing that a tick makes: [rule] fires for [record], and [leaving] says that the rule names the schedule in the exit form. */
+data class ScheduledFiring(val rule: String, val record: Int, val leaving: Boolean = false)
+
 data class Firing(val rule: String, val record: Int, val shape: String, val depth: Int) {
     override fun toString() = "$rule for #$record ($shape)"
 }
@@ -209,31 +224,45 @@ class TransactionRun(
     val membershipWhy: String? get() = membership.why
 
     /**
-     * The firings that a tick of the schedule [schedule] makes on [books], as pairs of a rule and a record, in the order of the rules of the spec. A rule that names
-     * the schedule with an entry condition fires once for each current member of the condition. [unsupported] holds a reason for each rule that names the schedule
-     * in the exit form, because a tick of that form needs the leavers at the tick commit, which a single state cannot give. A rule that the evaluator cannot decide
-     * for some record is also listed in [unsupported].
+     * The firings that a tick of the schedule [schedule] makes on [books], in the order of the rules of the spec. A rule that names the schedule with an entry
+     * condition fires once for each current member of the condition. A rule that names the schedule in the exit form fires once for each record that belonged to
+     * the condition under the clock of the schedule's previous tick, [previousTick], and does not belong now, as the runtime picks the leavers of a tick. Without
+     * [previousTick] such a rule is listed in [ScheduledFirings.unsupported]. A rule that the evaluator cannot decide for some record is also listed there.
      */
-    fun scheduledFirings(books: Example, schedule: String): ScheduledFirings {
-        val firings = mutableListOf<Pair<String, Int>>()
+    fun scheduledFirings(books: Example, schedule: String, previousTick: TickMoment? = null): ScheduledFirings {
+        val firings = mutableListOf<ScheduledFiring>()
         val unsupported = mutableListOf<String>()
         for (rule in conditions.rules) {
             if (schedule !in rule.decl.triggers) continue
-            if (rule.decl.trigger.exit) { unsupported += "the rule ${rule.name} names the schedule $schedule in the exit form"; continue }
-            for (r in books.records) {
-                if (!aboutShape(rule, r.shape)) continue
-                when (isMember(books, rule.name, r.id)) {
-                    true -> firings += rule.name to r.id
+            val leaving = rule.decl.trigger.exit
+            if (leaving && previousTick == null) { unsupported += "the rule ${rule.name} names the schedule $schedule in the exit form"; continue }
+            val atPreviousTick = previousTick?.let { moment -> Example(books.records, moment.now, moment.today, books.showClock) }
+            for (record in books.records) {
+                if (!aboutShape(rule, record.shape)) continue
+                when (firesAtTick(books, atPreviousTick, rule.name, record.id)) {
+                    true -> firings += ScheduledFiring(rule.name, record.id, leaving)
                     false -> {}
-                    null -> unsupported += "the condition of ${rule.name} for record #${r.id}: ${membership.why ?: "the evaluator could not decide"}"
+                    null -> unsupported += "the condition of ${rule.name} for record #${record.id}: ${membership.why ?: "the evaluator could not decide"}"
                 }
             }
         }
         return ScheduledFirings(firings, unsupported)
     }
 
+    /**
+     * Whether a tick fires [rule] for the record [id]: for an entry rule, the record belongs to the condition now; for a rule in the exit form, the record
+     * belonged at the previous tick, [atPreviousTick], and does not belong now. Null when the evaluator cannot decide.
+     */
+    fun firesAtTick(books: Example, atPreviousTick: Example?, rule: String, id: Int): Boolean? {
+        val resolved = conditions.rules.firstOrNull { candidate -> candidate.name == rule } ?: return false
+        val memberNow = isMember(books, rule, id) ?: return null
+        if (!resolved.decl.trigger.exit) return memberNow
+        val memberBefore = isMember(atPreviousTick ?: return null, rule, id) ?: return null
+        return memberBefore && !memberNow
+    }
+
     /** The answer of [scheduledFirings]. */
-    data class ScheduledFirings(val firings: List<Pair<String, Int>>, val unsupported: List<String>)
+    data class ScheduledFirings(val firings: List<ScheduledFiring>, val unsupported: List<String>)
 
     private fun sameShape(a: String, b: String): Boolean {
         val named = setOf(b) + model.basesOf(b)
@@ -276,6 +305,7 @@ class TransactionRun(
         fun go(start: TransactionStart): TransactionResult = try {
             when (start) {
                 is TransactionStart.Scheduled -> startWith(start.rule, start.record, "a tick re-checks only entry rules, so a firing of")
+                is TransactionStart.ScheduledLeaving -> startLeaving(start)
                 is TransactionStart.Direct -> startWith(start.rule, start.record, "a firing of")
                 is TransactionStart.Arrival -> arrival(start)
             }
@@ -300,6 +330,17 @@ class TransactionRun(
                 throw Cannot("the rule ${rule.name} does not fire for record #$record, because the condition of the rule does not hold for the record in the state")
             }
             fire(rule, record, depth = 1, inherited = emptySet())
+        }
+
+        /** Fires a rule in the exit form for a record that belonged to the rule's condition at the schedule's previous tick and does not belong now. */
+        private fun startLeaving(start: TransactionStart.ScheduledLeaving) {
+            val rule = conditions.rules.firstOrNull { it.name == start.rule } ?: throw Cannot("the spec has no rule named ${start.rule}")
+            if (state.record(start.record) == null) throw Cannot("the books have no record #${start.record}")
+            val atPreviousTick = Example(state.records, start.previousTick.now, start.previousTick.today, state.showClock)
+            if (!member(atPreviousTick, start.record, rule) || member(state, start.record, rule)) {
+                throw Cannot("the rule ${rule.name} does not fire for record #${start.record}, because the record did not leave the condition of the rule since the previous tick")
+            }
+            fire(rule, start.record, depth = 1, inherited = emptySet())
         }
 
         private fun arrival(start: TransactionStart.Arrival) {
@@ -358,11 +399,12 @@ class TransactionRun(
             for (w in writes) when (w) {
                 is Write.Create -> w.absentRequired.forEach { failedFirings += FailedFiring(rule.name, id, w.shape, it) }
                 is Write.Assign -> if (w.absentRequired) failedFirings += FailedFiring(rule.name, id, before.record(w.record)?.shape ?: "?", w.field)
-                is Write.Delete -> {}
+                is Write.Delete, is Write.AssignMany -> {}
             }
             val deletes = writes.filterIsInstance<Write.Delete>().map { it.record }
             for (w in writes) when (w) {
                 is Write.Assign -> writeEvents += WriteEvent(rule.name, w.record, w.field, before)
+                is Write.AssignMany -> writeEvents += WriteEvent(rule.name, w.record, w.field, before)
                 is Write.Delete -> writeEvents += WriteEvent(rule.name, w.record, null, before)
                 is Write.Create -> {}
             }
@@ -506,7 +548,8 @@ class TransactionRun(
                         if (item.filter != null) throw Cannot("the rule ${rule.name} assigns through a filtered left side, so the rule writes many records")
                         val prefix = if (item.target.segs.isEmpty()) PathExpr("this") else PathExpr(item.target.root, item.target.segs.dropLast(1))
                         val field = if (item.target.segs.isEmpty()) item.target.root else item.target.segs.last().name
-                        plan += PlannedWrite.Assign(value(prefix), field, value(item.value))
+                        plan += if (holdsManyRecords(rule, subject, prefix, field)) PlannedWrite.AssignMany(value(prefix), field, manySourceOf(rule, subject, item.value, ::value))
+                            else PlannedWrite.Assign(value(prefix), field, value(item.value))
                     }
                     is Creation -> {
                         if (item.forExpr != null && !readCompactFor) throw Cannot("the rule ${rule.name} creates a ${item.shape} with the compact form `for`, which the run does not read")
@@ -537,6 +580,31 @@ class TransactionRun(
             }
             plan
         }
+
+        /** Whether [field] of the record that [holder] names, read about a record of [subject], holds many records. */
+        private fun holdsManyRecords(rule: ResolvedRule, subject: String, holder: PathExpr, field: String): Boolean {
+            val holderShape = if (holder.root == "this" && holder.segs.isEmpty()) subject
+                else runCatching { model.pathElementShape(holder, subject) }.getOrNull() ?: return false
+            val type = runCatching { model.membersOf(holderShape)[field]?.type }.getOrNull() ?: return false
+            return ((type as? VType.Optional)?.inner ?: type) is VType.Coll
+        }
+
+        /**
+         * The records that [expr] gives to a field that holds many records: a field that holds many records (`this.allergies`), the records of one such field
+         * with a record or the records of another field added (`+`) or taken away (`-`), or the empty list `[]`. Any other form stops the run.
+         */
+        private fun manySourceOf(rule: ResolvedRule, subject: String, expr: velle.Expr, value: (velle.Expr) -> Value): ManySource = when {
+            expr is ListLit && expr.items.isEmpty() -> ManySource.Empty
+            expr is PathExpr && expr.segs.isNotEmpty() && holdsManyRecords(rule, subject, PathExpr(expr.root, expr.segs.dropLast(1)), expr.segs.last().name) ->
+                ManySource.Held(value(PathExpr(expr.root, expr.segs.dropLast(1))), expr.segs.last().name)
+            expr is Binary && expr.op == "+" -> ManySource.Joined(manySourceOf(rule, subject, expr.left, value), manyOrOne(rule, subject, expr.right, value))
+            expr is Binary && expr.op == "-" -> ManySource.Without(manySourceOf(rule, subject, expr.left, value), manyOrOne(rule, subject, expr.right, value))
+            else -> throw Cannot("the rule ${rule.name} gives a field that holds many records the value ${Printer.expr(expr)}, which the run does not read")
+        }
+
+        /** The right side of `+` or `-` on a field that holds many records: the records of another such field, or one record. */
+        private fun manyOrOne(rule: ResolvedRule, subject: String, expr: velle.Expr, value: (velle.Expr) -> Value): ManySource =
+            runCatching { manySourceOf(rule, subject, expr, value) }.getOrElse { ManySource.One(value(expr)) }
 
         /** The `as` names that the creations of the body bind outside every block, in the order of the body. */
         private fun bodyNames(rule: ResolvedRule): List<String> = rule.decl.body.filterIsInstance<Creation>().mapNotNull { it.alias }

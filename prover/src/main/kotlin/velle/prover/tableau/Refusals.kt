@@ -677,6 +677,7 @@ class Refusals(
                 is PlannedWrite.Assign -> { record(w.target); read(w.value) }
                 is PlannedWrite.Create -> w.values.values.forEach { read(it) }
                 is PlannedWrite.Delete -> record(w.target)
+                is PlannedWrite.AssignMany -> record(w.target)
             }
             (goal as? Goal.HolderPoints)?.let { record(it.deleted) }
         }

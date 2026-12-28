@@ -162,6 +162,75 @@ class TransactionRunTest {
         assertTrue(stopped.firings.isEmpty())
     }
 
+    // ── A rule that names a schedule where a record leaves a state ──
+
+    private val dueOrders = inline(
+        """
+        shape Order { dueOn: Date  expired: boolean }
+        shape Active = Order where dueOn >= today
+        rule Expire when leaving Active on Daily { expired = true }
+        """,
+    )
+
+    private fun order(dueOn: Int) = ExampleRecord(0, "Order", "an order", mapOf("dueOn" to ExDate(BigDecimal(dueOn)), "expired" to ExBool(false)))
+
+    private val tickBefore = TickMoment(ExDateTime(BigDecimal("98.5")), ExDate(BigDecimal(98)))
+
+    @Test
+    fun `a tick fires a rule in the exit form for a record that was a member at the schedule's previous tick and is not now`() {
+        // the runtime picks the leavers of a tick by the clock of the schedule's previous tick (TickRunner.subjectsOf): the order was due on day 99,
+        // so at the previous tick on day 98 the order was active, and on day 100 the order is not
+        val plan = TransactionRun(dueOrders).scheduledFirings(example(order(99)), "Daily", tickBefore)
+        assertEquals(emptyList(), plan.unsupported)
+        assertEquals(listOf(ScheduledFiring("Expire", 0, leaving = true)), plan.firings)
+        val result = settled(TransactionRun(dueOrders).run(example(order(99)), TransactionStart.ScheduledLeaving("Expire", 0, tickBefore)))
+        assertEquals(listOf("Expire#0@1"), firings(result))
+        assertEquals(ExBool(true), result.state.record(0)!!.values["expired"])
+    }
+
+    @Test
+    fun `a tick fires no rule in the exit form for a record that was already outside the state at the previous tick`() {
+        val plan = TransactionRun(dueOrders).scheduledFirings(example(order(90)), "Daily", tickBefore)
+        assertEquals(emptyList(), plan.unsupported)
+        assertEquals(emptyList(), plan.firings)
+    }
+
+    // ── A rule that writes a field holding many records ──
+
+    private val allergies = inline(
+        """
+        shape Ingredient { name: text }
+        shape Patient { allergies: many Ingredient }
+        transient act SetAllergies { patient: one Patient  allergies: many Ingredient }
+        rule ApplyAllergies when SetAllergies { this.patient.allergies = this.allergies }
+        transient act AddAllergy { patient: one Patient  ingredient: one Ingredient }
+        rule ApplyAllergy when AddAllergy { this.patient.allergies = this.patient.allergies + this.ingredient }
+        transient act DropAllergy { patient: one Patient  ingredient: one Ingredient }
+        rule ApplyDrop when DropAllergy { this.patient.allergies = this.patient.allergies - this.ingredient }
+        """,
+    )
+
+    private fun ingredient(id: Int) = ExampleRecord(id, "Ingredient", "an ingredient", mapOf("name" to ExText("i$id")))
+
+    private fun patient(vararg held: Int) = ExampleRecord(0, "Patient", "a patient", emptyMap(), emptyMap(), mapOf("allergies" to held.toList()))
+
+    @Test
+    fun `a rule that sets a field of many records from the request gives the field the request's records`() {
+        val request = ExampleRecord(9, "SetAllergies", "the request", emptyMap(), mapOf("patient" to 0), mapOf("allergies" to listOf(1, 2)))
+        val result = settled(TransactionRun(allergies).run(example(patient(), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(request))))
+        assertEquals(listOf(1, 2), result.state.record(0)!!.many["allergies"])
+    }
+
+    @Test
+    fun `a rule that adds a record to a field of many records, or takes one away, changes the field by that record`() {
+        val added = ExampleRecord(9, "AddAllergy", "the request", emptyMap(), mapOf("patient" to 0, "ingredient" to 2))
+        val afterAdding = settled(TransactionRun(allergies).run(example(patient(1), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(added))))
+        assertEquals(listOf(1, 2), afterAdding.state.record(0)!!.many["allergies"])
+        val dropped = ExampleRecord(9, "DropAllergy", "the request", emptyMap(), mapOf("patient" to 0, "ingredient" to 1))
+        val afterDropping = settled(TransactionRun(allergies).run(example(patient(1, 2), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(dropped))))
+        assertEquals(listOf(2), afterDropping.state.record(0)!!.many["allergies"])
+    }
+
     // ── A cascade that the depth bound cuts short ──
 
     private val switches = inline(

@@ -7,16 +7,16 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 - Specs validated: 306.
 - Specs that compile: 134.
 - Specs that did not reach the validator: 3.
-- Time spent validating: 47 seconds.
+- Time spent validating: 43 seconds.
 - The specs that took longest:
-  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 31633 ms.
-  - `prover/mutants/membership/mem-flag-offbyone.velle`: 2730 ms.
-  - `examples/pharmacy/pharmacy.velle`: 1720 ms.
-  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1449 ms.
-  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1332 ms.
-  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1302 ms.
-  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1251 ms.
-  - `prover/mutants/membership/mem-open-guard-dropped.velle`: 778 ms.
+  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 29162 ms.
+  - `prover/mutants/membership/mem-flag-offbyone.velle`: 2558 ms.
+  - `examples/pharmacy/pharmacy.velle`: 1727 ms.
+  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1366 ms.
+  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1277 ms.
+  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1226 ms.
+  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1199 ms.
+  - `prover/mutants/membership/mem-open-guard-dropped.velle`: 744 ms.
 
 ## Diagnostics by spec
 

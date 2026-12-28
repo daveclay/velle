@@ -19,6 +19,9 @@ sealed interface Write {
 
     /** Removes the record [record]. Records that point at the removed record keep their pointers, which are then dangling. */
     data class Delete(val record: Int) : Write
+
+    /** Sets the field [field] of the record [record], a field that holds many records, to the records [items]. */
+    data class AssignMany(val record: Int, val field: String, val items: List<Int>) : Write
 }
 
 object ApplyWrite {
@@ -33,6 +36,7 @@ object ApplyWrite {
                 is Write.Assign -> records.map { if (it.id == write.record) assigned(it, write) else it }
                 is Write.Create -> records + created(maxOf(records.maxOfOrNull { it.id }?.plus(1) ?: 0, firstFreshId), write)
                 is Write.Delete -> records.filter { it.id != write.record }
+                is Write.AssignMany -> records.map { if (it.id == write.record) ExampleRecord(it.id, it.shape, it.label, it.values, it.links, it.many + (write.field to write.items)) else it }
             }
         }
         return Example(records, example.now, example.today, example.showClock)

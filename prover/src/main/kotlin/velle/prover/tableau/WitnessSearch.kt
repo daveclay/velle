@@ -203,11 +203,29 @@ sealed interface WitnessMove {
     /** The act [act] arrives as the first of [records], with the parts that arrive with the act after it. */
     class ActArrives(val act: String, val records: List<ExampleRecord>, override val text: String) : WitnessMove
 
-    /** The schedule [schedule] ticks, after the clock moves to [now] and [today] when they are not null. */
-    class Tick(val schedule: String, val now: ExDateTime?, val today: ExDate?, override val text: String) : WitnessMove
+    /**
+     * The schedule [schedule] ticks, after the clock moves to [now] and [today] when they are not null. [previousTick] is the moment the schedule ticked
+     * before, or the moment the books started at before its first tick, when a rule names the schedule in the exit form; null for any other schedule.
+     */
+    class Tick(val schedule: String, val now: ExDateTime?, val today: ExDate?, override val text: String, val previousTick: TickMoment? = null) : WitnessMove
 
     /** [record] is put into the books from outside Velle. */
     class Seed(val record: ExampleRecord, override val text: String) : WitnessMove
+}
+
+/**
+ * The moment each schedule last ticked, for the schedules that a rule names in the exit form. A schedule that has not ticked yet counts from [start], the
+ * moment the books started at, as the runtime counts from the moment the system starts.
+ */
+class ScheduleTicks(private val start: TickMoment, private val lastTickOfSchedule: Map<String, TickMoment> = emptyMap()) {
+    /** The moment [schedule] ticked before, or [start] before its first tick. */
+    fun previousOf(schedule: String): TickMoment = lastTickOfSchedule[schedule] ?: start
+
+    /** The same moments, with [schedule] ticked at [moment]. */
+    fun tickedAt(schedule: String, moment: TickMoment) = ScheduleTicks(start, lastTickOfSchedule + (schedule to moment))
+
+    /** The moments in words, for telling two states of the search apart. */
+    fun fingerprint(): String = lastTickOfSchedule.entries.sortedBy { entry -> entry.key }.joinToString(",") { (schedule, moment) -> "$schedule@${moment.now.days}" }
 }
 
 /** What a search ended with. [millis] is the time that the search took. */
@@ -347,6 +365,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     /** The schedules that some rule names. */
     private val schedules: List<String> by lazy { model.rules.values.flatMap { it.triggers }.filter { it != "commit" }.distinct() }
 
+    /** The schedules that some rule names in the exit form, whose ticks depend on the moment the schedule ticked before. */
+    private val schedulesWithLeavers: Set<String> by lazy {
+        model.rules.values.filter { rule -> rule.trigger.exit }.flatMap { rule -> rule.triggers }.filter { trigger -> trigger != "commit" }.toSet()
+    }
+
     /** The shapes that the act creates and the fields that the rules written by the act write, followed through the rules that the created shapes set off. */
     private class Reach(val shapes: Set<String>, val fields: Set<String>)
 
@@ -485,6 +508,9 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private class FieldChoices(val name: String, val choices: List<Choice>)
 
     private fun num(v: Int, whole: Boolean) = ExNumber(BigDecimal(v), whole)
+
+    /** The clock of [books] as the moment of a tick. */
+    private fun momentOf(books: Example): TickMoment = clockOf(books).let { (now, today) -> TickMoment(now, today) }
 
     private fun clockOf(books: Example) = (books.now ?: ExDateTime(BigDecimal("20000.5"))) to (books.today ?: ExDate(BigDecimal(20000)))
 
@@ -681,13 +707,14 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private val ANY: (ExampleRecord) -> Boolean = { true }
 
-    private fun tickMoves(schedule: String, books: Example, guide: Guide?): List<WitnessMove.Tick> {
+    private fun tickMoves(schedule: String, books: Example, guide: Guide?, ticks: ScheduleTicks): List<WitnessMove.Tick> {
         val (now, today) = clockOf(books)
-        val moves = mutableListOf(WitnessMove.Tick(schedule, null, null, "tick $schedule at the current clock"))
+        val previousTick = if (schedule in schedulesWithLeavers) ticks.previousOf(schedule) else null
+        val moves = mutableListOf(WitnessMove.Tick(schedule, null, null, "tick $schedule at the current clock", previousTick))
         val later = mutableListOf<Pair<ExDateTime, ExDate>>()
         guide?.now?.let { g -> guide.today?.let { t -> if (g.days > now.days) later += g to t } }
         later += ExDateTime(now.days.setScale(0, java.math.RoundingMode.FLOOR).add(BigDecimal(31)).add(BigDecimal("0.5"))) to ExDate(today.days.add(BigDecimal(31)))
-        for ((n, t) in later.distinctBy { it.second }) moves += WitnessMove.Tick(schedule, n, t, "move the clock to $t, then tick $schedule")
+        for ((n, t) in later.distinctBy { it.second }) moves += WitnessMove.Tick(schedule, n, t, "move the clock to $t, then tick $schedule", previousTick)
         return moves
     }
 
@@ -809,17 +836,22 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
         private fun runTick(books: Example, move: WitnessMove.Tick): Outcome {
             var state = if (move.now != null) Example(books.records, move.now, move.today, books.showClock) else books
-            val plan = runner.scheduledFirings(state, move.schedule)
+            val previousTick = move.previousTick
+            val plan = runner.scheduledFirings(state, move.schedule, previousTick)
             if (plan.unsupported.isNotEmpty()) return Outcome.Unknown("a tick of ${move.schedule} is not run: ${plan.unsupported.first()}")
             val log = StringBuilder()
-            var changed = move.now != null
-            for ((rule, id) in plan.firings) {
-                when (runner.isMember(state, rule, id)) {
+            // A tick of a schedule that a rule names in the exit form moves the moment that the schedule's next tick counts from.
+            var changed = move.now != null || (previousTick != null && previousTick != momentOf(state))
+            for ((rule, id, leaving) in plan.firings) {
+                // An earlier firing of the tick may have moved the record, so the tick checks again whether the rule fires, as the runtime does.
+                val leaversCompared = if (leaving) previousTick?.let { moment -> Example(state.records, moment.now, moment.today, state.showClock) } else null
+                when (runner.firesAtTick(state, leaversCompared, rule, id)) {
                     null -> return Outcome.Unknown("the condition of $rule for #$id: ${runner.membershipWhy}")
                     false -> continue
                     true -> {}
                 }
-                val result = runner.run(state, TransactionStart.Scheduled(rule, id))
+                val start = if (leaving && previousTick != null) TransactionStart.ScheduledLeaving(rule, id, previousTick) else TransactionStart.Scheduled(rule, id)
+                val result = runner.run(state, start)
                 when (result) {
                     is TransactionResult.CutShort -> {
                         if (target.hitCutShort?.invoke(state, StepKind.TICK, result) == true) return Outcome.Hit(StepKind.TICK, state, result, "the firing of $rule for #$id", log.toString())
@@ -852,11 +884,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     // ── The search ──────────────────────────────────────────────────────────
 
-    private class Node(val books: Example, val steps: List<WitnessStep>, val score: Double)
+    private class Node(val books: Example, val ticks: ScheduleTicks, val steps: List<WitnessStep>, val score: Double)
 
-    private fun fingerprint(books: Example): String =
+    private fun fingerprint(books: Example, ticks: ScheduleTicks): String =
         books.records.sortedBy { it.id }.joinToString("|") { r -> "${r.shape}:${r.values.entries.joinToString(",") { "${it.key}=${it.value}" }}:${r.links}:${r.many}" } +
-            "@${books.today}${books.now}"
+            "@${books.today}${books.now}" + ticks.fingerprint()
 
     /**
      * Searches for a witness of [target], guided by [example] (the books of the finding, whose record #0 is the record that the finding starts from). [scheduled]
@@ -873,8 +905,9 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             ?: (ExDateTime(BigDecimal("20000.5")) to ExDate(BigDecimal(20000)))
         val root = Example(emptyList(), startClock.first, startClock.second, showClock = true)
         val queue = PriorityQueue<Node>(compareByDescending<Node> { it.score }.thenBy { it.steps.size })
-        queue.add(Node(root, emptyList(), score(root, guide)))
-        val seen = hashSetOf(fingerprint(root))
+        val startTicks = ScheduleTicks(TickMoment(startClock.first, startClock.second))
+        queue.add(Node(root, startTicks, emptyList(), score(root, guide)))
+        val seen = hashSetOf(fingerprint(root, startTicks))
         var expanded = 0
         var stoppedBy: String? = null
         var skippedAtDepth = false
@@ -887,7 +920,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             val node = queue.poll()
             if (node.steps.size >= bounds.maxSteps) { skippedAtDepth = true; continue }
             expanded++
-            val moves = movesFor(node.books, guide, node.steps.size)
+            val moves = movesFor(node.books, guide, node.ticks)
             if (moves.isEmpty()) continue
             anyMove = true
             for (move in moves) {
@@ -895,9 +928,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 when (val out = session.runMove(node.books, move)) {
                     is Outcome.Hit -> return WitnessResult.Found(node.steps, when (out.kind) { StepKind.ACT, StepKind.SEED -> move.text; StepKind.TICK -> "${move.text}: ${out.what}"; StepKind.AFTER_COMMIT -> "${move.text}, then ${out.what}" }, out.result.report(), out.before, elapsed(), root, move)
                     is Outcome.Moved -> {
-                        if (!seen.add(fingerprint(out.books))) continue
+                        val ticks = if (move is WitnessMove.Tick && move.previousTick != null) node.ticks.tickedAt(move.schedule, momentOf(out.books)) else node.ticks
+                        if (!seen.add(fingerprint(out.books, ticks))) continue
                         val step = WitnessStep("${move.text} (${out.log})", out.books, move)
-                        queue.add(Node(out.books, node.steps + step, score(out.books, guide)))
+                        queue.add(Node(out.books, ticks, node.steps + step, score(out.books, guide)))
                     }
                     Outcome.Unchanged -> {}
                     is Outcome.Unknown -> session.noteUnknown(out.why)
@@ -920,7 +954,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         return WitnessResult.NoWitness(bound, expanded, session.unknown.toMap(), millis)
     }
 
-    private fun movesFor(books: Example, guide: Guide?, depth: Int): List<WitnessMove> {
+    private fun movesFor(books: Example, guide: Guide?, ticks: ScheduleTicks): List<WitnessMove> {
         val moves = mutableListOf<WitnessMove>()
         val why = mutableListOf<String>()
         val missing = guide?.records.orEmpty().filter { g -> books.records.none { r -> sameShape(r.shape, g.shape) && g.values.all { (k, v) -> r.values[k] == v } } }
@@ -942,7 +976,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             if (books.records.any { insideGate(books, it, b) }) continue
             moves += seedMoves(b.shape, books, guide, 4, why) { r -> insideGate(Example(books.records + r, books.now, books.today, books.showClock), r, b) }
         }
-        for (schedule in schedules) moves += tickMoves(schedule, books, guide)
+        for (schedule in schedules) moves += tickMoves(schedule, books, guide, ticks)
         return moves
     }
 }

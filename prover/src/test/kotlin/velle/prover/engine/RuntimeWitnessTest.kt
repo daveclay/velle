@@ -91,4 +91,35 @@ class RuntimeWitnessTest {
         val otherGate = RuntimeWitness(model).confirm(found, ExpectedRefusal.ByGate("NoSuchRefinement"))
         assertIs<RuntimeConfirmation.NotConfirmed>(otherGate)
     }
+
+    @Test
+    fun `the search reaches a firing of a rule in the exit form on a schedule, and the runtime confirms the tick from the schedule's previous tick`() {
+        // the runtime fires `when leaving Active on Daily` for an order that was active at the schedule's previous tick and is not now (TickRunner.subjectsOf)
+        val model = Model(Parser.parse("""
+            act Order { dueOn: Date  paid: boolean  expired: boolean initially false }
+            shape Active = Order where dueOn >= today
+            rule Expire when leaving Active on Daily { expired = true }
+            never (Order where expired and paid)
+        """.trimIndent()))
+        val target = WitnessTarget.forFinding("Expire", "1: never (Order where expired and paid)", scheduled = true)
+        val result = WitnessSearch(Conditions(model), WitnessBounds(maxSteps = 6, millis = 8_000)).search(target, null, scheduled = true, targetRule = "Expire")
+        val found = assertIs<WitnessResult.Found>(result, result.report())
+        assertEquals(RuntimeConfirmation.Confirmed, RuntimeWitness(model).confirm(found, ExpectedRefusal.ByConstraint("Expire", 1)), found.report())
+    }
+
+    @Test
+    fun `the search runs a rule that adds a record to a field of many records, and the runtime confirms the field step by step`() {
+        val model = Model(Parser.parse("""
+            act Ingredient { name: text }
+            act Patient { name: text  allergies: many Ingredient }
+            transient act AddAllergy { patient: one Patient  ingredient: one Ingredient }
+            rule ApplyAllergy when AddAllergy { this.patient.allergies = this.patient.allergies + this.ingredient }
+            never (Patient where count(allergies) > 1)
+        """.trimIndent()))
+        val target = WitnessTarget.forFinding("ApplyAllergy", "1: never (Patient where count(allergies) > 1)", scheduled = false)
+        val result = WitnessSearch(Conditions(model), WitnessBounds(maxSteps = 6, millis = 8_000)).search(target, null, scheduled = false, targetRule = "ApplyAllergy")
+        val found = assertIs<WitnessResult.Found>(result, result.report())
+        assertTrue(found.steps.any { step -> step.state.records.any { record -> record.many["allergies"].orEmpty().size == 1 } }, found.report())
+        assertEquals(RuntimeConfirmation.Confirmed, RuntimeWitness(model).confirm(found, ExpectedRefusal.ByConstraint("ApplyAllergy", 1)), found.report())
+    }
 }
