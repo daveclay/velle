@@ -478,8 +478,8 @@ The options:
 - [x] Measure what removing Z3 would lose (`./gradlew :condition-solver:measureWithoutZ3`, §6.4).
 - [x] Teach the refusal analysis a constraint that reads a field through another record (V10 and V41, constraints and the rules beside them; §6.4).
 - [x] Teach the refusal analysis a delete of records that the constraint reads as a collection (V26, constraints and the rules beside them; §6.4).
-- [ ] Teach the refusal analysis a rule with several creations, within its limit of branches (V41; §6.4).
-- [ ] Teach the refusal analysis a new record that may join a collection a many field holds (V41; §6.4).
+- [x] Teach the refusal analysis a rule with several creations, within its limit of branches (V41; §6.4).
+- [x] Teach the refusal analysis a new record that may join a collection a many field holds (V41; §6.4).
 - [x] Teach the prover the question behind A11 (constraints and the rules beside them: a sentence about a stored record, written over a request), which draws two advisories in survey 73 only with Z3 (§6.4).
 - [ ] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11).
 - [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
@@ -557,7 +557,16 @@ What still differs:
 - **The records named in the spec's terms.** When a rule's body only assigns fields of its own record, from values that no other statement of the body assigns, the replacement of each assigned field by its value is exact: a firing leaves a record forbidden exactly when the written condition held before the firing. The three things Z3 confirmed then reduce to one question about a record before the firing, which halves of the condition can hold, and the prover answers that question. A constraint that reads an assigned field any other way, through a derived property or a collection, still goes to the old question. `ProblemOfAFiringInWordsTest`, "the prover names the records without Z3 when the rule assigns only fields of its own record", covers all seven assigning specs of that test.
 - **A11.** The same exact replacement, over the paths a rule's body assigns through its request, writes the sentence read at the close as a sentence read on arrival: `Withdraw where account.balance < 0` becomes `Withdraw where (account.balance - amount) < 0`. Whether the rule can fire and keep the sentence is then a question about one request, which the prover answers. `SentenceAboutTheBooksAfterARequestTest`, "the prover gives the advisory without Z3, for the withdrawal and for the prescription".
 
-A scan of every spec of the corpus under a machine that cannot start Z3 found only the two specs above asking Z3. The test of a solver that cannot start uses `mem-open-flag-created-twice.velle` until that question is taught, and leaves with Z3 in stage 4.
+A scan of every spec of the corpus under a machine that cannot start Z3 found only the two specs above asking Z3. A scan of every spec of the corpus under a machine that cannot start Z3 found only the two specs above asking Z3.
+
+**Measured again on 2026-12-27, at the end of round 6.** Of 306 specs, all 306 give the same diagnostics with Z3 behind the prover and with Z3 answering nothing. Removing Z3 now loses no diagnostic of the corpus. What changed, each pinned in `ConstraintVerdictTest`:
+
+- **Several creations.** The refusal analysis declined a body that creates more than one record the constraint reads. The question now reads the state after the body through one pass for each created record, as the tree already reads the state of a path, with the pass for the record the question is about first. In `mem-open-flag-created-twice.velle` the tree proves that every firing of `OpenDelinquencyEpisode` leaves two open flags. The short search finds no sequence of requests within its 4000 states, because the firing needs a plan, a sign-up, and a monthly charge among many other requests, so V41 (constraints and the rules beside them) reports the notice that names `--search-longer`, as D5 and D9 decide. Z3 had said nothing of this mutant, which breaks the limit on every firing, so the notice is a gain and not a loss. The reason that round 5 gave, a tree of more than 300 branches, was the route through the tree that round 5 tried; the refusal analysis itself declined the body.
+- **A rule the tree cannot follow, set off inside a request.** When the refusal analysis cannot tell, and the rule fires only on a request's commit, the witness search looks for one firing that keeps every constraint, and the runtime must accept the final step. V41 asks whether every firing is refused, so one such firing answers the question. Survey 03 is settled this way.
+
+Two costs came with these answers. Validating the corpus takes 55 seconds with the prover alone, against 19 before, and the mutant takes 36 of those seconds, spent in the search that finds no sequence. The same search needs more than 512 MB of memory on that mutant, so the solver's tests run with 1 GB; the `generate` task of each example runs with 512 MB, and no example spec meets the search on that scale. Each compile of a spec with a suspected failure that no short sequence reaches pays the same cost, since the short search is the one D9 runs on every compile.
+
+The test of a solver that cannot start uses a spec of its own whose V10 error (constraints and the rules beside them) is worded through Z3: the rule's body also creates a record, which the prover's wording does not read. The test leaves with Z3 in stage 4.
 
 
 11. Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` are removed, once no check asks the SMT solver. The glossary entries for the SMT solver and its terms go with them.
