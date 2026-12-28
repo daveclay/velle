@@ -26,7 +26,10 @@ fun crossCheck(specPath: String?) {
     var unchecked = 0
     val reasons = java.util.TreeMap<String, Int>()
     for (spec in specs) {
-        val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) { continue }
+        val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) {
+            println("${spec.nameWithoutExtension}: does not load: ${e.message?.lineSequence()?.firstOrNull()}")
+            continue
+        }
         for (moment in listOf(Moment.Anytime, Moment.DuringTransaction, Moment.AtRest)) {
             val tableau = Tableau(conditions, moment = moment)
             RefinementMap.build(conditions, spec.nameWithoutExtension, tableau, useFacts = false)
