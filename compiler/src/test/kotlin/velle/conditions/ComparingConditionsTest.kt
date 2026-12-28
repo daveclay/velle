@@ -390,9 +390,32 @@ class ComparingConditionsTest {
 
     @Test
     fun `a solver that cannot start stops the command with exit code 3 and says nothing of the spec`() {
-        // the V10 question of a scheduled write against a never still goes to Z3, so the spec needs the solver whichever engine answers the rest
-        val nightlyClose = Path.of("src/test/resources/diagnostics/V10-nightly-assignment-forbidden.velle")
-        val spec = Files.createTempFile("nightly", ".velle").also { file -> Files.writeString(file, Files.readString(nightlyClose)) }
+        // the records of a V10 error are confirmed through Z3 when the rule's body does more than assign fields of its own record,
+        // so the spec needs the solver whichever engine answers the rest
+        val nightlyCloseThatAlsoNotes = """
+            act Account {
+                owner: text
+                balance: integer
+                dormant: boolean initially false
+                closed: boolean initially false
+            }
+            shape ClosingNote {
+                account: one Account
+            }
+            shape DormantAccount = Account where dormant and not closed
+            never (Account where closed and balance > 0)
+            transient act MarkDormant {
+                account: one Account
+            }
+            rule ApplyMarkDormant when MarkDormant {
+                account.dormant = true
+            }
+            rule CloseDormant when DormantAccount on Nightly {
+                closed = true
+                ClosingNote from { account: this }
+            }
+        """.trimIndent()
+        val spec = Files.createTempFile("nightly", ".velle").also { file -> Files.writeString(file, nightlyCloseThatAlsoNotes) }
         val outcome = Solver.askingAsOn(Platform("SunOS", "sparcv9")) { Cli.run(listOf("validate", spec.toString())) }
         assertEquals(3, outcome.exitCode)
         assertEquals(

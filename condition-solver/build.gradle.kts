@@ -37,6 +37,8 @@ application {
 
 tasks.test {
     useJUnitPlatform()
+    // The witness search keeps up to 4000 states of the books; on the membership mutants that takes more than Gradle's default of 512 MB.
+    maxHeapSize = "1g"
 }
 
 // Validates every spec of the repository with Z3 and with the tableau, and writes the differences to reports/validation-comparison.md.

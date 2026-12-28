@@ -33,6 +33,9 @@ sealed interface ExpectedRefusal {
 
     /** The runtime stops the final transaction at the gate of the refinement [refinement]: a write to a field it freezes, or a delete of a record it keeps. */
     data class ByGate(val refinement: String) : ExpectedRefusal
+
+    /** The runtime accepts the final transaction: the witness shows a firing that keeps every constraint. */
+    data object NoRefusal : ExpectedRefusal
 }
 
 /** What the runtime said of a witness. */
@@ -236,5 +239,6 @@ private sealed interface Performed {
             this is StoppedAtAGate && "'${expected.refinement}'" in why -> null
             else -> "the runtime does not stop the transaction at the gate of ${expected.refinement} (${refusedWhy() ?: "the runtime accepts the transaction"})"
         }
+        ExpectedRefusal.NoRefusal -> refusedWhy()?.let { why -> "the runtime does not accept the transaction ($why)" }
     }
 }

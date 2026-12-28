@@ -10,6 +10,8 @@ import conditionsolver.tableau.Refusals
 import conditionsolver.tableau.SpecRefusals
 import conditionsolver.tableau.WitnessBounds
 import conditionsolver.tableau.WitnessResult
+import conditionsolver.tableau.WitnessSearch
+import conditionsolver.tableau.WitnessTarget
 import velle.Model
 import velle.proof.ConstraintVerdict
 import velle.proof.GateQuestion
@@ -60,11 +62,28 @@ internal class RefusalAnswers(
         if (model.isOverRequestsOnly(question.constraint)) return ConstraintVerdict.NotAsked
         val findings = refusals.findings.filter { finding -> finding.rule == question.rule && numberOf(finding) == constraintNumber }
         val verdicts = findings.map { finding -> verdictOf(finding, constraintNumber) }
-        return verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.Reached }
+        val verdict = verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.Reached }
             ?: verdicts.firstOrNull { verdict -> verdict is ConstraintVerdict.NotReached }
             ?: verdicts.firstOrNull { verdict -> verdict == ConstraintVerdict.CouldNotTell }
             ?: verdicts.firstOrNull { verdict -> verdict == ConstraintVerdict.SomeFiringsRefused }
             ?: ConstraintVerdict.Kept
+        return if (verdict == ConstraintVerdict.CouldNotTell && firesOnlyInsideARequest(question.rule) && keptFiringIsRun(question.rule)) ConstraintVerdict.Kept else verdict
+    }
+
+    /**
+     * Whether [rule] fires only on the commit of a request, inside the request's transaction. For such a rule the check asks whether every firing ends
+     * refused (V41), so one firing that keeps every constraint settles the question that the tree could not follow.
+     */
+    private fun firesOnlyInsideARequest(rule: String): Boolean {
+        val declared = model.rules[rule] ?: return false
+        return declared.preposition != "after" && declared.triggers.all { trigger -> trigger == "commit" }
+    }
+
+    /** Whether the search finds a sequence of steps from empty books that ends in a firing of [rule] keeping every constraint, and the runtime runs every step as the search said. */
+    private fun keptFiringIsRun(rule: String): Boolean {
+        val search = runCatching { WitnessSearch(conditions, searchBounds).search(WitnessTarget.forKeptFiring(rule), example = null, scheduled = false, targetRule = rule) }.getOrNull()
+        val found = search as? WitnessResult.Found ?: return false
+        return RuntimeWitness(model).confirm(found, ExpectedRefusal.NoRefusal) == RuntimeConfirmation.Confirmed
     }
 
     private fun numberOf(finding: RefusalFinding): Int? = finding.constraint.substringBefore(":").trim().toIntOrNull()

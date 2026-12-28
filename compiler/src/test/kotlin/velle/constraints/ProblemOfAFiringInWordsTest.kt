@@ -218,6 +218,23 @@ class ProblemOfAFiringInWordsTest {
         return error.substringAfter("forbids that for ").substringBefore(", and these steps from an empty system").substringBefore(" No request is there to be turned away")
     }
 
+    /** The specs whose rule assigns only fields of its own record, each with the records its error names. */
+    private val assigningOwnFields = listOf(
+        closingDormantAccounts to "a DormantAccount where balance > 0",
+        billingEachMonth to "an UnbilledAccount where (used + fee) > creditLimit",
+        closingSmallAccounts to "an Account where (not closed) and (balance < 100), where balance > 0",
+        expiringOldVouchers to "a Voucher where (not expired) and (issuedOn < (today - 365 days)), where this is UnusedPaidVoucher",
+        archivingIdleProjects to "a Project where (idle and (not archived)) and (openTasks == 0), where unpaidInvoices > 0",
+        applyingThePlanLimit to "a Member where limit != plan.limit, where plan.limit < borrowed",
+        suspendingLateCustomers to "a Customer where (not suspended) and (exists (invoices where overdue)), and an Order where open with customer the Customer above",
+    )
+
+    @Test
+    fun `the prover names the records without Z3 when the rule assigns only fields of its own record`() {
+        val namedWithoutZ3 = velle.solver.Solver.answeringNothing { assigningOwnFields.map { (spec, _) -> forWhichRecords(spec) } }
+        assertEquals(assigningOwnFields.map { (_, records) -> records }, namedWithoutZ3)
+    }
+
     @Test
     fun `a rule that sets a flag is told which of its records the constraint forbids that for`() {
         assertEquals(
