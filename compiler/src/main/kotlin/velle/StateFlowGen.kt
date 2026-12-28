@@ -3,7 +3,7 @@ package velle
 import velle.spec.partsJoinedByAnd
 import velle.proof.Condition
 import velle.proof.ConditionAnswer
-import velle.proof.ConditionProver
+import velle.proof.ProverAnswers
 import velle.spec.subExpressionsOf
 
 /**
@@ -436,13 +436,13 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
 // Shared with RuleGraphGen, which asks the same questions of rule conditions.
 
 /**
- * What the diagrams ask about refinements of one shape, asked of the prover through a [ConditionProver] of their own,
+ * What the diagrams ask about refinements of one shape, asked of the prover through a [ProverAnswers] of their own,
  * which asks the same questions the validator's does, so a diagram and the validator never disagree about whether two
  * states can hold together. It keeps its own answers; none are shared with the validator's.
  * Only a proof counts: where the prover does not prove it, the diagram draws the weaker picture.
  */
 internal class RefinementComparison(private val model: Model) {
-    private val conditions = ConditionProver(model)
+    private val conditions = ProverAnswers(model)
 
     /** No record is a member of both [first] and [second], proven for a record of every base they share. */
     fun exclusive(first: RefinementDecl, second: RefinementDecl): Boolean {

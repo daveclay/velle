@@ -1,6 +1,6 @@
 package velle
 
-import velle.proof.ConditionEngines
+import velle.proof.Provers
 import velle.proof.WitnessSearchLength
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -85,7 +85,7 @@ object Cli {
         val paths = operands.filter { operand -> operand != SEARCH_LONGER }
         if (paths.size != 1) return usageOutcome()
         val length = if (searchLonger) WitnessSearchLength.LONG else WitnessSearchLength.SHORT
-        return ConditionEngines.searching(length) { validate(paths.single()) }
+        return Provers.searching(length) { validate(paths.single()) }
     }
 
     private const val SEARCH_LONGER = "--search-longer"

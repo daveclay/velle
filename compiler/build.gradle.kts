@@ -24,10 +24,10 @@ dependencies {
     testImplementation(project(":extensions:finance"))
     skillLibraries(project(":extensions:finance"))
     skillLibraries(project(":apis:json"))
-    // The prover answers the validator's questions (velle.proof.ConditionEngines finds it through ServiceLoader).
-    // `:condition-solver` depends on this project, so the compiler reaches the module at run time only, and every
+    // The prover answers the validator's questions (velle.proof.Provers finds it through ServiceLoader).
+    // `:prover` depends on this project, so the compiler reaches the module at run time only, and every
     // project that runs the compiler carries the prover with it.
-    runtimeOnly(project(":condition-solver"))
+    runtimeOnly(project(":prover"))
 }
 
 tasks.test {

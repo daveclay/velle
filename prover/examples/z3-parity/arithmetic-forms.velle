@@ -1,0 +1,15 @@
+-- Products, quotients, and remainders, for Gap 2 of notes/z3-parity.md. Velle's validator (V39) refuses NegProduct, SquareNeg,
+-- and SameProduct, and does not refuse RemOdd or DivOdd, because Z3 leaves `/` and `%` unread. On 2026-12-15 the tableau
+-- answered Contradictory for SameProduct only. Since 2026-12-17, NegProduct and SquareNeg are Contradictory in the prover too,
+-- because of the sign fact for a product (ProductSigns). Also since 2026-12-17, DivOdd is Contradictory in the prover
+-- (half of a whole number that is at least 0 is at least 0), because division is read as the runtime divides; RemOdd is unchanged.
+
+shape Line {
+    quantity: integer
+    price: decimal
+}
+shape NegProduct = Line where quantity >= 0 and price >= 0 and quantity * price < 0
+shape SquareNeg = Line where quantity * quantity < 0
+shape SameProduct = Line where quantity * price > 3 and quantity * price < 2
+shape RemOdd = Line where quantity % 5 > 7
+shape DivOdd = Line where quantity >= 0 and quantity / 2 < 0

@@ -125,7 +125,7 @@ emits.
   functions say what goes in and what comes out. A key is a named type,
   never a bare `String` or `Int` that leaves the reader to work out what it
   identifies.
-- The model is `compiler/src/main/kotlin/velle/translation/ConditionProver.kt`:
+- The model is `compiler/src/main/kotlin/velle/proof/ProverAnswers.kt`:
   `KeptAnswers` holds each answer under its question, and each kind of
   question is a data class of its own (`RuleBodyQuestion`,
   `TakingInQuestion`, `PutRightQuestion`).

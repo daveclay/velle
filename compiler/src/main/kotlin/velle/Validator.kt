@@ -1,6 +1,6 @@
 package velle
 
-import velle.proof.ConditionProver
+import velle.proof.ProverAnswers
 import velle.validation.*
 
 /**
@@ -34,7 +34,7 @@ import velle.validation.*
  * `velle/validation/`, as extension functions on this class, and [run] calls
  * them in order.
  */
-class Validator(internal val model: Model, internal val conditions: ConditionProver = ConditionProver(model)) {
+class Validator(internal val model: Model, internal val conditions: ProverAnswers = ProverAnswers(model)) {
     internal val diagnostics = model.diagnostics
 
     companion object {

@@ -11,7 +11,7 @@ digital computer with functions, variables, stack frames and memory.
 The 
 repo holds the compiler and runtime
 (`compiler/`), the prover that checks conditions by the tableau method and
-that the compiler finds at run time (`condition-solver/`),
+that the compiler finds at run time (`prover/`),
 stores (`stores/`), the API layer (`apis/`), the console
 (`console/`), extension
 libraries (`extensions/`), the skill an AI assistant loads to run a design

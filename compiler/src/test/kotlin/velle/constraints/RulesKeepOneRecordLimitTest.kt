@@ -2,7 +2,7 @@ package velle.constraints
 
 import velle.*
 import velle.proof.ConditionAnswer
-import velle.proof.ConditionProver
+import velle.proof.ProverAnswers
 import velle.proof.NotProvenReason
 import velle.proof.TakingIn
 import kotlin.test.Test
@@ -134,7 +134,7 @@ class RulesKeepOneRecordLimitTest {
     /** The codes of [spec]'s messages when every question about conditions over one record is answered "could not tell". */
     private fun codesWhenTheSolverCannotTell(spec: String): List<String> {
         val model = Model(Parser.parse(spec))
-        val proverThatCannotTell = ConditionProver(model, asking = { _ -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell) })
+        val proverThatCannotTell = ProverAnswers(model, asking = { _ -> ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell) })
         Validator(model, proverThatCannotTell).run()
         return model.diagnostics.distinct().map { diagnostic -> diagnostic.code }.filter { code -> code == "V38" || code == "N2" }
     }
@@ -257,7 +257,7 @@ class RulesKeepOneRecordLimitTest {
     /** The codes of [spec]'s messages when the solver reaches its step limit on every question about a body taking its own record in. */
     private fun codesAtTheStepLimit(spec: String): List<String> {
         val model = Model(Parser.parse(spec))
-        val proverAtItsLimit = ConditionProver(model, askingOfOwnRecordTakingIn = { _, _, _ -> TakingIn.COULD_NOT_TELL })
+        val proverAtItsLimit = ProverAnswers(model, askingOfOwnRecordTakingIn = { _, _, _ -> TakingIn.COULD_NOT_TELL })
         Validator(model, proverAtItsLimit).run()
         return model.diagnostics.distinct().filter { diagnostic -> diagnostic.code != "V41" }.map { diagnostic -> diagnostic.code }
     }
@@ -280,7 +280,7 @@ class RulesKeepOneRecordLimitTest {
     private fun ownRecordTakingIn(spec: String, ruleName: String, creatingRuleName: String, chosenWith: String?): TakingIn {
         val model = Model(Parser.parse(spec))
         val rules = model.rules
-        return ConditionProver(model).canTakeItsOwnRecordInto(rules.getValue(ruleName), rules.getValue(creatingRuleName), chosenWith?.let(rules::getValue))
+        return ProverAnswers(model).canTakeItsOwnRecordInto(rules.getValue(ruleName), rules.getValue(creatingRuleName), chosenWith?.let(rules::getValue))
     }
 
     @Test
