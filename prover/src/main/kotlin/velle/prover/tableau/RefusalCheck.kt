@@ -33,6 +33,27 @@ internal sealed interface PlannedWrite {
 
     /** Deletes the record that [target] names. */
     class Delete(val target: Value) : PlannedWrite
+
+    /** Sets [field], a field that holds many records, of the record that [target] names, to the records that [source] gives. */
+    class AssignMany(val target: Value, val field: String, val source: ManySource) : PlannedWrite
+}
+
+/** Where the records written to a field that holds many records come from, worked out in the state before the write. */
+internal sealed interface ManySource {
+    /** The records that [field], a field that holds many records, of the record that [holder] names holds. */
+    class Held(val holder: Value, val field: String) : ManySource
+
+    /** The records of [left], with the records of [right] that [left] does not hold after them (`left + right`). */
+    class Joined(val left: ManySource, val right: ManySource) : ManySource
+
+    /** The records of [left] without the records of [right] (`left - right`). */
+    class Without(val left: ManySource, val right: ManySource) : ManySource
+
+    /** The one record that [record] names. */
+    class One(val record: Value) : ManySource
+
+    /** No record, as an empty list `[]` gives. */
+    data object Empty : ManySource
 }
 
 /** What the state after the write must show. */
@@ -169,6 +190,18 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
         return v
     }
 
+    /** The records that [source] gives in [example], each once, in the order the source names them. */
+    private fun recordsOf(example: Example, source: ManySource, field: String, subject: Int): List<Int> = when (source) {
+        is ManySource.Held -> {
+            val holder = recordOf(example, source.holder, "the record whose ${source.field} the rule reads", subject)
+            example.record(holder)?.many?.get(source.field).orEmpty()
+        }
+        is ManySource.Joined -> (recordsOf(example, source.left, field, subject) + recordsOf(example, source.right, field, subject)).distinct()
+        is ManySource.Without -> recordsOf(example, source.left, field, subject) - recordsOf(example, source.right, field, subject).toSet()
+        is ManySource.One -> listOf(recordOf(example, source.record, "the record that the rule writes to $field", subject))
+        ManySource.Empty -> emptyList()
+    }
+
     private fun recordOf(example: Example, value: Value, what: String, subject: Int = 0): Int =
         (valueOf(example, value, what, subject) as? ExRecordRef)?.id ?: throw Undecided("$what is absent or is not a record in the example")
 
@@ -184,6 +217,7 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
                 Write.Assign(target, w.field, value, absentRequired = value == null && requiredStored(example, target, w.field))
             }
             is PlannedWrite.Delete -> Write.Delete(recordOf(example, w.target, "the record that the rule deletes", subject))
+            is PlannedWrite.AssignMany -> Write.AssignMany(recordOf(example, w.target, "the record that the rule writes", subject), w.field, recordsOf(example, w.source, w.field, subject))
             is PlannedWrite.Create -> {
                 val absent = mutableListOf<String>()
                 Write.Create(w.shape, createdValues(example, w, subject, absent), absent)

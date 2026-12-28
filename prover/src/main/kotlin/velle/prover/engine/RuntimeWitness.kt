@@ -67,7 +67,7 @@ class RuntimeWitness(private val model: Model) {
     }
 
     private fun stepDisagreement(books: Example, move: WitnessMove, after: Example): String? {
-        val run = RunInTheRuntime(books, clockOf(move) ?: books.now)
+        val run = RunInTheRuntime(books, clockOf(move) ?: books.now, previousTickOf(move))
         return run.system.scope {
             run.seedTheBooks()?.let { why -> return@scope why }
             // A transaction of the step that a constraint refuses is rolled back in the search as in the runtime, so only the records left count.
@@ -77,7 +77,7 @@ class RuntimeWitness(private val model: Model) {
     }
 
     private fun finalDisagreement(books: Example, move: WitnessMove, expected: ExpectedRefusal): String? {
-        val run = RunInTheRuntime(books, clockOf(move) ?: books.now)
+        val run = RunInTheRuntime(books, clockOf(move) ?: books.now, previousTickOf(move))
         return run.system.scope {
             run.seedTheBooks()?.let { why -> return@scope why }
             run.perform(move).disagreementWith(expected)
@@ -86,10 +86,19 @@ class RuntimeWitness(private val model: Model) {
 
     private fun clockOf(move: WitnessMove): ExDateTime? = (move as? WitnessMove.Tick)?.now
 
+    /** The moment the ticking schedule ticked before, when a rule names the schedule in the exit form; otherwise null. */
+    private fun previousTickOf(move: WitnessMove): ExDateTime? = (move as? WitnessMove.Tick)?.previousTick?.now
+
     // ── One step in a runtime of its own ──
 
-    private inner class RunInTheRuntime(private val books: Example, clock: ExDateTime?) {
-        val system = VelleSystem(model, startTime = clock?.let { moment -> instantOf(moment.days) } ?: DEFAULT_MOMENT)
+    /**
+     * A runtime of its own for one step, with its clock at [clock]. When [previousTick] is given, the runtime starts at that moment and then moves its clock to
+     * [clock], so that a schedule which has not ticked in this runtime counts its leavers from the moment the schedule ticked in the witness.
+     */
+    private inner class RunInTheRuntime(private val books: Example, clock: ExDateTime?, previousTick: ExDateTime? = null) {
+        val system = VelleSystem(model, startTime = (previousTick ?: clock)?.let { moment -> instantOf(moment.days) } ?: DEFAULT_MOMENT).also { started ->
+            if (previousTick != null) started.setTime(clock?.let { moment -> instantOf(moment.days) } ?: DEFAULT_MOMENT)
+        }
         private val handleOfRecord = mutableMapOf<Int, Long>()
 
         /** Seeds every record of the books, each after the records it points at; the reason when one cannot be seeded. */
@@ -166,7 +175,8 @@ class RuntimeWitness(private val model: Model) {
         private fun suppliedFieldsOf(record: ExampleRecord): Map<String, Any?> {
             val scalarFields = record.values.mapValues { (field, value) -> values.suppliedValueOf(record.shape, field, value) }
             val references = record.links.mapValues { (_, linked) -> linked?.let { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
-            return (scalarFields + references).filterKeys { field -> isStoredField(record.shape, field) }
+            val manyReferences = record.many.mapValues { (_, held) -> held.map { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
+            return (scalarFields + references + manyReferences).filterKeys { field -> isStoredField(record.shape, field) }
         }
 
         private fun isStoredField(shape: String, field: String): Boolean =
@@ -205,6 +215,12 @@ class RuntimeWitness(private val model: Model) {
                 if (!isReference(record.shape, field)) continue
                 val expected = linked?.let { id -> handleOfRecord[id] }
                 if (system.get(handle, field) != expected) return "${record.shape} #${record.id} points through $field at another record in the runtime than in the witness"
+            }
+            for ((field, held) in record.many) {
+                if (!isReference(record.shape, field)) continue
+                val expected = held.mapNotNull { id -> handleOfRecord[id] }.toSet()
+                val inTheRuntime = (system.get(handle, field) as? Collection<*>).orEmpty().toSet()
+                if (inTheRuntime != expected) return "${record.shape} #${record.id} holds other records in $field in the runtime than in the witness"
             }
             return null
         }
