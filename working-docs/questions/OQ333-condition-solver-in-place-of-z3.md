@@ -453,14 +453,14 @@ The options:
 - [x] Merge the branch `tableau-prover` as D2 decides.
 - [x] Word the V2 message (a rule fires too often, too late, or never) for a guard question the tableau leaves open for a reason other than parts it does not reason about, in the author's terms: today the message prints "the condition solver cannot follow the rule:" and the tableau's own reason, which `compiler/CLAUDE.md` ("Diagnostics") forbids.
 - [x] Leave out of the tableau's examples a record that the conditions do not read: the V18 example (acts and their requests) of `compiler/src/test/resources/diagnostics/F2-is-held-on-a-value.velle` shows a Listing that Z3's example leaves out. No change: the Listing holds the Seller, which is why `ApplyClose` does not answer, so the Listing belongs in the example. `ComparingConditionsTest` pins the Listing.
-- [ ] Teach the tableau to show an example for the forms where Z3 shows one and the tableau cannot: `length` of a text, a `matches` pattern built from pieces, `not (code is blank)`, `lowercase`, a joined text compared with a joined text, and a product such as `quantity * price > 0` (`condition-solver/notes/z3-parity-inventory.md`, gap 3).
-- [ ] Remove the private function `chainOf` and its cache in `condition-solver/src/main/kotlin/conditionsolver/tableau/Refusals.kt`, which nothing calls.
+- [ ] Teach the tableau to show an example for the forms where Z3 shows one and the tableau cannot: `length` of a text, a `matches` pattern built from pieces, `not (code is blank)`, `lowercase`, a joined text compared with a joined text, and a product such as `quantity * price > 0` (`prover/notes/z3-parity-inventory.md`, gap 3).
+- [ ] Remove the private function `chainOf` and its cache in `prover/src/main/kotlin/velle/prover/tableau/Refusals.kt`, which nothing calls.
 - [ ] Correct the KDoc of `describe` in `tableau/RefusedCases.kt`, which says the function returns null, and stop `CaseDescriber` from keeping the shortest paths between calls, which makes `nameOf` depend on the branch described last.
 - [ ] Remove the discarded lookup `info0` in `CollectionBounds.find` in `tableau/CollectionFacts.kt`, and the subtraction of zero in `RefusedCases.weaker`.
 - [ ] Make `crossCheck` in `CrossCheckCommand.kt` report a spec that does not load, as the other report commands do.
-- [ ] Clean the module `:condition-solver` to the repo's Kotlin rules, since the cleaned copy inside the compiler is removed, and finish what that cleanup left: the deep blocks that return or reassign outer values in `Refusals.kt`, `WitnessSearch.kt`, `FourierMotzkin.kt`, `RefusalCheck.kt`, `UnrefusedPaths.kt`, and `CollectionFacts.kt`, and the `Pair`, `Triple`, and `Map` values in signatures that are not private in `Branch.kt`, `Closing.kt`, and five other files.
-- [ ] Decide whether the condition solver's report commands are a test tool, since code under `condition-solver/src/main/` reads the specs under `condition-solver/examples/` and `condition-solver/mutants/`.
-- [ ] Keep one copy of the solver project's notes: `condition-solver/notes/` and `condition-solver/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
+- [ ] Clean the module `:prover` to the repo's Kotlin rules, since the cleaned copy inside the compiler is removed, and finish what that cleanup left: the deep blocks that return or reassign outer values in `Refusals.kt`, `WitnessSearch.kt`, `FourierMotzkin.kt`, `RefusalCheck.kt`, `UnrefusedPaths.kt`, and `CollectionFacts.kt`, and the `Pair`, `Triple`, and `Map` values in signatures that are not private in `Branch.kt`, `Closing.kt`, and five other files.
+- [ ] Decide whether the prover's report commands are a test tool, since code under `prover/src/main/` reads the specs under `prover/examples/` and `prover/mutants/`.
+- [ ] Keep one copy of the solver project's notes: `prover/notes/` and `prover/TODO.md`, merged on 2026-12-27, or the older copy under `working-docs/condition-solver/`.
 - [x] Write D2's proposed changes from the comparison.
 - [x] Move A12 and A13 into the notices, with a section for the notices in `checks.md` and the third kind in `compiler/CLAUDE.md` (§6, item 1).
 - [x] Confirm the prover's witnesses through the runtime (§6, item 2): `condition-solver/src/main/kotlin/conditionsolver/engine/RuntimeWitness.kt`, pinned by `RuntimeWitnessTest`.
@@ -482,9 +482,9 @@ The options:
 - [x] Teach the refusal analysis a new record that may join a collection a many field holds (V41; §6.4).
 - [x] Teach the prover the question behind A11 (constraints and the rules beside them: a sentence about a stored record, written over a request), which draws two advisories in survey 73 only with Z3 (§6.4).
 - [x] Remove Z3, JavaSMT, the native libraries, and the packages `velle.translation` and `velle.solver` (§6, item 11; §6.4, round 7).
-- [ ] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
+- [x] Rename the module to `:prover` and the package to `velle.prover` (§6, item 12).
 - [ ] Teach the search for a sequence of requests a rule that names a schedule where a record leaves a state, and a rule that writes a collection, so that the pharmacy with nothing said of a fill's quantity is refused with its steps (§6.4, round 7).
-- [ ] Make the tableau solver's own search for an advisory stop at a count of states and never at a time: `ADVISORY_MILLIS` in `condition-solver/src/main/kotlin/conditionsolver/tableau/Refusals.kt` stops the search after 6 seconds, so the answer can depend on the machine.
+- [ ] Make the tableau solver's own search for an advisory stop at a count of states and never at a time: `ADVISORY_MILLIS` in `prover/src/main/kotlin/velle/prover/tableau/Refusals.kt` stops the search after 6 seconds, so the answer can depend on the machine.
 - [ ] Open an OQ for what `x is R` means when `x` is absent, from `working-docs/condition-solver/TODO.md`, which Dave left undecided on 2026-12-09.
 
 ## 6. The build
