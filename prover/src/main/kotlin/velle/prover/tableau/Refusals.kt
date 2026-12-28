@@ -285,11 +285,11 @@ class Refusals(
         /** The numbers of the candidates under test start here, apart from the numbers of the constraints. */
         const val PROOF_NUMBER_BASE = 3_000_000
 
-        /** The most states that one witness search for an advisory keeps (see SecondRecords.kt and UnrefusedPaths.kt). */
+        /**
+         * The most states that one witness search for an advisory keeps (see SecondRecords.kt and UnrefusedPaths.kt). The search stops at a count and
+         * never at a time of its own, so an advisory does not depend on how fast the machine is.
+         */
         const val ADVISORY_STATES = 4_000
-
-        /** The most time that one witness search for an advisory takes, in milliseconds. */
-        const val ADVISORY_MILLIS = 6_000L
     }
 
     /** While the facts are proved, the candidates that are under test, in the place of the constraints of the spec. Null otherwise. See [configureProof]. */
@@ -360,7 +360,7 @@ class Refusals(
         val fillMillis = filled.sumOf { it.search?.millis ?: 0L }
         // The two advisories that rest on a witness (see SecondRecords.kt and UnrefusedPaths.kt) run only when the witness search is on.
         // The searches of the advisories may find no witness, and a search that finds none runs to its limit, so these searches keep fewer states than the searches of the findings.
-        val advisorySearch by lazy { WitnessSearch(conditions, searchBounds.copy(maxStates = minOf(searchBounds.maxStates, ADVISORY_STATES), millis = minOf(searchBounds.millis, ADVISORY_MILLIS))) }
+        val advisorySearch by lazy { WitnessSearch(conditions, searchBounds.copy(maxStates = minOf(searchBounds.maxStates, ADVISORY_STATES))) }
         val second = if (witness == null || inProof || !advisories) null else try { SecondRecords(conditions, advisorySearch).find() } catch (e: RuntimeException) { null }
         val unrefused = if (witness == null || inProof || !advisories) null else try { UnrefusedPaths(conditions, advisorySearch).find() } catch (e: RuntimeException) { null }
         val advisoryMillis = (second?.millis ?: 0L) + (unrefused?.millis ?: 0L)
@@ -2033,7 +2033,6 @@ class Refusals(
         return out
     }
 
-    private val chainCache = HashMap<String, Set<String>>()
     private val cascadeCache = HashMap<String, Set<String>>()
 
     /**
@@ -2075,21 +2074,6 @@ class Refusals(
 
     private fun settledWithout(number: Int) =
         settledWithout.getOrPut(number) { Tableau(conditions, moment = Moment.AtRest, excludedConstraints = setOf(number)) }
-
-    /** The rules that the commit of [rule] can set off in the same transaction, and the rules that those set off, without [rule] itself. */
-    private fun chainOf(rule: String): Set<String> = chainCache.getOrPut(rule) {
-        val seen = linkedSetOf<String>()
-        val queue = ArrayDeque(listOf(rule))
-        while (queue.isNotEmpty()) {
-            val next = queue.removeFirst()
-            for (q in conditions.rules) {
-                if (q.name in seen || !firesOnCommit(q.decl) || !setsOff(next, q.name)) continue
-                seen += q.name
-                queue += q.name
-            }
-        }
-        seen - rule
-    }
 
     private fun firesOnCommit(decl: RuleDecl) = decl.preposition != "after" && decl.triggers.all { it == "commit" }
 

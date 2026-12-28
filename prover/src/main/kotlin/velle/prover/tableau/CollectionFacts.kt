@@ -124,7 +124,6 @@ internal class CollectionBounds(
     }
 
     private fun find(shape: String, parts: List<Condition>, field: String, hasFilter: Boolean): SumBounds? {
-        val info0 = runCatching { conditions.model.membersOf(shape)[field] }
         val info = runCatching { conditions.model.membersOf(shape)[field] }.getOrNull() ?: return null
         val member = Field(RecordValue(Subject(shape)), info.owner, field, info.type, info.derived != null)
         // Reading the field through the expansion replaces a derived field by its definition.

@@ -90,14 +90,18 @@ internal class CaseDescriber(private val conditions: Conditions) {
 
 
     /**
-     * One case, as the clauses that describe it, or null when the branch shows nothing about the written state. [relevant] holds the numbers of the parts of the question
-     * that say what the rule writes. A branch whose clauses are all dropped gives an empty list.
+     * The shortest path from the record that starts the rule to each node of one branch that the rule reaches through links, such as
+     * `this.fill.filledBy`. One description computes its own paths, so the name of a node never depends on a branch described before.
      */
-    private var shortest: Map<Int, String> = emptyMap()
+    private class ShortestPaths(private val pathByNode: Map<Int, String>) {
+        /** The name that a case uses for [id]: the shortest path to the node, or the name that [branch] gave the node. */
+        fun nameOf(branch: Branch, id: Int): String = pathByNode[branch.placeholder(id).id] ?: branch.nameOf(branch.placeholder(id))
+    }
 
-    /** The name that a case uses for a node: the shortest path from the record that starts the rule, or the name that the branch gave. */
-    private fun nameOf(b: Branch, id: Int): String = shortest[b.placeholder(id).id] ?: b.nameOf(b.placeholder(id))
-
+    /**
+     * One case, as the clauses that describe it. [relevant] holds the numbers of the parts of the question that say what the rule writes.
+     * A branch that shows nothing about the written state, or whose clauses are all dropped, gives an empty list.
+     */
     fun describe(b: Branch, relevant: Set<Int>): List<String> {
         val live = b.nodes.keys.toList()
         // The paths from the record that starts the rule to each node that the rule can reach through links (this.departing, this.fill.filledBy). Two paths to one node say that the
@@ -111,7 +115,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
                 if (path !in list && list.size < 6 && path.length < 80) list += path
             }
         }
-        shortest = aliases.mapValues { (_, l) -> l.minWithOrNull(compareBy({ it.length }, { it }))!! }
+        val shortest = ShortestPaths(aliases.mapValues { (_, paths) -> paths.minWithOrNull(compareBy({ it.length }, { it }))!! })
         fun best(id: Int) = aliases[id]?.minWithOrNull(compareBy({ it.length }, { it })) ?: b.nodes.getValue(id).name
         fun nameFor(id: Int, marked: Int?) = if (id == marked) "\u0001" else best(id)
 
@@ -155,7 +159,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
             val ids = mentioned(f.cond).map { b.placeholder(it).id }.filter { it in existential }
             val home = ids.maxOrNull()
             if (home != null) inCase += home
-            val text = render(b, f.cond, home) ?: continue
+            val text = render(b, f.cond, home, shortest) ?: continue
             if (home == null) general += text else perNode.getOrPut(home) { mutableListOf() } += text
         }
 
@@ -194,9 +198,9 @@ internal class CaseDescriber(private val conditions: Conditions) {
      * The text of one fact. A fact about [home] (the existing record that the clause is about) is a verb phrase that follows "an existing Shape", such as "has a slot at or below this.slot".
      * A fact about the whole case ([home] is null) is a full sentence. Null for a fact that has no useful text.
      */
-    private fun render(b: Branch, c0: Condition, home: Int?): String? {
-        val c = oriented(b, c0, home)
-        val names = { p: Placeholder -> if (p.id == home) "\u0001" else nameOf(b, p.id) }
+    private fun render(b: Branch, c0: Condition, home: Int?, shortest: ShortestPaths): String? {
+        val c = oriented(b, c0, home, shortest)
+        val names = { p: Placeholder -> if (p.id == home) "\u0001" else shortest.nameOf(b, p.id) }
         fun isHome(v: Value) = home != null && isRecordNode(v) && ((v as RecordValue).record as Placeholder).id == home
         fun homeField(v: Value): String? = (v as? Field)?.takeIf { isHome(it.of) && !it.derived }?.name
         if (c is Compare && c.op == CompareOp.NE && home != null && isRecordNode(c.left) && isHome(c.left)) {
@@ -312,9 +316,9 @@ internal class CaseDescriber(private val conditions: Conditions) {
      * The comparison written the same way whichever side the tableau read first: the record that the clause is about goes to the left, and a comparison between two other things
      * puts the side with the smaller text first. A comparison with an order (`<=`) keeps its meaning when the sides swap and the operator is mirrored.
      */
-    private fun oriented(b: Branch, c: Condition, home: Int?): Condition {
+    private fun oriented(b: Branch, c: Condition, home: Int?, shortest: ShortestPaths): Condition {
         if (c !is Compare) return c
-        fun text(v: Value) = ConditionPrinter.value(v) { p -> nameOf(b, p.id) }
+        fun text(v: Value) = ConditionPrinter.value(v) { p -> shortest.nameOf(b, p.id) }
         val swap = if (home != null) {
             val left = mentionedIn(c.left).contains(home)
             val right = mentionedIn(c.right).contains(home)
@@ -338,7 +342,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
             if (a === b || a.left != b.left) continue
             // a implies b when every value that meets a meets b.
             val implies = when (a.op) {
-                CompareOp.GT -> (b.op == CompareOp.GT && a.n >= b.n) || (b.op == CompareOp.GE && a.n >= b.n - BigDecimal.ZERO) || (b.op == CompareOp.NE && a.n >= b.n)
+                CompareOp.GT -> (b.op == CompareOp.GT && a.n >= b.n) || (b.op == CompareOp.GE && a.n >= b.n) || (b.op == CompareOp.NE && a.n >= b.n)
                 CompareOp.GE -> (b.op == CompareOp.GE && a.n >= b.n) || (b.op == CompareOp.GT && a.n > b.n)
                 CompareOp.LT -> (b.op == CompareOp.LT && a.n <= b.n) || (b.op == CompareOp.LE && a.n <= b.n) || (b.op == CompareOp.NE && a.n <= b.n)
                 CompareOp.LE -> (b.op == CompareOp.LE && a.n <= b.n) || (b.op == CompareOp.LT && a.n < b.n)
