@@ -693,6 +693,7 @@ class Refusals(
         if (assigns.any { it.item.filter != null }) throw Unsupported("The assignment has a filtered left side, so the rule writes many records")
         return when {
             creations.size == 1 && assigns.isEmpty() -> created(ctx, c, creations.single().item)
+            creations.size > 1 && assigns.isEmpty() -> createdSeveral(ctx, c, creations.map { it.item })
             creations.isEmpty() && assigns.isNotEmpty() -> assigned(ctx, c, assigns.map { it.item })
             creations.isEmpty() && assigns.isEmpty() -> throw Unsupported("The tableau could not match the write to a statement of the rule body")
             else -> throw Unsupported("The rule has several writes that the constraint reads (${creations.size} creations and ${assigns.size} assignments), and the first version follows one write")
@@ -823,6 +824,54 @@ class Refusals(
         val text = "the creation of a ${creation.shape} record from { ${creation.fields.joinToString(", ") { "${it.name}: ${Printer.expr(it.value)}" }} }"
         val sweetened = if (sites.sites > 0) sweetenedSums(c.base, normalize(where), made) else emptyList()
         return Asked(text, normalize(or(branches)), listOf(PlannedWrite.Create(creation.shape, values)), sweetened)
+    }
+
+    /**
+     * The question for a body that creates several records the constraint reads, with no assignment it reads: the state after the body is read through one pass
+     * for each created record, as [BodyEffects.lower] reads the state of a path. The pass for the record that the question is about comes first, because the pass
+     * turns the subject into the values of its creation. A written value that reads a created shape would be counted twice by the later passes, so such a body is
+     * not asked this way.
+     */
+    private fun createdSeveral(ctx: RuleContext, c: StoredRecordConstraint, creations: List<Creation>): Asked {
+        if (creations.any { creation -> creation.forExpr != null }) throw Unsupported("A creation uses the compact form with for, which the first version does not read")
+        val made = creations.map { creation -> effects.Created(creation.shape, valuesOf(ctx, creation)) }
+        val createdShapes = made.flatMap { creation -> creation.shapes }.toSet()
+        val writtenValues = made.flatMap { creation -> creation.values.values }
+        if (writtenValues.any { value -> effects.mentionsShape({ rewriter -> rewriter.value(value) }, createdShapes) }) {
+            throw Unsupported("The rule creates several records that the constraint reads, and a written value reads such records too")
+        }
+        val branches = mutableListOf<Condition>()
+        // The forbidden configuration holds for one of the new records.
+        for ((index, creation) in made.withIndex()) {
+            if (!sameShape(c.base, creation.shapes)) continue
+            branches += normalize(afterEveryCreation(ctx, made, c.expanded, newIndex = index))
+        }
+        // The forbidden configuration holds for a record that already exists, because a count over a created shape grew.
+        val anchored = Expansion.Substituter(RecordValue(Element(0, c.base))).condition(c.expanded)
+        val readsACreatedShape = effects.mentionsShape({ rewriter -> rewriter.condition(anchored) }, createdShapes)
+        if (readsACreatedShape) {
+            val after = afterEveryCreation(ctx, made, anchored, newIndex = null)
+            // Between commits the constraint may already be broken before the write, and the question is about the write.
+            val where = if (ctx.booksRead) after else and(listOf(after, normalize(Not(anchored))))
+            branches += atLeast(1, Collection(AllOf(c.base), c.base, normalize(where)))
+        }
+        val text = creations.joinToString(" and ") { creation -> "the creation of a ${creation.shape} record from { ${creation.fields.joinToString(", ") { "${it.name}: ${Printer.expr(it.value)}" }} }" }
+        val planned = made.map { creation -> PlannedWrite.Create(creation.shape, creation.values) }
+        return Asked(text, normalize(or(branches)), planned, emptyList())
+    }
+
+    private fun valuesOf(ctx: RuleContext, creation: Creation): Map<String, Value> {
+        val values = linkedMapOf<String, Value>()
+        for (f in creation.fields) values[f.name] = conditions.writtenValue(f.value, ctx.subject!!, ctx.refinedAs)
+        return values
+    }
+
+    /** [condition] read in the state after every creation of [made], one pass for each, with the record numbered [newIndex] as the subject when it is given. */
+    private fun afterEveryCreation(ctx: RuleContext, made: List<BodyEffects.Created>, condition: Condition, newIndex: Int?): Condition {
+        val ordered = made.withIndex().sortedBy { (index, _) -> if (index == newIndex) 0 else 1 }
+        return ordered.fold(condition) { read, (index, creation) ->
+            effects.NewRecord(ctx, creation, subjectIsNew = index == newIndex, elementIsNew = false).condition(read)
+        }
     }
 
     /**

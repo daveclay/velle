@@ -153,6 +153,14 @@ class WitnessTarget(
                 })
         }
 
+        /**
+         * A firing that keeps every constraint: some transaction that settles with no broken constraint, in which the rule [rule] fires. Velle's check of a
+         * rule beside a constraint (V41) asks whether every firing of a rule set off inside a request ends refused, and one such firing answers no.
+         */
+        fun forKeptFiring(rule: String) = WitnessTarget(
+            "the rule $rule fires and the transaction ends breaking no constraint",
+        ) { _, _, result -> result.broken.isEmpty() && result.firings.any { firing -> firing.rule == rule } }
+
         /** Whether the firings hold two firings of [rule] for one record whose shape passes [shapeOk]: the record came back to the rule. */
         private fun comesBack(firings: List<Firing>, rule: String, shapeOk: (String) -> Boolean): Boolean =
             firings.filter { it.rule == rule && shapeOk(it.shape) }.groupingBy { it.record }.eachCount().any { it.value >= 2 }

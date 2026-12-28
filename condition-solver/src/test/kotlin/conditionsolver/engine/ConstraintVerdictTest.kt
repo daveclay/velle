@@ -100,4 +100,29 @@ class ConstraintVerdictTest {
         never (Order where open and customer.suspended)
         $rule
     """.trimIndent()
+
+    @Test
+    fun `a rule set off inside a request that the tree cannot follow is kept when the runtime runs one firing that keeps the constraint`() {
+        val model = specOf("../working-docs/examples/survey/03-assigned-field-workaround.velle")
+        // A relabel whose submission names no parent label keeps the constraint, whatever the new outcome does to the derived labels.
+        assertEquals(ConstraintVerdict.Kept, verdictOf(model, "ApplyRelabel"))
+    }
+
+    @Test
+    fun `a rule that creates its flag twice under a limit of one flag is shown refused on every firing`() {
+        val model = specOf("mutants/membership/mem-open-flag-created-twice.velle")
+        // Every firing of OpenDelinquencyEpisode leaves two open flags for the member, which the limit of one open flag turns away. The tree proves that
+        // from the two creations together; the short search finds no sequence of requests within its limit, since the firing needs a plan, a sign-up,
+        // and a monthly charge, so the check reports a notice that names the longer search.
+        val limitOfOneOpenFlag = model.nevers.indexOfFirst { never -> "OpenDelinquencyFlag" in velle.Printer.constraintBody(never) } + 1
+        val verdict = verdictOf(model, "OpenDelinquencyEpisode", constraintNumber = limitOfOneOpenFlag)
+        assertIs<ConstraintVerdict.NotReached>(verdict, verdict.toString())
+    }
+
+    @Test
+    fun `a rule that creates its flag once under a limit of one flag keeps the limit`() {
+        val model = specOf("../examples/membership/membership.velle")
+        val limitOfOneOpenFlag = model.nevers.indexOfFirst { never -> "OpenDelinquencyFlag" in velle.Printer.constraintBody(never) } + 1
+        assertEquals(ConstraintVerdict.Kept, verdictOf(model, "OpenDelinquencyEpisode", constraintNumber = limitOfOneOpenFlag))
+    }
 }
