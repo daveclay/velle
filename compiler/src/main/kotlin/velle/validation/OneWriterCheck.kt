@@ -23,7 +23,14 @@ private fun Validator.checkWriterPair(field: Pair<String, String>, first: Write,
         return
     }
     if (aliasDischarged(first, second)) return
-    val whyTogether = firingTogetherInWords(firingTogether(first.rule, second.rule)) ?: return
+    val together = firingTogether(first.rule, second.rule)
+    if (together is FiringTogether.Asked && together.verdict.couldNotTell) {
+        diagnostics.add(Diagnostic.notice("V1", "rules '${first.rule.name}' and '${second.rule.name}' both assign " +
+            "$owner.$fieldName, and the compiler could not tell whether they fire for the same record at one commit, because " +
+            "${together.verdict.notProvenInWords}. If they do, the second write replaces the first (Reference §12)"))
+        return
+    }
+    val whyTogether = firingTogetherInWords(together) ?: return
     diagnostics.add(Diagnostic("V1", "rules '${first.rule.name}' and '${second.rule.name}' both assign " +
         "$owner.$fieldName, and $whyTogether. Give the two rules conditions that exclude each other, " +
         "such as 'P' for one and 'not P' for the other, or assign $owner.$fieldName in one rule (Reference §12)"))

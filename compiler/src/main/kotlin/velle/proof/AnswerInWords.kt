@@ -15,6 +15,9 @@ class ProverVerdict(val base: String, val answer: ConditionAnswer) {
     /** Whether the check adds nothing for this answer: it is proven, or it is a fault in Velle, reported on its own. */
     val checkAddsNothing: Boolean get() = proven || isFault
 
+    /** Whether the prover left the question open: neither proven nor shown wrong, and no fault in Velle. The check gives a notice. */
+    val couldNotTell: Boolean get() = answer is ConditionAnswer.NotProven && !isFault
+
     /** The record that shows the conditions holding together, as "an Order with amount 101"; null when none was shown. */
     val exampleInWords: String? get() = (answer as? ConditionAnswer.ShownWrong)?.example?.describedInWords(base)
 

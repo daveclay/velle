@@ -235,7 +235,9 @@ class ValidatorTest {
             shape CounsellingDue = Fill where not exists Counselling for this
             never (PickUp where fill is CounsellingDue)
         """.trimIndent()
-        assertEquals(listOf("F1", "V18"), codes(src), "got: ${diags(src)}")
+        // V18 (acts and their requests) cannot read the unknown shape, so whether every PickUp is answered is a notice, not an error.
+        assertEquals(listOf("F1"), codes(src), "got: ${diags(src)}")
+        assertEquals(listOf("V18"), Validator.notices(src).map { notice -> notice.code })
         assertEquals(listOf("exists names unknown shape 'Counselling'"), printedMessages(src, "F1"))
     }
 

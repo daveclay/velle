@@ -172,6 +172,12 @@ private fun Validator.checkRequestAnswered(act: String) {
         refusals.map { never -> Condition.Membership(never.target) }
     val verdict = ProverVerdict(act, conditions.coverEvery(act, answers))
     if (verdict.checkAddsNothing) return
+    if (verdict.couldNotTell) {
+        diagnostics.add(Diagnostic.notice("V18", "the compiler could not tell whether a rule or a 'never' answers every '$act', " +
+            "because ${verdict.notProvenInWords}. '$act' is transient, so a request that nothing answers would be ignored with no " +
+            "record that it arrived (Reference §4)"))
+        return
+    }
     diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and it is transient, so an unanswered one " +
         "would be ignored with no record that it arrived. Add a rule over '$act' with no condition, refuse the rest " +
         "with 'never ($act where not P)' beside a rule on 'P', or write one rule whose reason is a conditional " +

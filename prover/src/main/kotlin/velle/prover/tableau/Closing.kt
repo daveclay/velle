@@ -598,6 +598,10 @@ internal class ExampleBuilder(
                         textOfClass[find(key)]
                             ?: (words.firstOrNull { it !in different[key].orEmpty() } ?: words.first()).also { textOfClass[find(key)] = it },
                     )
+                    // A field of an ordered type that the question read as a number (OrderedExtensionConstants) holds the number chosen for it, and a
+                    // field of a type that reads number constants, which the question does not constrain, holds zero.
+                    number != null -> ExNumber(toDecimal(number), false)
+                    conditions.model.registry[type.qualifiedName]?.literals?.fromNumber != null -> ExNumber(BigDecimal.ZERO, false)
                     else -> throw CannotClose(ClosingFailure.UNREADABLE, "no value was chosen for a field of the type ${type.qualifiedName}")
                 }
             }

@@ -23,6 +23,9 @@ import velle.RefName
 import velle.RuleDecl
 import velle.SetExpr
 
+/** How the reason of a run that went past its bound begins. */
+private const val CUT_SHORT = "the run of the rule on the example was cut short: "
+
 /*
  * BodyQuestions.kt holds the questions that a rule body raises about the record that the rule fires for. The first question is [BodyQuestions.guardOf]: after the body has
  * run, can the record still meet the condition that set the rule off? A rule that fires again and again for the same record is a rule that has no guard.
@@ -627,19 +630,29 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
     /**
      * Fires the rule on the example with the independent run, and asks the evaluator two things: that every condition of [before] holds for the record in the example
      * (a disagreement means the example is not what the tableau claimed), and that [target] holds for the record after the run.
+     *
+     * When the run of the whole cascade is cut short, the cascade goes past its bound, which is itself a cascade that may not end. The record is then judged after
+     * the rule's own commit: a record that the rule's own firing leaves in [target] stays there through a cascade that never ends.
      */
     private fun confirm(q: GuardRule, before: List<Condition>, target: Condition, sketch: Sketch, atTheCommit: Boolean): Settled {
         val example = sketch.example ?: return Settled.Unknown("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
         for (c in before) {
             if (evaluator.holds(example, 0, c) == false) return Settled.Unknown("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
         }
+        val settled = confirmedByRun(q, target, example, atTheCommit)
+        if (atTheCommit || settled !is Settled.Unknown || !settled.reason.startsWith(CUT_SHORT)) return settled
+        return confirmedByRun(q, target, example, stopAfterFirstCommit = true)
+    }
+
+    /** The run of the rule named by [q] on [example], and whether [target] holds for the record afterwards. */
+    private fun confirmedByRun(q: GuardRule, target: Condition, example: Example, stopAfterFirstCommit: Boolean): Settled {
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = atTheCommit).run(example, TransactionStart.Direct(q.name, 0))
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = stopAfterFirstCommit).run(example, TransactionStart.Direct(q.name, 0))
         } catch (e: RuntimeException) {
             return Settled.Unknown("the run of the rule on the example stopped with an error: ${e.message}")
         }
         return when (result) {
-            is TransactionResult.CutShort -> Settled.Unknown("the run of the rule on the example was cut short: ${result.why}")
+            is TransactionResult.CutShort -> Settled.Unknown("$CUT_SHORT${result.why}")
             is TransactionResult.CannotRun -> Settled.Unknown("the run of the rule on the example cannot go on: ${result.why}")
             is TransactionResult.Settled -> when {
                 0 in result.deleted -> Settled.Unknown("the run of the rule on the example deleted the record, which the question did not expect")

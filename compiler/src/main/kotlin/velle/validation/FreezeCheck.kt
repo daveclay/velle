@@ -40,6 +40,11 @@ private fun Validator.checkFrozenWrite(write: Write, refinementName: String, bas
 private fun Validator.checkFrozenWriteByConditions(write: Write, written: PathExpr, whatTheRuleDoes: String, fix: String, refinementName: String) {
     val verdict = ruleReaching(write.rule, written, refinementName)
     if (verdict.checkAddsNothing) return
+    if (verdict.couldNotTell) {
+        diagnostics.add(Diagnostic.notice("V5", "$whatTheRuleDoes, and the compiler could not tell whether the rule writes one that " +
+            "is a member, because ${verdict.notProvenInWords}. The runtime stops a transaction that writes a member (Reference §8)"))
+        return
+    }
     val whyReached = verdict.exampleInWords?.let { example -> "it can write one that is a member, for example when the rule fires for $example" }
         ?: "the compiler cannot prove it never writes one that is a member, because ${verdict.notProvenInWords}"
     diagnostics.add(Diagnostic("V5", "$whatTheRuleDoes, and $whyReached. $fix"))

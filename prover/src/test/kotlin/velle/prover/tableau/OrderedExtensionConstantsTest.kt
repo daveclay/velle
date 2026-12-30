@@ -42,4 +42,12 @@ class OrderedExtensionConstantsTest {
         val answer = verdict("amount > 100 and amount > 50")
         kotlin.test.assertTrue(answer !is Verdict.Contradictory, answer.toString())
     }
+
+    @Test
+    fun `an amount above 100 and above 50 comes with a checked example`() {
+        // Velle's V1 (two changes meet at one commit) shows this example: an Order whose amount is above 100.
+        val answer = verdict("amount > 100 and amount > 50")
+        assertIs<Verdict.Possible>(answer, answer.toString())
+        kotlin.test.assertNotNull(answer.sketch.example, answer.sketch.unchecked?.why ?: answer.toString())
+    }
 }

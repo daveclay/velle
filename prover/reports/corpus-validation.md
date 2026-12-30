@@ -4,19 +4,19 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 
 ## Summary
 
-- Specs validated: 306.
-- Specs that compile: 134.
+- Specs validated: 303.
+- Specs that compile: 135.
 - Specs that did not reach the validator: 3.
-- Time spent validating: 43 seconds.
+- Time spent validating: 46 seconds.
 - The specs that took longest:
-  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 29162 ms.
-  - `prover/mutants/membership/mem-flag-offbyone.velle`: 2558 ms.
-  - `examples/pharmacy/pharmacy.velle`: 1727 ms.
-  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1366 ms.
-  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1277 ms.
-  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1226 ms.
-  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1199 ms.
-  - `prover/mutants/membership/mem-open-guard-dropped.velle`: 744 ms.
+  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 31466 ms.
+  - `prover/mutants/membership/mem-flag-offbyone.velle`: 2583 ms.
+  - `examples/pharmacy/pharmacy.velle`: 1913 ms.
+  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1424 ms.
+  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1295 ms.
+  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1258 ms.
+  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1223 ms.
+  - `prover/mutants/membership/mem-open-guard-dropped.velle`: 773 ms.
 
 ## Diagnostics by spec
 
@@ -157,10 +157,6 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 
 - error: [V1] rules 'MarkLarge' and 'MarkMiddle' both assign Order.tier, and both can fire for one record, for example an Order with amount 101. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Order.tier in one rule (Reference §12)
 
-### `compiler/src/test/resources/diagnostics/V1-rules-not-proven-apart-by-text-length.velle`
-
-- error: [V1] rules 'MarkLong' and 'MarkShort' both assign Product.label, and the compiler cannot prove they never fire for the same record, because it does not reason exactly about `length(code) > 3`, `length(code) < 5`. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Product.label in one rule (Reference §12)
-
 ### `compiler/src/test/resources/diagnostics/V1-rules-not-proven-apart.velle`
 
 - error: [V1] rules 'MarkPaid' and 'MarkFew' both assign Invoice.status, and both can fire for one record, for example an Invoice, and a Payment with invoice the Invoice above. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Invoice.status in one rule (Reference §12)
@@ -263,10 +259,6 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 
 - error: [V17] 'Touch.change' is typed with 'EntryChange', and transient act 'RenameEntry' is EntryChange — a record of it exists only within its own commit's transaction, so nothing durable may point at it; copy the fields the outcome needs instead
 
-### `compiler/src/test/resources/diagnostics/V18-answers-not-proven-over-text-length.velle`
-
-- error: [V18] the compiler cannot prove that a rule or a 'never' answers every 'Register', because it does not reason exactly about `length(code) <= 3`, `length(code) >= 3`, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Register' with no condition, refuse the rest with 'never (Register where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
-
 ### `compiler/src/test/resources/diagnostics/V18-answers-not-proven.velle`
 
 - error: [V18] a Withdraw with amount 1 and account the Account below, and an Account with name "text 1", and a Deposit with amount 0 and account the Account above can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Withdraw' with no condition, refuse the rest with 'never (Withdraw where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)
@@ -282,10 +274,6 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 ### `compiler/src/test/resources/diagnostics/V2-guard-never-made-false.velle`
 
 - error: [V2] rule 'Apply' never leaves its trigger state, so it would fire again for the same record: for example a Deposit with applied false still meets its condition after the body runs; make the body change what its condition reads so the condition becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests (Reference §18)
-
-### `compiler/src/test/resources/diagnostics/V2-guard-not-proven-over-text-length.velle`
-
-- error: [V2] rule 'Shorten' may never leave its trigger state, so it may fire again for the same record: the compiler cannot prove its body takes the record out of its condition, because it does not reason exactly about `length(shortCode) > 3`, `length(code) > 3`; write the guard as a condition the compiler can follow, such as a 'not exists' of a record the body creates or a field the body sets (Reference §18)
 
 ### `compiler/src/test/resources/diagnostics/V2-guard-not-proven.velle`
 
@@ -782,7 +770,7 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 
 ### `prover/examples/overdraft-cover-chain.velle`
 
-- error: [V16] rules 'OpenOverdraft' and 'CoverShortfall' each fire from what the other creates, round and round, and neither makes its own condition false; guard one of them so it fires once per record (Reference §18)
+- notice: [V16] rules 'OpenOverdraft', 'CoverShortfall' each fire from what the one before creates, round and round, and the compiler could not tell whether 'OpenOverdraft' makes its own condition false, because it does not follow everything the body of the rule does to the record. If no rule of the cycle does, the rules fire without end (Reference §18)
 
 ### `prover/examples/parts-order.velle`
 
