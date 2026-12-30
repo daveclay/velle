@@ -1,0 +1,184 @@
+# OQ336 — Which refusals of the checks of deleting a record stay errors
+
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 to D6 await him.
+
+**In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
+
+**See:** `wiki/Normative/checks.md`, the category "Deleting a record" (V23, V24, V25, V28); Reference §12, "Deletion"; OQ333's D1, which makes a question the prover cannot settle a notice; the specs under `compiler/src/test/resources/diagnostics/` named below.
+
+---
+
+## 1. What runs today
+
+OQ333's D1 decided (2026-12-15) that where the prover cannot tell whether a spec is safe, the compile does not fail, and a notice says what the compiler could not check. The four checks of deleting a record (`wiki/Normative/checks.md`, "Deleting a record": V23, V24, V25, and V28) refuse in two ways, and OQ333's D1 meets each way differently.
+
+- **A refusal by form.** The check refuses because of how the spec is written, and asks the prover nothing. OQ333's D1 does not reach such a refusal, because no question is left open. D1, D2, and D4 ask whether each of these refusals stays.
+- **A refusal because the prover could not prove something.** The check asks the prover a question and refuses when the answer is "cannot tell". OQ333's D1 turns that refusal into a notice. D3, D5, and D6 ask whether OQ333's D1 holds for each check, since each lets a different failure reach the runtime.
+
+`checks.md` marks V23, V24, and V25 *coarse*: each check refuses a whole pattern, although some specs of the pattern would run fine, because the compiler does not yet tell those specs apart. The catalogue specs below are under `compiler/src/test/resources/diagnostics/`.
+
+## 2. What to decide
+
+### D1. A delete that one rule's body cannot carry out stays an error (V23)
+
+Does V23 keep refusing, as an error, a delete that a single rule's body writes in a form the runtime cannot carry out?
+
+V23 refuses five forms in one body, and asks the prover nothing about any of them:
+
+- a delete through a collection (`V23-delete-through-collection.velle`);
+- a delete of a value that is not a record (`V23-delete-a-value.velle`);
+- a delete of a transient act, which is gone when its transaction ends anyway (`V23-delete-transient-act.velle`);
+- two deletes of one record in one body (`V23-delete-twice.velle`);
+- a write to a record and a delete of the same record in one body (`V23-assign-and-delete.velle`).
+
+```
+act Order { code: text }                                  -- the compiler keeps each Order as a record
+shape LineItem { order: one Order? initially required,    -- a stored record that points at one Order
+                 sku: text }
+transient act Wipe { order: one Order }                   -- a request, gone when its transaction ends
+rule ApplyWipe when Wipe { delete order.lineItems }       -- V23 refuses: the delete reaches many records at once
+```
+
+A rule deletes one record per firing. A rule that should delete every line item is written over `LineItem`, with a condition that picks the line items to delete.
+
+**Recommendation:** yes. Each form has no meaning the runtime can carry out, and the design principle "the compiler errors when a statement's meaning is undefined" makes each an error. The message already says how to restructure the spec.
+
+**If V23 keeps the errors**
+- Pro: the author learns at the compile how to restructure the spec.
+- Con: none that a spec can show. No spec of these forms runs.
+
+**If the errors become notices**
+- Pro: none.
+- Con: a spec compiles whose rule the runtime cannot carry out.
+
+### D2. A write and a delete of one shape in two rules at one commit are judged by record, not by shape (V23)
+
+Does V23 stop refusing every write and delete of one shape that two rules make at one commit, and refuse only when the prover shows that the two can reach the same record?
+
+Today V23 judges the case by shape. Two rules that one request sets off, of which one writes a field of a Task and the other deletes a Task, are refused, even when the two Tasks are always different records (`V23-writer-beside-deleter.velle`):
+
+```
+act Task { name: text, done: boolean initially false }   -- a Task record
+transient act Drop { task: one Task, other: one Task }   -- a request naming two Tasks
+rule Mark when Drop { other.done = true }                 -- writes the Task named "other"
+rule DropIt when Drop { delete task }                     -- deletes the Task named "task": V23 refuses
+```
+
+The prover can ask whether `other` and `task` can be the same record. In this spec they can, since nothing keeps them apart, so the prover shows an example, and V23 refuses with the example in the message. In a spec whose conditions keep the two apart, such as `never (Drop where task == other)`, the prover proves the two different, and the spec compiles. When the prover cannot tell, OQ333's D1 makes the result a notice.
+
+**Recommendation:** yes. A write and a delete of two different records have a clear meaning, and the coarse refusal turns away specs that run fine. Judging by record is what the prover now makes possible.
+
+**If V23 judges by record**
+- Pro: a spec whose rules touch different records of one shape compiles.
+- Pro: a refusal shows the example in which the two rules reach one record.
+- Con: when the prover cannot tell, the spec compiles with a notice, and the runtime may meet a write and a delete of one record at one commit. What the runtime does then is not pinned by any test today; the build would pin the runtime's refusal of such a transaction.
+
+**If V23 keeps judging by shape**
+- Pro: no spec with a write and a delete of one shape at one commit ever reaches the runtime.
+- Con: specs that run fine stay refused, and the author must split the request in two.
+
+### D3. Two rules that may delete one record at one commit follow OQ333's D1 (V23)
+
+When two rules that one request sets off each delete a record of one shape, and the prover cannot tell whether the two can be the same record, is the result a notice, as OQ333's D1 decides?
+
+```
+act Task { name: text }                                    -- a Task record
+transient act Drop { task: one Task, other: one Task }     -- a request naming two Tasks
+rule DropFirst when Drop { delete task }                   -- deletes the Task named "task"
+rule DropSecond when Drop { delete other }                 -- deletes the Task named "other"
+```
+
+In `V23-two-deleters.velle` the prover shows the example in which `task` and `other` are one Task, so V23 refuses with the example. The question is only about a spec for which the prover cannot tell.
+
+**Recommendation:** yes, a notice, provided the runtime turns away a transaction that deletes one record twice. No test pins that today, and the build would add one. A request turned away reaches a human with what was rejected and why, so nothing is lost or corrupted.
+
+**If D1 holds here**
+- Pro: the rule of OQ333's D1 has no exception, and a spec the prover cannot judge still runs.
+- Con: a request may be turned away at run time for a reason the compiler suspected.
+- Con: the runtime must be shown to turn the transaction away, which no test shows today.
+
+**If V23 refuses here**
+- Pro: no such request is ever turned away.
+- Con: a spec that may be fine is refused for a reason the compiler cannot show.
+
+### D4. A rule without a request that deletes a record others may point at stays an error unless the rule says what happens to them (V24)
+
+Does V24 keep refusing, as an error, a rule that fires without a request and deletes a record that another record may still point at through a required reference, unless the rule's condition says `this is not held` or the rule deletes the pointing records too?
+
+```
+act Seller { name: text, closing: boolean initially false }  -- a Seller record
+act Listing { title: text, seller: one Seller }               -- every Listing must point at a Seller
+rule SweepClosing when (Seller where closing) on Nightly {    -- a nightly rule over closing sellers
+    delete this                                               -- V24 refuses: a Listing may still point at this Seller
+}
+```
+
+This is `V24-delete-a-held-record.velle`. The runtime turns away a transaction that leaves a Listing pointing at a deleted Seller. A request that does so is turned away and reported. A nightly rule has no request, so the rule's transaction is turned away at every tick, for as long as the Seller is closing and held. The spec does not say what happens to the Listing: whether the Seller waits, the Listing goes too, or the Listing moves to another Seller. The accepted spellings are `when (Seller where closing and this is not held)`, or a delete of the Seller's listings in the same rule.
+
+The prover could also look for a sequence of requests that leads to a held, closing Seller, and V24 could refuse only then.
+
+**Recommendation:** yes, the error stays, and V24 asks the prover nothing. The author has not said what happens to the records that point at the deleted one, which leaves the rule's meaning undefined, and the explicit spelling says so in one condition.
+
+**If the error stays**
+- Pro: every nightly delete says what happens to the records that point at the deleted one.
+- Con: a spec whose rules never let a closing Seller be held must still write `this is not held`.
+
+**If V24 asks the prover**
+- Pro: a spec whose rules keep the case away compiles without the extra condition.
+- Con: when the prover cannot tell, the spec compiles with a notice, and the nightly rule may be turned away at every tick.
+
+### D5. A delete that may re-arm a guard follows OQ333's D1 (V25)
+
+When a rule deletes a record that another rule's guard reads with `not exists`, and the prover cannot tell whether the delete and the guard can meet, is the result a notice, as OQ333's D1 decides?
+
+```
+act Account { owner: text, balance: decimal initially 0 }
+act Deposit { account: one Account, amount: decimal }
+shape DepositApplication { deposit: one Deposit? initially required, note: text }  -- marks a deposit as applied
+shape UnappliedDeposit = Deposit where not exists DepositApplication for this      -- a deposit with no such mark
+rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
+    account.balance = account.balance + amount                -- adds the deposit to the balance
+    DepositApplication from { deposit: this, note: "applied" } -- marks the deposit, so the rule stops
+}
+transient act PurgeApplication { application: one DepositApplication }
+rule ApplyPurge when PurgeApplication { delete application }  -- V25 refuses: the deposit is unapplied again
+```
+
+This is `V25-delete-guard-evidence.velle`. Deleting the mark makes the deposit unapplied again, and `ApplyDeposit` adds the same deposit to the balance a second time. In this spec the prover shows the example, so V25 refuses with the example. `V25-delete-singular-read.velle` shows the second case of V25: a delete that leaves a read of one record, such as `(OpenFlag for this)`, with nothing to read. The question is only about a spec for which the prover cannot tell.
+
+**Recommendation:** yes, a notice, by OQ333's D1. The notice names the delete and the guard, so the author can add a condition that keeps the two apart.
+
+**If D1 holds here**
+- Pro: the rule of OQ333's D1 has no exception.
+- Con: unlike D3, the failure here is silent. A deposit applied twice is not turned away by the runtime; the balance is wrong.
+
+**If V25 refuses here**
+- Pro: a silent double application never reaches the runtime.
+- Con: a spec that may be fine is refused for a reason the compiler cannot show, which OQ333's D1 set out to stop.
+
+### D6. A rule that may be handed a deleted record later follows OQ333's D1 (V28)
+
+When a `when leaving` rule that runs after commit or on a schedule may be handed a record that a delete removed, and the prover cannot tell whether the delete can reach a member of the condition, is the result a notice, as OQ333's D1 decides?
+
+```
+act Task { name: text, done: boolean initially false }  -- a Task record
+shape OpenTask = Task where not done                     -- a Task not yet done
+transient act Drop { task: one Task }                    -- a request naming a Task
+rule ApplyDrop when Drop { delete task }                 -- deletes the Task, which leaves OpenTask
+rule LogExit when leaving OpenTask after commit, Daily { -- runs after the commit, when the Task is gone
+    ExitLog from { name: name }                          -- V28 refuses: reads the name of a deleted Task
+}
+shape ExitLog { name: text }
+```
+
+This spec is from `compiler/src/test/kotlin/velle/rules/DeleteValidatorTest.kt`, "C11 - an after-commit exit rule cannot read a deletion's leaver". The prover shows the example of an open Task that is dropped, so V28 refuses. Written without `after commit, Daily`, the rule runs inside the deleting transaction and reads the Task before the Task is gone, and V28 accepts the spec. The question is only about a spec for which the prover cannot tell.
+
+**Recommendation:** yes, a notice, by OQ333's D1.
+
+**If D1 holds here**
+- Pro: the rule of OQ333's D1 has no exception.
+- Con: the runtime may hand the rule a record that is gone, and the rule's transaction is turned away.
+
+**If V28 refuses here**
+- Pro: no rule is ever handed a deleted record.
+- Con: a spec that may be fine is refused for a reason the compiler cannot show.
