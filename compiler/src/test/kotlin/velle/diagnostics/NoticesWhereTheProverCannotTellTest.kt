@@ -7,8 +7,9 @@ import velle.Validator
 
 /**
  * Where the prover cannot tell whether a spec is safe, the compile does not fail: the check gives a notice that says what the
- * compiler could not check (checks.md, "Searching for a sequence of requests"). Each spec here reads the length of a text,
- * which the prover does not reason about exactly, so the prover neither proves the spec safe nor shows a record that breaks it.
+ * compiler could not check (checks.md, "Searching for a sequence of requests"). Each spec here tests a text against a pattern of four or
+ * more digits, which the prover does not reason about exactly and which none of the texts the prover tries meets, so the prover neither
+ * proves the spec safe nor shows a record that breaks it.
  */
 class NoticesWhereTheProverCannotTellTest {
     private fun errorCodes(spec: String) = Validator.validate(spec).filter { diagnostic -> !diagnostic.advisory }.map { diagnostic -> diagnostic.code }
@@ -20,15 +21,15 @@ class NoticesWhereTheProverCannotTellTest {
     }
 
     @Test
-    fun `V1 - two rules that assign one field over the length of a text draw a notice, not an error`() {
-        // V1 (two changes meet at one commit): `MarkLong` takes a code longer than three letters, `MarkShort` one shorter than five.
+    fun `V1 - two rules that assign one field over a pattern draw a notice, not an error`() {
+        // V1 (two changes meet at one commit): `MarkLong` takes a code of four or more digits, `MarkShort` one shorter than five letters.
         val spec = """
             act Product {
                 code: text
                 label: text?
             }
 
-            rule MarkLong when (Product where length(code) > 3) {
+            rule MarkLong when (Product where code matches "[0-9]{4,}") {
                 this.label = "long"
             }
 
@@ -39,19 +40,20 @@ class NoticesWhereTheProverCannotTellTest {
         assertEquals(emptyList(), errorCodes(spec))
         val notice = noticeOf("V1", spec)
         assertTrue("could not tell whether they fire for the same record" in notice, notice)
-        assertTrue("`length(code) > 3`" in notice, notice)
+        assertTrue("`code matches \"[0-9]{4,}\"`" in notice, notice)
     }
 
     @Test
-    fun `V2 - a guard over the length of a text draws a notice, not an error`() {
-        // V2 (a rule fires too often, too late, or never): `Shorten` sets the code that its condition reads through its length.
+    fun `V2 - a guard over a pattern draws a notice, not an error`() {
+        // V2 (a rule fires too often, too late, or never): `Shorten` sets the code to the short code, and its condition holds while the code
+        // does not match the short code as a pattern, so the body takes the record out of its condition, which the prover cannot show.
         val spec = """
             act Product {
                 code: text
                 shortCode: text
             }
 
-            shape LongCode = Product where not (length(code) <= 3)
+            shape LongCode = Product where not (code matches "^${'$'}{shortCode}$")
 
             rule Shorten when LongCode on Daily {
                 code = shortCode
@@ -63,17 +65,18 @@ class NoticesWhereTheProverCannotTellTest {
     }
 
     @Test
-    fun `V18 - answers over the length of a text draw a notice, not an error`() {
-        // V18 (acts and their requests): `Accept` takes a code longer than three letters, `Refuse` one shorter than three.
+    fun `V18 - answers over a pattern draw a notice, not an error`() {
+        // V18 (acts and their requests): `Accept` takes a code of four or more digits, and `Refuse` every other code: a code of at most three
+        // digits, or a code with a character that is not a digit. Every request is answered, which the prover cannot show.
         val spec = """
             act Product { code: text }
             transient act Register { code: text }
             shape Registration { code: text }
             shape Rejection { code: text }
-            rule Accept when (Register where length(code) > 3) {
+            rule Accept when (Register where code matches "[0-9]{4,}") {
                 Registration from { code: code }
             }
-            rule Refuse when (Register where length(code) < 3) {
+            rule Refuse when (Register where code matches "[0-9]{0,3}|.*[^0-9].*") {
                 Rejection from { code: code }
             }
         """.trimIndent()
@@ -83,7 +86,7 @@ class NoticesWhereTheProverCannotTellTest {
     }
 
     @Test
-    fun `V4 - an after-commit rule whose guard reads the length of a text draws a notice, not an error`() {
+    fun `V4 - an after-commit rule whose guard reads a pattern draws a notice, not an error`() {
         // V4 (a rule fires too often, too late, or never): the backup schedule is there, and only the guard is in doubt.
         val spec = """
             act Product {
@@ -91,7 +94,7 @@ class NoticesWhereTheProverCannotTellTest {
                 shortCode: text
             }
 
-            shape LongCode = Product where length(code) > 3
+            shape LongCode = Product where code matches "[0-9]{4,}"
 
             rule Shorten when LongCode after commit, Hourly {
                 code = shortCode
@@ -103,7 +106,7 @@ class NoticesWhereTheProverCannotTellTest {
     }
 
     @Test
-    fun `V8 - a fold by a rule whose guard reads the length of a text draws a notice, not an error`() {
+    fun `V8 - a fold by a rule whose guard reads a pattern draws a notice, not an error`() {
         // V8 (a rule fires too often, too late, or never): the balance is folded from its own value on a schedule.
         val spec = """
             act Account {
@@ -117,7 +120,7 @@ class NoticesWhereTheProverCannotTellTest {
                 shortNote: text
             }
 
-            rule ApplyDeposit when (Deposit where length(note) > 3) on commit, Hourly {
+            rule ApplyDeposit when (Deposit where note matches "[0-9]{4,}") on commit, Hourly {
                 account.balance = account.balance + amount
                 note = shortNote
             }
@@ -128,7 +131,7 @@ class NoticesWhereTheProverCannotTellTest {
     }
 
     @Test
-    fun `V16 - a cycle of creations whose guard reads the length of a text draws a notice, not an error`() {
+    fun `V16 - a cycle of creations whose guard reads a pattern draws a notice, not an error`() {
         // V16 (a rule fires too often, too late, or never): `Copy` creates a Ticket, which meets Copy's own condition.
         val spec = """
             act Ticket {
@@ -136,7 +139,7 @@ class NoticesWhereTheProverCannotTellTest {
                 shortTitle: text
             }
 
-            rule Copy when (Ticket where length(title) > 3) {
+            rule Copy when (Ticket where title matches "[0-9]{4,}") {
                 title = shortTitle
                 Ticket from { title: title, shortTitle: shortTitle }
             }

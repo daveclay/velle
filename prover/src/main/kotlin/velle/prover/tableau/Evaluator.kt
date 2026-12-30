@@ -486,6 +486,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             is ExText -> ExBool(x.text.isBlank())
             else -> throw Cannot("a test of blankness on something that is not a text: ${ConditionPrinter.value(c)}")
         }
+        if (c.isPattern) return pattern(c, ctx)
         if (c.isJoin) {
             // The runtime makes the text absent when any piece is absent, and otherwise puts the pieces together. Only text pieces are read.
             val out = StringBuilder()
@@ -517,6 +518,25 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         }
         val wholeAnswer = ok.signature.result is Returns.SameAs && given.all { it is ExNumber && it.whole }
         return resultOf(raw, ok.result, wholeAnswer)
+    }
+
+    /**
+     * The pattern written with pieces: each run is pattern, and each text piece is its characters, quoted, as the runtime builds the pattern.
+     * An absent piece makes the pattern absent, and a piece that is not a text, such as a field of the type `Regex`, is not read.
+     */
+    private fun pattern(c: Call, ctx: Ctx): ExValue? {
+        val pattern = StringBuilder()
+        for (part in c.args) {
+            if (part is Literal && part.kind == "text") { pattern.append(part.text); continue }
+            val declared = (plainValue(part) as? Field)?.type?.let { if (it is VType.Optional) it.inner else it }
+            if (declared != null && declared != VType.Text) throw Cannot("a piece of a pattern that is not a text: ${ConditionPrinter.value(part)}")
+            when (val piece = value(part, ctx)) {
+                null -> return null
+                is ExText -> pattern.append(Regex.escape(piece.text))
+                else -> throw Cannot("a piece of a pattern that is not a text: ${ConditionPrinter.value(part)}")
+            }
+        }
+        return ExText(pattern.toString())
     }
 
     private fun isConstantValue(v: Value): Boolean = v is Literal && (v.kind == "integer" || v.kind == "decimal" || v.kind == "text")

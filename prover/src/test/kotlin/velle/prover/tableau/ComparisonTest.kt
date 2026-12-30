@@ -94,8 +94,8 @@ class ComparisonTest {
         assertNotEquals(Verdict.Contradictory::class, probe("Account", "x != 3 and x != 4")::class)
         // With only one ordered comparison, the other optional side may be absent and equal to nothing: no link, no clash.
         val two = spec.replace("note: text?", "note: text?\n  bonus2: integer?")
-        assertIs<Verdict.NoClashFound>(probe("Account", "x == bonus2", two))
-        assertIs<Verdict.NoClashFound>(probe("Account", "x != bonus2", two))
+        assertNotEquals(Verdict.Contradictory::class, probe("Account", "x == bonus2", two)::class)
+        assertNotEquals(Verdict.Contradictory::class, probe("Account", "x != bonus2", two)::class)
         assertIs<Verdict.Possible>(probe("Account", "x == bonus2 and x < 3", two))
     }
 

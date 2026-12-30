@@ -4,6 +4,7 @@ import velle.prover.conditions.Conditions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import velle.Model
 import velle.Parser
 
@@ -28,8 +29,14 @@ class TextRequirementsTest {
 
     private fun assertContradictory(predicate: String) { assertIs<Verdict.Contradictory>(probe(predicate), predicate) }
 
-    /** A text test is not read exactly, so a branch that holds is never `Possible`: the verdict is NoClashFound. */
+    /** A text test is not read exactly, so a branch that holds is never `Possible` by the tableau's own reasoning: the verdict is NoClashFound. */
     private fun assertNoClash(predicate: String) { assertIs<Verdict.NoClashFound>(probe(predicate), predicate) }
+
+    /** A condition that can hold: the verdict is NoClashFound, or `Possible` with an example that the evaluator accepted. */
+    private fun assertFine(predicate: String) {
+        val verdict = probe(predicate)
+        if (verdict is Verdict.Possible) assertNotNull(verdict.sketch.example, predicate) else assertIs<Verdict.NoClashFound>(verdict, predicate)
+    }
 
     /** A branch with no text test is read exactly, so the verdict may be `Possible`. */
     private fun assertHolds(predicate: String) { assertEquals(false, probe(predicate) is Verdict.Contradictory, predicate) }
@@ -99,36 +106,36 @@ class TextRequirementsTest {
     // ── Mixes that can hold ─────────────────────────────────────────────────
 
     @Test
-    fun `a prefix that starts with another prefix is fine`() = assertNoClash("code starts with \"AB\" and code starts with \"ABC\"")
+    fun `a prefix that starts with another prefix is fine`() = assertFine("code starts with \"AB\" and code starts with \"ABC\"")
 
     @Test
-    fun `a part and a forbidden piece that is not inside the part is fine`() = assertNoClash("code contains \"AB\" and not (code contains \"C\")")
+    fun `a part and a forbidden piece that is not inside the part is fine`() = assertFine("code contains \"AB\" and not (code contains \"C\")")
 
     @Test
-    fun `a literal that meets the suffix is fine`() = assertNoClash("code == \"ABC\" and code ends with \"C\"")
+    fun `a literal that meets the suffix is fine`() = assertFine("code == \"ABC\" and code ends with \"C\"")
 
     @Test
-    fun `a forbidden prefix that the required prefix does not start with is fine`() = assertNoClash("code starts with \"A\" and not (code starts with \"AB\")")
+    fun `a forbidden prefix that the required prefix does not start with is fine`() = assertFine("code starts with \"A\" and not (code starts with \"AB\")")
 
     @Test
-    fun `a prefix and a suffix may overlap`() = assertNoClash("code starts with \"AB\" and code ends with \"BC\" and not (code contains \"X\")")
+    fun `a prefix and a suffix may overlap`() = assertFine("code starts with \"AB\" and code ends with \"BC\" and not (code contains \"X\")")
 
     @Test
-    fun `a text written with pieces and a matching test is fine`() = assertNoClash("label == \"\${prefix}-x\" and label ends with \"x\"")
+    fun `a text written with pieces and a matching test is fine`() = assertFine("label == \"\${prefix}-x\" and label ends with \"x\"")
 
     // ── Absence ─────────────────────────────────────────────────────────────
 
     @Test
-    fun `a forbidden piece does not clash with an absent text`() = assertNoClash("not (note contains \"A\") and note == none")
+    fun `a forbidden piece does not clash with an absent text`() = assertFine("not (note contains \"A\") and note == none")
 
     @Test
-    fun `a forbidden piece does not clash with a text that is only known to be optional`() = assertNoClash("note starts with \"AB\" or not (note contains \"A\")")
+    fun `a forbidden piece does not clash with a text that is only known to be optional`() = assertFine("note starts with \"AB\" or not (note contains \"A\")")
 
     @Test
     fun `an optional text that is empty may be absent`() = assertHolds("note is empty and note == none")
 
     @Test
-    fun `an optional text that is empty may be absent, and then no piece is required`() = assertNoClash("note is empty and not (note contains \"A\")")
+    fun `an optional text that is empty may be absent, and then no piece is required`() = assertFine("note is empty and not (note contains \"A\")")
 
     @Test
     fun `a required piece makes an optional text present, so a text that is absent clashes`() = assertContradictory("note contains \"A\" and note == none")
@@ -142,10 +149,10 @@ class TextRequirementsTest {
     // ── Whitespace ──────────────────────────────────────────────────────────
 
     @Test
-    fun `a blank text may contain a space`() = assertNoClash("code is empty and code contains \" \"")
+    fun `a blank text may contain a space`() = assertFine("code is empty and code contains \" \"")
 
     @Test
-    fun `a blank text may equal a space`() = assertNoClash("code is empty and code == \" \"")
+    fun `a blank text may equal a space`() = assertFine("code is empty and code == \" \"")
 
     @Test
     fun `a text that is not empty clashes with a literal that is a space`() = assertContradictory("code is not empty and code == \" \"")

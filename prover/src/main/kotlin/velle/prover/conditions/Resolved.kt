@@ -148,6 +148,12 @@ data class Call(val name: String, val args: List<Value>, val type: VType?, val m
     /** Whether the call stands for a text written with pieces, such as `"${prefix}-1"`. The arguments are the runs and the pieces in order, and a run is a text literal. */
     val isJoin: Boolean get() = name == JOIN_NAME
 
+    /**
+     * Whether the call stands for a pattern written with pieces beside `matches`, such as `"^${prefix}-1$"`. The arguments are the runs and the
+     * pieces in order. A run is pattern, and a text piece is its characters, quoted, as the runtime builds the pattern.
+     */
+    val isPattern: Boolean get() = name == PATTERN_NAME
+
     /** Whether the call stands for the test "this text is blank", which is true for a text that holds nothing but whitespace. The call has one argument. */
     val isBlankTest: Boolean get() = name == BLANK_NAME
 
@@ -170,6 +176,9 @@ data class Call(val name: String, val args: List<Value>, val type: VType?, val m
 
 /** The name of the call that stands for a text written with pieces. The name holds a space, so no function can have the name. */
 internal const val JOIN_NAME = "operator join"
+
+/** The name of the call that stands for a pattern written with pieces. The name holds a space, so no function can have the name. */
+internal const val PATTERN_NAME = "operator pattern"
 
 /** The name of the call that stands for the test that a text is blank. */
 internal const val BLANK_NAME = "operator is blank"

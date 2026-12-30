@@ -63,9 +63,11 @@ class RefinementMapTest {
         assertEquals(Relationship.NOT_SETTLED, p.relationship)
         println(p.description)
         assertTrue("not settled" in p.description, p.description)
-        // The derived value is a product of two fields, which the linear reasoning cannot read, so the value is an unknown that no stored field relates to.
-        assertEquals(4, Regex("is not settled").findAll(p.description).count(), p.description)
-        assertTrue(listOf(p.both, p.aNotB, p.bNotA, p.neither).all { it.fact == Fact.NOT_SETTLED })
+        // The derived value is a product of two fields, which the linear reasoning cannot read. Tried values show three of the four cases.
+        // A Big that is not a Scaled needs n to be 0, which no tried value gives, so that case stays not settled.
+        assertEquals(1, Regex("is not settled").findAll(p.description).count(), p.description)
+        assertTrue(listOf(p.both, p.bNotA, p.neither).all { it.fact == Fact.SHOWN }, p.description)
+        assertEquals(Fact.NOT_SETTLED, p.aNotB.fact, p.description)
     }
 
     @Test
