@@ -70,7 +70,7 @@ private fun Validator.checkRuleAgainstConstraint(rule: RuleDecl, never: NeverDec
             "'${rule.name}' never fires without its request being turned away, and ${stepsLeadInWords(verdict.steps, "such a firing")}. " +
             "Change the condition of '${rule.name}' so that it does not fire then, or change the constraint"))
         is ConstraintVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V41", "$pair may not both take effect. " +
-            notReachedInWords(verdict.state, verdict.limit, everyFiringForbidden)))
+            notReachedInWords(verdict.state, verdict.limit, everyFiringForbidden, verdict.untried)))
         ConstraintVerdict.CouldNotTell, ConstraintVerdict.NotAsked -> {
             // a rule that no act's commit sets off, through the rules the compiler follows, never fires inside an act's transaction
             if (model.exposed.none { act -> rowsFrom(act, rule, rulesInside, firedBy).isNotEmpty() }) return

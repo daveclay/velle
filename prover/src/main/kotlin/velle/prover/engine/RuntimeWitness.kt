@@ -71,16 +71,23 @@ class RuntimeWitness(private val model: Model) {
     /**
      * Whether the runtime ends the firing of [rule] from [records] as [expected] says. The records are the books in which the prover found the firing,
      * with the firing's own record first: the arriving act, with the parts that arrive with it, for a rule that a request sets off; otherwise the
-     * stored record the rule fires for. The firing is set off as the rule's trigger sets the firing off: the act through `commit`, or the rule's
-     * schedule through `tick`. A rule in the exit form, and a rule that fires after a commit with no schedule, cannot be set off from records alone.
+     * stored record the rule fires for. The firing is set off as the rule's trigger sets the firing off:
+     * - A rule that fires on the commit of a request, or after the commit with no schedule, is set off by the request that arrives: the act through `commit`.
+     *   A request that makes a record, an `act` that the books keep, moves the record into the condition at its own commit, so the record itself arrives.
+     * - A rule on a schedule fires at a tick: the schedule through `tick`.
+     * - A rule in the exit form on a schedule fires at a tick for a record that was in the condition at the schedule's previous tick and is not now. The
+     *   runtime starts at an earlier moment, taken for the previous tick, and ticks at the clock of the books.
+     * The runtime cannot set off from records alone a rule that another rule's write moves a stored record into, or out of, since only the rules of a
+     * request write the record and the records do not say which request. Each reason of [RecordsConfirmation.NotReplayed] is written for the author.
      */
     fun confirmRecords(records: Example, rule: String, expected: ExpectedRefusal): RecordsConfirmation = try {
         when (val firing = firingFrom(records, rule)) {
             is FiringFromRecords.CannotBeSetOff -> RecordsConfirmation.NotReplayed(firing.why)
             is FiringFromRecords.SetOff -> replayed(firing, expected)
+            is FiringFromRecords.LeaverOfATick -> replayedLeaver(firing, rule, expected)
         }
     } catch (failure: Exception) {
-        RecordsConfirmation.NotReplayed("the runtime failed: ${failure.message}")
+        RecordsConfirmation.NotReplayed("trying them in a running system failed: ${failure.message}")
     }
 
     private fun replayed(firing: FiringFromRecords.SetOff, expected: ExpectedRefusal): RecordsConfirmation {
@@ -92,24 +99,55 @@ class RuntimeWitness(private val model: Model) {
     }
 
     private fun firingFrom(records: Example, rule: String): FiringFromRecords {
-        val declared = model.rules[rule] ?: return FiringFromRecords.CannotBeSetOff("the spec has no rule $rule")
-        if (declared.leaving) return FiringFromRecords.CannotBeSetOff("a rule in the exit form fires for a record that left its condition since an earlier moment")
-        val firesOnACommit = declared.preposition != "after" && declared.triggers.all { trigger -> trigger == "commit" }
-        if (firesOnACommit) return arrivalFrom(records)
+        val declared = model.rules[rule] ?: return FiringFromRecords.CannotBeSetOff("the spec has no rule '$rule'")
         val schedule = declared.triggers.firstOrNull { trigger -> trigger != "commit" }
-            ?: return FiringFromRecords.CannotBeSetOff("the rule fires after a commit and on no schedule")
-        return FiringFromRecords.SetOff(records, WitnessMove.Tick(schedule, records.now, records.today, "the schedule $schedule ticks"))
+        if (declared.leaving) return schedule?.let { scheduled -> FiringFromRecords.LeaverOfATick(records, scheduled) }
+            ?: FiringFromRecords.CannotBeSetOff("the rule '$rule' fires when the rules of a request take a record out of its condition, " +
+                "and the records do not say which request")
+        if (schedule != null) return FiringFromRecords.SetOff(records, WitnessMove.Tick(schedule, records.now, records.today, "the schedule $schedule ticks"))
+        return arrivalFrom(records, rule)
     }
 
     /** The act that arrives in [records], its first record, with the parts that arrive with the act, and the books before the act arrives. */
-    private fun arrivalFrom(records: Example): FiringFromRecords {
+    private fun arrivalFrom(records: Example, rule: String): FiringFromRecords {
         val act = records.record(0)?.takeIf { record -> record.shape in model.exposed }
-            ?: return FiringFromRecords.CannotBeSetOff("the rule is set off by another rule's write, not by an arriving request")
+            ?: return FiringFromRecords.CannotBeSetOff("the rule '$rule' fires when the rules of a request move a record into its condition, " +
+                "and the records do not say which request")
         val partShapes = model.closureShapes(act.shape)
         val arriving = listOf(act) + records.records.filter { record -> record.id != act.id && record.shape in partShapes && record.links.values.contains(act.id) }
         val arrivingIds = arriving.map { record -> record.id }.toSet()
         val booksBefore = Example(records.records.filter { record -> record.id !in arrivingIds }, records.now, records.today, records.showClock)
         return FiringFromRecords.SetOff(booksBefore, WitnessMove.ActArrives(act.shape, arriving, "a ${act.shape} arrives"))
+    }
+
+    /**
+     * The firing of an exit rule on a schedule, from the books a notice shows. The runtime picks the leavers of a tick as the records in the condition at
+     * the schedule's previous tick, read with their fields as they are now, that are not in the condition at the tick. Each earlier moment in turn is
+     * taken for the previous tick, and the first at which the tick fires [rule] says what the runtime does. A record that only a change of its own fields
+     * took out of the condition is in the condition at no earlier moment, and the runtime fires the rule for that record at the commit of the change.
+     */
+    private fun replayedLeaver(leaver: FiringFromRecords.LeaverOfATick, rule: String, expected: ExpectedRefusal): RecordsConfirmation {
+        for (earlier in earlierMomentsThan(leaver.books.now)) {
+            val run = RunInTheRuntime(leaver.books, leaver.books.now, previousTick = earlier)
+            val ticked = run.system.scope {
+                run.seedTheBooks()?.let { why -> return@scope LeaverTick.NotSeeded(why) }
+                run.tickFiring(leaver.schedule, rule)
+            }
+            when (ticked) {
+                is LeaverTick.NotSeeded -> return RecordsConfirmation.NotReplayed(ticked.why)
+                LeaverTick.DidNotFire -> continue
+                is LeaverTick.Fired -> return ticked.result.disagreementWith(expected)?.let { why -> RecordsConfirmation.Contradicted(why) }
+                    ?: RecordsConfirmation.Confirmed
+            }
+        }
+        return RecordsConfirmation.NotReplayed("the rule '$rule' fires at a tick for a record that the passing of time took out of its condition, " +
+            "and in these records no earlier moment finds the record in the condition")
+    }
+
+    /** The moments taken for a schedule's previous tick: an hour, a day, a week, a month, and a year before [now]. */
+    private fun earlierMomentsThan(now: ExDateTime?): List<ExDateTime> {
+        val moment = now ?: return emptyList()
+        return listOf("0.041666666667", "1", "7", "31", "366").map { daysBefore -> ExDateTime(moment.days.subtract(BigDecimal(daysBefore))) }
     }
 
     private fun firstDisagreement(found: WitnessResult.Found, expected: ExpectedRefusal): String? {
@@ -201,11 +239,33 @@ class RuntimeWitness(private val model: Model) {
             }
             return when (result) {
                 // A firing behind the act's `after commit` boundary runs in a transaction of its own, and its refusal comes back with the accepted act.
-                is CommitResult.Accepted -> if (result.afterCommitRejections.isEmpty()) Performed.Accepted
-                    else Performed.Refused(result.afterCommitRejections.joinToString("; ") { rejection -> rejection.message },
-                        result.afterCommitRejections.map { rejection -> RefusalOfAFiring(rejection.rule, rejection.never) })
+                is CommitResult.Accepted -> afterTheBoundary(result)
                 is CommitResult.Refused -> Performed.Refused(result.reason, listOfNotNull(result.rejection?.let { rejection -> RefusalOfAFiring(null, rejection.never) }))
             }
+        }
+
+        /** Ticks [schedule], and says whether the tick fired [rule] and, when it did, what became of the tick. */
+        fun tickFiring(schedule: String, rule: String): LeaverTick = try {
+            val report = system.tick(schedule)
+            if ((report.firings[rule] ?: 0) > 0) LeaverTick.Fired(Performed.Accepted) else LeaverTick.DidNotFire
+        } catch (rejected: TickRejected) {
+            val refusals = rejected.rejections.map { rejection -> RefusalOfAFiring(rejection.rule, rejection.never) }
+            if (refusals.none { refusal -> refusal.rule == rule } && (rejected.report.firings[rule] ?: 0) == 0) LeaverTick.DidNotFire
+            else LeaverTick.Fired(Performed.Refused(rejected.message.orEmpty(), refusals))
+        } catch (gate: VelleRuntimeError) {
+            LeaverTick.Fired(Performed.StoppedAtAGate(gate.message.orEmpty()))
+        }
+
+        /**
+         * What became of the firings behind the act's `after commit` boundary, which the runtime runs after the act's commit: a constraint's refusal, or a stop
+         * at a gate, comes back with the accepted act.
+         */
+        private fun afterTheBoundary(result: CommitResult.Accepted): Performed {
+            if (result.afterCommitRejections.isNotEmpty()) return Performed.Refused(result.afterCommitRejections.joinToString("; ") { rejection -> rejection.message },
+                result.afterCommitRejections.map { rejection -> RefusalOfAFiring(rejection.rule, rejection.never) })
+            val stoppedAtAGate = result.afterCommitFailures.filter { failure -> failure.cause is VelleRuntimeError }
+            if (stoppedAtAGate.isNotEmpty()) return Performed.StoppedAtAGate(stoppedAtAGate.joinToString("; ") { failure -> failure.message })
+            return Performed.Accepted
         }
 
         private fun tick(schedule: String): Performed = try {
@@ -306,8 +366,18 @@ private sealed interface FiringFromRecords {
     /** [move] sets the firing off from [booksBefore]. */
     data class SetOff(val booksBefore: Example, val move: WitnessMove) : FiringFromRecords
 
+    /** A tick of [schedule] fires an exit rule for the record that left its condition since the schedule's previous tick, from [books]. */
+    data class LeaverOfATick(val books: Example, val schedule: String) : FiringFromRecords
+
     /** The runtime cannot set the firing off from the records alone, as [why] says. */
     data class CannotBeSetOff(val why: String) : FiringFromRecords
+}
+
+/** What a tick did with an exit rule: the books could not be seeded, the tick did not fire the rule, or the tick fired the rule with [result]. */
+private sealed interface LeaverTick {
+    data class NotSeeded(val why: String) : LeaverTick
+    data object DidNotFire : LeaverTick
+    data class Fired(val result: Performed) : LeaverTick
 }
 
 /** A firing that a constraint refused: [rule] is null for the act's own transaction, and [constraint] is the constraint's number, counted from 1. */

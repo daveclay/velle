@@ -7,16 +7,16 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 - Specs validated: 300.
 - Specs that compile: 134.
 - Specs that did not reach the validator: 3.
-- Time spent validating: 47 seconds.
+- Time spent validating: 49 seconds.
 - The specs that took longest:
-  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 30479 ms.
-  - `prover/mutants/membership/mem-flag-offbyone.velle`: 3026 ms.
-  - `examples/pharmacy/pharmacy.velle`: 2309 ms.
-  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1408 ms.
-  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1309 ms.
-  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1249 ms.
-  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1210 ms.
-  - `examples/membership/membership.velle`: 896 ms.
+  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 31430 ms.
+  - `prover/mutants/membership/mem-flag-offbyone.velle`: 4177 ms.
+  - `examples/pharmacy/pharmacy.velle`: 2238 ms.
+  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1423 ms.
+  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1352 ms.
+  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1323 ms.
+  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1244 ms.
+  - `examples/membership/membership.velle`: 888 ms.
 
 ## Diagnostics by spec
 
@@ -929,7 +929,7 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 - advisory: [A5] every commit touching Member joins a single queue. Reads Member.balance with no path back to any key (rule OpenDelinquencyEpisode), so any two such commits conflict. State the policy: - correlate the read (relate Member to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule OpenDelinquencyEpisode (OQ40)
 - advisory: [A5] every commit touching Member joins a single queue. Reads Member.name with no path back to any key (rule OpenAccountReview), so any two such commits conflict. State the policy: - correlate the read (relate Member to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule OpenAccountReview (OQ40)
 - advisory: [A5] every commit touching ReopenNotice joins a single queue. Creates ReopenNotice referencing an instance the derivation cannot key (rule NoticeReopen), so any two such commits conflict. State the policy: - correlate the read (relate ReopenNotice to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule NoticeReopen (OQ40)
-- notice: [V41] rule 'OpenDelinquencyEpisode' and the 'never' (Member where count(OpenDelinquencyFlag where member == this) > 1) may not both take effect. The compiler found records for which every firing of 'OpenDelinquencyEpisode' leaves a record in the state the constraint forbids, but no sequence of requests and ticks of up to 6 steps from an empty system that it tried leads to them, so the spec compiles. The records were a Member with balance -1. `velle validate --search-longer` tries longer sequences.
+- notice: [V41] rule 'OpenDelinquencyEpisode' and the 'never' (Member where count(OpenDelinquencyFlag where member == this) > 1) may not both take effect. The compiler found records for which every firing of 'OpenDelinquencyEpisode' leaves a record in the state the constraint forbids, but no sequence of requests and ticks of up to 6 steps from an empty system that it tried leads to them, so the spec compiles. The records were a Member with balance -1. The compiler did not try these records in a running system, because the rule 'OpenDelinquencyEpisode' fires when the rules of a request move a record into its condition, and the records do not say which request. `velle validate --search-longer` tries longer sequences.
 
 ### `prover/mutants/membership/mem-open-guard-dropped.velle`
 

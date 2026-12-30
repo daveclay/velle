@@ -25,9 +25,10 @@ sealed interface GateVerdict {
     /**
      * The prover found books in which the firing meets a member, [state] when the books can be shown, but found no
      * sequence of requests and ticks from empty books that reaches such a firing within [limit]. The books may be a
-     * state that no request can produce.
+     * state that no request can produce. [untried] says why the runtime did not run the firing from the books, written
+     * for the author, and is null when the runtime ran the firing and stopped the firing at the gate.
      */
-    data class NotReached(val state: Example?, val limit: WitnessSearchLength) : GateVerdict
+    data class NotReached(val state: Example?, val limit: WitnessSearchLength, val untried: String? = null) : GateVerdict
 
     /**
      * The prover found books in which the firing meets a member, but the runtime, set off from those books, does not stop the firing at the gate, so
@@ -82,8 +83,10 @@ sealed interface ConstraintVerdict {
     /**
      * The prover found records for which the rule's firing ends in a state the constraint forbids, [state] when the
      * records can be shown, but no sequence of requests and ticks from empty books leads to them within [limit].
+     * [untried] says why the runtime did not run the firing from the records, written for the author, and is null when
+     * the runtime ran the firing and the constraint refused the firing.
      */
-    data class NotReached(val state: Example?, val limit: WitnessSearchLength) : ConstraintVerdict
+    data class NotReached(val state: Example?, val limit: WitnessSearchLength, val untried: String? = null) : ConstraintVerdict
 
     /** The prover could not follow the rule or the constraint far enough to say. */
     data object CouldNotTell : ConstraintVerdict

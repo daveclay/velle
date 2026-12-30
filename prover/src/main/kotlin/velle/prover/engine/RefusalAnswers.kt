@@ -141,13 +141,16 @@ internal class RefusalAnswers(
     /**
      * The notice of a gate finding that no sequence of requests reaches, which shows the books of the finding. When the runtime, set off from those
      * books, ends the firing otherwise than at the gate, the books are not shown and the prover could not tell. A rule that the runtime cannot set off
-     * from books alone, such as a rule that another rule's write sets off, keeps the prover's books.
+     * from books alone, such as a rule that another rule's write sets off, keeps the prover's books, and the notice says why the books were not tried.
      */
-    private fun gateNotReached(finding: GateFinding): GateVerdict =
-        when (replayOf(finding.state, finding.rule, ExpectedRefusal.ByGate(finding.refinement))) {
+    private fun gateNotReached(finding: GateFinding): GateVerdict {
+        val shown = shownState(finding.state, gateWordsRead(finding))
+        return when (val replay = replayOf(finding.state, finding.rule, ExpectedRefusal.ByGate(finding.refinement))) {
             is RecordsConfirmation.Contradicted -> GateVerdict.CouldNotTell
-            RecordsConfirmation.Confirmed, is RecordsConfirmation.NotReplayed, null -> GateVerdict.NotReached(shownState(finding.state, gateWordsRead(finding)), searchLength)
+            is RecordsConfirmation.NotReplayed -> GateVerdict.NotReached(shown, searchLength, untried = replay.why)
+            RecordsConfirmation.Confirmed, null -> GateVerdict.NotReached(shown, searchLength)
         }
+    }
 
     private fun constraintReachedOrNot(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict {
         val steps = confirmedSteps(finding.witnessSearch, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec))
@@ -158,14 +161,17 @@ internal class RefusalAnswers(
     /**
      * The notice of a constraint finding that no sequence of requests reaches, which shows the records of the finding. When the runtime, set off from
      * those records, ends the firing otherwise than refused by the constraint, the records are not shown and the prover could not tell. A rule that the
-     * runtime cannot set off from records alone, such as a rule that another rule's write sets off, keeps the prover's records.
+     * runtime cannot set off from records alone, such as a rule that another rule's write sets off, keeps the prover's records, and the notice says why
+     * the records were not tried.
      */
-    private fun constraintNotReached(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict =
-        when (replayOf(finding.witnessExample, finding.rule, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec))) {
+    private fun constraintNotReached(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict {
+        val shown = shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read))
+        return when (val replay = replayOf(finding.witnessExample, finding.rule, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec))) {
             is RecordsConfirmation.Contradicted -> ConstraintVerdict.CouldNotTell
-            RecordsConfirmation.Confirmed, is RecordsConfirmation.NotReplayed, null ->
-                ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
+            is RecordsConfirmation.NotReplayed -> ConstraintVerdict.NotReached(shown, searchLength, untried = replay.why)
+            RecordsConfirmation.Confirmed, null -> ConstraintVerdict.NotReached(shown, searchLength)
         }
+    }
 
     /** What the runtime says of [books] for a firing of [rule], or null when the prover found no books. */
     private fun replayOf(books: Example?, rule: String, expected: ExpectedRefusal): RecordsConfirmation? =

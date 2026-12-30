@@ -40,7 +40,7 @@ private fun Validator.checkGatedDelete(site: DeleteSite, refinementName: String)
     when (gate) {
         GateVerdict.NeverMeetsAMember -> return
         is GateVerdict.Reached -> diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and ${stepsLeadInWords(gate.steps, "a firing that deletes a member")}. $fix"))
-        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes. ${notReachedInWords(gate.state, gate.limit, "the rule deletes a member")}"))
+        is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes. ${notReachedInWords(gate.state, gate.limit, "the rule deletes a member", gate.untried)}"))
         GateVerdict.CouldNotTell -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes, and the compiler could not tell whether the rule deletes a " +
             "member, because the records it found for such a delete do not lead to one when the runtime runs the rule. The runtime stops a transaction that deletes a member (Reference §8)"))
         GateVerdict.NotAsked -> {

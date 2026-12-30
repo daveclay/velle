@@ -43,8 +43,9 @@ class GateJudgedInReachableBooksTest {
         assertEquals(
             listOf("rule 'Late' writes Ticket.note, frozen while a member of 'Closed'. The compiler found records for which the rule " +
                 "writes one that is a member, but no sequence of requests and ticks of up to 6 steps from an empty system that it tried " +
-                "leads to them, so the spec compiles. The records were a Ticket with bumps 7. " +
-                "`velle validate --search-longer` tries longer sequences."),
+                "leads to them, so the spec compiles. The records were a Ticket with bumps 7. The compiler did not try these records in a " +
+                "running system, because the rule 'Late' fires when the rules of a request move a record into its condition, and the records " +
+                "do not say which request. `velle validate --search-longer` tries longer sequences."),
             codes(Validator.notices(frozenNote), "V5").map { notice -> notice.message },
         )
     }

@@ -73,7 +73,7 @@ internal fun Validator.askTheProver(
         }
         is ConstraintVerdict.NotReached -> ProverOutcome.REPORTED.also {
             diagnostics.add(Diagnostic.notice("N1", "$whatTheRuleDoes, and $constraint may forbid that. " +
-                notReachedInWords(verdict.state, verdict.limit, "$constraint forbids what the rule does") +
+                notReachedInWords(verdict.state, verdict.limit, "$constraint forbids what the rule does", verdict.untried) +
                 " A firing the constraint forbids would be refused at every tick, with no request to turn away (Reference §21)"))
         }
         ConstraintVerdict.CouldNotTell, ConstraintVerdict.SomeFiringsRefused, ConstraintVerdict.NotAsked -> ProverOutcome.LEFT_OPEN
