@@ -6,7 +6,7 @@
 
 ## Why this work exists
 
-Velle is replacing its SMT solver, Z3, with the condition solver. The decision is recorded in Velle's open question OQ333, in `/Users/daveclay/code/velle/working-docs/questions/OQ333-prover-in-place-of-z3.md`. Section 1 of that file defines the words used below, and decision D2 lists the gaps.
+Velle is replacing its SMT solver, Z3, with the condition solver. The decision was Velle's open question OQ333, settled on 2026-12-30; `wiki/Normative/checks.md` and `wiki/Implementation/The-prover.md` now state what the decision settled.
 
 Before Z3 can leave Velle, the condition solver must settle every question that Velle's checks ask Z3 today. Velle's checks are the numbered entries V1, V2, ... and A1, A2, ... in `/Users/daveclay/code/velle/wiki/Normative/checks.md`. The comparison that will list every gap is not built yet. This brief covers the gaps already found. Close each gap in this repository, `/Users/daveclay/code/velle-condition-solver`.
 

@@ -79,4 +79,29 @@ class ContradictingStatementsTest {
     fun `an act with no constraint over it is accepted`() {
         assertEquals(emptyList(), messages("act Deposit { amount: decimal }"))
     }
+
+    @Test
+    fun `refinements over texts and number functions that no record can be in are each refused`() {
+        val spec = """
+            shape Coupon {
+                code: text
+            }
+            shape Short = Coupon where length(code) > 3 and length(code) < 2
+            shape Prefix = Coupon where code starts with "AB" and code starts with "XY"
+            shape Holds = Coupon where code contains "AB" and not (code contains "A")
+            shape Account {
+                balance: decimal
+                limit: decimal
+                openedOn: Date
+                closedOn: Date
+            }
+            shape AbsOdd = Account where abs(balance) < 0
+            shape MaxOdd = Account where max(balance, limit) < balance
+            shape WeeksOdd = Account where weeks(closedOn - openedOn) > 2 and closedOn - openedOn < 7 days
+        """.trimIndent()
+        val refusedNames = Validator.validate(spec)
+            .filter { diagnostic -> diagnostic.code == "V39" }
+            .map { diagnostic -> diagnostic.message.substringAfter("no record can ever be a '").substringBefore("'") }
+        assertEquals(listOf("Short", "Prefix", "Holds", "AbsOdd", "MaxOdd", "WeeksOdd"), refusedNames)
+    }
 }

@@ -20,7 +20,7 @@ import velle.proof.RuleAgainstConstraint
 import velle.proof.WitnessSearchLength
 
 /**
- * The validator's questions that the refusal analysis answers (OQ333 D8): whether a rule's write meets a member of a
+ * The validator's questions that the refusal analysis answers (checks.md, "Searching for a sequence of requests"): whether a rule's write meets a member of a
  * refinement whose gate forbids the write, and whether a rule's firing ends its transaction in a state that a
  * constraint forbids. The analysis runs once for the spec, proves the facts that the rules keep, and judges a rule only
  * in the books that the requests and the rules can produce. A failure counts as reached only with a sequence of steps

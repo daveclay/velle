@@ -3,7 +3,8 @@
 The module `:prover` is Velle's prover. The module decides whether a Velle condition can ever hold,
 by the tableau method, and answers every question Velle's validator asks. The module began as the separate
 repository velle-condition-solver, whose history was merged here on 2026-12-27, and took the place of the Z3
-proofs in OQ333. The sections below that compare the tableau with Z3 are the history of that work.
+proofs on 2026-12-30. The sections below that compare the tableau with Z3 are the history of that work.
+`wiki/Implementation/The-prover.md` describes the module for someone working on the compiler.
 
 The module reuses Velle's own parser, Model and runtime through a dependency on `:compiler`. The compiler
 finds the module at run time through ServiceLoader (`velle.proof.Provers`), and every project that

@@ -608,7 +608,7 @@ class NeverProofTest {
     fun `the pharmacy with nothing said of a fill's quantity compiles with a notice, since the prover cannot tell and finds no sequence of requests`() {
         // the prover cannot follow the sum over the fills that no return names, and the search for a sequence of requests, which runs every rule of the
         // pharmacy, finds none within its limits: a failing return needs a lot, a prescription, two fills, a verification, and ten days, which is longer than
-        // the search tries, so the compiler says in a notice that it could not tell (OQ333 D1, D5)
+        // the search tries, so the compiler says in a notice that it could not tell (checks.md, "An error shows how; what the compiler cannot settle is a notice")
         val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
         assertTrue(boundOnARequest in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnARequest`")
         val unbounded = pharmacy.replace(boundOnAFill, "").replace(boundOnARequest, "never (FillPrescription where quantity > prescription.quantity)")

@@ -110,7 +110,7 @@ The decisions of the last ten days were taken one case at a time, but they add u
 
 - **Proven safe.** A proof may range over any set of states that includes every reachable state. A proof may therefore assume the constraints that hold at the moment of the question (the `Moment`), and the facts that the rules guarantee by induction (`InvariantFacts`). A proof over more states than the reachable ones is still a proof.
 - **Error.** An error needs a run that shows the failure: a sequence of requests and ticks that starts with no stored records and ends in the failure (the witness search). An example that the shapes allow but no run can reach is not enough.
-- **Could not tell.** Everything else. Velle turns this outcome into a notice, never a failed compile (OQ333, decision D1).
+- **Could not tell.** Everything else. Velle turns this outcome into a notice, never a failed compile (`wiki/Normative/checks.md`, "An error shows how; what the compiler cannot settle is a notice").
 
 The principle under both rules is the one decided on 2026-12-12: a false alarm is worse than an unchecked case, because a false alarm stops an author from running a valid spec.
 

@@ -16,7 +16,7 @@ import velle.VelleRuntimeError
 import velle.VelleSystem
 
 /*
- * The runtime's check of a witness (OQ333 D4). The witness search proposes a sequence of steps from empty books, and runs each step with the tableau
+ * The runtime's check of a witness (checks.md, "Searching for a sequence of requests"). The witness search proposes a sequence of steps from empty books, and runs each step with the tableau
  * solver's own evaluator. A witness is shown to an author only when Velle's runtime agrees with every step:
  * - For each step, the books before the step are put into a fresh runtime, each record seeded as an engineer's own code seeds one, at the clock of the
  *   books. The step's move then runs through the runtime's public surface: an act through `commit`, a tick through `tick` after the clock moves, and a
