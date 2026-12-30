@@ -46,6 +46,18 @@ sealed interface RuntimeConfirmation {
     data class NotConfirmed(val why: String) : RuntimeConfirmation
 }
 
+/** What the runtime said of the records a notice shows. */
+sealed interface RecordsConfirmation {
+    /** The runtime set off the firing from the records and ended the firing as the notice says. */
+    data object Confirmed : RecordsConfirmation
+
+    /** The runtime set off the firing from the records and ended the firing otherwise, as [why] says. */
+    data class Contradicted(val why: String) : RecordsConfirmation
+
+    /** The runtime cannot set off the firing from the records alone, or cannot seed the records, as [why] says. */
+    data class NotReplayed(val why: String) : RecordsConfirmation
+}
+
 class RuntimeWitness(private val model: Model) {
     private val values = ExampleForVelle(model)
     private val secondsPerDay = BigDecimal(86_400)
@@ -54,6 +66,50 @@ class RuntimeWitness(private val model: Model) {
         firstDisagreement(found, expected)?.let { why -> RuntimeConfirmation.NotConfirmed(why) } ?: RuntimeConfirmation.Confirmed
     } catch (failure: Exception) {
         RuntimeConfirmation.NotConfirmed("the runtime failed: ${failure.message}")
+    }
+
+    /**
+     * Whether the runtime ends the firing of [rule] from [records] as [expected] says. The records are the books in which the prover found the firing,
+     * with the firing's own record first: the arriving act, with the parts that arrive with it, for a rule that a request sets off; otherwise the
+     * stored record the rule fires for. The firing is set off as the rule's trigger sets the firing off: the act through `commit`, or the rule's
+     * schedule through `tick`. A rule in the exit form, and a rule that fires after a commit with no schedule, cannot be set off from records alone.
+     */
+    fun confirmRecords(records: Example, rule: String, expected: ExpectedRefusal): RecordsConfirmation = try {
+        when (val firing = firingFrom(records, rule)) {
+            is FiringFromRecords.CannotBeSetOff -> RecordsConfirmation.NotReplayed(firing.why)
+            is FiringFromRecords.SetOff -> replayed(firing, expected)
+        }
+    } catch (failure: Exception) {
+        RecordsConfirmation.NotReplayed("the runtime failed: ${failure.message}")
+    }
+
+    private fun replayed(firing: FiringFromRecords.SetOff, expected: ExpectedRefusal): RecordsConfirmation {
+        val run = RunInTheRuntime(firing.booksBefore, clockOf(firing.move) ?: firing.booksBefore.now)
+        return run.system.scope {
+            run.seedTheBooks()?.let { why -> return@scope RecordsConfirmation.NotReplayed(why) }
+            run.perform(firing.move).disagreementWith(expected)?.let { why -> RecordsConfirmation.Contradicted(why) } ?: RecordsConfirmation.Confirmed
+        }
+    }
+
+    private fun firingFrom(records: Example, rule: String): FiringFromRecords {
+        val declared = model.rules[rule] ?: return FiringFromRecords.CannotBeSetOff("the spec has no rule $rule")
+        if (declared.leaving) return FiringFromRecords.CannotBeSetOff("a rule in the exit form fires for a record that left its condition since an earlier moment")
+        val firesOnACommit = declared.preposition != "after" && declared.triggers.all { trigger -> trigger == "commit" }
+        if (firesOnACommit) return arrivalFrom(records)
+        val schedule = declared.triggers.firstOrNull { trigger -> trigger != "commit" }
+            ?: return FiringFromRecords.CannotBeSetOff("the rule fires after a commit and on no schedule")
+        return FiringFromRecords.SetOff(records, WitnessMove.Tick(schedule, records.now, records.today, "the schedule $schedule ticks"))
+    }
+
+    /** The act that arrives in [records], its first record, with the parts that arrive with the act, and the books before the act arrives. */
+    private fun arrivalFrom(records: Example): FiringFromRecords {
+        val act = records.record(0)?.takeIf { record -> record.shape in model.exposed }
+            ?: return FiringFromRecords.CannotBeSetOff("the rule is set off by another rule's write, not by an arriving request")
+        val partShapes = model.closureShapes(act.shape)
+        val arriving = listOf(act) + records.records.filter { record -> record.id != act.id && record.shape in partShapes && record.links.values.contains(act.id) }
+        val arrivingIds = arriving.map { record -> record.id }.toSet()
+        val booksBefore = Example(records.records.filter { record -> record.id !in arrivingIds }, records.now, records.today, records.showClock)
+        return FiringFromRecords.SetOff(booksBefore, WitnessMove.ActArrives(act.shape, arriving, "a ${act.shape} arrives"))
     }
 
     private fun firstDisagreement(found: WitnessResult.Found, expected: ExpectedRefusal): String? {
@@ -243,6 +299,15 @@ class RuntimeWitness(private val model: Model) {
         /** The value of a part's reference to the act it arrives with, which the runtime fills in itself. */
         val PART_OF_THE_ACT = Any()
     }
+}
+
+/** How the runtime sets off a firing from the records a notice shows. */
+private sealed interface FiringFromRecords {
+    /** [move] sets the firing off from [booksBefore]. */
+    data class SetOff(val booksBefore: Example, val move: WitnessMove) : FiringFromRecords
+
+    /** The runtime cannot set the firing off from the records alone, as [why] says. */
+    data class CannotBeSetOff(val why: String) : FiringFromRecords
 }
 
 /** A firing that a constraint refused: [rule] is null for the act's own transaction, and [constraint] is the constraint's number, counted from 1. */

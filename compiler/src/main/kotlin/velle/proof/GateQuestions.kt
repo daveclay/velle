@@ -29,6 +29,12 @@ sealed interface GateVerdict {
      */
     data class NotReached(val state: Example?, val limit: WitnessSearchLength) : GateVerdict
 
+    /**
+     * The prover found books in which the firing meets a member, but the runtime, set off from those books, does not stop the firing at the gate, so
+     * the prover cannot tell whether a firing meets a member.
+     */
+    data object CouldNotTell : GateVerdict
+
     /** The engine does not answer gate questions, and the check asks its own question instead. */
     data object NotAsked : GateVerdict
 }
