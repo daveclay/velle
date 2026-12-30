@@ -1,5 +1,6 @@
 package velle.prover.engine
 
+import velle.prover.tableau.ExDateTime
 import velle.prover.tableau.ExNumber
 import velle.prover.tableau.Example
 import velle.prover.tableau.ExampleRecord
@@ -67,10 +68,94 @@ class NoticeRecordsReplayTest {
     }
 
     @Test
-    fun `the runtime cannot set off a firing after a commit with no schedule from records alone`() {
+    fun `the runtime cannot set off a firing after a commit from a stored record that no request moves in itself`() {
         val records = Example(listOf(gadget(0, 0)))
         val answer = RuntimeWitness(afterCommitGadgets).confirmRecords(records, "Wear", ExpectedRefusal.ByConstraint("Wear", 1))
         assertIs<RecordsConfirmation.NotReplayed>(answer)
+        assertTrue("'Wear'" in answer.why && "which request" in answer.why, answer.why)
+    }
+
+    /**
+     * A rule after the commit of a request, with no schedule: the request arrives through `commit`, and the firing behind the boundary runs after it. The
+     * books keep the request, since a transient request is gone before a firing behind the boundary could read it.
+     */
+    private val afterTheRequest = Model(Parser.parse("""
+        shape Gadget { weight: integer }
+        never (Gadget where weight < 0)
+        act Use { gadget: one Gadget }
+        rule Apply when Use after commit { gadget.weight = gadget.weight - 1 }
+    """.trimIndent()))
+
+    @Test
+    fun `the runtime confirms records whose request sets off a firing after its commit that the constraint refuses`() {
+        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val records = Example(listOf(use, gadget(1, 0)))
+        assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(afterTheRequest).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
+    }
+
+    @Test
+    fun `the runtime contradicts records whose request sets off a firing after its commit that the constraint keeps`() {
+        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val records = Example(listOf(use, gadget(1, 4)))
+        assertIs<RecordsConfirmation.Contradicted>(RuntimeWitness(afterTheRequest).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
+    }
+
+    /** A rule that a write sets off, over a record that a request makes: the request that makes the record moves it into the condition. */
+    private val madeByARequest = Model(Parser.parse("""
+        act Crate { load: integer }
+        never (Crate where load > 10)
+        rule Overfill when (Crate where load >= 5) { load = load + 6 }
+    """.trimIndent()))
+
+    private fun crate(load: Int) = ExampleRecord(0, "Crate", "Crate #0", mapOf("load" to ExNumber(BigDecimal(load), true)))
+
+    @Test
+    fun `the runtime confirms records whose request makes the record that enters the condition`() {
+        val records = Example(listOf(crate(5)))
+        assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(madeByARequest).confirmRecords(records, "Overfill", ExpectedRefusal.ByConstraint("Overfill", 1)))
+    }
+
+    /** A rule in the exit form on a schedule: a tick fires the rule for a record that was in the condition at the schedule's previous tick and is not now. */
+    private val lapsingPasses = Model(Parser.parse("""
+        shape Pass { validUntil: Date, lapses: integer initially 0 }
+        shape ValidPass = Pass where validUntil >= today
+        never (Pass where lapses > 1)
+        rule Lapse when leaving ValidPass on Daily { lapses = lapses + 2 }
+    """.trimIndent()))
+
+    private val lapsingByHand = Model(Parser.parse("""
+        shape Pass { cancelled: boolean, lapses: integer initially 0 }
+        shape ValidPass = Pass where not cancelled
+        never (Pass where lapses > 1)
+        rule Lapse when leaving ValidPass on Daily { lapses = lapses + 2 }
+    """.trimIndent()))
+
+    private val today = velle.prover.tableau.ExDate(BigDecimal(20_000))
+    private val now = ExDateTime(BigDecimal("20000.5"))
+
+    private fun pass(validUntilDaysBefore: Int, lapses: Int) = ExampleRecord(0, "Pass", "Pass #0", mapOf(
+        "validUntil" to velle.prover.tableau.ExDate(BigDecimal(20_000 - validUntilDaysBefore)),
+        "lapses" to ExNumber(BigDecimal(lapses), true),
+    ))
+
+    @Test
+    fun `the runtime confirms records whose pass lapsed since an earlier tick and the lapse breaks the constraint`() {
+        val records = Example(listOf(pass(validUntilDaysBefore = 1, lapses = 0)), now, today)
+        assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(lapsingPasses).confirmRecords(records, "Lapse", ExpectedRefusal.ByConstraint("Lapse", 1)))
+    }
+
+    @Test
+    fun `the runtime contradicts records whose pass lapses without breaking the constraint`() {
+        val records = Example(listOf(pass(validUntilDaysBefore = 1, lapses = -5)), now, today)
+        assertIs<RecordsConfirmation.Contradicted>(RuntimeWitness(lapsingPasses).confirmRecords(records, "Lapse", ExpectedRefusal.ByConstraint("Lapse", 1)))
+    }
+
+    @Test
+    fun `the runtime cannot replay records whose record left the condition by a change of its fields`() {
+        val cancelled = ExampleRecord(0, "Pass", "Pass #0", mapOf("cancelled" to velle.prover.tableau.ExBool(true), "lapses" to ExNumber(BigDecimal(0), true)))
+        val answer = RuntimeWitness(lapsingByHand).confirmRecords(Example(listOf(cancelled), now, today), "Lapse", ExpectedRefusal.ByConstraint("Lapse", 1))
+        assertIs<RecordsConfirmation.NotReplayed>(answer)
+        assertTrue("'Lapse'" in answer.why, answer.why)
     }
 }
 
@@ -123,9 +208,22 @@ class NoticeAfterTheRuntimesCheckTest {
     }
 
     @Test
-    fun `a gate notice keeps the prover's records when the runtime cannot set the firing off from records alone`() {
+    fun `a gate notice keeps the prover's records when the runtime cannot set the firing off from records alone, and says why`() {
         val verdict = assertIs<velle.proof.GateVerdict.NotReached>(gateOf(RecordsConfirmation.NotReplayed("another rule's write sets the rule off")))
         assertTrue(verdict.state != null, "the notice shows no records")
+        assertEquals("another rule's write sets the rule off", verdict.untried)
+    }
+
+    @Test
+    fun `a constraint notice keeps the prover's records when the runtime cannot set the firing off from records alone, and says why`() {
+        val verdict = assertIs<velle.proof.ConstraintVerdict.NotReached>(twoFlagsVerdictOf(RecordsConfirmation.NotReplayed("another rule's write sets the rule off")))
+        assertTrue(verdict.state != null, "the notice shows no records")
+        assertEquals("another rule's write sets the rule off", verdict.untried)
+    }
+
+    @Test
+    fun `a notice whose records the runtime confirms says nothing of an untried run`() {
+        assertEquals(null, assertIs<velle.proof.GateVerdict.NotReached>(gateOf(RecordsConfirmation.Confirmed)).untried)
     }
 
     @Test
