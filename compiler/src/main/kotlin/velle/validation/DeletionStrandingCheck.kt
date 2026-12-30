@@ -40,11 +40,21 @@ private fun Validator.checkDeletersStrandingLeaver(rule: RuleDecl) {
     val leftRefinement = (rule.condition as? RefName)?.name
     for (site in model.deleteSites) {
         if (site.shape != base) continue
-        if (leftRefinement != null && leftRefinement != base && deleteExcludes(site, leftRefinement)) continue
-        diagnostics.add(Diagnostic("V28", "${deleteSiteLabel(site)}, and '${rule.name}' reads the " +
-            "leaver ${if (rule.preposition == "after") "after commit" else "at a tick"} — a " +
-            "deleted instance does not survive the transaction boundary the rule declares " +
-            "(OQ37; the V17 mirror). React on-commit as a last reader, or hang the durable " +
-            "reaction off the outcome record the deleting commit produces"))
+        val whyReached = whyTheDeleteReaches(site, leftRefinement, base) ?: continue
+        diagnostics.add(Diagnostic("V28", "${deleteSiteLabel(site)}, and $whyReached, and '${rule.name}' runs " +
+            "${if (rule.preposition == "after") "after the commit" else "at a later tick"}, when the deleted record is " +
+            "gone, and reads the record that left '${leftRefinement ?: base}'; let '${rule.name}' run in the deleting " +
+            "transaction, with no 'after commit' or schedule, condition '${site.rule.name}' so it never deletes a member " +
+            "of '${leftRefinement ?: base}', or keep what the rule needs on a record the deleting commit makes (Reference §13)"))
     }
+}
+
+/**
+ * Why the delete at [site] can hand a later rule a record that left [leftRefinement], as a clause: the prover's
+ * example, or why the prover could not tell. Null when the prover proves the delete never reaches a member. A rule
+ * over the bare [base] is handed every deleted record.
+ */
+private fun Validator.whyTheDeleteReaches(site: DeleteSite, leftRefinement: String?, base: String): String? {
+    if (leftRefinement == null || leftRefinement == base) return "it can delete any '$base'"
+    return deleteReachingInWords(deleteReaching(site, leftRefinement), leftRefinement)
 }
