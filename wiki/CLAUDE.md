@@ -90,7 +90,7 @@ names the page alone, `[§5](Reference-05-Scalars)`, never a folder or `.md`.
   `Binding-API.md`, a pointer kept so old links to it still land.
 - `Implementation/`: notes on how Velle is built, as opposed to what the
   language means (Reference, Normative) or how to use it (Guides). The
-  folder holds no page while the pages on the prover are written. The reader is
+  folder holds `The-prover.md`. The reader is
   someone working on the compiler, so these pages name source files,
   functions, and tests, and may use a professional term once it is glossed
   at first use and in `GLOSSARY.md`. They
@@ -103,6 +103,13 @@ names the page alone, `[§5](Reference-05-Scalars)`, never a folder or `.md`.
   sidebar and the home page from the root only.
 
 A new page is linked from both `Home.md` and `_Sidebar.md`.
+
+The part of Velle that answers the validator's questions is "the prover"
+(Dave, 2026-12-27). Every page an author reads says "the prover". A page
+says "the tableau solver" only where the page describes how the prover
+works inside, so that a reader meets "the prover" first and meets the
+tableau solver only when the reader wants the internal workings, or wants
+to dig into why an error, an advisory, or a notice came back.
 
 Generated-Kotlin facts, what `commit` returns, how a read is composed, go in
 `Act-API.md` and `Read-API.md`, never in the Reference.

@@ -74,6 +74,12 @@ Walkthroughs that gather what the Reference and the normative documents settle, 
 - [[Comparing specs|Comparing-specs]] — reading two versions of a spec and saying what changed in the spec's own names: what was edited, what that changes elsewhere, what it does to a record like the ones the system keeps, and where in the spec each sentence comes from
 - [[Best practices|Best-practices]] — spellings that keep a spec readable: naming the parts of a long condition in a rule or a constraint as refinements, and when a condition can stay inline
 
+## Implementation
+
+How Velle is built, for someone working on the compiler.
+
+- [[The prover|The-prover]] — the part of Velle that answers the validator's questions: where the module sits, the questions it answers, the tableau solver inside it, the search for a sequence of requests, and the tests
+
 ## Working notes
 
 - [[Velle UI|Velle-UI]] — notes toward a declarative UI layer

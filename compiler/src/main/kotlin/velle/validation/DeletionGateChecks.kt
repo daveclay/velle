@@ -42,7 +42,13 @@ private fun Validator.checkGatedDelete(site: DeleteSite, refinementName: String)
         is GateVerdict.Reached -> diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and ${stepsLeadInWords(gate.steps, "a firing that deletes a member")}. $fix"))
         is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes. ${notReachedInWords(gate.state, gate.limit, "the rule deletes a member")}"))
         GateVerdict.NotAsked -> {
-            val whyReached = deleteReachingInWords(deleteReaching(site, refinementName), refinementName) ?: return
+            val verdict = deleteReaching(site, refinementName)
+            if (verdict.couldNotTell) {
+                diagnostics.add(Diagnostic.notice("V27", "$whatTheRuleDoes, and the compiler could not tell whether the rule deletes a " +
+                    "member, because ${verdict.notProvenInWords}. The runtime stops a transaction that deletes a member (Reference §8)"))
+                return
+            }
+            val whyReached = deleteReachingInWords(verdict, refinementName) ?: return
             diagnostics.add(Diagnostic("V27", "$whatTheRuleDoes, and $whyReached. $fix"))
         }
     }

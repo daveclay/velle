@@ -18,6 +18,25 @@ internal fun Validator.leavesItsCondition(rule: RuleDecl): ProverVerdict =
  */
 internal fun Validator.isGuarded(rule: RuleDecl): Boolean = leavesItsCondition(rule).checkAddsNothing
 
+/** What the prover answered about whether [rule]'s body takes its record out of its condition. */
+internal enum class GuardAnswer { GUARDED, NOT_GUARDED, COULD_NOT_TELL }
+
+/**
+ * Whether [rule] is guarded, is shown not to be, or the prover could not tell. A check refuses only a rule shown not
+ * to be guarded; for a rule the prover could not judge, the check gives a notice and the spec compiles.
+ */
+internal fun Validator.guardAnswer(rule: RuleDecl): GuardAnswer {
+    val verdict = leavesItsCondition(rule)
+    return when {
+        verdict.checkAddsNothing -> GuardAnswer.GUARDED
+        verdict.couldNotTell -> GuardAnswer.COULD_NOT_TELL
+        else -> GuardAnswer.NOT_GUARDED
+    }
+}
+
+/** The clause after "because" that says why the prover could not tell whether [rule] is guarded. */
+internal fun Validator.whyGuardUntold(rule: RuleDecl): String = leavesItsCondition(rule).notProvenInWords ?: ""
+
 /**
  * Whether [rule]'s condition has a part that says something has not happened yet: a conjunct written with `not`.
  * The author's mark that the rule is meant to fire once per record, which V2 then holds the body to.
@@ -56,6 +75,22 @@ private fun Validator.afterCommitProblem(rule: RuleDecl, verdict: ProverVerdict,
     }
 }
 
+/**
+ * V4 for [rule], which fires `after commit`. When the prover could not tell whether the body takes the record out of
+ * its condition, the guard half is a notice and only a missing backup schedule is an error.
+ */
+private fun Validator.checkAfterCommit(rule: RuleDecl, verdict: ProverVerdict, noSchedule: Boolean) {
+    if (verdict.couldNotTell && !heldToItsGuardByV2(rule)) {
+        diagnostics.add(Diagnostic.notice("V4", "rule '${rule.name}' fires 'after commit', in a transaction of its own, and the " +
+            "compiler could not tell whether its body takes the record out of its condition, because ${verdict.notProvenInWords}. " +
+            "If the body does not, a firing lost between the commit and the rule would never be found (Reference §18)"))
+        if (noSchedule) diagnostics.add(Diagnostic("V4", "rule '${rule.name}' fires 'after commit' with no backup schedule, so a " +
+            "lost firing would never be retried; add a schedule beside it, 'after commit, Hourly' (Reference §18)"))
+        return
+    }
+    afterCommitProblem(rule, verdict, noSchedule)?.let { problem -> diagnostics.add(Diagnostic("V4", problem)) }
+}
+
 /** Whether V2 holds [rule] to taking its record out of its condition: its condition has a `not` part and it fires on entering. */
 private fun Validator.heldToItsGuardByV2(rule: RuleDecl): Boolean = marksItselfGuarded(rule) && !rule.leaving
 
@@ -65,7 +100,7 @@ internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
     if (reEvaluates) {
         val verdict = leavesItsCondition(rule)
         if (!verdict.isFault) {
-            if (rule.preposition == "after") afterCommitProblem(rule, verdict, schedules.isEmpty())?.let { problem -> diagnostics.add(Diagnostic("V4", problem)) }
+            if (rule.preposition == "after") checkAfterCommit(rule, verdict, schedules.isEmpty())
             if (heldToItsGuardByV2(rule)) checkDisarm(rule, verdict)
         }
     }
@@ -81,6 +116,12 @@ internal fun Validator.checkBoundaryAndDisarm(rule: RuleDecl) {
  */
 private fun Validator.checkDisarm(rule: RuleDecl, verdict: ProverVerdict) {
     if (verdict.checkAddsNothing) return
+    if (verdict.couldNotTell) {
+        diagnostics.add(Diagnostic.notice("V2", "rule '${rule.name}' says in its condition that something has not happened yet, " +
+            "and the compiler could not tell whether its body takes the record out of that condition, because " +
+            "${verdict.notProvenInWords}. If the body does not, the rule fires again for the same record (Reference §18)"))
+        return
+    }
     val message = if (verdict.exampleInWords != null) {
         "rule '${rule.name}' never leaves its trigger state, so it would fire again for the same record: ${whyNotGuarded(verdict)}; " +
             "make the body change what its condition reads so the condition becomes false, for example by creating the record " +

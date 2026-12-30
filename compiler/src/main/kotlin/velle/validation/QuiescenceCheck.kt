@@ -7,9 +7,26 @@ import velle.*
 internal fun Validator.checkQuiescence() {
     val commitRules = model.rules.values.filter { rule -> firesOnCommit(rule) || rule.preposition == "after" }
     val rulesFiredBy = commitRules.associateWith { rule -> rulesFiredByCommitsOf(rule, commitRules) }
-    for (cascade in cyclesIn(rulesFiredBy)) {
-        if (!cascadeBroken(cascade)) diagnostics.add(Diagnostic("V16", cascadeMessage(cascade)))
+    for (cascade in cyclesIn(rulesFiredBy)) checkCascade(cascade)
+}
+
+/**
+ * V16 for one [cascade]: an error when every rule of it is shown not to make its own condition false, and a notice
+ * when no rule is proven to and the compiler could not tell for some of them.
+ */
+private fun Validator.checkCascade(cascade: List<RuleDecl>) {
+    val answers = cascade.map { rule -> guardAnswer(rule) }
+    if (GuardAnswer.GUARDED in answers) return
+    val untold = cascade.filter { rule -> guardAnswer(rule) == GuardAnswer.COULD_NOT_TELL }
+    if (untold.isEmpty()) {
+        diagnostics.add(Diagnostic("V16", cascadeMessage(cascade)))
+        return
     }
+    val firstUntold = untold.first()
+    val cycle = if (cascade.size == 1) "rule '${firstUntold.name}' fires from what it creates itself, round and round"
+        else "rules ${cascade.joinToString(", ") { rule -> "'${rule.name}'" }} each fire from what the one before creates, round and round"
+    diagnostics.add(Diagnostic.notice("V16", "$cycle, and the compiler could not tell whether '${firstUntold.name}' makes its own " +
+        "condition false, because ${whyGuardUntold(firstUntold)}. If no rule of the cycle does, the rules fire without end (Reference §18)"))
 }
 
 /** The [commitRules] a commit that [rule] produces can make fire. */
@@ -17,10 +34,6 @@ internal fun Validator.rulesFiredByCommitsOf(rule: RuleDecl, commitRules: List<R
     val produced = possibleCommits.filter { commit -> commit.byRule === rule }
     return commitRules.filter { fired -> produced.any { commit -> affects(commit, fired) } }
 }
-
-/** Some rule of [cascade] makes its own condition false when it fires (V2's question), which deleting its subject does. */
-private fun Validator.cascadeBroken(cascade: List<RuleDecl>): Boolean =
-    cascade.any { rule -> isGuarded(rule) }
 
 /** V16: rules that each fire from what the one before creates, with no guard among them. */
 private fun Validator.cascadeMessage(rules: List<RuleDecl>): String {

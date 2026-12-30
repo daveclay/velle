@@ -226,7 +226,7 @@ The test "a never on Unpaired with a guarded rule over a unique key" in `compile
 
 *The consequence of the serialization-domain design ([`evaluation.md`](evaluation) [U3](evaluation#the-universal-transaction); [`checks.md`](checks) [A5](checks#a5--contention-width)) that decides why the width warning is an advisory.*
 
-A **wide domain** (a *widening*) is the fail-closed answer the derivation gives when a read correlates to no key: rather than guess which rows the read depends on, the compiler declares that every commit touching this shape shares one queue. The [A5](checks#a5--contention-width) check warns, naming the read and the declaration carrying it, and lists the discharges: correlate the read (a model fact the model was missing), move the rule to a schedule, or declare `tolerates contention`. Two very different authors receive that warning, and advisory-versus-required is a decision about which of them to serve by default.
+A **wide domain** (a *widening*) is the safe answer the derivation gives when a read correlates to no key: rather than guess which rows the read depends on, the compiler declares that every commit touching this shape shares one queue. The [A5](checks#a5--contention-width) check warns, naming the read and the declaration carrying it, and lists the discharges: correlate the read (a model fact the model was missing), move the rule to a schedule, or declare `tolerates contention`. Two very different authors receive that warning, and advisory-versus-required is a decision about which of them to serve by default.
 
 **The author who meant it: serialization is the feature.** Some computations are serial by nature, and no compiler setting can make them concurrent:
 

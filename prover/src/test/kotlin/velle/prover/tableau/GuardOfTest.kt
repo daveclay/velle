@@ -666,4 +666,22 @@ class GuardOfTest {
         )
         assertIs<GuardAnswer.CouldNotTell>(answer)
     }
+
+    @Test
+    fun `a rule over every record that creates another record of its shape is not guarded, though the run of its cascade never ends`() {
+        // V16's RuleFiresAgainTest: the cascade of Copy never ends, so the run that confirms follows only the rule's own commit.
+        notGuarded(
+            """
+            act Ticket {
+                title: text
+            }
+
+            rule Copy when Ticket {
+                Ticket from { title: title }
+            }
+            """,
+            "Copy",
+            AssumedConstraints.None,
+        )
+    }
 }
