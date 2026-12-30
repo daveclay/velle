@@ -1,6 +1,6 @@
 # OQ336 — Which refusals of the checks of deleting a record stay errors
 
-**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 is decided, and D2 to D6 await him.
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 to D3 are decided, and D4 to D6 await him.
 
 **In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
 
@@ -53,7 +53,7 @@ A rule deletes one record per firing. A rule that should delete every line item 
 
 **Decided:** a delete through a collection is allowed (Dave, 2026-12-30). `delete order.lineItems` is the only way to delete several records, and authors need one. The compiler treats the statement as a delete of each record in the collection, and every check of deleting a record judges the statement as it judges a delete of one record. V24 (deleting a record) checks whether each record could be held by a required reference, as if any record of the collection could be. The other four forms of this decision, a delete of a value, a delete of a transient act, two deletes of one record in one body, and a write and a delete of one record in one body, stay errors (Dave, 2026-12-30). For a rule that fires without a request and deletes through a collection, V24 accepts a filter on the delete, such as `delete (order.lineItems where this is not held)`, as the way to say that records still pointed at are skipped (Dave, 2026-12-30).
 
-### D2. A write and a delete of one shape in two rules at one commit are judged by record, not by shape (V23)
+### D2. A write and a delete of one shape in two rules at one commit are judged by record, not by shape (V23) · Decided 2026-12-30
 
 Does V23 stop refusing every write and delete of one shape that two rules make at one commit, and refuse only when the prover shows that the two can reach the same record?
 
@@ -79,7 +79,22 @@ The prover can ask whether `other` and `task` can be the same record. In this sp
 - Pro: no spec with a write and a delete of one shape at one commit ever reaches the runtime.
 - Con: specs that run fine stay refused, and the author must split the request in two.
 
-### D3. Two rules that may delete one record at one commit follow OQ333's D1 (V23)
+**Decided:** V23 refuses unless the prover proves that the two rules reach different records (Dave, 2026-12-30). This is the stricter reading, and it replaces the recommendation's notice for the case the prover cannot tell. When the prover shows that the two rules can reach one record, the message shows the example. A spec that can say the records differ is accepted, such as this merge:
+
+```
+act Account { owner: text, balance: decimal initially 0 }       -- an Account record
+transient act Merge { survivor: one Account,                    -- the account that stays
+                      duplicate: one Account }                  -- the account that goes away
+never (Merge where survivor == duplicate)                       -- refuses a merge of an account with itself
+rule KeepTotal when Merge {
+    survivor.balance = survivor.balance + duplicate.balance     -- writes the surviving account
+}
+rule DropDuplicate when Merge { delete duplicate }              -- deletes the other account: accepted
+```
+
+Without the `never`, the prover shows a request that names one account twice, and V23 refuses the spec with that example.
+
+### D3. Two rules that may delete one record at one commit follow OQ333's D1 (V23) · Decided 2026-12-30
 
 When two rules that one request sets off each delete a record of one shape, and the prover cannot tell whether the two can be the same record, is the result a notice, as OQ333's D1 decides?
 
@@ -102,6 +117,8 @@ In `V23-two-deleters.velle` the prover shows the example in which `task` and `ot
 **If V23 refuses here**
 - Pro: no such request is ever turned away.
 - Con: a spec that may be fine is refused for a reason the compiler cannot show.
+
+**Decided:** V23 refuses unless the prover proves that the two rules delete different records (Dave, 2026-12-30), as D2 decides for a write and a delete. When the prover cannot tell, the spec is refused, not given a notice: no sensible spec has two rules delete one record at one commit, since each delete would set off a `when deleted` rule and nothing says whether that rule fires once or twice.
 
 ### D4. A rule without a request that deletes a record others may point at stays an error unless the rule says what happens to them (V24)
 
