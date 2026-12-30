@@ -1,6 +1,6 @@
 # OQ333 — Where the condition solver gives Velle better validation than the checks that ask the SMT solver
 
-**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs Dave's decision on the build question B2 in §6. Every decision, D1 to D9, and B1 are decided, and D3 moved to OQ335. The build is under way. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
+**Status:** opened 2026-12-15, when Dave asked for the condition solver to replace the SMT solver. Needs no decision: D1 to D9 and B1 are decided, D3 moved to OQ335, and B2 to OQ336. The build is under way. Stage 1 is done. Stage 2 is built on the branch `tableau-prover` and is not merged (§2.5, §4).
 
 **In plain terms:** when Velle compiles a spec, Velle checks the spec by asking a general-purpose logic engine whether certain situations can happen. Dave built a second engine that reasons about Velle's own concepts directly and proves more. This OQ decides, check by check, which of Velle's checks the new engine takes over, which new checks the new engine brings, and what Velle tells the author when the new engine cannot decide.
 
@@ -622,16 +622,4 @@ D7 names the behaviour "the prover" in the wiki. The code still says "condition 
 
 **Decided:** yes (Dave, 2026-12-27). The code uses "prover", because "condition" is overused and "prover" is more specific and distinct. The module becomes `:prover` and the package `velle.prover`, after stage 4 removes `ConditionProver`.
 
-### B2. Does D1 reach the coarse checks, which refuse a pattern by its form?
-
-D1 decided that where the compiler cannot prove a spec valid, the compile does not fail and a notice says what the compiler could not check. The build turns into notices the questions that the prover leaves open, such as the "cannot prove" messages of V1 (two changes meet at one commit), V2 (a rule fires too often, too late, or never), and V18 (acts and their requests). D1's proposed changes also list checks that fail closed by the form of the spec, with no question to the prover: V23, V24, V25, and V28 (deleting a record), which `checks.md` marks *coarse*. Those checks refuse a pattern that a finer analysis might accept, such as a delete inside a `for each` block. Does D1 turn the refusals of the coarse checks into notices too, or only the questions the prover leaves open?
-
-**Recommendation:** only the questions the prover leaves open. A coarse check refuses a form whose meaning the compiler does not define, which the design principle "the compiler errors when a statement's meaning is undefined" keeps an error. Each coarse check is widened later, one form at a time, as `checks.md` says calibration does.
-
-**If D1 reaches the coarse checks**
-- Pro: every refusal that a finer analysis might lift stops failing the compile.
-- Con: a spec whose meaning is undefined, such as a delete and a write of one record at one commit, compiles, and the runtime meets the case.
-
-**If D1 stays with the prover's questions**
-- Pro: a refusal of a form keeps telling the author to restructure, as today.
-- Con: a legitimate spec that a coarse check refuses still cannot run until the check is refined.
+### B2. Moved to OQ336 on 2026-12-30.
