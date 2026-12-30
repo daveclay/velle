@@ -41,7 +41,7 @@ Some checks ask whether a rule can do something forbidden in the records that th
 - Records found with no sequence that leads to them make the problem a notice. The records may be ones that no request can produce, so the spec compiles. The notice shows the records, names the length of the sequences that the prover tried, and names the switch that tries longer ones.
 - No such records make the rule pass.
 
-Every compile tries sequences of up to 6 steps. `velle validate --search-longer` tries sequences of up to 12 steps. The search is limited by the length of a sequence and by how many sets of records the prover keeps while searching, never by time, so a spec gets the same answer on every machine. [V5](#v5--freeze-disjointness), [V27](#v27--the-deletion-gate), [V10](#v10--never-obligations-and-spend-tracking), [V26](#v26--deleters-join-never-induction), [V29](#v29--a-firing-with-no-caller-joins-never-induction), and [V41](#v41--a-rule-and-a-constraint-that-cannot-both-take-effect) search this way. The runtime also confirms every record that a notice shows, so a notice never shows records that the runtime would read differently.
+Every compile tries sequences of up to 6 steps. `velle validate --search-longer` tries sequences of up to 12 steps. The search is limited by the length of a sequence and by how many sets of records the prover keeps while searching, never by time, so a spec gets the same answer on every machine. [V5](#v5--freeze-disjointness), [V27](#v27--the-deletion-gate), [V10](#v10--never-obligations-and-spend-tracking), [V26](#v26--deleters-join-never-induction), [V29](#v29--a-firing-with-no-caller-joins-never-induction), and [V41](#v41--a-rule-and-a-constraint-that-cannot-both-take-effect) search this way.
 
 ## The checks by category
 
