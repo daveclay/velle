@@ -1,6 +1,6 @@
 # OQ336 — Which refusals of the checks of deleting a record stay errors
 
-**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs no decision: D1 to D6 are decided, and the build of §3 awaits Dave's word to start.
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D7 awaits him, found during the build. D1 to D6 are decided, and the build of §3 is under way.
 
 **In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
 
@@ -208,9 +208,44 @@ This spec is from `compiler/src/test/kotlin/velle/rules/DeleteValidatorTest.kt`,
 
 **Decided:** V28 refuses when the prover cannot tell (Dave, 2026-12-30), as the changed recommendation says.
 
+### D7. A nightly delete through a collection skips held records with a refinement in its filter, `delete (order.lineItems where FreeLineItem)`
+
+How does a rule that fires without a request say, in the filter of a delete through a collection, that it skips the records still pointed at?
+
+D1 accepted the spelling `delete (order.lineItems where this is not held)`. The build found that the spelling does not mean that. Inside a filter, `this` is the record the rule fires for, not each record of the collection: `(prescription.fills where fillNumber <= this.fillNumber)` in `examples/pharmacy/pharmacy.velle` reads `fillNumber` on each fill and `this.fillNumber` on the rule's own record. So `where this is not held` asks whether the order is held, and keeps or skips every line item at once.
+
+Velle has no word for "each record" inside a filter. A filter names a refinement to test each record, as `(this.invoices where Overdue)` does, and V24 already reads a refinement declared exactly `Shape where this is held` as the held test (`checks.md`, V24). The spelling that follows from both:
+
+```
+act Order { code: text, closing: boolean initially false }      -- an Order record
+act LineItem { order: one Order? initially required, sku: text } -- a line item of an order
+act Shipment { item: one LineItem }                              -- every Shipment must point at a line item
+shape FreeLineItem = LineItem where this is not held             -- a line item that no record points at
+rule SweepClosing when (Order where closing) on Nightly {        -- a nightly rule over closing orders
+    delete (lineItems where FreeLineItem)                        -- deletes each line item no Shipment points at
+}
+```
+
+V24 accepts the delete, because the filter names a refinement declared exactly `LineItem where this is not held`. Without the filter, V24 refuses the delete and names `Shipment.item`.
+
+**Recommendation:** accept a filter that names a refinement declared exactly `Shape where this is not held`, alone or joined to other tests with `and`. The spelling uses only what Velle already has, and the refinement's name says in the author's words which records the rule keeps.
+
+**If V24 accepts the refinement in the filter**
+- Pro: the author says which records are skipped, in a name of the author's own.
+- Con: the author declares a refinement for the purpose.
+
+**If Velle adds a word for each record inside a filter**
+- Pro: `where this is not held` could be written in place.
+- Con: a new word in every filter, and `this` in a filter would mean two things; that is a larger language question than OQ336.
+
+#### Proposed changes
+
+- `compiler/src/main/kotlin/velle/validation/ReferentialCompletenessCheck.kt`: V24 accepts a nightly delete through a collection whose filter names a refinement declared exactly `Shape where this is not held`.
+- `wiki/Reference/Reference-12-Assignment.md` and `checks.md` V24 show the spelling.
+
 ## 3. The build
 
-1. A delete through a collection (D1). The parser and the validator accept `delete order.lineItems`, and the runtime deletes each record of the collection in the one transaction. Every check of deleting a record judges each record as it judges a delete of one record. For a rule that fires without a request, V24 accepts a filter on the delete, `delete (order.lineItems where this is not held)`, and refuses the unfiltered delete when a record of the collection may be held.
+1. A delete through a collection (D1). The parser and the validator accept `delete order.lineItems`, and the runtime deletes each record of the collection in the one transaction. Every check of deleting a record judges each record as it judges a delete of one record. For a rule that fires without a request, V24 refuses the unfiltered delete when a record of the collection may be held, and accepts the filter D7 decides.
 2. V23's other four forms in one body stay errors (D1). Their catalogue specs stay as they are.
 3. Two rules at one commit (D2, D3). V23 asks the prover whether the two rules can reach the same record. V23 refuses unless the prover proves the records different, and the message shows the example when the prover has one. A spec whose constraints keep the records apart, such as the merge spec of D2, compiles.
 4. V24 (D4) keeps refusing a rule without a request that deletes a record others may point at, unless the rule says `this is not held` or deletes the pointing records. A test pins the refusal.
