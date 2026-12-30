@@ -222,5 +222,5 @@ This spec is from `compiler/src/test/kotlin/velle/rules/DeleteValidatorTest.kt`,
 
 - [ ] Accept and run a delete through a collection, judged record by record, with V24's filter for a rule without a request (§3, item 1).
 - [x] Judge two rules at one commit by record through the prover in V23, refusing unless the prover proves the records different (§3, item 3).
-- [ ] Pin V24's refusal, and V25's and V28's refusals when the prover cannot tell (§3, items 4 and 5).
+- [x] Pin V24's refusal, and V25's and V28's refusals when the prover cannot tell (§3, items 4 and 5).
 - [ ] Rewrite the category "Deleting a record" in `checks.md` and Reference §12, move the catalogue spec, and add an example (§3, items 6 and 7).
