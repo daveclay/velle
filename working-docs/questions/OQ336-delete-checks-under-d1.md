@@ -167,7 +167,7 @@ rule ApplyPurge when PurgeApplication { delete application }  -- V25 refuses: th
 
 This is `V25-delete-guard-evidence.velle`. Deleting the mark makes the deposit unapplied again, and `ApplyDeposit` adds the same deposit to the balance a second time. In this spec the prover shows the example, so V25 refuses with the example. `V25-delete-singular-read.velle` shows the second case of V25: a delete that leaves a read of one record, such as `(OpenFlag for this)`, with nothing to read. The question is only about a spec for which the prover cannot tell.
 
-**Recommendation:** yes, a notice, by OQ333's D1. The notice names the delete and the guard, so the author can add a condition that keeps the two apart.
+**Recommendation:** no. V25 refuses when the prover cannot tell, as D2 and D3 refuse for two rules at one commit (recommendation changed on 2026-12-30, after D2 and D3). A deposit applied twice is a silent failure: nothing turns the transaction away, and the balance is wrong. The message names the delete and the guard, and the author fixes the spec with a condition on the deleting rule that keeps the delete away from records the guard reads. An advisory does not fit either: no author intends a guard re-armed by a delete, and `checks.md` says under V25 that such a guard is not signable with `tolerates`. An author who wants the rule to fire again after the delete records the reversal as data.
 
 **If D1 holds here**
 - Pro: the rule of OQ333's D1 has no exception.
@@ -194,7 +194,7 @@ shape ExitLog { name: text }
 
 This spec is from `compiler/src/test/kotlin/velle/rules/DeleteValidatorTest.kt`, "C11 - an after-commit exit rule cannot read a deletion's leaver". The prover shows the example of an open Task that is dropped, so V28 refuses. Written without `after commit, Daily`, the rule runs inside the deleting transaction and reads the Task before the Task is gone, and V28 accepts the spec. The question is only about a spec for which the prover cannot tell.
 
-**Recommendation:** yes, a notice, by OQ333's D1.
+**Recommendation:** no. V28 refuses when the prover cannot tell, for the same reason as D2, D3, and D5 (recommendation changed on 2026-12-30). The failure costs less than D5's, because the runtime turns away the later rule's transaction rather than writing a wrong value, but the author has not said what the rule does with a record that is gone. The author fixes the spec by running the rule inside the deleting transaction, without `after commit` or a schedule, or by giving the deleting rule a condition that keeps the delete away from members of the condition.
 
 **If D1 holds here**
 - Pro: the rule of OQ333's D1 has no exception.
