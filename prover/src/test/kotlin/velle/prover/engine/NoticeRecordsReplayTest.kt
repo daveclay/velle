@@ -1,0 +1,141 @@
+package velle.prover.engine
+
+import velle.prover.tableau.ExNumber
+import velle.prover.tableau.Example
+import velle.prover.tableau.ExampleRecord
+import java.math.BigDecimal
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import velle.Model
+import velle.Parser
+
+/**
+ * The runtime's check of the records a notice shows (`RuntimeWitness.confirmRecords`). A notice of V5, V27 (a rule touches a record that it may not
+ * touch), V10, V26, V29, or V41 (constraints and the rules beside them) shows records with no sequence of requests that leads to them. The records are
+ * seeded in a fresh runtime, the firing is set off as the rule's trigger sets the firing off, and the runtime must end the firing as the notice says.
+ */
+class NoticeRecordsReplayTest {
+    private val nightlyGadgets = Model(Parser.parse("""
+        shape Gadget { weight: integer }
+        never (Gadget where weight < 0)
+        rule Wear when Gadget on Nightly { weight = weight - 1 }
+    """.trimIndent()))
+
+    private val requestedGadgets = Model(Parser.parse("""
+        shape Gadget { weight: integer }
+        never (Gadget where weight < 0)
+        transient act Use { gadget: one Gadget }
+        rule Apply when Use { gadget.weight = gadget.weight - 1 }
+    """.trimIndent()))
+
+    private val afterCommitGadgets = Model(Parser.parse("""
+        shape Gadget { weight: integer }
+        never (Gadget where weight < 0)
+        rule Wear when Gadget after commit { weight = weight - 1 }
+    """.trimIndent()))
+
+    private fun gadget(id: Int, weight: Int) = ExampleRecord(id, "Gadget", "Gadget #$id", mapOf("weight" to ExNumber(BigDecimal(weight), true)))
+
+    @Test
+    fun `the runtime confirms records for which a nightly firing breaks the constraint`() {
+        val records = Example(listOf(gadget(0, 0)))
+        assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(nightlyGadgets).confirmRecords(records, "Wear", ExpectedRefusal.ByConstraint("Wear", 1)))
+    }
+
+    @Test
+    fun `the runtime contradicts records for which the nightly firing keeps the constraint`() {
+        val records = Example(listOf(gadget(0, 5)))
+        val answer = RuntimeWitness(nightlyGadgets).confirmRecords(records, "Wear", ExpectedRefusal.ByConstraint("Wear", 1))
+        assertIs<RecordsConfirmation.Contradicted>(answer)
+        assertTrue("does not refuse" in answer.why, answer.why)
+    }
+
+    @Test
+    fun `the runtime confirms records whose arriving request sets off a firing the constraint refuses`() {
+        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val records = Example(listOf(use, gadget(1, 0)))
+        assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(requestedGadgets).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
+    }
+
+    @Test
+    fun `the runtime contradicts records whose arriving request the runtime accepts`() {
+        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val records = Example(listOf(use, gadget(1, 3)))
+        assertIs<RecordsConfirmation.Contradicted>(RuntimeWitness(requestedGadgets).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
+    }
+
+    @Test
+    fun `the runtime cannot set off a firing after a commit with no schedule from records alone`() {
+        val records = Example(listOf(gadget(0, 0)))
+        val answer = RuntimeWitness(afterCommitGadgets).confirmRecords(records, "Wear", ExpectedRefusal.ByConstraint("Wear", 1))
+        assertIs<RecordsConfirmation.NotReplayed>(answer)
+    }
+}
+
+/**
+ * What a notice shows after the runtime's check of its records. The two specs below draw a notice under the short search: the prover finds records for the
+ * failure, but no sequence of up to six steps leads to them. The runtime's answer is given to the refusal analysis, so each answer can be pinned.
+ */
+class NoticeAfterTheRuntimesCheckTest {
+    /** A ticket closes after seven bumps, and the rule `Late` writes the frozen note of a ticket bumped seven times: only eight steps reach that write. */
+    private val frozenNote = Model(Parser.parse("""
+        shape Ticket {
+            bumps: integer initially 0
+            note: text initially ""
+        }
+        shape Closed = Ticket where bumps >= 7 {
+            frozen note
+        }
+        transient act Open { title: text }
+        rule ApplyOpen when Open { Ticket from { } }
+        transient act Bump { ticket: one Ticket }
+        rule ApplyBump when Bump { ticket.bumps = ticket.bumps + 1 }
+        rule Late when (Ticket where bumps >= 7) { note = "late" }
+    """.trimIndent()))
+
+    private val twoFlags = velle.prover.loadModel(java.io.File("mutants/membership/mem-open-flag-created-twice.velle"))
+
+    private fun answersOf(model: Model, runtimeSays: RecordsConfirmation): RefusalAnswers {
+        val perOperand = ConstraintsPerOperand(model)
+        val conditions = velle.prover.conditions.Conditions(perOperand.readModel, readHeld = true)
+        return RefusalAnswers(model, perOperand, conditions, ExampleForVelle(model), velle.proof.WitnessSearchLength.SHORT) { _, _, _ -> runtimeSays }
+    }
+
+    private fun gateOf(runtimeSays: RecordsConfirmation) =
+        answersOf(frozenNote, runtimeSays).gateVerdict(velle.proof.GateQuestion("Late", "Closed", "note"))
+
+    private fun twoFlagsVerdictOf(runtimeSays: RecordsConfirmation): velle.proof.ConstraintVerdict {
+        val limitOfOneOpenFlag = twoFlags.nevers.first { never -> "OpenDelinquencyFlag" in velle.Printer.constraintBody(never) }
+        return answersOf(twoFlags, runtimeSays).constraintVerdict(velle.proof.RuleAgainstConstraint("OpenDelinquencyEpisode", limitOfOneOpenFlag))
+    }
+
+    @Test
+    fun `a gate notice shows the records that the runtime stops at the gate`() {
+        val verdict = assertIs<velle.proof.GateVerdict.NotReached>(gateOf(RecordsConfirmation.Confirmed))
+        assertTrue(verdict.state != null, "the notice shows no records")
+    }
+
+    @Test
+    fun `a gate notice whose records the runtime contradicts shows no records, and the prover could not tell`() {
+        assertEquals(velle.proof.GateVerdict.CouldNotTell, gateOf(RecordsConfirmation.Contradicted("the runtime accepts the transaction")))
+    }
+
+    @Test
+    fun `a gate notice keeps the prover's records when the runtime cannot set the firing off from records alone`() {
+        val verdict = assertIs<velle.proof.GateVerdict.NotReached>(gateOf(RecordsConfirmation.NotReplayed("another rule's write sets the rule off")))
+        assertTrue(verdict.state != null, "the notice shows no records")
+    }
+
+    @Test
+    fun `a constraint notice shows the records that the runtime refuses by the constraint`() {
+        val verdict = assertIs<velle.proof.ConstraintVerdict.NotReached>(twoFlagsVerdictOf(RecordsConfirmation.Confirmed))
+        assertTrue(verdict.state != null, "the notice shows no records")
+    }
+
+    @Test
+    fun `a constraint notice whose records the runtime contradicts shows no records, and the prover could not tell`() {
+        assertEquals(velle.proof.ConstraintVerdict.CouldNotTell, twoFlagsVerdictOf(RecordsConfirmation.Contradicted("the runtime accepts the transaction")))
+    }
+}

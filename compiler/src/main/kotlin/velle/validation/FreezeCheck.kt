@@ -33,6 +33,8 @@ private fun Validator.checkFrozenWrite(write: Write, refinementName: String, bas
         GateVerdict.NeverMeetsAMember -> return
         is GateVerdict.Reached -> diagnostics.add(Diagnostic("V5", "$whatTheRuleDoes, and ${stepsLeadInWords(gate.steps, "a firing that writes one that is a member")}. $fix"))
         is GateVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V5", "$whatTheRuleDoes. ${notReachedInWords(gate.state, gate.limit, "the rule writes one that is a member")}"))
+        GateVerdict.CouldNotTell -> diagnostics.add(Diagnostic.notice("V5", "$whatTheRuleDoes, and the compiler could not tell whether the rule writes one that " +
+            "is a member, because the records it found for such a write do not lead to one when the runtime runs the rule. The runtime stops a transaction that writes a member (Reference §8)"))
         GateVerdict.NotAsked -> checkFrozenWriteByConditions(write, written, whatTheRuleDoes, fix, refinementName)
     }
 }

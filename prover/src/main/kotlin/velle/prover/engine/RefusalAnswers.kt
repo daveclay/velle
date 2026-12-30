@@ -33,6 +33,9 @@ internal class RefusalAnswers(
     private val conditions: Conditions,
     private val examples: ExampleForVelle,
     private val searchLength: WitnessSearchLength,
+    /** What the runtime says of the books of a notice, for a firing of a rule, set off from those books ([RuntimeWitness.confirmRecords]). */
+    private val confirmRecords: (books: Example, rule: String, expected: ExpectedRefusal) -> RecordsConfirmation =
+        { books, rule, expected -> RuntimeWitness(model).confirmRecords(books, rule, expected) },
 ) {
     private val searchBounds = WitnessBounds(maxSteps = searchLength.steps, maxStates = searchLength.states, millis = Long.MAX_VALUE)
 
@@ -47,7 +50,7 @@ internal class RefusalAnswers(
         return when (finding.answer) {
             GateAnswer.SAFE -> GateVerdict.NeverMeetsAMember
             GateAnswer.ERROR -> gateReachedOrNot(finding)
-            GateAnswer.COULD_NOT_TELL -> GateVerdict.NotReached(shownState(finding.state, gateWordsRead(finding)), searchLength)
+            GateAnswer.COULD_NOT_TELL -> gateNotReached(finding)
         }
     }
 
@@ -93,14 +96,12 @@ internal class RefusalAnswers(
 
     private fun verdictOf(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict = when {
         finding.kind == RefusalKind.ERROR || finding.kind == RefusalKind.SCHEDULED_ERROR -> constraintReachedOrNot(finding, constraintNumber)
-        finding.kind == RefusalKind.COULD_NOT_TELL && finding.suspected != null ->
-            ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
+        finding.kind == RefusalKind.COULD_NOT_TELL && finding.suspected != null -> constraintNotReached(finding, constraintNumber)
         finding.kind == RefusalKind.COULD_NOT_TELL && hasNoRequestToAnswer(finding.rule) ->
             forbiddenFiringSearched(finding, constraintNumber) ?: ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.COULD_NOT_TELL -> ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.REFUSED_AT_END && firesAfterCommit(finding.rule) ->
-            forbiddenFiringSearched(finding, constraintNumber)
-                ?: ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
+            forbiddenFiringSearched(finding, constraintNumber) ?: constraintNotReached(finding, constraintNumber)
         finding.kind == RefusalKind.REFUSED_AT_END -> ConstraintVerdict.SomeFiringsRefused
         else -> ConstraintVerdict.Kept
     }
@@ -131,15 +132,42 @@ internal class RefusalAnswers(
 
     private fun gateReachedOrNot(finding: GateFinding): GateVerdict {
         val steps = confirmedSteps(finding.search, ExpectedRefusal.ByGate(finding.refinement))
-            ?: return GateVerdict.NotReached(shownState(finding.state, gateWordsRead(finding)), searchLength)
+            ?: return gateNotReached(finding)
         return GateVerdict.Reached(steps)
     }
 
+    /**
+     * The notice of a gate finding that no sequence of requests reaches, which shows the books of the finding. When the runtime, set off from those
+     * books, ends the firing otherwise than at the gate, the books are not shown and the prover could not tell. A rule that the runtime cannot set off
+     * from books alone, such as a rule that another rule's write sets off, keeps the prover's books.
+     */
+    private fun gateNotReached(finding: GateFinding): GateVerdict =
+        when (replayOf(finding.state, finding.rule, ExpectedRefusal.ByGate(finding.refinement))) {
+            is RecordsConfirmation.Contradicted -> GateVerdict.CouldNotTell
+            RecordsConfirmation.Confirmed, is RecordsConfirmation.NotReplayed, null -> GateVerdict.NotReached(shownState(finding.state, gateWordsRead(finding)), searchLength)
+        }
+
     private fun constraintReachedOrNot(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict {
         val steps = confirmedSteps(finding.witnessSearch, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec))
-            ?: return ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
+            ?: return constraintNotReached(finding, constraintNumber)
         return ConstraintVerdict.Reached(steps)
     }
+
+    /**
+     * The notice of a constraint finding that no sequence of requests reaches, which shows the records of the finding. When the runtime, set off from
+     * those records, ends the firing otherwise than refused by the constraint, the records are not shown and the prover could not tell. A rule that the
+     * runtime cannot set off from records alone, such as a rule that another rule's write sets off, keeps the prover's records.
+     */
+    private fun constraintNotReached(finding: RefusalFinding, constraintNumber: ConstraintNumbers): ConstraintVerdict =
+        when (replayOf(finding.witnessExample, finding.rule, ExpectedRefusal.ByConstraint(finding.rule, constraintNumber.inTheSpec))) {
+            is RecordsConfirmation.Contradicted -> ConstraintVerdict.CouldNotTell
+            RecordsConfirmation.Confirmed, is RecordsConfirmation.NotReplayed, null ->
+                ConstraintVerdict.NotReached(shownState(finding.witnessExample, constraintWordsRead(finding.rule, constraintNumber.read)), searchLength)
+        }
+
+    /** What the runtime says of [books] for a firing of [rule], or null when the prover found no books. */
+    private fun replayOf(books: Example?, rule: String, expected: ExpectedRefusal): RecordsConfirmation? =
+        books?.let { found -> confirmRecords(found, rule, expected) }
 
     /** The steps of the sequence [search] found, in words, when the runtime runs every step as the search said; otherwise null. */
     private fun confirmedSteps(search: WitnessResult?, expected: ExpectedRefusal): List<String>? {
