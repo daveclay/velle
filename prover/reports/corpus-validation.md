@@ -4,19 +4,19 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 
 ## Summary
 
-- Specs validated: 303.
-- Specs that compile: 135.
+- Specs validated: 300.
+- Specs that compile: 134.
 - Specs that did not reach the validator: 3.
-- Time spent validating: 46 seconds.
+- Time spent validating: 48 seconds.
 - The specs that took longest:
-  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 31466 ms.
-  - `prover/mutants/membership/mem-flag-offbyone.velle`: 2583 ms.
-  - `examples/pharmacy/pharmacy.velle`: 1913 ms.
-  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1424 ms.
-  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1295 ms.
-  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1258 ms.
-  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1223 ms.
-  - `prover/mutants/membership/mem-open-guard-dropped.velle`: 773 ms.
+  - `prover/mutants/membership/mem-open-flag-created-twice.velle`: 30949 ms.
+  - `prover/mutants/membership/mem-flag-offbyone.velle`: 3469 ms.
+  - `examples/pharmacy/pharmacy.velle`: 2325 ms.
+  - `prover/mutants/pharmacy/ph-fill-dispensable-received.velle`: 1479 ms.
+  - `prover/mutants/pharmacy/ph-correction-dropped-write.velle`: 1386 ms.
+  - `prover/mutants/pharmacy/ph-reorder-refusal-offbyone.velle`: 1276 ms.
+  - `prover/mutants/pharmacy/ph-reorder-write-minus-one.velle`: 1238 ms.
+  - `examples/membership/membership.velle`: 894 ms.
 
 ## Diagnostics by spec
 
@@ -1972,10 +1972,6 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 
 - No diagnostic.
 
-### `working-docs/examples/survey/77-undeletable-sweep-of-rejected-refused.velle`
-
-- No diagnostic.
-
 ### `working-docs/examples/survey/78-required-field-empty-selection-accepted.velle`
 
 - advisory: [A5] every commit touching AccountReview joins a single queue. Consults AccountReview correlated through 'member' (rule OpenAccountReview), so any two such commits conflict. State the policy: - correlate the read (relate AccountReview to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule OpenAccountReview (OQ40)
@@ -1988,17 +1984,4 @@ Written by `velle.prover.engine.CorpusValidation`. Each spec is validated once, 
 - advisory: [A5] every commit touching Member joins a single queue. Reads Member.balance with no path back to any key (rule OpenDelinquencyEpisode), so any two such commits conflict. State the policy: - correlate the read (relate Member to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule OpenDelinquencyEpisode (OQ40)
 - advisory: [A5] every commit touching Member joins a single queue. Reads Member.name with no path back to any key (rule OpenAccountReview), so any two such commits conflict. State the policy: - correlate the read (relate Member to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule OpenAccountReview (OQ40)
 - advisory: [A5] every commit touching ReopenNotice joins a single queue. Creates ReopenNotice referencing an instance the derivation cannot key (rule NoticeReopen), so any two such commits conflict. State the policy: - correlate the read (relate ReopenNotice to the shape that partitions it), or - move the rule to a schedule (`on <Schedule>`) — the read then runs once per tick instead of inside every commit, or - declare `tolerates contention` on the rule NoticeReopen (OQ40)
-
-### `working-docs/examples/survey/79-text-conditions-the-tableau-cannot-read-refused.velle`
-
-- error: [V39] no record can ever be a 'Holds': no Coupon meets 'Coupon where (code contains "AB") and (not (code contains "A"))', so nothing written over 'Holds' ever takes effect; change its condition so that some Coupon can meet it, or remove 'Holds'
-- error: [V39] no record can ever be a 'Odd': no Coupon meets 'Coupon where (length(code) > 3) and (length(code) < 2)', so nothing written over 'Odd' ever takes effect; change its condition so that some Coupon can meet it, or remove 'Odd'
-- error: [V39] no record can ever be a 'Prefix': no Coupon meets 'Coupon where (code starts with "AB") and (code starts with "XY")', so nothing written over 'Prefix' ever takes effect; change its condition so that some Coupon can meet it, or remove 'Prefix'
-
-### `working-docs/examples/survey/80-number-functions-the-tableau-cannot-read-refused.velle`
-
-- error: [V39] no record can ever be a 'AbsOdd': no Account meets 'Account where abs(balance) < 0', so nothing written over 'AbsOdd' ever takes effect; change its condition so that some Account can meet it, or remove 'AbsOdd'
-- error: [V39] no record can ever be a 'EndsOdd': no Account meets 'Account where (balance > 3) and (balance < 2)', so nothing written over 'EndsOdd' ever takes effect; change its condition so that some Account can meet it, or remove 'EndsOdd'
-- error: [V39] no record can ever be a 'MaxOdd': no Account meets 'Account where max(balance, limit) < balance', so nothing written over 'MaxOdd' ever takes effect; change its condition so that some Account can meet it, or remove 'MaxOdd'
-- error: [V39] no record can ever be a 'WeeksOdd': no Account meets 'Account where (weeks(closedOn - openedOn) > 2) and ((closedOn - openedOn) < 7 days)', so nothing written over 'WeeksOdd' ever takes effect; change its condition so that some Account can meet it, or remove 'WeeksOdd'
 

@@ -1,4 +1,4 @@
--- Contradictory conditions over texts (OQ333, D2). The validator refuses each refinement with V39, because the SMT solver
+-- Contradictory conditions over texts (the Z3 parity work of 2026-12-15). The validator refuses each refinement with V39, because the SMT solver
 -- reads 'starts with' and 'contains' as operations on text, and reads both 'length(code)' as the same unknown number.
 -- The prover's tableau answers NoClashFound for all three (./gradlew :prover:run --args="--check <file>").
 -- Since 2026-12-16 the prover answers Contradictory for Prefix and Holds, which it reads through the pieces of a text (TextRequirements.kt).

@@ -1,4 +1,4 @@
--- The membership example with the trigger of OpenDelinquencyEpisode narrowed to DeepDelinquent (OQ333).
+-- The membership example with the trigger of OpenDelinquencyEpisode narrowed to DeepDelinquent (OQ335).
 -- A member whose balance falls to -50 gets no flag. When the balance recovers, CloseDelinquencyEpisode fills the
 -- required reference 'flag' with (OpenDelinquencyFlag for this), which is empty, so the firing fails.
 -- Velle compiles the spec with no message. The condition solver reports the empty selection.
