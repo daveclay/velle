@@ -1,6 +1,6 @@
 # OQ336 — Which refusals of the checks of deleting a record stay errors
 
-**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 to D3 are decided, and D4 to D6 await him.
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 to D4 are decided, and D5 and D6 await him.
 
 **In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
 
@@ -120,7 +120,7 @@ In `V23-two-deleters.velle` the prover shows the example in which `task` and `ot
 
 **Decided:** V23 refuses unless the prover proves that the two rules delete different records (Dave, 2026-12-30), as D2 decides for a write and a delete. When the prover cannot tell, the spec is refused, not given a notice: no sensible spec has two rules delete one record at one commit, since each delete would set off a `when deleted` rule and nothing says whether that rule fires once or twice.
 
-### D4. A rule without a request that deletes a record others may point at stays an error unless the rule says what happens to them (V24)
+### D4. A rule without a request that deletes a record others may point at stays an error unless the rule says what happens to them (V24) · Decided 2026-12-30
 
 Does V24 keep refusing, as an error, a rule that fires without a request and deletes a record that another record may still point at through a required reference, unless the rule's condition says `this is not held` or the rule deletes the pointing records too?
 
@@ -145,6 +145,8 @@ The prover could also look for a sequence of requests that leads to a held, clos
 **If V24 asks the prover**
 - Pro: a spec whose rules keep the case away compiles without the extra condition.
 - Con: when the prover cannot tell, the spec compiles with a notice, and the nightly rule may be turned away at every tick.
+
+**Decided:** yes (Dave, 2026-12-30). V24 keeps refusing a rule that fires without a request and deletes a record that others may point at through a required reference, unless the rule's condition says `this is not held` or the rule deletes the records that point at it. V24 asks the prover nothing for this case.
 
 ### D5. A delete that may re-arm a guard follows OQ333's D1 (V25)
 
