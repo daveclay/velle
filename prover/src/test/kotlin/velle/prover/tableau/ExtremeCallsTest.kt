@@ -4,6 +4,7 @@ import velle.prover.conditions.Conditions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import velle.Model
 import velle.Parser
 
@@ -81,5 +82,8 @@ class ExtremeCallsTest {
     }
 
     @Test
-    fun `a maximum of two texts stays an unknown`() { assertIs<Verdict.NoClashFound>(probe("max(code, label) == \"x\"")) }
+    fun `a maximum of two texts is shown only by an example the evaluator accepts`() {
+        val verdict = assertIs<Verdict.Possible>(probe("max(code, label) == \"x\""))
+        assertNotNull(verdict.sketch.example)
+    }
 }

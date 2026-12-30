@@ -70,8 +70,9 @@ class ProductSignTest {
     }
 
     @Test
-    fun `a product of two positive numbers that is positive is not claimed as possible`() {
-        assertNoClash("a > 0 and b > 0 and a * b > 0")
+    fun `a product of two positive numbers that is positive is shown by an example the evaluator accepts`() {
+        val verdict = assertIs<Verdict.Possible>(probe("a > 0 and b > 0 and a * b > 0"))
+        assertNotNull(verdict.sketch.example)
     }
 
     @Test

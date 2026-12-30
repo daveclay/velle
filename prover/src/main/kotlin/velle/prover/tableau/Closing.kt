@@ -94,6 +94,9 @@ internal interface Closure {
 /** The highest pin variant that [Closer.close] tries after the evaluator rejects an example with a product in it. */
 private const val MAX_PIN_VARIANT = 6
 
+/** The most choices of texts that [Closer.trialExample] tries for one branch. */
+private const val MAX_TEXT_TRIALS = 400
+
 /** The most combinations of shapes for the nodes of unions that [Closer] tries for one solution. */
 private const val MAX_SHAPE_CHOICES = 24
 
@@ -326,6 +329,34 @@ internal class Closer(
             is ClosedSolution.Solved -> checked(b, solved.values, parts)
         }
 
+    /**
+     * An example for a finished branch whose only blockers are forms that the tableau reads as unknown values (see ValueTrials.kt): the
+     * closing step first tries the branch as it is, with a factor of each product fixed, and then tries texts for the text fields that the
+     * blockers read. Null when the blockers read something that no tried value can settle.
+     */
+    fun trialExample(b: Branch, parts: List<Condition>, blockers: List<Condition>): ClosingOutcome? {
+        val forms = ValueForms.of(blockers) ?: return null
+        val closed = close(b, parts)
+        if (closed is ClosingOutcome.Closed || forms.textFields.isEmpty()) return closed
+        val solved = ValueAnalysis(b, rowCap).closedSolution() as? ClosedSolution.Solved ?: return closed
+        return triedTexts(b, parts, forms, solved.values) ?: closed
+    }
+
+    private fun triedTexts(b: Branch, parts: List<Condition>, forms: ValueForms, values: Map<Value, Rational>): ClosingOutcome.Closed? {
+        val baseBuilder = ExampleBuilder(b, conditions, values)
+        try { baseBuilder.build() } catch (cannot: CannotClose) { return null }
+        val candidates = forms.candidates { field -> baseBuilder.textOf(field) }
+        // Every field that the trials vary keeps the text of the first example unless a trial changes the field, so that changing one field
+        // does not change the fresh texts that the builder would give the others.
+        var baseChoices = TextChoices()
+        for (field in forms.textFields) baseBuilder.textOf(field)?.let { baseChoices = baseChoices.with(field, it) }
+        for (choices in trialChoices(forms.textFields, candidates, baseChoices, MAX_TEXT_TRIALS)) {
+            val example = try { ExampleBuilder(b, conditions, values, textChoices = choices).build() } catch (cannot: CannotClose) { continue }
+            if (check(example, parts) == null) return ClosingOutcome.Closed(example)
+        }
+        return null
+    }
+
     private fun checked(b: Branch, values: Map<Value, Rational>, parts: List<Condition>): ClosingOutcome {
         // A node of a union of shapes may take any of several shapes, and the evaluator is the judge of which shape gives an example that holds.
         val candidates = b.nodes.values.associate { it.id to ExampleBuilder(b, conditions, values).candidateShapes(it) }.filterValues { it.size > 1 }
@@ -406,6 +437,8 @@ internal class ExampleBuilder(
      * The fresh records hold plain values and no link to any other record of the branch.
      */
     private val fillActs: Boolean = false,
+    /** The texts that the value trials chose for some text fields, in place of the texts that this builder would choose (see ValueTrials.kt). */
+    private val textChoices: TextChoices = TextChoices(),
 ) {
 
     private fun fieldKey(v: Value): Pair<Int, String>? {
@@ -482,6 +515,7 @@ internal class ExampleBuilder(
             chosenWord[key] = word
             textOfClass[find(key)] = word
         }
+        textChoices.forEach { field, text -> textOfClass[find(field.node to field.field)] = text }
 
         val records = ArrayList<ExampleRecord>()
         val fresh = ArrayList<ExampleRecord>()
@@ -579,6 +613,9 @@ internal class ExampleBuilder(
         if (named.isNotEmpty()) return named.distinct()
         return operands.filter { it !in ruledOut }.ifEmpty { operands }
     }
+
+    /** The text that the example gave [field], once [build] has run, or null when the field got no text. */
+    fun textOf(field: TextField): String? = textOfClass[find(field.node to field.field)]
 
     private fun concreteShape(node: Node): String = shapes[node.id] ?: candidateShapes(node).first()
 

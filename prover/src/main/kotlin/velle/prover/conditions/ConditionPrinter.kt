@@ -123,7 +123,7 @@ private class Session(private val names: (Placeholder) -> String) {
             v.textOperator != null -> "${value(v.args[0])} ${v.textOperator} ${value(v.args[1])}"
             v.isBlankTest -> "${value(v.args[0])} is blank"
             v.isEmptyTest -> "${value(v.args[0])} is empty"
-            v.isJoin -> "\"" + v.args.joinToString("") { if (it is Literal && it.kind == "text") it.text else "\${" + value(it) + "}" } + "\""
+            v.isJoin || v.isPattern -> "\"" + v.args.joinToString("") { if (it is Literal && it.kind == "text") it.text else "\${" + value(it) + "}" } + "\""
             else -> "${v.name}(${v.args.joinToString(", ") { value(it) }})"
         }
         is Latest -> "${if (v.greatest) "latest" else "first"}(${collectionInline(v.collection)} by ${v.keys.joinToString(", ")})"

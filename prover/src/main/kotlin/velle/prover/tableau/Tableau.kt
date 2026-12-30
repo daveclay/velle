@@ -996,7 +996,11 @@ private class Search(
     private fun finish(b: Branch, closing: String? = null): Verdict {
         val found = findings(b)
         val sketch = b.sketch()
-        if (found.opaque.isNotEmpty()) return Verdict.NoClashFound(sketch, found.opaque, found.blockers, found.everything, found.limitations, closing)
+        if (found.opaque.isNotEmpty()) {
+            val tried = if (found.limitations.isEmpty()) closer?.trialExample(b, parts, found.blockers.map { it.condition }) else null
+            if (tried is ClosingOutcome.Closed) return Verdict.Possible(sketch.copy(example = tried.example))
+            return Verdict.NoClashFound(sketch, found.opaque, found.blockers, found.everything, found.limitations, closing)
+        }
         // A branch with no count or sum is shown possible by the tableau alone. The example only checks the verdict, and the evaluator
         // disagreeing is reported in the statistics.
         val checker = closer ?: return Verdict.Possible(sketch)

@@ -10,7 +10,8 @@ import velle.Parser
 
 /**
  * A call of a function, and a text test such as `matches`, is read as one unknown value that is looked up by its written value.
- * Two mentions of the same call over the same records are one value, and a verdict that rests on such a value is never Possible.
+ * Two mentions of the same call over the same records are one value. A verdict that rests on such a value is Possible only with an example
+ * that the evaluator accepted, which the closing step finds by trying values (ValueTrials.kt).
  */
 class CallUnknownsTest {
     private val base = """
@@ -39,6 +40,12 @@ class CallUnknownsTest {
         assertIs<Verdict.NoClashFound>(v, "the verdict should be NoClashFound, and never Possible:\n${v.lines().joinToString("\n")}")
     }
 
+    /** The verdict is Possible, with an example that the evaluator accepted. */
+    private fun assertShown(v: Verdict) {
+        val possible = assertIs<Verdict.Possible>(v, "the verdict should be Possible with a checked example:\n${v.lines().joinToString("\n")}")
+        kotlin.test.assertNotNull(possible.sketch.example, v.lines().joinToString("\n"))
+    }
+
     // ── Linear reasoning over calls ─────────────────────────────────────────
 
     @Test
@@ -52,14 +59,14 @@ class CallUnknownsTest {
     }
 
     @Test
-    fun `a verdict that rests on a call is not possible`() {
-        assertNoClash(coupon("length(code) > 3"))
-        assertNoClash(coupon("number(code) > 3"))
+    fun `a verdict that rests on a call is possible only with a checked example`() {
+        assertShown(coupon("length(code) > 3"))
+        assertShown(coupon("number(code) > 3"))
     }
 
     @Test
     fun `the length of two different texts are two numbers`() {
-        assertNoClash(coupon("length(code) > 3 and length(label) < 2"))
+        assertShown(coupon("length(code) > 3 and length(label) < 2"))
     }
 
     @Test
@@ -70,7 +77,7 @@ class CallUnknownsTest {
     @Test
     fun `the negation of a reader that may be absent is not the opposite comparison`() {
         // number(code) is absent when the text is not a number, so both the comparison and the negation of the comparison can hold.
-        assertNoClash(coupon("not (number(code) > 3)"))
+        assertShown(coupon("not (number(code) > 3)"))
         assertIs<Verdict.Contradictory>(coupon("number(code) > 3 and not (number(code) > 3)"))
     }
 
@@ -86,14 +93,14 @@ class CallUnknownsTest {
     }
 
     @Test
-    fun `a text test alone is not possible`() {
-        assertNoClash(coupon("code matches \"[A-Z]+\""))
-        assertNoClash(coupon("not (code starts with \"AB\")"))
+    fun `a text test alone is possible only with a checked example`() {
+        assertShown(coupon("code matches \"[A-Z]+\""))
+        assertShown(coupon("not (code starts with \"AB\")"))
     }
 
     @Test
     fun `two different tests are two unknowns`() {
-        assertNoClash(coupon("code starts with \"AB\" and not (code starts with \"XY\")"))
+        assertShown(coupon("code starts with \"AB\" and not (code starts with \"XY\")"))
     }
 
     @Test
@@ -109,7 +116,7 @@ class CallUnknownsTest {
 
     @Test
     fun `two calls of different functions are two unknowns`() {
-        assertNoClash(coupon("lowercase(code) == lowercase(label)"))
+        assertShown(coupon("lowercase(code) == lowercase(label)"))
     }
 
     // ── Absence ─────────────────────────────────────────────────────────────
@@ -118,7 +125,7 @@ class CallUnknownsTest {
     fun `an absent operand makes a text test false, so the negation can hold`() {
         val v = coupon("not (note matches \"x\") and note is none")
         assertTrue(v !is Verdict.Contradictory, v.lines().joinToString("\n"))
-        assertNoClash(v)
+        assertShown(v)
     }
 
     @Test
@@ -137,7 +144,7 @@ class CallUnknownsTest {
 
     @Test
     fun `two calls over two links become one value when the links lead to one record`() {
-        assertNoClash(probe("Pair", "length(first.code) > 3 and length(second.code) < 2"))
+        assertShown(probe("Pair", "length(first.code) > 3 and length(second.code) < 2"))
         assertIs<Verdict.Contradictory>(probe("Pair", "first == second and length(first.code) > 3 and length(second.code) < 2"))
     }
 

@@ -17,7 +17,10 @@ sealed interface Verdict {
         val cases: List<CaseExplanation> = emptyList(),
     ) : Verdict
 
-    /** A branch finished with no clash and contained no opaque atoms: [sketch] is a world that meets the condition. */
+    /**
+     * A branch finished with no clash, and either contained no opaque atoms or gave an example that the evaluator accepted (the closing step,
+     * and the value trials of ValueTrials.kt): [sketch] is a world that meets the condition.
+     */
     data class Possible(val sketch: Sketch) : Verdict
 
     /**

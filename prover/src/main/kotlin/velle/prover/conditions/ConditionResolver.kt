@@ -273,11 +273,16 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * which is membership. When an operand was not resolved (a pattern written with pieces, or a collection of records), the whole test stays unresolved.
      */
     private fun textTest(e: Binary, scope: Scope): Condition {
-        // A literal with pieces beside `matches` or `like` is a pattern, and stays unresolved. Beside the other tests, the literal is the joined text.
+        // A literal with pieces beside `matches` is a pattern whose text pieces are characters. Beside `like` the literal stays unresolved.
+        // Beside the other tests, the literal is the joined text.
         val patternOperand = e.op == "matches" || e.op == "like"
         val left = if (e.left is Interpolation) joined(e.left as Interpolation, scope)
         else (if (e.op == "contains") valuesField(e.left, scope) else null) ?: value(e.left, scope)
-        val right = if (e.right is Interpolation && !patternOperand) joined(e.right as Interpolation, scope) else value(e.right, scope)
+        val right = when {
+            e.right is Interpolation && e.op == "matches" -> joined(e.right as Interpolation, scope, PATTERN_NAME)
+            e.right is Interpolation && !patternOperand -> joined(e.right as Interpolation, scope)
+            else -> value(e.right, scope)
+        }
         (listOf(left, right).firstOrNull { it is UnresolvedValue } as? UnresolvedValue)?.let { return unresolved(e, "operator '${e.op}' on a part that is not resolved: ${it.why}") }
         return Compare(CompareOp.EQ, Call("operator ${e.op}", listOf(left, right), VType.Bool, false), Literal("boolean", "true"))
     }
@@ -287,7 +292,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * The runtime makes the text absent when any piece is absent, and otherwise puts the pieces together, which is how a call reads its arguments.
      * Returns an unresolved value when a piece is not resolved.
      */
-    private fun joined(e: Interpolation, scope: Scope): Value {
+    private fun joined(e: Interpolation, scope: Scope, name: String = JOIN_NAME): Value {
         val parts = e.parts.map { part ->
             when (part) {
                 is TextRun -> Literal("text", part.text)
@@ -295,7 +300,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             }
         }
         parts.firstOrNull { it is UnresolvedValue }?.let { return it }
-        return Call(JOIN_NAME, parts, VType.Text, false)
+        return Call(name, parts, VType.Text, false)
     }
 
     /**

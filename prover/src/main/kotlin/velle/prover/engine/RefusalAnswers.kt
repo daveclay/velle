@@ -102,6 +102,8 @@ internal class RefusalAnswers(
         finding.kind == RefusalKind.COULD_NOT_TELL -> ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.REFUSED_AT_END && firesAfterCommit(finding.rule) ->
             forbiddenFiringSearched(finding, constraintNumber) ?: constraintNotReached(finding, constraintNumber)
+        // A rule inside a request has some firing refused, but the tableau could not show a firing that succeeds, so whether every firing is refused stays open.
+        finding.kind == RefusalKind.REFUSED_AT_END && !finding.someFiringSucceeds && firesOnlyInsideARequest(finding.rule) -> ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.REFUSED_AT_END -> ConstraintVerdict.SomeFiringsRefused
         else -> ConstraintVerdict.Kept
     }

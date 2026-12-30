@@ -127,7 +127,8 @@ class EqualityTest {
         val text = explanation(probe("lowercase(a) == \"x\" and lowercase(a) != \"x\""))
         println(text)
         assertTrue("lowercase(this.a)" in text, text)
-        assertTrue(probe("lowercase(a) == \"x\"") !is Verdict.Possible)
+        // A lowercase text equal to "x" exists, and the evaluator accepts the example that shows one.
+        assertNotNull((probe("lowercase(a) == \"x\"") as Verdict.Possible).sketch.example)
     }
 
     // ── Words of an enumeration, and booleans ───────────────────────────────
