@@ -1,6 +1,6 @@
 # OQ336 — Which refusals of the checks of deleting a record stay errors
 
-**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 to D4 are decided, and D5 and D6 await him.
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs no decision: D1 to D6 are decided, and the build of §3 awaits Dave's word to start.
 
 **In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
 
@@ -148,7 +148,7 @@ The prover could also look for a sequence of requests that leads to a held, clos
 
 **Decided:** yes (Dave, 2026-12-30). V24 keeps refusing a rule that fires without a request and deletes a record that others may point at through a required reference, unless the rule's condition says `this is not held` or the rule deletes the records that point at it. V24 asks the prover nothing for this case.
 
-### D5. A delete that may re-arm a guard follows OQ333's D1 (V25)
+### D5. A delete that may re-arm a guard follows OQ333's D1 (V25) · Decided 2026-12-30
 
 When a rule deletes a record that another rule's guard reads with `not exists`, and the prover cannot tell whether the delete and the guard can meet, is the result a notice, as OQ333's D1 decides?
 
@@ -177,7 +177,9 @@ This is `V25-delete-guard-evidence.velle`. Deleting the mark makes the deposit u
 - Pro: a silent double application never reaches the runtime.
 - Con: a spec that may be fine is refused for a reason the compiler cannot show, which OQ333's D1 set out to stop.
 
-### D6. A rule that may be handed a deleted record later follows OQ333's D1 (V28)
+**Decided:** V25 refuses when the prover cannot tell (Dave, 2026-12-30), as the changed recommendation says.
+
+### D6. A rule that may be handed a deleted record later follows OQ333's D1 (V28) · Decided 2026-12-30
 
 When a `when leaving` rule that runs after commit or on a schedule may be handed a record that a delete removed, and the prover cannot tell whether the delete can reach a member of the condition, is the result a notice, as OQ333's D1 decides?
 
@@ -203,3 +205,22 @@ This spec is from `compiler/src/test/kotlin/velle/rules/DeleteValidatorTest.kt`,
 **If V28 refuses here**
 - Pro: no rule is ever handed a deleted record.
 - Con: a spec that may be fine is refused for a reason the compiler cannot show.
+
+**Decided:** V28 refuses when the prover cannot tell (Dave, 2026-12-30), as the changed recommendation says.
+
+## 3. The build
+
+1. A delete through a collection (D1). The parser and the validator accept `delete order.lineItems`, and the runtime deletes each record of the collection in the one transaction. Every check of deleting a record judges each record as it judges a delete of one record. For a rule that fires without a request, V24 accepts a filter on the delete, `delete (order.lineItems where this is not held)`, and refuses the unfiltered delete when a record of the collection may be held.
+2. V23's other four forms in one body stay errors (D1). Their catalogue specs stay as they are.
+3. Two rules at one commit (D2, D3). V23 asks the prover whether the two rules can reach the same record. V23 refuses unless the prover proves the records different, and the message shows the example when the prover has one. A spec whose constraints keep the records apart, such as the merge spec of D2, compiles.
+4. V24 (D4) keeps refusing a rule without a request that deletes a record others may point at, unless the rule says `this is not held` or deletes the pointing records. A test pins the refusal.
+5. V25 and V28 (D5, D6) refuse when the prover cannot tell, and show the example when the prover has one. A test pins each refusal of each kind.
+6. `wiki/Normative/checks.md`, the category "Deleting a record": V23, V24, V25, and V28 say what each check asks the prover and when each refuses. Reference §12, "Deletion", shows the delete through a collection and the filter. `compiler/src/test/resources/diagnostics/V23-delete-through-collection.velle` leaves the catalogue for a compiler test that asserts the spec compiles, and the catalogue gains a spec for each new message.
+7. An example under `examples/` deletes through a collection.
+
+## 4. Work items
+
+- [ ] Accept and run a delete through a collection, judged record by record, with V24's filter for a rule without a request (§3, item 1).
+- [ ] Judge two rules at one commit by record through the prover in V23, refusing unless the prover proves the records different (§3, item 3).
+- [ ] Pin V24's refusal, and V25's and V28's refusals when the prover cannot tell (§3, items 4 and 5).
+- [ ] Rewrite the category "Deleting a record" in `checks.md` and Reference §12, move the catalogue spec, and add an example (§3, items 6 and 7).
