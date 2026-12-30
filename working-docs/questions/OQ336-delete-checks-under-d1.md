@@ -1,6 +1,6 @@
 # OQ336 — Which refusals of the checks of deleting a record stay errors
 
-**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 is decided for a delete through a collection, and D1's other four forms and D2 to D6 await him.
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D1 is decided, and D2 to D6 await him.
 
 **In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
 
@@ -19,7 +19,7 @@ OQ333's D1 decided (2026-12-15) that where the prover cannot tell whether a spec
 
 ## 2. What to decide
 
-### D1. A delete that one rule's body cannot carry out stays an error (V23)
+### D1. A delete that one rule's body cannot carry out stays an error (V23) · Decided 2026-12-30
 
 Does V23 keep refusing, as an error, a delete that a single rule's body writes in a form the runtime cannot carry out?
 
@@ -51,7 +51,7 @@ A rule deletes one record per firing. A rule that should delete every line item 
 - Pro: none.
 - Con: a spec compiles whose rule the runtime cannot carry out.
 
-**Decided, in part:** a delete through a collection is allowed (Dave, 2026-12-30). `delete order.lineItems` is the only way to delete several records, and authors need one. The compiler treats the statement as a delete of each record in the collection, and every check of deleting a record judges the statement as it judges a delete of one record. V24 (deleting a record) checks whether each record could be held by a required reference, as if any record of the collection could be. The other four forms of this decision, a delete of a value, a delete of a transient act, two deletes of one record in one body, and a write and a delete of one record in one body, are not yet answered.
+**Decided:** a delete through a collection is allowed (Dave, 2026-12-30). `delete order.lineItems` is the only way to delete several records, and authors need one. The compiler treats the statement as a delete of each record in the collection, and every check of deleting a record judges the statement as it judges a delete of one record. V24 (deleting a record) checks whether each record could be held by a required reference, as if any record of the collection could be. The other four forms of this decision, a delete of a value, a delete of a transient act, two deletes of one record in one body, and a write and a delete of one record in one body, stay errors (Dave, 2026-12-30). For a rule that fires without a request and deletes through a collection, V24 accepts a filter on the delete, such as `delete (order.lineItems where this is not held)`, as the way to say that records still pointed at are skipped (Dave, 2026-12-30).
 
 ### D2. A write and a delete of one shape in two rules at one commit are judged by record, not by shape (V23)
 
