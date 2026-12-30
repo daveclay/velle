@@ -19,9 +19,10 @@ internal fun Validator.checkDeleteStatements() {
         val scope = subjectScope(rule) ?: continue
         for (deleteStmt in rule.body.filterIsInstance<DeleteStmt>()) checkDeleteStatement(rule, deleteStmt, scope)
     }
-    // cross-rule: one deleter per instance per commit, and no co-firing
-    // writer of a shape a sibling deletes — both fail closed at shape
-    // granularity (the coarse slice of the instance-level rulings)
+    // cross-rule: one deleter per record per commit, and no co-firing
+    // writer of a record a sibling deletes. Over one request, the prover is
+    // asked whether the two rules name one record, and V23 refuses unless the
+    // records are proven different; otherwise the two are judged by shape.
     checkCoincidentDeleters()
     checkWritersBesideDeleters()
 }
@@ -85,10 +86,11 @@ private fun Validator.checkCoincidentDeleters() {
         for (second in sites.drop(index + 1)) {
             if (first.rule === second.rule || first.shape != second.shape) continue
             if (!canCoFire(first.rule, second.rule)) continue
-            val whyTogether = firingTogetherInWords(firingTogether(first.rule, second.rule)) ?: continue
+            val together = namingOneRecord(RecordNamed(first.rule, first.stmt.target), RecordNamed(second.rule, second.stmt.target))
+            val whyTogether = firingTogetherInWords(together) ?: continue
             diagnostics.add(Diagnostic("V23", "rules '${first.rule.name}' and '${second.rule.name}' can both fire from one " +
                 "commit and each deletes a '${first.shape}', and $whyTogether, so the two could delete one record; " +
-                "condition one so the two cannot fire together (Reference §12)"))
+                "condition one so the two cannot fire together, or add a constraint that keeps the two records apart (Reference §12)"))
         }
     }
 }
@@ -99,11 +101,14 @@ private fun Validator.checkWritersBesideDeleters() {
         for (write in writes) {
             if (write.owner != site.shape || write.rule === site.rule) continue
             if (!canCoFire(write.rule, site.rule)) continue
-            val whyTogether = firingTogetherInWords(firingTogether(write.rule, site.rule)) ?: continue
+            val together = writtenRecord(write)
+                ?.let { written -> namingOneRecord(RecordNamed(write.rule, written), RecordNamed(site.rule, site.stmt.target)) }
+                ?: firingTogether(write.rule, site.rule)
+            val whyTogether = firingTogetherInWords(together) ?: continue
             diagnostics.add(Diagnostic("V23", "rule '${write.rule.name}' assigns '${write.owner}.${write.member.name}' and " +
                 "rule '${site.rule.name}' deletes a '${site.shape}', both can fire from one commit, and $whyTogether, " +
                 "so one record could be changed and removed at once; condition one so the two cannot " +
-                "fire together (Reference §12)"))
+                "fire together, or add a constraint that keeps the two records apart (Reference §12)"))
         }
     }
 }
@@ -113,4 +118,12 @@ private fun Validator.pathHasCollectionHop(target: PathExpr, scope: String): Boo
     val resolved = model.paths.resolve(target, Scope(scope))
     if (resolved.start !is PathStart.Subject && resolved.start !is PathStart.Element) return false
     return resolved.steps.any { step -> step.member.type is VType.Coll || step.member.type is VType.CollS }
+}
+
+/** The path to the record whose field [write] assigns, from the rule's subject; null for a write to every member of a collection. */
+private fun writtenRecord(write: Write): PathExpr? {
+    if (write.fanOut) return null
+    val target = write.target
+    if (target.segs.isEmpty()) return PathExpr("this")
+    return PathExpr(target.root, target.segs.dropLast(1))
 }
