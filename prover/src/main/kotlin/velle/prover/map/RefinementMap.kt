@@ -117,17 +117,17 @@ data class Hierarchy(val entries: List<HierarchyEntry>, val parents: Map<String,
 
     /** Whether the hierarchy has a direct edge from the entry holding [sub] to the entry holding [sup]. */
     fun hasEdge(sub: String, sup: String): Boolean {
-        val s = entryOf(sub) ?: return false
-        val p = entryOf(sup) ?: return false
-        return p.representative in parents[s.representative].orEmpty()
+        val subEntry = entryOf(sub) ?: return false
+        val supEntry = entryOf(sup) ?: return false
+        return supEntry.representative in parents[subEntry.representative].orEmpty()
     }
 
     /** Every entry that [entry] is always a case of, directly or through other entries. */
     fun ancestors(entry: HierarchyEntry): Set<HierarchyEntry> {
         val out = linkedSetOf<HierarchyEntry>()
-        fun walk(e: HierarchyEntry) {
-            for (p in parents[e.representative].orEmpty()) {
-                val parent = byRepresentative.getValue(p)
+        fun walk(current: HierarchyEntry) {
+            for (parentRepresentative in parents[current.representative].orEmpty()) {
+                val parent = byRepresentative.getValue(parentRepresentative)
                 if (out.add(parent)) walk(parent)
             }
         }
@@ -150,7 +150,7 @@ data class BaseMap(
 ) {
     /** The pairs whose relationship the facts change. */
     val stronger: List<PairResult> get() = pairs.filter { it.stronger }
-    fun count(r: Relationship) = pairs.count { it.relationship == r }
+    fun count(relationship: Relationship) = pairs.count { it.relationship == relationship }
     val splits get() = count(Relationship.SPLIT)
     val neverOverlaps get() = count(Relationship.NEVER_OVERLAP)
     val same get() = count(Relationship.SAME)
@@ -223,7 +223,7 @@ data class SpecMap(
     val refinementCount get() = bases.sumOf { it.refinements.size + it.empty.size }
     val emptyCount get() = bases.sumOf { it.empty.size }
     val pairCount get() = bases.sumOf { it.pairs.size }
-    fun count(r: Relationship) = bases.sumOf { it.count(r) }
+    fun count(relationship: Relationship) = bases.sumOf { it.count(relationship) }
     val splits get() = count(Relationship.SPLIT)
     val neverOverlaps get() = count(Relationship.NEVER_OVERLAP)
     val same get() = count(Relationship.SAME)
@@ -270,24 +270,24 @@ object RefinementMap {
         )
     }
 
-    private fun closingCounts(tableau: Tableau): ClosingCounts = tableau.stats.let {
+    private fun closingCounts(tableau: Tableau): ClosingCounts = tableau.stats.let { stats ->
         ClosingCounts(
-            it.closingTried, it.closingSucceeded, it.closingFailures.toMap(), it.membersAdded, it.closingCaps, it.closingNanos / 1_000_000,
-            it.exactChecked, it.exactDisagreements.size, it.exactUnchecked.size,
+            stats.closingTried, stats.closingSucceeded, stats.closingFailures.toMap(), stats.membersAdded, stats.closingCaps, stats.closingNanos / 1_000_000,
+            stats.exactChecked, stats.exactDisagreements.size, stats.exactUnchecked.size,
         )
     }
 
-    private operator fun ClosingCounts.minus(o: ClosingCounts) = ClosingCounts(
-        tried - o.tried, succeeded - o.succeeded,
-        failures.mapValues { (k, v) -> v - (o.failures[k] ?: 0) }.filterValues { it != 0 },
-        membersAdded - o.membersAdded, caps - o.caps, millis - o.millis,
-        exactChecked - o.exactChecked, exactDisagreements - o.exactDisagreements, exactUnchecked - o.exactUnchecked,
+    private operator fun ClosingCounts.minus(earlier: ClosingCounts) = ClosingCounts(
+        tried - earlier.tried, succeeded - earlier.succeeded,
+        failures.mapValues { (reason, count) -> count - (earlier.failures[reason] ?: 0) }.filterValues { it != 0 },
+        membersAdded - earlier.membersAdded, caps - earlier.caps, millis - earlier.millis,
+        exactChecked - earlier.exactChecked, exactDisagreements - earlier.exactDisagreements, exactUnchecked - earlier.exactUnchecked,
     )
 
     /** The shapes of the spec that cannot have a record at rest: the question is whether one record of the shape can exist at all. */
     private fun emptyShapes(conditions: Conditions, tableau: Tableau): List<EmptyShape> =
         conditions.model.shapes.keys.mapNotNull { name ->
-            val verdict = try { tableau.canHold(name, Always) } catch (e: Exception) { return@mapNotNull null }
+            val verdict = try { tableau.canHold(name, Always) } catch (exception: Exception) { return@mapNotNull null }
             (verdict as? Verdict.Contradictory)?.let { EmptyShape(name, shorten(it.explanation.joinToString(" ")), it.constraints) }
         }
 
@@ -315,100 +315,112 @@ object RefinementMap {
         }
         val goneGiven = emptyGiven.map { it.name }.toSet()
         val pairs = mutableListOf<PairResult>()
-        for (i in live.indices) for (j in i + 1 until live.size) {
-            val a = live[i]
-            val b = live[j]
+        for (firstIndex in live.indices) for (secondIndex in firstIndex + 1 until live.size) {
+            val first = live[firstIndex]
+            val second = live[secondIndex]
             val parts = listOf(
-                listOf(inside(a), inside(b)),
-                listOf(inside(a), outside(b)),
-                listOf(inside(b), outside(a)),
-                listOf(outside(a), outside(b)),
+                listOf(inside(first), inside(second)),
+                listOf(inside(first), outside(second)),
+                listOf(inside(second), outside(first)),
+                listOf(outside(first), outside(second)),
             )
             val written = parts.map { answer(tableau.canAllHold(base, it)) }
-            val result = classify(a, b, written[0], written[1], written[2], written[3])
+            val result = classify(first, second, written[0], written[1], written[2], written[3])
             // A refinement that the facts leave empty is listed on its own, and its pairs keep the answers as written.
-            pairs += if (withFacts == null || a in goneGiven || b in goneGiven) result else {
-                // A fact can only remove possibilities, so only a question that was not proven impossible is asked again, and only a new proof of impossibility counts.
-                val given = parts.mapIndexed { k, part ->
-                    if (written[k].fact == Fact.IMPOSSIBLE) written[k]
-                    else answer(withFacts.canAllHold(base, part)).takeIf { it.fact == Fact.IMPOSSIBLE }?.let { it.copy(facts = rules!!.neededFor(base, part)) } ?: written[k]
-                }
-                if (given == written) result else {
-                    val stronger = classify(a, b, given[0], given[1], given[2], given[3])
-                    val used = given.flatMap { it.facts }.distinct().sorted()
-                    result.copy(givenRules = RuleAnswers(given[0], given[1], given[2], given[3], stronger.relationship, stronger.description, used))
-                }
-            }
+            pairs += if (withFacts == null || first in goneGiven || second in goneGiven) result
+            else withAnswersGivenRules(result, base, parts, written, withFacts, rules!!)
         }
-        val given = pairs.filter { it.a !in goneGiven && it.b !in goneGiven }.map { p -> p.givenRules?.let { p.copy(relationship = it.relationship, description = it.description) } ?: p }
+        val given = pairs.filter { it.a !in goneGiven && it.b !in goneGiven }.map { pair -> pair.givenRules?.let { pair.copy(relationship = it.relationship, description = it.description) } ?: pair }
         val hierarchyGiven = if (pairs.none { it.stronger } && emptyGiven.isEmpty()) null else buildHierarchy(live - goneGiven, given)
         val hierarchy = buildHierarchy(live, pairs)
         return BaseMap(base, live, empty, pairs, hierarchy, emptyGiven, hierarchyGiven ?: hierarchy)
+    }
+
+    /**
+     * [result] with the answers given the facts that the rules keep, when the facts change an answer, and [result] itself otherwise.
+     * A fact can only remove possibilities, so only a question that was not proven impossible is asked again, and only a new proof of impossibility counts.
+     */
+    private fun withAnswersGivenRules(
+        result: PairResult,
+        base: String,
+        parts: List<List<velle.prover.conditions.Condition>>,
+        written: List<Answer>,
+        withFacts: Tableau,
+        rules: RuleFacts,
+    ): PairResult {
+        val given = parts.mapIndexed { index, part ->
+            if (written[index].fact == Fact.IMPOSSIBLE) written[index]
+            else answer(withFacts.canAllHold(base, part)).takeIf { it.fact == Fact.IMPOSSIBLE }?.let { it.copy(facts = rules.neededFor(base, part)) } ?: written[index]
+        }
+        if (given == written) return result
+        val stronger = classify(result.a, result.b, given[0], given[1], given[2], given[3])
+        val used = given.flatMap { it.facts }.distinct().sorted()
+        return result.copy(givenRules = RuleAnswers(given[0], given[1], given[2], given[3], stronger.relationship, stronger.description, used))
     }
 
     /** Splits the numbers that a proof names into the numbers of constraints and the ids of facts. */
     private fun splitFacts(numbers: List<Int>): Pair<List<Int>, List<Int>> =
         numbers.filter { it < ConstraintSet.BOUND_INDEX_BASE } to numbers.filter { it >= ConstraintSet.BOUND_INDEX_BASE }.distinct().sorted()
 
-    private fun answer(v: Verdict): Answer = when (v) {
-        is Verdict.Contradictory -> splitFacts(v.constraints).let { (real, used) -> Answer(Fact.IMPOSSIBLE, shorten(v.explanation.joinToString(" ")), real, facts = used) }
+    private fun answer(verdict: Verdict): Answer = when (verdict) {
+        is Verdict.Contradictory -> splitFacts(verdict.constraints).let { (real, used) -> Answer(Fact.IMPOSSIBLE, shorten(verdict.explanation.joinToString(" ")), real, facts = used) }
         is Verdict.Possible -> Answer(
             Fact.SHOWN,
-            "${if (v.sketch.example != null) "a checked example" else "a sketch"} of ${recordsWord(v.sketch.nodes.size)} (${v.sketch.nodes.joinToString(", ") { it.shape }})",
-            example = v.sketch.example?.let { shorten(it.toString().lines().joinToString("; "), EXAMPLE_LIMIT) },
+            "${if (verdict.sketch.example != null) "a checked example" else "a sketch"} of ${recordsWord(verdict.sketch.nodes.size)} (${verdict.sketch.nodes.joinToString(", ") { it.shape }})",
+            example = verdict.sketch.example?.let { shorten(it.toString().lines().joinToString("; "), EXAMPLE_LIMIT) },
         )
-        is Verdict.NoClashFound -> Answer(Fact.NOT_SETTLED, "no clash found, but the tableau did not reason about: ${shorten(v.opaque.joinToString("; "))}")
-        is Verdict.CouldNotTell -> Answer(Fact.NOT_SETTLED, "the tableau could not tell: ${v.why}")
+        is Verdict.NoClashFound -> Answer(Fact.NOT_SETTLED, "no clash found, but the tableau did not reason about: ${shorten(verdict.opaque.joinToString("; "))}")
+        is Verdict.CouldNotTell -> Answer(Fact.NOT_SETTLED, "the tableau could not tell: ${verdict.why}")
     }
 
     private fun article(word: String) = if (word.first().lowercaseChar() in "aeiou") "an" else "a"
 
-    private fun recordsWord(n: Int) = if (n == 1) "1 record" else "$n records"
+    private fun recordsWord(count: Int) = if (count == 1) "1 record" else "$count records"
 
     internal fun shorten(text: String, limit: Int = EVIDENCE_LIMIT): String {
         val flat = text.replace(Regex("\\s+"), " ").trim()
         return if (flat.length <= limit) flat else flat.take(limit - 3).trimEnd() + "..."
     }
 
-    /** Applies the classification rules, in order, to the four answers for the pair {[a], [b]}. */
-    internal fun classify(a: String, b: String, both: Answer, aNotB: Answer, bNotA: Answer, neither: Answer): PairResult {
-        fun impossible(x: Answer) = x.fact == Fact.IMPOSSIBLE
-        fun shown(x: Answer) = x.fact == Fact.SHOWN
+    /** Applies the classification rules, in order, to the four answers for the pair {[first], [second]}. */
+    internal fun classify(first: String, second: String, both: Answer, aNotB: Answer, bNotA: Answer, neither: Answer): PairResult {
+        fun impossible(answer: Answer) = answer.fact == Fact.IMPOSSIBLE
+        fun shown(answer: Answer) = answer.fact == Fact.SHOWN
         val relationship: Relationship
         val description: String
         when {
             impossible(aNotB) && impossible(bNotA) -> {
                 relationship = Relationship.SAME
-                description = "$a and $b are the same records."
+                description = "$first and $second are the same records."
             }
             impossible(aNotB) -> {
                 relationship = if (shown(bNotA)) Relationship.A_IN_B_STRICTLY else Relationship.A_IN_B_POSSIBLY_SAME
-                description = alwaysSentence(a, b, shown(bNotA))
+                description = alwaysSentence(first, second, shown(bNotA))
             }
             impossible(bNotA) -> {
                 relationship = if (shown(aNotB)) Relationship.B_IN_A_STRICTLY else Relationship.B_IN_A_POSSIBLY_SAME
-                description = alwaysSentence(b, a, shown(aNotB))
+                description = alwaysSentence(second, first, shown(aNotB))
             }
             impossible(both) -> {
                 relationship = if (impossible(neither)) Relationship.SPLIT else Relationship.NEVER_OVERLAP
-                description = if (impossible(neither)) "$a and $b split the records between them: every record is in exactly one of the two."
-                else "$a and $b never overlap."
+                description = if (impossible(neither)) "$first and $second split the records between them: every record is in exactly one of the two."
+                else "$first and $second never overlap."
             }
             shown(both) && shown(aNotB) && shown(bNotA) -> {
                 relationship = Relationship.PARTLY_OVERLAP
-                description = "$a and $b partly overlap."
+                description = "$first and $second partly overlap."
             }
             else -> {
                 relationship = Relationship.NOT_SETTLED
                 description = "Not settled: " + listOf(
-                    factSentence(both, "$a and $b can overlap, as shown", "$a and $b never overlap, as proven", "whether $a and $b can overlap is not settled"),
-                    factSentence(aNotB, "$a can be outside $b, as shown", "$a is always ${article(b)} $b, as proven", "whether $a is always ${article(b)} $b is not settled"),
-                    factSentence(bNotA, "$b can be outside $a, as shown", "$b is always ${article(a)} $a, as proven", "whether $b is always ${article(a)} $a is not settled"),
-                    factSentence(neither, "a record can be in neither, as shown", "every record is in $a or $b, as proven", "whether a record can be in neither is not settled"),
+                    factSentence(both, "$first and $second can overlap, as shown", "$first and $second never overlap, as proven", "whether $first and $second can overlap is not settled"),
+                    factSentence(aNotB, "$first can be outside $second, as shown", "$first is always ${article(second)} $second, as proven", "whether $first is always ${article(second)} $second is not settled"),
+                    factSentence(bNotA, "$second can be outside $first, as shown", "$second is always ${article(first)} $first, as proven", "whether $second is always ${article(first)} $first is not settled"),
+                    factSentence(neither, "a record can be in neither, as shown", "every record is in $first or $second, as proven", "whether a record can be in neither is not settled"),
                 ).joinToString("; ") + "."
             }
         }
-        return PairResult(a, b, both, aNotB, bNotA, neither, relationship, description)
+        return PairResult(first, second, both, aNotB, bNotA, neither, relationship, description)
     }
 
     private fun alwaysSentence(sub: String, sup: String, strictly: Boolean): String {
@@ -430,36 +442,36 @@ object RefinementMap {
     internal fun buildHierarchy(names: List<String>, pairs: List<PairResult>): Hierarchy {
         // Group the refinements that are proven to be the same records.
         val group = names.associateWithTo(linkedMapOf()) { it }.toMutableMap()
-        fun find(x: String): String { var r = x; while (group.getValue(r) != r) r = group.getValue(r); return r }
-        for (p in pairs.filter { it.relationship == Relationship.SAME }) group[find(p.b)] = find(p.a)
+        fun find(name: String): String { var root = name; while (group.getValue(root) != root) root = group.getValue(root); return root }
+        for (pair in pairs.filter { it.relationship == Relationship.SAME }) group[find(pair.b)] = find(pair.a)
         val entries = names.groupBy { find(it) }.values.map { HierarchyEntry(it) }
-        val rep = entries.flatMap { e -> e.members.map { it to e.representative } }.toMap()
+        val representativeOf = entries.flatMap { entry -> entry.members.map { it to entry.representative } }.toMap()
 
         // The proven edges between entries: sub -> sup.
         val edges = linkedMapOf<String, MutableSet<String>>()
-        for (p in pairs) {
-            val (sub, sup) = when (p.relationship) {
-                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> p.a to p.b
-                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> p.b to p.a
+        for (pair in pairs) {
+            val (sub, sup) = when (pair.relationship) {
+                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> pair.a to pair.b
+                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> pair.b to pair.a
                 else -> continue
             }
-            val s = rep.getValue(sub)
-            val t = rep.getValue(sup)
-            if (s != t) edges.getOrPut(s) { linkedSetOf() }.add(t)
+            val subRepresentative = representativeOf.getValue(sub)
+            val supRepresentative = representativeOf.getValue(sup)
+            if (subRepresentative != supRepresentative) edges.getOrPut(subRepresentative) { linkedSetOf() }.add(supRepresentative)
         }
         fun reachable(from: String, avoidDirectTo: String): Boolean {
             // Is there a path from `from` to `avoidDirectTo` that starts with some other edge?
             val seen = mutableSetOf<String>()
             val stack = ArrayDeque(edges[from].orEmpty().filter { it != avoidDirectTo })
             while (stack.isNotEmpty()) {
-                val n = stack.removeLast()
-                if (n == avoidDirectTo) return true
-                if (seen.add(n)) stack.addAll(edges[n].orEmpty())
+                val representative = stack.removeLast()
+                if (representative == avoidDirectTo) return true
+                if (seen.add(representative)) stack.addAll(edges[representative].orEmpty())
             }
             return false
         }
-        val parents = entries.associate { e ->
-            e.representative to edges[e.representative].orEmpty().filter { !reachable(e.representative, it) }
+        val parents = entries.associate { entry ->
+            entry.representative to edges[entry.representative].orEmpty().filter { !reachable(entry.representative, it) }
         }
         return Hierarchy(entries, parents)
     }
