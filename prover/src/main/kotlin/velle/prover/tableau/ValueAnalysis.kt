@@ -164,9 +164,9 @@ internal class ValueAnalysis(
     }
 
     /** The values of a witness for the facts, or null when no witness was found. Throws what [check] throws when the facts clash. */
-    fun solution(): Map<Value, Rational>? {
+    fun solution(): ChosenNumbers? {
         check()
-        return analysis().values
+        return analysis().values?.let { values -> ChosenNumbers(values) }
     }
 
     /** Whether an atom of the branch says that the value is absent. */
@@ -176,7 +176,7 @@ internal class ValueAnalysis(
     fun closedSolution(): ClosedSolution = try {
         check()
         val values = analysis().values
-        if (values != null) ClosedSolution.Solved(values)
+        if (values != null) ClosedSolution.Solved(ChosenNumbers(values))
         else ClosedSolution.Unsolved(ClosingFailure.NO_WITNESS, limitations().firstOrNull() ?: "no values that meet all the comparisons were found")
     } catch (clash: Clash) {
         ClosedSolution.Unsolved(ClosingFailure.INFEASIBLE, clash.sentences.joinToString(" "))

@@ -52,9 +52,27 @@ internal enum class ClosingFailure(val label: String) {
 /** The closing step cannot state a count or a sum exactly. */
 internal class CannotClose(val kind: ClosingFailure, why: String) : RuntimeException(why, null, false, false)
 
+/** The number that the linear reasoning chose for each value that the facts of a branch mention. */
+internal class ChosenNumbers(private val numberByValue: Map<Value, Rational>) {
+    /** Every value that has a chosen number. */
+    val values: Set<Value> get() = numberByValue.keys
+
+    /** The number chosen for [value], or null when the facts do not mention the value. */
+    fun numberFor(value: Value): Rational? = numberByValue[value]
+
+    /** Calls [action] with each value and the number chosen for it. */
+    fun forEach(action: (value: Value, number: Rational) -> Unit) = numberByValue.forEach { (value, number) -> action(value, number) }
+}
+
+/** A linear expression, with the sentence that says why the expression holds. */
+internal data class ExplainedExpression(val expression: Lin, val why: String)
+
+/** A collection that a count or a sum of a branch reads, which a member may be added to, and the position [readIndex] of the collection among the collections that the closer reads. */
+internal data class MemberAddition(val readIndex: Int, val collection: Collection)
+
 /** The answer of the linear reasoning for a closed branch. */
 internal sealed interface ClosedSolution {
-    class Solved(val values: Map<Value, Rational>) : ClosedSolution
+    class Solved(val numbers: ChosenNumbers) : ClosedSolution
     class Unsolved(val kind: ClosingFailure, val why: String) : ClosedSolution
 }
 
@@ -85,10 +103,10 @@ internal sealed interface ClosingStep {
 /** What the linear reasoning needs to state a closed branch exactly. */
 internal interface Closure {
     /** The exact value of the count or sum [atom], as a linear expression, with a sentence that says why. */
-    fun expression(analysis: ValueAnalysis, atom: Value, linearizer: Linearizer): Pair<Lin, String>
+    fun expression(analysis: ValueAnalysis, atom: Value, linearizer: Linearizer): ExplainedExpression
 
     /** Extra equalities, each saying that an expression is zero, that fix one factor of every product to a small number. */
-    fun pins(atoms: List<Atom>, linearizer: Linearizer): List<Pair<Lin, String>>
+    fun pins(atoms: List<Atom>, linearizer: Linearizer): List<ExplainedExpression>
 }
 
 /** The highest pin variant that [Closer.close] tries after the evaluator rejects an example with a product in it. */
@@ -238,10 +256,10 @@ internal class Closer(
     }
 
     /** The branches that add one more member to a collection that a count or a sum of [branch] reads, one for each collection. */
-    fun memberAdditions(branch: Branch): List<Pair<Int, Collection>> =
+    fun memberAdditions(branch: Branch): List<MemberAddition> =
         readCollections(branch).mapIndexedNotNull { index, collection ->
             if (index < branch.lastExtraIndex) return@mapIndexedNotNull null
-            branch.resolveSource(collection, create = false)?.let { index to it }
+            branch.resolveSource(collection, create = false)?.let { resolved -> MemberAddition(index, resolved) }
         }
 
     // ── Closing ─────────────────────────────────────────────────────────────
@@ -251,7 +269,7 @@ internal class Closer(
      * also fixes one factor of every product of two values to a small number, so that the product becomes linear.
      */
     private inner class BranchClosure(private val branch: Branch, private val variant: Int) : Closure {
-        override fun expression(analysis: ValueAnalysis, atom: Value, linearizer: Linearizer): Pair<Lin, String> {
+        override fun expression(analysis: ValueAnalysis, atom: Value, linearizer: Linearizer): ExplainedExpression {
             val collection = if (atom is Count) atom.collection else (atom as Sum).collection
             val resolved = branch.resolveSource(collection, create = false)
             val members = when {
@@ -263,7 +281,7 @@ internal class Closer(
             val zero = Lin(Kind.NUM, Rational.ZERO, emptyMap())
             if (atom is Count) {
                 val count = inside.size.toLong()
-                return Lin(Kind.NUM, Rational.of(count), emptyMap()) to "${branch.say(atom)} is $count in the closed example, which holds ${inside.size} ${collection.elementShape} records of the collection"
+                return ExplainedExpression(Lin(Kind.NUM, Rational.of(count), emptyMap()), "${branch.say(atom)} is $count in the closed example, which holds ${inside.size} ${collection.elementShape} records of the collection")
             }
             val sum = atom as Sum
             val field = sum.field ?: throw CannotClose(ClosingFailure.UNREADABLE, "a sum has no field")
@@ -276,7 +294,7 @@ internal class Closer(
             }
             val note = if (named.isEmpty()) "${branch.say(atom)} is 0 in the closed example, which holds no ${collection.elementShape} record of the collection"
             else "${branch.say(atom)} is the total of $field over ${named.joinToString(", ")}, the records that the closed example holds in the collection"
-            return total to note
+            return ExplainedExpression(total, note)
         }
 
         /** The member [member] with whether the member meets the filter of the resolved collection. */
@@ -302,11 +320,11 @@ internal class Closer(
             return term
         }
 
-        override fun pins(atoms: List<Atom>, linearizer: Linearizer): List<Pair<Lin, String>> {
+        override fun pins(atoms: List<Atom>, linearizer: Linearizer): List<ExplainedExpression> {
             if (variant == 0) return emptyList()
             val pinnedValue = Rational.of(((variant + 1) / 2).toLong())
             val pinsRight = variant % 2 == 1
-            val equalities = ArrayList<Pair<Lin, String>>()
+            val equalities = ArrayList<ExplainedExpression>()
             for (atom in atoms) {
                 val product = atom.value as? Arithmetic ?: continue
                 if (product.op != "*") continue
@@ -314,8 +332,8 @@ internal class Closer(
                 val rightFactor = linearizer.lin(product.right) ?: continue
                 val (pinned, other) = if (pinsRight) rightFactor to leftFactor else leftFactor to rightFactor
                 val unknown = linearizer.lin(product) ?: continue
-                equalities += (pinned - Lin(Kind.NUM, pinnedValue, emptyMap())) to "the ${if (pinsRight) "right" else "left"} factor of ${branch.say(product)} is ${pinnedValue.toPlain()} in the closed example"
-                equalities += (unknown - other.scaled(pinnedValue)) to "${branch.say(product)} is then ${pinnedValue.toPlain()} times the other factor"
+                equalities += ExplainedExpression(pinned - Lin(Kind.NUM, pinnedValue, emptyMap()), "the ${if (pinsRight) "right" else "left"} factor of ${branch.say(product)} is ${pinnedValue.toPlain()} in the closed example")
+                equalities += ExplainedExpression(unknown - other.scaled(pinnedValue), "${branch.say(product)} is then ${pinnedValue.toPlain()} times the other factor")
             }
             return equalities
         }
@@ -333,11 +351,11 @@ internal class Closer(
             val solved = ValueAnalysis(branch, rowCap, BranchClosure(branch, variant)).closedSolution()
             val outcome: ClosingOutcome = when (solved) {
                 is ClosedSolution.Unsolved -> ClosingOutcome.Failed(solved.kind, solved.why)
-                is ClosedSolution.Solved -> checked(branch, solved.values, parts)
+                is ClosedSolution.Solved -> checked(branch, solved.numbers, parts)
             }
             if (outcome is ClosingOutcome.Closed) return outcome
             if (firstFailure == null) firstFailure = outcome as ClosingOutcome.Failed
-            val hasProduct = (solved as? ClosedSolution.Solved)?.values?.keys?.any { it is Arithmetic && it.op == "*" } == true
+            val hasProduct = (solved as? ClosedSolution.Solved)?.numbers?.values?.any { it is Arithmetic && it.op == "*" } == true
             // Without a product, another pin variant changes nothing. An unsolved variant above zero only says that the pin does not fit.
             if (variant == 0 && !hasProduct) return outcome
             if (variant == 0 && solved is ClosedSolution.Unsolved) return outcome
@@ -349,7 +367,7 @@ internal class Closer(
     fun exactExample(branch: Branch, parts: List<Condition>): ClosingOutcome =
         when (val solved = ValueAnalysis(branch, rowCap).closedSolution()) {
             is ClosedSolution.Unsolved -> ClosingOutcome.Failed(solved.kind, solved.why)
-            is ClosedSolution.Solved -> checked(branch, solved.values, parts)
+            is ClosedSolution.Solved -> checked(branch, solved.numbers, parts)
         }
 
     /**
@@ -362,10 +380,10 @@ internal class Closer(
         val closed = close(branch, parts)
         if (closed is ClosingOutcome.Closed || forms.textFields.isEmpty()) return closed
         val solved = ValueAnalysis(branch, rowCap).closedSolution() as? ClosedSolution.Solved ?: return closed
-        return triedTexts(branch, parts, forms, solved.values) ?: closed
+        return triedTexts(branch, parts, forms, solved.numbers) ?: closed
     }
 
-    private fun triedTexts(branch: Branch, parts: List<Condition>, forms: ValueForms, values: Map<Value, Rational>): ClosingOutcome.Closed? {
+    private fun triedTexts(branch: Branch, parts: List<Condition>, forms: ValueForms, values: ChosenNumbers): ClosingOutcome.Closed? {
         val baseBuilder = ExampleBuilder(branch, conditions, values)
         try { baseBuilder.build() } catch (cannot: CannotClose) { return null }
         val candidates = forms.candidates { field -> baseBuilder.textOf(field) }
@@ -380,7 +398,7 @@ internal class Closer(
         return null
     }
 
-    private fun checked(branch: Branch, values: Map<Value, Rational>, parts: List<Condition>): ClosingOutcome {
+    private fun checked(branch: Branch, values: ChosenNumbers, parts: List<Condition>): ClosingOutcome {
         // A node of a union of shapes may take any of several shapes, and the evaluator is the judge of which shape gives an example that holds.
         val candidates = branch.nodes.values.associate { it.id to ExampleBuilder(branch, conditions, values).candidateShapes(it) }.filterValues { it.size > 1 }
         var firstFailure: ClosingOutcome.Failed? = null
@@ -458,7 +476,7 @@ internal class Closer(
 internal class ExampleBuilder(
     private val branch: Branch,
     private val conditions: Conditions,
-    private val values: Map<Value, Rational>,
+    private val values: ChosenNumbers,
     /** The shape that each node of a union of shapes has in the example. A node that is not listed gets the first shape that the branch allows. */
     private val shapes: Map<Int, String> = emptyMap(),
     /**
@@ -508,7 +526,7 @@ internal class ExampleBuilder(
     private fun number(id: Int): Int = numbering.getValue(id)
 
     fun build(): Example {
-        for ((value, chosenNumber) in values) fieldKey(value)?.let { numbers[it] = chosenNumber }
+        values.forEach { value, chosenNumber -> fieldKey(value)?.let { key -> numbers[key] = chosenNumber } }
         for ((_, entry) in branch.entries()) readCondition(entry.cond)
         // The equality reasoning knows every class of texts, words, and booleans, and the value that the class must have.
         val equalities = ValueAnalysis(branch).equalities
@@ -529,8 +547,8 @@ internal class ExampleBuilder(
         val freshRecords = FreshRecords(branch.nodes.size)
         for (node in branch.nodes.values) records += nodeRecord(node, freshRecords)
         records += freshRecords.made.sortedBy { it.id }
-        val now = values[Now]?.let { ExDateTime(toDecimal(it)) }
-        val today = values[Today]?.let { ExDate(toDecimal(it)) }
+        val now = values.numberFor(Now)?.let { ExDateTime(toDecimal(it)) }
+        val today = values.numberFor(Today)?.let { ExDate(toDecimal(it)) }
         val shownToday = today ?: now?.let { ExDate(it.days.setScale(0, java.math.RoundingMode.FLOOR)) } ?: ExDate(BigDecimal(CLOCK_DAY))
         val shownNow = now ?: ExDateTime(shownToday.days + BigDecimal("0.5"))
         return Example(records, shownNow, shownToday, showClock = now != null || today != null)
