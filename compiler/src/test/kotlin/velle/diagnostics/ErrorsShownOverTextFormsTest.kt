@@ -62,7 +62,7 @@ class ErrorsShownOverTextFormsTest {
 
     @Test
     fun `V18 - answers over the length of a text are refused with a code that no rule answers`() {
-        // V18 (acts and their requests): a code of exactly three letters is neither accepted nor refused.
+        // V18 (acts and their acts): a code of exactly three letters is neither accepted nor refused.
         val spec = """
             act Product { code: text }
             transient act Register { code: text }

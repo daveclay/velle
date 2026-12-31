@@ -88,7 +88,7 @@ object MemberSentences {
 
     /**
      * An act's `with` list as clauses, one per entry: "its orderLines can arrive with it as new records
-     * in the same request", "its origin can arrive with it as a new record in the same request, in place
+     * in the same act", "its origin can arrive with it as a new record in the same act, in place
      * of naming one already kept". Null when an entry has parts of parts, which have no words yet.
      */
     fun arriving(shape: ShapeDecl): List<String>? = shape.with.map { entry -> arrivingEntry(entry, shape) ?: return null }
@@ -97,10 +97,10 @@ object MemberSentences {
         if (entry.children.any { child -> child.children.isNotEmpty() }) return null
         val isOneField = shape.members.any { member -> member is StoredProp && member.name == entry.name && member.type is RelType && !member.type.many }
         val kept = when {
-            shape.transient && isOneField -> "as a new record read with the request and not kept"
-            shape.transient -> "as values read with the request and not kept"
-            isOneField -> "as a new record in the same request, in place of naming one already kept"
-            else -> "as new records in the same request"
+            shape.transient && isOneField -> "as a new record read with the act and not kept"
+            shape.transient -> "as values read with the act and not kept"
+            isOneField -> "as a new record in the same act, in place of naming one already kept"
+            else -> "as new records in the same act"
         }
         val children = entry.children.joinToString(" and ") { child -> child.name }
         val bringing = when {

@@ -14,7 +14,7 @@ import velle.proof.WitnessSearchLength
 
 /**
  * The prover's gate question (`TableauProver.gateVerdict`): whether a rule's write can meet a member of the refinement whose `frozen` or
- * `undeletable` gate forbids the write, judged in the books that the requests and the rules can produce.
+ * `undeletable` gate forbids the write, judged in the books that the acts and the rules can produce.
  */
 class GateVerdictTest {
     private fun verdictOf(model: Model, question: GateQuestion, length: WitnessSearchLength = WitnessSearchLength.SHORT) =

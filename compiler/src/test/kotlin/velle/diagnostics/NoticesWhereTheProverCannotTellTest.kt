@@ -7,7 +7,7 @@ import velle.Validator
 
 /**
  * Where the prover cannot tell whether a spec is safe, the compile does not fail: the check gives a notice that says what the
- * compiler could not check (checks.md, "Searching for a sequence of requests"). Each spec here tests a text against a pattern of four or
+ * compiler could not check (checks.md, "Searching for a sequence of acts"). Each spec here tests a text against a pattern of four or
  * more digits, which the prover does not reason about exactly and which none of the texts the prover tries meets, so the prover neither
  * proves the spec safe nor shows a record that breaks it.
  */
@@ -66,8 +66,8 @@ class NoticesWhereTheProverCannotTellTest {
 
     @Test
     fun `V18 - answers over a pattern draw a notice, not an error`() {
-        // V18 (acts and their requests): `Accept` takes a code of four or more digits, and `Refuse` every other code: a code of at most three
-        // digits, or a code with a character that is not a digit. Every request is answered, which the prover cannot show.
+        // V18 (acts and their acts): `Accept` takes a code of four or more digits, and `Refuse` every other code: a code of at most three
+        // digits, or a code with a character that is not a digit. Every act is answered, which the prover cannot show.
         val spec = """
             act Product { code: text }
             transient act Register { code: text }

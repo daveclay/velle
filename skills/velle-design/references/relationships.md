@@ -8,7 +8,7 @@ Open this file for collections a rule changes, deleting a record others point at
 2. [Changing a collection](#2-changing-a-collection)
 3. [Deleting a record others point at](#3-deleting-a-record-others-point-at)
 4. [Parts that arrive with an act: `with`](#4-parts-that-arrive-with-an-act-with)
-5. [A request that is not kept, with its parts](#5-a-request-that-is-not-kept-with-its-parts)
+5. [An act that is not kept, with its parts](#5-an-act-that-is-not-kept-with-its-parts)
 6. [One field for either of two shapes: `or`](#6-one-field-for-either-of-two-shapes-or)
 7. [A field several shapes share: `is`](#7-a-field-several-shapes-share-is)
 8. [Walks: values along a chain](#8-walks-values-along-a-chain)
@@ -75,7 +75,7 @@ rule ApplyReassignment when ReassignInvoices {
 - The statement writes `customer` once on each invoice in the act's collection. The invoices leave the old customer's `invoices` by themselves.
 - A path may go through one `many` and stop: `invoices.customer` is allowed, `invoices.customer.name` is not.
 - The compiler prints a contention advisory for this rule: every commit that writes an invoice's customer takes turns. It does not block the spec ([time-and-repetition.md](time-and-repetition.md), §6).
-- To write only the members a filter chooses, put the filter on the collection in parentheses. Inside the filter a bare name is the member's field, and `this.before` is the request's:
+- To write only the members a filter chooses, put the filter on the collection in parentheses. Inside the filter a bare name is the member's field, and `this.before` is the act's:
 
 ```velle
 act Member { name: text }
@@ -166,18 +166,18 @@ rule ApplyHandOver when HandOverAndClose {
 
 - `Payout.seller: one Seller` is required, so a payout **holds** its seller: the seller cannot be deleted while it points at them.
 - `Listing.seller: one Seller? initially required` must name a seller at creation and **lets go**: if the seller is deleted, the listing stays and `seller` reads absent. An optional link and a `many` set let go too.
-- A rule that deletes works within a required link. A request that would leave a payout pointing at a deleted seller is turned away when the commit ends, after the rules ran, and the refusal names the payout. No `never` is needed for that. `ApplyHandOver` moves the payout first, so the request goes through when nothing is left pointing at the departing seller, and is turned away while the departing seller is owed a second payout.
-- `seller is held` asks whether any required link points at the seller. Like every `never` over a request, `never (CloseAccount where seller is held)` is checked when the request arrives, before any rule runs. It turns the request away while a payout points at the seller, and the refusal names the payout.
-- Do not write `never (HandOverAndClose where departing is held)`. The payout still points at the departing seller when the request arrives, so that sentence would turn every hand-over away.
+- A rule that deletes works within a required link. An act that would leave a payout pointing at a deleted seller is turned away when the commit ends, after the rules ran, and the refusal names the payout. No `never` is needed for that. `ApplyHandOver` moves the payout first, so the act goes through when nothing is left pointing at the departing seller, and is turned away while the departing seller is owed a second payout.
+- `seller is held` asks whether any required link points at the seller. Like every `never` over an act, `never (CloseAccount where seller is held)` is checked when the act arrives, before any rule runs. It turns the act away while a payout points at the seller, and the refusal names the payout.
+- Do not write `never (HandOverAndClose where departing is held)`. The payout still points at the departing seller when the act arrives, so that sentence would turn every hand-over away.
 
 What a deleting rule may say about a held record:
 
-1. **Nothing.** The required link turns the request away.
-2. **Turn the request away in the author's words**: a `never` over the request, as `CloseAccount` above, when the rule does not itself move the link.
+1. **Nothing.** The required link turns the act away.
+2. **Turn the act away in the author's words**: a `never` over the act, as `CloseAccount` above, when the rule does not itself move the link.
 3. **Keep the refusal as a record**: condition the deleting rule on `seller is not held`, and a second rule on `seller is held` creates a refusal record.
 4. **Delete the pointing record too**, in the same body.
 
-A scheduled rule has no request to turn away, so its condition must leave a held record alone, with `this is not held`, or the rule deletes the pointing record too.
+A scheduled rule has no act to turn away, so its condition must leave a held record alone, with `this is not held`, or the rule deletes the pointing record too.
 
 Other rules for `delete`:
 
@@ -197,7 +197,7 @@ rule SweepLeavers when (Employee where left) on Nightly {
 }
 ```
 
-> [V24] rule 'SweepLeavers' deletes a 'Employee' ('delete this') on the schedule Nightly, which no request sets off, and 'Shop.manager: one Employee' is a required reference, so a 'Employee' cannot be deleted while a 'Shop' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Shop' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
+> [V24] rule 'SweepLeavers' deletes a 'Employee' ('delete this') on the schedule Nightly, which no act sets off, and 'Shop.manager: one Employee' is a required reference, so a 'Employee' cannot be deleted while a 'Shop' points at it. No act is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Shop' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
 
 A rule that deletes the record a required link of a record it keeps points at:
 
@@ -211,11 +211,11 @@ rule ApplyDismissal when DismissManagerOf {
 }
 ```
 
-> [V24] rule 'ApplyDismissal' deletes a 'Employee' ('delete shop.manager') and keeps the 'Shop' that points at it, and 'Shop.manager: one Employee' is a required reference, so every firing of 'ApplyDismissal' would leave 'shop' pointing at a deleted record and its request would be turned away: delete 'shop' in the same rule, assign 'shop.manager' another 'Employee' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
+> [V24] rule 'ApplyDismissal' deletes a 'Employee' ('delete shop.manager') and keeps the 'Shop' that points at it, and 'Shop.manager: one Employee' is a required reference, so every firing of 'ApplyDismissal' would leave 'shop' pointing at a deleted record and its act would be turned away: delete 'shop' in the same rule, assign 'shop.manager' another 'Employee' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
 
 ## 4. Parts that arrive with an act: `with`
 
-An order and its lines are placed in one request. The lines do not exist yet, so the request cannot refer to them. The act declares, after its body, which parts arrive with it.
+An order and its lines are placed in one act. The lines do not exist yet, so the act cannot refer to them. The act declares, after its body, which parts arrive with it.
 
 ```velle
 act Customer { name: text }
@@ -251,7 +251,7 @@ rule ReserveStock when OrderLine {
 
 A `one` field may also be named in `with`. The committer may then supply that record by value, created in the same commit, or name an existing one: `act PeptideBatch { origin: one Origin, ... } with { origin }`.
 
-## 5. A request that is not kept, with its parts
+## 5. An act that is not kept, with its parts
 
 ```velle
 act Customer { name: text }
@@ -273,8 +273,8 @@ rule QuoteRequest when PriceRequest {
 }
 ```
 
-- The request and its items are gone when the transaction closes. The quote and its lines remain.
-- `RequestedItem.request` points at the transient request. That is the one place a pointer to a transient act is allowed: from a part that arrives with it.
+- The act and its items are gone when the transaction closes. The quote and its lines remain.
+- `RequestedItem.request` points at the transient act. That is the one place a pointer to a transient act is allowed: from a part that arrives with it.
 - Each quote line copies the price at that moment, so a later price change does not move the quote.
 
 ## 6. One field for either of two shapes: `or`

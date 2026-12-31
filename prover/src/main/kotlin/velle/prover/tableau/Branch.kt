@@ -286,7 +286,7 @@ internal class Branch private constructor(
 
     // ── Selections ──────────────────────────────────────────────────────────
 
-    /** The record that a decided selection leads to, the selection itself when the selection is absent, and a request for a decision otherwise. */
+    /** The record that a decided selection leads to, the selection itself when the selection is absent, and an act for a decision otherwise. */
     private fun selectCreate(l: Latest): Value {
         if (l !in latests) throw NeedsPresence(l)
         return selectExisting(l)

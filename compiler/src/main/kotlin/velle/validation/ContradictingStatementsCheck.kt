@@ -17,8 +17,8 @@ import velle.proof.ConditionAnswer
 //
 // A spec is inconsistent when two of its statements cannot both hold. V39 is a condition against itself: a
 // refinement, or a rule's own condition, that no record can meet, so that everything written over it is dead.
-// V40 is an act against the constraints over it: every record of the act meets one of them, so no request is
-// ever accepted. A constraint that turns some requests away is the logic its author wrote, and draws nothing.
+// V40 is an act against the constraints over it: every record of the act meets one of them, so no act is
+// ever accepted. A constraint that turns some acts away is the logic its author wrote, and draws nothing.
 // The prover is asked through V9, and only its answer that no record exists is an error. A spec that already
 // has an error is not asked.
 
@@ -66,7 +66,7 @@ private fun Validator.ruleNeverFiresMessage(rule: RuleDecl): String {
 
 /**
  * V40 for one [act]: the constraints over it that are checked at its own commit, before any rule runs
- * ([Validator.doorNevers]), all read one state, so a record that meets none of them is a request they accept.
+ * ([Validator.doorNevers]), all read one state, so a record that meets none of them is an act they accept.
  */
 private fun Validator.checkSomeRequestIsAccepted(act: String) {
     val checkedAtTheDoor = doorNevers.map { ordinal -> model.nevers[ordinal] }.filter { never -> act in model.basesOfExpr(never.target) }

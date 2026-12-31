@@ -9,8 +9,8 @@ import kotlin.test.assertTrue
 
 /**
  * V5 (a rule touches a record that it may not touch: a write to a frozen field) and V27 (the same check for a delete of
- * an undeletable record) judge a gate in the books that the requests and the rules can produce. The spec is refused
- * when a sequence of requests from an empty system leads to a firing that meets a member. When the prover finds such a
+ * an undeletable record) judge a gate in the books that the acts and the rules can produce. The spec is refused
+ * when a sequence of acts from an empty system leads to a firing that meets a member. When the prover finds such a
  * firing only in books that no sequence it tried leads to, the spec compiles with a notice that names the limit and
  * the switch that searches longer.
  */
@@ -42,10 +42,10 @@ class GateJudgedInReachableBooksTest {
         assertTrue(codes(Validator.validate(frozenNote), "V5").isEmpty(), "${Validator.validate(frozenNote)}")
         assertEquals(
             listOf("rule 'Late' writes Ticket.note, frozen while a member of 'Closed'. The compiler found records for which the rule " +
-                "writes one that is a member, but no sequence of requests and ticks of up to 6 steps from an empty system that it tried " +
+                "writes one that is a member, but no sequence of acts and ticks of up to 6 steps from an empty system that it tried " +
                 "leads to them, so the spec compiles. The records were a Ticket with bumps 7. The compiler did not try these records in a " +
-                "running system, because the rule 'Late' fires when the rules of a request move a record into its condition, and the records " +
-                "do not say which request. `velle validate --search-longer` tries longer sequences."),
+                "running system, because the rule 'Late' fires when the rules of an act move a record into its condition, and the records " +
+                "do not say which act. `velle validate --search-longer` tries longer sequences."),
             codes(Validator.notices(frozenNote), "V5").map { notice -> notice.message },
         )
     }
@@ -54,7 +54,7 @@ class GateJudgedInReachableBooksTest {
     fun `V5 - the longer search finds the eight steps and refuses the spec`() {
         val refused = Provers.searching(WitnessSearchLength.LONG) { codes(Validator.validate(frozenNote), "V5") }
         assertEquals(1, refused.size, "$refused")
-        assertTrue("(8) a Bump request with ticket the Ticket from step 1" in refused.single().message, refused.single().message)
+        assertTrue("(8) a Bump act with ticket the Ticket from step 1" in refused.single().message, refused.single().message)
     }
 
     @Test

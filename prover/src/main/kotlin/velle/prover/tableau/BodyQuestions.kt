@@ -131,7 +131,7 @@ sealed interface CreatingInAnswer {
  * cannot follow gives the answer "could not tell" and never a wrong answer.
  *
  * The answers "can" ([GuardAnswer.NotGuarded], [TakingInAnswer.CanTakeIn], [CreatingInAnswer.CanCreateInto]) rest on an example that the tableau builds, and the example may be
- * a state that no request, no tick, and no rule can produce. A check of the running system may report an error only for a sequence of transactions that starts with no stored
+ * a state that no act, no tick, and no rule can produce. A check of the running system may report an error only for a sequence of transactions that starts with no stored
  * records. So with [witness] bounds given, every "can" answer goes to the witness search ([WitnessSearch]), guided by the example. A found witness stays on the answer. When
  * the search finds none (or cannot run), the answer becomes the question's `CouldNotTell`, which keeps the unconfirmed answer in `suspected`. With [witness] null, no search runs
  * and the answers are those of the tableau and the confirming run alone.
@@ -171,7 +171,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      *
      * With the witness search on, a [GuardAnswer.NotGuarded] answer also needs a witness: a sequence of transactions that starts with no stored records and ends with a firing of the
      * rule that leaves its record in the condition (a tick, for a rule on a schedule). The witness is on the answer. When the search finds none, the answer is
-     * [GuardAnswer.CouldNotTell] with the unconfirmed answer in `suspected`, because the example may be a state that no request and no rule can produce. When another base shape of the
+     * [GuardAnswer.CouldNotTell] with the unconfirmed answer in `suspected`, because the example may be a state that no act and no rule can produce. When another base shape of the
      * rule gives a confirmed answer, the confirmed answer wins.
      *
      * Every statement of the body reads the state before the body, as the runtime does, so a statement never reads what an earlier statement wrote.
@@ -220,7 +220,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * 4. The conditions share no base shape: a record has one shape, so [TakingInAnswer.ProvenCannot]. Velle's solver answers the same.
      * 5. The body deletes the rule's own record (`delete this`, outside every `for each` block): the record is gone, so [TakingInAnswer.ProvenCannot].
      * 6. The base shape of the rule's record is a transient act (or a part that arrives with one): [TakingInAnswer.ProvenCannot]. Velle's runtime sorts a transient act into
-     *    the conditions of rules once, at the commit that creates the act, and never again at a later commit of the request, so a write of the body cannot bring the act into
+     *    the conditions of rules once, at the commit that creates the act, and never again at a later commit of the act, so a write of the body cannot bring the act into
      *    another condition. The check runs for each base on its own: a transient base is proven, and a durable base of the same rule is still asked in the next step.
      * 7. The tableau is asked. A contradiction is [TakingInAnswer.ProvenCannot]. A possible answer is [TakingInAnswer.CanTakeIn] only when a concrete run of the rule
      *    on the example confirms that the record is inside [condition] afterwards and was not deleted. Every other case is [TakingInAnswer.CouldNotTell].
@@ -240,7 +240,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * the number and the written constraint, and a caller that spelled the text itself could mismatch it. The function maps the number to that label. A number that no
      * constraint has throws [IllegalArgumentException].
      *
-     * The failure that Velle's check of a limit of one record reports is a request that the runtime refuses, because the rules created two records under the limit.
+     * The failure that Velle's check of a limit of one record reports is an act that the runtime refuses, because the rules created two records under the limit.
      * A run that shows the failure therefore always ends with the limit broken, and a search that accepts only transactions without a broken constraint can never find the run.
      * With [limit] given, the search also accepts a transaction whose settled end breaks constraints, provided every broken constraint is that limit. The move itself must
      * still happen as before. The runtime rolls a refused transaction back, so the transaction changes no stored records, and the run stays one that the runtime produces
@@ -464,7 +464,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
             is WitnessResult.Found -> "a witness was found"
         }
         return "The tableau's example says that $claim. The checker reports this only with a sequence of transactions that starts with no stored records, and $stop. " +
-            "The example may be a state that no request and no rule can produce, so the spec may be fine."
+            "The example may be a state that no act and no rule can produce, so the spec may be fine."
     }
 
     /** Sends a [GuardAnswer.NotGuarded] to the witness search. Every other answer, and every answer of a question with the search off, passes through. */

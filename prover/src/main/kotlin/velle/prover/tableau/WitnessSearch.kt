@@ -22,7 +22,7 @@ import velle.VType
  *   actors of the same shape can create.
  *
  * The rules of the world that the search follows:
- * - At the door, an act that a constraint over requests refuses is turned away and changes nothing. `TransactionRun` does not check the door, so the search does.
+ * - At the door, an act that a constraint over acts refuses is turned away and changes nothing. `TransactionRun` does not check the door, so the search does.
  * - A transaction whose settled end breaks a constraint is rolled back and changes nothing. A seed must meet every constraint, or the seed is not allowed.
  * - A firing behind `after commit` runs as a transaction of its own, after the first transaction is saved. The firing re-checks its condition on the saved state.
  * - A transaction that the run cannot run, or cuts short, ends the branch as unknown. The search never guesses what such a transaction would have done.
@@ -58,7 +58,7 @@ class WitnessTarget(
     /**
      * Asked about a run that the cascade bound cuts short ([TransactionResult.CutShort]), or null when the target takes only settled transactions. The refusal targets leave
      * this null: a finding about the settled end of a transaction says nothing when the transaction never ends. The targets of the body questions about a record that comes back
-     * to a rule set it, because there the return is the failure itself: a record may not come back to a rule within one request (OQ334), so a run in which the record comes back
+     * to a rule set it, because there the return is the failure itself: a record may not come back to a rule within one act (OQ334), so a run in which the record comes back
      * is the failure whether or not the cascade would end later.
      */
     val hitCutShort: ((before: Example, kind: StepKind, result: TransactionResult.CutShort) -> Boolean)? = null,
@@ -122,7 +122,7 @@ class WitnessTarget(
          * that approximation.
          *
          * [tolerated] is the label of one constraint (as the broken constraints of a run label it) that the settled end may break. It is for the question that Velle's check
-         * of a limit of one record asks. The failure that check reports is a request that the runtime refuses, because the rules created two records under the limit. A run
+         * of a limit of one record asks. The failure that check reports is an act that the runtime refuses, because the rules created two records under the limit. A run
          * that shows the failure therefore always ends with the limit broken. The runtime rolls such a transaction back, so the transaction changes no stored records, and the
          * run is still one that the runtime produces from no stored records. With [tolerated] given, a transaction counts when every broken constraint is that one. With
          * [tolerated] null, a transaction with any broken constraint does not count.
@@ -155,7 +155,7 @@ class WitnessTarget(
 
         /**
          * A firing that keeps every constraint: some transaction that settles with no broken constraint, in which the rule [rule] fires. Velle's check of a
-         * rule beside a constraint (V41) asks whether every firing of a rule set off inside a request ends refused, and one such firing answers no.
+         * rule beside a constraint (V41) asks whether every firing of a rule set off inside an act ends refused, and one such firing answers no.
          */
         fun forKeptFiring(rule: String) = WitnessTarget(
             "the rule $rule fires and the transaction ends breaking no constraint",
@@ -402,7 +402,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
      *
      * The Reference (section 22, "The actor"): "a missing actor, or one of the wrong base shape, is a type-level refusal, and one outside the named refinement is
      * the requirement's refusal". The search therefore offers only records of the right base shape, and prefers records inside the named refinement. The
-     * requirement itself (`Act requires actor to be Role`) is a constraint over requests that the door check of the search reads like any other.
+     * requirement itself (`Act requires actor to be Role`) is a constraint over acts that the door check of the search reads like any other.
      */
     private fun isMemberOfRefinement(books: Example, record: ExampleRecord, name: String): Boolean? {
         if (name !in model.refinements || model.isStaticUnion(name)) return null

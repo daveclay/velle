@@ -216,17 +216,17 @@ class TransactionRunTest {
 
     @Test
     fun `a rule that sets a field of many records from the request gives the field the request's records`() {
-        val request = ExampleRecord(9, "SetAllergies", "the request", emptyMap(), mapOf("patient" to 0), mapOf("allergies" to listOf(1, 2)))
+        val request = ExampleRecord(9, "SetAllergies", "the act", emptyMap(), mapOf("patient" to 0), mapOf("allergies" to listOf(1, 2)))
         val result = settled(TransactionRun(allergies).run(example(patient(), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(request))))
         assertEquals(listOf(1, 2), result.state.record(0)!!.many["allergies"])
     }
 
     @Test
     fun `a rule that adds a record to a field of many records, or takes one away, changes the field by that record`() {
-        val added = ExampleRecord(9, "AddAllergy", "the request", emptyMap(), mapOf("patient" to 0, "ingredient" to 2))
+        val added = ExampleRecord(9, "AddAllergy", "the act", emptyMap(), mapOf("patient" to 0, "ingredient" to 2))
         val afterAdding = settled(TransactionRun(allergies).run(example(patient(1), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(added))))
         assertEquals(listOf(1, 2), afterAdding.state.record(0)!!.many["allergies"])
-        val dropped = ExampleRecord(9, "DropAllergy", "the request", emptyMap(), mapOf("patient" to 0, "ingredient" to 1))
+        val dropped = ExampleRecord(9, "DropAllergy", "the act", emptyMap(), mapOf("patient" to 0, "ingredient" to 1))
         val afterDropping = settled(TransactionRun(allergies).run(example(patient(1, 2), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(dropped))))
         assertEquals(listOf(2), afterDropping.state.record(0)!!.many["allergies"])
     }

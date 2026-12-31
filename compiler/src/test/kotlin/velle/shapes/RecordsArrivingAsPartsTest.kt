@@ -328,7 +328,7 @@ class RecordsArrivingAsPartsTest {
         assertTrue("MemberWithLoans -->" !in stateFlow, stateFlow)
     }
 
-    // ── the parts of a request that is not kept ──────────────────────────────
+    // ── the parts of an act that is not kept ──────────────────────────────
 
     @Test
     fun `a request that is not kept runs the rules over each line that arrives with it`() {
@@ -336,7 +336,7 @@ class RecordsArrivingAsPartsTest {
         sys.scope {
             accepted(sys.commit("Request", mapOf("name" to "first"), mapOf("lines" to listOf(mapOf("sku" to "big"), mapOf("sku" to "small")))))
 
-            // one for the request, one for each line, and one more for the big line
+            // one for the act, one for each line, and one more for the big line
             assertEquals(4, sys.instancesOf("Notice").size)
         }
     }
@@ -351,7 +351,7 @@ class RecordsArrivingAsPartsTest {
         assertTrue("- A new Request can now cause NoteBigLine to run." in consequences, consequences)
         assertTrue("commitRequest --> NoteLine" in ruleGraph, ruleGraph)
         assertTrue("commitRequest -->|\"when BigLine\"| NoteBigLine" in ruleGraph, ruleGraph)
-        // a line has no commit of its own: the request's commit decides which lines are big
+        // a line has no commit of its own: the act's commit decides which lines are big
         assertTrue("[*] --> decide : commitRequest, for each Line that arrives with it" in stateFlow, stateFlow)
         assertTrue("commitLine" !in stateFlow, stateFlow)
         assertTrue("Committing it can start rule NoteBigLine, which creates a Notice." in descriptionOf(linesOfARequestThatIsNotKept, "Request"))

@@ -16,7 +16,7 @@ import velle.VelleRuntimeError
 import velle.VelleSystem
 
 /*
- * The runtime's check of a witness (checks.md, "Searching for a sequence of requests"). The witness search proposes a sequence of steps from empty books, and runs each step with the tableau
+ * The runtime's check of a witness (checks.md, "Searching for a sequence of acts"). The witness search proposes a sequence of steps from empty books, and runs each step with the tableau
  * solver's own evaluator. A witness is shown to an author only when Velle's runtime agrees with every step:
  * - For each step, the books before the step are put into a fresh runtime, each record seeded as an engineer's own code seeds one, at the clock of the
  *   books. The step's move then runs through the runtime's public surface: an act through `commit`, a tick through `tick` after the clock moves, and a
@@ -70,15 +70,15 @@ class RuntimeWitness(private val model: Model) {
 
     /**
      * Whether the runtime ends the firing of [rule] from [records] as [expected] says. The records are the books in which the prover found the firing,
-     * with the firing's own record first: the arriving act, with the parts that arrive with it, for a rule that a request sets off; otherwise the
+     * with the firing's own record first: the arriving act, with the parts that arrive with it, for a rule that an act sets off; otherwise the
      * stored record the rule fires for. The firing is set off as the rule's trigger sets the firing off:
-     * - A rule that fires on the commit of a request, or after the commit with no schedule, is set off by the request that arrives: the act through `commit`.
-     *   A request that makes a record, an `act` that the books keep, moves the record into the condition at its own commit, so the record itself arrives.
+     * - A rule that fires on the commit of an act, or after the commit with no schedule, is set off by the act that arrives: the act through `commit`.
+     *   An act that makes a record, an `act` that the books keep, moves the record into the condition at its own commit, so the record itself arrives.
      * - A rule on a schedule fires at a tick: the schedule through `tick`.
      * - A rule in the exit form on a schedule fires at a tick for a record that was in the condition at the schedule's previous tick and is not now. The
      *   runtime starts at an earlier moment, taken for the previous tick, and ticks at the clock of the books.
      * The runtime cannot set off from records alone a rule that another rule's write moves a stored record into, or out of, since only the rules of a
-     * request write the record and the records do not say which request. Each reason of [RecordsConfirmation.NotReplayed] is written for the author.
+     * act write the record and the records do not say which act. Each reason of [RecordsConfirmation.NotReplayed] is written for the author.
      */
     fun confirmRecords(records: Example, rule: String, expected: ExpectedRefusal): RecordsConfirmation = try {
         when (val firing = firingFrom(records, rule)) {
@@ -102,8 +102,8 @@ class RuntimeWitness(private val model: Model) {
         val declared = model.rules[rule] ?: return FiringFromRecords.CannotBeSetOff("the spec has no rule '$rule'")
         val schedule = declared.triggers.firstOrNull { trigger -> trigger != "commit" }
         if (declared.leaving) return schedule?.let { scheduled -> FiringFromRecords.LeaverOfATick(records, scheduled) }
-            ?: FiringFromRecords.CannotBeSetOff("the rule '$rule' fires when the rules of a request take a record out of its condition, " +
-                "and the records do not say which request")
+            ?: FiringFromRecords.CannotBeSetOff("the rule '$rule' fires when the rules of an act take a record out of its condition, " +
+                "and the records do not say which act")
         if (schedule != null) return FiringFromRecords.SetOff(records, WitnessMove.Tick(schedule, records.now, records.today, "the schedule $schedule ticks"))
         return arrivalFrom(records, rule)
     }
@@ -111,8 +111,8 @@ class RuntimeWitness(private val model: Model) {
     /** The act that arrives in [records], its first record, with the parts that arrive with the act, and the books before the act arrives. */
     private fun arrivalFrom(records: Example, rule: String): FiringFromRecords {
         val act = records.record(0)?.takeIf { record -> record.shape in model.exposed }
-            ?: return FiringFromRecords.CannotBeSetOff("the rule '$rule' fires when the rules of a request move a record into its condition, " +
-                "and the records do not say which request")
+            ?: return FiringFromRecords.CannotBeSetOff("the rule '$rule' fires when the rules of an act move a record into its condition, " +
+                "and the records do not say which act")
         val partShapes = model.closureShapes(act.shape)
         val arriving = listOf(act) + records.records.filter { record -> record.id != act.id && record.shape in partShapes && record.links.values.contains(act.id) }
         val arrivingIds = arriving.map { record -> record.id }.toSet()

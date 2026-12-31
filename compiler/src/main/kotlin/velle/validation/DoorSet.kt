@@ -6,9 +6,9 @@ import velle.proof.FiringMoment
 // ── the door set: constraints checked at the act's own commit (Reference §21) ──
 //
 // A refusal, a constraint over transient acts only, is a statement about a
-// request and the records it arrives at. The runtime reads it once, at the
-// request's own commit before any rule runs, and not again where the
-// transaction closes. So no rule ever runs on a request a refusal forbids.
+// act and the records it arrives at. The runtime reads it once, at the
+// act's own commit before any rule runs, and not again where the
+// transaction closes. So no rule ever runs on an act a refusal forbids.
 //
 // A constraint, a constraint over stored records, binds the transaction as it
 // settles. One whose predicate reads nothing any rule writes, creates, or
@@ -64,16 +64,16 @@ private fun Validator.readsNothingTheRulesChange(never: NeverDecl, ruleChanges: 
 // A rule that fires inside a commit's transaction runs after the act's own
 // commit, and after whichever other rules of the transaction ran before it. A
 // constraint in the door set reads nothing any rule changes, so it holds at
-// every firing. A refusal in the door set held of the request when it arrived.
+// every firing. A refusal in the door set held of the act when it arrived.
 // It still holds when a rule fires only if nothing that can run in between
 // changes what it reads:
 //
-//  - no other rule that can run inside the request's transaction changes it. A
-//    rule written over another request cannot, since a transaction holds one
-//    request (checks.md V17). Every other rule that fires inside a transaction
-//    is counted, whether or not this request can set it off;
-//  - the rule itself changes it only when it is written over a request, so
-//    that it fires once, at the request's own commit, and no earlier firing of
+//  - no other rule that can run inside the act's transaction changes it. A
+//    rule written over another act cannot, since a transaction holds one
+//    act (checks.md V17). Every other rule that fires inside a transaction
+//    is counted, whether or not this act can set it off;
+//  - the rule itself changes it only when it is written over an act, so
+//    that it fires once, at the act's own commit, and no earlier firing of
 //    it has run.
 
 /** Whether [constraint] holds of every record just before [rule] fires inside a commit's transaction. */
@@ -88,7 +88,7 @@ internal fun Validator.holdsWhenFiringInsideATransaction(constraint: NeverDecl, 
     return firesOnlyAtARequestsOwnCommit(rule) || readsNothingTheRulesChange(constraint, changesBy(listOf(rule)))
 }
 
-/** A rule written over transient acts only fires once for its request, at the request's own commit (Reference §4). */
+/** A rule written over transient acts only fires once for its act, at the act's own commit (Reference §4). */
 private fun Validator.firesOnlyAtARequestsOwnCommit(rule: RuleDecl): Boolean {
     val bases = model.basesOfExpr(rule.condition)
     return bases.isNotEmpty() && bases.all { base -> base in model.transients }

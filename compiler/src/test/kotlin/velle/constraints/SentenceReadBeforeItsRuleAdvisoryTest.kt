@@ -7,9 +7,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * Advisory A11 (Reference §21; checks.md A11): a sentence over a request is read when the request arrives, before any
- * rule of the request runs. The compiler advises when the sentence reads only the records the request points at, a
- * rule of the request assigns a field the sentence reads, and the rule could fire and keep the sentence read either
+ * Advisory A11 (Reference §21; checks.md A11): a sentence over an act is read when the act arrives, before any
+ * rule of the act runs. The compiler advises when the sentence reads only the records the act points at, a
+ * rule of the act assigns a field the sentence reads, and the rule could fire and keep the sentence read either
  * way. Each test holds one spec and what the compiler says of the spec.
  */
 class SentenceReadBeforeItsRuleAdvisoryTest {

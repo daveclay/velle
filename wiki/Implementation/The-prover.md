@@ -15,10 +15,10 @@ The prover reads the compiler through its public classes: the parser, `velle.Mod
 - `canAllHold`: can some conditions over one record all hold at once? Most checks ask this question, through [V9](checks#v9--refinement-overlap-and-exhaustiveness).
 - `staysInItsCondition`: does a rule's body take its record out of the rule's own condition? [V2](checks#v2--disarm-proof), [V4](checks#v4--boundaryapparatus-both-ways), [V8](checks#v8--fold-obligations-and-tolerance-coverage), and [V16](checks#v16--quiescence-coarse) read this answer.
 - `canTakeItsOwnRecordInto`: can a rule's body take its own record into another rule's condition? [V38](checks#v38--the-rules-keep-a-limit-of-one-record) asks this question.
-- `gateVerdict`: can a rule write a `frozen` field or delete an `undeletable` record in the records that the requests and the rules can produce? [V5](checks#v5--freeze-disjointness) and [V27](checks#v27--the-deletion-gate) ask this question.
+- `gateVerdict`: can a rule write a `frozen` field or delete an `undeletable` record in the records that the acts and the rules can produce? [V5](checks#v5--freeze-disjointness) and [V27](checks#v27--the-deletion-gate) ask this question.
 - `constraintVerdict`: can a rule leave a record that a constraint forbids? [V10](checks#v10--never-obligations-and-spend-tracking), [V26](checks#v26--deleters-join-never-induction), [V29](checks#v29--a-firing-with-no-caller-joins-never-induction), and [V41](checks#v41--a-rule-and-a-constraint-that-cannot-both-take-effect) ask this question.
 
-Each answer is one of three kinds. A **proven** answer lets the check pass. A **shown wrong** answer comes with records, or with a sequence of requests, that the runtime confirms; the check reports an error. Every other answer means that the prover could not tell, and the check gives a notice.
+Each answer is one of three kinds. A **proven** answer lets the check pass. A **shown wrong** answer comes with records, or with a sequence of acts, that the runtime confirms; the check reports an error. Every other answer means that the prover could not tell, and the check gives a notice.
 
 ## How the prover works inside
 
@@ -28,9 +28,9 @@ Before the tableau runs, `velle.prover.conditions` reads each refinement, rule, 
 
 The questions about a rule's body are in `BodyQuestions`. The questions about what a rule does to a constraint or a gate are the **refusal analysis**, in `Refusals`, `RefusalCheck`, and `RefusalAnswers`. The refusal analysis follows every rule that a transaction sets off and decides whether the transaction can end in a forbidden state.
 
-## Searching for a sequence of requests
+## Searching for a sequence of acts
 
-For the gate question and the constraint question, a forbidden state is an error only when a sequence of requests leads to the state. `WitnessSearch` looks for such a sequence: a list of steps from an empty system, each a request, a tick of a schedule, or a record put in from outside. `velle.prover.engine.RuntimeWitness` then runs each step through Velle's runtime, and the sequence counts only when the runtime ends each step with the records the search said. When no sequence is found, `RuntimeWitness.confirmRecords` puts the records of the notice into a fresh runtime and sets the rule off from them, through a request, a tick, or a tick at an earlier moment for a rule that fires when a record leaves its condition. [Searching for a sequence of requests](checks#searching-for-a-sequence-of-requests) in `checks.md` says what the author reads.
+For the gate question and the constraint question, a forbidden state is an error only when a sequence of acts leads to the state. `WitnessSearch` looks for such a sequence: a list of steps from an empty system, each an act, a tick of a schedule, or a record put in from outside. `velle.prover.engine.RuntimeWitness` then runs each step through Velle's runtime, and the sequence counts only when the runtime ends each step with the records the search said. When no sequence is found, `RuntimeWitness.confirmRecords` puts the records of the notice into a fresh runtime and sets the rule off from them, through an act, a tick, or a tick at an earlier moment for a rule that fires when a record leaves its condition. [Searching for a sequence of acts](checks#searching-for-a-sequence-of-acts) in `checks.md` says what the author reads.
 
 Every compile tries sequences of up to 6 steps, and `velle validate --search-longer` tries up to 12. Every limit of the prover counts steps or states, never seconds, so a spec gets the same answer on every machine.
 

@@ -42,7 +42,7 @@ rule NotifyArchiver when leaving ArchivedInvoice {
 
 Line by line:
 
-- `ArchivedInvoice` is an invoice with an archive request and no later unarchive request.
+- `ArchivedInvoice` is an invoice with an archive act and no later unarchive act.
 - `captured archivedBy` stores who asked for the archive, evaluated once at entry.
 - `NotifyArchiver` fires when the invoice leaves the archived state. `archivedBy` is still readable here, and nowhere later.
 
@@ -50,7 +50,7 @@ Three limits follow:
 
 - **No reading of a field's old value.** There is no operator for a base field's value before the commit. If the business needs the old value, such as "the balance it recovered from," declare it as a capture at entry: `captured balanceWhenDelinquent: Money = balance`. The old value an exit body may read is the one the author said they would need.
 - **The left refinement's derived properties are not readable.** They are live computations that depended on a condition that is now false.
-- **A rule that reads a capture must run inside the exit commit's transaction.** The capture does not outlive that transaction, so such a rule may not say `after commit` and may not carry a schedule. The compiler rejects it, naming the capture that would not survive the boundary ([checks.md, V7](checks#v7--capture-transaction-boundedness)). A reaction that must be durable reads the stored act instead: `notify: latest(ArchiveRequest where invoice == this by requestedOn).requestedBy`. It must say `latest(...)` rather than `(ArchiveRequest for this)`, because once an invoice can be re-archived nothing proves there is only one request ([§10](Reference-10-Predicate-expressions)).
+- **A rule that reads a capture must run inside the exit commit's transaction.** The capture does not outlive that transaction, so such a rule may not say `after commit` and may not carry a schedule. The compiler rejects it, naming the capture that would not survive the boundary ([checks.md, V7](checks#v7--capture-transaction-boundedness)). A reaction that must be durable reads the stored act instead: `notify: latest(ArchiveRequest where invoice == this by requestedOn).requestedBy`. It must say `latest(...)` rather than `(ArchiveRequest for this)`, because once an invoice can be re-archived nothing proves there is only one act ([§10](Reference-10-Predicate-expressions)).
 
 ## Records a rule created before the exit
 
@@ -153,7 +153,7 @@ Line by line:
 - `Draft` is a listing whose `isDraft` flag is set. Publishing clears the flag, so the listing leaves `Draft` by its condition becoming false.
 - `AnnouncePublication` reacts only to that. If it were written as bare `when leaving Draft` it would mean the same thing, but the compiler would warn, because `ApplyDiscard` below can also make a listing leave `Draft`.
 - `NoteDiscard` reacts only to deletion. Its body reads the listing's `title` and `seller` one last time and copies them into the notice.
-- `ApplyDiscard` is the rule that deletes. `DiscardDraft` is a transient act, a request that is not stored ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)).
+- `ApplyDiscard` is the rule that deletes. `DiscardDraft` is a transient act, an act that is not stored ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)).
 
 **What a deletion-side body may read.** The same as any exit body: the record's values as of the triggering commit, plus the captures of the named state as their last reader. Deletion ends the membership, so the capture is removed at the close of the deleting commit. Two differences follow from the record not existing afterwards, and both are compile errors rather than quiet changes of behavior:
 

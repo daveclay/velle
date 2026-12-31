@@ -43,7 +43,7 @@ private fun Validator.leavesBareShapeOnlyByDeletion(rule: RuleDecl, bases: Set<S
 /** A transient act's partition is evaluated exactly once, at the act's
  *  own commit (Reference §4, "Transient acts"): the act cannot age into a
  *  state, and V17 bans a schedule on it — so a time-dependent condition
- *  over a transient act is not under-firing, it is read at the request. */
+ *  over a transient act is not under-firing, it is read at the act. */
 private fun Validator.agingIsUnobserved(rule: RuleDecl, bases: Set<String>, schedules: List<String>): Boolean {
     val transientSubject = bases.isNotEmpty() && bases.all { it in model.transients }
     return conditionSummary(rule).readsTime && schedules.isEmpty() && !transientSubject

@@ -6,9 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A `never` over stored records is a limit the rules work within. A rule that a request sets off is asked nothing:
- * the runtime turns the request away where the transaction closes. A rule that fires without a request has no
- * request to turn away, so the compiler asks the solver, through the translation of the rule's body, whether the
+ * A `never` over stored records is a limit the rules work within. A rule that an act sets off is asked nothing:
+ * the runtime turns the act away where the transaction closes. A rule that fires without an act has no
+ * act to turn away, so the compiler asks the solver, through the translation of the rule's body, whether the
  * rule applies to a record the constraint forbids its effect for (checks.md V10, V26, V29). Each test is one spec
  * that compiles, one the solver shows such a record for, or one the solver cannot tell of.
  */
@@ -22,7 +22,7 @@ class NeverProofTest {
 
     /** The records a message names as the case the spec leaves unanswered, which are told with no value of any field. */
     private fun assertNamesNoValue(message: String) {
-        val recordsOfTheCase = message.substringAfter("for a record the rule applies to: ").substringBefore(". No request is there")
+        val recordsOfTheCase = message.substringAfter("for a record the rule applies to: ").substringBefore(". No act is there")
         assertTrue(recordsOfTheCase.none { character -> character.isDigit() || character == '"' }, recordsOfTheCase)
     }
 
@@ -249,7 +249,7 @@ class NeverProofTest {
         """.trimIndent())
     }
 
-    // ── V29: a firing without a request that creates a record the constraint reads ─
+    // ── V29: a firing without an act that creates a record the constraint reads ─
 
     /**
      * A balance that is a sum, a constraint that it never goes below zero, and a nightly rule that returns an
@@ -287,7 +287,7 @@ class NeverProofTest {
         val source = returnToStock
         val refused = refusals("V29", source)
         assertEquals(1, refused.size, diagnostics(source).toString())
-        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on the schedule Nightly, which no request sets off, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a StockLot request with received 1; (2) a Fill request with quantity -1"), refused.single())
+        assertTrue(refused.single().startsWith("[V29] rule 'ReturnUncollected' creates a 'Return' on the schedule Nightly, which no act sets off, and the 'never' (StockLot where onHand < 0) forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a StockLot act with received 1; (2) a Fill act with quantity -1"), refused.single())
     }
 
     @Test
@@ -314,8 +314,8 @@ class NeverProofTest {
             }
         """.trimIndent())
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) an Order request" in refused.single(), refused.single())
-        assertTrue("(2) a Shipment request with shippedOn 2024-10-04 and order the Order from step 1; (3) the schedule Nightly ticks" in refused.single(), refused.single())
+        assertTrue("forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) an Order act" in refused.single(), refused.single())
+        assertTrue("(2) a Shipment act with shippedOn 2024-10-04 and order the Order from step 1; (3) the schedule Nightly ticks" in refused.single(), refused.single())
     }
 
     @Test
@@ -543,7 +543,7 @@ class NeverProofTest {
     fun `the same return with nothing said of a fill's quantity is refused, and the message names the fills and the lot with no values`() {
         val refused = refusals("V29", returnThatTakesAFillOutOfTheSum(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue("forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a StockLot request with received 1; (2) a Fill request with quantity -1" in refused.single(), refused.single())
+        assertTrue("forbids that for a record the rule applies to, and these steps from an empty system lead to such a firing: (1) a StockLot act with received 1; (2) a Fill act with quantity -1" in refused.single(), refused.single())
     }
 
     @Test
@@ -590,14 +590,14 @@ class NeverProofTest {
         // the prover cannot follow the sum over the fills that no return names, so the search finds the steps: a fill of negative quantity, its
         // approved verification, a second fill, and the nightly tick that returns the first fill and takes the lot below 0
         assertTrue("these steps from an empty system lead to such a firing" in refused.single(), refused.single())
-        assertTrue("a Fill request with quantity -1" in refused.single(), refused.single())
-        assertTrue("a Verification request with approved true and fill the Fill from step" in refused.single(), refused.single())
+        assertTrue("a Fill act with quantity -1" in refused.single(), refused.single())
+        assertTrue("a Verification act with approved true and fill the Fill from step" in refused.single(), refused.single())
         assertTrue("the schedule Nightly ticks" in refused.single(), refused.single())
     }
 
     @Test
     fun `the pharmacy without its bound on a fill compiles, since the request a fill is made from is bounded`() {
-        // RecordFill makes each Fill from a FillPrescription, whose quantity the request's own constraint keeps above 0,
+        // RecordFill makes each Fill from a FillPrescription, whose quantity the act's own constraint keeps above 0,
         // so the prover finds no fill of a quantity that the nightly return could take the lot below 0 with
         val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
         assertTrue(boundOnAFill in pharmacy, "examples/pharmacy/pharmacy.velle no longer holds `$boundOnAFill`")
@@ -606,7 +606,7 @@ class NeverProofTest {
 
     @Test
     fun `the pharmacy with nothing said of a fill's quantity compiles with a notice, since the prover cannot tell and finds no sequence of requests`() {
-        // the prover cannot follow the sum over the fills that no return names, and the search for a sequence of requests, which runs every rule of the
+        // the prover cannot follow the sum over the fills that no return names, and the search for a sequence of acts, which runs every rule of the
         // pharmacy, finds none within its limits: a failing return needs a lot, a prescription, two fills, a verification, and ten days, which is longer than
         // the search tries, so the compiler says in a notice that it could not tell (checks.md, "An error shows how; what the compiler cannot settle is a notice")
         val pharmacy = java.io.File("../examples/pharmacy/pharmacy.velle").readText()
@@ -762,8 +762,8 @@ class NeverProofTest {
     fun `without the limit a nightly rule is refused for the pair of two flags on one account`() {
         val refused = refusals("V10", pairsOfFlagsOnOneAccount(""))
         assertEquals(1, refused.size, refused.toString())
-        assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on the schedule Nightly, which no request sets off"), refused.single())
+        assertTrue(refused.single().startsWith("[V10] rule 'MarkPair' assigns 'Pair.onOneAccount' on the schedule Nightly, which no act sets off"), refused.single())
         assertTrue("forbids that for a Pair where (not onOneAccount) and (first.account == second.account), where first != second, and these steps" in refused.single(), refused.single())
-        assertTrue("(5) a Pair request with onOneAccount false, first the Flag from step 2, and second the Flag from step 4; (6) the schedule Nightly ticks." in refused.single(), refused.single())
+        assertTrue("(5) a Pair act with onOneAccount false, first the Flag from step 2, and second the Flag from step 4; (6) the schedule Nightly ticks." in refused.single(), refused.single())
     }
 }

@@ -9,8 +9,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A refusal, a `never` or `requires` over transient acts only, is read when its request arrives, before any rule of
- * the request runs (Reference §21; `findDoorNevers`). No refusal is read where the transaction closes, one that reads
+ * A refusal, a `never` or `requires` over transient acts only, is read when its act arrives, before any rule of
+ * the act runs (Reference §21; `findDoorNevers`). No refusal is read where the transaction closes, one that reads
  * `is held` included. These tests list the refusals of the example specs by the moment each is read, and run a
  * hand-over written with `is held` and without.
  */
@@ -63,7 +63,7 @@ class RefusalsReadWhereTheTransactionClosesTest {
         assertEquals(emptyList(), RuleGraphGen.mayFire(model, KindCatalog(model)))
     }
 
-    // ── a sentence over a kept shape, beside the refusal that bounds the request ──
+    // ── a sentence over a kept shape, beside the refusal that bounds the act ──
 
     private fun messages(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> "[${diagnostic.code}] ${diagnostic.message}" }
 
@@ -92,7 +92,7 @@ class RefusalsReadWhereTheTransactionClosesTest {
         """.trimIndent()))
         assertEquals(emptyList(), sentenceAlone)
 
-        // the refusal turns the same fill away when the request arrives, before RecordFill runs
+        // the refusal turns the same fill away when the act arrives, before RecordFill runs
         val withTheRefusal = messages(fillingAPrescription("""
             never (Prescription where remaining < 0)
             never (FillPrescription where quantity > prescription.remaining)
@@ -119,7 +119,7 @@ class RefusalsReadWhereTheTransactionClosesTest {
 
     @Test
     fun `a hand-over read before its rule runs is turned away, since the reference it hands over still holds the one who leaves`() {
-        // with no rule nothing can change what holds a record, so the refusal is checked at the request's own commit
+        // with no rule nothing can change what holds a record, so the refusal is checked at the act's own commit
         val model = Model(Parser.parse(handOverWithoutItsRule))
         assertEquals(setOf(0), Validator(model).findDoorNevers())
         val system = VelleSystem(model)

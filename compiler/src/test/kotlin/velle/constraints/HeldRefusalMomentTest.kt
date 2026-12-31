@@ -9,10 +9,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * A refusal that reads `is held` is read when its request arrives, as every refusal is (Reference §21;
- * `validation/DoorSet.kt`), whatever rules the spec holds. What follows from the moment: the verdict each request
+ * A refusal that reads `is held` is read when its act arrives, as every refusal is (Reference §21;
+ * `validation/DoorSet.kt`), whatever rules the spec holds. What follows from the moment: the verdict each act
  * gets, what the act's description says, and that V40 reads the refusal. A rule that deletes needs no such
- * sentence: the required reference turns the request away where the transaction closes (Reference §12).
+ * sentence: the required reference turns the act away where the transaction closes (Reference §12).
  */
 class HeldRefusalMomentTest {
 
@@ -24,7 +24,7 @@ class HeldRefusalMomentTest {
         rule ApplyClose when CloseAccount { delete seller }
     """.trimIndent()
 
-    /** A rule of another request that changes which seller a listing points at. `CloseAccount` cannot set it off. */
+    /** A rule of another act that changes which seller a listing points at. `CloseAccount` cannot set it off. */
     private val movingAListing = """
         transient act MoveListing { listing: one Listing, newSeller: one Seller }
         rule ApplyMove when MoveListing { listing.seller = newSeller }
@@ -36,7 +36,7 @@ class HeldRefusalMomentTest {
 
     private fun idOfAccepted(result: CommitResult): Long = assertIs<CommitResult.Accepted>(result, "refused: $result").id
 
-    /** Closes a seller a listing points at, then a seller nothing points at, and says which requests went through. */
+    /** Closes a seller a listing points at, then a seller nothing points at, and says which acts went through. */
     private fun verdictsOfClosingAHeldSellerThenAFreeOne(spec: String): List<Boolean> {
         val system = VelleSystem(Model(Parser.parse(spec)))
         return system.scope {
@@ -93,7 +93,7 @@ class HeldRefusalMomentTest {
         }
     }
 
-    // ── a rule of the request that changes what holds the record ──
+    // ── a rule of the act that changes what holds the record ──
 
     private val closingASellerWithItsListing = """
         act Seller { name: text }

@@ -8,7 +8,7 @@ import velle.prover.tableau.WitnessMove
 import velle.prover.tableau.WitnessResult
 
 /**
- * The steps of a sequence that the witness search found, in a Velle author's words: "a Discard request with listing the
+ * The steps of a sequence that the witness search found, in a Velle author's words: "a Discard act with listing the
  * Listing from step 1", "the schedule Nightly ticks at 2026-01-02T00:00", "a Listing with price 101 is put in from
  * outside the system". A record that an earlier step made is named by its shape and that step.
  */
@@ -30,7 +30,7 @@ class WitnessInWords(private val found: WitnessResult.Found) {
         is WitnessMove.ActArrives -> {
             val act = move.records.first()
             val parts = move.records.drop(1).joinToString("") { part -> ", with ${recordInWords(part)}" }
-            "${articleFor(act.shape)} ${act.shape} request${valuesInWords(act)}$parts"
+            "${articleFor(act.shape)} ${act.shape} act${valuesInWords(act)}$parts"
         }
         is WitnessMove.Tick -> "the schedule ${move.schedule} ticks" + (move.now?.let { moment -> " at $moment" } ?: move.today?.let { day -> " on $day" } ?: "")
         is WitnessMove.Seed -> "${recordInWords(move.record)} is put in from outside the system"

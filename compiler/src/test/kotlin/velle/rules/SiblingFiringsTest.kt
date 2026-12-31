@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * The firings one commit sets off are chosen from that commit's change before any of them runs, and each runs
  * without its condition being read again (`CommitProcessor.apply`, evaluation.md step 5). So a firing's body can
  * run when an earlier firing of the same commit has made its condition false, and a question to the solver about
- * one rule's body that takes its condition as holding is answered only for a firing without a request, whose
+ * one rule's body that takes its condition as holding is answered only for a firing without an act, whose
  * condition is read again under its transaction's locks. These tests pin what rules that each create a record
  * under a "none exists yet" test do inside one commit, and what the solver and the co-firing check say of them
  * (QUESTIONS.md OQ275; checks.md V38). Whether a read of one record is accepted does not depend on any of it (checks.md V12).

@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 /**
  * V39 and V40 (checks.md): the compiler refuses a refinement or a rule's condition no record can meet, and an act
  * every record of which a constraint checked at the act's own commit forbids. Each is two statements of one spec
- * that cannot both take effect. A constraint that turns some requests away is not one.
+ * that cannot both take effect. A constraint that turns some acts away is not one.
  */
 class ContradictingStatementsTest {
 

@@ -131,7 +131,7 @@ rule Extend when Renew {
 - `loan.renewals = loan.renewals + 1` writes each late loan's own count, one more than it was. A loan that is not late is not written.
 - `loan.flagged = true` flags each late loan.
 - The filter and every value are read as the state stood before the rule wrote anything. A block over `(member.loans where not flagged)` that sets `loan.flagged = true` writes each unflagged loan once.
-- Every write lands in the request's own commit.
+- Every write lands in the act's own commit.
 
 A block inside another block may assign too, when each inner record belongs to one outer record. "Label every book with the name of its shelf," from `compiler/src/test/kotlin/velle/rules/ForEachAssignmentTest.kt`:
 

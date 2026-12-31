@@ -87,7 +87,7 @@ class RulesKeepOneRecordLimitTest {
         val messageLines = everyMessage(withTheLimit(pairSpec("balance < 10"))).single().lines()
         assertEquals(
             "'OpenDelinquencyEpisode' can never take effect: every Account it fires for also gets a 'DelinquencyFlag' from " +
-                "'OpenOwingEpisode', so every request that sets it off is turned away.",
+                "'OpenOwingEpisode', so every act that sets it off is turned away.",
             messageLines[1],
         )
         assertEquals(
@@ -169,7 +169,7 @@ class RulesKeepOneRecordLimitTest {
             messageLines[0],
         )
         assertEquals(
-            "  for 'OpenDelinquencyEpisode' to create the 'DelinquencyFlag', make 'Forgive' run after the request's transaction: " +
+            "  for 'OpenDelinquencyEpisode' to create the 'DelinquencyFlag', make 'Forgive' run after the act's transaction: " +
                 "'rule Forgive when Delinquent after commit, Hourly'. 'OpenDelinquencyEpisode' then creates its 'DelinquencyFlag' " +
                 "first, before 'Forgive' runs, and 'OpenClearedEpisode' finds that 'DelinquencyFlag' and does not fire. 'Hourly' " +
                 "runs 'Forgive' again each hour for an Account that a lost firing missed;",

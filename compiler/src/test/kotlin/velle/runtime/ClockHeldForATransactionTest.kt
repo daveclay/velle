@@ -19,7 +19,7 @@ import kotlin.test.assertIs
  *
  * The test moves the clock from inside the transaction with a function made only for
  * this test, `moveClock`. The function hands back its argument unchanged and, as it
- * does so, moves the clock from a second thread, as a second request to a server
+ * does so, moves the clock from a second thread, as a second act to a server
  * would. A real function never does this: a function is pure
  * (`velle.ext.VelleFunction`). The rules that run after the move still read the moment
  * the transaction began with.

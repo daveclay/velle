@@ -64,7 +64,7 @@ act Payout {
 - An optional link, `advisor: one Advisor?`, also lets go, and so does a `many` set: the deleted record leaves the set.
 - A required link typed with a union ([§9](Reference-09-Composing-refinements)) holds a record of any shape in the union.
 
-A rule that deletes works within that limit: a request that would leave a required link pointing at a deleted record is turned away. A spec asks whether a record is held with the `is held` test ([§10](Reference-10-Predicate-expressions#testing-presence-emptiness-membership-and-holding-with-is)). [§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at) shows both.
+A rule that deletes works within that limit: an act that would leave a required link pointing at a deleted record is turned away. A spec asks whether a record is held with the `is held` test ([§10](Reference-10-Predicate-expressions#testing-presence-emptiness-membership-and-holding-with-is)). [§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at) shows both.
 
 ### Rules the compiler enforces
 
@@ -166,7 +166,7 @@ A derived collection of scalars uses the same form. Like any [derived property](
 
 ## Inline part creation (`with`)
 
-Sometimes a record arrives together with its parts: an order and its line items are placed in one request. The lines do not exist yet, so the request cannot refer to them. Instead the act declares, after its body, which parts arrive with it:
+Sometimes a record arrives together with its parts: an order and its line items are placed in one act. The lines do not exist yet, so the act cannot refer to them. Instead the act declares, after its body, which parts arrive with it:
 
 ```
 act Order {
@@ -209,13 +209,13 @@ Each nested `with` is read against the part's shape the same way. Where no inver
 - `with` creates records. It never updates existing ones. To change a record that exists, commit a reference to it and let a rule assign the field ([§12](Reference-12-Assignment)).
 - A rule on a part may not write a field of the record it arrived under. Several lines writing one field of one order is a write conflict, and the compiler rejects it ([checks.md, V1](checks#v1--one-writer-disjointness)). Derive the aggregate on the order instead, as `examples/orders/orders.velle` does with `total: integer = sum(orderLines, quantity)`, or write a rule on the order.
 - Once committed, the order and its lines are ordinary records. They are updated, frozen, exited, and referenced like any other.
-- A `transient act` may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the request when the transaction closes (see "A request that is not kept, with its parts", below).
+- A `transient act` may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the act when the transaction closes (see "An act that is not kept, with its parts", below).
 
 To require at least one line, write a `never` or a gate refinement over the committed order ([§21](Reference-21-never)). An empty part list is allowed and means no parts. What the generated Kotlin carries for an act, its parts, and the references below is on the [Act API](Act-API) page.
 
-## A request that is not kept, with its parts
+## An act that is not kept, with its parts
 
-A request for prices arrives with the items to price. The shop answers with a quote, and the request itself is not worth keeping ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). From `examples/orders/orders.velle`:
+An act for prices arrives with the items to price. The shop answers with a quote, and the act itself is not worth keeping ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). From `examples/orders/orders.velle`:
 
 ```
 transient act PriceRequest {
@@ -250,15 +250,15 @@ rule QuoteRequest when PriceRequest {
 }
 ```
 
-- `transient act PriceRequest ... with requestedItems` says the request is not kept, and that its items arrive with it as values. The items are not kept either.
-- `RequestedItem.request: one PriceRequest` points back at the request. It is allowed because the item arrives with the request, and it gives the request its `requestedItems` collection.
-- `never (PriceRequest where count(requestedItems) == 0)` reads the items at the door. An empty request is refused whole.
+- `transient act PriceRequest ... with requestedItems` says the act is not kept, and that its items arrive with it as values. The items are not kept either.
+- `RequestedItem.request: one PriceRequest` points back at the act. It is allowed because the item arrives with the act, and it gives the act its `requestedItems` collection.
+- `never (PriceRequest where count(requestedItems) == 0)` reads the items at the door. An empty act is refused whole.
 - `rule QuoteRequest when PriceRequest` fires once, at the commit, and runs over the items with `for each` ([§14](Reference-14-for)). Each quote line copies the product, the quantity, and the product's price at that moment. A later price change does not move a quote, which is why the copy exists.
-- When the transaction closes, the request and its items are gone. The quote and its lines remain.
+- When the transaction closes, the act and its items are gone. The quote and its lines remain.
 
-A part that arrives with a transient request is not kept, so everything [§4](Reference-04-State-and-commits#transient-acts-transient-act) says a transient act may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The request owes one answer in every situation, as any transient act does. Its parts owe none.
+A part that arrives with a transient act is not kept, so everything [§4](Reference-04-State-and-commits#transient-acts-transient-act) says a transient act may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any transient act does. Its parts owe none.
 
-The parts of one request may come in several shapes. A catalogue update arrives as one list of changes, some listing a product the catalogue did not have and some changing the price of one it has. The two kinds share the SKU, the price, and the reference back to the update through one shape they take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), and the update names the collection that back-reference infers as its one closure edge. From `examples/orders/orders.velle`:
+The parts of one act may come in several shapes. A catalogue update arrives as one list of changes, some listing a product the catalogue did not have and some changing the price of one it has. The two kinds share the SKU, the price, and the reference back to the update through one shape they take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), and the update names the collection that back-reference infers as its one closure edge. From `examples/orders/orders.velle`:
 
 ```
 transient act CatalogueUpdate {
@@ -313,7 +313,7 @@ rule RecordPriceChange when PriceChange {
 - `Change.catalogueUpdate: one CatalogueUpdate` is declared once, so it gives the update one collection, `changes`, holding every change of either kind, and `with changes` says the changes arrive with the update as values. Each change says which kind it is when it arrives, as a value at a union-typed field does ("A reference supplied by value", above); one that says no kind, or a kind that is not a `Change`, is refused at the door.
 - `rule RecordCatalogue when CatalogueUpdate` walks every change through `changes`, reads `change.sku` and `change.unitPrice` without asking which kind the change is, and narrows with `is` where the kind matters.
 - `rule RecordPriceChange when PriceChange` fires once per price change, at the update's commit, with that kind's own fields in view.
-- When the kinds are better kept apart, the request declares a view over one kind, `listings: many Listing = (Listing where catalogueUpdate == this)`, and names that as the edge instead; the view reads the request's own parts inside its commit, which is allowed for a view on the request or on one of its parts and for nothing durable ([checks.md, V17](checks#v17--transient-isolation), [V22](checks#v22--closure-edge-resolution)).
+- When the kinds are better kept apart, the act declares a view over one kind, `listings: many Listing = (Listing where catalogueUpdate == this)`, and names that as the edge instead; the view reads the act's own parts inside its commit, which is allowed for a view on the act or on one of its parts and for nothing durable ([checks.md, V17](checks#v17--transient-isolation), [V22](checks#v22--closure-edge-resolution)).
 
 ## A reference supplied by value (`with` naming a `one` field)
 

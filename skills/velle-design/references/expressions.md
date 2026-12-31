@@ -212,7 +212,7 @@ act Summary {
 }
 ```
 
-- `latest(collection by field)` and `first(collection by field)` pick one record. `by` is required; there is no default order and `id` has none. Further fields after a comma break ties. If the fields still do not single out one record, the selection fails and the request comes back refused, naming the rule.
+- `latest(collection by field)` and `first(collection by field)` pick one record. `by` is required; there is no default order and `id` has none. Further fields after a comma break ties. If the fields still do not single out one record, the selection fails and the act comes back refused, naming the rule.
 - A selection picks none when the collection is empty. Its value is then absent, so `firstAmount` is `decimal?`.
 - A required value through a selection needs a test that the collection is not empty, spelt the same way as the selection: `invoice.payments is empty` guards `latest(invoice.payments by ...)`, and `exists Payment for this` guards `latest(Payment for this by ...)`.
 - `(Shape for this)` is the one record pointing at this one, allowed over a refinement only when the spec says there is at most one, `never (Owner where count(Refinement where field == this) > 1)`. Otherwise use `latest` or `first`.

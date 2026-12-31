@@ -824,7 +824,7 @@ class NewRecordReachedThroughAReferenceTest {
         val check = "transaction-end check — never Borrow where count(member.loans) > 2"
 
         assertTrue(check in sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Borrow"), sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Borrow"))
-        // a gift creates a loan the constraint counts, and no request to borrow exists in that commit
+        // a gift creates a loan the constraint counts, and no act to borrow exists in that commit
         assertTrue(check !in sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Gift"), sequenceDiagramOf(borrowingRefusedAfterTwoLoans, "Gift"))
     }
 

@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  * V12 accepts `(OpenDelinquencyFlag for account)` as one record only when the spec declares that an account has
  * at most one open flag, `never (Account where count(OpenDelinquencyFlag where account == this) > 1)`. The check
  * reads no rule. The constraint is a constraint on stored records, held at the end of every transaction, so an accepted read never
- * finds two flags; where the rules would open a second, the request that sets them off is refused (checks.md V12).
+ * finds two flags; where the rules would open a second, the act that sets them off is refused (checks.md V12).
  */
 class SingularProofCreationGuardTest {
 
@@ -156,7 +156,7 @@ class SingularProofCreationGuardTest {
         val couldNotTell = Validator.notices(spec).filter { diagnostic -> diagnostic.code == "N1" }
         val messages = (errors + couldNotTell).map { diagnostic -> diagnostic.message }
         assertTrue(messages.isNotEmpty(), "V29 says nothing")
-        val whatTheRuleDoes = "rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on the schedule Hourly, which no request sets off"
+        val whatTheRuleDoes = "rule 'OpenDelinquencyEpisode' creates a 'DelinquencyFlag' on the schedule Hourly, which no act sets off"
         assertTrue(messages.all { message -> whatTheRuleDoes in message }, messages.toString())
     }
 

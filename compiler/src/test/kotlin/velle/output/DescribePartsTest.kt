@@ -92,9 +92,9 @@ class DescribePartsTest {
         val orders = described("../examples/orders/orders.velle", "Order")
         val batches = described("../examples/batches/batches.velle", "PeptideBatch")
 
-        assertTrue("  - Its orderLines can arrive with it as new records in the same request, each able to bring its customizations the same way.\n" in orders, orders)
+        assertTrue("  - Its orderLines can arrive with it as new records in the same act, each able to bring its customizations the same way.\n" in orders, orders)
         assertTrue(
-            "  - Its origin can arrive with it as a new record in the same request, in place of naming one already kept, " +
+            "  - Its origin can arrive with it as a new record in the same act, in place of naming one already kept, " +
                 "and an origin arriving that way can bring its components the same way.\n" in batches,
             batches,
         )

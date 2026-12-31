@@ -40,7 +40,7 @@ class TableauProverProvider : ProverProvider {
  */
 class TableauProver(
     private val model: Model,
-    /** How long the gate question searches for a sequence of requests from empty books that reaches a failure. */
+    /** How long the gate question searches for a sequence of acts from empty books that reaches a failure. */
     private val searchLength: WitnessSearchLength = WitnessSearchLength.SHORT,
 ) : Prover {
     private val conditions by lazy { Conditions(model, readHeld = true) }
@@ -70,7 +70,7 @@ class TableauProver(
         }
     }
 
-    /** The gate question and the constraint question ask the refusal analysis, which judges a rule only in the books that the requests and the rules can produce. */
+    /** The gate question and the constraint question ask the refusal analysis, which judges a rule only in the books that the acts and the rules can produce. */
     override fun gateVerdict(question: GateQuestion): GateVerdict = refusalAnswers.gateVerdict(question)
 
     override fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict = refusalAnswers.constraintVerdict(question)

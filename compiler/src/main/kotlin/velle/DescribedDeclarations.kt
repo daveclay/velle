@@ -63,8 +63,8 @@ class DescribedDeclarations(private val compared: Compared, private val lines: D
 
     private fun shape(declaration: ShapeDecl): DescribedDeclaration {
         val kind = when {
-            declaration.transient -> "a request someone makes, not kept"
-            declaration.exposed -> "a request someone makes, kept as a record"
+            declaration.transient -> "an act someone makes, not kept"
+            declaration.exposed -> "an act someone makes, kept as a record"
             else -> "a record the system keeps"
         }
         val takes = declaration.takes.map { taken -> Phrase.Said("It has every field $taken declares.") }
@@ -199,7 +199,7 @@ class DescribedDeclarations(private val compared: Compared, private val lines: D
 
     private fun ruleActor(actor: RuleActor): Phrase {
         val velle = "by ${actor.shape}${if (actor.optional) "?" else ""}" + if (actor.named) " as ${actor.name}" else ""
-        return unsaid(velle, lines.lineHolding(velle), "a rule that reads who made the request, `by`")
+        return unsaid(velle, lines.lineHolding(velle), "a rule that reads who made the act, `by`")
     }
 
     private fun effectPhrase(item: BodyItem, effect: String?, bodySubject: Subject): Phrase {

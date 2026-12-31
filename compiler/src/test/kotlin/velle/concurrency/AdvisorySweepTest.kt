@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 /**
  * The A4 inventory across the example specs: every act partition in the corpus
  * is now drift-free — payments anchors with the handled-once idiom, and
- * billing/membership mark their request acts `expose transient` (the partition
+ * billing/membership mark their act acts `expose transient` (the partition
  * then evaluates once, at the act's commit). The exhibit's deliberately broken
  * bare family is asserted separately (PartitionDriftSpecTest).
  */

@@ -65,7 +65,7 @@ rule TellWaitlist when Untold on Hourly {
 
 ## What each line does
 
-- `BookNow` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): a request decided at its own commit and not kept. `Book` is the [rule](Reference-11-rule-when-on) that turns it into a `Booking`.
+- `BookNow` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): an act decided at its own commit and not kept. `Book` is the [rule](Reference-11-rule-when-on) that turns it into a `Booking`.
 - A `Cancellation` is a record beside the booking it gives back. `booking: one Booking unique` is a [key](Reference-21-never#keys): a booking is given back once at most. `StandingBooking` is a [refinement](Reference-08-Refinements): a booking with no cancellation.
 - The `never` over `StandingBooking` is a [constraint](Reference-21-never): no two standing bookings hold one slot. The commit that would create the second is refused.
 - `Cancel` and `ApplyCancel` give a booking back by writing its cancellation.
@@ -80,15 +80,15 @@ For this spec the compiler reports the keys in `examples/bookings/output/DIAGRAM
 
 | commit | queues on | which is |
 |---|---|---|
-| `BookNow` for ten o'clock | `Booking.slot=2026-01-05T10:00:00Z` | the slot the request carries |
+| `BookNow` for ten o'clock | `Booking.slot=2026-01-05T10:00:00Z` | the slot the act carries |
 | `Cancel` of booking 1 | `Booking#1`, `Booking.slot=2026-01-05T10:00:00Z` | the booking given back, and its slot |
 | `Waitlist` | `Waitlist` | every waitlist entry there is |
 | `TellWaitlist`, one hourly firing | `Waitlist#2`, `Booking.slot=2026-01-05T11:00:00Z` | the entry being told, and the slot it waits for |
 | the hourly tick's own moment | `schedule:Hourly` | the moment `Hourly` last ran, which waits only for another tick of `Hourly` ([§17, "What Velle records about a tick"](Reference-17-Schedule-triggers#what-velle-records-about-a-tick)) |
 
-So two requests for ten o'clock take turns, and the second finds the first's booking and is refused. A request for eleven o'clock runs beside either of them. A cancellation waits only for work on that booking or that slot. The hourly firing for one entry waits only for a booking of the slot that entry wants.
+So two acts for ten o'clock take turns, and the second finds the first's booking and is refused. An act for eleven o'clock runs beside either of them. A cancellation waits only for work on that booking or that slot. The hourly firing for one entry waits only for a booking of the slot that entry wants.
 
-Each key is worked out per call, from the request itself and from records read before the commit's work begins. The booking request carries its slot. The cancellation names its booking, and the slot is one step from the booking. Once a commit has its turn, everything it reads is the state the previous turn left behind. That is how the second of two requests for one slot sees the first.
+Each key is worked out per call, from the act itself and from records read before the commit's work begins. The booking act carries its slot. The cancellation names its booking, and the slot is one step from the booking. Once a commit has its turn, everything it reads is the state the previous turn left behind. That is how the second of two acts for one slot sees the first.
 
 A key can name a value rather than a record, as `Booking.slot=...` does. Velle reads the value from where the spec gets it: the act's own field, as `BookNow` carries the slot; a field of a record one of the act's references reaches, as `Cancel` reaches the slot through its booking; or the record a scheduled rule is running for, as the firing reads the entry's slot. When a rule computes the value instead, Velle cannot know it before the rule runs. The commit then queues on the whole shape, and every commit touching that shape takes turns. That is correct and slow. Carrying the value on the act is the way to narrow it.
 
@@ -130,7 +130,7 @@ Nothing beyond calling the system. The generated commit functions and the API la
 - [`evaluation.md`, "The universal transaction"](evaluation#the-universal-transaction), the five guarantees a store delivers and what each protects.
 - [`diagrams.md`](diagrams), the contention map the compiler emits beside the other diagrams.
 - [Store API](Store-API), the unit of work and the locks each store takes.
-- [The API layer](API-layer), `scope` and how one request runs end to end.
+- [The API layer](API-layer), `scope` and how one act runs end to end.
 - [Act API](Act-API), the generated commit function and the queue keys in its documentation comment.
 - [§17 Schedule triggers](Reference-17-Schedule-triggers), the rules a tick runs.
 - [§21 `never`](Reference-21-never), the constraints a commit must hold.

@@ -83,7 +83,7 @@ SubmitPayment {"invoice": 12, "amount": "40.00"}
 → {"accepted": true, "ref": null}
 ```
 
-`ref` is null because a payment request is a [transient act](Reference-04-State-and-commits): the system keeps the `Payment` its rule records, not the request.
+`ref` is null because a payment act is a [transient act](Reference-04-State-and-commits): the system keeps the `Payment` its rule records, not the act.
 
 **"Record a payment of 0 against invoice 12."** The spec refuses it with a [`never`](Reference-21-never), `never (SubmitPayment where amount <= 0)`, and the tool's answer begins with the refusal's own words:
 
@@ -115,7 +115,7 @@ Every call the assistant makes is one HTTP request to the application, and the a
 - **Behind an identity provider**, as in `examples/vendors/app/`, the application accepts the provider's token as `Authorization: Bearer ...` (`examples/vendors/app/src/main/kotlin/velle/vendors/VendorsSecurity.kt`), and the resolver finds the staff record whose `identityId` holds the token's `sub`. A client configured to send that header acts as that person.
 - **For the client to sign you in itself**, the application has to answer the MCP server's path the way MCP's sign-in expects. A request without a token gets a 401 whose `WWW-Authenticate` header points at a document saying which identity provider issues tokens for the server. The provider supports sign-in from a client it has not met before. Every token then names the server as the one it was issued for. All of it is the application's security configuration, which Velle never touches. The example applications answer only `/api` and `/graphql` with a 401, and send every other path, `/mcp` included, to the browser's sign-in page, so a chat client cannot sign in to them by itself.
 
-An act that needs an actor and gets none is answered with an error saying which shape commits it and that the request named no one. The assistant tells you it cannot do that as you.
+An act that needs an actor and gets none is answered with an error saying which shape commits it and that the act named no one. The assistant tells you it cannot do that as you.
 
 ## Good habits
 

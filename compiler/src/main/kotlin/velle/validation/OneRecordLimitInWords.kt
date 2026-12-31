@@ -32,7 +32,7 @@ internal fun Validator.twoRulesInWords(declared: DeclaredLimit, both: BothChosen
     both.inner?.let { inner ->
         val outer = if (inner === first) second else first
         lines += "'${inner.rule.name}' can never take effect: every ${both.base} it fires for also gets a $created from " +
-            "'${outer.rule.name}', so every request that sets it off is turned away."
+            "'${outer.rule.name}', so every act that sets it off is turned away."
     }
     lines += limitInWords(declared, both.base)
     testsInWords(declared, both.base, created, listOf(first.rule, second.rule))?.let { words -> lines += words }
@@ -77,14 +77,14 @@ internal fun Validator.ruleRunningFirstInWords(declared: DeclaredLimit, running:
 internal fun twoRulesCouldNotTellInWords(declared: DeclaredLimit, first: CreatingRule, second: CreatingRule, verdict: ProverVerdict): String =
     "the compiler could not tell whether rules '${first.rule.name}' and '${second.rule.name}' can each create a '${first.created}' " +
         "for one ${verdict.base} at one commit, because ${verdict.notProvenInWords}. If both do, ${declared.written} turns away the " +
-        "request that set them off. Make the two conditions exclusive, so that no ${verdict.base} meets both, or create the " +
+        "act that set them off. Make the two conditions exclusive, so that no ${verdict.base} meets both, or create the " +
         "'${first.created}' in one rule"
 
 internal fun ruleRunningFirstCouldNotTellInWords(declared: DeclaredLimit, running: RunningFirst): String =
     "the compiler could not tell whether rule '${running.mover.name}', which runs at the same commit as rule " +
         "'${running.creating.rule.name}', can take the ${running.base} into the condition of '${running.entered.rule.name}' " +
         "before '${running.creating.rule.name}' creates its '${running.creating.created}'. If it can, ${declared.written} turns " +
-        "away the request that set them off. Move '${running.sibling.name}' behind the commit with 'after commit', with a " +
+        "away the act that set them off. Move '${running.sibling.name}' behind the commit with 'after commit', with a " +
         "schedule beside it, so that '${running.creating.rule.name}' runs first"
 
 /** What the rule that runs first does, as "'Forgive' runs first and writes balance = 0", naming the rule its commit sets off when that is the one. */
@@ -107,7 +107,7 @@ private fun Validator.afterCommitInWords(running: RunningFirst, declared: Declar
     val tested = hasTheNoMemberTest(running.entered.rule, declared.limit)
     val again = if (running.firesTwice) " again" else ""
     val enteredFindsIt = if (tested) ", and '${running.entered.rule.name}' finds that '${running.creating.created}' and does not fire$again" else ""
-    return "make '${sibling.name}' run after the request's transaction: $moved. '${running.creating.rule.name}' then creates its " +
+    return "make '${sibling.name}' run after the act's transaction: $moved. '${running.creating.rule.name}' then creates its " +
         "'${running.creating.created}' first, before '${sibling.name}' runs$enteredFindsIt. 'Hourly' runs '${sibling.name}' again each " +
         "hour for ${Sentences.withArticle(running.base)} that a lost firing missed"
 }

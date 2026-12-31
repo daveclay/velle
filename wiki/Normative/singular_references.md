@@ -58,7 +58,7 @@ The constraint is read in three parts.
 
 The constraint is a constraint on stored records. It is checked at the end of every transaction, and a transaction that would leave an account with two open flags is refused whole. So the read never finds two, whatever the rules of the spec do.
 
-To accept the read, the compiler looks for the constraint and reads no rule. Separately, it rejects rules that it finds opening two flags for one account inside one transaction ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record)). A spec in which a request can try to open a second flag for an account that already has one is accepted. The request that would open the second flag is refused when the system runs, with a reason that names the constraint.
+To accept the read, the compiler looks for the constraint and reads no rule. Separately, it rejects rules that it finds opening two flags for one account inside one transaction ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record)). A spec in which an act can try to open a second flag for an account that already has one is accepted. The act that would open the second flag is refused when the system runs, with a reason that names the constraint.
 
 A read by another field needs its own constraint. With `reviewer: one Member` also on the flag, `(OpenDelinquencyFlag for member)` needs `never (Member where count(OpenDelinquencyFlag where reviewer == this) > 1)`.
 
@@ -66,7 +66,7 @@ These do not earn the read:
 
 - a constraint over a refinement of the shape, such as `never (Delinquent where count(...) > 1)`, since it limits only some accounts;
 - a constraint with a further condition beside the count;
-- a constraint over a transient act, which refuses a request and says nothing about the flags an account holds;
+- a constraint over a transient act, which refuses an act and says nothing about the flags an account holds;
 - a count written another way, such as `count(OpenDelinquencyFlag for this) > 1`.
 
 ## Worked example: episodes

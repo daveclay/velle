@@ -13,13 +13,13 @@ import velle.proof.RuleAgainstConstraint
 //
 // A rule says "do this when that holds" and a constraint says "this is never so". They contradict each other
 // when the rule cannot fire inside an act's transaction without the transaction closing in the state the
-// constraint forbids. A constraint that turns some requests away is the logic its author wrote: the rule
+// constraint forbids. A constraint that turns some acts away is the logic its author wrote: the rule
 // fires for the others, and both statements take effect.
 //
 // For each rule that fires only inside an act's transaction, and each constraint the rule's body can change,
 // the prover is asked (`velle.proof.ConstraintVerdict`): it follows every rule the act's commit sets off and
-// judges the rule in the records the requests and the rules can produce, and its error needs a sequence of
-// requests from an empty system. When the prover cannot follow the rule or the constraint, and an act's commit
+// judges the rule in the records the acts and the rules can produce, and its error needs a sequence of
+// acts from an empty system. When the prover cannot follow the rule or the constraint, and an act's commit
 // can set the rule off, the compiler says in a notice that it could not tell, and the spec compiles.
 
 private const val MOST_RULES_IN_A_ROW = 4
@@ -37,7 +37,7 @@ internal fun Validator.checkRulesAgainstConstraints() {
     }
 }
 
-/** A refusal checked at its request's own commit is not read again after the rules, so no rule can leave its request forbidden by it. */
+/** A refusal checked at its act's own commit is not read again after the rules, so no rule can leave its act forbidden by it. */
 private fun Validator.isARefusalReadBeforeAnyRule(never: NeverDecl): Boolean =
     model.isOverRequestsOnly(never) && model.nevers.indexOf(never) in doorNevers
 
@@ -55,8 +55,8 @@ internal fun Validator.changesWhatItReads(rule: RuleDecl, never: NeverDecl): Boo
 }
 
 /**
- * The prover judges [rule] beside [never] in the records that the requests and the rules can produce: the two
- * contradict each other when a sequence of requests from an empty system leads to a firing, and every firing of the
+ * The prover judges [rule] beside [never] in the records that the acts and the rules can produce: the two
+ * contradict each other when a sequence of acts from an empty system leads to a firing, and every firing of the
  * rule ends its transaction in the state the constraint forbids. A question the prover does not answer, or cannot
  * follow, is reported in a notice when an act's commit can set the rule off.
  */
@@ -64,10 +64,10 @@ private fun Validator.checkRuleAgainstConstraint(rule: RuleDecl, never: NeverDec
     val pair = "rule '${rule.name}' and the '${never.keyword}' (${Printer.constraintBody(never)})"
     val everyFiringForbidden = "every firing of '${rule.name}' leaves a record in the state the constraint forbids"
     when (val verdict = conditions.constraintVerdict(RuleAgainstConstraint(rule.name, never))) {
-        // a request that the constraint turns away is what the constraint is for, and the rule fires for the others
+        // an act that the constraint turns away is what the constraint is for, and the rule fires for the others
         ConstraintVerdict.Kept, ConstraintVerdict.SomeFiringsRefused -> return
         is ConstraintVerdict.Reached -> diagnostics.add(Diagnostic("V41", "$pair cannot both take effect: $everyFiringForbidden, so " +
-            "'${rule.name}' never fires without its request being turned away, and ${stepsLeadInWords(verdict.steps, "such a firing")}. " +
+            "'${rule.name}' never fires without its act being turned away, and ${stepsLeadInWords(verdict.steps, "such a firing")}. " +
             "Change the condition of '${rule.name}' so that it does not fire then, or change the constraint"))
         is ConstraintVerdict.NotReached -> diagnostics.add(Diagnostic.notice("V41", "$pair may not both take effect. " +
             notReachedInWords(verdict.state, verdict.limit, everyFiringForbidden, verdict.untried)))

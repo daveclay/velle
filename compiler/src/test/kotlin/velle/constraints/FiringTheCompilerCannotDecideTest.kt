@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /**
  * Notice N1 (Reference §21; checks.md N1, under "Constraints and the rules beside them"). A rule that fires without a
- * request is refused when the prover finds steps from an empty system that lead to a firing a constraint forbids. When
+ * act is refused when the prover finds steps from an empty system that lead to a firing a constraint forbids. When
  * the prover finds records for which the constraint forbids the firing, but no sequence of steps it tried leads to
  * them, the spec compiles, and the notice shows the records and names the switch that searches longer.
  */
@@ -47,7 +47,7 @@ class FiringTheCompilerCannotDecideTest {
         assertEquals(emptyList(), Validator.notices(closingIdleZonesNightly).map { notice -> notice.toString() })
     }
 
-    /** Each nightly firing adds a shelf to every idle zone, so nine shelves take more ticks and requests than the short search tries. */
+    /** Each nightly firing adds a shelf to every idle zone, so nine shelves take more ticks and acts than the short search tries. */
     private val addingShelvesNightly = """
         act Warehouse {
             name: text
@@ -73,10 +73,10 @@ class FiringTheCompilerCannotDecideTest {
     fun `a nightly rule whose forbidden firing no short sequence reaches compiles, and the notice shows the records and the switch`() {
         assertEquals(emptyList(), Validator.validate(addingShelvesNightly).map { diagnostic -> diagnostic.toString() })
         val notice = Validator.notices(addingShelvesNightly).single { notice -> notice.code == "N1" }.message
-        val opening = "rule 'AddShelf' creates a 'Shelf' on the schedule Nightly, which no request sets off, and the 'never' " +
+        val opening = "rule 'AddShelf' creates a 'Shelf' on the schedule Nightly, which no act sets off, and the 'never' " +
             "(Warehouse where count(Shelf where zone.idle) > 8) may forbid that. The compiler found records for which"
         kotlin.test.assertTrue(notice.startsWith(opening), notice)
-        kotlin.test.assertTrue("no sequence of requests and ticks of up to 6 steps from an empty system that it tried leads to them" in notice, notice)
+        kotlin.test.assertTrue("no sequence of acts and ticks of up to 6 steps from an empty system that it tried leads to them" in notice, notice)
         kotlin.test.assertTrue("The records were a first Zone with idle true" in notice, notice)
         kotlin.test.assertTrue("`velle validate --search-longer` tries longer sequences." in notice, notice)
     }

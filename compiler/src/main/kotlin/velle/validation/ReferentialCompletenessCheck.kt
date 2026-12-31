@@ -7,12 +7,12 @@ import velle.spec.partsJoinedByOr
 //
 // A required reference holds the record it points at (Reference §6, §12),
 // and the runtime turns away a transaction that leaves one pointing at a
-// deleted record. A rule that a request sets off deletes within that limit,
+// deleted record. A rule that an act sets off deletes within that limit,
 // and the compiler asks nothing of the rule, with one exception: a rule that
 // deletes the record a required reference of a record it keeps points at
-// could never fire without its request being turned away.
+// could never fire without its act being turned away.
 //
-// A rule that fires without a request has no request to turn away. Its
+// A rule that fires without an act has no act to turn away. Its
 // delete is accepted when the rule's own condition leaves a held record
 // alone, `x is not held`, or the rule deletes the pointing record too. A
 // reference declared `? initially required`, an optional one, and a `many`
@@ -54,20 +54,20 @@ private fun Validator.testsHeld(test: Expr, target: PathExpr): Boolean {
 private fun Validator.conditionedOnNotHeld(site: DeleteSite): Boolean =
     conditionConjuncts(site.rule.condition).any { conjunct -> conjunct is NotExpr && testsHeld(conjunct.inner, site.stmt.target) }
 
-/** The V24 error for a delete without a request, naming [holding] and every spelling that would accept the delete. */
+/** The V24 error for a delete without an act, naming [holding] and every spelling that would accept the delete. */
 private fun Validator.reportHeldRecordDeleted(site: DeleteSite, holding: HoldingField) {
     val target = Printer.expr(site.stmt.target)
     val reference = "${holding.field}: one ${holding.declaredType}"
     diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}, and " +
         "'${holding.shape}.$reference' is a required reference, so a '${site.shape}' cannot be deleted while a " +
-        "'${holding.shape}' points at it. No request is there to be turned away, so the firing would be refused at every " +
+        "'${holding.shape}' points at it. No act is there to be turned away, so the firing would be refused at every " +
         "tick: condition the rule on '$target is not held', delete the '${holding.shape}' in the same rule, " +
         "or declare the reference '$reference? initially required' so that the reference goes absent " +
         "when the '${site.shape}' is deleted (Reference §12)"))
 }
 
 /**
- * A rule that a request sets off and that deletes `owner.field`, where `field` is a required reference of a
+ * A rule that an act sets off and that deletes `owner.field`, where `field` is a required reference of a
  * record the rule keeps and does not point elsewhere: the owner is left pointing at the deleted record at
  * every firing, so the rule and the reference cannot both take effect.
  */
@@ -83,7 +83,7 @@ private fun Validator.reportDeleteThroughAReferenceTheRuleKeeps(site: DeleteSite
     val ownerInWords = Printer.expr(owner)
     diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} and keeps the '${holding.shape}' that points at it, and " +
         "'${holding.shape}.$reference' is a required reference, so every firing of '${site.rule.name}' would leave " +
-        "'$ownerInWords' pointing at a deleted record and its request would be turned away: delete '$ownerInWords' in the " +
+        "'$ownerInWords' pointing at a deleted record and its act would be turned away: delete '$ownerInWords' in the " +
         "same rule, assign '${Printer.expr(target)}' another '${holding.declaredType}' in the same rule, or declare the reference " +
         "'$reference? initially required' so that the reference goes absent when the '${site.shape}' is deleted (Reference §12)"))
 }

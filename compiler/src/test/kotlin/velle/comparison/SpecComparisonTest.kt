@@ -177,9 +177,9 @@ class SpecComparisonTest {
         val report = SpecComparison.report(SpecVersion("empty.velle", ""), SpecVersion("orders.velle", orders))
 
         assertTrue(
-            "- New: Order, a request someone makes, kept as a record, with customer (one Customer), placedOn (a Date), " +
+            "- New: Order, an act someone makes, kept as a record, with customer (one Customer), placedOn (a Date), " +
                 "cardNumber (a text, not kept), cardholder (a text, not kept), total (worked out as the sum of quantity over its orderLines), " +
-                "and its orderLines can arrive with it as new records in the same request, each able to bring its customizations the same way." in report,
+                "and its orderLines can arrive with it as new records in the same act, each able to bring its customizations the same way." in report,
             report,
         )
         assertTrue("- ProductInFamily is new, and this report has no words for it yet. The Velle:" in report, report)

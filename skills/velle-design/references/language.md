@@ -27,7 +27,7 @@ Further files in this folder:
 - [expressions.md](expressions.md): open when a condition or formula goes beyond a plain comparison: every operator, `is`, `exists`, `latest` and `first`, finding a record by a key, `as`, absent values and `?.`, dates and durations, the built-in functions.
 - [relationships.md](relationships.md): open for parts that arrive with an act (`with`), a field several shapes share (`is`), a field holding either of two shapes (`or`), walks along a chain, changing a collection, and deleting a record others point at.
 - [time-and-repetition.md](time-and-repetition.md): open for anything on a schedule or behind `after commit`: sweeps, run-once guards, running totals and `tolerates`, commits that must take turns, and choosing between a computed status, a stored flag, and a record per event.
-- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on a transient act or a constraint on stored records, when each is checked, a refusal kept as a record, answering every transient request, and role gates and visibility in full.
+- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on a transient act or a constraint on stored records, when each is checked, a refusal kept as a record, answering every transient act, and role gates and visibility in full.
 
 ## 1. A whole spec at a glance
 
@@ -75,7 +75,7 @@ rule RemindOverdue
 }
 ```
 
-- `Customer` and `LineItem` are acts: submitted from outside and kept. `BillCustomer` and `SubmitPayment` are transient acts: requests that are not kept, whose rules create the `Invoice` and the `Payment`.
+- `Customer` and `LineItem` are acts: submitted from outside and kept. `BillCustomer` and `SubmitPayment` are transient acts: acts that are not kept, whose rules create the `Invoice` and the `Payment`.
 - `customer: one Customer` links an invoice to its customer and gives every customer an `invoices` collection with no declaration. Invoices likewise get `lineItems` and `payments`. `total` and `balance` are formulas, recomputed at every read.
 - The `never` lines turn away a line item with no quantity and a payment of zero or less. `OverdueInvoice` names a condition, and `RemindOverdue` runs at each tick of the `Weekly` schedule, once per overdue invoice with no reminder in the last seven days.
 
@@ -86,7 +86,7 @@ rule RemindOverdue
 | Starts with | Declares |
 |---|---|
 | `shape Name { ... }` | a kind of record the system keeps (§3) |
-| `act Name { ... }`, `transient act Name { ... }` | a request from outside (§3) |
+| `act Name { ... }`, `transient act Name { ... }` | an act from outside (§3) |
 | `Name is one of "a", "b"` | a type whose values are a few fixed words (§4) |
 | `shape Name = Other where ...` | a refinement: a named condition (§8) |
 | `rule Name when ... { ... }` | what follows when a condition becomes true (§10) |
@@ -104,7 +104,7 @@ rule RemindOverdue
 
 ## 3. `shape`, `act`, and `transient act`
 
-A `shape` is one kind of record the business keeps: a customer, an invoice, a reminder. Its records are created only by rules. An `act` is a request from outside: a payment, a correction, a sign-up. The acts are everything the outside world can do, and committing one stores it as a record. A `transient act` is a request that is not kept: it is read at its own commit, its rules record what the business keeps, and then it is gone.
+A `shape` is one kind of record the business keeps: a customer, an invoice, a reminder. Its records are created only by rules. An `act` is an act from outside: a payment, a correction, a sign-up. The acts are everything the outside world can do, and committing one stores it as a record. A `transient act` is an act that is not kept: it is read at its own commit, its rules record what the business keeps, and then it is gone.
 
 ```velle
 shape Customer {
@@ -135,10 +135,10 @@ never (Order where length(cardNumber) < 12)
 
 - Each body line is a field: a name, a colon, a type. `phone: text?` may be absent; without `?` a field is required.
 - `AdmitCustomer` creates the customer. A `from` block gives every field, `none` for an absent one.
-- `CorrectEmail` is kept, so there is always a record that the correction happened. Choose `act` when the request is itself a business fact, `transient act` when only its outcome matters.
+- `CorrectEmail` is kept, so there is always a record that the correction happened. Choose `act` when the act is itself a business fact, `transient act` when only its outcome matters.
 - `transient cardNumber: text` on a kept act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
 
-**Every transient request gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
+**Every transient act gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
 
 **Refused.** A transient act answered only in part:
 
@@ -466,7 +466,7 @@ shape PaidInvoice = Invoice where paid = true
 
 > expected a declaration (shape/act/rule/never/requires/visible/uses), found ASSIGN('=')
 
-A rule writing a frozen field while the record may be a member. Split the request into the changes that may apply and those that are refused, as in [constraints.md](constraints.md), "A refusal kept as a record".
+A rule writing a frozen field while the record may be a member. Split the act into the changes that may apply and those that are refused, as in [constraints.md](constraints.md), "A refusal kept as a record".
 
 ```velle refused
 act Invoice { due: Date }
@@ -483,7 +483,7 @@ rule ApplyDueChange when ChangeDueDate {
 }
 ```
 
-> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and these steps from an empty system lead to a firing that writes one that is a member: (1) an Invoice request with due 2024-10-04; (2) an Issuance request with invoice the Invoice from step 1; (3) a ChangeDueDate request with newDue 2024-10-04 and invoice the Invoice from step 1. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
+> [V5] rule 'ApplyDueChange' writes Invoice.due, frozen while a member of 'IssuedInvoice', and these steps from an empty system lead to a firing that writes one that is a member: (1) an Invoice act with due 2024-10-04; (2) an Issuance act with invoice the Invoice from step 1; (3) a ChangeDueDate act with newDue 2024-10-04 and invoice the Invoice from step 1. Condition the rule so the record it writes is never in 'IssuedInvoice', such as 'not (invoice is IssuedInvoice)'
 
 ## 9. Conditions
 
@@ -582,7 +582,7 @@ rule MakeCopies when PrintCopies {
 - `Receipt from { ... }` creates a record and gives every field except those the system fills (§5). `as receipt` names it for later statements, as a reference only: `receipt.sentOn` is not allowed.
 - `Receipt for this sentOn: now` is the short form. `for` fills the one field whose type matches `this`.
 - `customer.tier = "paying"` assigns. The left side is a fixed path to a stored field.
-- `delete customer` removes one record named by a fixed path. The invoices hold their customer, so the `never` refuses the request while one does.
+- `delete customer` removes one record named by a fixed path. The invoices hold their customer, so the `never` refuses the act while one does.
 - `for each number from 1 to copies { ... }` runs once per number; `for each line in lines { ... }` once per element. A block holds creations, blocks, and assignments through its own name, `line.done = true`, where no record can be written twice (relationships.md, §2).
 - Statements run in any order unless one reads another's result. `then` on its own line between two statements forces an order.
 
@@ -641,7 +641,7 @@ rule SweepClosed when (Customer where closed) on Nightly {
 }
 ```
 
-> [V24] rule 'SweepClosed' deletes a 'Customer' ('delete this') on the schedule Nightly, which no request sets off, and 'Invoice.customer: one Customer' is a required reference, so a 'Customer' cannot be deleted while a 'Invoice' points at it. No request is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so that the reference goes absent when the 'Customer' is deleted
+> [V24] rule 'SweepClosed' deletes a 'Customer' ('delete this') on the schedule Nightly, which no act sets off, and 'Invoice.customer: one Customer' is a required reference, so a 'Customer' cannot be deleted while a 'Invoice' points at it. No act is there to be turned away, so the firing would be refused at every tick: condition the rule on 'this is not held', delete the 'Invoice' in the same rule, or declare the reference 'customer: one Customer? initially required' so that the reference goes absent when the 'Customer' is deleted
 
 ## 11. When a rule fires
 
@@ -671,7 +671,7 @@ rule EmailReceipt when UnemailedInvoice after commit, Hourly {
 - Only a schedule notices time passing. A condition that reads `today` or `now` needs a schedule in `on`.
 - A scheduled rule remembers nothing between ticks. The `Reminder` it creates is its memory, and stops it firing again for three days.
 - `on commit, Daily` fires at the commit and again at each tick.
-- `after commit, Hourly` runs the effects in a transaction of their own once the triggering one is saved, with an hourly backup. Use it for work that must not hold up or undo the request, such as sending email. It needs a guard, a condition its body makes false: here `not exists ReceiptEmail for this`.
+- `after commit, Hourly` runs the effects in a transaction of their own once the triggering one is saved, with an hourly backup. Use it for work that must not hold up or undo the act, such as sending email. It needs a guard, a condition its body makes false: here `not exists ReceiptEmail for this`.
 
 **Refused.** A condition that reads the clock, with no schedule:
 
@@ -766,17 +766,17 @@ Invoice requires approver to be Manager
 - `never (Shape where condition)`: no record may satisfy it. `never Name` takes a named refinement.
 - `Subject requires condition`: every record must satisfy it, the same as `never (Subject where not condition)`. Inside a `requires`, and only there, membership may be written `approver to be Manager`.
 - `email: text unique`: no two customers share an email. `unique (number, year)` is one key over two fields together.
-- Over a transient act it is a **constraint on a transient act**: the request is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that a request sets off works within a constraint on stored records: the request that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
+- Over a transient act it is a **constraint on a transient act**: the act is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that an act sets off works within a constraint on stored records: the act that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
 - It holds at the end of each transaction, not at every step inside one.
 
-**Refused.** A constraint on stored records that reads the clock. Write it over the request, `never (BillCustomer where due < today)`.
+**Refused.** A constraint on stored records that reads the clock. Write it over the act, `never (BillCustomer where due < today)`.
 
 ```velle refused
 act Invoice { due: Date }
 never (Invoice where due < today)
 ```
 
-> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient request, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
+> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient act, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
 
 A rule that can never fire without leaving a record a `never` forbids:
 
@@ -791,7 +791,7 @@ rule ApplySuspend when Suspend {
 never (Account where suspended)
 ```
 
-> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: every firing of 'ApplySuspend' leaves a record in the state the constraint forbids, so 'ApplySuspend' never fires without its request being turned away, and these steps from an empty system lead to such a firing: (1) an Account request with balance 0 and suspended false; (2) a Suspend request with account the Account from step 1. Change the condition of 'ApplySuspend' so that it does not fire then, or change the constraint
+> [V41] rule 'ApplySuspend' and the 'never' (Account where suspended) cannot both take effect: every firing of 'ApplySuspend' leaves a record in the state the constraint forbids, so 'ApplySuspend' never fires without its act being turned away, and these steps from an empty system lead to such a firing: (1) an Account act with balance 0 and suspended false; (2) a Suspend act with account the Account from step 1. Change the condition of 'ApplySuspend' so that it does not fire then, or change the constraint
 
 `to be` outside a `requires`:
 
@@ -874,11 +874,11 @@ Rules that read the actor, and gates that read the data, are in [constraints.md]
 | "When an invoice is paid, send a receipt." | `rule SendReceipt when PaidInvoice { Receipt from { ... } }` |
 | "Every night, suspend members who are behind." | `rule ... when (Delinquent where not suspended) on Nightly { ... }` |
 | "Remind them, but at most once a week." | a scheduled rule on `not exists (Reminder where invoice == this and sentOn > today - 7 days)` |
-| "A payment is never zero or negative." | `never (SubmitPayment where amount <= 0)` over the request |
+| "A payment is never zero or negative." | `never (SubmitPayment where amount <= 0)` over the act |
 | "No two customers share an email." | `email: text unique` |
 | "Only a manager may approve a refund." | `act ApproveRefund by Manager { ... }`. The first `by` in a spec also makes the compiler ask who may see every kind of record (§14), so ask the engineer before adding it. |
 | "A fill must come from a lot of the same drug." | `FillPrescription requires lot.drug == prescription.drug` |
-| "Once issued, the due date can't change." | `frozen due` on `IssuedInvoice`, and the change request split |
+| "Once issued, the due date can't change." | `frozen due` on `IssuedInvoice`, and the change act split |
 | "When a member is no longer delinquent, restore service." | `rule RestoreService when leaving Delinquent { ... }` |
 | "We need to know every time it happened." | a rule creating a record per occurrence, read with `count` or `latest(... by ...)` |
 | "Only managers see the cost." | `cost: decimal visible to Manager` |

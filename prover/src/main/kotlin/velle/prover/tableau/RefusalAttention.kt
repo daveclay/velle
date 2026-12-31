@@ -22,7 +22,7 @@ import java.math.BigDecimal
 
 /**
  * How much attention an input that is refused when the transaction ends deserves, judged from what the author wrote.
- * The default report lists [DOOR_GAP] and [MISSING_DOOR_CHECK]. The report lists [DEPENDS_ON_BOOKS] only on request.
+ * The default report lists [DOOR_GAP] and [MISSING_DOOR_CHECK]. The report lists [DEPENDS_ON_BOOKS] only on act.
  */
 enum class Attention(val word: String) {
     /**

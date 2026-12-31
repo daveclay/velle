@@ -25,7 +25,7 @@ act Tool {
 -- A tool that costs nothing to replace is a typing mistake.
 never (Tool where replacementCost <= 0)
 
--- Borrowing is a request; the loan is what the library keeps.
+-- Borrowing is an act; the loan is what the library keeps.
 transient act Borrow {
     member: one Member
     tool: one Tool
@@ -60,7 +60,7 @@ A scenario is a JSON list of steps. Each step is an object whose kind is one of 
 
 | Step | What it does |
 |---|---|
-| `{ "commit": "Act", "with": { ... }, "as": "name", "by": "name" }` | Commits the act. `with` holds its fields as the API layer takes them, except that a reference to a record is the name an earlier step gave it. `as` names the record the act becomes, and only a kept act becomes one. `by` names the record that makes the request, for an act declared `by`. |
+| `{ "commit": "Act", "with": { ... }, "as": "name", "by": "name" }` | Commits the act. `with` holds its fields as the API layer takes them, except that a reference to a record is the name an earlier step gave it. `as` names the record the act becomes, and only a kept act becomes one. `by` names the record that makes the act, for an act declared `by`. |
 | `{ "find": "Shape", "where": "condition", "as": "name" }` | Names the one record of a shape or refinement that a Velle condition holds for, usually a record a rule created. It must hold for exactly one. |
 | `{ "pass": "8 days" }` | Moves the clock forward by a duration written as a spec writes one. No rule runs until the next commit or tick. |
 | `{ "tick": "Nightly" }` | Runs every rule on a schedule the spec declares, at the clock's time. |
@@ -150,7 +150,7 @@ Loan 3 (loan):
 It is a LateLoan.
 ````
 
-`Borrow` is a request the library does not keep, so it cannot be named. The loan its rule creates is named with `find`.
+`Borrow` is an act the library does not keep, so it cannot be named. The loan its rule creates is named with `find`.
 
 ## A refusal
 
@@ -293,6 +293,6 @@ The other messages a scenario can draw:
 
 - An act, a schedule, or a shape the spec does not declare: the message lists the ones it does.
 - A field the act does not have: the API layer's message, naming the act and the field.
-- `as` on a request the spec does not keep: use `find` for the record its rule creates.
+- `as` on an act the spec does not keep: use `find` for the record its rule creates.
 - An act declared `by` with no `by` in the step, or a `by` on an act that is not made by anyone.
 - A duration a spec cannot read, or one that is not forward.

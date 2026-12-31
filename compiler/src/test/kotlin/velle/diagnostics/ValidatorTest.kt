@@ -45,11 +45,11 @@ class ValidatorTest {
         val d = diags(src).filter { it.code == "V29" }
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertEquals(
-            "rule 'CancelUnpaid' creates a 'Cancellation' on the schedule Nightly, which no request sets off, and the 'never' " +
+            "rule 'CancelUnpaid' creates a 'Cancellation' on the schedule Nightly, which no act sets off, and the 'never' " +
                 "(Shipment where order is CancelledOrder) forbids that for a record the rule applies to, and these steps from " +
-                "an empty system lead to such a firing: (1) an Order request with reference \"text 1\" and placedOn 1970-01-01; " +
-                "(2) a Shipment request with shippedOn 2024-10-04 and order the Order from step 1; (3) the schedule Nightly ticks " +
-                "at 1970-01-09T12:00. No request is there to be turned away, so the firing would be refused " +
+                "an empty system lead to such a firing: (1) an Order act with reference \"text 1\" and placedOn 1970-01-01; " +
+                "(2) a Shipment act with shippedOn 2024-10-04 and order the Order from step 1; (3) the schedule Nightly ticks " +
+                "at 1970-01-09T12:00. No act is there to be turned away, so the firing would be refused " +
                 "at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the " +
                 "record alone, or add a constraint under which the record cannot exist (Reference §21)",
             d.single().message)
@@ -84,7 +84,7 @@ class ValidatorTest {
         val d = diags(src).filter { it.code == "V30" }
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertTrue("never #1 (Planting where site is not PermittedSite) over Planting reads the clock" in d.single().message, d.single().message)
-        assertTrue("state it on a transient request" in d.single().message)
+        assertTrue("state it on a transient act" in d.single().message)
     }
 
     @Test
@@ -105,7 +105,7 @@ class ValidatorTest {
     }
 
     // Reference §21, "Where the constraint is written decides which it is": one
-    // business sentence, two placements. On the transient request it is a
+    // business sentence, two placements. On the transient act it is a
     // refusal and a past-due invoice stays an ordinary state; on the record it
     // is a constraint the books would age into, and V30 refuses it.
     private val invoiceSubmission = """
@@ -235,7 +235,7 @@ class ValidatorTest {
             shape CounsellingDue = Fill where not exists Counselling for this
             never (PickUp where fill is CounsellingDue)
         """.trimIndent()
-        // V18 (acts and their requests) cannot read the unknown shape, so whether every PickUp is answered is a notice, not an error.
+        // V18 (acts and their acts) cannot read the unknown shape, so whether every PickUp is answered is a notice, not an error.
         assertEquals(listOf("F1"), codes(src), "got: ${diags(src)}")
         assertEquals(listOf("V18"), Validator.notices(src).map { notice -> notice.code })
         assertEquals(listOf("exists names unknown shape 'Counselling'"), printedMessages(src, "F1"))

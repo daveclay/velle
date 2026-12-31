@@ -11,7 +11,7 @@ package velle.proof
  */
 enum class FiringMoment {
     /**
-     * A firing without a request, on a schedule's tick or behind `after commit`: the first commit of a transaction
+     * A firing without an act, on a schedule's tick or behind `after commit`: the first commit of a transaction
      * of its own, from a stored state, with the rule's condition read again under the transaction's locks
      * (`TickRunner.fireFor`, `Envelope.drainAfterQueue`). Every constraint holds before it, and so does the rule's
      * condition for a rule that fires on entering it.
@@ -21,7 +21,7 @@ enum class FiringMoment {
     /**
      * Any firing, inside a commit's transaction too. Only the constraints the runtime checks at the act's own commit
      * (`Validator.doorNevers`) hold before it, and of those only the ones nothing can move between that commit and
-     * the firing (`holdsWhenFiringInsideATransaction`); a refusal among them holds of the request that set the firing
+     * the firing (`holdsWhenFiringInsideATransaction`); a refusal among them holds of the act that set the firing
      * off. The rule's condition is not taken to hold.
      */
     ANY,

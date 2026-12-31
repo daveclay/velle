@@ -14,7 +14,7 @@ import velle.Parser
 
 /**
  * The runtime's check of the records a notice shows (`RuntimeWitness.confirmRecords`). A notice of V5, V27 (a rule touches a record that it may not
- * touch), V10, V26, V29, or V41 (constraints and the rules beside them) shows records with no sequence of requests that leads to them. The records are
+ * touch), V10, V26, V29, or V41 (constraints and the rules beside them) shows records with no sequence of acts that leads to them. The records are
  * seeded in a fresh runtime, the firing is set off as the rule's trigger sets the firing off, and the runtime must end the firing as the notice says.
  */
 class NoticeRecordsReplayTest {
@@ -72,12 +72,12 @@ class NoticeRecordsReplayTest {
         val records = Example(listOf(gadget(0, 0)))
         val answer = RuntimeWitness(afterCommitGadgets).confirmRecords(records, "Wear", ExpectedRefusal.ByConstraint("Wear", 1))
         assertIs<RecordsConfirmation.NotReplayed>(answer)
-        assertTrue("'Wear'" in answer.why && "which request" in answer.why, answer.why)
+        assertTrue("'Wear'" in answer.why && "which act" in answer.why, answer.why)
     }
 
     /**
-     * A rule after the commit of a request, with no schedule: the request arrives through `commit`, and the firing behind the boundary runs after it. The
-     * books keep the request, since a transient request is gone before a firing behind the boundary could read it.
+     * A rule after the commit of an act, with no schedule: the act arrives through `commit`, and the firing behind the boundary runs after it. The
+     * books keep the act, since a transient act is gone before a firing behind the boundary could read it.
      */
     private val afterTheRequest = Model(Parser.parse("""
         shape Gadget { weight: integer }
@@ -100,7 +100,7 @@ class NoticeRecordsReplayTest {
         assertIs<RecordsConfirmation.Contradicted>(RuntimeWitness(afterTheRequest).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
     }
 
-    /** A rule that a write sets off, over a record that a request makes: the request that makes the record moves it into the condition. */
+    /** A rule that a write sets off, over a record that an act makes: the act that makes the record moves it into the condition. */
     private val madeByARequest = Model(Parser.parse("""
         act Crate { load: integer }
         never (Crate where load > 10)

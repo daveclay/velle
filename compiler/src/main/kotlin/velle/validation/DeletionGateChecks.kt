@@ -26,7 +26,7 @@ internal fun Validator.checkUndeletable() {
 }
 
 /**
- * The delete at [site] of a record [refinementName] makes undeletable is an error when a sequence of requests from
+ * The delete at [site] of a record [refinementName] makes undeletable is an error when a sequence of acts from
  * empty books reaches a firing that deletes a member, and a notice when the prover finds such a firing in books that no
  * sequence it tried reaches. An engine that does not answer the gate question leaves the check to [deleteReaching].
  */

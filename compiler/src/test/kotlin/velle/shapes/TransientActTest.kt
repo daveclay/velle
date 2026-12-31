@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * `expose transient` (Reference §4, "Transient acts"): the act is an input to the
- * state, not a member of it — V17 isolates it, V18 demands every request get a
+ * state, not a member of it — V17 isolates it, V18 demands every act get a
  * response, and the runtime removes the instance at its transaction's close.
  */
 class TransientActTest {
@@ -82,7 +82,7 @@ class TransientActTest {
 
     @Test
     fun `V18 - a request no rule answers is an error`() {
-        // drop the refusal side: overdrawn accounts' requests are answered by nobody
+        // drop the refusal side: overdrawn accounts' acts are answered by nobody
         val src = spec
             .substringBefore("shape WithdrawalRefusal")
             .trimEnd()
@@ -109,13 +109,13 @@ class TransientActTest {
             assertIs<CommitResult.Accepted>(sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("5"))))
             assertEquals(1, sys.instancesOf("Withdrawal").size)
 
-            // a refusal is read when the request arrives (§21): the account is not
-            // overdrawn then, so the request goes through, and its withdrawal
+            // a refusal is read when the act arrives (§21): the account is not
+            // overdrawn then, so the act goes through, and its withdrawal
             // overdraws the account
             assertIs<CommitResult.Accepted>(sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("50"))))
             assertEquals(2, sys.instancesOf("Withdrawal").size)
 
-            // the next request finds the account overdrawn
+            // the next act finds the account overdrawn
             val refused = sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("1")))
             assertIs<CommitResult.Refused>(refused) // the message is the response
             assertEquals(2, sys.instancesOf("Withdrawal").size) // nothing else moved
@@ -162,7 +162,7 @@ class TransientActTest {
             // drive the account overdrawn (the 80 is applied — at ITS commit the
             // account was still fine, and its own consequence flipping the state
             // does not re-partition it), then a refused request: the refusal
-            // (with copied payload) persists; the request still doesn't
+            // (with copied payload) persists; the act still doesn't
             sys.commit("WithdrawRequest", mapOf("account" to acct, "amount" to BigDecimal("80")))
             assertEquals(2, sys.instancesOf("Withdrawal").size)
             assertEquals(0, sys.instancesOf("WithdrawalRefusal").size)

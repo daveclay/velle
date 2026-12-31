@@ -8,7 +8,7 @@ import velle.proof.TakingIn
 //
 // `never (Owner where count(Refinement where field == this) > 1)` is a constraint the runtime holds at the end
 // of every transaction (V12 reads it to accept `(Refinement for x)`). The rules can still create two members for
-// one owner inside one transaction, and then the request that set them off is refused though its caller asked for
+// one owner inside one transaction, and then the act that set them off is refused though its caller asked for
 // nothing the business forbids. Such a spec has no reading an author could have meant: the spec does not say which
 // rule creates the one record. A rule's firing is chosen at one commit and runs later on the condition it was
 // chosen with, which is not read again (evaluation.md, "Processing one commit", steps 5 and 6), so its own
@@ -21,7 +21,7 @@ import velle.proof.TakingIn
 // Both are decided from the conditions and the bodies, by the prover: (a) asks whether one record can meet both
 // conditions at one commit, and (b) asks whether the rule's body can take its own record, chosen with the creating
 // rule, into the other creating rule's condition. A record shown is an error; an answer the prover could not give
-// is notice N2. Rules that fire without a request are not looked at: each reads its condition again before its
+// is notice N2. Rules that fire without an act are not looked at: each reads its condition again before its
 // body (V29). The words of the messages are in `OneRecordLimitInWords.kt`.
 
 internal fun Validator.checkRulesKeepOneRecordLimits() {
