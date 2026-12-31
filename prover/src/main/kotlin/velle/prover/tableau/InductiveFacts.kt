@@ -144,19 +144,34 @@ class InductiveFacts(
     /** The proof of a candidate stopped for a reason, which becomes the reason in [UnprovenBound]. */
     private class Stop(why: String) : RuntimeException(why, null, false, false)
 
-    private val views = HashMap<String, RuleView>()
-    private fun view(rule: String) = views.getOrPut(rule) { RuleView(rule) }
+    /** The answers to the questions of one kind asked so far, each kept under its question. A question asked twice is answered once. */
+    private class KeptAnswers<Question, Answer> {
+        private val answerByQuestion = HashMap<Question, Answer>()
+
+        /** The answer kept for [question], or the one [asking] gives, which is then kept. */
+        fun answerTo(question: Question, asking: () -> Answer): Answer = answerByQuestion.getOrPut(question, asking)
+    }
+
+    /** One question about the body of the rule named [rule]. */
+    private data class RuleQuestion(val rule: String)
+
+    /** For each rule, the view of the rule's body, made the first time the rule is asked about. */
+    private val views = KeptAnswers<RuleQuestion, RuleView>()
+    private fun view(rule: String) = views.answerTo(RuleQuestion(rule)) { RuleView(rule) }
+
+    /** The two tableaus that assume the bounds proven so far: one that reads settled books, and one that reads a state between commits. */
+    private class AssumingTableaus(val atRest: Tableau, val duringTransaction: Tableau)
 
     /** The facts that the proofs may use: the bounds proven so far. The tableaus are built again whenever the list grows. */
     private var assumed: List<ProvenBound> = emptyList()
-    private var tableaus: Pair<Tableau, Tableau>? = null
+    private var tableaus: AssumingTableaus? = null
 
     private fun tableauFor(books: Boolean): Tableau {
-        val made = tableaus ?: Pair(
+        val made = tableaus ?: AssumingTableaus(
             Tableau(conditions, moment = Moment.AtRest, provenBounds = assumed),
             Tableau(conditions, moment = Moment.DuringTransaction, provenBounds = assumed),
         ).also { tableaus = it }
-        return if (books) made.first else made.second
+        return if (books) made.atRest else made.duringTransaction
     }
 
     // ── The search ──────────────────────────────────────────────────────────
@@ -233,9 +248,23 @@ class InductiveFacts(
     private fun fieldType(shape: String, name: String): VType? =
         model.membersOf(shape)[name]?.takeIf { it.stored && it.derived == null && !it.timestamp }?.type?.takeIf { numeric(it) }
 
-    /** The candidates found so far, by shape, field, side, and the constant with no trailing zeros. */
+    /** What a candidate bound is about: the shape, the field, the side, and the constant with no trailing zeros. */
+    private data class CandidateKey(val shape: String, val field: String, val side: BoundSide, val constant: BigDecimal)
+
+    /** The candidates found so far, at most one for each [CandidateKey], in the order first found. */
     private class FoundCandidates {
-        val byKey = linkedMapOf<Triple<String, String, Pair<BoundSide, BigDecimal>>, Candidate>()
+        private val candidateByKey = linkedMapOf<CandidateKey, Candidate>()
+
+        /** Every candidate found so far, in the order first found. */
+        val candidates: List<Candidate> get() = candidateByKey.values.toList()
+
+        /** The candidate found for [key], or null when none is found yet. */
+        fun candidateAt(key: CandidateKey): Candidate? = candidateByKey[key]
+
+        /** Keeps [candidate] for [key], in place of any candidate found for [key] before. */
+        fun keep(key: CandidateKey, candidate: Candidate) {
+            candidateByKey[key] = candidate
+        }
     }
 
     private fun candidates(): List<Candidate> {
@@ -261,7 +290,7 @@ class InductiveFacts(
             if (constants.isEmpty()) continue
             for ((shape, field) in ruleTargets(view(rule.name))) for (constant in constants) addCandidate(found, shape, field, constant, false)
         }
-        return found.byKey.values.toList()
+        return found.candidates
     }
 
     /** Adds a candidate for a stored field that a comparison compares with a constant, on either side of the comparison. */
@@ -270,16 +299,19 @@ class InductiveFacts(
         if (right is Field && !right.derived && left is Literal) addCandidate(found, right.owner, right.name, left, false)
     }
 
+    /** A stored field: the name of the shape, and the name of the field. */
+    private data class ShapeField(val shape: String, val field: String)
+
     /** The shape and field of every stored field that the rule creates or assigns outside a `for each` block. */
-    private fun ruleTargets(ruleView: RuleView): List<Pair<String, String>> {
-        val targets = mutableListOf<Pair<String, String>>()
+    private fun ruleTargets(ruleView: RuleView): List<ShapeField> {
+        val targets = mutableListOf<ShapeField>()
         for (creation in ruleView.creations) {
-            if (!creation.inLoop && creation.item.forExpr == null) creation.item.fields.forEach { targets += creation.item.shape to it.name }
+            if (!creation.inLoop && creation.item.forExpr == null) creation.item.fields.forEach { field -> targets += ShapeField(creation.item.shape, field.name) }
         }
         for (assignment in ruleView.assignments) {
             if (assignment.inLoop) continue
             val target = try { ruleView.value(assignment.item.target) } catch (error: RuntimeException) { null }
-            if (target is Field && !target.derived) targets += target.owner to target.name
+            if (target is Field && !target.derived) targets += ShapeField(target.owner, target.name)
         }
         return targets
     }
@@ -291,9 +323,9 @@ class InductiveFacts(
         // A bound at the starting value of a field is tried on the non-strict sides only: a strict bound at the constant cannot be proven from the start of the field.
         for (side in BoundSide.entries) {
             if (start && side.strict) continue
-            val key = Triple(shape, field, side to number(constant).stripTrailingZeros())
-            val old = found.byKey[key]
-            if (old == null || (start && !old.fromStartingValue)) found.byKey[key] = Candidate(Bound(shape, field, side, constant, type), start || old?.fromStartingValue == true)
+            val key = CandidateKey(shape, field, side, number(constant).stripTrailingZeros())
+            val old = found.candidateAt(key)
+            if (old == null || (start && !old.fromStartingValue)) found.keep(key, Candidate(Bound(shape, field, side, constant, type), start || old?.fromStartingValue == true))
         }
     }
 
@@ -327,7 +359,7 @@ class InductiveFacts(
 
         // The records that come from outside the rules: the arrival of an act or of a part, and a shape that nothing creates.
         val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
-        val made = conditions.rules.flatMap { rule -> view(rule.name).creations.filter { it.item.shape == shape }.map { rule.name to it } }
+        val made = conditions.rules.flatMap { rule -> view(rule.name).creations.filter { it.item.shape == shape }.map { statement -> RuleCreation(rule.name, statement) } }
         val outside = shape in arrivals || made.isEmpty()
         if (outside) creators += outsideReason(bound, here, arrivals)
 
@@ -359,7 +391,7 @@ class InductiveFacts(
         if (creation.forExpr != null) throw Stop("the rule $rule creates $shape in the compact form with for")
         val subject = ruleView.subject ?: throw Stop("the rule $rule has no single base shape")
         val given = creation.fields.firstOrNull { it.name == bound.field }
-        val (value, said) = if (given != null) ruleView.value(given.value) to "${bound.field} = ${Printer.expr(given.value)}" else startingValue(bound, rule)
+        val (value, said) = if (given != null) CreatedValue(ruleView.value(given.value), "${bound.field} = ${Printer.expr(given.value)}") else startingValue(bound, rule)
         val verdict = tableauFor(ruleView.booksRead).canAllHold(subject, ruleView.triggerParts + violated(value, bound))
         return when (verdict) {
             is Verdict.Contradictory -> "rule $rule creates $shape with $said, which never breaks the bound${named(verdict)}"
@@ -367,13 +399,19 @@ class InductiveFacts(
         }
     }
 
+    /** A creation statement of a rule: the name of the rule, and the statement. */
+    private data class RuleCreation(val rule: String, val statement: Statement<Creation>)
+
+    /** The value that a creation gives the bound's field, and the words that name the value. */
+    private data class CreatedValue(val value: Value, val said: String)
+
     /** The starting value of the bound's field and the words that name the value, for a creation that leaves the field out. */
-    private fun startingValue(bound: Bound, rule: String): Pair<Value, String> {
+    private fun startingValue(bound: Bound, rule: String): CreatedValue {
         val shape = bound.shape
         val start = storedField(shape, bound.field)?.initially ?: throw Stop("the rule $rule creates $shape and leaves ${bound.field} without a value")
         val starting = conditions.writtenValue(start, shape)
         if (starting.unresolvedReasons().isNotEmpty() || readsRecords(starting)) throw Stop("the starting value of ${bound.field} reads another record, so the proof cannot tell what the rule creates")
-        return starting to "the starting value ${Printer.expr(start)}"
+        return CreatedValue(starting, "the starting value ${Printer.expr(start)}")
     }
 
     /** The reason that each write of the rule to the bound's field keeps the bound, or a stop when a write can break the bound. */
