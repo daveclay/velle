@@ -63,6 +63,21 @@ class Givens(private val sys: ModerationSystem) : RequiredGivens {
         sys.commit(NewClearDrafts(seller))
     }
 
+    /** A seller marked as retiring. */
+    override fun retireSeller() {
+        sys.commit(NewRetireSeller(seller()))
+    }
+
+    /** A retiring seller with one draft that nothing points at and one draft under dispute. */
+    override fun sellerForSweepRetiringDrafts(): Seller {
+        val retiringSeller = seller()
+        newDraft(retiringSeller)
+        val disputedDraft = newDraft(retiringSeller)
+        sys.commit(NewDispute(disputedDraft, "never arrived"))
+        sys.commit(NewRetireSeller(retiringSeller))
+        return sys.read(retiringSeller)
+    }
+
     /** A payout owed to a seller, then paid out. */
     override fun settlePayout() {
         sys.commit(NewPayout(seller(), 40))

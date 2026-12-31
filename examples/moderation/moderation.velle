@@ -195,16 +195,17 @@ rule ApplyClearDrafts when ClearDrafts {
     delete (seller.listings where isDraft)
 }
 
--- A buyer may report a listing. A report must point at its listing, so a
--- reported listing is held, and no rule may delete it while the report stands.
+-- A buyer may open a dispute about a listing. A dispute must point at its
+-- listing, so a disputed listing is held, and no rule may delete the listing
+-- while the dispute stands. A ListingReport, above, lets go of its listing instead.
 -- velle: a required reference holds its target (Reference §6)
-act Report {
+act Dispute {
     listing: one Listing
     reason: text
 }
 
 -- A seller who is retiring has their drafts swept every night, except a draft
--- someone has reported, which stays until nothing points at it.
+-- under dispute, which stays until nothing points at it.
 -- velle: a delete through a collection on a schedule, filtered to the records
 -- that are not held (Reference §12, checks.md V24); `this` in the refinement
 -- is each listing
@@ -216,10 +217,10 @@ rule ApplyRetire when RetireSeller {
     seller.retiring = true
 }
 
-shape UnreportedListing = Listing where this is not held
+shape UndisputedListing = Listing where this is not held
 
 rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
-    delete (listings where isDraft and UnreportedListing)
+    delete (listings where isDraft and UndisputedListing)
 }
 
 -- ── Closing a seller's account ───────────────────────────────────────────────

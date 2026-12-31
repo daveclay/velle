@@ -256,7 +256,7 @@ What the author may write about a held record:
 
 A rule that runs on a schedule has no act to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too.
 
-A rule on a schedule that deletes through a collection leaves the held records alone with its filter. A marketplace sweeps a retiring seller's drafts every night, but keeps a draft that a buyer has reported. From `examples/moderation/moderation.velle`:
+A rule on a schedule that deletes through a collection leaves the held records alone with its filter. A marketplace sweeps a retiring seller's drafts every night, but keeps a draft that a buyer has disputed. From `examples/moderation/moderation.velle`:
 
 ```
 act Seller {
@@ -270,22 +270,22 @@ act Listing {
     isDraft: boolean initially true
 }
 
-act Report {
-    listing: one Listing                      -- required, so a reported listing is held
+act Dispute {
+    listing: one Listing                      -- required, so a disputed listing is held
     reason: text
 }
 
-shape UnreportedListing = Listing where this is not held
+shape UndisputedListing = Listing where this is not held
 
 rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
-    delete (listings where isDraft and UnreportedListing)
+    delete (listings where isDraft and UndisputedListing)
 }
 ```
 
-- `UnreportedListing` names the listings that no record points at. Inside the refinement, `this` is each listing.
-- The filter deletes each of the seller's listings that is a draft and an `UnreportedListing`. A reported draft stays, and a later night deletes the draft once nothing points at it.
+- `UndisputedListing` names the listings that no record points at. Inside the refinement, `this` is each listing.
+- The filter deletes each of the seller's listings that is a draft and an `UndisputedListing`. A disputed draft stays, and a later night deletes the draft once nothing points at it.
 - The filter must name the refinement. Inside a filter `this` is the seller, so `delete (listings where this is not held)` would test the seller and not each listing.
-- The refinement is joined to the other tests with `and`. A refinement of the held records works the same way with `not`: `delete (listings where isDraft and not ReportedListing)`, where `shape ReportedListing = Listing where this is held`.
+- The refinement is joined to the other tests with `and`. A refinement of the held records works the same way with `not`: `delete (listings where isDraft and not DisputedListing)`, where `shape DisputedListing = Listing where this is held`.
 - Without such a refinement in the filter, the delete is refused, since any listing could be held, unless the rule deletes the pointing records too.
 
 An act may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
