@@ -315,7 +315,7 @@ object RefinementMap {
         if (withFacts != null) for (name in live) {
             val verdict = withFacts.canHold(base, inside(name))
             if (verdict is Verdict.Contradictory) {
-                val real = splitFacts(verdict.constraints).first
+                val real = splitFacts(verdict.constraints).constraints
                 emptyGiven += EmptyRefinement(name, shorten(verdict.explanation.joinToString(" ")), real, rules!!.neededFor(base, listOf(inside(name))))
             }
         }
@@ -365,8 +365,11 @@ object RefinementMap {
     }
 
     /** Splits the numbers that a proof names into the numbers of constraints and the ids of facts. */
-    private fun splitFacts(numbers: List<Int>): Pair<List<Int>, List<Int>> =
-        numbers.filter { it < ConstraintSet.BOUND_INDEX_BASE } to numbers.filter { it >= ConstraintSet.BOUND_INDEX_BASE }.distinct().sorted()
+    /** The numbers a proof names, split into the numbers of the spec's [constraints] and the ids of the proven [facts] it used. */
+    private data class SplitNumbers(val constraints: List<Int>, val facts: List<Int>)
+
+    private fun splitFacts(numbers: List<Int>): SplitNumbers =
+        SplitNumbers(numbers.filter { it < ConstraintSet.BOUND_INDEX_BASE }, numbers.filter { it >= ConstraintSet.BOUND_INDEX_BASE }.distinct().sorted())
 
     private fun answer(verdict: Verdict): Answer = when (verdict) {
         is Verdict.Contradictory -> splitFacts(verdict.constraints).let { (real, used) -> Answer(Fact.IMPOSSIBLE, shorten(verdict.explanation.joinToString(" ")), real, facts = used) }
