@@ -16,7 +16,7 @@ sealed interface GateVerdict {
     data object NeverMeetsAMember : GateVerdict
 
     /**
-     * A sequence of requests and ticks from empty books reaches a firing of the rule that meets a member. Each of
+     * A sequence of acts and ticks from empty books reaches a firing of the rule that meets a member. Each of
      * [steps] says what one step does, the last step being the one that sets off the firing, and the runtime ran every
      * step as the prover said.
      */
@@ -24,8 +24,8 @@ sealed interface GateVerdict {
 
     /**
      * The prover found books in which the firing meets a member, [state] when the books can be shown, but found no
-     * sequence of requests and ticks from empty books that reaches such a firing within [limit]. The books may be a
-     * state that no request can produce. [untried] says why the runtime did not run the firing from the books, written
+     * sequence of acts and ticks from empty books that reaches such a firing within [limit]. The books may be a
+     * state that no act can produce. [untried] says why the runtime did not run the firing from the books, written
      * for the author, and is null when the runtime ran the firing and stopped the firing at the gate.
      */
     data class NotReached(val state: Example?, val limit: WitnessSearchLength, val untried: String? = null) : GateVerdict
@@ -41,7 +41,7 @@ sealed interface GateVerdict {
 }
 
 /**
- * How long the prover searches for a sequence of requests and ticks from empty books that reaches a failure. Every
+ * How long the prover searches for a sequence of acts and ticks from empty books that reaches a failure. Every
  * compile searches [SHORT]; `velle validate --search-longer` searches [LONG]. The search is limited by the length of a
  * sequence, [steps], and by the number of states of the books the search keeps, [states], never by time, so a spec
  * gets the same answer on every machine.
@@ -66,8 +66,8 @@ sealed interface ConstraintVerdict {
     data object Kept : ConstraintVerdict
 
     /**
-     * A sequence of requests and ticks from an empty system reaches a firing of the rule whose transaction the constraint
-     * turns away: for a rule that a request sets off, every firing ends so; for a rule that fires without a request,
+     * A sequence of acts and ticks from an empty system reaches a firing of the rule whose transaction the constraint
+     * turns away: for a rule that an act sets off, every firing ends so; for a rule that fires without an act,
      * the one that the steps reach. Each of [steps] says what one step does, and the runtime ran every step as the
      * prover said.
      */
@@ -75,14 +75,14 @@ sealed interface ConstraintVerdict {
 
     /**
      * Some firings of the rule end their transaction in a state the constraint forbids and some do not. The prover
-     * searched for no sequence of requests, since a request that the constraint turns away is what the constraint is
-     * for when a request sets the rule off.
+     * searched for no sequence of acts, since an act that the constraint turns away is what the constraint is
+     * for when an act sets the rule off.
      */
     data object SomeFiringsRefused : ConstraintVerdict
 
     /**
      * The prover found records for which the rule's firing ends in a state the constraint forbids, [state] when the
-     * records can be shown, but no sequence of requests and ticks from empty books leads to them within [limit].
+     * records can be shown, but no sequence of acts and ticks from empty books leads to them within [limit].
      * [untried] says why the runtime did not run the firing from the records, written for the author, and is null when
      * the runtime ran the firing and the constraint refused the firing.
      */

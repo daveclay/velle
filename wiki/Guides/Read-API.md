@@ -1,6 +1,6 @@
 # Read API
 
-The read API is the Kotlin the compiler generates from a spec for reading records back: a reference that names one record for good, a read of that record by its reference or by your database's key, a typed query over each shape, and a rule for what a read keeps in memory and for how long. After reading this page an engineer can turn a key from a request into a record, follow a reference to the record it names, filter a shape's records, and say what a read returns after their own database changed a row. Committing an act is the [Act API](Act-API).
+The read API is the Kotlin the compiler generates from a spec for reading records back: a reference that names one record for good, a read of that record by its reference or by your database's key, a typed query over each shape, and a rule for what a read keeps in memory and for how long. After reading this page an engineer can turn a key from an act into a record, follow a reference to the record it names, filter a shape's records, and say what a read returns after their own database changed a row. Committing an act is the [Act API](Act-API).
 
 An endpoint has to answer a request for one record by the number the client holds, follow a reference a client was handed earlier without knowing in advance which shape it names, or list this week's invoices with their customers. Each is a read, and each goes to the store.
 
@@ -79,4 +79,4 @@ The runtime's own `commit(shape, fields, parts)` takes maps instead of classes, 
 - [Act API](Act-API), for committing the act whose record a read returns.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), for the comparisons a query's `where` is built from.
 - [Store API](Store-API), for where a read is answered from, and the unit of work a read runs in.
-- [Concurrency](Concurrency), for what a read sees beside other requests.
+- [Concurrency](Concurrency), for what a read sees beside other acts.

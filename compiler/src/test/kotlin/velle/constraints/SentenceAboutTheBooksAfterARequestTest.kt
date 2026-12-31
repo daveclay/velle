@@ -9,8 +9,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * OQ301: where a sentence about the books after a request is handled goes, now that a refusal is read when its
- * request arrives (Reference §21). Each test reads one survey spec under `working-docs/examples/survey/` and holds
+ * OQ301: where a sentence about the books after an act is handled goes, now that a refusal is read when its
+ * act arrives (Reference §21). Each test reads one survey spec under `working-docs/examples/survey/` and holds
  * what the compiler says of it and what the runtime does with it.
  */
 class SentenceAboutTheBooksAfterARequestTest {
@@ -165,7 +165,7 @@ class SentenceAboutTheBooksAfterARequestTest {
         assertEquals(1, system.scope { system.instancesOf("Loan").size })
     }
 
-    // ── one sentence over a request and a stored record together ──
+    // ── one sentence over an act and a stored record together ──
 
     private fun accountHoldingEight(system: VelleSystem): Long =
         idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "openingBalance" to BigDecimal("8"))))

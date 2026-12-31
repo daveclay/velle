@@ -8,7 +8,7 @@ import velle.proof.ProverVerdict
 //
 // A transient act exists only within its own commit's transaction — an
 // input to the state, not a member of it. V17 (isolation): nothing durable
-// or later may depend on it. V18 (totality): every request gets a response
+// or later may depend on it. V18 (totality): every act gets a response
 // — an act no rule answers would be ignored with no record it ever
 // arrived. The prover is asked whether an act can arrive that meets none of
 // the answers' conditions; only a proof that none can passes.
@@ -68,7 +68,7 @@ private fun Validator.checkTakenShapeField(owner: String, fieldName: String, tak
 // and a rule over the act narrows a part of its own closure the same way;
 // and a derived property of the act, or of a part of its closure, that reads
 // a shape of the same closure is read inside that commit too, as the inverse
-// a part's back-reference infers is (Reference §6, "A request that is not
+// a part's back-reference infers is (Reference §6, "An act that is not
 // kept, with its parts")
 
 private fun Validator.checkNoExpressionReadsTransient() {
@@ -151,7 +151,7 @@ private fun Validator.checkRuleOverTransientFiresAtCommit(rule: RuleDecl) {
             "off a durable intent the handling rule creates"))
 }
 
-// ── V18: every request gets a response ───────────────────────────────────
+// ── V18: every act gets a response ───────────────────────────────────
 //
 // Either a rule fires, or the boundary refuses. A `never` over the act is an
 // answer too: the refused configuration gets its response as the commit's
@@ -174,7 +174,7 @@ private fun Validator.checkRequestAnswered(act: String) {
     if (verdict.checkAddsNothing) return
     if (verdict.couldNotTell) {
         diagnostics.add(Diagnostic.notice("V18", "the compiler could not tell whether a rule or a 'never' answers every '$act', " +
-            "because ${verdict.notProvenInWords}. '$act' is transient, so a request that nothing answers would be ignored with no " +
+            "because ${verdict.notProvenInWords}. '$act' is transient, so an act that nothing answers would be ignored with no " +
             "record that it arrived (Reference §4)"))
         return
     }
@@ -184,7 +184,7 @@ private fun Validator.checkRequestAnswered(act: String) {
         "value (Reference §4)"))
 }
 
-/** "a Request with outcome \"error\" can arrive that no rule or 'never' answers", or why the compiler cannot prove none can. */
+/** "an Act with outcome \"error\" can arrive that no rule or 'never' answers", or why the compiler cannot prove none can. */
 private fun unansweredInWords(act: String, verdict: ProverVerdict): String {
     verdict.exampleInWords?.let { example -> return "$example can arrive that no rule or 'never' answers" }
     return "the compiler cannot prove that a rule or a 'never' answers every '$act', because ${verdict.notProvenInWords}"

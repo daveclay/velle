@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  *
  * Three faces:
  *  - the structural conflict: the leaving-rule's product keeps a required
- *    reference to the leaving record, so a request that deletes a record
+ *    reference to the leaving record, so an act that deletes a record
  *    with such a product is turned away where the transaction closes
  *    (Reference §12);
  *  - the semantic trap: a leaving-rule whose product only copies fields

@@ -84,7 +84,7 @@ class DeleteValidatorTest {
         assertEquals(emptyList(), Validator.validate(stalePurge("seller.name = \"gone\"")))
     }
 
-    /** A transient request deleting one of two tasks, whose body is [body]. */
+    /** A transient act deleting one of two tasks, whose body is [body]. */
     private fun dropRequest(body: String): String = """
         act Seller { name: text }
         act Task { name: text, done: boolean initially false, seller: one Seller }
@@ -139,7 +139,7 @@ class DeleteValidatorTest {
             shape LineItem { invoice: one Invoice, sku: text }
         """.trimIndent()
         assertHas("V24", invoices + "\nrule SweepVoided when (Invoice where voided) on Nightly { delete this }")
-        // the request that would strand a line item is turned away where the transaction closes (Reference §12)
+        // the act that would strand a line item is turned away where the transaction closes (Reference §12)
         assertLacks("V24", invoices + "\ntransient act Void { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
     }
 
@@ -242,7 +242,7 @@ class DeleteValidatorTest {
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems) == 0)
         """.trimIndent()
-        // the request that would empty the order is turned away where the transaction closes (Reference §21)
+        // the act that would empty the order is turned away where the transaction closes (Reference §21)
         assertLacks("V26", base + """
 
             transient act Remove { item: one LineItem }

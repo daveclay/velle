@@ -55,7 +55,7 @@ object Cli {
         "    velle try <draft.velle> <scenario.json>",
         "",
         "`validate` says whether the draft validates, and if not, why. With `--search-longer` it tries longer sequences of",
-        "requests when it looks for one that leads to a problem.",
+        "acts when it looks for one that leads to a problem.",
         "`compare` says what changed from one version of a spec to another. Both must validate.",
         "`describe` says what the draft says, or with a Name, what it says about that shape, act, refinement, or rule.",
         "`try` runs a scenario's steps on the draft, from an empty system, and says what each step did.",
@@ -79,7 +79,7 @@ object Cli {
 
     private fun usageOutcome() = CommandOutcome(usage, CommandOutcome.USAGE)
 
-    /** `validate <draft>`, or `validate --search-longer <draft>`, which searches longer for a sequence of requests that leads to a problem. */
+    /** `validate <draft>`, or `validate --search-longer <draft>`, which searches longer for a sequence of acts that leads to a problem. */
     private fun validateCommand(operands: List<String>): CommandOutcome {
         val searchLonger = SEARCH_LONGER in operands
         val paths = operands.filter { operand -> operand != SEARCH_LONGER }

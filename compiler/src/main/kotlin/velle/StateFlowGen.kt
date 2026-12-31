@@ -425,7 +425,7 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
             appendLine()
             appendLine(
                 "The two guards exclude each other and between them cover every $base, so every $base " +
-                    "takes exactly one branch: each request gets a decision."
+                    "takes exactly one branch: each act gets a decision."
             )
         }
     }

@@ -181,7 +181,7 @@ class PathResolutionDisagreementTest {
             shape Trial { peptide: one Peptide }         -- GreenhouseTrial and FieldTrial take 'peptide'
             act GreenhouseTrial is Trial { bench: text }
             act FieldTrial is Trial { site: text }
-            -- reads 'peptide' on GreenhouseTrials only, with no key back to the request
+            -- reads 'peptide' on GreenhouseTrials only, with no key back to the act
             rule Note when (Peptide where not noted and exists (GreenhouseTrial where peptide.name == "p1")) on commit { noted = true }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))

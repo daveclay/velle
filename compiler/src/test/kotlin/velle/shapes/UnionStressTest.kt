@@ -325,7 +325,7 @@ class UnionStressTest {
             rule Drop when (Post where views > 100) on Nightly { views = -1 }
         """.trimIndent()
         assertTrue(diags(overUnion).any { it.code == "V10" && "rule 'Drop' assigns" in it.message }, diags(overUnion).toString())
-        // the same write by a rule a request sets off is asked nothing: the request is turned away where the transaction closes
+        // the same write by a rule an act sets off is asked nothing: the act is turned away where the transaction closes
         val setOffByARequest = overUnion.replace("rule Drop when (Post where views > 100) on Nightly { views = -1 }", "act Unview { post: one Post }\nrule Drop when Unview { post.views = post.views - 1 }")
         assertTrue("V10" !in codes(setOffByARequest), diags(setOffByARequest).toString())
     }

@@ -6,7 +6,7 @@ Open this file for rules on a schedule or behind `after commit`, for making a ru
 
 1. [Sweeps: a scheduled rule runs once per record](#1-sweeps-a-scheduled-rule-runs-once-per-record)
 2. [Run-once guards](#2-run-once-guards)
-3. [`after commit`: work outside the request's transaction](#3-after-commit-work-outside-the-requests-transaction)
+3. [`after commit`: work outside the act's transaction](#3-after-commit-work-outside-the-acts-transaction)
 4. [Running totals and `tolerates`](#4-running-totals-and-tolerates)
 5. [A running value in the order the business means](#5-a-running-value-in-the-order-the-business-means)
 6. [Commits that take turns: `tolerates contention`](#6-commits-that-take-turns-tolerates-contention)
@@ -117,9 +117,9 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 
 > [V2] rule 'ApplyDeposit' never leaves its trigger state, so it would fire again for the same record: for example a Deposit with applied false still meets its condition after the body runs; make the body change what its condition reads so the condition becomes false, for example by creating the record a 'not exists' waits for or by setting the field the condition tests
 
-## 3. `after commit`: work outside the request's transaction
+## 3. `after commit`: work outside the act's transaction
 
-`after commit` runs a rule's effects in a transaction of its own, after the triggering one is saved. The request stands even if the rule then fails. Every `after commit` rule needs a guard and a backup schedule beside it, so a lost firing is found again: `after commit, Hourly`.
+`after commit` runs a rule's effects in a transaction of its own, after the triggering one is saved. The act stands even if the rule then fails. Every `after commit` rule needs a guard and a backup schedule beside it, so a lost firing is found again: `after commit, Hourly`.
 
 Calling the outside world, such as charging a card, cannot be made atomic with the records. Record the intent first, then act on it:
 

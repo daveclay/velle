@@ -6,7 +6,7 @@ package velle
  * nothing an envelope wrote (and not reading the clock, which moves between envelopes)
  * held at the last transaction end and still holds. The relevance test is
  * [ConditionWatcher.canChangeUnder] over the footprint, plus time reads. A refusal binds
- * its request when the request arrives, at the door.
+ * its act when the act arrives, at the door.
  */
 internal class Constraints(private val system: VelleSystem) {
     private val model get() = system.model

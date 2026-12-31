@@ -16,7 +16,7 @@ import java.time.LocalDate
 // framework's contract, spec-agnostic, like the store protocol in Hydration.kt.
 
 /**
- * One read request. [where] is a predicate over the members of [root] in the
+ * One read act. [where] is a predicate over the members of [root] in the
  * spec's predicate language; [orderBy] is orderable members, each with a direction,
  * and may be empty: the rows are then in the order of their store keys, the same on
  * every run; [page] is a window over the ordered rows; [viewer]
@@ -147,7 +147,7 @@ class QueryRefused(val diagnostics: List<Diagnostic>) :
     IllegalArgumentException("query refused: " + diagnostics.joinToString("; ") { it.message })
 
 /**
- * Answers queries over a [VelleSystem]: checks the request against the model,
+ * Answers queries over a [VelleSystem]: checks the act against the model,
  * runs the filter through the pre-filter compiler and the one evaluator
  * (Hydration.kt, the superset contract), orders, and cuts the page.
  */

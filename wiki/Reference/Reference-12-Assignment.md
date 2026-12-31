@@ -17,7 +17,7 @@ rule ApplyEmailCorrection when CorrectEmail {
 }
 ```
 
-- `CorrectEmail` is the request. It names the customer and carries the new address.
+- `CorrectEmail` is the act. It names the customer and carries the new address.
 - `ApplyEmailCorrection` fires when a `CorrectEmail` is committed ([§11](Reference-11-rule-when-on)).
 - `customer.email = corrected` writes the new address onto the customer. The write lands in the same commit.
 
@@ -35,7 +35,7 @@ To assign the same field on every member of a collection, see "Committing and as
 
 ### Writing the members a filter chooses
 
-A library asks to flag every loan of a member that fell due before a date the request names. From `compiler/src/test/kotlin/velle/rules/FilteredAssignmentTest.kt`:
+A library asks to flag every loan of a member that fell due before a date the act names. From `compiler/src/test/kotlin/velle/rules/FilteredAssignmentTest.kt`:
 
 ```
 act Member { name: text }
@@ -57,7 +57,7 @@ rule Flag when FlagLate {
 }
 ```
 
-- `(member.loans where dueOn < this.before)` is the member's loans that fell due before the request's date. Inside the parentheses, a bare name such as `dueOn` is a field of each loan, and `this.before` is the request's field.
+- `(member.loans where dueOn < this.before)` is the member's loans that fell due before the act's date. Inside the parentheses, a bare name such as `dueOn` is a field of each loan, and `this.before` is the act's field.
 - `.flagged = true` writes `flagged` on each of those loans and on no other.
 - The parentheses are required. The path inside them goes through one collection, as any path through a collection does ([§6](Reference-06-Relationships#committing-and-assigning-collections)).
 - The filter and the value are read as the state stood before the rule wrote anything. `(member.loans where not flagged).flagged = true` writes each unflagged loan once.
@@ -176,7 +176,7 @@ rule ApplyDiscard when (DiscardDraft where listing is Draft) {
 ```
 
 - `seller: one Seller? initially required` means a listing must name a seller when created, but the field becomes absent if that seller is later deleted. No rule writes the field; it goes absent on its own.
-- `DiscardDraft` is a transient act: the request itself is not stored.
+- `DiscardDraft` is a transient act: the act itself is not stored.
 - `DiscardRecord` is what the business keeps. It copies the title, because the listing will not exist to point at.
 - `ApplyDiscard` fires only for a draft. It creates the record from the listing's title, then deletes the listing, in one commit.
 
@@ -192,7 +192,7 @@ Delete current-state records such as a `Customer` or a `Listing`. Records of som
 
 ### Deleting a record that others point at
 
-When a user asks to delete a record that other records point at, there are two answers. Either the request is turned away while anything points at the record, or the record is deleted and the links to the record go absent. Each link says which, by how the link is declared ([§6, "A required reference holds its target"](Reference-06-Relationships#a-required-reference-holds-its-target)). A required link is a limit that a rule which deletes works within: a request that would leave a required link pointing at a deleted record is turned away, and nothing of the request is stored.
+When a user asks to delete a record that other records point at, there are two answers. Either the act is turned away while anything points at the record, or the record is deleted and the links to the record go absent. Each link says which, by how the link is declared ([§6, "A required reference holds its target"](Reference-06-Relationships#a-required-reference-holds-its-target)). A required link is a limit that a rule which deletes works within: an act that would leave a required link pointing at a deleted record is turned away, and nothing of the act is stored.
 
 "A seller who is still owed money cannot close their account." From `examples/moderation/moderation.velle`:
 
@@ -214,20 +214,20 @@ rule ApplyClose when CloseAccount {
 ```
 
 - `Payout.seller` is required, so a payout holds its seller.
-- The `never` turns away a `CloseAccount` whose seller is held, with [`is held`](Reference-10-Predicate-expressions#testing-presence-emptiness-membership-and-holding-with-is). The sentence is read when the request arrives. The user is told the request was refused and which payout holds the seller ([§21](Reference-21-never)).
-- Without the `never`, the same request is still turned away. `ApplyClose` deletes the seller, the payout is left pointing at a seller that is gone, and the system refuses the request at the end of the commit, naming the payout and the link `seller: one Seller`. The `never` says the refusal in the owner's words and before any rule runs.
+- The `never` turns away a `CloseAccount` whose seller is held, with [`is held`](Reference-10-Predicate-expressions#testing-presence-emptiness-membership-and-holding-with-is). The sentence is read when the act arrives. The user is told the act was refused and which payout holds the seller ([§21](Reference-21-never)).
+- Without the `never`, the same act is still turned away. `ApplyClose` deletes the seller, the payout is left pointing at a seller that is gone, and the system refuses the act at the end of the commit, naming the payout and the link `seller: one Seller`. The `never` says the refusal in the owner's words and before any rule runs.
 - `Listing.seller` in the same file is declared `? initially required`. A listing does not hold its seller, so listings do not stop the account closing. They stay, and `seller` reads as absent.
 
 What the author may write about a held record:
 
-- **Nothing.** The required link turns the request away.
-- **Turn the request away in words of the spec**, with a `never` over the request, as above.
-- **Record the refusal.** Condition the deleting rule on `seller is not held`, and write a second rule on `seller is held` that creates a record of the request that was turned away.
+- **Nothing.** The required link turns the act away.
+- **Turn the act away in words of the spec**, with a `never` over the act, as above.
+- **Record the refusal.** Condition the deleting rule on `seller is not held`, and write a second rule on `seller is held` that creates a record of the act that was turned away.
 - **Delete the pointing record too.** A rule that deletes the payout and the seller in one body leaves nothing pointing.
 
-A rule that runs on a schedule has no request to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too.
+A rule that runs on a schedule has no act to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too.
 
-A request may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
+An act may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
 
 ```
 transient act HandOverAndClose {
@@ -244,9 +244,9 @@ rule ApplyHandOver when HandOverAndClose {
 
 - The rule points the payout at the successor and deletes the departing seller.
 - No `never` is written. The required link `Payout.seller` is checked when the commit ends, with the payout already moved. Nothing is written to the store before the check.
-- The request goes through when nothing is left pointing at the departing seller.
-- The request is turned away when the departing seller is owed a second payout, and when the caller names one seller as both. In each case a payout would be left pointing at a seller that is gone, and the refusal names that payout.
-- `never (HandOverAndClose where departing is held)` would be a mistake here. A `never` over a request is read when the request arrives, and the payout still points at the departing seller then, so the sentence would turn every hand-over away.
+- The act goes through when nothing is left pointing at the departing seller.
+- The act is turned away when the departing seller is owed a second payout, and when the caller names one seller as both. In each case a payout would be left pointing at a seller that is gone, and the refusal names that payout.
+- `never (HandOverAndClose where departing is held)` would be a mistake here. A `never` over an act is read when the act arrives, and the payout still points at the departing seller then, so the sentence would turn every hand-over away.
 
 ## What the compiler checks
 
@@ -256,7 +256,7 @@ rule ApplyHandOver when HandOverAndClose {
 - **Rejects** an assignment in a shape body.
 - **Rejects** assigning a value of another type than the field's, `note.locked = 5` on a `boolean`, and assigning a value that may be absent by declaration to a required field, naming the `is some` test to write or the `?` to declare ([checks.md, F2](checks#f2--type-checking)).
 - **Rejects** a `delete` whose target is a collection or a transient act, two deletes of one record in one commit, and a commit that both assigns a field of a record and deletes it ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
-- **Rejects** a rule on a schedule, or behind `after commit`, that deletes a record a required `one` link can point at, unless the rule's own condition says `is not held` or the rule deletes the pointing record as well. Links that let go need nothing. There is no cascade. It also rejects a rule that deletes the record a required link points at while keeping the record that holds the link, `delete payout.seller`, since every request that fires the rule would be turned away ([checks.md, V24](checks#v24--referential-completeness-coarse)).
+- **Rejects** a rule on a schedule, or behind `after commit`, that deletes a record a required `one` link can point at, unless the rule's own condition says `is not held` or the rule deletes the pointing record as well. Links that let go need nothing. There is no cascade. It also rejects a rule that deletes the record a required link points at while keeping the record that holds the link, `delete payout.seller`, since every act that fires the rule would be turned away ([checks.md, V24](checks#v24--referential-completeness-coarse)).
 - **Rejects** a delete when a `not exists` guard or a singular `(Shape for ...)` read depends on the deleted shape, unless the deleting rule's condition provably excludes those records ([checks.md, V25](checks#v25--existence-dependency-coarse)). A delete by a rule on a schedule, or behind `after commit`, is also rejected when a `never` forbids the delete for a record the rule applies to ([V26](checks#v26--deleters-join-never-induction)).
 - **Rejects** a delete that could reach a record in an `undeletable` refinement. The usual fix is to trigger the deleting rule on the deletable subset, as `ApplyDiscard` does with `Draft` ([checks.md, V27](checks#v27--the-deletion-gate)).
 - **Rejects** a `when leaving` rule with `after commit` or a schedule that a deletion could hand a record that no longer exists ([checks.md, V28](checks#v28--deletion-stranding)).

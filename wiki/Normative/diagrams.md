@@ -269,9 +269,9 @@ leaving X` as exit actions, `captured` fields as entry captures, `frozen` as a
 property of being in the state. A transient act renders as UML's choice
 pseudostate — partitions decided once, at the commit, the final state being
 the instance's removal — and when the compiler proves that the partition
-guards exclude each other and between them cover every request, the
+guards exclude each other and between them cover every act, the
 diagram states the totality outright: every commit takes exactly one branch,
-[V18](checks#v18--transient-totality-every-request-gets-a-response-coarse) as a picture.
+[V18](checks#v18--transient-totality-every-act-gets-a-response-coarse) as a picture.
 
 The first build demonstrated that these are analyses, not illustrations: the
 once-through classifier noticed that billing's `ArchivedInvoice = exists
@@ -299,7 +299,7 @@ semantics:
   `never` targeting the act and reading only its own stored fields
   becomes a boundary diamond — violated means refused, nothing begins), and a
   transient act's partitions when their guards are provably exclusive
-  (two guards proven to exclude each other and cover every request get a
+  (two guards proven to exclude each other and cover every act get a
   yes/no diamond annotated "exactly one branch").
 - **Edge style is transaction structure.** Solid fires inside the same
   envelope; dotted crosses a boundary — `after commit`, or armed now and swept

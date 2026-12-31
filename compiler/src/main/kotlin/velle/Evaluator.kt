@@ -321,7 +321,7 @@ class Evaluator(private val system: VelleSystem) {
     /**
      * `x is held` (Reference §10): some record that still exists points at `x` through a required
      * reference. Read at the end of a commit that deleted `x`, it counts the references that commit
-     * left pointing at it, which is how a request that would strand one is refused
+     * left pointing at it, which is how an act that would strand one is refused
      * (evaluation.md, "The door's moment").
      */
     private fun isHeld(subject: Expr, ctx: Ctx): Boolean {

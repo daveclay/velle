@@ -71,7 +71,7 @@ private fun Validator.checkFrozenFieldsAreStored(name: String, frozen: FrozenCla
  * property rule is unchanged, so its body may carry derived properties only
  * (Reference §9 — `frozen` has no base to name, a creation-entered capture is
  * `initially` on each operand), and a transient operand is refused: a shape
- * the acts take with `is` is the spelling that answers several requests with
+ * the acts take with `is` is the spelling that answers several acts with
  * one rule (Reference §9, "Sharing a field across shapes").
  */
 private fun Validator.checkCrossBaseUnion(name: String, refinement: RefinementDecl, bases: Set<String>) {

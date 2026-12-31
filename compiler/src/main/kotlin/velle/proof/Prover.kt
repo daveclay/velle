@@ -30,13 +30,13 @@ interface Prover {
 
     /**
      * Can the write that [question] names meet a member of the refinement whose gate forbids the write, in a state of
-     * the books that the requests and the rules can produce? An engine that does not answer says [GateVerdict.NotAsked].
+     * the books that the acts and the rules can produce? An engine that does not answer says [GateVerdict.NotAsked].
      */
     fun gateVerdict(question: GateQuestion): GateVerdict = GateVerdict.NotAsked
 
     /**
      * Does a firing of the rule that [question] names end its transaction in a state that the constraint forbids, in a
-     * state of the books that the requests and the rules can produce? An engine that does not answer says
+     * state of the books that the acts and the rules can produce? An engine that does not answer says
      * [ConstraintVerdict.NotAsked].
      */
     fun constraintVerdict(question: RuleAgainstConstraint): ConstraintVerdict = ConstraintVerdict.NotAsked
@@ -44,7 +44,7 @@ interface Prover {
 
 /** Gives a [Prover] for a spec. A library registers one under `META-INF/services/velle.proof.ProverProvider`. */
 interface ProverProvider {
-    /** The engine for [model], which searches for a sequence of requests that reaches a failure within [searchLength]. */
+    /** The engine for [model], which searches for a sequence of acts that reaches a failure within [searchLength]. */
     fun engineFor(model: Model, searchLength: WitnessSearchLength): Prover
 }
 

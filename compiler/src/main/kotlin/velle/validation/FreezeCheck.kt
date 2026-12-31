@@ -19,7 +19,7 @@ internal fun Validator.checkFreezes() {
 }
 
 /**
- * [write] to a field frozen by [refinementName] is an error when a sequence of requests from empty books reaches a
+ * [write] to a field frozen by [refinementName] is an error when a sequence of acts from empty books reaches a
  * firing that writes a member, and a notice when the prover finds such a firing in books that no sequence it tried
  * reaches. An engine that does not answer the gate question leaves the check to [ruleReaching].
  */

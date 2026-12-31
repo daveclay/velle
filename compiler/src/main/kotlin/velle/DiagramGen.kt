@@ -217,7 +217,7 @@ object DiagramGen {
 
         /** Whether a commit of [kind] can make a record break [never]: it creates a record of the
          *  shape the constraint is over, or it changes what the constraint's condition reads of a
-         *  record that was already there. A request that is not kept is there in its own commit
+         *  record that was already there. An act that is not kept is there in its own commit
          *  alone, so only that commit can break a constraint over it. The same test [affects]
          *  makes for a rule. */
         private fun canBreak(kind: CommitKind, never: NeverDecl): Boolean {

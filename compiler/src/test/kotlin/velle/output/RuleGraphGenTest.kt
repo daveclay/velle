@@ -154,7 +154,7 @@ class RuleGraphGenTest {
         assertTrue("    commitLoan -->|\"when Loan where title == 'late'\"| Notify\n" in ruleGraph, ruleGraph)
     }
 
-    /** The rule gives the new Loan a title it reads from the request, so the title is not known. */
+    /** The rule gives the new Loan a title it reads from the act, so the title is not known. */
     @Test
     fun `an edge from a rule keeps the guard when the value the rule gives is not known`() {
         val ruleGraph = ruleGraphOf("""
@@ -194,7 +194,7 @@ class RuleGraphGenTest {
         assertTrue("    commitMember -->|\"when NotedLoan\"| Notify\n" in ruleGraph, ruleGraph)
     }
 
-    /** A Line of a Request that is not kept, whose surcharge is always 0. */
+    /** A Line of an Act that is not kept, whose surcharge is always 0. */
     private fun partsOfATransientAct(notedLine: String): String = """
         transient act Request { name: text } with lines
 

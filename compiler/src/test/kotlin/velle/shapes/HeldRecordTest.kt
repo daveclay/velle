@@ -9,10 +9,10 @@ import kotlin.test.assertTrue
 /**
  * A required reference holds the record it points at, and `x is held` is the test for it
  * (Reference §6, "A required reference holds its target"; Reference §10; Reference §12,
- * "Deletion"; checks.md V24). A rule that a request sets off deletes within the limit the
- * reference sets, and the request that would leave a reference pointing at a deleted record
+ * "Deletion"; checks.md V24). A rule that an act sets off deletes within the limit the
+ * reference sets, and the act that would leave a reference pointing at a deleted record
  * is turned away. The validator half pins what the compiler asks of a rule that deletes. The
- * runtime half pins what each request gets.
+ * runtime half pins what each act gets.
  */
 class HeldRecordTest {
 
@@ -193,7 +193,7 @@ class HeldRecordTest {
         """.trimIndent())
     }
 
-    // ── what each request gets ───────────────────────────────────────────────
+    // ── what each act gets ───────────────────────────────────────────────
 
     @Test
     fun `closing a seller a listing points at is refused naming the listing, and commits once the listing is gone`() {

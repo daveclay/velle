@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 /**
  * A constraint over stored records is checked where the transaction closes (Reference §21). A rule whose firing
  * leaves a record in the forbidden state is put right when another rule, fired by that commit inside the same
- * transaction, takes the record out again; when no rule does, the request is turned away. The specs are in
+ * transaction, takes the record out again; when no rule does, the act is turned away. The specs are in
  * [ConstraintsKeptAtClose].
  */
 class ConstraintAtTransactionCloseTest {

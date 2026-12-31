@@ -7,9 +7,9 @@ import velle.proof.ConditionAnswer
 import velle.proof.FiringMoment
 import velle.proof.RecordsPointingAtTheRule
 
-// ── What the problem is, for a rule that fires without a request ─────────
+// ── What the problem is, for a rule that fires without an act ─────────
 //
-// V10 refuses a rule that fires without a request and assigns a field a
+// V10 refuses a rule that fires without an act and assigns a field a
 // constraint reads, when the rule applies to a record the constraint
 // forbids the assignment for. The error tells the author which records those
 // are, as a condition in the author's own words: the constraint's condition

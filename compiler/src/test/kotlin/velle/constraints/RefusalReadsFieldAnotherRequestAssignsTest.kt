@@ -10,9 +10,9 @@ import kotlin.test.assertTrue
 
 /**
  * A refusal, a `never` over a transient act, that reads a field a rule assigns (Reference §21). It is read when its
- * request arrives, before any rule of the request runs, whichever request the rule belongs to. These tests hold what
- * the validator says of such a spec and what the runtime does with it: where the rule belongs to another request,
- * and where it is fired by the refusal's own request.
+ * act arrives, before any rule of the act runs, whichever act the rule belongs to. These tests hold what
+ * the validator says of such a spec and what the runtime does with it: where the rule belongs to another act,
+ * and where it is fired by the refusal's own act.
  */
 class RefusalReadsFieldAnotherRequestAssignsTest {
 
@@ -71,7 +71,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
             val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "quantity" to 30)))
             idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 30)))
 
-            // the correction is a request of its own; the refusal over FillPrescription says nothing of it
+            // the correction is an act of its own; the refusal over FillPrescription says nothing of it
             idOfAccepted(system.commit("CorrectEntry", mapOf("prescription" to prescription, "quantity" to 10)))
             assertEquals(10L, (system.get(prescription, "quantity") as Number).toLong())
 
@@ -87,7 +87,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         }
     }
 
-    /** A refusal that reads a field the rule fired by its own request assigns: the rule lowers what is left. */
+    /** A refusal that reads a field the rule fired by its own act assigns: the rule lowers what is left. */
     private fun fillLowersWhatIsLeft(constraint: String) = """
         act Prescription {
             drugName: text
@@ -112,7 +112,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         system.scope {
             val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
 
-            // 5 is no more than the 8 remaining when the request arrives; that it is more than the 3 its rule leaves is not read
+            // 5 is no more than the 8 remaining when the act arrives; that it is more than the 3 its rule leaves is not read
             idOfAccepted(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 5)))
             assertEquals(3L, (system.get(prescription, "remaining") as Number).toLong())
 
@@ -126,7 +126,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
     }
 
     /**
-     * The fill with a rule that cannot run on a request the refusal forbids: it divides by what would be left plus
+     * The fill with a rule that cannot run on an act the refusal forbids: it divides by what would be left plus
      * one, which is zero for a fill of one more than is left.
      */
     private fun fillWithARuleThatFailsOnAForbiddenRequest(refusal: String) = """
@@ -164,7 +164,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
             assertEquals(1, refused.instancesOf("FillNote").size)
         }
 
-        // the same request with no refusal reaches the rule, which fails on it
+        // the same act with no refusal reaches the rule, which fails on it
         val notRefused = systemWithoutTheValidator(fillWithARuleThatFailsOnAForbiddenRequest(""))
         notRefused.scope {
             val prescription = idOfAccepted(notRefused.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
@@ -193,7 +193,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         }
     }
 
-    /** Fills numbered 1, 2, 3: the sentence on the request counts the fills before it, the one on the record counts the fill too. */
+    /** Fills numbered 1, 2, 3: the sentence on the act counts the fills before it, the one on the record counts the fill too. */
     private val numberedFills = """
         act Prescription {
             drugName: text
@@ -235,7 +235,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         }
     }
 
-    /** The fill with what is left lowered by a rule that runs after the request's commit, in a transaction of its own. */
+    /** The fill with what is left lowered by a rule that runs after the act's commit, in a transaction of its own. */
     private val fillCountedAfterItsCommit = """
         act Prescription {
             drugName: text

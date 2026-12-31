@@ -1,6 +1,6 @@
 # 21. Constraints (`never`, `requires`)
 
-Every business has sentences of the form "this must not happen": no account is suspended while in good standing, no customer refers themselves, nobody but a licensed pharmacist verifies a fill. In Velle such a sentence is a *constraint*: a configuration of records that the system will not allow to exist. You write a constraint once, as a `never` or a `requires` declaration, and the compiler decides how to enforce it from the shape it names. A constraint on a transient act turns the request away. A constraint on stored records keeps the books clean against every act and every scheduled rule. The rules of a request work within the constraints: a request whose rules would leave a forbidden record is turned away.
+Every business has sentences of the form "this must not happen": no account is suspended while in good standing, no customer refers themselves, nobody but a licensed pharmacist verifies a fill. In Velle such a sentence is a *constraint*: a configuration of records that the system will not allow to exist. You write a constraint once, as a `never` or a `requires` declaration, and the compiler decides how to enforce it from the shape it names. A constraint on a transient act turns the act away. A constraint on stored records keeps the books clean against every act and every scheduled rule. The rules of an act work within the constraints: an act whose rules would leave a forbidden record is turned away.
 
 This page shows how to write a constraint in each of its spellings, how to choose what to write it over, and what the compiler does with it. The code comes from `examples/pharmacy/pharmacy.velle`, `examples/shipping/shipping.velle`, `examples/billing/billing.velle`, `examples/loyalty/loyalty.velle`, and `examples/peptides/peptides.velle`.
 
@@ -35,7 +35,7 @@ A requirement that only restricts who may commit an act has a third spelling, in
 
 When a constraint rejects something, the rejection quotes the declaration as you wrote it: a requirement is reported as unmet, a `never` as reached.
 
-A constraint that only forbids an optional field absent on every record of a shape is the required declaration said the long way round. `never (Request where key is none)` beside `key: text?` admits nothing `key: text` does not, and a state the type admits is one the books never hold; the compiler advises `declare 'key: text' and drop the constraint` ([checks.md, A8](checks#a8--a-constraint-that-is-a-required-declaration)). A constraint with a condition says what no type can: "whenever a parent label was given, the parent is resolved" is `never (Submission where parentLabel is some and parent is none)`, and the compiler reads it as a fact wherever the condition holds, below.
+A constraint that only forbids an optional field absent on every record of a shape is the required declaration said the long way round. `never (Act where key is none)` beside `key: text?` admits nothing `key: text` does not, and a state the type admits is one the books never hold; the compiler advises `declare 'key: text' and drop the constraint` ([checks.md, A8](checks#a8--a-constraint-that-is-a-required-declaration)). A constraint with a condition says what no type can: "whenever a parent label was given, the parent is resolved" is `never (Submission where parentLabel is some and parent is none)`, and the compiler reads it as a fact wherever the condition holds, below.
 
 ## Keys
 
@@ -77,7 +77,7 @@ A key says at most one, never at least one. An act that names a record by its ke
 
 ## When a constraint is checked
 
-A constraint on a transient act is read once, when the request arrives, before any rule the request sets off has run. It reads the request and the books as the request finds them.
+A constraint on a transient act is read once, when the act arrives, before any rule the act sets off has run. It reads the act and the books as the act finds them.
 
 A constraint on stored records holds over the *settled* state at the end of each transaction. It is not checked after every commit inside a transaction. Suppose `never (Account where balance >= 0 and suspended)` is declared and a $50 deposit arrives for a suspended account at −$20. At the deposit's commit the account briefly has a non-negative balance and is still suspended. The rule that restores service fires as a consequence inside the same transaction and clears the flag. The transaction ends clean, so the deposit is valid. A rule that watches a transition may observe the forbidden configuration mid-transaction. A constraint over stored records promises only what the state settles to.
 
@@ -87,22 +87,22 @@ A constraint is one of two kinds, depending on who could violate it ([GLOSSARY](
 
 ### Constraints on a transient act
 
-A constraint on a transient act binds the caller. The constraint names a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): a request that is not itself stored. The constraint is checked once, when the request arrives and before any rule runs, and the request is refused if the constraint fails. Such a failure is a *refusal*. Whatever record a rule creates from an accepted request carries no trace of the check. `never (SubmitPayment where amount <= 0)` in `examples/billing/billing.velle` is a constraint on a transient act.
+A constraint on a transient act binds the caller. The constraint names a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): an act that is not itself stored. The constraint is checked once, when the act arrives and before any rule runs, and the act is refused if the constraint fails. Such a failure is a *refusal*. Whatever record a rule creates from an accepted act carries no trace of the check. `never (SubmitPayment where amount <= 0)` in `examples/billing/billing.velle` is a constraint on a transient act.
 
 ### Constraints on stored records
 
 A constraint on stored records binds the books. The constraint names a stored shape. The constraint holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the books in the forbidden configuration is rejected. `never (Member where referrer == this)` in `examples/loyalty/loyalty.velle` is a constraint on stored records. A constraint over a stored (non-transient) act is also a constraint on stored records, because committing a stored act is the record.
 
-A constraint on stored records may read a field that a rule assigns. The rule works within the constraint. `never (Account where balance < 0)` beside a rule that lowers the balance by a withdrawal's amount says that no withdrawal overdraws an account: the withdrawal that would is turned away, and its rule's change is undone with it. You do not restate the limit over the request.
+A constraint on stored records may read a field that a rule assigns. The rule works within the constraint. `never (Account where balance < 0)` beside a rule that lowers the balance by a withdrawal's amount says that no withdrawal overdraws an account: the withdrawal that would is turned away, and its rule's change is undone with it. You do not restate the limit over the act.
 
 The same business sentence changes meaning with its placement. Take "nobody submits an invoice with a due date in the past":
 
-- Over the request, `never (SubmitInvoice where dueOn < today)` is a constraint on a transient act. The clock is read once, at the moment of the request. An invoice may age past its due date freely afterwards, which is an ordinary state the business acts on (the `OverdueInvoice` refinement and `RemindOverdue` rule in `examples/billing/billing.velle`).
+- Over the act, `never (SubmitInvoice where dueOn < today)` is a constraint on a transient act. The clock is read once, at the moment of the act. An invoice may age past its due date freely afterwards, which is an ordinary state the business acts on (the `OverdueInvoice` refinement and `RemindOverdue` rule in `examples/billing/billing.velle`).
 - Over the record, `never (Invoice where dueOn < today)` is a constraint on stored records that no invoice could keep satisfying once its due date passes. The compiler rejects the declaration ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)).
 
-So a constraint on a transient act needs the request and the record to be two shapes: a transient act, and a rule that creates the record from it. That is the ordinary transient pattern of [§4](Reference-04-State-and-commits); billing's `BillCustomer` act and its `OpenInvoice` rule are the worked case. Both placements of the invoice sentence sit side by side in `compiler/src/test/kotlin/velle/diagnostics/ValidatorTest.kt`.
+So a constraint on a transient act needs the act and the record to be two shapes: a transient act, and a rule that creates the record from it. That is the ordinary transient pattern of [§4](Reference-04-State-and-commits); billing's `BillCustomer` act and its `OpenInvoice` rule are the worked case. Both placements of the invoice sentence sit side by side in `compiler/src/test/kotlin/velle/diagnostics/ValidatorTest.kt`.
 
-A constraint names the record the sentence is about, whichever side arrives last. `never (Shipment where order is CancelledOrder)` in `examples/shipping/shipping.velle` rejects a shipment arriving for a cancelled order and a cancellation arriving for a shipped order alike, and names the shipment either way. An author who means only to turn away a request writes the constraint over a transient act.
+A constraint names the record the sentence is about, whichever side arrives last. `never (Shipment where order is CancelledOrder)` in `examples/shipping/shipping.velle` rejects a shipment arriving for a cancelled order and a cancellation arriving for a shipped order alike, and names the shipment either way. An author who means only to turn away an act writes the constraint over a transient act.
 
 A rejection is data, not just a message. A refusal carries the act, the records that would be in the forbidden state, the record the act was about, and the evaluation that found it, and a readable message is rendered from that data. A scheduled rule's rejection carries the rule and the record it ran for, and reaches the code that called the tick as an exception ([evaluation.md, "Errors, refusals, and retry"](evaluation#errors-refusals-and-retry)).
 
@@ -110,7 +110,7 @@ A rejection is data, not just a message. A refusal carries the act, the records 
 
 A spec is valid when its statements are consistent with each other: the rules do not undo each other, and no rule and constraint say opposite things. The compiler does not ask a rule to prove that it can never meet a constraint. A constraint is there to stop what the rule would otherwise do.
 
-**A rule that a request sets off works within the constraints.** The compiler accepts the rule, and the system turns away each request whose rules would leave a forbidden record:
+**A rule that an act sets off works within the constraints.** The compiler accepts the rule, and the system turns away each act whose rules would leave a forbidden record:
 
 ```velle
 act Account {
@@ -118,7 +118,7 @@ act Account {
     balance: decimal                  -- what the account holds; rule ApplyWithdrawal lowers it
 }
 
-transient act Withdraw {              -- the request to withdraw; it is not stored
+transient act Withdraw {              -- the act to withdraw; it is not stored
     account: one Account
     amount: decimal
 }
@@ -136,7 +136,7 @@ rule ApplyWithdrawal when Withdraw {
 ```
 
 - With 10 in the account, a withdrawal of 10 goes through and leaves 0.
-- A withdrawal of 50 is turned away. The rule ran and left the balance at -40, the constraint was read where the transaction closed, and everything the request did was undone. The caller is told which constraint was reached and for which account (`compiler/src/test/kotlin/velle/constraints/RulesWorkWithinConstraintsTest.kt`).
+- A withdrawal of 50 is turned away. The rule ran and left the balance at -40, the constraint was read where the transaction closed, and everything the act did was undone. The caller is told which constraint was reached and for which account (`compiler/src/test/kotlin/velle/constraints/RulesWorkWithinConstraintsTest.kt`).
 
 **A constraint on stored records is read where the transaction closes.** A rule may leave a record in the forbidden state in the middle of a transaction when another rule puts the record right before the transaction closes:
 
@@ -174,7 +174,7 @@ never (Invoice where paid >= total and not settled)
 **A rule and a constraint that cannot both take effect are an error.** The compiler follows an act's whole transaction, the act's commit and every rule it sets off, and refuses a spec in which a rule can never fire without the transaction closing in a forbidden state:
 
 ```velle
-act Order { total: decimal }          -- a request for an order
+act Order { total: decimal }          -- an act for an order
 
 act Payment {
     order: one Order                  -- names its Order, so no Payment exists when the Order is committed
@@ -201,18 +201,18 @@ rule Ship when ApprovedOrder {
 never (Order where exists Shipment for this and not exists Payment for this)
 ```
 
-> rule 'Ship' and the 'never' (Order where (exists Shipment for this) and (not (exists Payment for this))) cannot both take effect: every firing of 'Ship' leaves a record in the state the constraint forbids, so 'Ship' never fires without its request being turned away, and these steps from an empty system lead to such a firing: (1) an Order request with total 0. Change the condition of 'Ship' so that it does not fire then, or change the constraint
+> rule 'Ship' and the 'never' (Order where (exists Shipment for this) and (not (exists Payment for this))) cannot both take effect: every firing of 'Ship' leaves a record in the state the constraint forbids, so 'Ship' never fires without its act being turned away, and these steps from an empty system lead to such a firing: (1) an Order act with total 0. Change the condition of 'Ship' so that it does not fire then, or change the constraint
 
-A constraint that turns some requests away is not a contradiction. With `never (Order where exists Shipment for this and total > 1000)` in its place the spec compiles: `Ship` fires for an order of 50, and an order of 2000 is turned away, as its author wrote. The spec is refused only when a sequence of requests from an empty system leads to such a firing. Where the compiler finds records for which every firing leaves a forbidden record, but no sequence it tried leads to them, or cannot settle the question at all, `velle validate` says so in a notice and the spec compiles ([checks.md, V41](checks#v41--a-rule-and-a-constraint-that-cannot-both-take-effect)).
+A constraint that turns some acts away is not a contradiction. With `never (Order where exists Shipment for this and total > 1000)` in its place the spec compiles: `Ship` fires for an order of 50, and an order of 2000 is turned away, as its author wrote. The spec is refused only when a sequence of acts from an empty system leads to such a firing. Where the compiler finds records for which every firing leaves a forbidden record, but no sequence it tried leads to them, or cannot settle the question at all, `velle validate` says so in a notice and the spec compiles ([checks.md, V41](checks#v41--a-rule-and-a-constraint-that-cannot-both-take-effect)).
 
-**Every constraint is compiled into the generated code.** No compile-time proof can stop tomorrow's request, so the generated system evaluates the constraint against incoming data and rejects a violating act. The check runs at one of two moments:
+**Every constraint is compiled into the generated code.** No compile-time proof can stop tomorrow's act, so the generated system evaluates the constraint against incoming data and rejects a violating act. The check runs at one of two moments:
 
-- *At the door*, meaning at the act's own commit before any rule runs. Every constraint on a transient act is read here, over the request and the books as the request finds them, so no rule ever runs on a request that such a constraint turns away. A constraint on stored records is read here too when its predicate reads nothing any rule writes, creates, or deletes: the rules cannot change the verdict, so it is evaluated once over the state as it would stand with the act landed, and not again at the end. The key `unique (assay, hoursElapsed)` on `AssayReading` in `examples/peptides/peptides.velle` counts the arriving reading among its assay's readings at the door, so no rule ever runs against a duplicate and the caller gets the refusal the author wrote.
+- *At the door*, meaning at the act's own commit before any rule runs. Every constraint on a transient act is read here, over the act and the books as the act finds them, so no rule ever runs on an act that such a constraint turns away. A constraint on stored records is read here too when its predicate reads nothing any rule writes, creates, or deletes: the rules cannot change the verdict, so it is evaluated once over the state as it would stand with the act landed, and not again at the end. The key `unique (assay, hoursElapsed)` on `AssayReading` in `examples/peptides/peptides.velle` counts the arriving reading among its assay's readings at the door, so no rule ever runs against a duplicate and the caller gets the refusal the author wrote.
 - *At the end of the transaction*, after every rule the act set off has run. Every other constraint is read here.
 
 Nothing is checked twice.
 
-**A constraint on a transient act reads the books as the request finds them.** The constraint may read a field a rule assigns, the request's own rule included:
+**A constraint on a transient act reads the books as the act finds them.** The constraint may read a field a rule assigns, the act's own rule included:
 
 ```velle
 act Prescription {
@@ -220,7 +220,7 @@ act Prescription {
     remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
 }
 
-transient act FillPrescription {      -- the request to fill; it is not stored
+transient act FillPrescription {      -- the act to fill; it is not stored
     prescription: one Prescription
     quantity: integer
 }
@@ -237,22 +237,22 @@ rule RecordFill when FillPrescription {
 never (Prescription where remaining < 0)
 ```
 
-- With 8 remaining, a fill of 5 goes through and leaves 3. The constraint read the 8 the request found, not the 3 its rule leaves.
+- With 8 remaining, a fill of 5 goes through and leaves 3. The constraint read the 8 the act found, not the 3 its rule leaves.
 - A fill of 9 is turned away, and `RecordFill` does not run for it.
-- The constraint on the transient act says nothing about the stored prescription afterwards. Nothing of a request is stored, so no later rule can break a constraint on a transient act, and the compiler asks nothing of the rules on its account. In `examples/pharmacy/pharmacy.velle` a fill is turned away above `prescription.quantity`, and the act `CorrectEntry` may later lower that quantity: the fills already accepted stand.
-- A sentence about what the request leaves behind belongs on the stored record. `never (Prescription where remaining < 0)` is read after the rule, and would turn the fill of 9 away by itself. Written over the request, `never (FillPrescription where prescription.remaining < 0)` reads the 8 the request found and never turns a fill away.
+- The constraint on the transient act says nothing about the stored prescription afterwards. Nothing of an act is stored, so no later rule can break a constraint on a transient act, and the compiler asks nothing of the rules on its account. In `examples/pharmacy/pharmacy.velle` a fill is turned away above `prescription.quantity`, and the act `CorrectEntry` may later lower that quantity: the fills already accepted stand.
+- A sentence about what the act leaves behind belongs on the stored record. `never (Prescription where remaining < 0)` is read after the rule, and would turn the fill of 9 away by itself. Written over the act, `never (FillPrescription where prescription.remaining < 0)` reads the 8 the act found and never turns a fill away.
 
-The same choice decides how to say "a tool is lent to one borrower at a time". `never (Borrow where exists (tool.loans where returnedOn is none))` turns away a request to borrow a tool that is out when the request arrives. `never (Tool where count(loans where returnedOn is none) > 1)` says it of the books, and counts the loan the request's own rule made (`compiler/src/test/kotlin/velle/constraints/RefusalReadsAssignedFieldTest.kt`, `compiler/src/test/kotlin/velle/constraints/RefusalReadsFieldAnotherRequestAssignsTest.kt`).
+The same choice decides how to say "a tool is lent to one borrower at a time". `never (Borrow where exists (tool.loans where returnedOn is none))` turns away an act to borrow a tool that is out when the act arrives. `never (Tool where count(loans where returnedOn is none) > 1)` says it of the books, and counts the loan the act's own rule made (`compiler/src/test/kotlin/velle/constraints/RefusalReadsAssignedFieldTest.kt`, `compiler/src/test/kotlin/velle/constraints/RefusalReadsFieldAnotherRequestAssignsTest.kt`).
 
-**The compiler advises when a sentence over a request looks meant for the stored record.** `never (Withdraw where account.balance < 0)` beside rule `ApplyWithdrawal` above is read before the rule lowers the balance. The sentence turns away a withdrawal from an account that is already below zero, and does not stop a withdrawal that takes the account below zero. The compiler advises when three things hold together: the sentence reads nothing of the request but the records the request points at, a rule of the request assigns a field the sentence reads, and the rule could fire and keep the sentence read either way.
+**The compiler advises when a sentence over an act looks meant for the stored record.** `never (Withdraw where account.balance < 0)` beside rule `ApplyWithdrawal` above is read before the rule lowers the balance. The sentence turns away a withdrawal from an account that is already below zero, and does not stop a withdrawal that takes the account below zero. The compiler advises when three things hold together: the sentence reads nothing of the act but the records the act points at, a rule of the act assigns a field the sentence reads, and the rule could fire and keep the sentence read either way.
 
 > the 'never' (Withdraw where account.balance < 0) is read when a Withdraw arrives, before rule 'ApplyWithdrawal' assigns 'Account.balance'. The sentence turns away a Withdraw that finds the Account in that state, and does not stop a Withdraw that leaves the Account in that state. If the sentence is about the Account once the Withdraw is handled, write the sentence over 'Account' (Reference §21)
 
-`never (Withdraw where amount > account.balance)` draws nothing, since the sentence reads the withdrawal's own amount. `never (CloseAccount where account.status == "closed")` beside the rule that closes the account draws nothing, since that sentence read after the rule would forbid every request ([checks.md, A11](checks#a11--a-sentence-about-a-stored-record-written-over-a-request); `compiler/src/test/kotlin/velle/constraints/SentenceReadBeforeItsRuleAdvisoryTest.kt`).
+`never (Withdraw where amount > account.balance)` draws nothing, since the sentence reads the withdrawal's own amount. `never (CloseAccount where account.status == "closed")` beside the rule that closes the account draws nothing, since that sentence read after the rule would forbid every act ([checks.md, A11](checks#a11--a-sentence-about-a-stored-record-written-over-an-act); `compiler/src/test/kotlin/velle/constraints/SentenceReadBeforeItsRuleAdvisoryTest.kt`).
 
-**A constraint on a transient act that asks `is held` is read when the request arrives, like every constraint on a transient act.** [`is held`](Reference-10-Predicate-expressions) asks whether a required reference points at a record. `never (CloseAccount where seller is held)` in `examples/moderation/moderation.velle` turns away the request to close a seller a payout points at. A rule that deletes needs no such sentence: a required reference is itself a limit, and a request that would leave one pointing at a deleted record is turned away at the end of the transaction ([§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at)).
+**A constraint on a transient act that asks `is held` is read when the act arrives, like every constraint on a transient act.** [`is held`](Reference-10-Predicate-expressions) asks whether a required reference points at a record. `never (CloseAccount where seller is held)` in `examples/moderation/moderation.velle` turns away the act to close a seller a payout points at. A rule that deletes needs no such sentence: a required reference is itself a limit, and an act that would leave one pointing at a deleted record is turned away at the end of the transaction ([§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at)).
 
-**A rule that fires without a request must not meet a constraint.** A rule of a request that meets a constraint is the constraint doing its job: someone asked, and that person is told no. A scheduled rule, or one behind an `after commit` boundary, has nobody to tell. The rule's condition and the constraint are both your own statements, and a record the rule applies to, for which the constraint forbids what the rule does, is a business case the spec has not answered. The firing for that record would be turned away tonight and again every night. From `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle`:
+**A rule that fires without an act must not meet a constraint.** A rule of an act that meets a constraint is the constraint doing its job: someone asked, and that person is told no. A scheduled rule, or one behind an `after commit` boundary, has nobody to tell. The rule's condition and the constraint are both your own statements, and a record the rule applies to, for which the constraint forbids what the rule does, is a business case the spec has not answered. The firing for that record would be turned away tonight and again every night. From `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle`:
 
 ```velle
 act Order { reference: text  placedOn: Date }
@@ -275,11 +275,11 @@ rule CancelUnpaid
 
 Nothing says that an unpaid order has no shipment. An unpaid order that has shipped would be cancelled, which the constraint forbids, so the compiler rejects the spec and names the case:
 
-> rule 'CancelUnpaid' creates a 'Cancellation' on the schedule Nightly, which no request sets off, and the 'never' (Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a Shipment with order the Order above. No request is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
+> rule 'CancelUnpaid' creates a 'Cancellation' on the schedule Nightly, which no act sets off, and the 'never' (Shipment where order is CancelledOrder) forbids that for a record the rule applies to: an Order, and a Shipment with order the Order above. No act is there to be turned away, so the firing would be refused at every tick. Say what happens to such a record: condition 'CancelUnpaid' so that the rule leaves the record alone, or add a constraint under which the record cannot exist (Reference §21)
 
-You answer the case in the spec. Add `and not exists (shipments)` to the rule's condition, and the rule leaves a shipped order alone. Or add `never (Shipment where order is UnpaidOrder)`, and an unpaid order never ships. The compiler works the case out from the conditions you wrote, and never from the records a running system holds. A rule that assigns a field a constraint reads, or deletes a record a constraint reads, is checked the same way ([checks.md, V29](checks#v29--a-firing-with-no-caller-joins-never-induction), [V10](checks#v10--never-obligations-and-spend-tracking), [V26](checks#v26--deleters-join-never-induction)). When the compiler cannot tell whether such a record can exist, the spec compiles and the compiler says in a notice which rule and which constraint it could not decide ([checks.md, N1](checks#n1--a-firing-without-a-request-that-the-compiler-cannot-decide)).
+You answer the case in the spec. Add `and not exists (shipments)` to the rule's condition, and the rule leaves a shipped order alone. Or add `never (Shipment where order is UnpaidOrder)`, and an unpaid order never ships. The compiler works the case out from the conditions you wrote, and never from the records a running system holds. A rule that assigns a field a constraint reads, or deletes a record a constraint reads, is checked the same way ([checks.md, V29](checks#v29--a-firing-with-no-caller-joins-never-induction), [V10](checks#v10--never-obligations-and-spend-tracking), [V26](checks#v26--deleters-join-never-induction)). When the compiler cannot tell whether such a record can exist, the spec compiles and the compiler says in a notice which rule and which constraint it could not decide ([checks.md, N1](checks#n1--a-firing-without-an-act-that-the-compiler-cannot-decide)).
 
-**Rules that create two records where a constraint allows one are rejected.** A constraint can limit a record to one of something: `never (Account where count(OpenDelinquencyFlag where account == this) > 1)` says an account has at most one open flag. The declaration is a constraint on stored records, so a request that would add a second flag is refused. The compiler also checks the rules against it. Two rules that each open a flag, `FlagLow` for an account below 10 and `FlagWatched` for an account above 5, both fire when a report sets an account to 7. Each rule tests `not exists OpenDelinquencyFlag for this`, but both tests are read before either rule has run, so each rule opens a flag. The report would be refused for a reason the caller did not ask about, and the spec never says which of the two rules should open the one flag. The compiler rejects the spec, names the accounts both rules fire for, and offers one fix for each rule (`compiler/src/test/resources/diagnostics/V38-two-rules-partly-overlap.velle`):
+**Rules that create two records where a constraint allows one are rejected.** A constraint can limit a record to one of something: `never (Account where count(OpenDelinquencyFlag where account == this) > 1)` says an account has at most one open flag. The declaration is a constraint on stored records, so an act that would add a second flag is refused. The compiler also checks the rules against it. Two rules that each open a flag, `FlagLow` for an account below 10 and `FlagWatched` for an account above 5, both fire when a report sets an account to 7. Each rule tests `not exists OpenDelinquencyFlag for this`, but both tests are read before either rule has run, so each rule opens a flag. The report would be refused for a reason the caller did not ask about, and the spec never says which of the two rules should open the one flag. The compiler rejects the spec, names the accounts both rules fire for, and offers one fix for each rule (`compiler/src/test/resources/diagnostics/V38-two-rules-partly-overlap.velle`):
 
 > An Account where balance < 10 and balance > 5, and that has no OpenDelinquencyFlag, gets a 'DelinquencyFlag' from two rules, 'FlagLow' and 'FlagWatched'.
 > 'never (Account where count(OpenDelinquencyFlag where account == this) > 1)' allows an Account at most one OpenDelinquencyFlag.
@@ -298,15 +298,15 @@ Each fix says which rule opens the flag for an account between 5 and 10, and the
 
 The compiler also rejects a rule that fires at the same commit as a rule that opens a flag and, by running first, takes the account into the condition of a second rule that opens one. A rule that sets a negative balance to 0 does this beside a rule that opens a flag for an account at 0 or above. The message offers two fixes. Move the rule that runs first behind the commit with a backup schedule, `after commit, Hourly`, so that the first flag exists before that rule runs. Or keep the first rule from firing for the accounts the rule that runs first changes. A rule that opens a flag on a schedule or behind `after commit` tests its condition again just before it runs, so it is accepted when it tests `not exists OpenDelinquencyFlag for this` and creates one flag for `this`. When the compiler cannot tell whether two rules collide, the spec compiles with a notice, and the limit is still held while the system runs ([checks.md, V38](checks#v38--the-rules-keep-a-limit-of-one-record) and [N2](checks#n2--two-rules-that-may-create-two-records-under-a-limit-of-one); `compiler/src/test/kotlin/velle/constraints/RulesKeepOneRecordLimitTest.kt`).
 
-**Constraints that between them forbid every request are rejected.** `never (Deposit where amount > 5)` beside `never (Deposit where amount <= 5)` leaves no amount a `Deposit` may have, so no deposit could ever be accepted. The two sentences cannot both be meant, and the compiler rejects the spec and names both:
+**Constraints that between them forbid every act are rejected.** `never (Deposit where amount > 5)` beside `never (Deposit where amount <= 5)` leaves no amount a `Deposit` may have, so no deposit could ever be accepted. The two sentences cannot both be meant, and the compiler rejects the spec and names both:
 
 > no 'Deposit' can ever be accepted: every Deposit meets (Deposit where amount > 5) or (Deposit where amount <= 5), each of which the spec forbids; change one of them so that some Deposit meets neither
 
-A constraint that turns away some requests and accepts others is what you wrote, and the compiler says nothing about it. `never (Deposit where amount > 5000)` beside `never (Deposit where amount <= 0)` accepts a deposit of 100. The compiler reads only the constraints checked at the door for this ([checks.md, V40](checks#v40--an-act-every-record-of-which-is-forbidden); `compiler/src/test/kotlin/velle/conditions/ContradictingStatementsTest.kt`).
+A constraint that turns away some acts and accepts others is what you wrote, and the compiler says nothing about it. `never (Deposit where amount > 5000)` beside `never (Deposit where amount <= 0)` accepts a deposit of 100. The compiler reads only the constraints checked at the door for this ([checks.md, V40](checks#v40--an-act-every-record-of-which-is-forbidden); `compiler/src/test/kotlin/velle/conditions/ContradictingStatementsTest.kt`).
 
-**A constraint may not read the clock.** Time advancing is a tick without a request, so a constraint over a stored shape whose predicate reads `today` or `now`, directly or through a refinement it names, is an error ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)). The books could age into the forbidden state with no act to refuse. Three ways out:
+**A constraint may not read the clock.** Time advancing is a tick without an act, so a constraint over a stored shape whose predicate reads `today` or `now`, directly or through a refinement it names, is an error ([checks.md, V30](checks#v30--a-constraint-that-reads-the-clock-coarse)). The books could age into the forbidden state with no act to refuse. Three ways out:
 
-- State it on a transient request, where the clock is read once at the moment of the act. `never (PlantTrial where trial is not PermittedTrial)` in `examples/peptides/peptides.velle` names the planting request, not the planting record.
+- State it on a transient act, where the clock is read once at the moment of the act. `never (PlantTrial where trial is not PermittedTrial)` in `examples/peptides/peptides.velle` names the planting act, not the planting record.
 - Record the decision as a field the constraint reads instead of the clock.
 - Retract it, when the sentence is really a state the business acts on. "An invoice is never unpaid past its due date" is an `OverdueInvoice` refinement and a scheduled rule, not a constraint.
 
@@ -338,8 +338,8 @@ The constraint counts only when no rule can move it: no rule assigns a field it 
 ## Related pages
 
 - [Authorization](Authorization), for constraints on who may commit an act.
-- [§4 State and commits](Reference-04-State-and-commits), for transient acts and the request-then-record pattern.
+- [§4 State and commits](Reference-04-State-and-commits), for transient acts and the act-then-record pattern.
 - [§8 Refinements](Reference-08-Refinements), for the `frozen` declaration, which follows the same declare-once model.
 - [§11 rule](Reference-11-rule-when-on), for transactions and `after commit`.
 - [§19 Self-referential folds and tolerates](Reference-19-Self-referential-folds-and-tolerates), for `tolerates contention` on a constraint that reads a whole shape.
-- [patterns.md, "Three answers to one request"](patterns#three-answers-to-one-request), for choosing between refusing a request, recording its refusal, and constraining its result.
+- [patterns.md, "Three answers to one act"](patterns#three-answers-to-one-act), for choosing between refusing an act, recording its refusal, and constraining its result.

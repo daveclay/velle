@@ -20,10 +20,10 @@ import velle.proof.RuleAgainstConstraint
 import velle.proof.WitnessSearchLength
 
 /**
- * The validator's questions that the refusal analysis answers (checks.md, "Searching for a sequence of requests"): whether a rule's write meets a member of a
+ * The validator's questions that the refusal analysis answers (checks.md, "Searching for a sequence of acts"): whether a rule's write meets a member of a
  * refinement whose gate forbids the write, and whether a rule's firing ends its transaction in a state that a
  * constraint forbids. The analysis runs once for the spec, proves the facts that the rules keep, and judges a rule only
- * in the books that the requests and the rules can produce. A failure counts as reached only with a sequence of steps
+ * in the books that the acts and the rules can produce. A failure counts as reached only with a sequence of steps
  * from empty books that the runtime confirms step by step.
  */
 internal class RefusalAnswers(
@@ -77,7 +77,7 @@ internal class RefusalAnswers(
     }
 
     /**
-     * Whether [rule] fires only on the commit of a request, inside the request's transaction. For such a rule the check asks whether every firing ends
+     * Whether [rule] fires only on the commit of an act, inside the act's transaction. For such a rule the check asks whether every firing ends
      * refused (V41), so one firing that keeps every constraint settles the question that the tree could not follow.
      */
     private fun firesOnlyInsideARequest(rule: String): Boolean {
@@ -102,14 +102,14 @@ internal class RefusalAnswers(
         finding.kind == RefusalKind.COULD_NOT_TELL -> ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.REFUSED_AT_END && firesAfterCommit(finding.rule) ->
             forbiddenFiringSearched(finding, constraintNumber) ?: constraintNotReached(finding, constraintNumber)
-        // A rule inside a request has some firing refused, but the tableau could not show a firing that succeeds, so whether every firing is refused stays open.
+        // A rule inside an act has some firing refused, but the tableau could not show a firing that succeeds, so whether every firing is refused stays open.
         finding.kind == RefusalKind.REFUSED_AT_END && !finding.someFiringSucceeds && firesOnlyInsideARequest(finding.rule) -> ConstraintVerdict.CouldNotTell
         finding.kind == RefusalKind.REFUSED_AT_END -> ConstraintVerdict.SomeFiringsRefused
         else -> ConstraintVerdict.Kept
     }
 
     /**
-     * Whether [rule] fires with no request waiting for its answer: on a schedule, or after the commit of a request, in a transaction of its own.
+     * Whether [rule] fires with no act waiting for its answer: on a schedule, or after the commit of an act, in a transaction of its own.
      * One firing of such a rule that a constraint forbids is a failure, since nobody is there to be turned away (V10, V26, V29).
      */
     private fun hasNoRequestToAnswer(rule: String): Boolean {
@@ -139,7 +139,7 @@ internal class RefusalAnswers(
     }
 
     /**
-     * The notice of a gate finding that no sequence of requests reaches, which shows the books of the finding. When the runtime, set off from those
+     * The notice of a gate finding that no sequence of acts reaches, which shows the books of the finding. When the runtime, set off from those
      * books, ends the firing otherwise than at the gate, the books are not shown and the prover could not tell. A rule that the runtime cannot set off
      * from books alone, such as a rule that another rule's write sets off, keeps the prover's books, and the notice says why the books were not tried.
      */
@@ -159,7 +159,7 @@ internal class RefusalAnswers(
     }
 
     /**
-     * The notice of a constraint finding that no sequence of requests reaches, which shows the records of the finding. When the runtime, set off from
+     * The notice of a constraint finding that no sequence of acts reaches, which shows the records of the finding. When the runtime, set off from
      * those records, ends the firing otherwise than refused by the constraint, the records are not shown and the prover could not tell. A rule that the
      * runtime cannot set off from records alone, such as a rule that another rule's write sets off, keeps the prover's records, and the notice says why
      * the records were not tried.

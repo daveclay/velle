@@ -14,7 +14,7 @@ import velle.proof.WitnessSearchLength
 
 /**
  * The prover's constraint question (`TableauProver.constraintVerdict`): whether a firing of a rule ends its transaction in a state that a
- * constraint forbids, judged in the books that the requests and the rules can produce. Each case here is a question that only Z3 settled before
+ * constraint forbids, judged in the books that the acts and the rules can produce. Each case here is a question that only Z3 settled before
  * (the report `reports/validation-without-z3.md`).
  */
 class ConstraintVerdictTest {
@@ -112,7 +112,7 @@ class ConstraintVerdictTest {
     fun `a rule that creates its flag twice under a limit of one flag is shown refused on every firing`() {
         val model = specOf("mutants/membership/mem-open-flag-created-twice.velle")
         // Every firing of OpenDelinquencyEpisode leaves two open flags for the member, which the limit of one open flag turns away. The tree proves that
-        // from the two creations together; the short search finds no sequence of requests within its limit, since the firing needs a plan, a sign-up,
+        // from the two creations together; the short search finds no sequence of acts within its limit, since the firing needs a plan, a sign-up,
         // and a monthly charge, so the check reports a notice that names the longer search.
         val limitOfOneOpenFlag = model.nevers.indexOfFirst { never -> "OpenDelinquencyFlag" in velle.Printer.constraintBody(never) } + 1
         val verdict = verdictOf(model, "OpenDelinquencyEpisode", constraintNumber = limitOfOneOpenFlag)

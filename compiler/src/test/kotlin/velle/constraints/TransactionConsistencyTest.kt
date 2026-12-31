@@ -48,7 +48,7 @@ class TransactionConsistencyTest {
             listOf(
                 "[V41] rule 'Ship' and the 'never' (Order where (exists Shipment for this) and (not (exists Payment for this))) cannot both take " +
                     "effect: every firing of 'Ship' leaves a record in the state the constraint forbids, so 'Ship' never fires without its " +
-                    "request being turned away, and these steps from an empty system lead to such a firing: (1) an Order request with total 0. " +
+                    "act being turned away, and these steps from an empty system lead to such a firing: (1) an Order act with total 0. " +
                     "Change the condition of 'Ship' so that it does not fire then, or change the constraint",
             ),
             Validator.validate(shippedUnpaid).map { diagnostic -> diagnostic.toString() },

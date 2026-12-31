@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * What the error for a rule that fires without a request says of the problem (Reference §21, "What the compiler
+ * What the error for a rule that fires without an act says of the problem (Reference §21, "What the compiler
  * checks"; checks V10, V26, V29). For a rule that assigns, the error states which of the rule's records the
  * constraint forbids the assignment for, as the rule's own condition followed by the constraint's condition with
  * each assigned field replaced by the value assigned. A constraint over another shape, which reads the assigned
@@ -211,11 +211,11 @@ class ProblemOfAFiringInWordsTest {
 
     /**
      * What the one error of [spec] says between "forbids that for" and the steps that lead to the firing, or, when the
-     * prover left the question to the check, the sentence about the request.
+     * prover left the question to the check, the sentence about the act.
      */
     private fun forWhichRecords(spec: String): String {
         val error = Validator.validate(spec).single().toString()
-        return error.substringAfter("forbids that for ").substringBefore(", and these steps from an empty system").substringBefore(" No request is there to be turned away")
+        return error.substringAfter("forbids that for ").substringBefore(", and these steps from an empty system").substringBefore(" No act is there to be turned away")
     }
 
     /** The specs whose rule assigns only fields of its own record, each with the records its error names. */
@@ -321,8 +321,8 @@ class ProblemOfAFiringInWordsTest {
         val error = Validator.validate(closingDormantAccounts).single().toString()
         assertEquals(
             "forbids that for a DormantAccount where balance > 0, and these steps from an empty system lead to such a firing: " +
-                "(1) an Account request with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks.",
-            error.substringAfter("(Account where closed and (balance > 0)) ").substringBefore(" No request is there"),
+                "(1) an Account act with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks.",
+            error.substringAfter("(Account where closed and (balance > 0)) ").substringBefore(" No act is there"),
         )
     }
 

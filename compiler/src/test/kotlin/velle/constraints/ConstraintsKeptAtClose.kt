@@ -122,7 +122,7 @@ internal object ConstraintsKeptAtClose {
         never (Invoice where paid >= total and not exists Receipt for this)
     """.trimIndent()
 
-    /** The rule that leaves the invoice forbidden fires behind `after commit`, in a transaction without a request. */
+    /** The rule that leaves the invoice forbidden fires behind `after commit`, in a transaction without an act. */
     val paymentAppliedAfterCommit = """
         act Invoice { total: decimal, paid: decimal initially 0, settled: boolean initially false }
         act Payment { invoice: one Invoice, amount: decimal, applied: boolean initially false }
@@ -139,7 +139,7 @@ internal object ConstraintsKeptAtClose {
         never (Invoice where paid >= total and not settled)
     """.trimIndent()
 
-    /** The rule that leaves the invoice forbidden fires on a schedule's tick, in a transaction without a request. */
+    /** The rule that leaves the invoice forbidden fires on a schedule's tick, in a transaction without an act. */
     val invoicePaidOnASchedule = """
         act Invoice { total: decimal, paid: decimal initially 0, settled: boolean initially false, swept: boolean initially false }
 

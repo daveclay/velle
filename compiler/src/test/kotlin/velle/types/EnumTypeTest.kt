@@ -175,7 +175,7 @@ class EnumTypeTest {
         assertOne(diagnostics(staff.replace("Role", "Number")), "[E1]", "'Number is one of ...': its reading function 'number' is a builtin function name; choose another name")
     }
 
-    // ── every request answered (V18) ─────────────────────────────────────────
+    // ── every act answered (V18) ─────────────────────────────────────────
 
     private val review = """
         Outcome is one of "approved", "declined", "error"

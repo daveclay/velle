@@ -49,7 +49,7 @@ class BodyQuestionsWitnessTest {
         assertNull(answer.witness)
     }
 
-    /** A voided invoice is never issued and an issued invoice is never voided, so a record that is both cannot come from any request. */
+    /** A voided invoice is never issued and an issued invoice is never voided, so a record that is both cannot come from any act. */
     private val voidedAndIssued = """
         shape Invoice {
             total: integer initially 0
@@ -97,7 +97,7 @@ class BodyQuestionsWitnessTest {
         assertNotNull(answer.witness)
     }
 
-    /** The one record that the example takes in is a Done task that no request can leave undone: the act only makes done tasks, so the rule never has an undone record to take in. */
+    /** The one record that the example takes in is a Done task that no act can leave undone: the act only makes done tasks, so the rule never has an undone record to take in. */
     private val neverUndone = """
         act Task { done: boolean initially true  note: text initially "" }
         shape Open = Task where not done
@@ -119,7 +119,7 @@ class BodyQuestionsWitnessTest {
         assertNotNull(answer.suspected)
     }
 
-    /** FollowUp is a real loop: the transaction never settles, and the run in which the rule fires again for the record that it created is the witness (a record may not come back within one request). */
+    /** FollowUp is a real loop: the transaction never settles, and the run in which the rule fires again for the record that it created is the witness (a record may not come back within one act). */
     @Test
     fun `a CanCreateInto answer carries the witness that the search found`() {
         val model = Model(Parser.parse(File("examples/z3-parity/endless-follow-up.velle").readText()))
@@ -156,7 +156,7 @@ class BodyQuestionsWitnessTest {
     }
 
     // The two specs below come from Velle's test RulesKeepOneRecordLimitTest.kt (example 7 and its fix that removes the first creating rule). Two rules create a flag for the same
-    // account, so one request can leave two open flags under the limit of one, and the runtime refuses the request.
+    // account, so one act can leave two open flags under the limit of one, and the runtime refuses the act.
     private val clearedSpec = """
         act Account { balance: decimal }
         shape Cleared = Account where balance >= 0

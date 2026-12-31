@@ -2,16 +2,16 @@ package velle.validation
 
 import velle.*
 
-// ── V10: a rule without a request that assigns what a constraint reads ──
+// ── V10: a rule without an act that assigns what a constraint reads ──
 //
 // A `never` over stored records is a limit the rules work within (Reference
-// §21). A rule that a request sets off and that assigns a field the `never`
+// §21). A rule that an act sets off and that assigns a field the `never`
 // reads is not asked to keep the constraint unaided: the runtime checks the
-// constraint where the transaction closes and turns the request away. A rule
-// that fires without a request has no request to turn away, so the prover is
+// constraint where the transaction closes and turns the act away. A rule
+// that fires without an act has no act to turn away, so the prover is
 // asked whether the rule applies to a record the constraint forbids its
 // assignment for (NeverProofs.kt). A refusal, over transient acts only, asks
-// nothing of the rules: it binds its request when the request arrives.
+// nothing of the rules: it binds its act when the act arrives.
 
 internal fun Validator.checkNevers() {
     // a write and a read each name the base shape whose records hold the field (Reference §9)
@@ -27,7 +27,7 @@ private fun Validator.checkWritersWithoutARequest(never: NeverDecl, written: Set
     (reads.fields intersect written).forEach { (shape, field) -> checkFirstWriterWithoutARequest(never, shape, field) }
 }
 
-/** Reports the first rule that assigns [shape].[field] without a request and is not shown to keep [never]. */
+/** Reports the first rule that assigns [shape].[field] without an act and is not shown to keep [never]. */
 private fun Validator.checkFirstWriterWithoutARequest(never: NeverDecl, shape: String, field: String) {
     val writersWithoutARequest = writes
         .filter { write -> write.owner == shape && write.member.name == field }

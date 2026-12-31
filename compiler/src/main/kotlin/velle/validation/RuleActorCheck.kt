@@ -89,7 +89,7 @@ private fun Validator.actorPlacementProblem(rule: RuleDecl, actor: RuleActor, sc
     if (firesOutsideAnyAct(rule))
         return Diagnostic("V31", "rule '${rule.name}' declares 'by ${actor.shape}', but the rule fires outside any " +
             "act's transaction (${if (rule.preposition == "after") "after commit" else "on a schedule"}), " +
-            "where no request supplies an actor. The actor is a fact of the act: read the actor off a durable act's " +
+            "where no act supplies an actor. The actor is a fact of the act: read the actor off a durable act's " +
             "record through the data, or copy it when materializing (Reference §22, \"The actor\")")
     val subjectActor = model.baseOf(scope)?.let { base -> model.actorOf(base) }
     if (subjectActor != null)

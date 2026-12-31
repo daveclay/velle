@@ -477,7 +477,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     fun baseOfExpr(expr: RefExpr): String? = basesOfExpr(expr).singleOrNull()
 
-    /** Whether [never] is a refusal: a constraint over transient acts only, which binds a request and nothing stored (Reference §21). */
+    /** Whether [never] is a refusal: a constraint over transient acts only, which binds an act and nothing stored (Reference §21). */
     fun isOverRequestsOnly(never: NeverDecl): Boolean = basesOfExpr(never.target).all { base -> base in transients }
 
     /** A refinement whose members span more than one base shape. */

@@ -2,23 +2,23 @@ package velle.validation
 
 import velle.*
 
-// ── A11 (advisory): a sentence about a stored record, written over a request (Reference §21) ──
+// ── A11 (advisory): a sentence about a stored record, written over an act (Reference §21) ──
 //
-// A `never` over a request is read when the request arrives, before any rule
-// of the request runs. A sentence written that way may be meant for the
-// record as the request leaves it. Three facts together mark the likely
+// A `never` over an act is read when the act arrives, before any rule
+// of the act runs. A sentence written that way may be meant for the
+// record as the act leaves it. Three facts together mark the likely
 // mistake:
 //
-//  - the condition reads nothing of the request but the records the request
+//  - the condition reads nothing of the act but the records the act
 //    points at;
-//  - a rule of that request assigns a field the condition reads;
+//  - a rule of that act assigns a field the condition reads;
 //  - the rule could fire and keep the sentence if the sentence were read
 //    where the transaction closes, so both readings are consistent.
 //
 // `never (Withdraw where account.frozen)` beside a rule that lowers the
 // balance fails the second fact. `never (CloseAccount where account.status ==
 // "closed")` beside the rule that closes the account fails the third: read
-// after the rule, the sentence would forbid every request.
+// after the rule, the sentence would forbid every act.
 
 internal fun Validator.checkSentencesReadBeforeTheirRule() {
     // a spec another check refuses is not asked: its conditions may have no reading for the prover to give
@@ -32,7 +32,7 @@ internal fun Validator.checkSentencesReadBeforeTheirRule() {
 private fun Validator.isASentenceOverARequestOnly(never: NeverDecl): Boolean =
     model.isOverRequestsOnly(never) && model.basesOfExpr(never.target).isNotEmpty() && !never.fromActorClause && never.keyDeclaration == null
 
-/** The first assignment by a rule of the request to a field [never] reads, when the three facts hold; null otherwise. */
+/** The first assignment by a rule of the act to a field [never] reads, when the three facts hold; null otherwise. */
 private fun Validator.assignmentTheSentenceIsReadBefore(never: NeverDecl): Write? {
     val reads = model.summaryOfRefExpr(never.target)
     if (reads.opaque || reads.readsTime) return null
@@ -47,17 +47,17 @@ private fun Validator.assignmentTheSentenceIsReadBefore(never: NeverDecl): Write
 
 // ── The third fact, asked of the prover ──────────────────────────────────
 //
-// When the rule's body only assigns fields of the records its request points
-// at, from values read before the body, and no other rule of the request
+// When the rule's body only assigns fields of the records its act points
+// at, from values read before the body, and no other rule of the act
 // changes what the sentence reads, the sentence read where the transaction
 // closes is the sentence with each assigned path replaced by the value
 // assigned, read before the body. Whether the rule can fire and keep that
-// sentence is then a question about one request before the rule runs, which
+// sentence is then a question about one act before the rule runs, which
 // the prover answers: `Withdraw where account.balance < 0` read at the close
 // is `Withdraw where (account.balance - amount) < 0` read on arrival.
 
 /**
- * Whether [rule] can fire for one of [requests] and leave the request outside [never] read where the transaction
+ * Whether [rule] can fire for one of [acts] and leave the act outside [never] read where the transaction
  * closes, asked of the prover: true or false, or null when the question is not one the prover is asked this way or
  * the prover cannot tell.
  */
@@ -83,7 +83,7 @@ private fun Validator.canFireAndKeepByTheProver(rule: RuleDecl, never: NeverDecl
     }
 }
 
-/** Whether a rule of [requests] other than [rule] assigns a field [never] reads, which the replacement would not see. */
+/** Whether a rule of [acts] other than [rule] assigns a field [never] reads, which the replacement would not see. */
 private fun Validator.anotherRuleOfTheRequestChangesWhatItReads(rule: RuleDecl, never: NeverDecl, requests: Set<String>): Boolean {
     val reads = model.summaryOfRefExpr(never.target)
     val fieldsRead = reads.fields + reads.collFields
@@ -92,8 +92,8 @@ private fun Validator.anotherRuleOfTheRequestChangesWhatItReads(rule: RuleDecl, 
 
 /**
  * The paths a rule's body assigns, each with the value assigned, when every statement of the body assigns a path
- * from the request with no filter, and no value reads a field that another statement of the body assigns, so that each value
- * is the same read before the body or where the statement runs. Read on a record of [request].
+ * from the act with no filter, and no value reads a field that another statement of the body assigns, so that each value
+ * is the same read before the body or where the statement runs. Read on a record of [act].
  */
 private class AssignedPaths private constructor(private val model: Model, private val request: String, private val assignments: List<Assignment>) {
 
@@ -133,14 +133,14 @@ private class AssignedPaths private constructor(private val model: Model, privat
         ReadSummary().also { summary -> model.collectExpr(expression, request, summary) }.fields.any { field -> field in readsOfTheAssignedPaths.fields }
 }
 
-/** Whether every field of the request that [reads] names is a reference to another record, and never a value of the request's own. */
+/** Whether every field of the act that [reads] names is a reference to another record, and never a value of the act's own. */
 private fun Validator.readsOnlyTheRecordsTheRequestPointsAt(reads: ReadSummary, requests: Set<String>): Boolean =
     reads.fields.filter { (shape, _) -> shape in requests }.all { (shape, field) -> isAReference(shape, field) }
 
 private fun Validator.isAReference(shape: String, field: String): Boolean =
     model.shapes[shape]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { member -> member.name == field }?.type is RelType
 
-/** Whether [rule] fires for one of [requests] itself, inside the request's transaction. */
+/** Whether [rule] fires for one of [acts] itself, inside the act's transaction. */
 private fun Validator.isARuleOf(rule: RuleDecl, requests: Set<String>): Boolean =
     firingMomentOf(rule) == velle.proof.FiringMoment.ANY && model.basesOfExpr(rule.condition).any { base -> base in requests }
 

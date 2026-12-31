@@ -42,7 +42,7 @@ class MutantRunsTest {
     // ── bookings ──────────────────────────────────────────────────────────
 
     private fun booking(id: Int, slot: Int) = ExampleRecord(id, "Booking", "a booking", mapOf("slot" to dt(slot), "bookedFor" to ExText("Ann"), "bookedOn" to dt(1)))
-    private fun bookNow(id: Int, slot: Int) = ExampleRecord(id, "BookNow", "the request", mapOf("slot" to dt(slot), "bookedFor" to ExText("Bob")))
+    private fun bookNow(id: Int, slot: Int) = ExampleRecord(id, "BookNow", "the act", mapOf("slot" to dt(slot), "bookedFor" to ExText("Bob")))
 
     @Test
     fun `bk-dropped-other-not-self - every booking is now forbidden, on empty books`() {
@@ -67,7 +67,7 @@ class MutantRunsTest {
     }
 
     /**
-     * Whether a refusal of the door turns the arriving act away: some constraint over requests only, whose base is the shape of the act, holds for the act.
+     * Whether a refusal of the door turns the arriving act away: some constraint over acts only, whose base is the shape of the act, holds for the act.
      * The door is not part of `TransactionRun`, so a test that wants the original to refuse an input asks this first.
      */
     private fun doorRefuses(spec: Conditions, state: Example, actId: Int): Boolean {
@@ -94,7 +94,7 @@ class MutantRunsTest {
     @Test
     fun `mod-close-refusal-dropped - closing a held seller is turned away at the door in the original and rolls back in the mutant`() {
         val books = books(seller0, payoutOf(1, 0))
-        val close = ExampleRecord(2, "CloseAccount", "the request", emptyMap(), mapOf("seller" to 0))
+        val close = ExampleRecord(2, "CloseAccount", "the act", emptyMap(), mapOf("seller" to 0))
         assertTrue(doorRefuses(original("moderation"), withArrival(books, close), 2))
         assertTrue(!doorRefuses(mutant("moderation", "mod-close-refusal-dropped"), withArrival(books, close), 2))
         val r = settled(TransactionRun(mutant("moderation", "mod-close-refusal-dropped")).run(books, arrive(close)))
@@ -109,7 +109,7 @@ class MutantRunsTest {
         val departing = seller0
         val successor = ExampleRecord(1, "Seller", "a seller", mapOf("name" to ExText("Sue")))
         val books = books(departing, successor, payoutOf(2, 0))
-        val handOver = ExampleRecord(3, "HandOverAndClose", "the request", emptyMap(), mapOf("payout" to 2, "departing" to 0, "successor" to 1))
+        val handOver = ExampleRecord(3, "HandOverAndClose", "the act", emptyMap(), mapOf("payout" to 2, "departing" to 0, "successor" to 1))
         clean(TransactionRun(original("moderation")).run(books, arrive(handOver)))
         val r = settled(TransactionRun(mutant("moderation", "mod-handover-write-dropped")).run(books, arrive(handOver)))
         assertTrue(r.broken.any { "Payout.seller" in it.label }, r.report())
@@ -139,20 +139,20 @@ class MutantRunsTest {
     @Test
     fun `ven-refusal-moved-to-constraint - a price below cost is turned away at the door in the original and rolls back in the mutant`() {
         val books = books(vendor0, admin1, staff2, assignment3, product4)
-        val change = ExampleRecord(5, "ChangePrice", "the request", mapOf("price" to n(5)), mapOf("actor" to 2, "product" to 4))
+        val change = ExampleRecord(5, "ChangePrice", "the act", mapOf("price" to n(5)), mapOf("actor" to 2, "product" to 4))
         assertTrue(doorRefuses(original("vendors"), withArrival(books, change), 5))
         assertTrue(!doorRefuses(mutant("vendors", "ven-refusal-moved-to-constraint"), withArrival(books, change), 5))
         val r = TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(change))
         brokenBy(r, "never (Product where price < cost)")
         // A price at or above cost ends allowed.
-        val fine = ExampleRecord(5, "ChangePrice", "the request", mapOf("price" to n(10)), mapOf("actor" to 2, "product" to 4))
+        val fine = ExampleRecord(5, "ChangePrice", "the act", mapOf("price" to n(10)), mapOf("actor" to 2, "product" to 4))
         clean(TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(fine)))
     }
 
     @Test
     fun `ven-refusal-moved-to-constraint - a listing below cost is allowed by the original and rolls back in the mutant`() {
         val books = books(vendor0, admin1)
-        val list = ExampleRecord(2, "ListProduct", "the request", mapOf("name" to ExText("Lamp"), "price" to n(5), "cost" to n(10)), mapOf("actor" to 1, "vendor" to 0))
+        val list = ExampleRecord(2, "ListProduct", "the act", mapOf("name" to ExText("Lamp"), "price" to n(5), "cost" to n(10)), mapOf("actor" to 1, "vendor" to 0))
         clean(TransactionRun(original("vendors")).run(books, arrive(list)))
         brokenBy(TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(list)), "never (Product where price < cost)")
     }
@@ -164,7 +164,7 @@ class MutantRunsTest {
         mapOf("name" to ExText("D"), "strength" to ExText("5mg"), "form" to ExText("tab"), "schedule" to whole(0), "requiresCounselling" to ExBool(false), "reorderPoint" to whole(0)),
     )
     private val admin0 = ExampleRecord(0, "Staff", "a staff member", mapOf("name" to ExText("Ada"), "email" to ExText("a@x"), "identityId" to ExText("i1"), "role" to ExText("admin")))
-    private fun setReorder(value: Int) = ExampleRecord(2, "SetReorderPoint", "the request", mapOf("reorderPoint" to whole(value)), mapOf("actor" to 0, "drug" to 1))
+    private fun setReorder(value: Int) = ExampleRecord(2, "SetReorderPoint", "the act", mapOf("reorderPoint" to whole(value)), mapOf("actor" to 0, "drug" to 1))
 
     @Test
     fun `ph-reorder-refusal-offbyone - a reorder point of -1 is turned away by the original and ends forbidden in the mutant`() {
@@ -271,7 +271,7 @@ class MutantRunsTest {
         assertTrue(forbidden(m, referred))
         assertTrue(!forbidden(m, unreferred))
         assertTrue(!forbidden(original("membership"), referred))
-        val signUp = ExampleRecord(5, "SignUp", "the request", mapOf("name" to ExText("Mia"), "signupEmail" to ExText("m@x")), mapOf("plan" to 0, "referredBy" to 1))
+        val signUp = ExampleRecord(5, "SignUp", "the act", mapOf("name" to ExText("Mia"), "signupEmail" to ExText("m@x")), mapOf("plan" to 0, "referredBy" to 1))
         val cannot = assertIs<TransactionResult.CannotRun>(TransactionRun(m).run(books(plan0, member(1, 0)), arrive(signUp)))
         assertTrue("compact form `for`" in cannot.why, cannot.why)
     }
@@ -332,7 +332,7 @@ class MutantRunsTest {
     }
 
     private fun fillRequest(quantity: Int) = ExampleRecord(
-        10, "FillPrescription", "the request",
+        10, "FillPrescription", "the act",
         mapOf("requestKey" to ExText("k"), "quantity" to whole(quantity), "fillNumber" to whole(2)),
         mapOf("filledBy" to 0, "prescription" to 5, "lot" to 6),
     )
@@ -344,7 +344,7 @@ class MutantRunsTest {
         assertEquals(listOf("RecordFill"), m.firings.map { it.rule })
         assertTrue(m.broken.any { "9: never (StockLot where onHand < 0)" in it.label }, m.report())
         assertEquals(listOf(6), m.broken.single { "9: never" in it.label }.records)
-        // The original routes the same request to RefuseFill, so no Fill is recorded. The run stops there only because RefuseFill builds its reason from a text form that the run does not read.
+        // The original routes the same act to RefuseFill, so no Fill is recorded. The run stops there only because RefuseFill builds its reason from a text form that the run does not read.
         val o = assertIs<TransactionResult.CannotRun>(TransactionRun(original("pharmacy")).run(books, arrive(fillRequest(5))))
         assertEquals(listOf("RefuseFill"), o.firings.map { it.rule })
         // A fill of 2 is allowed by both.
@@ -355,7 +355,7 @@ class MutantRunsTest {
     fun `mem-flag-offbyone - the scheduled error for ApplyDeposit rests on a deposit that no rule can create`() {
         val m = mutant("membership", "mem-flag-offbyone")
         // The checker's example for ApplyDeposit has a Deposit of -1. RecordDeposit copies the amount from MakeDeposit, and the door refuses amount <= 0.
-        val negative = ExampleRecord(9, "MakeDeposit", "the request", mapOf("amount" to n(-1)), mapOf("member" to 1))
+        val negative = ExampleRecord(9, "MakeDeposit", "the act", mapOf("amount" to n(-1)), mapOf("member" to 1))
         assertTrue(doorRefuses(m, Example(listOf(plan0, member(1, 0), negative), now = clock.first, today = clock.second), 9))
         // A deposit that RecordDeposit can create (a positive amount) never takes a member below zero, so the run ends clean in the mutant too.
         val books = books(plan0, member(1, 0), deposit(2, 1, 3))

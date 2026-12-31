@@ -7,7 +7,7 @@ import velle.*
 // A constraint holds after every commit only if every kind of
 // state change keeps it. V26 adds the deleters (OQ37); V29 adds the
 // firings with no caller. A refusal, a constraint over a transient act
-// (Reference §21), binds the caller at the request and nothing afterwards:
+// (Reference §21), binds the caller at the act and nothing afterwards:
 // no act instance exists at a tick or behind the after-commit boundary for
 // the firing to leave in the forbidden state, so neither check reads it.
 
@@ -35,7 +35,7 @@ internal fun Validator.checkNeverDeleters() {
         val consultedOtherBases = consultedBases(summary) - setOfNotNull(forbiddenBase(never))
         for (site in model.deleteSites) {
             if (site.shape !in consultedOtherBases && !summary.opaque) continue
-            // a delete that a request sets off works within the constraint: the runtime turns the request away
+            // a delete that an act sets off works within the constraint: the runtime turns the act away
             if (!firesWithoutARequest(site.rule)) continue
             val whatTheRuleDoes = "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}"
             if (askTheProver("V26", whatTheRuleDoes, site.rule, never) { rule, constraint -> fieldsLeftOpenInWords(rule, constraint) } != ProverOutcome.LEFT_OPEN) continue
@@ -46,13 +46,13 @@ internal fun Validator.checkNeverDeleters() {
 
 // V29 — a firing with no caller joins every constraint's inductive proof.
 // A rule on a schedule, or behind the `after commit` boundary, fires in a
-// transaction of its own without a request: a constraint that rejects
+// transaction of its own without an act: a constraint that rejects
 // the firing has no caller to answer, the rule's guard never disarms, and
 // the same subject is refused at every tick. The spec instructs and
 // forbids the same record. A record the firing creates whose shape the
 // constraint consults (its own base included: creation can grow the
 // forbidden set, where deletion only shrinks it, V26) is the case, and the
-// prover is asked whether the firing without a request keeps the
+// prover is asked whether the firing without an act keeps the
 // constraint (NeverProofs.kt). A commit-triggered rule is not here: its
 // rejection answers the act that triggered it, and the caller is told
 // (Reference §21).
@@ -65,7 +65,7 @@ internal fun Validator.checkUncalledCreations() {
     }
 }
 
-/** V29 for one [rule]: each record it creates without a request whose base [never] reads. */
+/** V29 for one [rule]: each record it creates without an act whose base [never] reads. */
 private fun Validator.checkUncalledCreationsOf(rule: RuleDecl, never: NeverDecl, consultedBases: Set<String>, readsOpaquely: Boolean) {
     if (!firesWithoutARequest(rule)) return
     // a limit of one record the rule keeps by how it is written, which the prover cannot show (OneRecordLimitCreation.kt)

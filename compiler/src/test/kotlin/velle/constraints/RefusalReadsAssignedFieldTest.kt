@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * A `never` that reads what a rule changes (Reference §21). Over a transient act it is a refusal: it is read when
- * the request arrives, before any rule of the request runs. Over a kept shape it is a limit the rules of the request
+ * the act arrives, before any rule of the act runs. Over a kept shape it is a limit the rules of the act
  * work within, checked where the transaction closes. The tool lending is run here with the sentence written each way.
  */
 class RefusalReadsAssignedFieldTest {
@@ -44,7 +44,7 @@ class RefusalReadsAssignedFieldTest {
         val system = VelleSystem(Model(Parser.parse(lendingWithTheReturnOnTheLoan)))
         system.scope {
             val tool = assertIs<CommitResult.Accepted>(system.commit("Tool", mapOf("name" to "drill"))).id
-            assertIs<CommitResult.Accepted>(system.commit("Borrow", mapOf("tool" to tool)), "nothing was out when the request arrived")
+            assertIs<CommitResult.Accepted>(system.commit("Borrow", mapOf("tool" to tool)), "nothing was out when the act arrived")
             val whileItIsOut = assertIs<CommitResult.Refused>(system.commit("Borrow", mapOf("tool" to tool)))
             assertTrue("exists (tool.loans where returnedOn is none)" in whileItIsOut.reason, whileItIsOut.reason)
 
@@ -94,7 +94,7 @@ class RefusalReadsAssignedFieldTest {
 
     @Test
     fun `a refusal that counts on the request's own loan being there lets a second borrowing through, since it is read before the loan is made`() {
-        // written for a refusal read after the request's rules, `> 1` meant "more than this request's own loan"
+        // written for a refusal read after the act's rules, `> 1` meant "more than this act's own loan"
         val borrowings = borrowThreeTimes(lendingWithReturns("never (Borrow where count(tool.loans where not exists (returns)) > 1)"))
         assertEquals(listOf(true, true, false), accepted(borrowings))
     }

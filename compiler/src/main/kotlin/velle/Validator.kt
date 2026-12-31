@@ -10,7 +10,7 @@ import velle.validation.*
  * V27, V28, A2, A6; A2 through `deleteExcludes` and `deleteReaching`) asks [conditions], which asks the prover one
  * question at a time (checks.md V9). Only "proven" lets a check pass. The guard proof that V2, V4, V8, V16, and A4
  * read asks the prover whether a rule's body takes its record out of its condition, and the `never` proofs of V10,
- * V26, and V29 ask the prover whether a sequence of requests leads to a firing the constraint forbids
+ * V26, and V29 ask the prover whether a sequence of acts leads to a firing the constraint forbids
  * (`validation/NeverProofs.kt`). V12 asks the prover nothing: it accepts a read of one record of a refinement
  * by the constraint that limits the record to one, found by its spelling.
  * V38 checks that the rules
@@ -22,7 +22,7 @@ import velle.validation.*
  * meet a condition, and whether any record of an act meets none of the
  * constraints checked at its own commit, and are errors only on the prover's
  * proof that none can (`validation/ContradictingStatementsCheck.kt`). V29 accepts such a limit beside a
- * creating rule that fires without a request by how the rule is written.
+ * creating rule that fires without an act by how the rule is written.
  * Calibration against realistic specs is OQ16's deferred work. Not yet
  * implemented (tracked in checks.md): V12 for a read of a base shape, which is
  * checked while the system runs, and of the A-series A1 and A3; A2 and A4 to A11 are advisory, via
@@ -108,7 +108,7 @@ class Validator(internal val model: Model, internal val conditions: ProverAnswer
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
         checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
         checkRulesAgainstConstraints() // V41 (a rule and a constraint that cannot both take effect, over an act's whole transaction)
-        checkSentencesReadBeforeTheirRule() // A11 (advisory): a sentence about a stored record, written over a request and read before its rule
+        checkSentencesReadBeforeTheirRule() // A11 (advisory): a sentence about a stored record, written over an act and read before its rule
         reportFaultsInVelle()          // V9 (a solver's example the evaluator disagrees with is a fault in Velle, not in the spec)
     }
 

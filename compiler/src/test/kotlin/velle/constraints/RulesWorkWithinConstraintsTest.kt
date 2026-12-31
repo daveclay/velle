@@ -8,10 +8,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A rule that a request sets off works within the limits the constraints set (Reference §21). A constraint over a
+ * A rule that an act sets off works within the limits the constraints set (Reference §21). A constraint over a
  * stored shape is checked where each transaction closes, whether or not a rule assigns a field the constraint
- * reads, and the request that would leave a forbidden record is turned away. The compiler asks no proof of such a
- * rule. Each test holds one spec that compiles and what the runtime does with a request at the limit.
+ * reads, and the act that would leave a forbidden record is turned away. The compiler asks no proof of such a
+ * rule. Each test holds one spec that compiles and what the runtime does with an act at the limit.
  */
 class RulesWorkWithinConstraintsTest {
 
@@ -138,7 +138,7 @@ class RulesWorkWithinConstraintsTest {
         val system = validatedSilently(budgetsWithTwoRulesOfOneRequest)
         system.scope {
             val budget = idOfAccepted(system.commit("Budget", mapOf("name" to "travel", "spent" to 0, "limit" to 5)))
-            // the refusal reads the budget the request finds, and 5 is within it; the two rules leave spent 5 and limit 0
+            // the refusal reads the budget the act finds, and 5 is within it; the two rules leave spent 5 and limit 0
             val spendOfFive = reasonOfRefused(system.commit("Spend", mapOf("budget" to budget, "amount" to 5)))
             assertTrue("Budget where spent > limit" in spendOfFive, spendOfFive)
 

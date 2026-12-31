@@ -186,8 +186,8 @@ class ComparingConditionsTest {
     fun `V27 - a delete that can reach an undeletable state is refused with the record`() {
         assertEquals(
             listOf("[V27] rule 'ApplyDiscard' deletes a 'Listing' ('delete listing'), but a member of 'PricedListing' is undeletable, " +
-                "and these steps from an empty system lead to a firing that deletes a member: (1) a Listing request with price 101; " +
-                "(2) a Discard request with listing the Listing from step 1. Condition the rule so it deletes only records outside 'PricedListing', such as " +
+                "and these steps from an empty system lead to a firing that deletes a member: (1) a Listing act with price 101; " +
+                "(2) a Discard act with listing the Listing from step 1. Condition the rule so it deletes only records outside 'PricedListing', such as " +
                 "'not (listing is PricedListing)', so a refused delete is kept as data (Reference §8, \"Frozen fields\")"),
             assertRefusedBy("V27", gate("listing.price > 50")),
         )
@@ -264,7 +264,7 @@ class ComparingConditionsTest {
     @Test
     fun `V18 - answers the solver proves cover every request validate`() = assertValidates(requests("amount <= 100"))
 
-    /** Two rules answer a request to ship, one when the order has items and one when it has none, each with its own spelling of that. */
+    /** Two rules answer an act to ship, one when the order has items and one when it has none, each with its own spelling of that. */
     private fun shipping(withItems: String, withNone: String) = """
         act Order { code: text }
         act Item { order: one Order, sku: text }
@@ -315,7 +315,7 @@ class ComparingConditionsTest {
         )
     }
 
-    /** A gateway that answers each request by the first case that holds, each case defined as not the ones before it (OQ54 §1). */
+    /** A gateway that answers each act by the first case that holds, each case defined as not the ones before it (OQ54 §1). */
     private val answerChain = """
         Method is one of "GET", "POST", "DELETE"
         act Route { path: text, method: Method }
@@ -384,7 +384,7 @@ class ComparingConditionsTest {
         assertEquals(listOf("[V9] $faultMessage"), model.diagnostics.distinct().map { diagnostic -> diagnostic.toString() })
     }
 
-    // ── a rule that fires without a request, sets a field and creates a record ──
+    // ── a rule that fires without an act, sets a field and creates a record ──
 
     @Test
     fun `V10 - a nightly close that also writes a note is told which accounts the constraint forbids it for, and the steps`() {
@@ -417,7 +417,7 @@ class ComparingConditionsTest {
         assertEquals(1, errors.size, errors.toString())
         assertTrue(
             "forbids that for a DormantAccount where balance > 0, and these steps from an empty system lead to such a firing: " +
-                "(1) an Account request with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks." in errors.single(),
+                "(1) an Account act with owner \"text 1\", balance 1, dormant true, and closed false; (2) the schedule Nightly ticks." in errors.single(),
             errors.single(),
         )
     }

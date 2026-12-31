@@ -25,7 +25,7 @@ internal data class ProvenClaims(
      * that are not refusals, whose records stand after a transaction: no such record may be one the constraint
      * forbids (V10, V26, V29, V30, and the door set of `evaluation.md`). A constraint that reads a transient
      * field is left out, since it is answered once at the act's commit and the stored record has no such field
-     * (V37). No firing without a request may be refused by any constraint at all, which the run checks apart.
+     * (V37). No firing without an act may be refused by any constraint at all, which the run checks apart.
      */
     val constraintsOverStoredRecords: List<Int>,
     /**
@@ -38,7 +38,7 @@ internal data class ProvenClaims(
      */
     val constraintsThatRefuseNoAct: List<Int> = emptyList(),
     /**
-     * Whether the validator checked every rule that fires without a request against every constraint the rule can
+     * Whether the validator checked every rule that fires without an act against every constraint the rule can
      * move (V10, V26, V29). A spec that draws notice N1 has a pair the compiler could not decide, so a firing of
      * such a spec that a constraint refuses breaks no claim.
      */

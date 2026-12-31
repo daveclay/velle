@@ -115,7 +115,7 @@ Neither example is in the example files. Both compile and write the same loans.
 - `overdue` is "a member's overdue loans," stated once, where a query or another rule reads it too.
 - The rule reads as the product owner said it.
 
-Keep the filter in the rule when it reads the request, as `dueOn < this.before` does with a date the request names. The shape cannot state that filter.
+Keep the filter in the rule when it reads the act, as `dueOn < this.before` does with a date the act names. The shape cannot state that filter.
 
 ## Related pages
 
