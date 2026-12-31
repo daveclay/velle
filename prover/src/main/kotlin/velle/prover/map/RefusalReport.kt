@@ -59,8 +59,8 @@ object RefusalReport {
                 appendLine()
                 appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.bound}.")
                 if (searchResult.unknown.isNotEmpty()) {
-                    appendLine("  ${searchResult.unknown.values.sum()} branches ended because a transaction could not be run. The most common reasons are:")
-                    searchResult.unknown.entries.sortedByDescending { it.value }.take(3).forEach { appendLine("  - ${it.value} times: ${cell(it.key)}") }
+                    appendLine("  ${searchResult.unknown.total} branches ended because a transaction could not be run. The most common reasons are:")
+                    searchResult.unknown.mostCommon(3).forEach { reasonCount -> appendLine("  - ${reasonCount.count} times: ${cell(reasonCount.reason)}") }
                 }
             }
             is WitnessResult.CannotSearch -> if (finding.suspected != null) {
@@ -233,8 +233,8 @@ object RefusalReport {
                 appendLine()
                 appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.bound}.")
                 if (searchResult.unknown.isNotEmpty()) {
-                    appendLine("  ${searchResult.unknown.values.sum()} branches ended because a transaction could not be run. The most common reasons are:")
-                    searchResult.unknown.entries.sortedByDescending { it.value }.take(3).forEach { appendLine("  - ${it.value} times: ${cell(it.key)}") }
+                    appendLine("  ${searchResult.unknown.total} branches ended because a transaction could not be run. The most common reasons are:")
+                    searchResult.unknown.mostCommon(3).forEach { reasonCount -> appendLine("  - ${reasonCount.count} times: ${cell(reasonCount.reason)}") }
                 }
             }
             is WitnessResult.CannotSearch -> {
@@ -302,8 +302,8 @@ object RefusalReport {
                 appendLine()
                 appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.bound}.")
                 if (searchResult.unknown.isNotEmpty()) {
-                    appendLine("  ${searchResult.unknown.values.sum()} branches ended because a transaction could not be run. The most common reasons are:")
-                    searchResult.unknown.entries.sortedByDescending { it.value }.take(3).forEach { appendLine("  - ${it.value} times: ${cell(it.key)}") }
+                    appendLine("  ${searchResult.unknown.total} branches ended because a transaction could not be run. The most common reasons are:")
+                    searchResult.unknown.mostCommon(3).forEach { reasonCount -> appendLine("  - ${reasonCount.count} times: ${cell(reasonCount.reason)}") }
                 }
             }
             is WitnessResult.CannotSearch -> if (fill.suspected != null) {

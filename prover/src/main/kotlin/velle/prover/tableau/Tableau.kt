@@ -210,7 +210,7 @@ class TableauStats {
     var membersAdded = 0
 
     /** For each reason, the number of questions in which the closing step failed for that reason. */
-    val closingFailures = java.util.TreeMap<String, Int>()
+    val closingFailures = ReasonTally()
 
     /** The questions in which the closing step stopped at one of its caps (members, nodes, or attempts). */
     var closingCaps = 0
@@ -558,7 +558,7 @@ private class Search(
                 stats.membersAdded += closedBranch?.extraMembers ?: 0
             } else {
                 val reason = if (capHit) ClosingFailure.LIMIT else lastFailure?.kind ?: ClosingFailure.LIMIT
-                stats.closingFailures.merge(reason.label, 1, Int::plus)
+                stats.closingFailures.count(reason.label)
             }
             if (capHit) stats.closingCaps++
         }

@@ -8,6 +8,7 @@ import velle.prover.conditions.RecordValue
 import velle.prover.conditions.Subject
 import velle.prover.tableau.ConstraintSet
 import velle.prover.tableau.Moment
+import velle.prover.tableau.ReasonCounts
 import velle.prover.tableau.SkippedConstraint
 import velle.prover.tableau.Tableau
 import velle.prover.tableau.Verdict
@@ -180,7 +181,7 @@ data class LimitCounts(val questions: Int, val nodeLimitQuestions: Int, val coul
 data class ClosingCounts(
     val tried: Int = 0,
     val succeeded: Int = 0,
-    val failures: Map<String, Int> = emptyMap(),
+    val failures: ReasonCounts = ReasonCounts(),
     val membersAdded: Int = 0,
     val caps: Int = 0,
     val millis: Long = 0,
@@ -188,7 +189,7 @@ data class ClosingCounts(
     val exactDisagreements: Int = 0,
     val exactUnchecked: Int = 0,
 ) {
-    val failed: Int get() = failures.values.sum()
+    val failed: Int get() = failures.total
 }
 
 /** A refinement that the map leaves out because the refinement does not have exactly one base shape. */
@@ -272,14 +273,14 @@ object RefinementMap {
 
     private fun closingCounts(tableau: Tableau): ClosingCounts = tableau.stats.let { stats ->
         ClosingCounts(
-            stats.closingTried, stats.closingSucceeded, stats.closingFailures.toMap(), stats.membersAdded, stats.closingCaps, stats.closingNanos / 1_000_000,
+            stats.closingTried, stats.closingSucceeded, stats.closingFailures.counts(), stats.membersAdded, stats.closingCaps, stats.closingNanos / 1_000_000,
             stats.exactChecked, stats.exactDisagreements.size, stats.exactUnchecked.size,
         )
     }
 
     private operator fun ClosingCounts.minus(earlier: ClosingCounts) = ClosingCounts(
         tried - earlier.tried, succeeded - earlier.succeeded,
-        failures.mapValues { (reason, count) -> count - (earlier.failures[reason] ?: 0) }.filterValues { it != 0 },
+        failures - earlier.failures,
         membersAdded - earlier.membersAdded, caps - earlier.caps, millis - earlier.millis,
         exactChecked - earlier.exactChecked, exactDisagreements - earlier.exactDisagreements, exactUnchecked - earlier.exactUnchecked,
     )

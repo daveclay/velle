@@ -1,5 +1,7 @@
 package velle.prover.map
 
+import velle.prover.tableau.ReasonCounts
+
 /** An edge of the hierarchy that holds only given the rules: the refinement [sub] is always a case of [sup], or the same records, as [label] says. */
 data class RuleEdge(val sub: String, val sup: String, val label: String)
 
@@ -184,7 +186,7 @@ object MapReport {
     /** One line about the closing step, or null when no question reached it. */
     fun closingLine(closing: ClosingCounts): String? {
         if (closing.tried == 0) return null
-        val failures = if (closing.failures.isEmpty()) "" else closing.failures.entries.joinToString(", ", prefix = ". Failures: ") { "${it.value} x ${it.key}" }
+        val failures = if (closing.failures.isEmpty()) "" else closing.failures.counts.joinToString(", ", prefix = ". Failures: ") { reasonCount -> "${reasonCount.count} x ${reasonCount.reason}" }
         return "Closing: ${closing.tried} questions tried to close collections, ${closing.succeeded} ended in a checked example, ${closing.failed} did not, " +
             "${closing.membersAdded} members were added, ${closing.caps} stopped at a cap, ${closing.millis} ms$failures."
     }
@@ -278,8 +280,8 @@ object MapReport {
         appendLine()
         appendLine("Closing step, over every spec: ${closing.sumOf { it.tried }} questions tried to close collections, ${closing.sumOf { it.succeeded }} ended in a checked example, " +
             "${closing.sumOf { it.failed }} did not, ${closing.sumOf { it.membersAdded }} members were added, ${closing.sumOf { it.caps }} questions stopped at a cap, ${closing.sumOf { it.millis }} ms.")
-        val failures = closing.flatMap { it.failures.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
-        if (failures.isNotEmpty()) appendLine("Failures by reason: " + failures.entries.joinToString(", ") { "${it.value} x ${it.key}" } + ".")
+        val failures = ReasonCounts.sumOf(closing.map { closingCounts -> closingCounts.failures })
+        if (failures.isNotEmpty()) appendLine("Failures by reason: " + failures.counts.joinToString(", ") { reasonCount -> "${reasonCount.count} x ${reasonCount.reason}" } + ".")
         if (notLoaded.isNotEmpty()) {
             appendLine()
             appendLine("Specs that did not load: ${notLoaded.joinToString("; ")}.")

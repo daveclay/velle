@@ -269,7 +269,7 @@ sealed interface WitnessResult {
     }
 
     /** No witness was found. [bound] names what stopped the search, and [unknown] counts the branches that ended as unknown, by reason. */
-    data class NoWitness(val bound: String, val states: Int, val unknown: Map<String, Int>, override val millis: Long) : WitnessResult
+    data class NoWitness(val bound: String, val states: Int, val unknown: ReasonCounts, override val millis: Long) : WitnessResult
 
     /** The search could not be run, with the reason. */
     data class CannotSearch(val reason: String, override val millis: Long) : WitnessResult
@@ -297,8 +297,8 @@ fun WitnessResult.report(): String = buildString {
         is WitnessResult.NoWitness -> {
             appendLine("states expanded: ${result.states}")
             if (result.unknown.isNotEmpty()) {
-                appendLine("branches that ended as unknown: ${result.unknown.values.sum()}")
-                result.unknown.entries.sortedByDescending { it.value }.take(5).forEach { appendLine("  ${it.value} x ${it.key}") }
+                appendLine("branches that ended as unknown: ${result.unknown.total}")
+                result.unknown.mostCommon(5).forEach { reasonCount -> appendLine("  ${reasonCount.count} x ${reasonCount.reason}") }
             }
         }
         is WitnessResult.CannotSearch -> {}
@@ -814,13 +814,13 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private inner class Session(val target: WitnessTarget) {
         var settledRuns = 0
-        val unknown = java.util.TreeMap<String, Int>()
+        val unknown = ReasonTally()
         var blockedOnTarget: String? = null
         var targetRule: String? = null
 
         fun noteUnknown(why: String) {
             val key = why.replace(Regex("#\\d+"), "#").take(200)
-            unknown.merge(key, 1, Int::plus)
+            unknown.count(key)
             if (blockedOnTarget == null && targetRule != null && why.contains(targetRule!!)) blockedOnTarget = why
         }
 
@@ -1044,10 +1044,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         session.blockedOnTarget?.let { return WitnessResult.CannotSearch("a rule on the way to the target cannot be run: $it", millis) }
         if (!anyMove && stoppedBy == null) return WitnessResult.CannotSearch("no act, tick, or seed can be built from empty books", millis)
         if (session.settledRuns == 0 && session.unknown.isNotEmpty()) {
-            return WitnessResult.CannotSearch("no transaction could be run: ${session.unknown.entries.maxByOrNull { it.value }!!.key}", millis)
+            return WitnessResult.CannotSearch("no transaction could be run: ${session.unknown.counts().mostCommon()!!.reason}", millis)
         }
         val bound = stoppedBy ?: if (skippedAtDepth) "the limit of ${bounds.maxSteps} steps" else "every candidate within the pools was tried (at most ${bounds.relevantCandidates} values for an act that the example makes relevant, ${bounds.otherCandidates} for another)"
-        return WitnessResult.NoWitness(bound, expanded, session.unknown.toMap(), millis)
+        return WitnessResult.NoWitness(bound, expanded, session.unknown.counts(), millis)
     }
 
     private fun movesFor(books: Example, guide: Guide?, ticks: ScheduleTicks): List<WitnessMove> {
