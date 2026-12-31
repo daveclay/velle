@@ -217,15 +217,21 @@ sealed interface WitnessMove {
  * The moment each schedule last ticked, for the schedules that a rule names in the exit form. A schedule that has not ticked yet counts from [start], the
  * moment the books started at, as the runtime counts from the moment the system starts.
  */
-class ScheduleTicks(private val start: TickMoment, private val lastTickOfSchedule: Map<String, TickMoment> = emptyMap()) {
+class ScheduleTicks private constructor(private val start: TickMoment, private val lastTicks: List<LastTick>) {
+    constructor(start: TickMoment, lastTickOfSchedule: Map<String, TickMoment> = emptyMap()) :
+        this(start, lastTickOfSchedule.map { (schedule, moment) -> LastTick(schedule, moment) })
+
+    /** The moment at which [schedule] last ticked. A schedule has at most one. */
+    private data class LastTick(val schedule: String, val moment: TickMoment)
+
     /** The moment [schedule] ticked before, or [start] before its first tick. */
-    fun previousOf(schedule: String): TickMoment = lastTickOfSchedule[schedule] ?: start
+    fun previousOf(schedule: String): TickMoment = lastTicks.firstOrNull { lastTick -> lastTick.schedule == schedule }?.moment ?: start
 
     /** The same moments, with [schedule] ticked at [moment]. */
-    fun tickedAt(schedule: String, moment: TickMoment) = ScheduleTicks(start, lastTickOfSchedule + (schedule to moment))
+    fun tickedAt(schedule: String, moment: TickMoment) = ScheduleTicks(start, lastTicks.filter { lastTick -> lastTick.schedule != schedule } + LastTick(schedule, moment))
 
     /** The moments in words, for telling two states of the search apart. */
-    fun fingerprint(): String = lastTickOfSchedule.entries.sortedBy { entry -> entry.key }.joinToString(",") { (schedule, moment) -> "$schedule@${moment.now.days}" }
+    fun fingerprint(): String = lastTicks.sortedBy { lastTick -> lastTick.schedule }.joinToString(",") { lastTick -> "${lastTick.schedule}@${lastTick.moment.now.days}" }
 }
 
 /** What a search ended with. [millis] is the time that the search took. */
@@ -321,9 +327,17 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private val specNumbers: List<BigDecimal>
     private val specWords: List<String>
 
+    /** What the body of the rule named [rule] writes: the shapes that the body creates, and the fields that the body writes. */
+    private data class RuleOutput(val rule: String, val createdShapes: Set<String>, val writtenFields: Set<String>)
+
     /** For each rule, the shapes that the body creates and the fields that the body writes. */
-    private val ruleCreates = HashMap<String, Set<String>>()
-    private val ruleWrites = HashMap<String, Set<String>>()
+    private val ruleOutputs = mutableListOf<RuleOutput>()
+
+    /** The shapes that the body of [rule] creates, or none when the spec has no such rule. */
+    private fun shapesCreatedBy(rule: String): Set<String> = ruleOutputs.firstOrNull { output -> output.rule == rule }?.createdShapes.orEmpty()
+
+    /** The fields that the body of [rule] writes, or none when the spec has no such rule. */
+    private fun fieldsWrittenBy(rule: String): Set<String> = ruleOutputs.firstOrNull { output -> output.rule == rule }?.writtenFields.orEmpty()
 
     init {
         val text = model.decls.joinToString("\n") { runCatching { Printer.print(it) }.getOrDefault("") }
@@ -333,8 +347,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             val created = mutableSetOf<String>()
             val written = mutableSetOf<String>()
             collectCreatesAndWrites(rule.body, created, written)
-            ruleCreates[rule.name] = created
-            ruleWrites[rule.name] = written
+            ruleOutputs += RuleOutput(rule.name, created, written)
         }
     }
 
@@ -349,7 +362,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     }
 
     /** The shapes that some rule creates, with the shapes of their bases. */
-    private val createdByRules: Set<String> = ruleCreates.values.flatten().flatMap { setOf(it) + model.basesOf(it) }.toSet()
+    private val createdByRules: Set<String> = ruleOutputs.flatMap { output -> output.createdShapes }.flatMap { setOf(it) + model.basesOf(it) }.toSet()
 
     /** The shapes that arrive as parts of some act. */
     private val partShapes: Set<String> by lazy {
@@ -378,9 +391,21 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     /** The shapes that the act creates and the fields that the rules written by the act write, followed through the rules that the created shapes set off. */
     private class Reach(val shapes: Set<String>, val fields: Set<String>)
 
-    private val reaches = HashMap<String, Reach>()
+    /** The answers to the questions of one kind asked so far, each kept under its question. A question asked twice is answered once. */
+    private class KeptAnswers<Question, Answer> {
+        private val answerByQuestion = HashMap<Question, Answer>()
 
-    private fun reachOf(act: String): Reach = reaches.getOrPut(act) {
+        /** The answer kept for [question], or the one [asking] gives, which is then kept. */
+        fun answerTo(question: Question, asking: () -> Answer): Answer = answerByQuestion.getOrPut(question, asking)
+    }
+
+    /** One question about what the act named [act] reaches. */
+    private data class ReachQuestion(val act: String)
+
+    /** For each act, what the act reaches (see [reachOf]). */
+    private val reachOfAct = KeptAnswers<ReachQuestion, Reach>()
+
+    private fun reachOf(act: String): Reach = reachOfAct.answerTo(ReachQuestion(act)) {
         val shapes = linkedSetOf(act)
         val fields = linkedSetOf<String>()
         model.membersOf(act).values.filter { it.stored }.forEach { fields += it.name }
@@ -396,8 +421,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         for (rule in conditions.rules) {
             val fires = rule.bases.any { base -> shapes.any { sameShape(it, base) } }
             if (!fires) continue
-            for (createdShape in ruleCreates[rule.name].orEmpty()) if (shapes.add(createdShape)) grew = true
-            for (writtenField in ruleWrites[rule.name].orEmpty()) if (fields.add(writtenField)) grew = true
+            for (createdShape in shapesCreatedBy(rule.name)) if (shapes.add(createdShape)) grew = true
+            for (writtenField in fieldsWrittenBy(rule.name)) if (fields.add(writtenField)) grew = true
         }
         return grew
     }
@@ -459,7 +484,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             if (!byTick && !byFree) continue
             fired += rule.name
             grew = true
-            for (createdShape in ruleCreates[rule.name].orEmpty()) { free += createdShape; free += model.basesOf(createdShape) }
+            for (createdShape in shapesCreatedBy(rule.name)) { free += createdShape; free += model.basesOf(createdShape) }
         }
         return grew
     }
@@ -539,9 +564,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private fun num(number: Int, whole: Boolean) = ExNumber(BigDecimal(number), whole)
 
     /** The clock of [books] as the moment of a tick. */
-    private fun momentOf(books: Example): TickMoment = clockOf(books).let { (now, today) -> TickMoment(now, today) }
+    private fun momentOf(books: Example): TickMoment = clockOf(books)
 
-    private fun clockOf(books: Example) = (books.now ?: ExDateTime(BigDecimal("20000.5"))) to (books.today ?: ExDate(BigDecimal(20000)))
+    /** The clock of [books], or a fixed moment for the part of the clock that the books do not set. */
+    private fun clockOf(books: Example) = TickMoment(books.now ?: ExDateTime(BigDecimal("20000.5")), books.today ?: ExDate(BigDecimal(20000)))
 
     /** The values that the guide holds for the field [field] of records of [shape], in the order of the guide, and then every number the guide holds. */
     private fun guideValues(guide: Guide?, shape: String, field: String): List<ExValue?> =
@@ -584,13 +610,21 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         return pool.distinctBy { it?.toString() + (it as? ExNumber)?.whole }
     }
 
+    /** A shape that the search can never build, with the reason. */
+    private data class UnbuildableShape(val shape: String, val reason: String)
+
+    /** The shapes that the search can never build, with the reason, in the order found. A shape is kept once, with the first reason. */
+    private val unbuildableShapes = mutableListOf<UnbuildableShape>()
+
+    /** Keeps [shape] as a shape that the search can never build, for [reason], unless the shape is kept already. */
+    private fun noteUnbuildable(shape: String, reason: String) {
+        if (unbuildableShapes.none { unbuildable -> unbuildable.shape == shape }) unbuildableShapes += UnbuildableShape(shape, reason)
+    }
+
     /**
      * The choices for every field of a record of [shape]. Null, with [why] filled in, when a required field has no choice (a link with no record to point at,
      * or a field of a type that the search cannot fill).
      */
-    /** The shapes that the search can never build, with the reason. */
-    private val unbuildable = linkedMapOf<String, String>()
-
     private fun fieldChoices(shape: String, books: Example, guide: Guide?, cap: Int, why: MutableList<String>, pending: Set<String> = emptySet()): List<FieldChoices>? {
         val members = runCatching { model.membersOf(shape) }.getOrNull() ?: run { why += "the shape $shape has no members"; return null }
         val declared = members.values.associate { it.name to model.shapes[it.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { prop -> prop.name == it.name } }
@@ -640,7 +674,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         books: Example, guide: Guide?, cap: Int, why: MutableList<String>,
     ): List<Choice>? {
         val initial = declaredProp?.initially?.let { initialExpression -> initialValue(initialExpression, shape, books) }
-        val pool = scalarPool(inner, shape, fieldName, initial, books, guide) ?: run { why += "the field $fieldName of $shape has a type that the search cannot fill"; unbuildable.putIfAbsent(shape, "the field $fieldName of $shape has a type that the search cannot fill"); return null }
+        val pool = scalarPool(inner, shape, fieldName, initial, books, guide) ?: run { why += "the field $fieldName of $shape has a type that the search cannot fill"; noteUnbuildable(shape, "the field $fieldName of $shape has a type that the search cannot fill"); return null }
         val own = guideValues(guide, shape, fieldName)
         val ordered = if (optional && null !in own) pool.take(1) + listOf(null) + pool.drop(1) else if (optional) pool else pool
         return ordered.take(cap).map { value -> Choice(value = value) }
@@ -650,7 +684,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private fun initialValue(initialExpression: velle.Expr, shape: String, books: Example): ExValue? =
         runCatching {
             val writtenValue = conditions.writtenValue(initialExpression, shape)
-            val temp = Example(books.records, books.now ?: clockOf(books).first, books.today ?: clockOf(books).second)
+            val temp = Example(books.records, books.now ?: clockOf(books).now, books.today ?: clockOf(books).today)
             evaluator.valueOf(Example(temp.records + ExampleRecord(-1, shape, "temp", FieldValues()), temp.now, temp.today), -1, writtenValue)
         }.getOrNull()
 
@@ -687,7 +721,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         extraLinks.forEach { (linkName, linkedId) -> links[linkName] = linkedId }
         // A timestamp is set at creation as `now`.
         for (info in runCatching { model.membersOf(shape) }.getOrNull().orEmpty().values) {
-            if (info.timestamp) values[info.name] = books.now ?: clockOf(books).first
+            if (info.timestamp) values[info.name] = books.now ?: clockOf(books).now
         }
         return ExampleRecord(id, shape, label, FieldValues(values), FieldValues(links))
     }
@@ -763,10 +797,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         val (now, today) = clockOf(books)
         val previousTick = if (schedule in schedulesWithLeavers) ticks.previousOf(schedule) else null
         val moves = mutableListOf(WitnessMove.Tick(schedule, null, null, "tick $schedule at the current clock", previousTick))
-        val later = mutableListOf<Pair<ExDateTime, ExDate>>()
-        guide?.now?.let { guideNow -> guide.today?.let { guideToday -> if (guideNow.days > now.days) later += guideNow to guideToday } }
-        later += ExDateTime(now.days.setScale(0, java.math.RoundingMode.FLOOR).add(BigDecimal(31)).add(BigDecimal("0.5"))) to ExDate(today.days.add(BigDecimal(31)))
-        for ((laterNow, laterToday) in later.distinctBy { it.second }) moves += WitnessMove.Tick(schedule, laterNow, laterToday, "move the clock to $laterToday, then tick $schedule", previousTick)
+        val later = mutableListOf<TickMoment>()
+        guide?.now?.let { guideNow -> guide.today?.let { guideToday -> if (guideNow.days > now.days) later += TickMoment(guideNow, guideToday) } }
+        later += TickMoment(ExDateTime(now.days.setScale(0, java.math.RoundingMode.FLOOR).add(BigDecimal(31)).add(BigDecimal("0.5"))), ExDate(today.days.add(BigDecimal(31))))
+        for ((laterNow, laterToday) in later.distinctBy { moment -> moment.today }) moves += WitnessMove.Tick(schedule, laterNow, laterToday, "move the clock to $laterToday, then tick $schedule", previousTick)
         return moves
     }
 
@@ -978,13 +1012,13 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         fun elapsed() = (System.nanoTime() - begun) / 1_000_000
         val guide = guideOf(example, scheduled)
         val session = Session(target)
-        unbuildable.clear()
+        unbuildableShapes.clear()
         session.targetRule = targetRule
-        val startClock = (guide?.now?.let { guideNow -> guide.today?.let { guideToday -> ExDateTime(guideNow.days.subtract(BigDecimal(40))) to ExDate(guideToday.days.subtract(BigDecimal(40))) } })
-            ?: (ExDateTime(BigDecimal("20000.5")) to ExDate(BigDecimal(20000)))
-        val root = Example(emptyList(), startClock.first, startClock.second, showClock = true)
+        val startClock = (guide?.now?.let { guideNow -> guide.today?.let { guideToday -> TickMoment(ExDateTime(guideNow.days.subtract(BigDecimal(40))), ExDate(guideToday.days.subtract(BigDecimal(40)))) } })
+            ?: TickMoment(ExDateTime(BigDecimal("20000.5")), ExDate(BigDecimal(20000)))
+        val root = Example(emptyList(), startClock.now, startClock.today, showClock = true)
         val queue = PriorityQueue<Node>(compareByDescending<Node> { it.score }.thenBy { it.steps.size })
-        val startTicks = ScheduleTicks(TickMoment(startClock.first, startClock.second))
+        val startTicks = ScheduleTicks(startClock)
         queue.add(Node(root, startTicks, emptyList(), score(root, guide)))
         val seen = hashSetOf(fingerprint(root, startTicks))
         var expanded = 0
@@ -1036,10 +1070,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             if (stoppedBy != null) break
         }
         val millis = elapsed()
-        unbuildable.forEach { (_, reason) -> session.noteUnknown(reason) }
+        unbuildableShapes.forEach { unbuildable -> session.noteUnknown(unbuildable.reason) }
         val ruleBases = conditions.rules.firstOrNull { it.name == targetRule }?.bases.orEmpty()
-        unbuildable.entries.firstOrNull { (shape, _) -> ruleBases.any { sameShape(shape, it) } }?.let {
-            return WitnessResult.CannotSearch("the start of the finding cannot be built: ${it.value}", millis)
+        unbuildableShapes.firstOrNull { unbuildable -> ruleBases.any { sameShape(unbuildable.shape, it) } }?.let { unbuildable ->
+            return WitnessResult.CannotSearch("the start of the finding cannot be built: ${unbuildable.reason}", millis)
         }
         session.blockedOnTarget?.let { return WitnessResult.CannotSearch("a rule on the way to the target cannot be run: $it", millis) }
         if (!anyMove && stoppedBy == null) return WitnessResult.CannotSearch("no act, tick, or seed can be built from empty books", millis)
