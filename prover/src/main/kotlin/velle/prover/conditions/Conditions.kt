@@ -78,27 +78,51 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
     /** A derived property's resolved expression: [value] for most properties, [condition] for a boolean one. */
     data class ResolvedDerived(val shape: String, val name: String, val value: Value?, val condition: Condition?)
 
-    private val derivedByKey: Map<Pair<String, String>, ResolvedDerived> = buildMap {
+    /** One derived property as read on one shape or refinement: the [shape] and the property's [name]. */
+    private data class DerivedProperty(val shape: String, val name: String)
+
+    /** The resolved expression of each derived property of the spec, kept under the property as read on its shape. */
+    private class ResolvedDerivedProperties {
+        private val resolvedByProperty = LinkedHashMap<DerivedProperty, ResolvedDerived>()
+
+        /** The resolved expression kept for [property], or null when there is none. */
+        fun resolvedOf(property: DerivedProperty): ResolvedDerived? = resolvedByProperty[property]
+
+        /** Keeps [resolved] for [property]. */
+        fun keep(property: DerivedProperty, resolved: ResolvedDerived) {
+            resolvedByProperty[property] = resolved
+        }
+    }
+
+    private val resolvedDerivedProperties = ResolvedDerivedProperties().apply {
         for (shape in model.shapes.keys + model.refinements.keys) {
             for (info in model.membersOf(shape).values) {
                 val prop = info.derived ?: continue
                 val boolean = info.type == velle.VType.Bool || (info.type as? velle.VType.Optional)?.inner == velle.VType.Bool
-                put(shape to info.name, resolver.resolveDerived(shape, info.name, prop.expr, boolean))
+                keep(DerivedProperty(shape, info.name), resolver.resolveDerived(shape, info.name, prop.expr, boolean))
             }
         }
     }
 
     /** The resolved expression of the derived property [name] as read on [shape], or null when there is none. */
-    fun derived(shape: String, name: String): ResolvedDerived? = derivedByKey[shape to name]
+    fun derived(shape: String, name: String): ResolvedDerived? = resolvedDerivedProperties.resolvedOf(DerivedProperty(shape, name))
 
     /** Every top-level condition of the spec. */
     val all: List<Condition> get() = refinements.map { it.condition } + rules.map { it.condition } + constraints.map { it.condition }
 
     private val expansion = Expansion(this)
-    private val expandedCache = HashMap<Condition, Condition>()
+    /** Each condition expanded so far, kept with its expansion. */
+    private class ExpandedConditions {
+        private val expansionByCondition = HashMap<Condition, Condition>()
+
+        /** The expansion kept for [condition], or the one [expanding] gives, which is then kept for the condition. */
+        fun expansionOf(condition: Condition, expanding: () -> Condition): Condition = expansionByCondition.getOrPut(condition, expanding)
+    }
+
+    private val expandedConditions = ExpandedConditions()
 
     /** The condition with every refinement name and derived property replaced by its re-anchored definition. */
-    fun expanded(condition: Condition): Condition = expandedCache.getOrPut(condition) { expansion.expand(condition) }
+    fun expanded(condition: Condition): Condition = expandedConditions.expansionOf(condition) { expansion.expand(condition) }
 
     /** The value that a rule body writes, resolved with the record that the rule is about as `this`, and expanded. */
     fun writtenValue(expr: velle.Expr, subjectShape: String, refinedAs: String? = null): Value =
