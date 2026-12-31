@@ -49,7 +49,8 @@ internal fun Validator.checkBody(rule: RuleDecl, scope: String, items: List<Body
         for (item in items) when (item) {
             is Assignment -> checkAssignment(rule, scope, item)
             is Creation -> checkCreation(rule, scope, item)
-            is DeleteStmt -> {} // legality is V23's (checkDeleteStatements)
+            // legality is V23's (checkDeleteStatements); a filter is checked as the collection it picks from
+            is DeleteStmt -> item.filter?.let { filter -> checkExpr(SetExpr(CollectionExpr(listOf(Binding(item.target)), filter)), scope) }
             ThenMarker -> {}
             is ForEach -> checkForEach(rule, scope, item, created)
         }

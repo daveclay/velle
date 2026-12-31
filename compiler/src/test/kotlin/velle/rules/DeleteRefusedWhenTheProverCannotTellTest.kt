@@ -19,7 +19,7 @@ class DeleteRefusedWhenTheProverCannotTellTest {
     private fun notices(source: String): List<Diagnostic> =
         Validator.advisories(source).filter { diagnostic -> diagnostic.notice }
 
-    /** A purge of a deposit whose request reads `number(code)`, which the prover does not work out. */
+    /** A purge of a deposit whose act reads `number(code)`, which the prover does not work out. */
     private val purgeTheProverCannotJudge = """
         act Account { name: text }
         act Deposit { account: one Account, amount: integer }
@@ -39,7 +39,7 @@ class DeleteRefusedWhenTheProverCannotTellTest {
             "expected no notice for the purge")
     }
 
-    /** A drop of a task whose request reads `number(code)`, beside a rule that reads the leaver after the commit. */
+    /** A drop of a task whose act reads `number(code)`, beside a rule that reads the leaver after the commit. */
     private val dropTheProverCannotJudge = """
         act Task { name: text, done: boolean initially false }
         shape OpenTask = Task where not done

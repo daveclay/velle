@@ -63,7 +63,7 @@ internal class RuleFiring(private val system: VelleSystem) {
             is ForEach -> iterate(item, 0, context, subject, mutations)
             is Assignment -> addAssignments(item, context, mutations)
             is Creation -> context = addCreation(item, context, mutations)
-            is DeleteStmt -> mutations.add(Mutation.Delete(deleteTarget(item, context, subject)))
+            is DeleteStmt -> deleteTargets(item, context, subject).forEach { deleted -> mutations.add(Mutation.Delete(deleted)) }
             ThenMarker -> {} // ordering within one commit is a compilation concern
         }
     }
@@ -147,10 +147,18 @@ internal class RuleFiring(private val system: VelleSystem) {
     }
 
     /** The target is a literal static path (OQ37): the subject itself, or a to-one route from it. */
-    private fun deleteTarget(deletion: DeleteStmt, context: Evaluator.Ctx, subject: Long): Long {
-        if (deletion.target.root == "this" && deletion.target.segs.isEmpty()) return subject
-        return (evaluator.eval(deletion.target, context) as? Value.VRef)?.id
-            ?: throw VelleRuntimeError("delete target '${Printer.expr(deletion.target)}' is not a present instance")
+    /** The records [deletion] deletes: the one record its path names, or each record of the collection that meets its filter. */
+    private fun deleteTargets(deletion: DeleteStmt, context: Evaluator.Ctx, subject: Long): List<Long> {
+        if (deletion.target.root == "this" && deletion.target.segs.isEmpty()) return listOf(subject)
+        if (deletion.filter != null)
+            return (evaluator.eval(SetExpr(CollectionExpr(listOf(Binding(deletion.target)), deletion.filter)), context) as? Value.VColl)?.ids
+                ?: throw VelleRuntimeError("delete target '${Printer.deletion(deletion)}' is not a collection of records")
+        return when (val named = evaluator.eval(deletion.target, context)) {
+            is Value.VRef -> listOf(named.id)
+            is Value.VColl -> named.ids
+            Value.VEmpty -> emptyList()
+            else -> throw VelleRuntimeError("delete target '${Printer.expr(deletion.target)}' is not a present instance")
+        }
     }
 
     /** The elements one `for each` name runs over, in the current iteration's context. */

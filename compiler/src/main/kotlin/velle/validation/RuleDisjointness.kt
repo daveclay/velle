@@ -76,9 +76,9 @@ internal fun Validator.firingTogether(first: RuleDecl, second: RuleDecl): Firing
 internal data class RecordNamed(val rule: RuleDecl, val path: PathExpr)
 
 /**
- * Whether the records [first] and [second] name can be one record at one commit. Over one request, which is the one
- * subject of its commit, the prover is asked whether a request can fire both rules and name one record by both paths,
- * with the constraints on the request kept, since a request that breaks one is turned away. Otherwise the answer is
+ * Whether the records [first] and [second] name can be one record at one commit. Over one act, which is the one
+ * subject of its commit, the prover is asked whether an act can fire both rules and name one record by both paths,
+ * with the constraints on the act kept, since an act that breaks one is turned away. Otherwise the answer is
  * whether the two rules can fire for one record at all ([firingTogether]), which the coarse reading takes as reaching
  * one record.
  */
@@ -93,7 +93,7 @@ internal fun Validator.namingOneRecord(first: RecordNamed, second: RecordNamed):
     return if (verdict.proven) FiringTogether.Never else FiringTogether.Asked(verdict)
 }
 
-/** What every request of [base] that reaches its commit meets: the complement of each `never` over [base] alone. */
+/** What every act of [base] that reaches its commit meets: the complement of each `never` over [base] alone. */
 private fun Validator.constraintsKeptOn(base: String): List<Condition> =
     model.nevers.filter { never -> model.basesOfExpr(never.target) == setOf(base) }
         .map { never -> Condition.Membership(RefNot(never.target)) }

@@ -6,12 +6,10 @@ import velle.spec.Scope
 
 // ── V23: delete statement legality (OQ37) ────────────────────────────────
 //
-// The statement: literal static to-one path; a shape known to the
-// spec, never a transient act; one deleter per instance per commit (two
-// deleters of one shape at one commit is the coincidence error); and a
-// commit never both writes a field of an instance and deletes it — there
-// is no business sentence "change it and also remove it, at once" (fail
-// closed, pending a use case). The shared delete scope and the principle
+// The statement: a literal static path to one record or to a collection,
+// whose records it deletes, with a filter only on a collection; a shape
+// known to the spec, never a transient act; one deleter per record per
+// commit; and a commit never both writes a field of a record and deletes it. The shared delete scope and the principle
 // behind every delete check are in DeleteScope.kt (checks.md V23).
 
 internal fun Validator.checkDeleteStatements() {
@@ -20,7 +18,7 @@ internal fun Validator.checkDeleteStatements() {
         for (deleteStmt in rule.body.filterIsInstance<DeleteStmt>()) checkDeleteStatement(rule, deleteStmt, scope)
     }
     // cross-rule: one deleter per record per commit, and no co-firing
-    // writer of a record a sibling deletes. Over one request, the prover is
+    // writer of a record a sibling deletes. Over one act, the prover is
     // asked whether the two rules name one record, and V23 refuses unless the
     // records are proven different; otherwise the two are judged by shape.
     checkCoincidentDeleters()
@@ -34,18 +32,18 @@ private fun Validator.checkDeleteStatement(rule: RuleDecl, deleteStmt: DeleteStm
     if (deletedShape == null) {
         if (!isTheSubjectItself(target))
             diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes '${Printer.expr(target)}', which does " +
-                "not name one record through 'one' fields; a delete removes one record, named by a " +
-                "fixed path such as 'delete this' or 'delete listing' (Reference §12)"))
+                "not name a record or a collection of records; a delete removes records named by a fixed path, " +
+                "such as 'delete this', 'delete listing', or 'delete order.lineItems' (Reference §12)"))
         return
     }
     if (deletedShape in model.transients)
         diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes the transient act '$deletedShape', which is " +
             "not kept after its commit, so there is nothing to delete (Reference §4)"))
-    // a collection anywhere in the target is a fan-out — refused
-    if (pathHasCollectionHop(target, scope))
-        diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes '${Printer.expr(target)}', which goes " +
-            "through a collection; a delete removes one record, so write a rule whose subject is " +
-            "each record to delete, and it fires once per record (Reference §12)"))
+    // a collection in the target deletes each of its records; a filter picks some of them
+    if (deleteStmt.filter != null && !pathHasCollectionHop(target, scope))
+        diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes '${Printer.deletion(deleteStmt)}', a filter " +
+            "on one record; a filter picks the records of a collection to delete, so write 'delete ${Printer.expr(target)}' " +
+            "and put the test in the rule's condition (Reference §12)"))
     checkSameBodyUses(rule, target)
 }
 

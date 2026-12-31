@@ -571,7 +571,10 @@ class TransactionRun(
                         item.alias?.let { positionOfName[it] = plan.size }
                         plan += PlannedWrite.Create(item.shape, given)
                     }
-                    is DeleteStmt -> plan += PlannedWrite.Delete(value(item.target))
+                    is DeleteStmt -> {
+                        if (deletesSeveral(model, subject, item)) throw Cannot("the rule ${rule.name} deletes the records of a collection, which the run does not follow")
+                        plan += PlannedWrite.Delete(value(item.target))
+                    }
                     is ForEach -> if (!runEmptyLoops) throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
                 }
             }

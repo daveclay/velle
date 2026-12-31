@@ -474,8 +474,9 @@ class Parser(private val tokens: List<Token>) {
 
     private fun parseStatement(): BodyItem {
         if (peek().isKw("delete")) {
-            // deletion: literal static path, like assignment (OQ37)
+            // deletion: a literal static path, like assignment, or a filtered collection in parentheses
             next()
+            if (at(TokType.LPAREN)) return parseFilteredDelete()
             val root = when {
                 peek().isKw("this") -> { next(); "this" }
                 at(TokType.LIDENT) -> next().text
@@ -1053,6 +1054,18 @@ class Parser(private val tokens: List<Token>) {
         }
         expect(TokType.RPAREN)
         return inner
+    }
+
+    /** `delete (<path> where <predicate>)`: the opening parenthesis is next. */
+    private fun parseFilteredDelete(): DeleteStmt {
+        expect(TokType.LPAREN)
+        val filtered = parseCollectionExpr(singleBinding = true)
+        expect(TokType.RPAREN)
+        val target = filtered.bindings.single().source as? PathExpr
+            ?: fail("expected the delete target (a literal static path) before 'where'", peek())
+        if (filtered.bindings.single().alias != null) fail("a filtered delete names no alias", peek())
+        val filter = filtered.where ?: fail("expected 'where' and the records to delete inside the parentheses", peek())
+        return DeleteStmt(target, filter)
     }
 
     private fun parseCollectionExpr(singleBinding: Boolean = false): CollectionExpr {

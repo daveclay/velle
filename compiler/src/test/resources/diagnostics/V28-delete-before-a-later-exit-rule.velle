@@ -1,4 +1,4 @@
--- A request deletes an open task, and a rule that runs after the commit reads
+-- An act deletes an open task, and a rule that runs after the commit reads
 -- the task that left `OpenTask`, which is gone by then.
 act Task { name: text, done: boolean initially false }
 shape OpenTask = Task where not done

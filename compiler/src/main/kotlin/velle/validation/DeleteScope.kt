@@ -30,7 +30,8 @@ internal fun isTheSubjectItself(target: PathExpr): Boolean = target.root == "thi
  * Whether the delete at [site] can reach a record that is a member of [name], a refinement or a shape. The question
  * is [ruleReaching]'s, for the record the delete names.
  */
-internal fun Validator.deleteReaching(site: DeleteSite, name: String): ProverVerdict = ruleReaching(site.rule, site.stmt.target, name)
+internal fun Validator.deleteReaching(site: DeleteSite, name: String): ProverVerdict =
+    ruleReaching(site.rule, site.stmt.target, name, site.stmt.filter)
 
 /**
  * Whether, when [rule] acts, the record [target] names can be a member of [name], asked of the prover: can the
@@ -38,12 +39,12 @@ internal fun Validator.deleteReaching(site: DeleteSite, name: String): ProverVer
  * while its record is in it; a rule that leaves its condition acts after its record has left it (Reference §11, §13).
  * The first base of the rule's condition not proven is the answer.
  */
-internal fun Validator.ruleReaching(rule: RuleDecl, target: PathExpr, name: String): ProverVerdict {
+internal fun Validator.ruleReaching(rule: RuleDecl, target: PathExpr, name: String, filter: Expr? = null): ProverVerdict {
     val bases = model.basesOfExpr(rule.condition)
     if (bases.isEmpty()) return ProverVerdict("", ConditionAnswer.NotProven(NotProvenReason.SolverCouldNotTell))
     val whatTheRuleFiresOn = if (rule.leaving) RefNot(rule.condition) else rule.condition
-    val targetIsMember = IsExpr(target, "refinement", name)
     val scope = conditionScope(rule.condition)
+    val targetIsMember = targetMember(target, name, filter, scope ?: bases.sorted().first())
     return bases.sorted()
         .map { base ->
             val reachedConditions = listOf(Condition.Membership(whatTheRuleFiresOn), Condition.Predicate(targetIsMember, scope ?: base))
@@ -51,6 +52,31 @@ internal fun Validator.ruleReaching(rule: RuleDecl, target: PathExpr, name: Stri
         }
         .firstOrNull { verdict -> !verdict.proven } ?: ProverVerdict.PROVEN_FOR_EVERY_BASE
 }
+
+/**
+ * The predicate that [target] reaches a member of [name]: `target is name` for one record, and for a collection,
+ * whether some record of the collection that meets [filter] is a member.
+ */
+private fun Validator.targetMember(target: PathExpr, name: String, filter: Expr?, scope: String): Expr {
+    if (!goesThroughACollection(target, scope)) return IsExpr(target, "refinement", name)
+    val member = IsExpr(PathExpr(DELETED_RECORD), "refinement", name)
+    val picked = filter?.let { test -> Binary("and", test, member) } ?: member
+    return ExistsExpr(collection = CollectionExpr(listOf(Binding(target, DELETED_RECORD)), picked))
+}
+
+/** Whether [target], read from a [scope] subject, goes through a collection. */
+internal fun Validator.goesThroughACollection(target: PathExpr, scope: String): Boolean =
+    model.paths.resolve(target, velle.spec.Scope(scope)).steps.any { step -> step.member.type is VType.Coll || step.member.type is VType.CollS }
+
+/** Whether the delete at [site] deletes the records of a collection: a filter, or a path through a collection. */
+internal fun Validator.deletesSeveral(site: DeleteSite): Boolean {
+    if (site.stmt.filter != null) return true
+    val scope = conditionScope(site.rule.condition) ?: return false
+    return goesThroughACollection(site.stmt.target, scope)
+}
+
+/** The name a question gives each record of a collection a delete goes through. */
+private const val DELETED_RECORD = "deleted"
 
 /** Whether the delete at [site] provably never reaches a member of [name], or a fault in Velle stands in for the answer. */
 internal fun Validator.deleteExcludes(site: DeleteSite, name: String): Boolean = deleteReaching(site, name).checkAddsNothing
@@ -72,4 +98,4 @@ private fun Validator.conditionScope(condition: RefExpr): String? =
 
 /** How a diagnostic names a delete: the rule, the shape, and the statement as written. */
 internal fun Validator.deleteSiteLabel(site: DeleteSite) =
-    "rule '${site.rule.name}' deletes a '${site.shape}' ('delete ${Printer.expr(site.stmt.target)}')"
+    "rule '${site.rule.name}' deletes a '${site.shape}' ('delete ${Printer.deletion(site.stmt)}')"

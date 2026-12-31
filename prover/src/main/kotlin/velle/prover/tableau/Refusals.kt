@@ -464,7 +464,7 @@ class Refusals(
         override val decl: RuleDecl = resolved.decl
         override val subject: String? = resolved.bases.singleOrNull()
         val refinedAs: String? = (decl.condition as? RefName)?.name?.takeIf { it in model.refinements }
-        override val body = bodyOf(decl.body)
+        override val body = bodyOf(decl.body) { deletion -> deletesSeveral(model, subject, deletion) }
         val trigger: Condition = conditions.expanded(resolved.condition)
         val booksRead = subject != null && readsBooks(this)
         val moment get() = if (booksRead) Moment.AtArrival else Moment.DuringTransaction
@@ -2352,6 +2352,8 @@ class Refusals(
             for (d in ctx.body.deletes) {
                 val text = "the deletion of ${Printer.expr(d.item.target)}"
                 if (d.item.target.root in made) continue
+                // a delete of the records of a collection is judged against the gate by the compiler, which reads the delete's filter
+                if (deletesSeveral(model, ctx.subject, d.item)) continue
                 val gates = declared.filter { it.kind == GateKind.UNDELETABLE }
                 val fromWrites = writes.deletes.filter { w -> w.rule == ctx.name && w.written == Printer.expr(d.item.target) }.flatMap { w -> w.shapes }.toSet()
                 val answers = askGates(ctx, text, null, gates) { ctx.value(d.item.target) } ?: unresolvedGate(ctx, text, null, gates, fromWrites)

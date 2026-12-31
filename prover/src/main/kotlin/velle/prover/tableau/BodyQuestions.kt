@@ -146,7 +146,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * several bases, and the question is asked once for each.
      */
     private inner class GuardRule(override val name: String, override val subject: String, override val decl: RuleDecl, condition: velle.RefExpr) : BodyRule {
-        override val body = bodyOf(decl.body)
+        override val body = bodyOf(decl.body) { deletion -> deletesSeveral(model, subject, deletion) }
 
         /** The test [expr], read as a condition about the record of the rule. */
         fun conditionOf(expr: velle.Expr): Condition {

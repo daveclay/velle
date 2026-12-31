@@ -81,7 +81,7 @@ object Printer {
             ThenMarker -> append("${indent}then\n")
             is Assignment -> append("$indent${assignmentTarget(it)} = ${expr(it.value)}\n")
             is Creation -> append("$indent${creation(it)}\n")
-            is DeleteStmt -> append("${indent}delete ${expr(it.target)}\n")
+            is DeleteStmt -> append("${indent}delete ${deletion(it)}\n")
             is ForEach -> {
                 append("${indent}for each ${it.bindings.joinToString(", ") { b -> loopBinding(b) }} {\n")
                 body(it.body, "$indent    ")
@@ -159,6 +159,10 @@ object Printer {
     private fun escapeRun(text: String): String = text
         .replace("\\", "\\\\").replace("\"", "\\\"").replace("\${", "\\\${")
         .replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
+
+    /** A delete's target as written: the path, or the path and its filter in parentheses. */
+    fun deletion(deletion: DeleteStmt): String =
+        deletion.filter?.let { filter -> "(${expr(deletion.target)} where ${expr(filter)})" } ?: expr(deletion.target)
 
     fun expr(e: Expr): String = when (e) {
         is IntLit -> e.value.toString()

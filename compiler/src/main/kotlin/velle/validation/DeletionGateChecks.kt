@@ -32,10 +32,14 @@ internal fun Validator.checkUndeletable() {
  */
 private fun Validator.checkGatedDelete(site: DeleteSite, refinementName: String) {
     val whatTheRuleDoes = "${deleteSiteLabel(site)}, but a member of '$refinementName' is undeletable"
-    val fix = "Condition the rule so it deletes only records outside '$refinementName', such as " +
+    val several = deletesSeveral(site)
+    val fix = if (several) "Filter the delete so it deletes only records outside '$refinementName', such as " +
+        "'delete (${Printer.expr(site.stmt.target)} where not $refinementName)' (Reference §12)"
+        else "Condition the rule so it deletes only records outside '$refinementName', such as " +
         "'not (${Printer.expr(site.stmt.target)} is $refinementName)', so a refused delete is kept as data " +
         "(Reference §8, \"Frozen fields\")"
-    val gate = if (refinementName in model.shapes) GateVerdict.NotAsked
+    // the prover's gate question follows a delete of one record; a delete of a collection's records is judged here
+    val gate = if (refinementName in model.shapes || several) GateVerdict.NotAsked
         else conditions.gateVerdict(GateQuestion(site.rule.name, refinementName, Printer.expr(site.stmt.target)))
     when (gate) {
         GateVerdict.NeverMeetsAMember -> return

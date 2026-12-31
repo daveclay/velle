@@ -141,7 +141,7 @@ The choice is made per field. "The email changed" is an assignment. "The email c
 
 ## Deletion (`delete`)
 
-A rule body may contain three kinds of statement: an assignment, the creation of a record, and `delete <path>`. The delete removes one record from the state at the rule's commit.
+A rule body may contain three kinds of statement: an assignment, the creation of a record, and `delete <path>`. The delete removes one record, or each record of a collection, from the state at the rule's commit.
 
 A marketplace lets a seller discard a draft listing. The listing is removed, and the business keeps a note of what was discarded and why. From `examples/moderation/moderation.velle`:
 
@@ -182,13 +182,42 @@ rule ApplyDiscard when (DiscardDraft where listing is Draft) {
 
 What you can and cannot write:
 
-- The target is one record, named by a fixed path such as `delete this` or `delete listing`, never a collection. To delete several records, write a rule whose subject is each one; it fires once per record ([§16](Reference-16-Sweeps)).
+- The target is one record, named by a fixed path such as `delete this` or `delete listing`, or the records of a collection, such as `delete seller.listings`. See "Deleting the records of a collection" below.
 - A rule may read the record it deletes, and create other records from what it reads, in the same commit.
 - A commit may not both assign a field of a record and delete that record.
 - A deletion leaves nothing behind: no tombstone, no `is deleted` test, no link still pointing at the deleted record. To remember a deletion, create a record for it, as `DiscardRecord` does. To react to one, use `when deleted` ([§13](Reference-13-Exit-triggers#deletion-as-a-second-exit-cause-when-deleted)).
 - A refinement may declare `undeletable`, which forbids deleting a record while it is a member. It is written where `frozen` is written ([§8](Reference-08-Refinements#frozen-fields-frozen)).
 
 Delete current-state records such as a `Customer` or a `Listing`. Records of something that happened, such as a committed act or a `DiscardRecord`, are kept.
+
+### Deleting the records of a collection
+
+A delete whose path goes through a collection deletes every record of the collection, in the one commit. "When a seller closes, the seller's listings go too":
+
+```
+act Seller {
+    name: text
+}
+
+act Listing {
+    title: text
+    price: integer
+    seller: one Seller? initially required    -- required at creation; absent once the seller is deleted
+}
+
+transient act CloseSeller {
+    seller: one Seller
+}
+
+rule ApplyClose when CloseSeller {
+    delete seller.listings                    -- deletes each listing of the seller
+}
+```
+
+- `seller.listings` is the collection of listings that point at the seller. The compiler judges the delete as a delete of each listing.
+- To delete some of the records, filter the collection: `delete (seller.listings where price <= 100)`. A name in the filter reads each listing, as in any filter ([§10](Reference-10-Predicate-expressions)), and `this` is the record the rule fires for.
+- A filter belongs on a collection. A filter on one record, `delete (seller where closing)`, is refused; write the test in the rule's condition.
+- The checks of deleting a record judge each record of the collection. When any listing could be in an `undeletable` refinement, the delete is refused, and the filter is the fix: `delete (seller.listings where not PricedListing)`.
 
 ### Deleting a record that others point at
 
@@ -225,7 +254,7 @@ What the author may write about a held record:
 - **Record the refusal.** Condition the deleting rule on `seller is not held`, and write a second rule on `seller is held` that creates a record of the act that was turned away.
 - **Delete the pointing record too.** A rule that deletes the payout and the seller in one body leaves nothing pointing.
 
-A rule that runs on a schedule has no act to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too.
+A rule that runs on a schedule has no act to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too. A rule on a schedule that deletes through a collection of records that others may point at is refused unless the rule deletes the pointing records too, since any record of the collection could be held.
 
 An act may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
 
@@ -255,9 +284,9 @@ rule ApplyHandOver when HandOverAndClose {
 - **Rejects** two assignments to the same field whose triggers could fire from one commit, unless it proves their conditions never hold for one record, however they are written: `amount > 100` and `amount < 101` never do. It names both rules, and either a record that fires both or the expression it does not work out ([checks.md, V1](checks#v1--one-writer-disjointness)).
 - **Rejects** an assignment in a shape body.
 - **Rejects** assigning a value of another type than the field's, `note.locked = 5` on a `boolean`, and assigning a value that may be absent by declaration to a required field, naming the `is some` test to write or the `?` to declare ([checks.md, F2](checks#f2--type-checking)).
-- **Rejects** a `delete` whose target is a collection or a transient act, two deletes of one record in one commit, and a commit that both assigns a field of a record and deletes it ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
+- **Rejects** a `delete` whose target is a value or a transient act, a filter on a delete of one record, two deletes of one record in one rule body, and a body that both assigns a field of a record and deletes the record. Two rules that one commit sets off, one deleting records of a shape and the other writing or deleting records of the same shape, are rejected unless the compiler proves that the two never name one record ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
 - **Rejects** a rule on a schedule, or behind `after commit`, that deletes a record a required `one` link can point at, unless the rule's own condition says `is not held` or the rule deletes the pointing record as well. Links that let go need nothing. There is no cascade. It also rejects a rule that deletes the record a required link points at while keeping the record that holds the link, `delete payout.seller`, since every act that fires the rule would be turned away ([checks.md, V24](checks#v24--referential-completeness-coarse)).
-- **Rejects** a delete when a `not exists` guard or a singular `(Shape for ...)` read depends on the deleted shape, unless the deleting rule's condition provably excludes those records ([checks.md, V25](checks#v25--existence-dependency-coarse)). A delete by a rule on a schedule, or behind `after commit`, is also rejected when a `never` forbids the delete for a record the rule applies to ([V26](checks#v26--deleters-join-never-induction)).
+- **Rejects** a delete when a `not exists` guard or a singular `(Shape for ...)` read depends on the deleted shape, unless the deleting rule's condition provably excludes those records. When the compiler cannot tell, the delete is rejected ([checks.md, V25](checks#v25--existence-dependency-coarse)). A delete by a rule on a schedule, or behind `after commit`, is also rejected when a `never` forbids the delete for a record the rule applies to ([V26](checks#v26--deleters-join-never-induction)).
 - **Rejects** a delete that could reach a record in an `undeletable` refinement. The usual fix is to trigger the deleting rule on the deletable subset, as `ApplyDiscard` does with `Draft` ([checks.md, V27](checks#v27--the-deletion-gate)).
 - **Rejects** a `when leaving` rule with `after commit` or a schedule that a deletion could hand a record that no longer exists ([checks.md, V28](checks#v28--deletion-stranding)).
 - **Warns** when `undeletable` is declared where no rule could delete the record anyway ([checks.md, A2](checks#a2--dead-machinery)).
