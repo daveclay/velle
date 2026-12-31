@@ -643,7 +643,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             val base = allOf.shape
             for ((index, conjunct) in conjuncts.withIndex()) {
                 val correlated = correlation(conjunct, base, scope, inner) ?: continue
-                source = Related(correlated.first, correlated.second)
+                source = Related(correlated.record, correlated.relationship)
                 conjuncts = conjuncts.filterIndexed { otherIndex, _ -> otherIndex != index }
                 break
             }
@@ -716,13 +716,19 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         }.map { it.name }
     }
 
+    /** The two sides of an equality as written, read one way round: the side that may be the field, and the other side. */
+    private data class SidesOfEquality(val fieldSide: Expr, val otherSide: Expr)
+
+    /** A record in the outer scope, [record], and the backward [relationship] that a filter's correlation with the record stands for. */
+    private data class Correlation(val record: Value, val relationship: Relationship)
+
     /**
      * Reads a conjunct `f == record` where `f` is a bare to-one field of [shape] and `record` is a
      * record in the outer scope. Returns the record and the backward relationship that it stands for.
      */
-    private fun correlation(conjunct: Expr, shape: String, outer: Scope, inner: Scope): Pair<Value, Relationship>? {
+    private fun correlation(conjunct: Expr, shape: String, outer: Scope, inner: Scope): Correlation? {
         if (conjunct !is Binary || conjunct.op != "==") return null
-        for ((fieldSide, otherSide) in listOf(conjunct.left to conjunct.right, conjunct.right to conjunct.left)) {
+        for ((fieldSide, otherSide) in listOf(SidesOfEquality(conjunct.left, conjunct.right), SidesOfEquality(conjunct.right, conjunct.left))) {
             if (fieldSide !is PathExpr || fieldSide.segs.isNotEmpty() || otherSide !is PathExpr) continue
             val name = fieldSide.root
             if (name == "this" || name in inner.aliases || name.first().isUpperCase()) continue
@@ -734,7 +740,7 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             // The other side is read in the outer scope, because the record ends up in Related.from, which sits outside the collection.
             val other = (path(otherSide, outer) as? PathValue)?.value ?: continue
             if (shapeOf(other) == null) continue
-            return other to Relationship(shape, name, target, Direction.BACKWARD, false)
+            return Correlation(other, Relationship(shape, name, target, Direction.BACKWARD, false))
         }
         return null
     }
