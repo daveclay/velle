@@ -173,3 +173,4 @@ what to expect:
 | `80-act-parts-change-and-remove-accepted` | the rule on the act deletes the items the act points at, a rule on a part writes an item, and one act names one item in both | validates, though V23 (what a delete may name) is stated to refuse the pair; the runtime fails with an internal error | OQ345 |
 | `80-act-parts-change-twice-accepted` | a rule on a part writes the item the part points at, and two parts of one act name one item | validates; the last change wins | OQ345 |
 | `80-act-parts-remove-twice-accepted` | a rule on a part deletes the item the part points at, and two parts of one act name one item | validates; OQ345 says what the runtime does | OQ345 |
+| `80-act-parts-two-kinds-write-accepted` | two rules on two kinds of part write one field, and one act names one item in a part of each kind | validates, though V1 (two changes meet at one commit) is stated to refuse the pair; the last change wins | OQ345 |
