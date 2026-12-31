@@ -224,7 +224,7 @@ stateDiagram-v2
     RefusedDueChange --> [*] : RecordDueChangeRefusal — inserts DueChangeRefusal
 ```
 
-The two guards exclude each other and between them cover every ChangeDueDate, so every ChangeDueDate takes exactly one branch: each request gets a decision.
+The two guards exclude each other and between them cover every ChangeDueDate, so every ChangeDueDate takes exactly one branch: each act gets a decision.
 
 ## Rule graph
 
