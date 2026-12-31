@@ -59,64 +59,102 @@ internal const val NANOS_PER_DAY = 86_400_000_000_000L
 /** One second, in days. */
 internal val SECOND = Rational.of(1, 86400)
 
-/**
- * A value written as `const + sum(coefficient * unknown)`. Dates and date-times are counted in days, and durations are counted in days too,
- * so that `issued + 30 days` is the unknown `issued` plus the constant 30.
- */
-internal class Lin private constructor(val kind: Kind, val const: Rational, private val coefficientByAtom: Map<Atom, Rational>) {
-    /** The terms of the expression, in the order that their unknowns first appeared. */
+/** The coefficient of each unknown of a [Lin], in the order that the unknowns first appeared. No coefficient is zero. */
+private class Coefficients private constructor(private val coefficientByAtom: LinkedHashMap<Atom, Rational>) {
+    /** The terms, in the order that their unknowns first appeared. */
     val terms: List<LinearTerm> get() = coefficientByAtom.map { (atom, coefficient) -> LinearTerm(atom, coefficient) }
 
-    val isConstant: Boolean get() = coefficientByAtom.isEmpty()
+    /** The unknowns that have a coefficient. */
+    val atoms: Set<Atom> get() = coefficientByAtom.keys
 
-    operator fun plus(other: Lin) = combine(other, Rational.ONE)
-    operator fun minus(other: Lin) = combine(other, -Rational.ONE)
+    fun isEmpty(): Boolean = coefficientByAtom.isEmpty()
 
-    private fun combine(other: Lin, sign: Rational): Lin {
+    /** Whether every term meets [test], given its unknown and its coefficient. */
+    fun all(test: (Atom, Rational) -> Boolean): Boolean = coefficientByAtom.all { (atom, coefficient) -> test(atom, coefficient) }
+
+    /** These coefficients with [sign] times each coefficient of [other] added, leaving out an unknown whose coefficient becomes zero. */
+    fun plus(other: Coefficients, sign: Rational): Coefficients {
         val combinedTerms = LinkedHashMap(coefficientByAtom)
         for ((atom, coefficient) in other.coefficientByAtom) {
             val sum = (combinedTerms[atom] ?: Rational.ZERO) + coefficient * sign
             if (sum.isZero) combinedTerms.remove(atom) else combinedTerms[atom] = sum
         }
-        return Lin(kind, const + other.const * sign, combinedTerms)
+        return Coefficients(combinedTerms)
     }
+
+    /** Each coefficient times [factor], which is not zero. */
+    fun scaled(factor: Rational): Coefficients =
+        Coefficients(coefficientByAtom.entries.associateTo(LinkedHashMap()) { (atom, coefficient) -> atom to coefficient * factor })
+
+    companion object {
+        /** No unknown. */
+        val NONE = Coefficients(LinkedHashMap())
+
+        /** The one unknown [atom], with [coefficient]. */
+        fun of(atom: Atom, coefficient: Rational): Coefficients = Coefficients(linkedMapOf(atom to coefficient))
+    }
+}
+
+/**
+ * A value written as `const + sum(coefficient * unknown)`. Dates and date-times are counted in days, and durations are counted in days too,
+ * so that `issued + 30 days` is the unknown `issued` plus the constant 30.
+ */
+internal class Lin private constructor(val kind: Kind, val const: Rational, private val coefficients: Coefficients) {
+    /** The terms of the expression, in the order that their unknowns first appeared. */
+    val terms: List<LinearTerm> get() = coefficients.terms
+
+    val isConstant: Boolean get() = coefficients.isEmpty()
+
+    operator fun plus(other: Lin) = combine(other, Rational.ONE)
+    operator fun minus(other: Lin) = combine(other, -Rational.ONE)
+
+    private fun combine(other: Lin, sign: Rational): Lin =
+        Lin(kind, const + other.const * sign, coefficients.plus(other.coefficients, sign))
 
     operator fun unaryMinus() = scaled(-Rational.ONE)
 
-    fun withKind(newKind: Kind) = Lin(newKind, const, coefficientByAtom)
+    fun withKind(newKind: Kind) = Lin(newKind, const, coefficients)
 
     fun scaled(factor: Rational): Lin =
-        if (factor.isZero) Lin.constant(kind, Rational.ZERO) else Lin(kind, const * factor, coefficientByAtom.mapValues { it.value * factor })
+        if (factor.isZero) Lin.constant(kind, Rational.ZERO) else Lin(kind, const * factor, coefficients.scaled(factor))
 
     /** Whether the whole expression is certainly a whole number. */
-    val isWhole: Boolean get() = const.isInteger && coefficientByAtom.all { (atom, coefficient) -> atom.whole && coefficient.isInteger }
+    val isWhole: Boolean get() = const.isInteger && coefficients.all { atom, coefficient -> atom.whole && coefficient.isInteger }
 
     /** Whether the whole expression is certainly a whole number of seconds, for an expression that counts a duration in days. */
-    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && coefficientByAtom.all { (atom, coefficient) -> atom.wholeSeconds && coefficient.isInteger }
+    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && coefficients.all { atom, coefficient -> atom.wholeSeconds && coefficient.isInteger }
 
-    val atoms: Set<Atom> get() = coefficientByAtom.keys
+    val atoms: Set<Atom> get() = coefficients.atoms
 
     companion object {
         /** The constant [amount] of [kind], with no unknown. */
-        fun constant(kind: Kind, amount: Rational): Lin = Lin(kind, amount, emptyMap())
+        fun constant(kind: Kind, amount: Rational): Lin = Lin(kind, amount, Coefficients.NONE)
 
         /** [coefficient] times the unknown [atom], plus [amount]. */
-        fun ofAtom(kind: Kind, atom: Atom, coefficient: Rational = Rational.ONE, amount: Rational = Rational.ZERO): Lin = Lin(kind, amount, mapOf(atom to coefficient))
+        fun ofAtom(kind: Kind, atom: Atom, coefficient: Rational = Rational.ONE, amount: Rational = Rational.ZERO): Lin = Lin(kind, amount, Coefficients.of(atom, coefficient))
     }
 }
 
 /** One term of a linear expression: [coefficient] times the unknown [atom]. */
 internal data class LinearTerm(val atom: Atom, val coefficient: Rational)
 
+/** The unknown that each value read so far became, so that the same value always becomes the same [Atom]. */
+private class AtomOfValue {
+    private val atomByValue = HashMap<Value, Atom>()
+
+    /** The unknown that [value] became, or the one [making] gives, which is then kept for the value. */
+    fun atomFor(value: Value, making: () -> Atom): Atom = atomByValue.getOrPut(value, making)
+}
+
 /** Turns a [Value] into a [Lin]. The same unknown always becomes the same [Atom], because atoms are looked up by value. */
 internal class Linearizer(
     /** The unit calls and the differences of two moments that the branch holds the defining fact of. See [UnitCalls] and [MomentDifferences]. */
     private val unitFacts: Set<Value> = emptySet(),
 ) {
-    private val atoms = HashMap<Value, Atom>()
+    private val atoms = AtomOfValue()
 
     private fun atom(value: Value, kind: Kind, whole: Boolean, exact: Boolean, wholeSeconds: Boolean = false): Lin {
-        val atom = atoms.getOrPut(value) { Atom(value, kind, whole, exact, wholeSeconds) }
+        val atom = atoms.atomFor(value) { Atom(value, kind, whole, exact, wholeSeconds) }
         return Lin.ofAtom(kind, atom)
     }
 
