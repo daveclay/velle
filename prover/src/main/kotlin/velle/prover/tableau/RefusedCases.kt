@@ -154,11 +154,16 @@ internal class CaseDescriber(private val conditions: Conditions) {
 
         val general = mutableListOf<String>()
         val perNode = LinkedHashMap<Int, MutableList<String>>()
-        val others = LinkedHashMap<Int, MutableList<String>>()
+        val differentRecords = LinkedHashMap<Int, MutableList<String>>()
         for (fact in kept) {
             val ids = mentioned(fact.cond).map { branch.placeholder(it).id }.filter { it in existential }
             val home = ids.maxOrNull()
             if (home != null) inCase += home
+            val differentRecord = home?.let { differentRecordText(branch, fact.cond, it, shortest) }
+            if (home != null && differentRecord != null) {
+                differentRecords.getOrPut(home) { mutableListOf() } += differentRecord
+                continue
+            }
             val text = render(branch, fact.cond, home, shortest) ?: continue
             if (home == null) general += text else perNode.getOrPut(home) { mutableListOf() } += text
         }
@@ -180,7 +185,8 @@ internal class CaseDescriber(private val conditions: Conditions) {
         clauses += general.distinct()
         for (id in inCase) {
             val kind = refinements[id]?.first ?: branch.nodes.getValue(id).shape
-            val items = (perNode[id].orEmpty() + others[id].orEmpty()).distinct().sortedBy { it.startsWith("is a different record") }
+            // The clauses that say the record is a different record from another come last.
+            val items = perNode[id].orEmpty().distinct() + differentRecords[id].orEmpty().distinct()
             clauses += if (items.isEmpty()) "there is an existing $kind" else "an existing $kind ${joined(items)}"
         }
         return clauses
@@ -195,7 +201,21 @@ internal class CaseDescriber(private val conditions: Conditions) {
     }
 
     /**
-     * The text of one fact. A fact about [home] (the existing record that the clause is about) is a verb phrase that follows "an existing Shape", such as "has a slot at or below this.slot".
+     * The verb phrase of a fact about [home] that says the existing record is a different record from another, such as "is a different record from
+     * this.owner", or null when the fact says something else.
+     */
+    private fun differentRecordText(branch: Branch, fact: Condition, home: Int, shortest: ShortestPaths): String? {
+        val condition = oriented(branch, fact, home, shortest)
+        val names = { placeholder: Placeholder -> if (placeholder.id == home) "\u0001" else shortest.nameOf(branch, placeholder.id) }
+        fun isHome(value: Value) = isRecordNode(value) && ((value as RecordValue).record as Placeholder).id == home
+        if (condition !is Compare || condition.op != CompareOp.NE) return null
+        if (isRecordNode(condition.left) && isHome(condition.left)) return "is a different record from ${phrase(condition.right, names)}"
+        if (isRecordNode(condition.right) && isHome(condition.right)) return "is a different record from ${phrase(condition.left, names)}"
+        return null
+    }
+
+    /**
+     * The text of one fact that [differentRecordText] does not give. A fact about [home] (the existing record that the clause is about) is a verb phrase that follows "an existing Shape", such as "has a slot at or below this.slot".
      * A fact about the whole case ([home] is null) is a full sentence. Null for a fact that has no useful text.
      */
     private fun render(branch: Branch, fact: Condition, home: Int?, shortest: ShortestPaths): String? {
@@ -203,12 +223,6 @@ internal class CaseDescriber(private val conditions: Conditions) {
         val names = { placeholder: Placeholder -> if (placeholder.id == home) "\u0001" else shortest.nameOf(branch, placeholder.id) }
         fun isHome(value: Value) = home != null && isRecordNode(value) && ((value as RecordValue).record as Placeholder).id == home
         fun homeField(value: Value): String? = (value as? Field)?.takeIf { isHome(it.of) && !it.derived }?.name
-        if (condition is Compare && condition.op == CompareOp.NE && home != null && isRecordNode(condition.left) && isHome(condition.left)) {
-            return "is a different record from ${phrase(condition.right, names)}"
-        }
-        if (condition is Compare && condition.op == CompareOp.NE && home != null && isRecordNode(condition.right) && isHome(condition.right)) {
-            return "is a different record from ${phrase(condition.left, names)}"
-        }
         if (home == null) {
             return when {
                 condition is Not && condition.inner is InRefinement -> "${phrase((condition.inner as InRefinement).record, names)} is not ${article((condition.inner as InRefinement).name)}"
