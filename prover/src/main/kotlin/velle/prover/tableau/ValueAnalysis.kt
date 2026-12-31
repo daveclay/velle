@@ -167,19 +167,21 @@ internal class ValueAnalysis(
      * values without any set of whole-number values being found, or the branch has more `!=` comparisons than the reasoning
      * checks. The list is empty when a set of values that meets every comparison was found.
      */
-    fun limitations(): List<String> {
+    fun limitations(): List<Limitation> {
         val analysis = analysis()
         if (analysis.contradiction != null) return emptyList()
         return buildList {
-            if (!analysis.witness) {
-                add(
-                    if (analysis.unknowns.any { it.step != null }) "the comparisons can hold over fractions, but no ${valuesWithStep(analysis.unknowns)} that meet them all were found"
-                    else "no values that meet all the comparisons were found",
-                )
-            }
-            if (analysis.unchecked > 0) add("${analysis.unchecked} comparisons with != beyond the $MAX_SPLITS that the reasoning checks")
-            equalities.limitation?.let { add(it) }
+            if (!analysis.witness) add(noWitness(analysis.unknowns))
+            if (analysis.unchecked > 0) add(Limitation(LimitationKind.TOO_MANY_DISEQUALITIES, "${analysis.unchecked} comparisons with != beyond the $MAX_SPLITS that the reasoning checks"))
+            equalities.limitation?.let { said -> add(Limitation(LimitationKind.NO_VALUES, said)) }
         }
+    }
+
+    /** The limitation of a branch whose comparisons have no witness, by the kind of values that the solver looked for among [unknowns]. */
+    private fun noWitness(unknowns: List<Atom>): Limitation {
+        if (unknowns.none { unknown -> unknown.step != null }) return Limitation(LimitationKind.NO_VALUES, "no values that meet all the comparisons were found")
+        val kind = if (unknowns.any { unknown -> unknown.whole }) LimitationKind.NO_WHOLE_NUMBER_VALUES else LimitationKind.NO_WHOLE_SECOND_VALUES
+        return Limitation(kind, "the comparisons can hold over fractions, but no ${valuesWithStep(unknowns)} that meet them all were found")
     }
 
     /** The values of a witness for the facts, or null when no witness was found. Throws what [check] throws when the facts clash. */
@@ -196,7 +198,7 @@ internal class ValueAnalysis(
         check()
         val values = analysis().values
         if (values != null) ClosedSolution.Solved(ChosenNumbers(values))
-        else ClosedSolution.Unsolved(ClosingFailure.NO_WITNESS, limitations().firstOrNull() ?: "no values that meet all the comparisons were found")
+        else ClosedSolution.Unsolved(ClosingFailure.NO_WITNESS, limitations().firstOrNull()?.said ?: "no values that meet all the comparisons were found")
     } catch (clash: Clash) {
         ClosedSolution.Unsolved(ClosingFailure.INFEASIBLE, clash.sentences.joinToString(" "))
     } catch (limit: LimitReached) {

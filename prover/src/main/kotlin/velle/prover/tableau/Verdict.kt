@@ -35,7 +35,7 @@ sealed interface Verdict {
         /** Every condition in the labels of the branch, so that a report can see which collections the branch reads. */
         val branch: List<velle.prover.conditions.Condition> = emptyList(),
         /** The reasons, other than a condition, why the branch is not called possible. */
-        val limitations: List<String> = emptyList(),
+        val limitations: List<Limitation> = emptyList(),
         /** When the closing step tried to build a checked example and failed, the reason, in words. */
         val closing: String? = null,
     ) : Verdict
@@ -49,6 +49,24 @@ data class CaseExplanation(val label: String, val explanation: List<String>)
 
 /** The most cases that a verdict lists. A longer list would be too long to read. */
 internal const val MAX_CASES = 12
+
+/** A reason, other than a condition, why a branch with no clash is not called possible: the kind of the reason, and the sentence that says the reason. */
+data class Limitation(val kind: LimitationKind, val said: String)
+
+/** The kinds of [Limitation]. */
+enum class LimitationKind {
+    /** The comparisons can hold over fractions, but no whole-number values that meet them all were found. */
+    NO_WHOLE_NUMBER_VALUES,
+
+    /** The comparisons can hold over fractions, but no whole-second values of a duration that meet them all were found. */
+    NO_WHOLE_SECOND_VALUES,
+
+    /** No values that meet all the comparisons were found, for another reason, such as texts that cannot all be told apart. */
+    NO_VALUES,
+
+    /** The branch has more `!=` comparisons than the reasoning checks. */
+    TOO_MANY_DISEQUALITIES,
+}
 
 /** A condition that the tableau does not reason about exactly, with the sentence that says it. */
 data class Blocker(val condition: velle.prover.conditions.Condition, val said: String)

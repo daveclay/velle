@@ -1061,8 +1061,8 @@ private class Search(
     // ── The answer ──────────────────────────────────────────────────────────
 
     /** What the tableau does not understand exactly about a finished branch. The branch is exact when [opaque] is empty. */
-    private class Findings(val everything: List<Condition>, val blockers: List<Blocker>, val limitations: List<String>) {
-        val opaque: List<String> = (blockers.map { it.said } + limitations).distinct()
+    private class Findings(val everything: List<Condition>, val blockers: List<Blocker>, val limitations: List<Limitation>) {
+        val opaque: List<String> = (blockers.map { it.said } + limitations.map { limitation -> limitation.said }).distinct()
     }
 
     private fun findings(branch: Branch): Findings {
