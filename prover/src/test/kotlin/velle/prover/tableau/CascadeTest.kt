@@ -135,6 +135,8 @@ class CascadeTest {
     fun `the same rule on commit is only could not tell, because the other rule may still be waiting`() {
         val f = only(active + "rule Fee when Active { balance = -1 }", "Fee", RefusalKind.COULD_NOT_TELL)
         assertTrue("Reset" in f.reason, f.reason)
+        // The finding carries the cause as a kind, so the checker never looks for the words of the reason.
+        assertEquals(CouldNotTellCause.FIRING_MAY_BE_WAITING, f.couldNotTellCause)
     }
 
     @Test

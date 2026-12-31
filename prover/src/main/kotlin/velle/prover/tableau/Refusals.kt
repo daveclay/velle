@@ -87,6 +87,12 @@ enum class RefusalKind(val word: String) {
     SAFE("safe"),
 }
 
+/** What kept the tableau from telling, for a finding of [RefusalKind.COULD_NOT_TELL] whose cause the checker acts on. */
+enum class CouldNotTellCause {
+    /** The tableau found an error, but a firing that may still be waiting to run in the same transaction moves what the constraint reads. */
+    FIRING_MAY_BE_WAITING,
+}
+
 /** One answer: the rule [rule], the constraint [constraint], and the write [write] that moves the constraint. */
 data class RefusalFinding(
     val rule: String,
@@ -133,6 +139,8 @@ data class RefusalFinding(
     val suspected: RefusalKind? = null,
     /** The refused inputs described as conditions, when the question could list them. Null when no list was made. */
     val refusedCases: RefusedCases? = null,
+    /** For [RefusalKind.COULD_NOT_TELL]: what kept the tableau from telling, when the checker acts on the cause. Null for every other cause and every other kind. */
+    val couldNotTellCause: CouldNotTellCause? = null,
 )
 
 /**
@@ -431,6 +439,7 @@ class Refusals(
                 !isError -> finding
                 else -> finding.copy(
                     kind = RefusalKind.COULD_NOT_TELL,
+                    couldNotTellCause = null,
                     suspected = finding.kind,
                     witnessSearch = result,
                     reason = demotedReason(finding, result),
@@ -549,7 +558,7 @@ class Refusals(
             else -> {
                 // A consequence or a sibling that only helps cannot make the rule unsafe, but can change a refused state into an accepted one, so the tree decides the findings that the single write leaves open.
                 val single = answer(ctx, constraint.label, constraint, moves)
-                val left = single.kind == RefusalKind.ERROR || single.kind == RefusalKind.REFUSED_AT_END || (single.kind == RefusalKind.COULD_NOT_TELL && waitingMark in single.reason)
+                val left = single.kind == RefusalKind.ERROR || single.kind == RefusalKind.REFUSED_AT_END || (single.kind == RefusalKind.COULD_NOT_TELL && single.couldNotTellCause == CouldNotTellCause.FIRING_MAY_BE_WAITING)
                 if ((onlyHelps.intersect(cascadeOf(ruleName)).isNotEmpty() || withSiblings) && left) followCascade(ctx, constraint, withSiblings) else single
             }
         }
@@ -1244,6 +1253,7 @@ class Refusals(
         val exit = if (ctx.decl.trigger.exit) " The rule fires when a record leaves a state or is deleted, so the question assumes nothing about the record that the rule reads." else ""
         val error = finding.copy(
             kind = RefusalKind.SCHEDULED_ERROR,
+            couldNotTellCause = null,
             reason = "The rule names a schedule, so a tick fires the rule with nobody waiting for the answer. A firing for a record that meets the condition of the rule on settled books can leave a state that the constraint refuses, " +
                 "and no rule that the rule sets off changes what the constraint reads, so the transaction of the tick can end in that state. A refused firing comes back at every tick until someone fixes the record or the spec.$exit",
             attention = null, inputCondition = null, ranges = emptyList(), complementWitness = null, complementCheck = null, someFiringSucceeds = true,
@@ -1258,7 +1268,7 @@ class Refusals(
     private fun cutByConsequence(ctx: RuleContext, finding: RefusalFinding, movers: Set<String>, kinds: Set<RefusalKind>): RefusalFinding {
         val followed = movers.intersect(cascadeOf(ctx.name)).sorted()
         if (followed.isEmpty() || finding.kind !in kinds) return finding
-        return finding.copy(kind = RefusalKind.COULD_NOT_TELL, reason = "A rule that the rule sets off (${followed.joinToString(", ")}) also moves what the constraint reads, and the first version does not follow the consequence of this write, so the path is cut here.",
+        return finding.copy(kind = RefusalKind.COULD_NOT_TELL, couldNotTellCause = null, reason = "A rule that the rule sets off (${followed.joinToString(", ")}) also moves what the constraint reads, and the first version does not follow the consequence of this write, so the path is cut here.",
             witness = null, witnessExample = null, witnessCheck = null, complementCheck = null, runCheck = null, runReport = null, complementRunCheck = null, complementRunReport = null,
             attention = null, inputCondition = null, ranges = emptyList(), complementWitness = null)
     }
@@ -2053,15 +2063,13 @@ class Refusals(
         if (waiting.isEmpty()) return finding
         return finding.copy(
             kind = RefusalKind.COULD_NOT_TELL,
-            reason = "Every firing of the rule that the tableau followed ends the transaction in a state that the constraint refuses. However, ${waiting.joinToString(", ")} $waitingMark in the same transaction, " +
+            couldNotTellCause = CouldNotTellCause.FIRING_MAY_BE_WAITING,
+            reason = "Every firing of the rule that the tableau followed ends the transaction in a state that the constraint refuses. However, ${waiting.joinToString(", ")} may still be waiting to run in the same transaction, " +
                 "and ${if (waiting.size == 1) "that rule moves" else "those rules move"} what the constraint reads, so the tableau cannot tell whether a later firing changes the state back.",
             witness = null, witnessExample = null, witnessCheck = null, complementCheck = null, runCheck = null, runReport = null,
             complementRunCheck = null, complementRunReport = null, attention = null, inputCondition = null, ranges = emptyList(), complementWitness = null,
         )
     }
-
-    /** The words in the reason of a finding that a firing which may still be waiting turned into "could not tell". */
-    private val waitingMark = "may still be waiting to run"
 
     /** For each rule, the rules that may still have a firing to run after a firing of the rule (see [waitingFor]). */
     private val waitingRulesOfRule = KeptAnswers<RuleQuestion, Set<String>>()
