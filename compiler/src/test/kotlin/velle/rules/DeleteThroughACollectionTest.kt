@@ -95,6 +95,64 @@ class DeleteThroughACollectionTest {
             "expected a V24 naming the Shipment that may point at a line item, got: $found")
     }
 
+    /** A nightly sweep of closing orders whose line items a Shipment may point at, with the free and held refinements. */
+    private fun nightlySweep(deleteStatement: String) = """
+        act Order { code: text, closing: boolean initially false }
+        act LineItem { order: one Order? initially required, sku: text }
+        act Shipment { item: one LineItem }
+        shape FreeLineItem = LineItem where this is not held
+        shape HeldLineItem = LineItem where this is held
+        rule SweepClosing when (Order where closing) on Nightly { $deleteStatement }
+    """.trimIndent()
+
+    private fun heldRecordRefusals(deleteStatement: String): List<Diagnostic> =
+        diagnostics(nightlySweep(deleteStatement)).filter { diagnostic -> diagnostic.code == "V24" }
+
+    @Test
+    fun `a nightly delete filtered to a refinement of the records not held is accepted`() {
+        val found = heldRecordRefusals("delete (lineItems where FreeLineItem)")
+        assertTrue(found.isEmpty(), "expected no V24, got: $found")
+    }
+
+    @Test
+    fun `a nightly delete filtered to the records outside a refinement of the held records is accepted`() {
+        val found = heldRecordRefusals("delete (lineItems where not HeldLineItem)")
+        assertTrue(found.isEmpty(), "expected no V24, got: $found")
+    }
+
+    @Test
+    fun `a nightly delete whose filter joins the refinement to another test with and is accepted`() {
+        val found = heldRecordRefusals("delete (lineItems where sku != \"\" and FreeLineItem)")
+        assertTrue(found.isEmpty(), "expected no V24, got: $found")
+    }
+
+    @Test
+    fun `a nightly delete whose filter joins the refinement to another test with or is refused`() {
+        val found = heldRecordRefusals("delete (lineItems where FreeLineItem or sku == \"x\")")
+        assertTrue(found.isNotEmpty(), "expected a V24, since a held line item with sku x would be deleted")
+    }
+
+    @Test
+    fun `a nightly delete filtered with this is not held is refused, since this is the order`() {
+        val found = heldRecordRefusals("delete (lineItems where this is not held)")
+        assertTrue(found.isNotEmpty(), "expected a V24, since the filter tests the order and not each line item")
+    }
+
+    @Test
+    fun `a nightly delete filtered to the held records is refused`() {
+        val found = heldRecordRefusals("delete (lineItems where HeldLineItem)")
+        assertTrue(found.isNotEmpty(), "expected a V24")
+    }
+
+    @Test
+    fun `the refusal of a nightly delete through a collection advises the filter`() {
+        val found = heldRecordRefusals("delete lineItems")
+        assertTrue(found.any { diagnostic ->
+            "shape FreeLineItem = LineItem where this is not held" in diagnostic.message &&
+                "delete (lineItems where FreeLineItem)" in diagnostic.message
+        }, "expected the V24 to advise the filter, got: $found")
+    }
+
     @Test
     fun `a delete through a collection that may delete a guard's evidence is refused`() {
         val source = """

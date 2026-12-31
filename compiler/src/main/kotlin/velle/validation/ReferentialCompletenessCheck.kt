@@ -15,6 +15,9 @@ import velle.spec.partsJoinedByOr
 // A rule that fires without an act has no act to turn away. Its
 // delete is accepted when the rule's own condition leaves a held record
 // alone, `x is not held`, or the rule deletes the pointing record too. A
+// delete through a collection is accepted when its filter leaves each held
+// record alone by naming a refinement of the held or the free records,
+// `delete (lineItems where FreeLineItem)`. A
 // reference declared `? initially required`, an optional one, and a `many`
 // field hold nothing and need nothing. The deletion-side half of V24 is in
 // DeletionSideReferenceCheck.kt.
@@ -28,6 +31,7 @@ internal fun Validator.checkReferentialCompleteness() {
 
 private fun Validator.reportHeldRecordDeletedWithoutARequest(site: DeleteSite) {
     if (conditionedOnNotHeld(site)) return
+    if (filteredToRecordsNotHeld(site)) return
     unresolvedHoldingFields(site).forEach { holding -> reportHeldRecordDeleted(site, holding) }
 }
 
@@ -54,6 +58,37 @@ private fun Validator.testsHeld(test: Expr, target: PathExpr): Boolean {
 private fun Validator.conditionedOnNotHeld(site: DeleteSite): Boolean =
     conditionConjuncts(site.rule.condition).any { conjunct -> conjunct is NotExpr && testsHeld(conjunct.inner, site.stmt.target) }
 
+/**
+ * Whether the filter of the delete at [site] has, joined to its other tests by `and` only, a test that each record
+ * is not held: `F`, where F is declared exactly `Shape where this is not held`, or `not H`, where H is declared
+ * exactly `Shape where this is held`. Inside a filter `this` is the record the rule fires for, so the held test
+ * is spelled through a refinement, whose `this` is each record of the collection.
+ */
+private fun Validator.filteredToRecordsNotHeld(site: DeleteSite): Boolean {
+    val filter = site.stmt.filter ?: return false
+    return conjunctsJoinedByAnd(filter).any { conjunct -> namesRefinementOfRecordsNotHeld(conjunct, site.shape) }
+}
+
+private fun conjunctsJoinedByAnd(test: Expr): List<Expr> =
+    if (test is Binary && test.op == "and") conjunctsJoinedByAnd(test.left) + conjunctsJoinedByAnd(test.right)
+    else listOf(test)
+
+private val HELD_TEST: Expr = IsExpr(PathExpr("this"), "held")
+
+private fun Validator.namesRefinementOfRecordsNotHeld(test: Expr, deletedShape: String): Boolean = when (test) {
+    is PathExpr -> refinementTest(test, deletedShape) == NotExpr(HELD_TEST)
+    is NotExpr -> (test.inner as? PathExpr)?.let { name -> refinementTest(name, deletedShape) } == HELD_TEST
+    else -> false
+}
+
+/** The test of the refinement [name] names, when [name] is a bare refinement of [deletedShape]'s base; else null. */
+private fun Validator.refinementTest(name: PathExpr, deletedShape: String): Expr? {
+    if (name.segs.isNotEmpty()) return null
+    val refinement = model.refinements[name.root]?.expr as? RefName ?: return null
+    if (refinement.name !in model.basesOf(deletedShape) && refinement.name != deletedShape) return null
+    return refinement.where
+}
+
 /** The V24 error for a delete without an act, naming [holding] and every spelling that would accept the delete. */
 private fun Validator.reportHeldRecordDeleted(site: DeleteSite, holding: HoldingField) {
     val target = Printer.expr(site.stmt.target)
@@ -61,9 +96,18 @@ private fun Validator.reportHeldRecordDeleted(site: DeleteSite, holding: Holding
     diagnostics.add(Diagnostic("V24", "${deleteSiteLabel(site)} ${whenTheRuleFiresWithoutARequest(site.rule)}, and " +
         "'${holding.shape}.$reference' is a required reference, so a '${site.shape}' cannot be deleted while a " +
         "'${holding.shape}' points at it. No act is there to be turned away, so the firing would be refused at every " +
-        "tick: condition the rule on '$target is not held', delete the '${holding.shape}' in the same rule, " +
+        "tick: ${leaveHeldRecordsAlone(site)}, delete the '${holding.shape}' in the same rule, " +
         "or declare the reference '$reference? initially required' so that the reference goes absent " +
         "when the '${site.shape}' is deleted (Reference §12)"))
+}
+
+/** The spelling that leaves held records alone: a filter for a delete of several records, a condition for one. */
+private fun Validator.leaveHeldRecordsAlone(site: DeleteSite): String {
+    val target = Printer.expr(site.stmt.target)
+    if (!deletesSeveral(site)) return "condition the rule on '$target is not held'"
+    val freeRecords = "Free${site.shape}"
+    return "declare 'shape $freeRecords = ${site.shape} where this is not held' and delete only those records, " +
+        "'delete ($target where $freeRecords)'"
 }
 
 /**
