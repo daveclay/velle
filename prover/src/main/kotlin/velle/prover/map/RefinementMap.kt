@@ -101,18 +101,25 @@ data class HierarchyEntry(val members: List<String>) {
     val representative: String get() = members.first()
 }
 
+/** A link of the hierarchy from the representative [child] of an entry to the representative [parent] of an entry that it is always a case of. */
+data class ParentLink(val child: String, val parent: String)
+
 /**
  * The hierarchy of one base shape: each entry points at the entries that it is always a case of, after
- * transitive reduction. [parents] maps the representative of an entry to the representatives of its parents.
+ * transitive reduction. [parentLinks] holds one link from the representative of each entry to the representative of each of its parents.
  */
-data class Hierarchy(val entries: List<HierarchyEntry>, val parents: Map<String, List<String>>) {
+data class Hierarchy(val entries: List<HierarchyEntry>, val parentLinks: List<ParentLink>) {
+    /** The representatives of the parents of the entry whose representative is [representative], in the order of the links. */
+    fun parentsOf(representative: String): List<String> =
+        parentLinks.filter { link -> link.child == representative }.map { link -> link.parent }
+
     private val byRepresentative = entries.associateBy { it.representative }
 
     /** The entries that have no parent. */
-    val roots: List<HierarchyEntry> get() = entries.filter { parents[it.representative].isNullOrEmpty() }
+    val roots: List<HierarchyEntry> get() = entries.filter { parentsOf(it.representative).isEmpty() }
 
     fun children(entry: HierarchyEntry): List<HierarchyEntry> =
-        entries.filter { entry.representative in parents[it.representative].orEmpty() }
+        entries.filter { entry.representative in parentsOf(it.representative) }
 
     fun entryOf(refinement: String): HierarchyEntry? = entries.firstOrNull { refinement in it.members }
 
@@ -120,14 +127,14 @@ data class Hierarchy(val entries: List<HierarchyEntry>, val parents: Map<String,
     fun hasEdge(sub: String, sup: String): Boolean {
         val subEntry = entryOf(sub) ?: return false
         val supEntry = entryOf(sup) ?: return false
-        return supEntry.representative in parents[subEntry.representative].orEmpty()
+        return supEntry.representative in parentsOf(subEntry.representative)
     }
 
     /** Every entry that [entry] is always a case of, directly or through other entries. */
     fun ancestors(entry: HierarchyEntry): Set<HierarchyEntry> {
         val out = linkedSetOf<HierarchyEntry>()
         fun walk(current: HierarchyEntry) {
-            for (parentRepresentative in parents[current.representative].orEmpty()) {
+            for (parentRepresentative in parentsOf(current.representative)) {
                 val parent = byRepresentative.getValue(parentRepresentative)
                 if (out.add(parent)) walk(parent)
             }
@@ -471,9 +478,9 @@ object RefinementMap {
             }
             return false
         }
-        val parents = entries.associate { entry ->
-            entry.representative to edges[entry.representative].orEmpty().filter { !reachable(entry.representative, it) }
+        val parentLinks = entries.flatMap { entry ->
+            edges[entry.representative].orEmpty().filter { !reachable(entry.representative, it) }.map { parent -> ParentLink(entry.representative, parent) }
         }
-        return Hierarchy(entries, parents)
+        return Hierarchy(entries, parentLinks)
     }
 }

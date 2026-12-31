@@ -74,7 +74,7 @@ object MapReport {
         appendLine("graph TD")
         val hierarchy = baseMap.hierarchy
         for (entry in hierarchy.entries) appendLine("  ${mermaidId(entry.representative)}[\"${entry.label}\"]")
-        for (entry in hierarchy.entries) for (parent in hierarchy.parents[entry.representative].orEmpty()) {
+        for (entry in hierarchy.entries) for (parent in hierarchy.parentsOf(entry.representative)) {
             appendLine("  ${mermaidId(entry.representative)} --> ${mermaidId(parent)}")
         }
         // A disjoint pair of entries is drawn once. A pair is left out when the disjointness of two ancestors already implies it.
