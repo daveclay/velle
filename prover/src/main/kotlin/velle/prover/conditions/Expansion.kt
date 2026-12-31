@@ -12,10 +12,10 @@ package velle.prover.conditions
 class Expansion(private val conditions: Conditions, private val maxDepth: Int = 8) {
 
     /** The condition with every refinement name and derived property expanded. */
-    fun expand(c: Condition): Condition = Expander().condition(c)
+    fun expand(condition: Condition): Condition = Expander().condition(condition)
 
     /** The value with every refinement name and derived property expanded. */
-    fun expandValue(v: Value): Value = Expander().value(v)
+    fun expandValue(value: Value): Value = Expander().value(value)
 
     /** Expands names while it rewrites a tree. Each call to [expand] uses a fresh instance. */
     private inner class Expander : Rewriter() {
@@ -35,56 +35,56 @@ class Expansion(private val conditions: Conditions, private val maxDepth: Int = 
         private fun anchored(definition: Value, record: Value): Value =
             Substituter(record).value(definition)
 
-        override fun condition(c: Condition): Condition = when {
-            c is InRefinement -> refinement(c)
-            c is Compare && c.op == CompareOp.EQ -> derivedHolds(c) ?: super.condition(c)
-            else -> super.condition(c)
+        override fun condition(condition: Condition): Condition = when {
+            condition is InRefinement -> refinement(condition)
+            condition is Compare && condition.op == CompareOp.EQ -> derivedHolds(condition) ?: super.condition(condition)
+            else -> super.condition(condition)
         }
 
-        override fun value(v: Value): Value = if (v is Field && v.derived) derivedValue(v) else super.value(v)
+        override fun value(value: Value): Value = if (value is Field && value.derived) derivedValue(value) else super.value(value)
 
-        private fun refinement(c: InRefinement): Condition {
-            val definition = conditions.refinement(c.name)?.condition
-            val key = "refinement ${c.name}"
+        private fun refinement(refinement: InRefinement): Condition {
+            val definition = conditions.refinement(refinement.name)?.condition
+            val key = "refinement ${refinement.name}"
             if (definition == null || definition.unresolvedReasons().isNotEmpty() || !mayEnter(key)) {
-                return InRefinement(value(c.record), c.name)
+                return InRefinement(value(refinement.record), refinement.name)
             }
-            val body = within(key) { condition(anchored(definition, c.record)) }
-            return Defined(value(c.record), c.name, body)
+            val body = within(key) { condition(anchored(definition, refinement.record)) }
+            return Defined(value(refinement.record), refinement.name, body)
         }
 
         /** The shapes under which the derived property may be stored: the record's shape, then the field's owner. */
-        private fun shapesFor(f: Field): List<String> = listOfNotNull(shapeOf(f.of), f.owner).distinct()
+        private fun shapesFor(field: Field): List<String> = listOfNotNull(shapeOf(field.of), field.owner).distinct()
 
-        private fun isCaptured(f: Field) = conditions.model.membersOf(f.owner)[f.name]?.captured == true
+        private fun isCaptured(field: Field) = conditions.model.membersOf(field.owner)[field.name]?.captured == true
 
-        private fun derivedFor(f: Field) = shapesFor(f).firstNotNullOfOrNull { conditions.derived(it, f.name) }
+        private fun derivedFor(field: Field) = shapesFor(field).firstNotNullOfOrNull { conditions.derived(it, field.name) }
 
-        private fun keyOf(f: Field) = "derived ${f.owner}.${f.name}"
+        private fun keyOf(field: Field) = "derived ${field.owner}.${field.name}"
 
-        private fun derivedValue(f: Field): Value {
-            val plain = super.value(f)
-            if (isCaptured(f)) return plain
-            val definition = derivedFor(f)?.value
-            if (definition == null || definition.unresolvedReasons().isNotEmpty() || !mayEnter(keyOf(f))) return plain
-            val body = within(keyOf(f)) { value(anchored(definition, f.of)) }
+        private fun derivedValue(field: Field): Value {
+            val plain = super.value(field)
+            if (isCaptured(field)) return plain
+            val definition = derivedFor(field)?.value
+            if (definition == null || definition.unresolvedReasons().isNotEmpty() || !mayEnter(keyOf(field))) return plain
+            val body = within(keyOf(field)) { value(anchored(definition, field.of)) }
             return DerivedValue(plain as Field, body)
         }
 
-        private fun derivedHolds(c: Compare): Condition? {
-            val f = c.left as? Field ?: return null
-            val lit = c.right as? Literal ?: return null
-            if (!f.derived || lit.kind != "boolean" || isCaptured(f)) return null
-            val definition = derivedFor(f)?.condition ?: return null
-            if (definition.unresolvedReasons().isNotEmpty() || !mayEnter(keyOf(f))) return null
-            val body = within(keyOf(f)) { condition(anchored(definition, f.of)) }
-            val holds = DerivedHolds(super.value(f) as Field, body)
-            return if (lit.text == "true") holds else Not(holds)
+        private fun derivedHolds(comparison: Compare): Condition? {
+            val field = comparison.left as? Field ?: return null
+            val literal = comparison.right as? Literal ?: return null
+            if (!field.derived || literal.kind != "boolean" || isCaptured(field)) return null
+            val definition = derivedFor(field)?.condition ?: return null
+            if (definition.unresolvedReasons().isNotEmpty() || !mayEnter(keyOf(field))) return null
+            val body = within(keyOf(field)) { condition(anchored(definition, field.of)) }
+            val holds = DerivedHolds(super.value(field) as Field, body)
+            return if (literal.text == "true") holds else Not(holds)
         }
 
-        private fun shapeOf(v: Value): String? = when (v) {
-            is RecordValue -> v.record.shape
-            is Field -> v.type.instanceShape()
+        private fun shapeOf(value: Value): String? = when (value) {
+            is RecordValue -> value.record.shape
+            is Field -> value.type.instanceShape()
             else -> null
         }
     }
@@ -101,13 +101,13 @@ class Expansion(private val conditions: Conditions, private val maxDepth: Int = 
      * collection when the substitution happens in `from`.
      */
     internal class Substituter(private val record: Value) : Rewriter() {
-        override fun value(v: Value): Value =
-            if (v is RecordValue && v.record is Subject) Shifter(depth).value(record) else super.value(v)
+        override fun value(value: Value): Value =
+            if (value is RecordValue && value.record is Subject) Shifter(depth).value(record) else super.value(value)
     }
 
     /** Raises the index of every element reference in a value by [by], for a value that moves [by] collections deeper. */
     private class Shifter(private val by: Int) : Rewriter() {
-        override fun element(e: Element) = if (by == 0) e else Element(e.up + by, e.shape)
+        override fun element(element: Element) = if (by == 0) element else Element(element.up + by, element.shape)
     }
 }
 
@@ -124,53 +124,53 @@ internal open class Rewriter {
     protected var depth = 0
         private set
 
-    open fun element(e: Element): Element = e
+    open fun element(element: Element): Element = element
 
-    open fun condition(c: Condition): Condition = when (c) {
-        Always, Never, is UnresolvedCondition -> c
-        is And -> And(c.parts.map { condition(it) })
-        is Or -> Or(c.parts.map { condition(it) }, c.fromBuiltin)
-        is Not -> Not(condition(c.inner))
-        is Compare -> Compare(c.op, value(c.left), value(c.right))
-        is Present -> Present(value(c.value))
-        is InRefinement -> InRefinement(value(c.record), c.name)
-        is AtLeast -> AtLeast(c.n, collection(c.collection))
-        is AtMost -> AtMost(c.n, collection(c.collection))
-        is Defined -> Defined(value(c.record), c.name, condition(c.definition))
-        is DerivedHolds -> when (val f = value(c.field)) {
-            is Field -> DerivedHolds(f, condition(c.definition))
-            is DerivedValue -> DerivedHolds(f.field, condition(c.definition))
+    open fun condition(condition: Condition): Condition = when (condition) {
+        Always, Never, is UnresolvedCondition -> condition
+        is And -> And(condition.parts.map { condition(it) })
+        is Or -> Or(condition.parts.map { condition(it) }, condition.fromBuiltin)
+        is Not -> Not(condition(condition.inner))
+        is Compare -> Compare(condition.op, value(condition.left), value(condition.right))
+        is Present -> Present(value(condition.value))
+        is InRefinement -> InRefinement(value(condition.record), condition.name)
+        is AtLeast -> AtLeast(condition.n, collection(condition.collection))
+        is AtMost -> AtMost(condition.n, collection(condition.collection))
+        is Defined -> Defined(value(condition.record), condition.name, condition(condition.definition))
+        is DerivedHolds -> when (val rebuiltField = value(condition.field)) {
+            is Field -> DerivedHolds(rebuiltField, condition(condition.definition))
+            is DerivedValue -> DerivedHolds(rebuiltField.field, condition(condition.definition))
             // A subclass replaced the field read by another value, so the property is read as that value.
-            else -> Compare(CompareOp.EQ, f, Literal("boolean", "true"))
+            else -> Compare(CompareOp.EQ, rebuiltField, Literal("boolean", "true"))
         }
     }
 
-    open fun value(v: Value): Value = when (v) {
-        is RecordValue -> if (v.record is Element) RecordValue(element(v.record)) else v
-        is Field -> v.copy(of = value(v.of))
-        is Count -> Count(collection(v.collection))
-        is Sum -> v.copy(collection = collection(v.collection))
-        is Arithmetic -> Arithmetic(v.op, value(v.left), value(v.right))
-        is Call -> v.copy(args = v.args.map { value(it) })
-        is DerivedValue -> when (val f = value(v.field)) {
-            is Field -> DerivedValue(f, value(v.definition))
-            is DerivedValue -> DerivedValue(f.field, value(v.definition))
+    open fun value(value: Value): Value = when (value) {
+        is RecordValue -> if (value.record is Element) RecordValue(element(value.record)) else value
+        is Field -> value.copy(of = value(value.of))
+        is Count -> Count(collection(value.collection))
+        is Sum -> value.copy(collection = collection(value.collection))
+        is Arithmetic -> Arithmetic(value.op, value(value.left), value(value.right))
+        is Call -> value.copy(args = value.args.map { value(it) })
+        is DerivedValue -> when (val rebuiltField = value(value.field)) {
+            is Field -> DerivedValue(rebuiltField, value(value.definition))
+            is DerivedValue -> DerivedValue(rebuiltField.field, value(value.definition))
             // A subclass replaced the field read by another value, which then stands for the whole property.
-            else -> f
+            else -> rebuiltField
         }
-        is Latest -> Latest(collection(v.collection), v.keys, v.greatest)
-        is Conditional -> Conditional(condition(v.condition), value(v.then), value(v.otherwise), v.fromBuiltin)
-        is Literal, Now, Today, is UnresolvedValue -> v
+        is Latest -> Latest(collection(value.collection), value.keys, value.greatest)
+        is Conditional -> Conditional(condition(value.condition), value(value.then), value(value.otherwise), value.fromBuiltin)
+        is Literal, Now, Today, is UnresolvedValue -> value
     }
 
-    fun collection(c: Collection): Collection {
-        val source = when (val s = c.source) {
-            is Related -> Related(value(s.from), s.relationship)
-            is AllOf, is UnresolvedSource -> s
+    fun collection(collection: Collection): Collection {
+        val source = when (val originalSource = collection.source) {
+            is Related -> Related(value(originalSource.from), originalSource.relationship)
+            is AllOf, is UnresolvedSource -> originalSource
         }
         depth++
         try {
-            return Collection(source, c.elementShape, c.where?.let { condition(it) })
+            return Collection(source, collection.elementShape, collection.where?.let { condition(it) })
         } finally {
             depth--
         }
