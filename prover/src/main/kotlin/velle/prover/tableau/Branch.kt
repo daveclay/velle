@@ -77,7 +77,8 @@ internal data class FieldPresence(val field: Field, val present: Boolean)
 
 /** For `Present(f)` or `Not(Present(f))` on an optional record field, the field and whether the field is present. */
 internal fun presenceOf(condition: Condition): FieldPresence? {
-    val (inner, positive) = if (condition is Not) condition.inner to false else condition to true
+    val inner = if (condition is Not) condition.inner else condition
+    val positive = condition !is Not
     val field = (inner as? Present)?.value as? Field ?: return null
     return if (isOptionalRecord(field)) FieldPresence(field, positive) else null
 }
@@ -116,18 +117,17 @@ internal class Branch private constructor(
     private var nextId = 0
     private var nextSeq = 0
     val nodes = LinkedHashMap<Int, Node>()
-    private val labels = LinkedHashMap<Int, LinkedHashMap<Condition, Entry>>()
+    private val labels = Labels()
 
     /** The single-valued links: the field of a node leads to one node. */
     val edges = LinkedHashMap<NodeField, Int>()
 
     /** The links of a collection field. */
     val multi = LinkedHashSet<CollectionLink>()
-    private val distinct = HashSet<Pair<Int, Int>>()
+    private val distinct = HashSet<DistinctNodes>()
 
-    /** For an optional record field of a node, `(node, field)`, whether the field is present. A missing key means no decision yet. */
-    private val presence = HashMap<NodeField, Boolean>()
-    private val presenceEntry = HashMap<NodeField, Entry>()
+    /** For an optional record field of a node, whether the field is present, and the entry that says so. A field that is not listed has no decision yet. */
+    private val presence = PresenceDecisions()
 
     /** The unit calls (see [UnitCalls]) whose defining fact this branch holds, written as the branch reads them. */
     val unitFacts = HashSet<Value>()
@@ -138,21 +138,25 @@ internal class Branch private constructor(
      * node: the selection is deterministic. The value is the node that the selection leads to, or null when the selection is absent
      * because the collection is empty.
      */
-    private val latests = LinkedHashMap<Latest, Int?>()
+    private val latests = SelectionDecisions()
 
     /** Whether [addStrictOrders] already ran on this branch (or on the branch that this one was copied from). */
     private var strictOrdersAdded = false
 
     /** For an "at least" entry, the nodes that the entry's rule created, so that the rule can carry on after a case split. */
-    private val made = HashMap<Int, List<Int>>()
+    private val made = MadeNodes()
 
     /** The [Entry.seq] numbers of the entries whose expansion rule has already run. */
     private val done = HashSet<Int>()
-    private val creator = HashMap<Int, Entry>()
+
+    /** For a node that an entry's rule created, the entry. */
+    private val creator = Creators()
 
     /** For a node that a merge removed, the node that took its place. */
-    private val mergedInto = HashMap<Int, Int>()
-    private val nameCounts = HashMap<String, Int>()
+    private val mergedInto = Merges()
+
+    /** How many nodes were named with each description, so that the later ones are called "a second", "a third", and so on. */
+    private val nameCounts = NameCounts()
 
     /**
      * The numbers of the constraints that a rule of this branch relied on without naming them in a clash: the constraints behind a
@@ -160,8 +164,8 @@ internal class Branch private constructor(
      */
     val involved = HashSet<Int>()
 
-    /** The pairs `(node, constraint number)` for which the negated constraint has already been added to the node. */
-    private val appliedConstraints = HashSet<Pair<Int, Int>>()
+    /** The nodes and constraint numbers for which the negated constraint has already been added to the node. */
+    private val appliedConstraints = HashSet<AppliedConstraint>()
 
     /** How many members the closing step added to collections on this branch, and the index of the collection that received the last one. */
     var extraMembers = 0
@@ -194,20 +198,19 @@ internal class Branch private constructor(
         branchCopy.nextId = nextId
         branchCopy.nextSeq = nextSeq
         branchCopy.nodes.putAll(nodes)
-        for ((id, label) in labels) branchCopy.labels[id] = LinkedHashMap(label)
+        branchCopy.labels.copyFrom(labels)
         branchCopy.edges.putAll(edges)
         branchCopy.multi.addAll(multi)
         branchCopy.distinct.addAll(distinct)
-        branchCopy.presence.putAll(presence)
-        branchCopy.made.putAll(made)
-        branchCopy.presenceEntry.putAll(presenceEntry)
-        branchCopy.latests.putAll(latests)
+        branchCopy.presence.copyFrom(presence)
+        branchCopy.made.copyFrom(made)
+        branchCopy.latests.copyFrom(latests)
         branchCopy.strictOrdersAdded = strictOrdersAdded
         branchCopy.done.addAll(done)
         branchCopy.unitFacts.addAll(unitFacts)
-        branchCopy.creator.putAll(creator)
-        branchCopy.mergedInto.putAll(mergedInto)
-        branchCopy.nameCounts.putAll(nameCounts)
+        branchCopy.creator.copyFrom(creator)
+        branchCopy.mergedInto.copyFrom(mergedInto)
+        branchCopy.nameCounts.copyFrom(nameCounts)
         branchCopy.appliedConstraints.addAll(appliedConstraints)
         branchCopy.involved.addAll(involved)
         branchCopy.extraMembers = extraMembers
@@ -220,10 +223,7 @@ internal class Branch private constructor(
 
     // ── Nodes and names ─────────────────────────────────────────────────────
 
-    private fun find(id: Int): Int {
-        var live = id
-        while (true) live = mergedInto[live] ?: return live
-    }
+    private fun find(id: Int): Int = mergedInto.liveNodeOf(id)
 
     fun placeholder(id: Int): Placeholder {
         val live = find(id)
@@ -248,7 +248,7 @@ internal class Branch private constructor(
         if (nodes.size >= nodeLimit) throw LimitReached("more than $nodeLimit nodes in one branch")
         val id = nextId++
         val name = if (!ordinal) described else {
-            val seen = nameCounts.merge(described, 1, Int::plus)!!
+            val seen = nameCounts.countAnother(described)
             val lead = when (seen) {
                 1 -> article(described)
                 2 -> "a second"
@@ -259,8 +259,8 @@ internal class Branch private constructor(
             "$lead $described"
         }
         nodes[id] = Node(id, shape, name)
-        labels[id] = LinkedHashMap()
-        if (by != null) creator[id] = by
+        labels.startLabel(id)
+        if (by != null) creator.record(id, by)
         return id
     }
 
@@ -278,7 +278,7 @@ internal class Branch private constructor(
         val key = NodeField(find(owner.id), field.name)
         edges[key]?.let { return placeholder(it) }
         if (field.type is VType.Optional) {
-            when (presence[key]) {
+            when (presence.isPresent(key)) {
                 null -> throw NeedsPresence(field)
                 false -> return null // The field is absent, so there is no record to name. The path stays as a field.
                 true -> {}
@@ -303,17 +303,17 @@ internal class Branch private constructor(
 
     /** The record that a decided selection leads to, the selection itself when the selection is absent, and an act for a decision otherwise. */
     private fun selectCreate(selection: Latest): Value {
-        if (selection !in latests) throw NeedsPresence(selection)
+        if (!latests.isDecided(selection)) throw NeedsPresence(selection)
         return selectExisting(selection)
     }
 
-    private fun selectExisting(selection: Latest): Value = latests[selection]?.let { RecordValue(placeholder(it)) } ?: selection
+    private fun selectExisting(selection: Latest): Value = latests.nodeOf(selection)?.let { RecordValue(placeholder(it)) } ?: selection
 
     /** Whether the branch decided that the selection is absent, which means that the collection that it selects from is empty. */
-    private fun isAbsentSelection(value: Value): Boolean = value is Latest && latests.containsKey(value) && latests[value] == null
+    private fun isAbsentSelection(value: Value): Boolean = value is Latest && latests.isDecided(value) && latests.nodeOf(value) == null
 
     /** Every selection that the branch decided to be present, with the node that the selection leads to. */
-    fun selectedNodes(): List<SelectedNode> = latests.mapNotNull { (selection, node) -> node?.let { SelectedNode(selection, find(it)) } }
+    fun selectedNodes(): List<SelectedNode> = latests.all().mapNotNull { (selection, node) -> node?.let { SelectedNode(selection, find(it)) } }
 
     /**
      * The test that [firstRecord] comes after (for a first selection, before) [secondRecord] in the ordering key at index [key] of the
@@ -348,11 +348,11 @@ internal class Branch private constructor(
      * by any member of the collection. The node is the one node for every read of the same selection.
      */
     private fun decideSelection(selection: Latest, present: Boolean) {
-        latests[selection]?.let { if (!present) throw clash("The ${selection.collection.elementShape} selection must find no record, but a record was already chosen for it.") }
-        if (selection in latests && latests[selection] == null && present) throw clash("The ${selection.collection.elementShape} selection must find a record, but the collection was already decided to be empty.")
-        if (selection in latests) return
+        latests.nodeOf(selection)?.let { if (!present) throw clash("The ${selection.collection.elementShape} selection must find no record, but a record was already chosen for it.") }
+        if (latests.isDecided(selection) && latests.nodeOf(selection) == null && present) throw clash("The ${selection.collection.elementShape} selection must find a record, but the collection was already decided to be empty.")
+        if (latests.isDecided(selection)) return
         if (!present) {
-            latests[selection] = null
+            latests.decide(selection, null)
             add(0, AtMost(0, selection.collection), "a case split: the selection of a ${selection.collection.elementShape} finds no record", emptyList())
             return
         }
@@ -361,7 +361,7 @@ internal class Branch private constructor(
         val owner = ((collection.source as? Related)?.from as? RecordValue)?.record as? Placeholder
         val node = newNode(collection.elementShape, "${if (selection.greatest) "latest" else "first"} ${collection.elementShape}" + (owner?.let { " of ${nameOf(it)}" } ?: ""), null)
         link(collection, node)
-        latests[selection] = node
+        latests.decide(selection, node)
         instantiate(collection, node)?.let { add(node, it, "the selection of a ${collection.elementShape} meets the filter of the collection", emptyList()) }
         nobodyBeats(selection, node)?.let { add(node, it, "no ${collection.elementShape} comes after the selected one", emptyList()) }
     }
@@ -425,16 +425,15 @@ internal class Branch private constructor(
     fun instantiate(collection: Collection, member: Int): Condition? =
         Grounder(bound = placeholder(member), follow = ::followExisting).whereOf(collection)?.let { canonical(it, create = false) }
 
-    fun madeFor(entry: Entry): List<Int>? = made[entry.seq]?.map { find(it) }?.distinct()
-    fun recordMade(entry: Entry, ids: List<Int>) { made[entry.seq] = ids }
+    fun madeFor(entry: Entry): List<Int>? = made.nodesMadeBy(entry)?.map { find(it) }?.distinct()
+    fun recordMade(entry: Entry, ids: List<Int>) { made.record(entry, ids) }
 
     fun markDone(entry: Entry) { done.add(entry.seq) }
     fun isDone(entry: Entry) = entry.seq in done
-    fun creatorOf(id: Int): Entry? = creator[find(id)]
+    fun creatorOf(id: Int): Entry? = creator.creatorOf(find(id))
 
-    fun markDistinct(firstNode: Int, secondNode: Int) { distinct.add(pair(find(firstNode), find(secondNode))) }
-    private fun pair(firstNode: Int, secondNode: Int) = if (firstNode <= secondNode) firstNode to secondNode else secondNode to firstNode
-    fun isDistinct(firstNode: Int, secondNode: Int) = pair(find(firstNode), find(secondNode)) in distinct
+    fun markDistinct(firstNode: Int, secondNode: Int) { distinct.add(DistinctNodes.of(find(firstNode), find(secondNode))) }
+    fun isDistinct(firstNode: Int, secondNode: Int) = DistinctNodes.of(find(firstNode), find(secondNode)) in distinct
 
     /** Whether some [count] of the nodes are known to be different from each other, pair by pair. */
     fun hasDistinctSet(ids: List<Int>, count: Int): Boolean {
@@ -492,20 +491,20 @@ internal class Branch private constructor(
         val node = nodes[home] ?: return null
         val operands = unionOperands(node.shape)
         if (operands.isEmpty()) return null
-        fun test(condition: Condition): Pair<Boolean, String>? {
-            val (inner, positive) = if (condition is Not) condition.inner to false else condition to true
+        fun test(condition: Condition, of: Entry): ShapeTest? {
+            val inner = if (condition is Not) condition.inner else condition
             val refinementTest = inner as? InRefinement ?: return null
             val owner = (refinementTest.record as? RecordValue)?.record as? Placeholder ?: return null
             if (find(owner.id) != home || refinementTest.name !in operands) return null
-            return positive to refinementTest.name
+            return ShapeTest(condition !is Not, refinementTest.name, of)
         }
-        val (positive, name) = test(entry.cond) ?: return null
-        val others = labels.getValue(home).values.mapNotNull { other -> test(other.cond)?.let { it to other } }
+        val (positive, name) = test(entry.cond, entry) ?: return null
+        val others = labels.labelOf(home).entries.mapNotNull { other -> test(other.cond, other) }
         if (positive) {
-            val clashing = others.firstOrNull { (found, _) -> found.first && found.second != name } ?: return null
-            return Clash(listOf("${nodes.getValue(home).name} must be ${article(name)} $name${tail(entry)}, and must be ${article(clashing.first.second)} ${clashing.first.second}${tail(clashing.second)}, but a record of ${node.shape} has exactly one of the shapes."))
+            val clashing = others.firstOrNull { found -> found.positive && found.shape != name } ?: return null
+            return Clash(listOf("${nodes.getValue(home).name} must be ${article(name)} $name${tail(entry)}, and must be ${article(clashing.shape)} ${clashing.shape}${tail(clashing.entry)}, but a record of ${node.shape} has exactly one of the shapes."))
         }
-        val ruledOut = operands.filter { it != name }.all { operand -> others.any { (found, _) -> !found.first && found.second == operand } }
+        val ruledOut = operands.filter { it != name }.all { operand -> others.any { found -> !found.positive && found.shape == operand } }
         if (!ruledOut) return null
         return Clash(listOf("${nodes.getValue(home).name} must be none of the shapes ${operands.joinToString(", ")}${tail(entry)}, but a record of ${node.shape} has one of them."))
     }
@@ -588,8 +587,8 @@ internal class Branch private constructor(
     private fun addSelectionTest(selection: Latest, wanted: Boolean, rule: String, causes: List<Entry>, part: Int?): Boolean? {
         val key = Grounder(follow = ::followCreate).value(selection) as Latest
         if (hasFreeElement(key)) return null
-        val node = latests[key]
-        val known = key in latests
+        val node = latests.nodeOf(key)
+        val known = latests.isDecided(key)
         return when {
             !known -> { decideSelection(key, wanted); true }
             (node != null) == wanted -> false
@@ -628,10 +627,10 @@ internal class Branch private constructor(
     }
 
     /** For `x is some` or `x is none` about a selection, the selection and whether the test says that the selection finds a record. */
-    private fun selectionTest(condition: Condition): Pair<Latest, Boolean>? {
-        val (inner, positive) = if (condition is Not) condition.inner to false else condition to true
+    private fun selectionTest(condition: Condition): SelectionTest? {
+        val inner = if (condition is Not) condition.inner else condition
         val selection = (inner as? Present)?.value as? Latest ?: return null
-        return selection to positive
+        return SelectionTest(selection, findsRecord = condition !is Not)
     }
 
     /** Whether the value is absent for certain, because the value is read from a selection that finds no record. */
@@ -672,36 +671,35 @@ internal class Branch private constructor(
     private fun insert(at: Int, entry: Entry): Boolean {
         if (entry.cond == Never) throw Clash(listOf("A condition that can never hold is required${tail(entry)}."))
         val home = homeOf(entry.cond, at)
-        val label = labels.getValue(home)
-        if (entry.cond in label) return false
+        val label = labels.labelOf(home)
+        if (label.holds(entry.cond)) return false
         unionClash(home, entry)?.let { throw it }
-        if (isAtom(entry.cond)) for (other in label.values) clashBetween(other, entry)?.let { throw it }
+        if (isAtom(entry.cond)) for (other in label.entries) clashBetween(other, entry)?.let { throw it }
         presenceOf(entry.cond)?.let { (field, present) ->
             val owner = (field.of as? RecordValue)?.record as? Placeholder ?: return@let
             val key = NodeField(find(owner.id), field.name)
             if (!present && edges.containsKey(key)) {
                 throw Clash(listOf("${say(field)} must be absent${tail(entry)}, but a record is linked through the field."))
             }
-            presence[key] = present
-            presenceEntry[key] = entry
+            presence.record(key, present, entry)
         }
-        label[entry.cond] = entry
+        label.add(entry)
         return true
     }
 
     /** Every entry of every label, in the order that the entries were added, together with the node that holds the entry. */
     fun entries(): List<NodeEntry> =
-        labels.flatMap { (id, label) -> label.values.map { entry -> NodeEntry(id, entry) } }.sortedBy { nodeEntry -> nodeEntry.entry.seq }
+        labels.nodeEntries().sortedBy { nodeEntry -> nodeEntry.entry.seq }
 
-    fun atomsOf(id: Int): List<Condition> = labels.getValue(id).values.map { it.cond }.filter { isAtom(it) }
+    fun atomsOf(id: Int): List<Condition> = labels.labelOf(id).entries.map { it.cond }.filter { isAtom(it) }
 
     /** Whether the label shows that [cond] holds. A conjunction holds when all of its parts hold. */
     fun holds(at: Int, cond: Condition): Boolean = when (cond) {
         Always -> true
         is And -> cond.parts.all { holds(at, it) }
         // A value is equal to itself, so the label never needs to hold the fact.
-        is Compare -> (cond.op == CompareOp.EQ && cond.left == cond.right) || labels[homeOf(cond, find(at))]?.containsKey(cond) == true
-        else -> labels[homeOf(cond, find(at))]?.containsKey(cond) == true
+        is Compare -> (cond.op == CompareOp.EQ && cond.left == cond.right) || labels.labelOrNull(homeOf(cond, find(at)))?.holds(cond) == true
+        else -> labels.labelOrNull(homeOf(cond, find(at)))?.holds(cond) == true
     }
 
     // ── Constraints ────────────────────────────────────────────────────────
@@ -730,7 +728,7 @@ internal class Branch private constructor(
     private fun applyConstraints(id: Int): Boolean {
         var changed = false
         for (constraint in constraints.appliesTo(conditions.model, nodes.getValue(id).shape)) {
-            val key = id to constraint.index
+            val key = AppliedConstraint(id, constraint.index)
             if (key in appliedConstraints) continue
             add(id, ground(constraint.lowered, placeholder(id)), "${constraint.noun} ${constraint.label}", emptyList())
             appliedConstraints.add(key)
@@ -743,13 +741,13 @@ internal class Branch private constructor(
 
     /** Whether an optional record field was decided to be present, and no node has been made for the record that the field holds. */
     fun hasUnmaterializedPresence(): Boolean =
-        presence.any { (key, present) -> present && !edges.containsKey(key) && find(key.node) == key.node }
+        presence.all().any { decision -> decision.present && !edges.containsKey(decision.field) && find(decision.field.node) == decision.field.node }
 
     /** Makes a node for every optional record field that was decided to be present and has no node yet. */
     fun materializePresence() {
-        for ((key, present) in presence.entries.toList()) {
-            if (!present || edges.containsKey(key)) continue
-            val field = (presenceEntry[key]?.cond as? Present)?.value as? Field ?: continue
+        for (decision in presence.all()) {
+            if (!decision.present || edges.containsKey(decision.field)) continue
+            val field = (decision.entry.cond as? Present)?.value as? Field ?: continue
             val owner = (field.of as? RecordValue)?.record as? Placeholder ?: continue
             followCreate(placeholder(owner.id), field)
         }
@@ -767,7 +765,7 @@ internal class Branch private constructor(
 
     /** Whether some node has not yet received a constraint that applies to the node. */
     fun hasUnappliedConstraints(): Boolean = nodes.keys.any { id ->
-        find(id) == id && constraints.appliesTo(conditions.model, nodes.getValue(id).shape).any { (id to it.index) !in appliedConstraints }
+        find(id) == id && constraints.appliesTo(conditions.model, nodes.getValue(id).shape).any { AppliedConstraint(id, it.index) !in appliedConstraints }
     }
 
     // ── Optional record fields ──────────────────────────────────────────────
@@ -787,7 +785,7 @@ internal class Branch private constructor(
     fun isDecidedAbsent(field: Field): Boolean {
         val link = absentFieldOf(field) ?: return false
         val owner = (link.of as RecordValue).record as? Placeholder ?: return false
-        return presence[NodeField(find(owner.id), link.name)] == false
+        return presence.isPresent(NodeField(find(owner.id), link.name)) == false
     }
 
     /** The innermost optional field on the path of an absent record, which is the field that was decided to be absent. */
@@ -810,7 +808,7 @@ internal class Branch private constructor(
         val source = entry ?: Entry(-1, Always, rule, causes, part)
         val field = absentFieldOf(record)
         val owner = (field?.of as? RecordValue)?.record as? Placeholder
-        val reason = owner?.let { presenceEntry[NodeField(find(it.id), field.name)] }
+        val reason = owner?.let { presence.entryFor(NodeField(find(it.id), field.name)) }
         val why = reason?.let { tail(it) }.orEmpty().ifEmpty { " in this case" }
         val subject = say(record)
         val membership = wants.startsWith("must be ") || wants.startsWith("must not be ") || wants.startsWith("must have the property") || wants.startsWith("must not have the property")
@@ -937,11 +935,11 @@ internal class Branch private constructor(
         if (!compatible(nodes.getValue(firstRoot).shape, nodes.getValue(secondRoot).shape)) {
             throw clash("${nodes.getValue(firstRoot).name} and ${nodes.getValue(secondRoot).name} would have to be the same record, but they are records of different shapes.")
         }
-        if (distinct.any { (oneNode, otherNode) -> pair(find(oneNode), find(otherNode)) == pair(firstRoot, secondRoot) }) {
+        if (distinct.any { pair -> DistinctNodes.of(find(pair.lowerNode), find(pair.higherNode)) == DistinctNodes.of(firstRoot, secondRoot) }) {
             throw clash("${nodes.getValue(firstRoot).name} and ${nodes.getValue(secondRoot).name} would have to be the same record, but they are known to be different records.")
         }
         // The node with the smaller id stays, and the other node is merged into it.
-        mergedInto[maxOf(firstRoot, secondRoot)] = minOf(firstRoot, secondRoot)
+        mergedInto.record(removed = maxOf(firstRoot, secondRoot), kept = minOf(firstRoot, secondRoot))
     }
 
     /**
@@ -957,18 +955,17 @@ internal class Branch private constructor(
         for (key in edges.keys.toList()) edges[key] = find(edges.getValue(key))
         val movedMulti = multi.map { link -> CollectionLink(find(link.owner), link.field, find(link.member)) }
         multi.clear(); multi.addAll(movedMulti)
-        val movedDistinct = distinct.map { pair(find(it.first), find(it.second)) }
-        if (movedDistinct.any { it.first == it.second }) throw clash("Two records that must be different would be merged into one.")
+        val movedDistinct = distinct.map { pair -> DistinctNodes.of(find(pair.lowerNode), find(pair.higherNode)) }
+        if (movedDistinct.any { pair -> pair.lowerNode == pair.higherNode }) throw clash("Two records that must be different would be merged into one.")
         distinct.clear(); distinct.addAll(movedDistinct)
-        for ((id, entry) in creator.entries.toList()) { creator.remove(id); creator.putIfAbsent(find(id), entry) }
+        creator.moveTo(::find)
 
         val oldEntries = entries()
         presence.clear()
-        presenceEntry.clear()
         nodes.keys.removeAll { find(it) != it }
-        labels.keys.removeAll { find(it) != it }
-        for (label in labels.values) label.clear()
-        val movedConstraints = appliedConstraints.map { find(it.first) to it.second }
+        labels.keepOnly { id -> find(id) == id }
+        labels.clearEveryLabel()
+        val movedConstraints = appliedConstraints.map { applied -> AppliedConstraint(find(applied.node), applied.constraint) }
         appliedConstraints.clear(); appliedConstraints.addAll(movedConstraints)
         val renamer = Renamer { placeholder(it.id) }
         for ((node, entry) in oldEntries) {
@@ -1002,17 +999,16 @@ internal class Branch private constructor(
     private fun moveSelections(): Boolean {
         var merged = false
         val renamer = Renamer { placeholder(it.id) }
-        val moved = LinkedHashMap<Latest, Int?>()
-        for ((selection, node) in latests) {
+        val moved = SelectionDecisions()
+        for ((selection, node) in latests.all()) {
             val key = renamer.value(selection) as Latest
             val target = node?.let { find(it) }
-            if (key !in moved) { moved[key] = target; continue }
-            val earlier = moved.getValue(key)
+            if (!moved.isDecided(key)) { moved.decide(key, target); continue }
+            val earlier = moved.nodeOf(key)
             if ((earlier == null) != (target == null)) throw clash("The same selection of a ${key.collection.elementShape} would have to find a record and find no record.")
             if (earlier != null && find(earlier) != find(target!!)) { union(earlier, target); merged = true }
         }
-        latests.clear()
-        latests.putAll(moved)
+        latests.replaceWith(moved)
         return merged
     }
 
@@ -1024,4 +1020,198 @@ internal class Branch private constructor(
             multi.map { link -> SketchEdge(nodes.getValue(link.owner).name, link.field, nodes.getValue(link.member).name, true) }
         return Sketch(nodeList, edgeList)
     }
+}
+
+/** Two nodes that are known to be different records, with the smaller id first, so that the pair is the same whichever node is named first. */
+private data class DistinctNodes(val lowerNode: Int, val higherNode: Int) {
+    companion object {
+        fun of(firstNode: Int, secondNode: Int): DistinctNodes =
+            if (firstNode <= secondNode) DistinctNodes(firstNode, secondNode) else DistinctNodes(secondNode, firstNode)
+    }
+}
+
+/** A node, and the number of a constraint whose negation has already been added to the node. */
+private data class AppliedConstraint(val node: Int, val constraint: Int)
+
+/** A test that a node is ([positive]) or is not of the shape [shape], one of the shapes of its union, and the entry that holds the test. */
+private data class ShapeTest(val positive: Boolean, val shape: String, val entry: Entry)
+
+/** A test `x is some` or `x is none` about the selection [selection], and whether the test says that the selection finds a record. */
+private data class SelectionTest(val selection: Latest, val findsRecord: Boolean)
+
+/** The conditions that one node is known to meet, each with the entry that added the condition, in the order added. */
+private class Label {
+    private val entryByCondition = LinkedHashMap<Condition, Entry>()
+
+    /** Every entry of the label, in the order added. */
+    val entries: Iterable<Entry> get() = entryByCondition.values
+
+    /** Whether the label holds [condition]. */
+    fun holds(condition: Condition): Boolean = condition in entryByCondition
+
+    /** Adds [entry] under its condition. */
+    fun add(entry: Entry) {
+        entryByCondition[entry.cond] = entry
+    }
+
+    fun clear() = entryByCondition.clear()
+
+    /** A label of its own that holds the same entries. */
+    fun copy(): Label = Label().also { labelCopy -> labelCopy.entryByCondition.putAll(entryByCondition) }
+}
+
+/** The label of each node of a branch, in the order that the nodes were made. */
+private class Labels {
+    private val labelByNode = LinkedHashMap<Int, Label>()
+
+    /** The label of the node [node], which must exist. */
+    fun labelOf(node: Int): Label = labelByNode.getValue(node)
+
+    /** The label of the node [node], or null when the node has none. */
+    fun labelOrNull(node: Int): Label? = labelByNode[node]
+
+    /** Gives the new node [node] an empty label. */
+    fun startLabel(node: Int) {
+        labelByNode[node] = Label()
+    }
+
+    /** Every entry of every label, with the node that holds the entry, label by label. */
+    fun nodeEntries(): List<NodeEntry> = labelByNode.flatMap { (node, label) -> label.entries.map { entry -> NodeEntry(node, entry) } }
+
+    /** Removes the label of every node for which [keeps] is false. */
+    fun keepOnly(keeps: (node: Int) -> Boolean) {
+        labelByNode.keys.removeAll { node -> !keeps(node) }
+    }
+
+    /** Empties every label and keeps the nodes. */
+    fun clearEveryLabel() {
+        for (label in labelByNode.values) label.clear()
+    }
+
+    /** Adds a copy of every label of [source]. */
+    fun copyFrom(source: Labels) {
+        for ((node, label) in source.labelByNode) labelByNode[node] = label.copy()
+    }
+}
+
+/** The decision that the optional record field [field] is present or absent, and the entry that made the decision. */
+private data class PresenceDecision(val field: NodeField, val present: Boolean, val entry: Entry)
+
+/** The decisions whether the optional record fields of the nodes are present. A field that has no decision is not listed. */
+private class PresenceDecisions {
+    private val decisionByField = HashMap<NodeField, PresenceDecision>()
+
+    /** Whether [field] was decided to be present, or null when there is no decision yet. */
+    fun isPresent(field: NodeField): Boolean? = decisionByField[field]?.present
+
+    /** The entry that decided whether [field] is present, or null when there is no decision yet. */
+    fun entryFor(field: NodeField): Entry? = decisionByField[field]?.entry
+
+    /** Records that [entry] decided that [field] is [present] or absent, in place of any earlier decision. */
+    fun record(field: NodeField, present: Boolean, entry: Entry) {
+        decisionByField[field] = PresenceDecision(field, present, entry)
+    }
+
+    /** Every decision so far. */
+    fun all(): List<PresenceDecision> = decisionByField.values.toList()
+
+    fun clear() = decisionByField.clear()
+
+    fun copyFrom(source: PresenceDecisions) = decisionByField.putAll(source.decisionByField)
+}
+
+/** A selection that a branch decided, and the node that the selection leads to, or null when the selection finds no record. */
+private data class SelectionDecision(val selection: Latest, val node: Int?)
+
+/** The selections that a branch decided, each with the node that the selection leads to, in the order decided. */
+private class SelectionDecisions {
+    private val nodeBySelection = LinkedHashMap<Latest, Int?>()
+
+    /** Whether [selection] was decided either way. */
+    fun isDecided(selection: Latest): Boolean = nodeBySelection.containsKey(selection)
+
+    /** The node that [selection] leads to, or null when the selection finds no record or is not decided. */
+    fun nodeOf(selection: Latest): Int? = nodeBySelection[selection]
+
+    /** Records that [selection] leads to [node], or finds no record when [node] is null. */
+    fun decide(selection: Latest, node: Int?) {
+        nodeBySelection[selection] = node
+    }
+
+    /** Every decision so far, in the order decided. */
+    fun all(): List<SelectionDecision> = nodeBySelection.map { (selection, node) -> SelectionDecision(selection, node) }
+
+    /** Keeps exactly the decisions of [source], in its order. */
+    fun replaceWith(source: SelectionDecisions) {
+        nodeBySelection.clear()
+        nodeBySelection.putAll(source.nodeBySelection)
+    }
+
+    fun copyFrom(source: SelectionDecisions) = nodeBySelection.putAll(source.nodeBySelection)
+}
+
+/** For an "at least" entry, the nodes that the entry's rule created. */
+private class MadeNodes {
+    private val nodesByEntrySeq = HashMap<Int, List<Int>>()
+
+    /** The nodes that the rule of [entry] created, or null when the rule created none yet. */
+    fun nodesMadeBy(entry: Entry): List<Int>? = nodesByEntrySeq[entry.seq]
+
+    /** Records that the rule of [entry] created [nodes]. */
+    fun record(entry: Entry, nodes: List<Int>) {
+        nodesByEntrySeq[entry.seq] = nodes
+    }
+
+    fun copyFrom(source: MadeNodes) = nodesByEntrySeq.putAll(source.nodesByEntrySeq)
+}
+
+/** For each node that an entry's rule created, the entry. */
+private class Creators {
+    private val creatorByNode = HashMap<Int, Entry>()
+
+    /** The entry whose rule created the node [node], or null when no entry did. */
+    fun creatorOf(node: Int): Entry? = creatorByNode[node]
+
+    /** Records that the rule of [entry] created the node [node]. */
+    fun record(node: Int, entry: Entry) {
+        creatorByNode[node] = entry
+    }
+
+    /** Moves each creator to the node that [liveNodeOf] gives for its node. Where two nodes now are one, the creator met first stays. */
+    fun moveTo(liveNodeOf: (node: Int) -> Int) {
+        for ((node, entry) in creatorByNode.entries.toList()) {
+            creatorByNode.remove(node)
+            creatorByNode.putIfAbsent(liveNodeOf(node), entry)
+        }
+    }
+
+    fun copyFrom(source: Creators) = creatorByNode.putAll(source.creatorByNode)
+}
+
+/** For each node that a merge removed, the node that took its place. */
+private class Merges {
+    private val keptByRemoved = HashMap<Int, Int>()
+
+    /** The node that stands for [node] now: the node itself, or the node that it was merged into, followed to the end. */
+    fun liveNodeOf(node: Int): Int {
+        var live = node
+        while (true) live = keptByRemoved[live] ?: return live
+    }
+
+    /** Records that the node [removed] was merged into the node [kept]. */
+    fun record(removed: Int, kept: Int) {
+        keptByRemoved[removed] = kept
+    }
+
+    fun copyFrom(source: Merges) = keptByRemoved.putAll(source.keptByRemoved)
+}
+
+/** How many nodes were named with each description. */
+private class NameCounts {
+    private val countByDescription = HashMap<String, Int>()
+
+    /** Counts one more node named with [description], and gives how many there are now, counting from 1. */
+    fun countAnother(description: String): Int = countByDescription.merge(description, 1, Int::plus)!!
+
+    fun copyFrom(source: NameCounts) = countByDescription.putAll(source.countByDescription)
 }
