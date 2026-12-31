@@ -21,8 +21,8 @@ fun compareReadings(specPath: String?) {
     val results = mutableListOf<ReadingComparisonResult>()
     val notLoaded = mutableListOf<String>()
     for (spec in specs) {
-        val conditions = try { Conditions(loadModel(spec)) } catch (e: Exception) {
-            notLoaded += "${spec.path}: ${e.message?.lineSequence()?.firstOrNull()}"
+        val conditions = try { Conditions(loadModel(spec)) } catch (exception: Exception) {
+            notLoaded += "${spec.path}: ${exception.message?.lineSequence()?.firstOrNull()}"
             continue
         }
         results += ReadingComparison.compare(conditions, specName(spec))
@@ -44,15 +44,15 @@ private fun specName(spec: File): String {
 
 private fun article(word: String) = if (word.first() in "AEIOUaeiou") "an" else "a"
 
-/** The verdict in words, for a record of [f]'s base shape with [f]'s optional path absent. */
-private fun inWords(f: ReadingFinding, v: Verdict): String {
-    val subject = "${article(f.base)} ${f.base} with ${f.optionalPath} absent"
-    val target = if (f.kind == DeclarationKind.REFINEMENT) "be ${article(f.name)} ${f.name}" else "meet the condition of rule ${f.name}"
-    return when (v) {
-        is Verdict.Contradictory -> "$subject cannot $target, because ${v.explanation.joinToString(" ")}"
+/** The verdict in words, for a record of [finding]'s base shape with [finding]'s optional path absent. */
+private fun inWords(finding: ReadingFinding, verdict: Verdict): String {
+    val subject = "${article(finding.base)} ${finding.base} with ${finding.optionalPath} absent"
+    val target = if (finding.kind == DeclarationKind.REFINEMENT) "be ${article(finding.name)} ${finding.name}" else "meet the condition of rule ${finding.name}"
+    return when (verdict) {
+        is Verdict.Contradictory -> "$subject cannot $target, because ${verdict.explanation.joinToString(" ")}"
         is Verdict.Possible -> "$subject can $target"
-        is Verdict.NoClashFound -> "$subject can $target, as far as the tableau can tell (the tableau did not reason about: ${v.opaque.joinToString("; ")})"
-        is Verdict.CouldNotTell -> "the tableau could not tell (${v.why})"
+        is Verdict.NoClashFound -> "$subject can $target, as far as the tableau can tell (the tableau did not reason about: ${verdict.opaque.joinToString("; ")})"
+        is Verdict.CouldNotTell -> "the tableau could not tell (${verdict.why})"
     }
 }
 
@@ -82,21 +82,21 @@ fun readingReport(results: List<ReadingComparisonResult>, notLoaded: List<String
     appendLine("## Pairs whose verdict differs")
     appendLine()
     if (different.isEmpty()) appendLine("No pair differs.")
-    for (f in different) {
-        appendLine("### ${f.spec}: ${f.kind.word} ${f.name}")
+    for (finding in different) {
+        appendLine("### ${finding.spec}: ${finding.kind.word} ${finding.name}")
         appendLine()
-        appendLine("- Condition as written: `${f.written}`")
-        appendLine("- Optional path: `${f.optionalPath}`")
-        appendLine("- Reading 1: ${inWords(f, f.reading1)}")
-        appendLine("- Reading 2: ${inWords(f, f.reading2)}")
+        appendLine("- Condition as written: `${finding.written}`")
+        appendLine("- Optional path: `${finding.optionalPath}`")
+        appendLine("- Reading 1: ${inWords(finding, finding.reading1)}")
+        appendLine("- Reading 2: ${inWords(finding, finding.reading2)}")
         appendLine()
     }
     appendLine("## Pairs whose verdict is the same")
     appendLine()
     if (same.isEmpty()) appendLine("No pair has the same verdict.")
-    for (f in same) {
-        val both = if (f.reading1 is Verdict.Contradictory) "contradictory under both readings" else "not contradictory under either reading"
-        appendLine("- ${f.spec}: ${f.kind.word} ${f.name}, path `${f.optionalPath}`, $both.")
+    for (finding in same) {
+        val both = if (finding.reading1 is Verdict.Contradictory) "contradictory under both readings" else "not contradictory under either reading"
+        appendLine("- ${finding.spec}: ${finding.kind.word} ${finding.name}, path `${finding.optionalPath}`, $both.")
     }
     appendLine()
     appendLine("## Pairs not checked")
@@ -104,5 +104,5 @@ fun readingReport(results: List<ReadingComparisonResult>, notLoaded: List<String
     appendLine("Version 1 does not check a membership test that reads an element of a collection.")
     appendLine()
     if (unchecked.isEmpty()) appendLine("There are none.")
-    for (u in unchecked) appendLine("- ${u.spec}: ${u.kind.word} ${u.name}, test `${u.test}`.")
+    for (uncheckedTest in unchecked) appendLine("- ${uncheckedTest.spec}: ${uncheckedTest.kind.word} ${uncheckedTest.name}, test `${uncheckedTest.test}`.")
 }.trimEnd()
