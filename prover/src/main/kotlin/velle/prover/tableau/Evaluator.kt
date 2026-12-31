@@ -258,10 +258,13 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         }
     }
 
-    private fun unify(left: ExValue, right: ExValue): Pair<ExValue, ExValue> = when {
-        left is ExText && (right is ExTime || right is ExDate) -> parseText(left, right) to right
-        right is ExText && (left is ExTime || left is ExDate) -> left to parseText(right, left)
-        else -> left to right
+    /** The two sides of a comparison, with a text read as a time or a date where the other side is one. */
+    private data class ComparedSides(val left: ExValue, val right: ExValue)
+
+    private fun unify(left: ExValue, right: ExValue): ComparedSides = when {
+        left is ExText && (right is ExTime || right is ExDate) -> ComparedSides(parseText(left, right), right)
+        right is ExText && (left is ExTime || left is ExDate) -> ComparedSides(left, parseText(right, left))
+        else -> ComparedSides(left, right)
     }
 
     private fun parseText(text: ExText, like: ExValue): ExValue = try {
@@ -312,12 +315,15 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      * The members of the selection's collection that no other member beats, comparing the ordering keys in turn. The list is empty when the
      * collection is empty, holds one id when the selection is decided, and holds several ids when members tie on every key.
      */
+    /** One member of a selection's collection, by its record's [id], with the values of its ordering [keys] in turn. */
+    private data class KeyedMember(val id: Int, val keys: List<ExValue>)
+
     private fun selected(selection: Latest, ctx: Ctx): List<Int> {
         val ids = members(selection.collection, ctx)
         if (ids.isEmpty() || selection.keys.isEmpty()) return ids
         val reads = selection.keys.map { elementField(selection.collection.elementShape, it) }
-        val keyed = ids.map { id -> id to reads.map { keyRead -> value(keyRead, Ctx(ctx.example, id, emptyList())) ?: throw Cannot("a ${selection.collection.elementShape} has no value for an ordering key of the selection") } }
-        return keyed.filter { (_, keys) -> keyed.none { (_, otherKeys) -> beats(otherKeys, keys, selection.greatest) } }.map { it.first }
+        val keyed = ids.map { id -> KeyedMember(id, reads.map { keyRead -> value(keyRead, Ctx(ctx.example, id, emptyList())) ?: throw Cannot("a ${selection.collection.elementShape} has no value for an ordering key of the selection") }) }
+        return keyed.filter { member -> keyed.none { other -> beats(other.keys, member.keys, selection.greatest) } }.map { member -> member.id }
     }
 
     /** Whether the ordering keys [first] beat [second]: the first key that differs decides, the greater winning when [greatest] is true. */
