@@ -1433,13 +1433,6 @@ class Refusals(
 
     // ── Which rules a commit sets off, and for which records ────────────────
 
-    /** The answers to the questions of one kind asked so far, each kept under its question. A question asked twice is answered once. */
-    private class KeptAnswers<Question, Answer> {
-        private val answerByQuestion = HashMap<Question, Answer>()
-
-        /** The answer kept for [question], or the one [asking] gives, which is then kept. */
-        fun answerTo(question: Question, asking: () -> Answer): Answer = answerByQuestion.getOrPut(question, asking)
-    }
 
     /** One question about the constraint on stored records whose number is [constraintNumber]. */
     private data class ConstraintQuestion(val constraintNumber: Int)

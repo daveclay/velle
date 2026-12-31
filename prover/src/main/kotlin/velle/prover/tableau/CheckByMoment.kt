@@ -101,17 +101,10 @@ class CheckByMoment(private val conditions: Conditions, private val override: Mo
     private val model = conditions.model
     private val movement = ConstraintMovement(model, RuleWrites(model))
     /** The tableau made for each use of the constraints so far, kept under the use. */
-    private class TableauOfUse {
-        private val tableauByUse = HashMap<ConstraintUse, Tableau>()
-
-        /** The tableau kept for [use], or the one [making] gives, which is then kept for the use. */
-        fun tableauFor(use: ConstraintUse, making: () -> Tableau): Tableau = tableauByUse.getOrPut(use, making)
-    }
-
-    private val tableaux = TableauOfUse()
+    private val tableaux = KeptAnswers<ConstraintUse, Tableau>()
 
     // Two moments that use the same constraints share one tableau.
-    private fun tableau(moment: Moment) = tableaux.tableauFor(moment.use) { Tableau(conditions, moment = moment) }
+    private fun tableau(moment: Moment) = tableaux.answerTo(moment.use) { Tableau(conditions, moment = moment) }
 
     private fun ask(site: UseSite, shape: String, condition: Condition): MomentVerdict {
         val moment = override ?: site.moment

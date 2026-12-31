@@ -496,13 +496,6 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
     }
 
     private val movement = ConstraintMovement(model, RuleWrites(model))
-    /** The answers to the questions of one kind asked so far, each kept under its question. A question asked twice is answered once. */
-    private class KeptAnswers<Question, Answer> {
-        private val answerByQuestion = HashMap<Question, Answer>()
-
-        /** The answer kept for [question], or the one [asking] gives, which is then kept. */
-        fun answerTo(question: Question, asking: () -> Answer): Answer = answerByQuestion.getOrPut(question, asking)
-    }
 
     /** For each use of the constraints, the tableau that reads the moment of a rule with the constraints that hold there. */
     private val tableauxByUse = KeptAnswers<ConstraintUse, Tableau>()

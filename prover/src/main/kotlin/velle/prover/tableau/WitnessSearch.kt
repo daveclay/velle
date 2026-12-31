@@ -391,13 +391,6 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     /** The shapes that the act creates and the fields that the rules written by the act write, followed through the rules that the created shapes set off. */
     private class Reach(val shapes: Set<String>, val fields: Set<String>)
 
-    /** The answers to the questions of one kind asked so far, each kept under its question. A question asked twice is answered once. */
-    private class KeptAnswers<Question, Answer> {
-        private val answerByQuestion = HashMap<Question, Answer>()
-
-        /** The answer kept for [question], or the one [asking] gives, which is then kept. */
-        fun answerTo(question: Question, asking: () -> Answer): Answer = answerByQuestion.getOrPut(question, asking)
-    }
 
     /** One question about what the act named [act] reaches. */
     private data class ReachQuestion(val act: String)

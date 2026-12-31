@@ -276,13 +276,6 @@ class TransactionRun(
 
     private fun firesAfterCommit(rule: ResolvedRule) = rule.decl.preposition == "after" && rule.decl.triggers.all { it == "commit" }
 
-    /** The answers to the questions of one kind asked so far, each kept under its question. A question asked twice is answered once. */
-    private class KeptAnswers<Question, Answer> {
-        private val answerByQuestion = HashMap<Question, Answer>()
-
-        /** The answer kept for [question], or the one [asking] gives, which is then kept. */
-        fun answerTo(question: Question, asking: () -> Answer): Answer = answerByQuestion.getOrPut(question, asking)
-    }
 
     /** One question about the body of the rule named [rule], read for a record of the shape [recordShape]. */
     private data class RuleOnShape(val rule: String, val recordShape: String)
