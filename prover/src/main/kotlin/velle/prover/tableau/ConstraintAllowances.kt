@@ -125,9 +125,12 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
         return counts && !reads
     }
 
+    /** One allowance asked about: the [shape] named and the [kind] of allowance. */
+    private data class AllowanceQuestion(val shape: String, val kind: AllowanceKind)
+
     fun find(): List<ConstraintAllowance> {
         val tableau = tableau(null)
-        val out = LinkedHashMap<Pair<String, AllowanceKind>, ConstraintAllowance>()
+        val out = LinkedHashMap<AllowanceQuestion, ConstraintAllowance>()
         for (subject in subjects.distinctBy { it.named }) {
             val here = inside(subject.named, subject.base)
             val kind = when {
@@ -140,10 +143,10 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
             if (causes.size == 1 && statesLimitLiterally(causes.single())) continue
             // `never S` says in plain words that no record of S may exist.
             if (kind == AllowanceKind.FORBIDS_EVERY && causes.size == 1 && saysNeverInPlainWords(causes.single(), subject.named)) continue
-            out.putIfAbsent(subject.named to kind, ConstraintAllowance(subject.named, kind, causes, causes.map { number -> subjects.first { it.number == number }.label }))
+            out.putIfAbsent(AllowanceQuestion(subject.named, kind), ConstraintAllowance(subject.named, kind, causes, causes.map { number -> subjects.first { it.number == number }.label }))
         }
         // An answer that every spelling gives equally is reported once: a constraint that forbids every record also leaves room for at most one, so only the first kind counts.
-        return out.values.filter { allowance -> allowance.kind == AllowanceKind.FORBIDS_EVERY || out[allowance.shape to AllowanceKind.FORBIDS_EVERY] == null }
+        return out.values.filter { allowance -> allowance.kind == AllowanceKind.FORBIDS_EVERY || out[AllowanceQuestion(allowance.shape, AllowanceKind.FORBIDS_EVERY)] == null }
     }
 
     /** Whether the constraint numbered [number] is `never S` for [named], with no `where`. */
