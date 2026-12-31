@@ -45,13 +45,16 @@ object MapReport {
 
     private fun cell(text: String) = text.replace("|", "\\|").replace("\n", " ")
 
+    /** One of the four answers of a pair, with the case it answers in words as [what]. */
+    private data class AnswerInWords(val what: String, val answer: Answer)
+
     /** The evidence of a pair: every proven fact with the tableau's explanation, and every shown fact with a sketch summary. */
     fun evidence(pair: PairResult): String {
         val items = listOf(
-            "${pair.refinementA} and ${pair.refinementB} together" to pair.both,
-            "${pair.refinementA} outside ${pair.refinementB}" to pair.aNotB,
-            "${pair.refinementB} outside ${pair.refinementA}" to pair.bNotA,
-            "outside both" to pair.neither,
+            AnswerInWords("${pair.refinementA} and ${pair.refinementB} together", pair.both),
+            AnswerInWords("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB),
+            AnswerInWords("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA),
+            AnswerInWords("outside both", pair.neither),
         )
         val lines = items.map { (what, answer) ->
             val prefix = when (answer.fact) {
@@ -62,10 +65,13 @@ object MapReport {
             "$prefix, $what: ${cell(answer.evidence)}"
         }
         // One example for the pair keeps the report short: the first case that a checked example shows.
-        val shown = items.firstOrNull { it.second.example != null }
+        val shown = items.firstOrNull { item -> item.answer.example != null }
         val example = shown?.let { (what, answer) -> listOf("Example, $what: ${cell(answer.example!!)}") }.orEmpty()
         return (lines + example).joinToString("<br>")
     }
+
+    /** Two entries of a hierarchy that never overlap, by their representatives, the one first in text order as [firstRepresentative]. */
+    private data class DisjointEntries(val firstRepresentative: String, val secondRepresentative: String)
 
     private fun mermaidId(name: String) = name.replace(Regex("[^A-Za-z0-9_]"), "_")
 
@@ -78,25 +84,26 @@ object MapReport {
             appendLine("  ${mermaidId(entry.representative)} --> ${mermaidId(parent)}")
         }
         // A disjoint pair of entries is drawn once. A pair is left out when the disjointness of two ancestors already implies it.
-        val disjoint = linkedMapOf<Pair<String, String>, Relationship>()
+        val disjoint = linkedMapOf<DisjointEntries, Relationship>()
         for (pair in baseMap.pairs.filter { it.relationship.isDisjoint }) {
             val firstRepresentative = hierarchy.entryOf(pair.refinementA)!!.representative
             val secondRepresentative = hierarchy.entryOf(pair.refinementB)!!.representative
-            val key = if (firstRepresentative <= secondRepresentative) firstRepresentative to secondRepresentative else secondRepresentative to firstRepresentative
+            val key = if (firstRepresentative <= secondRepresentative) DisjointEntries(firstRepresentative, secondRepresentative) else DisjointEntries(secondRepresentative, firstRepresentative)
             if (disjoint[key] != Relationship.SPLIT) disjoint[key] = pair.relationship
         }
         for ((key, relationship) in disjoint) {
-            val firstEntry = hierarchy.entries.first { it.representative == key.first }
-            val secondEntry = hierarchy.entries.first { it.representative == key.second }
+            val firstEntry = hierarchy.entries.first { it.representative == key.firstRepresentative }
+            val secondEntry = hierarchy.entries.first { it.representative == key.secondRepresentative }
             val firstAndAncestors = setOf(firstEntry) + hierarchy.ancestors(firstEntry)
             val secondAndAncestors = setOf(secondEntry) + hierarchy.ancestors(secondEntry)
-            val implied = disjoint.keys.any { (otherFirst, otherSecond) ->
-                (otherFirst to otherSecond) != key &&
+            val implied = disjoint.keys.any { other ->
+                val (otherFirst, otherSecond) = other
+                other != key &&
                     ((firstAndAncestors.any { it.representative == otherFirst } && secondAndAncestors.any { it.representative == otherSecond }) ||
                         (firstAndAncestors.any { it.representative == otherSecond } && secondAndAncestors.any { it.representative == otherFirst }))
             }
             if (implied) continue
-            appendLine("  ${mermaidId(key.first)} -. ${if (relationship == Relationship.SPLIT) "split" else "never overlap"} .- ${mermaidId(key.second)}")
+            appendLine("  ${mermaidId(key.firstRepresentative)} -. ${if (relationship == Relationship.SPLIT) "split" else "never overlap"} .- ${mermaidId(key.secondRepresentative)}")
         }
         // The "always a" edges that hold only given the rules are dashed arrows with a label.
         for (edge in ruleEdges(baseMap)) appendLine("  ${mermaidId(edge.sub)} -. \"${edge.label}\" .-> ${mermaidId(edge.sup)}")
@@ -132,16 +139,19 @@ object MapReport {
 
     private fun factRef(specMap: SpecMap, id: Int): String = specMap.fact(id)?.text ?: "fact $id"
 
+    /** One of the four answers of a pair, with the case it answers in words as [what], the answer as written, and the answer given the rules. */
+    private data class AnswerAsWrittenAndGivenRules(val what: String, val asWritten: Answer, val givenRules: Answer)
+
     /** The sentence that says which answers the rules changed, and with which facts. */
     private fun changeSentence(specMap: SpecMap, pair: PairResult): String {
         val givenRules = pair.givenRules!!
         val items = listOf(
-            Triple("${pair.refinementA} and ${pair.refinementB} together", pair.both, givenRules.both),
-            Triple("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB, givenRules.aNotB),
-            Triple("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, givenRules.bNotA),
-            Triple("outside both", pair.neither, givenRules.neither),
+            AnswerAsWrittenAndGivenRules("${pair.refinementA} and ${pair.refinementB} together", pair.both, givenRules.both),
+            AnswerAsWrittenAndGivenRules("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB, givenRules.aNotB),
+            AnswerAsWrittenAndGivenRules("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, givenRules.bNotA),
+            AnswerAsWrittenAndGivenRules("outside both", pair.neither, givenRules.neither),
         )
-        return items.filter { it.second != it.third }.joinToString("<br>") { (what, was, now) ->
+        return items.filter { item -> item.asWritten != item.givenRules }.joinToString("<br>") { (what, was, now) ->
             val used = now.facts.joinToString("; ") { "`${cell(factRef(specMap, it))}`" }.ifEmpty { "no fact is named by the proof" }
             "${what}: ${if (was.fact == Fact.SHOWN) "shown possible" else "not settled"} as written, proven impossible given $used. ${cell(now.evidence)}"
         }
@@ -162,13 +172,19 @@ object MapReport {
         }
     }
 
+    /** One pair of a base whose relationship the facts make stronger: the [baseMap] and the [pair]. */
+    private data class StrongerPair(val baseMap: BaseMap, val pair: PairResult)
+
+    /** One refinement of a base that can hold as written and that the rules leave empty: the [baseMap] and the [emptyRefinement]. */
+    private data class EmptiedRefinement(val baseMap: BaseMap, val emptyRefinement: EmptyRefinement)
+
     /** The section that lists every pair whose relationship the facts make stronger. */
     fun strongerLines(specMap: SpecMap): List<String> = buildList {
         if (!specMap.usedFacts) return@buildList
         add("## Relationships that the rules make stronger")
         add("")
-        val all = specMap.bases.flatMap { baseMap -> baseMap.stronger.map { baseMap to it } }
-        val gone = specMap.bases.flatMap { baseMap -> baseMap.emptyGivenRules.map { baseMap to it } }
+        val all = specMap.bases.flatMap { baseMap -> baseMap.stronger.map { pair -> StrongerPair(baseMap, pair) } }
+        val gone = specMap.bases.flatMap { baseMap -> baseMap.emptyGivenRules.map { emptyRefinement -> EmptiedRefinement(baseMap, emptyRefinement) } }
         if (all.isEmpty() && gone.isEmpty()) { add("The facts change no relationship."); return@buildList }
         if (all.isNotEmpty()) {
             add("| base | A | B | as written | given the rules | what changed, and the facts that made the difference |")
