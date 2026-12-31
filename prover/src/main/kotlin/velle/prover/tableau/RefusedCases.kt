@@ -109,8 +109,8 @@ internal class CaseDescriber(private val conditions: Conditions) {
         val aliases = HashMap<Int, MutableList<String>>()
         aliases[0] = mutableListOf("this")
         repeat(6) {
-            for ((key, target) in branch.edges) for (knownPath in aliases[key.first].orEmpty().toList()) {
-                val path = "$knownPath.${key.second}"
+            for ((key, target) in branch.edges) for (knownPath in aliases[key.node].orEmpty().toList()) {
+                val path = "$knownPath.${key.field}"
                 val list = aliases.getOrPut(target) { mutableListOf() }
                 if (path !in list && list.size < 6 && path.length < 80) list += path
             }
@@ -197,7 +197,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
     /** Whether the branch has a link behind the field, which already says that an optional field holds a record. */
     private fun isLinked(branch: Branch, field: Field): Boolean {
         val owner = (field.of as? RecordValue)?.record as? Placeholder ?: return false
-        return branch.edges.containsKey(branch.placeholder(owner.id).id to field.name)
+        return branch.edges.containsKey(NodeField(branch.placeholder(owner.id).id, field.name))
     }
 
     /**

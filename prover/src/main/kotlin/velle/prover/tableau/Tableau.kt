@@ -1050,7 +1050,7 @@ private class Search(
 
     private fun findings(branch: Branch): Findings {
         val values = ValueAnalysis(branch, rowCap)
-        val everything = branch.entries().map { it.second.cond }
+        val everything = branch.entries().map { nodeEntry -> nodeEntry.entry.cond }
         val blockers = everything.filter { isOpaque(branch, values, it) }.map { condition ->
             val why = if (isAtom(condition)) unresolved.reasonIn(condition) else null
             Blocker(condition, if (why == null) branch.say(condition) else "${branch.say(condition)} (${why})")

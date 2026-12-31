@@ -72,12 +72,27 @@ internal fun holdsOneRecord(field: Field): Boolean = !field.derived && field.typ
 /** Whether the field may be absent while it still leads to a record. */
 internal fun isOptionalRecord(field: Field): Boolean = holdsOneRecord(field) && field.type is VType.Optional
 
+/** An optional record field, and whether a condition says that the field is present. */
+internal data class FieldPresence(val field: Field, val present: Boolean)
+
 /** For `Present(f)` or `Not(Present(f))` on an optional record field, the field and whether the field is present. */
-internal fun presenceOf(condition: Condition): Pair<Field, Boolean>? {
+internal fun presenceOf(condition: Condition): FieldPresence? {
     val (inner, positive) = if (condition is Not) condition.inner to false else condition to true
     val field = (inner as? Present)?.value as? Field ?: return null
-    return if (isOptionalRecord(field)) field to positive else null
+    return if (isOptionalRecord(field)) FieldPresence(field, positive) else null
 }
+
+/** The field named [field] of the node [node]: the key of a single-valued link and of the decision whether an optional field is present. */
+internal data class NodeField(val node: Int, val field: String)
+
+/** A link of the collection field [field] from the node [owner] to the node [member]. */
+internal data class CollectionLink(val owner: Int, val field: String, val member: Int)
+
+/** A selection that the branch decided to be present, and the node that the selection leads to. */
+internal data class SelectedNode(val selection: Latest, val node: Int)
+
+/** An entry of a label, and the node whose label holds the entry. */
+internal data class NodeEntry(val node: Int, val entry: Entry)
 
 internal fun isAtom(condition: Condition): Boolean = when (condition) {
     is Compare, is Present, is InRefinement, is UnresolvedCondition -> true
@@ -103,16 +118,16 @@ internal class Branch private constructor(
     val nodes = LinkedHashMap<Int, Node>()
     private val labels = LinkedHashMap<Int, LinkedHashMap<Condition, Entry>>()
 
-    /** The single-valued links: `(node, field)` leads to one node. */
-    val edges = LinkedHashMap<Pair<Int, String>, Int>()
+    /** The single-valued links: the field of a node leads to one node. */
+    val edges = LinkedHashMap<NodeField, Int>()
 
-    /** The links of a collection field: `(owner, field, member)`. */
-    val multi = LinkedHashSet<Triple<Int, String, Int>>()
+    /** The links of a collection field. */
+    val multi = LinkedHashSet<CollectionLink>()
     private val distinct = HashSet<Pair<Int, Int>>()
 
     /** For an optional record field of a node, `(node, field)`, whether the field is present. A missing key means no decision yet. */
-    private val presence = HashMap<Pair<Int, String>, Boolean>()
-    private val presenceEntry = HashMap<Pair<Int, String>, Entry>()
+    private val presence = HashMap<NodeField, Boolean>()
+    private val presenceEntry = HashMap<NodeField, Entry>()
 
     /** The unit calls (see [UnitCalls]) whose defining fact this branch holds, written as the branch reads them. */
     val unitFacts = HashSet<Value>()
@@ -260,7 +275,7 @@ internal class Branch private constructor(
      * [NeedsPresence]. When the field is decided to be absent, the function returns null.
      */
     fun followCreate(owner: Placeholder, field: Field): Placeholder? {
-        val key = find(owner.id) to field.name
+        val key = NodeField(find(owner.id), field.name)
         edges[key]?.let { return placeholder(it) }
         if (field.type is VType.Optional) {
             when (presence[key]) {
@@ -275,7 +290,7 @@ internal class Branch private constructor(
         return placeholder(target)
     }
 
-    private fun followExisting(owner: Placeholder, field: Field): Placeholder? = edges[find(owner.id) to field.name]?.let { placeholder(it) }
+    private fun followExisting(owner: Placeholder, field: Field): Placeholder? = edges[NodeField(find(owner.id), field.name)]?.let { placeholder(it) }
 
     /** Puts every record that is read through a field into its canonical node. New nodes are made only when [create] is true. */
     fun canonical(condition: Condition, create: Boolean): Condition =
@@ -298,7 +313,7 @@ internal class Branch private constructor(
     private fun isAbsentSelection(value: Value): Boolean = value is Latest && latests.containsKey(value) && latests[value] == null
 
     /** Every selection that the branch decided to be present, with the node that the selection leads to. */
-    fun selectedNodes(): List<Pair<Latest, Int>> = latests.mapNotNull { (selection, node) -> node?.let { selection to find(it) } }
+    fun selectedNodes(): List<SelectedNode> = latests.mapNotNull { (selection, node) -> node?.let { SelectedNode(selection, find(it)) } }
 
     /**
      * The test that [firstRecord] comes after (for a first selection, before) [secondRecord] in the ordering key at index [key] of the
@@ -443,10 +458,10 @@ internal class Branch private constructor(
                 val relationship = source.relationship
                 val found = when {
                     relationship.direction == Direction.BACKWARD && !relationship.many ->
-                        edges.filter { (key, target) -> key.second == relationship.field && find(target) == owner }.map { it.key.first }
+                        edges.filter { (key, target) -> key.field == relationship.field && find(target) == owner }.map { it.key.node }
                     relationship.direction == Direction.BACKWARD ->
-                        multi.filter { it.second == relationship.field && find(it.third) == owner }.map { it.first }
-                    else -> multi.filter { find(it.first) == owner && it.second == relationship.field }.map { it.third }
+                        multi.filter { link -> link.field == relationship.field && find(link.member) == owner }.map { link -> link.owner }
+                    else -> multi.filter { link -> find(link.owner) == owner && link.field == relationship.field }.map { link -> link.member }
                 }
                 found.map { find(it) }.distinct().filter { holdsRecordsOf(nodes.getValue(it).shape, shape) }
             }
@@ -501,9 +516,9 @@ internal class Branch private constructor(
         val owner = find(((source.from as RecordValue).record as Placeholder).id)
         val relationship = source.relationship
         when {
-            relationship.direction == Direction.BACKWARD && !relationship.many -> edges[member to relationship.field] = owner
-            relationship.direction == Direction.BACKWARD -> multi.add(Triple(member, relationship.field, owner))
-            else -> multi.add(Triple(owner, relationship.field, member))
+            relationship.direction == Direction.BACKWARD && !relationship.many -> edges[NodeField(member, relationship.field)] = owner
+            relationship.direction == Direction.BACKWARD -> multi.add(CollectionLink(member, relationship.field, owner))
+            else -> multi.add(CollectionLink(owner, relationship.field, member))
         }
     }
 
@@ -537,8 +552,8 @@ internal class Branch private constructor(
         // The condition with every record that it reads put into its canonical node.
         var grounded = when {
             // Only the owner of the field is read here: the field itself is the question, not a record to name.
-            presence != null -> presence.first.copy(of = canonicalValue(presence.first.of, create = true)).let {
-                if (presence.second) Present(it) else Not(Present(it))
+            presence != null -> presence.field.copy(of = canonicalValue(presence.field.of, create = true)).let {
+                if (presence.present) Present(it) else Not(Present(it))
             }
             isAtom(cond) -> canonical(cond, create = true)
             else -> canonical(cond, create = false)
@@ -663,7 +678,7 @@ internal class Branch private constructor(
         if (isAtom(entry.cond)) for (other in label.values) clashBetween(other, entry)?.let { throw it }
         presenceOf(entry.cond)?.let { (field, present) ->
             val owner = (field.of as? RecordValue)?.record as? Placeholder ?: return@let
-            val key = find(owner.id) to field.name
+            val key = NodeField(find(owner.id), field.name)
             if (!present && edges.containsKey(key)) {
                 throw Clash(listOf("${say(field)} must be absent${tail(entry)}, but a record is linked through the field."))
             }
@@ -675,8 +690,8 @@ internal class Branch private constructor(
     }
 
     /** Every entry of every label, in the order that the entries were added, together with the node that holds the entry. */
-    fun entries(): List<Pair<Int, Entry>> =
-        labels.flatMap { (id, label) -> label.values.map { id to it } }.sortedBy { it.second.seq }
+    fun entries(): List<NodeEntry> =
+        labels.flatMap { (id, label) -> label.values.map { entry -> NodeEntry(id, entry) } }.sortedBy { nodeEntry -> nodeEntry.entry.seq }
 
     fun atomsOf(id: Int): List<Condition> = labels.getValue(id).values.map { it.cond }.filter { isAtom(it) }
 
@@ -728,7 +743,7 @@ internal class Branch private constructor(
 
     /** Whether an optional record field was decided to be present, and no node has been made for the record that the field holds. */
     fun hasUnmaterializedPresence(): Boolean =
-        presence.any { (key, present) -> present && !edges.containsKey(key) && find(key.first) == key.first }
+        presence.any { (key, present) -> present && !edges.containsKey(key) && find(key.node) == key.node }
 
     /** Makes a node for every optional record field that was decided to be present and has no node yet. */
     fun materializePresence() {
@@ -772,7 +787,7 @@ internal class Branch private constructor(
     fun isDecidedAbsent(field: Field): Boolean {
         val link = absentFieldOf(field) ?: return false
         val owner = (link.of as RecordValue).record as? Placeholder ?: return false
-        return presence[find(owner.id) to link.name] == false
+        return presence[NodeField(find(owner.id), link.name)] == false
     }
 
     /** The innermost optional field on the path of an absent record, which is the field that was decided to be absent. */
@@ -795,7 +810,7 @@ internal class Branch private constructor(
         val source = entry ?: Entry(-1, Always, rule, causes, part)
         val field = absentFieldOf(record)
         val owner = (field?.of as? RecordValue)?.record as? Placeholder
-        val reason = owner?.let { presenceEntry[find(it.id) to field.name] }
+        val reason = owner?.let { presenceEntry[NodeField(find(it.id), field.name)] }
         val why = reason?.let { tail(it) }.orEmpty().ifEmpty { " in this case" }
         val subject = say(record)
         val membership = wants.startsWith("must be ") || wants.startsWith("must not be ") || wants.startsWith("must have the property") || wants.startsWith("must not have the property")
@@ -940,7 +955,7 @@ internal class Branch private constructor(
             val selectionsMerged = moveSelections()
         } while (edgesMerged || selectionsMerged)
         for (key in edges.keys.toList()) edges[key] = find(edges.getValue(key))
-        val movedMulti = multi.map { Triple(find(it.first), it.second, find(it.third)) }
+        val movedMulti = multi.map { link -> CollectionLink(find(link.owner), link.field, find(link.member)) }
         multi.clear(); multi.addAll(movedMulti)
         val movedDistinct = distinct.map { pair(find(it.first), find(it.second)) }
         if (movedDistinct.any { it.first == it.second }) throw clash("Two records that must be different would be merged into one.")
@@ -968,9 +983,9 @@ internal class Branch private constructor(
      */
     private fun moveEdges(): Boolean {
         var merged = false
-        val moved = LinkedHashMap<Pair<Int, String>, Int>()
+        val moved = LinkedHashMap<NodeField, Int>()
         for ((key, target) in edges) {
-            val movedKey = find(key.first) to key.second
+            val movedKey = NodeField(find(key.node), key.field)
             val earlier = moved[movedKey]
             if (earlier == null) moved[movedKey] = find(target)
             else if (find(earlier) != find(target)) { union(earlier, target); merged = true }
@@ -1005,8 +1020,8 @@ internal class Branch private constructor(
 
     fun sketch(): Sketch {
         val nodeList = nodes.values.map { node -> SketchNode(node.name, node.shape, atomsOf(node.id).map { say(it) }) }
-        val edgeList = edges.map { (key, target) -> SketchEdge(nodes.getValue(key.first).name, key.second, nodes.getValue(target).name, false) } +
-            multi.map { SketchEdge(nodes.getValue(it.first).name, it.second, nodes.getValue(it.third).name, true) }
+        val edgeList = edges.map { (key, target) -> SketchEdge(nodes.getValue(key.node).name, key.field, nodes.getValue(target).name, false) } +
+            multi.map { link -> SketchEdge(nodes.getValue(link.owner).name, link.field, nodes.getValue(link.member).name, true) }
         return Sketch(nodeList, edgeList)
     }
 }

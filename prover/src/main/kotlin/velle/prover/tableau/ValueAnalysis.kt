@@ -64,7 +64,7 @@ internal class ValueAnalysis(
     /** Whether counts and sums over the same records with different filters are related through regions. See Regions.kt. A closed branch never uses regions. */
     private val useRegions: Boolean = true,
 ) {
-    private val entries = branch.entries().map { it.second }
+    private val entries = branch.entries().map { nodeEntry -> nodeEntry.entry }
     private val compares = entries.filter { it.cond is Compare }
     private val absents = entries.filter { (it.cond as? Not)?.inner is Present }
     private val linearizer = Linearizer(branch.unitFacts)

@@ -177,7 +177,7 @@ internal class Closer(
         for (collection in readCollections(branch)) {
             filterDecision(branch, collection)?.let { return it }
         }
-        val sums = SumFinder().also { finder -> branch.entries().forEach { finder.condition(it.second.cond) } }.found
+        val sums = SumFinder().also { finder -> branch.entries().forEach { nodeEntry -> finder.condition(nodeEntry.entry.cond) } }.found
         if (sums.isEmpty()) return null
         val analysis = ValueAnalysis(branch, rowCap)
         for (sum in sums) {
@@ -489,7 +489,7 @@ internal class ExampleBuilder(
     private var freshTexts = 0
 
     /** The tests of the branch that read a `many` of texts (see ManyValues.kt). */
-    private val manyTests: List<ManyTest> = ManyValues.testsOf(branch.entries().map { it.second })
+    private val manyTests: List<ManyTest> = ManyValues.testsOf(branch.entries().map { nodeEntry -> nodeEntry.entry })
 
     private fun find(key: Pair<Int, String>): Pair<Int, String> {
         var root = key
@@ -612,7 +612,7 @@ internal class ExampleBuilder(
             if (info.derived != null && !info.captured) continue
             if (info.type == VType.Id) continue
             if (info.type.instanceShape() != null) {
-                val target = branch.edges[node.id to info.name]?.let { number(it) }
+                val target = branch.edges[NodeField(node.id, info.name)]?.let { number(it) }
                 if (target != null) links[info.name] = target
                 else if (info.type is VType.Optional) links[info.name] = null
                 else if (fillActs && shape in model.exposed + model.transients) links[info.name] = freshRecords.record(info.type, 1)
