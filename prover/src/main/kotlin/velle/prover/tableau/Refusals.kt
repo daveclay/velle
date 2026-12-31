@@ -956,13 +956,7 @@ class Refusals(
         val element = RecordValue(Element(0, holder.shape))
         val pointsAt = Compare(CompareOp.EQ, Field(element, info.owner, holder.field, info.type, false), deleted)
 
-        val writers = ctx.body.assigns.filter { statement ->
-            splitTarget(statement.item).second == holder.field && model.membersOf(holder.shape).containsKey(holder.field) &&
-                run {
-                    val prefix = runCatching { shapeOf(ctx.value(splitTarget(statement.item).first)) }.getOrNull()
-                    prefix == null || sameShape(prefix, holder.shape)
-                }
-        }
+        val writers = ctx.body.assigns.filter { statement -> writesHolderField(ctx, statement.item, holder) }
         if (writers.size > 1) throw Unsupported("The rule assigns ${holder.field} of several records")
         if (writers.any { it.inLoop || it.item.filter != null }) throw Unsupported("The rule assigns ${holder.field} of many records")
         val others = mutableListOf<Condition>(pointsAt)
@@ -988,6 +982,13 @@ class Refusals(
             parts += Compare(CompareOp.EQ, ctx.value(init.value), deleted)
         }
         return normalize(or(parts))
+    }
+
+    /** Whether [assignment] writes the field of [holder], on a record that may be of the holder's shape (or on a record whose shape the tableau cannot read). */
+    private fun writesHolderField(ctx: RuleContext, assignment: Assignment, holder: velle.HoldingField): Boolean {
+        if (splitTarget(assignment).second != holder.field || !model.membersOf(holder.shape).containsKey(holder.field)) return false
+        val prefix = runCatching { shapeOf(ctx.value(splitTarget(assignment).first)) }.getOrNull()
+        return prefix == null || sameShape(prefix, holder.shape)
     }
 
     /**
@@ -1211,16 +1212,18 @@ class Refusals(
         val conjunction = normalize(and(ctx.triggerParts + relevant.map { normalize(Not(it)) } + post))
         val fields = directFields(conjunction).filterValues { it.type.instanceShape() == null }
         val ranges = fields.mapNotNull { (name, field) ->
-            rangeOf(name, field, conjunction) { cell ->
-                when (ctx.tableau.canAllHold(act, ctx.triggerParts + post + cell)) {
-                    is Verdict.Contradictory -> false
-                    is Verdict.Possible -> true
-                    else -> null
-                }
-            }
+            rangeOf(name, field, conjunction) { cell -> refusedInCell(ctx, act, post, cell) }
         }
         return Attended(attention, ConditionPrinter.print(conjunction, 0), ranges, conjunction)
     }
+
+    /** Whether some input in [cell] is refused at the end: true when the tableau finds one, false when none can be, and null when the tableau could not tell. */
+    private fun refusedInCell(ctx: RuleContext, act: String, post: Condition, cell: Condition): Boolean? =
+        when (ctx.tableau.canAllHold(act, ctx.triggerParts + post + cell)) {
+            is Verdict.Contradictory -> false
+            is Verdict.Possible -> true
+            else -> null
+        }
 
     // ── Rules on a schedule: the strict test ────────────────────────────────
 
@@ -2729,7 +2732,7 @@ class Refusals(
                 example = verdict.sketch.example ?: verdict.sketch.unchecked?.example, sketch = verdict.sketch.toString(), sound = false)
             is Verdict.Possible -> {
                 val good = ctx.triggerParts + normalize(Not(absent))
-                val succeeds = try { askArriving(ctx, good, arriving.facts(ctx.name, good), trusted = true) } catch (e: RuntimeException) { Verdict.CouldNotTell("the tableau stopped with an error: ${e.message}") }
+                val succeeds = try { askArriving(ctx, good, arriving.facts(ctx.name, good), trusted = true) } catch (exception: RuntimeException) { Verdict.CouldNotTell("the tableau stopped with an error: ${exception.message}") }
                 val every = when (succeeds) { is Verdict.Contradictory -> true; is Verdict.Possible -> false; else -> null }
                 FillDecision(FillDecision.Kind.FAILS, "The trigger of the rule can hold together with an empty selection in the state that the firing reads. " +
                     when (every) { true -> "No firing finds a match, so every firing fails."; false -> "Some other firing finds a match."; null -> "The tableau could not tell whether some firing finds a match." },
@@ -2754,12 +2757,12 @@ class Refusals(
         val starts = startRules.filter { !firesBoth(it) && ctx.name in cascadeOf(it) }
         if (starts.isEmpty()) throw Unsupported("No start of a transaction is known to set the rule off")
         val movers = (movement.moves(and(listOf(ctx.trigger, absent))) ?: throw Unsupported("The tableau cannot tell which rules move what the rule reads")).map { it.rule }.toSet()
-        val rel = closeRelevant(movers + ctx.name)
+        val relevant = closeRelevant(movers + ctx.name)
         val answers = mutableListOf<FireAnswer>()
         val cuts = mutableListOf<String>()
-        for (s in starts) {
-            val tree = firingTree(RuleContext(s), ctx, absent, rel)
-            tree.first.forEach { it.start = s }
+        for (start in starts) {
+            val tree = firingTree(RuleContext(start), ctx, absent, relevant)
+            tree.first.forEach { it.start = start }
             answers += tree.first
             cuts += tree.second
         }
@@ -2792,21 +2795,21 @@ class Refusals(
     }
 
     /** Whether a decision can lead to a firing of [target], directly or through the rules that it sets off. */
-    private fun leadsTo(d: Decision, target: String) = d.rule == target || target in cascadeOf(d.rule)
+    private fun leadsTo(decision: Decision, target: String) = decision.rule == target || target in cascadeOf(decision.rule)
 
     /**
      * The tree of consequences of the start [start], followed for the firings of [target]. At each firing of [target] the tree asks whether the trigger and an empty
      * [failure] can hold together in the state that the firing reads. The result holds one answer for each firing of [target] on some path, and the paths that were cut where
      * a firing of [target] might still follow. A cut that cannot lead to a firing of [target] is dropped, because no later firing of the rule depends on it.
      */
-    private fun firingTree(start: RuleContext, target: RuleContext, failure: Condition, rel: Set<String>): Pair<List<FireAnswer>, List<String>> {
+    private fun firingTree(start: RuleContext, target: RuleContext, failure: Condition, relevant: Set<String>): Pair<List<FireAnswer>, List<String>> {
         if (start.decl.trigger.exit) throw Unsupported("The rule ${start.name} fires when a record leaves a state or is deleted, so the first firing has no state to read")
         val subject = RecordValue(Subject(start.subject!!))
         val first = effects.effectsOf(start, Existing(subject), effects.emptyState)
         val afterFirst = first.applyTo(effects.emptyState)
-        val decisions = consequencesOf(start, first, effects.emptyState, afterFirst, 1, rel).toMutableList()
-        val siblings = if (!isScheduled(start.decl)) arrivalSiblings(start, rel) else emptyList()
-        for (q in siblings) decisions += Decision(q, Existing(subject), null, effects.emptyState, 1)
+        val decisions = consequencesOf(start, first, effects.emptyState, afterFirst, 1, relevant).toMutableList()
+        val siblings = if (!isScheduled(start.decl)) arrivalSiblings(start, relevant) else emptyList()
+        for (firingRule in siblings) decisions += Decision(firingRule, Existing(subject), null, effects.emptyState, 1)
         val answers = mutableListOf<FireAnswer>()
         val cuts = mutableListOf<String>()
         val work = ArrayDeque<Node>()
@@ -2814,57 +2817,68 @@ class Refusals(
         var count = 0
         while (work.isNotEmpty()) {
             if (count > pathCap) throw Unsupported("The tree has more than $pathCap paths, and the tree stops at that bound")
-            val n = work.removeFirst()
-            val d = n.stack.firstOrNull()
-            if (d == null) { count++; continue }
-            val rest = n.stack.drop(1)
+            val node = work.removeFirst()
+            val decision = node.stack.firstOrNull()
+            if (decision == null) { count++; continue }
+            val rest = node.stack.drop(1)
             fun cut(words: List<String>, why: String, relevant: Boolean) {
                 if (!relevant) return
                 count++
                 cuts += "${words.joinToString("; ")}: $why"
             }
-            val q = RuleContext(d.rule)
-            val who = describe(d.candidate, if (d.candidate is NewOne) d.after else n.state, subject)
-            val reachesTarget = leadsTo(d, target.name) || rest.any { leadsTo(it, target.name) }
+            val firingRule = RuleContext(decision.rule)
+            val who = describe(decision.candidate, if (decision.candidate is NewOne) decision.after else node.state, subject)
+            val reachesTarget = leadsTo(decision, target.name) || rest.any { leadsTo(it, target.name) }
             val fires = try {
-                firesOf(d, q)
-            } catch (u: Unsupported) {
-                cut(n.words + "${d.rule} could fire for $who", "${u.message}", reachesTarget)
+                firesOf(decision, firingRule)
+            } catch (unsupported: Unsupported) {
+                cut(node.words + "${decision.rule} could fire for $who", "${unsupported.message}", reachesTarget)
                 continue
             }
-            val fireOk = ask(start, n.facts + fires, trusted = false) !is Verdict.Contradictory
-            val noFireOk = ask(start, n.facts + normalize(Not(fires)), trusted = false) !is Verdict.Contradictory
-            if (noFireOk) work.addFirst(Node(n.state, n.facts + normalize(Not(fires)), rest, n.words + "${d.rule} does not fire for $who", n.planned))
+            val fireOk = ask(start, node.facts + fires, trusted = false) !is Verdict.Contradictory
+            val noFireOk = ask(start, node.facts + normalize(Not(fires)), trusted = false) !is Verdict.Contradictory
+            if (noFireOk) work.addFirst(Node(node.state, node.facts + normalize(Not(fires)), rest, node.words + "${decision.rule} does not fire for $who", node.planned))
             if (!fireOk) continue
-            val fireWords = n.words + "${d.rule} fires for $who"
-            if (d.depth > depthBound) {
-                cut(fireWords, "${d.rule} could fire for $who as commit ${d.depth} of the cascade, and the tree follows at most $depthBound commits", reachesTarget)
+            val fireWords = node.words + "${decision.rule} fires for $who"
+            if (decision.depth > depthBound) {
+                cut(fireWords, "${decision.rule} could fire for $who as commit ${decision.depth} of the cascade, and the tree follows at most $depthBound commits", reachesTarget)
                 continue
             }
-            if (d.rule == target.name) {
-                val empty = try {
-                    when (val cand = d.candidate) {
-                        is Existing -> effects.lower(n.state, Expansion.Substituter(cand.record).condition(failure))
-                        is NewOne -> effects.lower(n.state, failure, cand.index, subjectIsNew = true)
-                    }
-                } catch (u: Unsupported) {
-                    cut(fireWords, "${u.message}", true)
-                    continue
-                }
-                val facts = n.facts + fires
-                answers += FireAnswer(fireWords.joinToString("; "), ask(start, facts + empty, trusted = false)) { ask(start, facts + normalize(Not(empty)), trusted = true) }
+            val targetAnswer = try {
+                fireAnswerAt(start, target, node, decision, failure, fires, fireWords)
+            } catch (unsupported: Unsupported) {
+                cut(fireWords, "${unsupported.message}", true)
+                continue
             }
+            if (targetAnswer != null) answers += targetAnswer
             try {
-                val commit = effects.effectsOf(q, d.candidate, n.state)
-                val next = commit.applyTo(n.state)
-                val more = consequencesOf(q, commit, n.state, next, d.depth, rel)
-                work.addFirst(Node(next, n.facts + fires, more + rest, fireWords, n.planned + commit.planned))
-            } catch (u: Unsupported) {
-                val later = rest.any { leadsTo(it, target.name) } || (if (d.rule == target.name) target.name in cascadeOf(target.name) else leadsTo(d, target.name))
-                cut(fireWords, "${u.message}", later)
+                val commit = effects.effectsOf(firingRule, decision.candidate, node.state)
+                val next = commit.applyTo(node.state)
+                val more = consequencesOf(firingRule, commit, node.state, next, decision.depth, relevant)
+                work.addFirst(Node(next, node.facts + fires, more + rest, fireWords, node.planned + commit.planned))
+            } catch (unsupported: Unsupported) {
+                val later = rest.any { leadsTo(it, target.name) } || (if (decision.rule == target.name) target.name in cascadeOf(target.name) else leadsTo(decision, target.name))
+                cut(fireWords, "${unsupported.message}", later)
             }
         }
         return answers to cuts
+    }
+
+    /**
+     * The answer for one firing of [target] in the tree of [start]: whether [failure] can hold in the state that the firing reads. Null when [decision] is about another rule.
+     * Raises [Unsupported] when the state cannot be read.
+     */
+    private fun fireAnswerAt(start: RuleContext, target: RuleContext, node: Node, decision: Decision, failure: Condition, fires: Condition, fireWords: List<String>): FireAnswer? {
+        if (decision.rule != target.name) return null
+        val empty = failureAt(node.state, decision, failure)
+        val facts = node.facts + fires
+        return FireAnswer(fireWords.joinToString("; "), ask(start, facts + empty, trusted = false)) { ask(start, facts + normalize(Not(empty)), trusted = true) }
+    }
+
+    /** [failure], written about the record that the rule of [decision] fires for, read in [state]. */
+    private fun failureAt(state: StateMap, decision: Decision, failure: Condition): Condition = when (val candidate = decision.candidate) {
+        is Existing -> effects.lower(state, Expansion.Substituter(candidate.record).condition(failure))
+        is NewOne -> effects.lower(state, failure, candidate.index, subjectIsNew = true)
     }
 
     /**
@@ -2882,50 +2896,59 @@ class Refusals(
      */
     private fun findGuaranteed(out: MutableList<GuaranteedConstraint>, notes: MutableList<AdvisoryNote>) {
         val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
-        for (c in storedRecordConstraints) {
-            val shapes = shapesNamed(c.base)
+        for (constraint in storedRecordConstraints) {
+            val shapes = shapesNamed(constraint.base)
             if (shapes.any { it in model.exposed || it in model.transients || it in arrivals }) continue
-            val creators = writes.creates.filter { sameShape(c.base, it.shapes) }.map { it.rule }.distinct()
+            val creators = writes.creates.filter { sameShape(constraint.base, it.shapes) }.map { it.rule }.distinct()
             if (creators.isEmpty()) continue
             try {
-                guarantee(c, creators)?.let { out += it }
-            } catch (e: Unsupported) {
-                notes += AdvisoryNote(c.label, "${e.message}.".replace("..", "."))
+                guarantee(constraint, creators)?.let { out += it }
+            } catch (unsupported: Unsupported) {
+                notes += AdvisoryNote(constraint.label, "${unsupported.message}.".replace("..", "."))
             }
         }
     }
 
-    private fun guarantee(c: StoredRecordConstraint, creators: List<String>): GuaranteedConstraint? {
-        val all = movement.moves(c.expanded, c.base) ?: throw Unsupported("The tableau cannot tell which rules move the constraint")
+    private fun guarantee(constraint: StoredRecordConstraint, creators: List<String>): GuaranteedConstraint? {
+        val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("The tableau cannot tell which rules move the constraint")
         all.firstOrNull { it.shape == "?" }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, and the write may create or change a record") }
         val byRule = all.groupBy { it.rule }
         for (rule in creators) {
             if (byRule[rule].orEmpty().none { it.kind == ConstraintMovement.Move.Kind.CREATE }) {
-                throw Unsupported("The rule $rule creates records of ${c.base}, and the tableau did not place the creation among the writes that move the constraint")
+                throw Unsupported("The rule $rule creates records of ${constraint.base}, and the tableau did not place the creation among the writes that move the constraint")
             }
         }
         val steps = mutableListOf<String>()
         val unknown = mutableListOf<String>()
-        var broken = false
         val before = proving
-        proving = c
-        try {
-            for ((rule, moves) in byRule) {
-                val ctx = RuleContext(rule)
-                if (ctx.subject == null) throw Unsupported("The rule $rule has no single base shape")
-                val f = answer(ctx, c.label, c, moves)
-                when (f.kind) {
-                    RefusalKind.SAFE -> steps += "$rule, through ${f.write}: ${f.reason}"
-                    RefusalKind.COULD_NOT_TELL -> unknown += "$rule: ${f.reason}"
-                    else -> broken = true
-                }
-            }
+        proving = constraint
+        val broken = try {
+            askEveryRule(constraint, byRule, steps, unknown)
         } finally {
             proving = before
         }
         if (broken) return null
-        if (unknown.isNotEmpty()) throw Unsupported("The tableau could not decide for every rule that writes records of ${c.base}. ${unknown.joinToString(" ")}")
-        return GuaranteedConstraint(c.label, creators, steps)
+        if (unknown.isNotEmpty()) throw Unsupported("The tableau could not decide for every rule that writes records of ${constraint.base}. ${unknown.joinToString(" ")}")
+        return GuaranteedConstraint(constraint.label, creators, steps)
+    }
+
+    /**
+     * Asks about the writes of each rule in [byRule] while the proof of [constraint] runs. A safe answer adds a sentence to [steps], and an answer of "could not tell" adds
+     * one to [unknown]. Returns true when some rule can break the constraint.
+     */
+    private fun askEveryRule(constraint: StoredRecordConstraint, byRule: Map<String, List<ConstraintMovement.Move>>, steps: MutableList<String>, unknown: MutableList<String>): Boolean {
+        var broken = false
+        for ((rule, moves) in byRule) {
+            val ctx = RuleContext(rule)
+            if (ctx.subject == null) throw Unsupported("The rule $rule has no single base shape")
+            val finding = answer(ctx, constraint.label, constraint, moves)
+            when (finding.kind) {
+                RefusalKind.SAFE -> steps += "$rule, through ${finding.write}: ${finding.reason}"
+                RefusalKind.COULD_NOT_TELL -> unknown += "$rule: ${finding.reason}"
+                else -> broken = true
+            }
+        }
+        return broken
     }
 
     // ── Advisory: a refusal that duplicates a constraint ────────────────────
@@ -2943,29 +2966,40 @@ class Refusals(
      * different reason, and the advisory would mislead.
      */
     private fun findDuplicated(out: MutableList<DuplicatedRefusal>, notes: MutableList<AdvisoryNote>) {
-        conditions.constraints.forEachIndexed { i, p ->
-            if (!model.isOverRequestsOnly(p.decl)) return@forEachIndexed
-            val act = p.bases.singleOrNull() ?: return@forEachIndexed
+        conditions.constraints.forEachIndexed { constraintIndex, refusal ->
+            if (!model.isOverRequestsOnly(refusal.decl)) return@forEachIndexed
+            val act = refusal.bases.singleOrNull() ?: return@forEachIndexed
             if (model.transientClosureOf[act] != act) return@forEachIndexed
-            val number = i + 1
-            val label = "$number: ${p.written}"
-            val forbidden = conditions.expanded(p.condition)
+            val number = constraintIndex + 1
+            val label = "$number: ${refusal.written}"
+            val forbidden = conditions.expanded(refusal.condition)
             if (forbidden.unresolvedReasons().isNotEmpty()) return@forEachIndexed
             val tableau = settledWithout(number)
             val setOff = conditions.rules.filter { it.bases.singleOrNull() == act && firesOnCommit(it.decl) && !it.decl.trigger.exit }
-            for (rule in setOff) {
-                val ctx = RuleContext(rule.name)
-                if (!ctx.booksRead || ctx.subject == null) continue
-                for (c in storedRecordConstraints) {
-                    val moves = (movement.moves(c.expanded, c.base) ?: continue).filter { it.rule == rule.name && it.shape != "?" }
-                    val real = moves.filterNot { harmless(c, it) }
-                    if (real.isEmpty()) continue
-                    try {
-                        duplicate(ctx, number, label, forbidden, tableau, c, real, setOff.map { it.name }, notes)?.let { out += it }
-                    } catch (e: Unsupported) {
-                        notes += AdvisoryNote("$label, rule ${rule.name}, ${c.label}", "${e.message}.".replace("..", "."))
-                    }
-                }
+            for (rule in setOff) duplicatesForRule(RuleContext(rule.name), number, label, forbidden, tableau, setOff.map { it.name }, out, notes)
+        }
+    }
+
+    /** The refusal numbered [number] checked against every constraint that the rule of [ctx], which the arrival of the act sets off, moves. */
+    private fun duplicatesForRule(
+        ctx: RuleContext,
+        number: Int,
+        label: String,
+        forbidden: Condition,
+        tableau: Tableau,
+        arrivalRules: List<String>,
+        out: MutableList<DuplicatedRefusal>,
+        notes: MutableList<AdvisoryNote>,
+    ) {
+        if (!ctx.booksRead || ctx.subject == null) return
+        for (constraint in storedRecordConstraints) {
+            val moves = (movement.moves(constraint.expanded, constraint.base) ?: continue).filter { it.rule == ctx.name && it.shape != "?" }
+            val real = moves.filterNot { harmless(constraint, it) }
+            if (real.isEmpty()) continue
+            try {
+                duplicate(ctx, number, label, forbidden, tableau, constraint, real, arrivalRules, notes)?.let { out += it }
+            } catch (unsupported: Unsupported) {
+                notes += AdvisoryNote("$label, rule ${ctx.name}, ${constraint.label}", "${unsupported.message}.".replace("..", "."))
             }
         }
     }
@@ -2976,34 +3010,34 @@ class Refusals(
         label: String,
         forbidden: Condition,
         tableau: Tableau,
-        c: StoredRecordConstraint,
+        constraint: StoredRecordConstraint,
         moves: List<ConstraintMovement.Move>,
         arrivalRules: List<String>,
         notes: MutableList<AdvisoryNote>,
     ): DuplicatedRefusal? {
         val act = ctx.subject!!
-        val where = "$label, rule ${ctx.name}, ${c.label}"
-        fun ask(parts: List<Condition>, what: String): Boolean? = when (val v = tableau.canAllHold(act, parts)) {
+        val where = "$label, rule ${ctx.name}, ${constraint.label}"
+        fun ask(parts: List<Condition>, what: String): Boolean? = when (val verdict = tableau.canAllHold(act, parts)) {
             is Verdict.Contradictory -> true
             is Verdict.Possible -> false
-            is Verdict.CouldNotTell -> { notes += AdvisoryNote(where, "The tableau stopped while it checked $what: ${v.why}."); null }
+            is Verdict.CouldNotTell -> { notes += AdvisoryNote(where, "The tableau stopped while it checked $what: ${verdict.why}."); null }
             is Verdict.NoClashFound -> { notes += AdvisoryNote(where, "The tableau found no clash while it checked $what, and could not show a state."); null }
         }
         // 1. An act that breaks the refusal always sets off the rule.
         if (ask(listOf(forbidden, normalize(Not(ctx.trigger))), "that an act which breaks the refusal sets off the rule") != true) return null
         // 2. Such an act always makes the rule write a state that the constraint refuses.
         moves.firstNotNullOfOrNull { it.unsupported }?.let { throw Unsupported(it) }
-        val asked = askedForConstraint(ctx, c, moves)
+        val asked = askedForConstraint(ctx, constraint, moves)
         if (ask(listOf(forbidden) + ctx.triggerParts + normalize(Not(asked.post)), "that the written state breaks the constraint") != true) return null
         // The refusal must also turn away some act, or the refusal is redundant for another reason.
         if (ask(listOf(forbidden) + ctx.triggerParts, "that some act breaks the refusal and sets off the rule") != false) return null
         // 3. No rule repairs the state. Rules that fire beside the rule on the same arrival count, and so do the rules that those set off.
-        val movers = moversOfConstraint(c) - ctx.name
+        val movers = moversOfConstraint(constraint) - ctx.name
         // A rule that is about a transient act is set off only by the arrival of that act, so a write of a rule in this transaction never brings the rule in (the transaction holds one act).
         // That is why the chain is the cascade, which leaves such rules out, and not the larger chain of rules that a write might set off by its fields.
         val reached = (arrivalRules + arrivalRules.flatMap { cascadeOf(it) }).toSet() - ctx.name
         val repair = movers.intersect(reached)
         if (repair.isNotEmpty()) return null
-        return DuplicatedRefusal(label, act, ctx.name, c.label, asked.write)
+        return DuplicatedRefusal(label, act, ctx.name, constraint.label, asked.write)
     }
 }

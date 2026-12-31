@@ -157,9 +157,7 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
     private fun brokenFact(example: Example, record: ExampleRecord, facts: ConstraintSet, undecidedFacts: MutableList<Undecided>): String? {
         for (constraint in facts.appliesTo(model, record.shape)) {
             try {
-                if (!decided(example, record.id, constraint.negated)) {
-                    return "the ${constraint.noun} ${constraint.label} is broken by record #${record.id} (${record.shape}), which the question assumed to meet the ${constraint.noun}"
-                }
+                if (!decided(example, record.id, constraint.negated)) return "the ${constraint.noun} ${constraint.label} is broken by record #${record.id} (${record.shape}), which the question assumed to meet the ${constraint.noun}"
             } catch (undecided: Undecided) {
                 undecidedFacts += Undecided("the ${constraint.noun} ${constraint.label} for record #${record.id}: ${undecided.message}")
             }

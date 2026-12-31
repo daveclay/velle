@@ -206,6 +206,11 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
         return confirm(act, Printer.expr(refusal), shape, state, condition, rule.name, label, dropped)
     }
 
+    /** The rules among [ruleNames] whose bodies create a record of [shape] or assign any field. */
+    private fun rulesThatWrite(ruleNames: List<String>, shape: String): List<String> = ruleNames.filter { ruleName ->
+        model.rules[ruleName]?.body?.statements()?.any { (it is Creation && it.shape == shape) || it is Assignment } == true
+    }
+
     private fun confirm(act: String, refusal: String, shape: String, state: String, condition: Condition, rule: String, label: String, dropped: MutableList<String>): List<UnrefusedPath> {
         fun holds(books: Example, id: Int): Boolean? = evaluator.holds(books, id, condition)
         var starter: String? = null
@@ -217,9 +222,7 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
                 }
             if (hit) {
                 starter = result.firings.firstOrNull { it.shape in model.exposed || it.shape in model.transients }?.shape
-                through = result.firings.map { it.rule }.distinct().filter { ruleName ->
-                    model.rules[ruleName]?.body?.statements()?.any { (it is Creation && it.shape == shape) || it is Assignment } == true
-                }
+                through = rulesThatWrite(result.firings.map { it.rule }.distinct(), shape)
             }
             hit
         }

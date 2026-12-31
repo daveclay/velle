@@ -286,21 +286,21 @@ internal class CaseDescriber(private val conditions: Conditions) {
             if (right != null && left == null) return "${count(right)} ${if (value.op == "+") "more" else "less"} than ${phrase(value.left, names)}"
             if (value.op == "+" && left != null && right == null) return "${count(left)} more than ${phrase(value.right, names)}"
         }
-        if (value is Count) {
-            val collection = value.collection
-            val source = collection.source as? velle.prover.conditions.Related
-            if (source != null && source.relationship.direction == velle.prover.conditions.Direction.BACKWARD) {
-                val where = collection.where
-                val parts = if (where == null) emptyList() else if (where is And) where.parts else listOf(where)
-                val tests = parts.map { elementTest(it, names) }
-                if (tests.all { it != null }) {
-                    val from = ConditionPrinter.value(source.from, names)
-                    val all = listOf("whose ${source.relationship.field} is $from") + tests.map { "whose $it" }
-                    return "the number of ${collection.elementShape} records ${all.joinToString(" and ")}"
-                }
-            }
-        }
+        if (value is Count) countPhrase(value.collection, names)?.let { return it }
         return ConditionPrinter.value(value, names)
+    }
+
+    /** A count of the records that point at a record, in words, or null when the collection is not of that kind or its filter does not read as words. */
+    private fun countPhrase(collection: velle.prover.conditions.Collection, names: (Placeholder) -> String): String? {
+        val source = collection.source as? velle.prover.conditions.Related ?: return null
+        if (source.relationship.direction != velle.prover.conditions.Direction.BACKWARD) return null
+        val where = collection.where
+        val parts = if (where == null) emptyList() else if (where is And) where.parts else listOf(where)
+        val tests = parts.map { elementTest(it, names) }
+        if (!tests.all { it != null }) return null
+        val from = ConditionPrinter.value(source.from, names)
+        val all = listOf("whose ${source.relationship.field} is $from") + tests.map { "whose $it" }
+        return "the number of ${collection.elementShape} records ${all.joinToString(" and ")}"
     }
 
     /** A comparison of a field of the collection element with another value, as "fillNumber is at or below this.fillNumber". Null for any other condition. */
