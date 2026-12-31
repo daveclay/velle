@@ -38,6 +38,9 @@ interface RequiredGivens {
     /** Commit ONE new 'DiscardDraft' that enters 'DiscardDraft' at its commit. The act is transient — nothing to return. */
     fun discardDraftForRefuseDiscard()
 
+    /** Commit ONE new 'ClearDrafts' that enters 'ClearDrafts' at its commit. The act is transient — nothing to return. */
+    fun clearDrafts()
+
     /** Commit ONE new 'SettlePayout' that enters 'SettlePayout' at its commit. The act is transient — nothing to return. */
     fun settlePayout()
 

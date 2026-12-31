@@ -22,6 +22,10 @@ each case below is an executable test.
 - ApplyDiscard - a new DiscardDraft produces a DiscardRecord
 - RefuseDiscard - a new DiscardDraft produces a DiscardRefusal
 
+## ClearDraftsSpec.kt
+
+- ApplyClearDrafts - a new ClearDrafts 
+
 ## SettlePayoutSpec.kt
 
 - ApplySettle - a new SettlePayout produces a Settlement

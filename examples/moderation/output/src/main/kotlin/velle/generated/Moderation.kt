@@ -39,6 +39,12 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
     fun commit(input: NewDiscardDraft): Commit<NewDiscardDraft, Nothing?> =
         boundary("DiscardDraft", input).carryingNoRecord(input)
 
+    /** Queue key: [clearDrafts.seller].
+     *  Commits sharing a queue key are handled one at a time, in arrival
+     *  order (U3); commits whose keys are disjoint run in parallel. */
+    fun commit(input: NewClearDrafts): Commit<NewClearDrafts, Nothing?> =
+        boundary("ClearDrafts", input).carryingNoRecord(input)
+
     /** Queue key: [payout.seller].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
@@ -475,6 +481,19 @@ rule RefuseDiscard when (DiscardDraft where listing is not Draft) {
     DiscardRefusal from { listingTitle: listing.title, reason: reason }
 }
 
+-- A seller may clear every draft at once. The delete goes through the
+-- seller's listings and keeps only the drafts, so a published listing, which
+-- may not be deleted, is never reached.
+-- velle: a delete through a collection with a filter (Reference §12,
+-- "Deleting the records of a collection"); the filter discharges the V27 gate
+transient act ClearDrafts {
+    seller: one Seller
+}
+
+rule ApplyClearDrafts when ClearDrafts {
+    delete (seller.listings where isDraft)
+}
+
 -- ── Closing a seller's account ───────────────────────────────────────────────
 
 -- A payout is money owed to a seller, and it always has one: the reference is
@@ -638,6 +657,17 @@ data class NewDiscardDraft(
     override fun register(reg: NewRegistry) {
     }
     fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "DiscardDraft") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
+data class NewClearDrafts(
+    val seller: Ref<Seller>,
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("seller", system.idOf(seller))
+    }
+    override fun register(reg: NewRegistry) {
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "ClearDrafts") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
 }
 
 data class NewPayout(
@@ -980,7 +1010,7 @@ class OrphanedListingFields(path: List<String> = emptyList()) : Fields(path) {
 fun main() {
     val sys = ModerationSystem()
     println("Velle MockHarness — Moderation")
-    println("Commits: commit(NewSeller(...)), commit(NewListing(...)), commit(NewPublish(...)), commit(NewListingReport(...)), commit(NewDiscardDraft(...)), commit(NewPayout(...)), commit(NewSettlePayout(...)), commit(NewCloseAccount(...)), commit(NewHandOverAndClose(...))")
+    println("Commits: commit(NewSeller(...)), commit(NewListing(...)), commit(NewPublish(...)), commit(NewListingReport(...)), commit(NewDiscardDraft(...)), commit(NewClearDrafts(...)), commit(NewPayout(...)), commit(NewSettlePayout(...)), commit(NewCloseAccount(...)), commit(NewHandOverAndClose(...))")
     println("Edit this main to drive the system; state prints below.")
 
     // <your scenario here>
