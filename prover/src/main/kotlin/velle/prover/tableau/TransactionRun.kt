@@ -130,11 +130,14 @@ sealed interface TransactionResult {
         val failed: List<FailedFiring> = emptyList(),
     ) : TransactionResult
 
-    /** The run reached the bound [bound] before the cascade ended, so the run says nothing about the end state. */
-    data class CutShort(override val firings: List<Firing>, override val queued: List<Firing>, val why: String, val bound: RunBound) : TransactionResult
+    /**
+     * The run reached the bound [bound] before the cascade ended, so the run says nothing about the end state. [rule] is the rule whose firing would pass the
+     * bound, or null when the bound is about no one rule.
+     */
+    data class CutShort(override val firings: List<Firing>, override val queued: List<Firing>, val why: String, val bound: RunBound, val rule: String?) : TransactionResult
 
-    /** The run met something that the run does not do or cannot decide, and stopped. */
-    data class CannotRun(override val firings: List<Firing>, override val queued: List<Firing>, val why: String) : TransactionResult
+    /** The run met something that the run does not do or cannot decide, and stopped. [rule] is the rule that [why] is about, or null when [why] is about no one rule. */
+    data class CannotRun(override val firings: List<Firing>, override val queued: List<Firing>, val why: String, val rule: String?) : TransactionResult
 
     /** A text for a report: the firings indented by depth, then the settled state and the broken constraints, or the reason that the run stopped. */
     fun report(): String = buildString {
@@ -208,11 +211,11 @@ class TransactionRun(
     private val model = conditions.model
     private val checker = RefusalChecker(conditions, reading)
 
-    /** Raised when the run cannot go on, with the sentence that says why. */
-    private class Cannot(why: String) : RuntimeException(why, null, false, false)
+    /** Raised when the run cannot go on, with the sentence that says why; [rule] is the rule that the sentence is about, or null when the sentence is about no one rule. */
+    private class Cannot(why: String, val rule: String? = null) : RuntimeException(why, null, false, false)
 
-    /** Raised when the run reaches the bound [bound]. */
-    private class Bound(why: String, val bound: RunBound) : RuntimeException(why, null, false, false)
+    /** Raised when the run reaches the bound [bound]; [rule] is the rule whose firing would pass the bound, or null when the bound is about no one rule. */
+    private class Bound(why: String, val bound: RunBound, val rule: String? = null) : RuntimeException(why, null, false, false)
 
     /** Runs the transaction that [start] begins on the books [books], which are a settled state. */
     fun run(books: Example, start: TransactionStart): TransactionResult = Run(books).go(start)
@@ -241,18 +244,18 @@ class TransactionRun(
      */
     fun scheduledFirings(books: Example, schedule: String, previousTick: TickMoment? = null): ScheduledFirings {
         val firings = mutableListOf<ScheduledFiring>()
-        val unsupported = mutableListOf<String>()
+        val unsupported = mutableListOf<FiringNotRun>()
         for (rule in conditions.rules) {
             if (schedule !in rule.decl.triggers) continue
             val leaving = rule.decl.trigger.exit
-            if (leaving && previousTick == null) { unsupported += "the rule ${rule.name} names the schedule $schedule in the exit form"; continue }
+            if (leaving && previousTick == null) { unsupported += FiringNotRun(rule.name, "the rule ${rule.name} names the schedule $schedule in the exit form"); continue }
             val atPreviousTick = previousTick?.let { moment -> Example(books.records, moment.now, moment.today, books.showClock) }
             for (record in books.records) {
                 if (!aboutShape(rule, record.shape)) continue
                 when (firesAtTick(books, atPreviousTick, rule.name, record.id)) {
                     true -> firings += ScheduledFiring(rule.name, record.id, leaving)
                     false -> {}
-                    null -> unsupported += "the condition of ${rule.name} for record #${record.id}: ${membership.why ?: "the evaluator could not decide"}"
+                    null -> unsupported += FiringNotRun(rule.name, "the condition of ${rule.name} for record #${record.id}: ${membership.why ?: "the evaluator could not decide"}")
                 }
             }
         }
@@ -272,7 +275,10 @@ class TransactionRun(
     }
 
     /** The answer of [scheduledFirings]. */
-    data class ScheduledFirings(val firings: List<ScheduledFiring>, val unsupported: List<String>)
+    data class ScheduledFirings(val firings: List<ScheduledFiring>, val unsupported: List<FiringNotRun>)
+
+    /** A rule that a tick may fire and that the run does not run: [rule], and the sentence [why] that says why. */
+    data class FiringNotRun(val rule: String, val why: String)
 
     private fun sameShape(shape: String, base: String): Boolean {
         val named = setOf(base) + model.basesOf(base)
@@ -344,9 +350,9 @@ class TransactionRun(
             }
             settle()
         } catch (cannot: Cannot) {
-            TransactionResult.CannotRun(firings.toList(), queued.toList(), cannot.message ?: "the run cannot go on")
+            TransactionResult.CannotRun(firings.toList(), queued.toList(), cannot.message ?: "the run cannot go on", cannot.rule)
         } catch (bound: Bound) {
-            TransactionResult.CutShort(firings.toList(), queued.toList(), bound.message ?: "the run reached a bound", bound.bound)
+            TransactionResult.CutShort(firings.toList(), queued.toList(), bound.message ?: "the run reached a bound", bound.bound, bound.rule)
         }
 
         private fun highestId(example: Example) = example.records.maxOfOrNull { it.id } ?: -1
@@ -354,24 +360,24 @@ class TransactionRun(
         // ── The two ways to start ───────────────────────────────────────────
 
         private fun startWith(ruleName: String, record: Int, why: String) {
-            val rule = conditions.rules.firstOrNull { it.name == ruleName } ?: throw Cannot("the spec has no rule named $ruleName")
+            val rule = conditions.rules.firstOrNull { it.name == ruleName } ?: throw Cannot("the spec has no rule named $ruleName", ruleName)
             if (rule.decl.trigger.exit) {
-                throw Cannot("the rule ${rule.name} fires for records that leave a state, and $why ${rule.name} cannot start from one state alone")
+                throw Cannot("the rule ${rule.name} fires for records that leave a state, and $why ${rule.name} cannot start from one state alone", rule.name)
             }
             if (state.record(record) == null) throw Cannot("the books have no record #$record")
             if (!member(state, record, rule)) {
-                throw Cannot("the rule ${rule.name} does not fire for record #$record, because the condition of the rule does not hold for the record in the state")
+                throw Cannot("the rule ${rule.name} does not fire for record #$record, because the condition of the rule does not hold for the record in the state", rule.name)
             }
             fire(rule, record, depth = 1, inherited = emptySet())
         }
 
         /** Fires a rule in the exit form for a record that belonged to the rule's condition at the schedule's previous tick and does not belong now. */
         private fun startLeaving(start: TransactionStart.ScheduledLeaving) {
-            val rule = conditions.rules.firstOrNull { it.name == start.rule } ?: throw Cannot("the spec has no rule named ${start.rule}")
+            val rule = conditions.rules.firstOrNull { it.name == start.rule } ?: throw Cannot("the spec has no rule named ${start.rule}", start.rule)
             if (state.record(start.record) == null) throw Cannot("the books have no record #${start.record}")
             val atPreviousTick = Example(state.records, start.previousTick.now, start.previousTick.today, state.showClock)
             if (!member(atPreviousTick, start.record, rule) || member(state, start.record, rule)) {
-                throw Cannot("the rule ${rule.name} does not fire for record #${start.record}, because the record did not leave the condition of the rule since the previous tick")
+                throw Cannot("the rule ${rule.name} does not fire for record #${start.record}, because the record did not leave the condition of the rule since the previous tick", rule.name)
             }
             fire(rule, start.record, depth = 1, inherited = emptySet())
         }
@@ -407,9 +413,9 @@ class TransactionRun(
 
         /** Fires [rule] for the record [id] as a commit of its own at [depth]: reads the state before, lands the writes together, and processes the commit. */
         private fun fire(rule: ResolvedRule, id: Int, depth: Int, inherited: Set<Int>) {
-            val record = state.record(id) ?: throw Cannot("the rule ${rule.name} fires for record #$id, which is not in the state")
+            val record = state.record(id) ?: throw Cannot("the rule ${rule.name} fires for record #$id, which is not in the state", rule.name)
             if (depth > depthBound) {
-                throw Bound("the firing of ${rule.name} for #$id would be commit $depth of the cascade, and the bound is $depthBound commits", RunBound.CASCADE_DEPTH)
+                throw Bound("the firing of ${rule.name} for #$id would be commit $depth of the cascade, and the bound is $depthBound commits", RunBound.CASCADE_DEPTH, rule.name)
             }
             if (firings.size >= firingBound) throw Bound("the cascade has more than $firingBound firings, and the run stops at that bound", RunBound.FIRINGS)
             firings += Firing(rule.name, id, record.shape, depth)
@@ -418,7 +424,7 @@ class TransactionRun(
             val resolvedWrites = try {
                 checker.resolve(before, planOf(rule, record.shape), id)
             } catch (undecided: RefusalChecker.Undecided) {
-                throw Cannot("the body of ${rule.name} for record #$id: ${undecided.message}")
+                throw Cannot("the body of ${rule.name} for record #$id: ${undecided.message}", rule.name)
             }
             val writes = pointNamesAtCreations(rule, resolvedWrites)
             for (write in writes) when (write) {
@@ -449,8 +455,8 @@ class TransactionRun(
             for (empty in emptyLoopsOf(rule, recordShape)) {
                 when (evaluator.holds(state, id, empty)) {
                     true -> {}
-                    false -> throw Cannot("the rule ${rule.name} has a `for each` block that runs for record #$id, and the run reads only a block that runs no times")
-                    null -> throw Cannot("the run cannot tell whether a `for each` block of ${rule.name} runs for record #$id: ${evaluator.why ?: "the evaluator could not decide"}")
+                    false -> throw Cannot("the rule ${rule.name} has a `for each` block that runs for record #$id, and the run reads only a block that runs no times", rule.name)
+                    null -> throw Cannot("the run cannot tell whether a `for each` block of ${rule.name} runs for record #$id: ${evaluator.why ?: "the evaluator could not decide"}", rule.name)
                 }
             }
         }
@@ -528,7 +534,7 @@ class TransactionRun(
             if (!aboutShape(rule, record.shape)) return false
             val condition = conditions.expanded(rule.condition)
             return evaluator.holds(example, id, condition)
-                ?: throw Cannot("the condition of the rule ${rule.name} for record #$id: ${evaluator.why ?: "the evaluator could not decide"}")
+                ?: throw Cannot("the condition of the rule ${rule.name} for record #$id: ${evaluator.why ?: "the evaluator could not decide"}", rule.name)
         }
 
         // ── The body of a rule, as planned writes ───────────────────────────
@@ -557,18 +563,18 @@ class TransactionRun(
         private fun subjectOf(rule: ResolvedRule, recordShape: String): String =
             rule.bases.singleOrNull()
                 ?: rule.bases.firstOrNull { base -> base == recordShape || base in model.basesOf(recordShape) }
-                ?: throw Cannot("the rule ${rule.name} fires for a $recordShape, which is none of the shapes the rule is about, so the run cannot tell what the rule writes")
+                ?: throw Cannot("the rule ${rule.name} fires for a $recordShape, which is none of the shapes the rule is about, so the run cannot tell what the rule writes", rule.name)
 
         private fun emptyLoopsOf(rule: ResolvedRule, recordShape: String): List<Condition> = emptyLoops.answerTo(RuleOnShape(rule.name, recordShape)) {
             val subject = subjectOf(rule, recordShape)
             rule.decl.body.filterIsInstance<ForEach>().map { block ->
-                val empty = emptyBlockExpr(block) ?: throw Cannot("the rule ${rule.name} has a `for each` block whose first source the run cannot read")
+                val empty = emptyBlockExpr(block) ?: throw Cannot("the rule ${rule.name} has a `for each` block whose first source the run cannot read", rule.name)
                 val condition = try {
                     conditions.writtenCondition(empty, subject)
                 } catch (error: RuntimeException) {
-                    throw Cannot("the rule ${rule.name} reads ${Printer.expr(empty)}, which the run cannot resolve: ${error.message}")
+                    throw Cannot("the rule ${rule.name} reads ${Printer.expr(empty)}, which the run cannot resolve: ${error.message}", rule.name)
                 }
-                condition.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(empty)}, which is not resolved: $it") }
+                condition.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(empty)}, which is not resolved: $it", rule.name) }
                 condition
             }
         }
@@ -584,15 +590,15 @@ class TransactionRun(
                     is Assignment -> body.plan += plannedAssignment(rule, subject, item, value)
                     is Creation -> planCreation(rule, subject, item, body, value)
                     is DeleteStmt -> {
-                        if (deletesSeveral(model, subject, item)) throw Cannot("the rule ${rule.name} deletes the records of a collection, which the run does not follow")
+                        if (deletesSeveral(model, subject, item)) throw Cannot("the rule ${rule.name} deletes the records of a collection, which the run does not follow", rule.name)
                         body.plan += PlannedWrite.Delete(value(item.target))
                     }
-                    is ForEach -> if (!runEmptyLoops) throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read")
+                    is ForEach -> if (!runEmptyLoops) throw Cannot("the rule ${rule.name} has a `for each` block, which the run does not read", rule.name)
                 }
             }
             val links = body.links.map { nameField ->
                 val target = body.namedCreations.lastOrNull { named -> named.name == nameField.name }?.position
-                    ?: throw Cannot("the rule ${rule.name} reads the name ${nameField.name}, which no creation of the body binds")
+                    ?: throw Cannot("the rule ${rule.name} reads the name ${nameField.name}, which no creation of the body binds", rule.name)
                 NameLink(nameField.creationPosition, nameField.field, target)
             }
             nameLinks.removeAll { ruleLinks -> ruleLinks.rule == rule.name }
@@ -615,14 +621,14 @@ class TransactionRun(
             val written = try {
                 conditions.writtenValue(expr, subject, refinedAs)
             } catch (error: RuntimeException) {
-                throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which the run cannot resolve: ${error.message}")
+                throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which the run cannot resolve: ${error.message}", rule.name)
             }
-            written.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which is not resolved: $it") }
+            written.unresolvedReasons().firstOrNull()?.let { throw Cannot("the rule ${rule.name} reads ${Printer.expr(expr)}, which is not resolved: $it", rule.name) }
             return written
         }
 
         private fun plannedAssignment(rule: ResolvedRule, subject: String, item: Assignment, value: (velle.Expr) -> Value): PlannedWrite {
-            if (item.filter != null) throw Cannot("the rule ${rule.name} assigns through a filtered left side, so the rule writes many records")
+            if (item.filter != null) throw Cannot("the rule ${rule.name} assigns through a filtered left side, so the rule writes many records", rule.name)
             val prefix = if (item.target.segs.isEmpty()) PathExpr("this") else PathExpr(item.target.root, item.target.segs.dropLast(1))
             val field = if (item.target.segs.isEmpty()) item.target.root else item.target.segs.last().name
             return if (holdsManyRecords(rule, subject, prefix, field)) PlannedWrite.AssignMany(value(prefix), field, manySourceOf(rule, subject, item.value, value))
@@ -630,8 +636,8 @@ class TransactionRun(
         }
 
         private fun planCreation(rule: ResolvedRule, subject: String, item: Creation, body: PlannedBody, value: (velle.Expr) -> Value) {
-            if (item.forExpr != null && !readCompactFor) throw Cannot("the rule ${rule.name} creates a ${item.shape} with the compact form `for`, which the run does not read")
-            if (item.alias != null && !runNamedCreations) throw Cannot("the rule ${rule.name} names the ${item.shape} that the rule creates with `as`, which the run does not read")
+            if (item.forExpr != null && !readCompactFor) throw Cannot("the rule ${rule.name} creates a ${item.shape} with the compact form `for`, which the run does not read", rule.name)
+            if (item.alias != null && !runNamedCreations) throw Cannot("the rule ${rule.name} names the ${item.shape} that the rule creates with `as`, which the run does not read", rule.name)
             val given = linkedMapOf<String, Value>()
             for (field in item.fields) {
                 val fieldValue = field.value
@@ -645,11 +651,11 @@ class TransactionRun(
 
         /** Gives the record of the compact form `for <record>` to the one field of the created shape that takes the record's shape. */
         private fun givePathToField(rule: ResolvedRule, subject: String, item: Creation, given: MutableMap<String, Value>, value: (velle.Expr) -> Value) {
-            val path = item.forExpr as? PathExpr ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for something that is not a path")
+            val path = item.forExpr as? PathExpr ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for something that is not a path", rule.name)
             val targetShape = if (path.root == "this" && path.segs.isEmpty()) subject else runCatching { model.pathElementShape(path, subject) }.getOrNull()
-                ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for ${Printer.expr(path)}, whose shape the run cannot tell")
+                ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for ${Printer.expr(path)}, whose shape the run cannot tell", rule.name)
             val fields = model.typeMatchedFields(item.shape, targetShape).filter { it !in given }
-            val field = fields.singleOrNull() ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for a $targetShape, and ${fields.size} fields of the ${item.shape} take a $targetShape")
+            val field = fields.singleOrNull() ?: throw Cannot("the rule ${rule.name} creates a ${item.shape} for a $targetShape, and ${fields.size} fields of the ${item.shape} take a $targetShape", rule.name)
             given[field] = value(path)
         }
 
@@ -671,7 +677,7 @@ class TransactionRun(
                 ManySource.Held(value(PathExpr(expr.root, expr.segs.dropLast(1))), expr.segs.last().name)
             expr is Binary && expr.op == "+" -> ManySource.Joined(manySourceOf(rule, subject, expr.left, value), manyOrOne(rule, subject, expr.right, value))
             expr is Binary && expr.op == "-" -> ManySource.Without(manySourceOf(rule, subject, expr.left, value), manyOrOne(rule, subject, expr.right, value))
-            else -> throw Cannot("the rule ${rule.name} gives a field that holds many records the value ${Printer.expr(expr)}, which the run does not read")
+            else -> throw Cannot("the rule ${rule.name} gives a field that holds many records the value ${Printer.expr(expr)}, which the run does not read", rule.name)
         }
 
         /** The right side of `+` or `-` on a field that holds many records: the records of another such field, or one record. */

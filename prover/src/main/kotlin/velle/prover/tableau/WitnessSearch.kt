@@ -803,8 +803,11 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         class Hit(val kind: StepKind, val before: Example, val result: TransactionResult, val what: String, val logBefore: String) : Outcome
         class Moved(val books: Example, val log: String, val queued: List<Firing> = emptyList()) : Outcome
         data object Unchanged : Outcome
-        /** The move ended unknown, as [why] says. [bound] is the bound that cut the run short, or null when no bound did. */
-        class Unknown(val why: String, val bound: RunBound? = null) : Outcome
+        /**
+         * The move ended unknown, as [why] says. [bound] is the bound that cut the run short, or null when no bound did. [rule] is the rule that [why] is about,
+         * or null when [why] is about no one rule.
+         */
+        class Unknown(val why: String, val bound: RunBound? = null, val rule: String? = null) : Outcome
     }
 
     /** What the door says of an arriving act when the door does not simply let the act in. */
@@ -861,11 +864,12 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         /** The bound that cut short the runs of each counted reason, for the reasons that a bound cut short. */
         private val boundsOfReasons = BoundsOfReasons()
 
-        fun noteUnknown(why: String, bound: RunBound? = null) {
+        /** Counts the reason [why] of a move that ended unknown; [rule] is the rule that [why] is about, and a reason about the target rule blocks the search. */
+        fun noteUnknown(why: String, bound: RunBound? = null, rule: String? = null) {
             val key = why.replace(Regex("#\\d+"), "#").take(200)
             unknown.count(key)
             if (bound != null) boundsOfReasons.keep(key, bound)
-            if (blockedOnTarget == null && targetRule != null && why.contains(targetRule!!)) {
+            if (blockedOnTarget == null && rule != null && rule == targetRule) {
                 blockedOnTarget = why
                 blockedOnTargetBound = bound
             }
@@ -879,8 +883,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             val result = runner.run(books, start)
             return when (result) {
                 is TransactionResult.CutShort ->
-                    if (target.hitCutShort?.invoke(books, kind, result) == true) Outcome.Hit(kind, books, result, what, "") else Outcome.Unknown("the run was cut short: ${result.why}", result.bound)
-                is TransactionResult.CannotRun -> Outcome.Unknown("the run cannot go on: ${result.why}")
+                    if (target.hitCutShort?.invoke(books, kind, result) == true) Outcome.Hit(kind, books, result, what, "") else Outcome.Unknown("the run was cut short: ${result.why}", result.bound, result.rule)
+                is TransactionResult.CannotRun -> Outcome.Unknown("the run cannot go on: ${result.why}", rule = result.rule)
                 is TransactionResult.Settled -> {
                     settledRuns++
                     if (target.hit(books, kind, result)) return Outcome.Hit(kind, books, result, what, "")
@@ -912,7 +916,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
          */
         private fun runQueuedFiring(state: Example, firing: Firing, log: StringBuilder): Outcome {
             when (runner.isMember(state, firing.rule, firing.record)) {
-                null -> return Outcome.Unknown("the condition of the queued rule ${firing.rule} for #${firing.record}: ${runner.membershipWhy}")
+                null -> return Outcome.Unknown("the condition of the queued rule ${firing.rule} for #${firing.record}: ${runner.membershipWhy}", rule = firing.rule)
                 false -> return Outcome.Unchanged
                 true -> {}
             }
@@ -920,8 +924,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             return when (val result = runner.run(state, TransactionStart.Direct(firing.rule, firing.record))) {
                 is TransactionResult.CutShort ->
                     if (target.hitCutShort?.invoke(state, StepKind.AFTER_COMMIT, result) == true) Outcome.Hit(StepKind.AFTER_COMMIT, state, result, what, log.toString())
-                    else Outcome.Unknown("the run was cut short: ${result.why}", result.bound)
-                is TransactionResult.CannotRun -> Outcome.Unknown("the run cannot go on: ${result.why}")
+                    else Outcome.Unknown("the run was cut short: ${result.why}", result.bound, result.rule)
+                is TransactionResult.CannotRun -> Outcome.Unknown("the run cannot go on: ${result.why}", rule = result.rule)
                 is TransactionResult.Settled -> {
                     settledRuns++
                     if (target.hit(state, StepKind.AFTER_COMMIT, result)) return Outcome.Hit(StepKind.AFTER_COMMIT, state, result, what, log.toString())
@@ -954,8 +958,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             // A seed meets every constraint about its shape: the settled books must break nothing.
             val check = runner.run(withSeed, TransactionStart.Arrival(emptyList()))
             return when (check) {
-                is TransactionResult.CutShort -> Outcome.Unknown("the check of the seed was cut short: ${check.why}", check.bound)
-                is TransactionResult.CannotRun -> Outcome.Unknown("the check of the seed cannot go on: ${check.why}")
+                is TransactionResult.CutShort -> Outcome.Unknown("the check of the seed was cut short: ${check.why}", check.bound, check.rule)
+                is TransactionResult.CannotRun -> Outcome.Unknown("the check of the seed cannot go on: ${check.why}", rule = check.rule)
                 is TransactionResult.Settled -> if (check.broken.isEmpty()) Outcome.Moved(withSeed, "the seed breaks no constraint") else Outcome.Unchanged
             }
         }
@@ -964,7 +968,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             var state = if (move.now != null) Example(books.records, move.now, move.today, books.showClock) else books
             val previousTick = move.previousTick
             val plan = runner.scheduledFirings(state, move.schedule, previousTick)
-            if (plan.unsupported.isNotEmpty()) return Outcome.Unknown("a tick of ${move.schedule} is not run: ${plan.unsupported.first()}")
+            plan.unsupported.firstOrNull()?.let { notRun -> return Outcome.Unknown("a tick of ${move.schedule} is not run: ${notRun.why}", rule = notRun.rule) }
             val log = StringBuilder()
             // A tick of a schedule that a rule names in the exit form moves the moment that the schedule's next tick counts from.
             var changed = move.now != null || (previousTick != null && previousTick != momentOf(state))
@@ -986,7 +990,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             // An earlier firing of the tick may have moved the record, so the tick checks again whether the rule fires, as the runtime does.
             val leaversCompared = if (leaving) previousTick?.let { moment -> Example(state.records, moment.now, moment.today, state.showClock) } else null
             when (runner.firesAtTick(state, leaversCompared, rule, id)) {
-                null -> return Outcome.Unknown("the condition of $rule for #$id: ${runner.membershipWhy}")
+                null -> return Outcome.Unknown("the condition of $rule for #$id: ${runner.membershipWhy}", rule = rule)
                 false -> return Outcome.Unchanged
                 true -> {}
             }
@@ -994,8 +998,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             val result = when (val run = runner.run(state, start)) {
                 is TransactionResult.CutShort ->
                     return if (target.hitCutShort?.invoke(state, StepKind.TICK, run) == true) Outcome.Hit(StepKind.TICK, state, run, "the firing of $rule for #$id", log.toString())
-                    else Outcome.Unknown("the run was cut short: ${run.why}", run.bound)
-                is TransactionResult.CannotRun -> return Outcome.Unknown("the run cannot go on: ${run.why}")
+                    else Outcome.Unknown("the run was cut short: ${run.why}", run.bound, run.rule)
+                is TransactionResult.CannotRun -> return Outcome.Unknown("the run cannot go on: ${run.why}", rule = run.rule)
                 is TransactionResult.Settled -> run
             }
             settledRuns++
@@ -1067,7 +1071,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                     is Outcome.Hit -> return found(node, move, outcome)
                     is Outcome.Moved -> enqueue(node, move, outcome)
                     Outcome.Unchanged -> {}
-                    is Outcome.Unknown -> session.noteUnknown(outcome.why, outcome.bound)
+                    is Outcome.Unknown -> session.noteUnknown(outcome.why, outcome.bound, outcome.rule)
                 }
             }
             return null

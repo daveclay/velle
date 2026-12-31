@@ -243,4 +243,37 @@ class WitnessSearchTest {
         val found = assertIs<WitnessResult.Found>(search(spec, target, null, scheduled = false, millis = 3_000))
         assertTrue(found.steps.none { it.text.startsWith("seed Person") } && !found.finalStep.startsWith("seed Person"), found.report())
     }
+
+    // ── A rule that the run cannot follow ──
+
+    /** Two rules whose names share a beginning: the run follows `Apply`, and cannot follow the `for each` block of `ApplyPacking`. */
+    private val rulesSharingABeginning = """
+        shape Gadget { weight: integer }
+        shape Box { gadgets: many Gadget }
+        transient act Use { gadget: one Gadget }
+        transient act Pack { box: one Box }
+        rule Apply when Use { gadget.weight = gadget.weight - 1 }
+        rule ApplyPacking when Pack {
+            for each gadget in box.gadgets {
+                gadget.weight = 0
+            }
+        }
+        """
+
+    /** A target that no transaction meets, so that the search ends by saying why it found nothing. */
+    private val unreachable = WitnessTarget("no transaction meets this target") { _, _, _ -> false }
+
+    @Test
+    fun `a search whose own rule cannot be followed by the run says that the rule cannot be run`() {
+        val result = search(inline(rulesSharingABeginning), unreachable, null, scheduled = false, millis = 2_000, rule = "ApplyPacking")
+        val cannotSearch = assertIs<WitnessResult.CannotSearch>(result, result.report())
+        assertTrue("a rule on the way to the target cannot be run" in cannotSearch.reason && "ApplyPacking" in cannotSearch.reason, cannotSearch.reason)
+    }
+
+    @Test
+    fun `a rule that the run cannot follow does not block the search of another rule whose name the first one begins with`() {
+        // the reason names ApplyPacking, whose name holds the text Apply; the search for Apply reads the rule that the reason is about, not its words
+        val result = search(inline(rulesSharingABeginning), unreachable, null, scheduled = false, millis = 2_000, rule = "Apply")
+        assertIs<WitnessResult.NoWitness>(result, result.report())
+    }
 }
