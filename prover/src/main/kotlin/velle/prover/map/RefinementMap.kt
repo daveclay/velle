@@ -113,8 +113,6 @@ data class Hierarchy(val entries: List<HierarchyEntry>, val parentLinks: List<Pa
     fun parentsOf(representative: String): List<String> =
         parentLinks.filter { link -> link.child == representative }.map { link -> link.parent }
 
-    private val byRepresentative = entries.associateBy { it.representative }
-
     /** The entries that have no parent. */
     val roots: List<HierarchyEntry> get() = entries.filter { parentsOf(it.representative).isEmpty() }
 
@@ -135,7 +133,7 @@ data class Hierarchy(val entries: List<HierarchyEntry>, val parentLinks: List<Pa
         val out = linkedSetOf<HierarchyEntry>()
         fun walk(current: HierarchyEntry) {
             for (parentRepresentative in parentsOf(current.representative)) {
-                val parent = byRepresentative.getValue(parentRepresentative)
+                val parent = entries.first { candidate -> candidate.representative == parentRepresentative }
                 if (out.add(parent)) walk(parent)
             }
         }
