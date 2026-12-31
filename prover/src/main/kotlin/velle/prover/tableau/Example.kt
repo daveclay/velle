@@ -99,9 +99,20 @@ class Example(
     /** Whether the display names the clock. An example shows the clock only when the clock mattered to the values. */
     val showClock: Boolean = true,
 ) {
-    private val byId = records.associateBy { it.id }
+    /** The number of one record of the example, as the key that the record is kept under. */
+    private data class ExampleRecordNumber(val id: Int)
 
-    fun record(id: Int): ExampleRecord? = byId[id]
+    /** Each record of an example, kept under the record's number. */
+    private class RecordOfNumber(records: List<ExampleRecord>) {
+        private val recordByNumber = records.associateBy { record -> ExampleRecordNumber(record.id) }
+
+        /** The record numbered [id], or null when the example holds none. */
+        fun recordNumbered(id: Int): ExampleRecord? = recordByNumber[ExampleRecordNumber(id)]
+    }
+
+    private val recordOfNumber = RecordOfNumber(records)
+
+    fun record(id: Int): ExampleRecord? = recordOfNumber.recordNumbered(id)
 
     override fun toString(): String =
         (records.map { it.toString() } + if (showClock) listOfNotNull(today?.let { "today = $it" }, now?.let { "now = $it" }) else emptyList())
