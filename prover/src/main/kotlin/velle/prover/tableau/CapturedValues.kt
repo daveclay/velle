@@ -51,20 +51,20 @@ internal class CapturedValues(private val conditions: Conditions, private val ev
     }
 
     private fun withValuesCaptured(books: Example, record: ExampleRecord, refinement: CapturingRefinement): ExampleRecord {
-        val missing = refinement.definitions.filter { property -> !record.values.containsKey(property.name) }
+        val missing = refinement.definitions.filter { property -> property.name !in record.values }
         if (missing.isEmpty()) return record
-        val captured = record.values.toMutableMap()
+        var captured = record.values
         for (property in missing) {
             val value = evaluator.valueOf(books, record.id, property.definition)
             if (value == null && evaluator.why != null) continue
-            captured[property.name] = value
+            captured = captured.with(property.name, value)
         }
         return ExampleRecord(record.id, record.shape, record.label, captured, record.links, record.many)
     }
 
     private fun withoutValuesCaptured(record: ExampleRecord, refinement: CapturingRefinement): ExampleRecord {
         val names = refinement.definitions.map { property -> property.name }.toSet()
-        if (names.none { name -> record.values.containsKey(name) }) return record
-        return ExampleRecord(record.id, record.shape, record.label, record.values.filterKeys { name -> name !in names }, record.links, record.many)
+        if (names.none { name -> name in record.values }) return record
+        return ExampleRecord(record.id, record.shape, record.label, record.values.without(names), record.links, record.many)
     }
 }

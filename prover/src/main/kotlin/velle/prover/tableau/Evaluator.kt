@@ -345,13 +345,13 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         val record = ctx.example.record(id) ?: throw Cannot("record #$id is not in the example")
         val optional = field.type is VType.Optional
         if (holdsOneRecord(field)) {
-            if (!record.links.containsKey(field.name)) {
+            if (field.name !in record.links) {
                 if (optional) return null
                 throw Cannot("the field ${field.name} of record #$id is not set in the example")
             }
             return record.links[field.name]?.let { ExRecordRef(it) }
         }
-        if (!record.values.containsKey(field.name)) {
+        if (field.name !in record.values) {
             if (field.derived) throw Cannot("the derived property ${field.name} could not be expanded, so the evaluator cannot read the property")
             if (optional) return null
             throw Cannot("the field ${field.name} of record #$id is not set in the example")

@@ -40,9 +40,9 @@ class WitnessInWords(private val found: WitnessResult.Found) {
 
     /** " with price 101 and listing the Listing from step 1", or nothing for a record with no values. */
     private fun valuesInWords(record: ExampleRecord): String {
-        val values = record.values.entries.map { (field, value) -> "$field ${valueInWords(value)}" }
-        val links = record.links.entries.map { (field, linked) -> "$field ${linked?.let { number -> stepOfRecord.nameOf(number) } ?: "none"}" }
-        val many = record.many.entries.map { (field, linked) -> "$field ${linked.joinToString(" and ") { number -> stepOfRecord.nameOf(number) }.ifEmpty { "none" }}" }
+        val values = record.values.map { (field, value) -> "$field ${valueInWords(value)}" }
+        val links = record.links.map { (field, linked) -> "$field ${linked?.let { number -> stepOfRecord.nameOf(number) } ?: "none"}" }
+        val many = record.many.map { (field, linked) -> "$field ${linked.joinToString(" and ") { number -> stepOfRecord.nameOf(number) }.ifEmpty { "none" }}" }
         val all = values + links + many
         return if (all.isEmpty()) "" else " with " + inOneList(all)
     }

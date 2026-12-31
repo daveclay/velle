@@ -213,7 +213,7 @@ class RuntimeWitness(private val model: Model) {
         private fun seedCapturedValues(record: ExampleRecord, seeded: velle.Ref.Persisted) {
             for (schema in model.captureSchemas) {
                 if (schema.base != record.shape && schema.base !in model.basesOf(record.shape)) continue
-                val captured = schema.props.filter { property -> record.values.containsKey(property.name) }
+                val captured = schema.props.filter { property -> property.name in record.values }
                 if (captured.isEmpty()) continue
                 system.seedCapture(seeded, schema.refinement, captured.associate { property ->
                     property.name to values.suppliedValueOf(schema.refinement, property.name, record.values[property.name])
@@ -289,9 +289,9 @@ class RuntimeWitness(private val model: Model) {
 
         /** The stored fields of [record] as a caller supplies them: a value as Kotlin reads one, and a reference as the runtime's handle. */
         private fun suppliedFieldsOf(record: ExampleRecord): Map<String, Any?> {
-            val scalarFields = record.values.mapValues { (field, value) -> values.suppliedValueOf(record.shape, field, value) }
-            val references = record.links.mapValues { (_, linked) -> linked?.let { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
-            val manyReferences = record.many.mapValues { (_, held) -> held.map { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
+            val scalarFields = record.values.associate { (field, value) -> field to values.suppliedValueOf(record.shape, field, value) }
+            val references = record.links.associate { (field, linked) -> field to linked?.let { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
+            val manyReferences = record.many.associate { (field, held) -> field to held.map { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
             return (scalarFields + references + manyReferences).filterKeys { field -> isStoredField(record.shape, field) }
         }
 

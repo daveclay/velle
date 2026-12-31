@@ -11,9 +11,9 @@ class ApplyWriteTest {
 
     private val before = Example(
         listOf(
-            ExampleRecord(0, "Move", "the act", mapOf("qty" to n(5)), mapOf("item" to 1)),
-            ExampleRecord(1, "Item", "an item", mapOf("qty" to n(1), "note" to ExText("old")), mapOf("owner" to 2)),
-            ExampleRecord(2, "Owner", "an owner", mapOf("name" to ExText("o"))),
+            ExampleRecord(0, "Move", "the act", FieldValues(mapOf("qty" to n(5))), FieldValues(mapOf("item" to 1))),
+            ExampleRecord(1, "Item", "an item", FieldValues(mapOf("qty" to n(1), "note" to ExText("old"))), FieldValues(mapOf("owner" to 2))),
+            ExampleRecord(2, "Owner", "an owner", FieldValues(mapOf("name" to ExText("o")))),
         ),
         now = ExDateTime(BigDecimal("100.5")),
         today = ExDate(BigDecimal(100)),
@@ -35,18 +35,18 @@ class ApplyWriteTest {
     fun `an assignment can make a field absent, and can point a link at another record`() {
         val after = ApplyWrite.apply(before, listOf(Write.Assign(1, "note", null), Write.Assign(1, "owner", ExRecordRef(0))))
         assertNull(after.record(1)!!.values["note"])
-        assertEquals(true, after.record(1)!!.values.containsKey("note"))
+        assertEquals(true, "note" in after.record(1)!!.values)
         assertEquals(0, after.record(1)!!.links["owner"])
     }
 
     @Test
     fun `a creation adds a record with the next free id, whose links are kept apart from its values`() {
-        val after = ApplyWrite.apply(before, listOf(Write.Create("Item", mapOf("qty" to n(9), "owner" to ExRecordRef(2), "note" to null))))
+        val after = ApplyWrite.apply(before, listOf(Write.Create("Item", FieldValues(mapOf("qty" to n(9), "owner" to ExRecordRef(2), "note" to null)))))
         val made = after.record(3)!!
         assertEquals("Item", made.shape)
         assertEquals(n(9), made.values["qty"])
         assertEquals(2, made.links["owner"])
-        assertEquals(true, made.values.containsKey("note") && made.values["note"] == null)
+        assertEquals(true, "note" in made.values && made.values["note"] == null)
         assertEquals(4, after.records.size)
         assertEquals(3, before.records.size)
     }
@@ -61,7 +61,7 @@ class ApplyWriteTest {
 
     @Test
     fun `the writes are applied in order`() {
-        val after = ApplyWrite.apply(before, listOf(Write.Create("Item", mapOf("qty" to n(1))), Write.Assign(3, "qty", n(2)), Write.Delete(1)))
+        val after = ApplyWrite.apply(before, listOf(Write.Create("Item", FieldValues(mapOf("qty" to n(1)))), Write.Assign(3, "qty", n(2)), Write.Delete(1)))
         assertEquals(n(2), after.record(3)!!.values["qty"])
         assertNull(after.record(1))
     }

@@ -35,7 +35,7 @@ class DecimalDivisionTest {
     private fun assertNotContradictory(predicate: String) { val v = probe(predicate); assertTrue(v !is Verdict.Contradictory, predicate + "\n" + v.lines().joinToString("\n")) }
 
     private fun record(vararg values: Pair<String, ExValue?>) =
-        ExampleRecord(0, "Task", "a task", mapOf<String, ExValue?>("count" to whole(0), "n" to whole(0), "price" to ExNumber(BigDecimal.ZERO, false)) + values, emptyMap())
+        ExampleRecord(0, "Task", "a task", FieldValues(mapOf<String, ExValue?>("count" to whole(0), "n" to whole(0), "price" to ExNumber(BigDecimal.ZERO, false)) + values), FieldValues())
 
     private fun whole(v: Int) = ExNumber(BigDecimal(v), true)
 

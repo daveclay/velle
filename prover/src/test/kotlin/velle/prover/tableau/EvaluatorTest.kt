@@ -47,12 +47,12 @@ class EvaluatorTest {
     private fun invoice(id: Int, vararg values: Pair<String, ExValue?>, sibling: Int? = null, extra: Map<String, Int?> = emptyMap()) =
         ExampleRecord(
             id, "Invoice", "an invoice",
-            mapOf("customer" to ExText("c$id"), "limit" to num("100"), "due" to ExDate(BigDecimal(100))) + values,
-            (if (sibling != null) mapOf("sibling" to sibling) else mapOf("sibling" to null)) + extra,
+            FieldValues(mapOf("customer" to ExText("c$id"), "limit" to num("100"), "due" to ExDate(BigDecimal(100))) + values),
+            FieldValues((if (sibling != null) mapOf("sibling" to sibling) else mapOf("sibling" to null)) + extra),
         )
 
     private fun payment(id: Int, invoice: Int, amount: String, approved: Boolean = true) =
-        ExampleRecord(id, "Payment", "a payment", mapOf("amount" to num(amount), "approved" to ExBool(approved), "units" to ExNumber(BigDecimal.ONE, true)), mapOf("invoice" to invoice))
+        ExampleRecord(id, "Payment", "a payment", FieldValues(mapOf("amount" to num(amount), "approved" to ExBool(approved), "units" to ExNumber(BigDecimal.ONE, true))), FieldValues(mapOf("invoice" to invoice)))
 
     private fun num(text: String) = ExNumber(BigDecimal(text), !text.contains('.'))
 
@@ -163,7 +163,7 @@ class EvaluatorTest {
 
     @Test
     fun `a field that the example leaves unset gives null, and so does an unknown function`() {
-        val bare = Example(listOf(ExampleRecord(0, "Invoice", "an invoice", mapOf("customer" to ExText("c")))))
+        val bare = Example(listOf(ExampleRecord(0, "Invoice", "an invoice", FieldValues(mapOf("customer" to ExText("c"))))))
         assertNull(holds(bare, "limit > 1"))
         val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where limit > 1")))
         val own = Evaluator(c)
@@ -174,7 +174,7 @@ class EvaluatorTest {
 
     @Test
     fun `a part that fails settles the answer even when another part cannot be decided`() {
-        val bare = Example(listOf(ExampleRecord(0, "Invoice", "an invoice", mapOf("customer" to ExText("c")))))
+        val bare = Example(listOf(ExampleRecord(0, "Invoice", "an invoice", FieldValues(mapOf("customer" to ExText("c"))))))
         assertEquals(false, holds(bare, "customer == \"x\" and limit > 1"))
         assertNull(holds(bare, "customer == \"c\" and limit > 1"))
     }

@@ -29,7 +29,7 @@ internal sealed interface PlannedWrite {
     class Assign(val target: Value, val field: String, val value: Value) : PlannedWrite
 
     /** Creates a record of [shape] with the fields of the creation block. */
-    class Create(val shape: String, val values: Map<String, Value>) : PlannedWrite
+    class Create(val shape: String, val values: FieldValues<Value>) : PlannedWrite
 
     /** Deletes the record that [target] names. */
     class Delete(val target: Value) : PlannedWrite
@@ -231,7 +231,7 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
             )
             is PlannedWrite.Create -> {
                 val absent = mutableListOf<String>()
-                Write.Create(plannedWrite.shape, createdValues(example, plannedWrite, subject, absent), absent)
+                Write.Create(plannedWrite.shape, FieldValues(createdValues(example, plannedWrite, subject, absent)), absent)
             }
         }
     }

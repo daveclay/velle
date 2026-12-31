@@ -426,11 +426,11 @@ class TransactionRun(
         /** Lets go of the optional references that point at a record of [gone]. A required reference keeps the pointer, so that the end check can find it. */
         private fun release(example: Example, gone: Set<Int>, before: Example): Example {
             val records = example.records.map { record ->
-                val letGo = record.links.filter { (field, target) -> target in gone && !isHolding(record.shape, field, target!!, before) }.keys
+                val letGo = record.links.filter { (field, target) -> target in gone && !isHolding(record.shape, field, target!!, before) }.map { (field, _) -> field }.toSet()
                 if (letGo.isEmpty()) record
                 else ExampleRecord(
                     record.id, record.shape, record.label, record.values,
-                    record.links.mapValues { (field, target) -> if (field in letGo) null else target }, record.many,
+                    record.links.changed { field, target -> if (field in letGo) null else target }, record.many,
                 )
             }
             return Example(records, example.now, example.today, example.showClock)
@@ -514,7 +514,7 @@ class TransactionRun(
             return writes.mapIndexed { position, write ->
                 val mine = links.filter { it.first == position }
                 if (write !is Write.Create || mine.isEmpty()) write
-                else Write.Create(write.shape, write.values + mine.associate { (_, field, target) -> field to ExRecordRef(first + ordinal.getValue(target)) }, write.absentRequired)
+                else Write.Create(write.shape, write.values + FieldValues(mine.associate { (_, field, target) -> field to ExRecordRef(first + ordinal.getValue(target)) }), write.absentRequired)
             }
         }
 
@@ -604,7 +604,7 @@ class TransactionRun(
             }
             if (item.forExpr != null) givePathToField(rule, subject, item, given, value)
             item.alias?.let { body.positionOfName[it] = body.plan.size }
-            body.plan += PlannedWrite.Create(item.shape, given)
+            body.plan += PlannedWrite.Create(item.shape, FieldValues(given))
         }
 
         /** Gives the record of the compact form `for <record>` to the one field of the created shape that takes the record's shape. */

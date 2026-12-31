@@ -522,8 +522,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         var bestId = -1
         for (record in books.records) {
             if (record.id in used || !sameShape(record.shape, guideRecord.shape)) continue
-            val fields = guideRecord.values.keys
-            val same = fields.count { field -> record.values.containsKey(field) && record.values[field] == guideRecord.values[field] }
+            val fields = guideRecord.values.fields
+            val same = fields.count { field -> field in record.values && record.values[field] == guideRecord.values[field] }
             val share = (1.0 + same) / (1.0 + fields.size)
             if (share > best) { best = share; bestId = record.id }
         }
@@ -545,7 +545,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     /** The values that the guide holds for the field [field] of records of [shape], in the order of the guide, and then every number the guide holds. */
     private fun guideValues(guide: Guide?, shape: String, field: String): List<ExValue?> =
-        guide?.all?.filter { sameShape(it.shape, shape) && it.values.containsKey(field) }?.map { it.values[field] }.orEmpty().distinct()
+        guide?.all?.filter { sameShape(it.shape, shape) && field in it.values }?.map { it.values[field] }.orEmpty().distinct()
 
     private fun guideNumbers(guide: Guide?): List<ExValue?> =
         guide?.all?.flatMap { it.values.values }?.filterIsInstance<ExNumber>()?.distinct().orEmpty()
@@ -618,7 +618,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         books: Example, guide: Guide?, why: MutableList<String>,
     ): List<Choice>? {
         val choices = mutableListOf<Choice>()
-        val guideTarget = guide?.records?.firstOrNull { sameShape(it.shape, shape) && it.links.containsKey(info.name) }?.links?.get(info.name)?.let { id -> guide.records.firstOrNull { it.id == id } }
+        val guideTarget = guide?.records?.firstOrNull { sameShape(it.shape, shape) && info.name in it.links }?.links?.get(info.name)?.let { id -> guide.records.firstOrNull { it.id == id } }
         var targets = books.records.filter { sameShape(it.shape, linkShape) || model.typeAccepts(linkShape, it.shape) }
         // The actor of an act: the books hold the people who may commit the act, and the act names one of them (see `actorCandidates`).
         if (info.actor) targets = targets.filter { isMemberOfRefinement(books, it, linkShape) != false }
@@ -651,7 +651,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         runCatching {
             val writtenValue = conditions.writtenValue(initialExpression, shape)
             val temp = Example(books.records, books.now ?: clockOf(books).first, books.today ?: clockOf(books).second)
-            evaluator.valueOf(Example(temp.records + ExampleRecord(-1, shape, "temp", emptyMap()), temp.now, temp.today), -1, writtenValue)
+            evaluator.valueOf(Example(temp.records + ExampleRecord(-1, shape, "temp", FieldValues()), temp.now, temp.today), -1, writtenValue)
         }.getOrNull()
 
     /** The combinations of one choice from each field, those with the lowest total rank first, at most [limit] of them. */
@@ -689,7 +689,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         for (info in runCatching { model.membersOf(shape) }.getOrNull().orEmpty().values) {
             if (info.timestamp) values[info.name] = books.now ?: clockOf(books).first
         }
-        return ExampleRecord(id, shape, label, values, links)
+        return ExampleRecord(id, shape, label, FieldValues(values), FieldValues(links))
     }
 
     // ── The moves ───────────────────────────────────────────────────────────
@@ -697,7 +697,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
 
     private fun describe(record: ExampleRecord) = buildString {
         append(record.shape).append(" #").append(record.id).append(" {")
-        append((record.values.entries.map { "${it.key}=${it.value ?: "none"}" } + record.links.entries.map { "${it.key}=${it.value?.let { linkedId -> "#$linkedId" } ?: "none"}" }).joinToString(", "))
+        append((record.values.map { (field, value) -> "$field=${value ?: "none"}" } + record.links.map { (field, linked) -> "$field=${linked?.let { linkedId -> "#$linkedId" } ?: "none"}" }).joinToString(", "))
         append("}")
     }
 
@@ -966,7 +966,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
     private class Node(val books: Example, val ticks: ScheduleTicks, val steps: List<WitnessStep>, val score: Double)
 
     private fun fingerprint(books: Example, ticks: ScheduleTicks): String =
-        books.records.sortedBy { it.id }.joinToString("|") { record -> "${record.shape}:${record.values.entries.joinToString(",") { "${it.key}=${it.value}" }}:${record.links}:${record.many}" } +
+        books.records.sortedBy { it.id }.joinToString("|") { record -> "${record.shape}:${record.values.joinToString(",") { (field, value) -> "$field=$value" }}:${record.links}:${record.many}" } +
             "@${books.today}${books.now}" + ticks.fingerprint()
 
     /**
@@ -1058,7 +1058,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         }
         fun relevance(shape: String): Int {
             val reach = reachOf(shape)
-            return missing.count { guideRecord -> reach.shapes.any { sameShape(it, guideRecord.shape) } || guideRecord.values.keys.any { it in reach.fields } }
+            return missing.count { guideRecord -> reach.shapes.any { sameShape(it, guideRecord.shape) } || guideRecord.values.fields.any { it in reach.fields } }
         }
         val actOrder = acts.sortedByDescending { relevance(it) }
         for (act in actOrder) {

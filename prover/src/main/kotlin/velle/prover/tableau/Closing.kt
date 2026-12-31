@@ -607,7 +607,7 @@ internal class ExampleBuilder(
                 val optional = info.type is VType.Optional
                 scalar(key to info.name, if (optional) (info.type as VType.Optional).inner else info.type)?.let { scalars[info.name] = it }
             }
-            made += ExampleRecord(id, shape, "a $shape that the act names", scalars, links)
+            made += ExampleRecord(id, shape, "a $shape that the act names", FieldValues(scalars), FieldValues(links))
             return id
         }
     }
@@ -643,7 +643,7 @@ internal class ExampleBuilder(
         }
         val many = LinkedHashMap<String, MutableList<Int>>()
         for ((owner, field, member) in branch.multi) if (owner == node.id) many.getOrPut(field) { ArrayList() }.add(number(member))
-        return ExampleRecord(number(node.id), shape, node.name, scalars, links, many)
+        return ExampleRecord(number(node.id), shape, node.name, FieldValues(scalars), FieldValues(links), FieldValues(many))
     }
 
     /**

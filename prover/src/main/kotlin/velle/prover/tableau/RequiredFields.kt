@@ -140,7 +140,7 @@ private fun readsSelection(value: Value): Boolean {
  * The result is read about the record that the rule fires for. Returns null when the default reads the new record in another way (a field that the block does not give,
  * or the record itself), because then the default cannot be read before the record exists.
  */
-internal fun readInCreation(defaultValue: Value, createdShape: String, given: Map<String, Value>): Value? {
+internal fun readInCreation(defaultValue: Value, createdShape: String, given: FieldValues<Value>): Value? {
     var bad = false
     val out = try {
         object : Rewriter() {

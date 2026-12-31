@@ -42,7 +42,7 @@ class ValueFormExamplesTest {
         val possible = assertIs<Verdict.Possible>(verdict, "$predicate should be possible with an example:\n${shown(verdict)}")
         val example = assertNotNull(possible.sketch.example, "$predicate should carry a checked example:\n${shown(verdict)}")
         val subject = example.records.first { it.id == 0 }
-        val fields = subject.values.mapValues { (_, value) -> plain(value) }
+        val fields = subject.values.associate { (field, value) -> field to plain(value) }
         assertTrue(check(fields), "the example of $predicate does not show what the condition asks:\n$example")
     }
 
@@ -80,7 +80,7 @@ class ValueFormExamplesTest {
         val condition = conditions.expanded(conditions.refinement("Probe")!!.condition)
         val evaluator = Evaluator(conditions)
         fun coupon(code: String, prefix: String) =
-            Example(listOf(ExampleRecord(0, "Coupon", "a coupon", mapOf("code" to ExText(code), "label" to ExText("l"), "prefix" to ExText(prefix), "note" to null))))
+            Example(listOf(ExampleRecord(0, "Coupon", "a coupon", FieldValues(mapOf("code" to ExText(code), "label" to ExText("l"), "prefix" to ExText(prefix), "note" to null)))))
         assertEquals(true, evaluator.holds(coupon("a.b-1", "a.b"), 0, condition))
         // The dot of the piece is a dot, not "any character", so a text with another character in its place does not match.
         assertEquals(false, evaluator.holds(coupon("axb-1", "a.b"), 0, condition))

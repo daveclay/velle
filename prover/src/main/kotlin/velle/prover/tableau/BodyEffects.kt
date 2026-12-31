@@ -184,7 +184,7 @@ internal class BodyEffects(
     fun sameShape(shape: String, otherShape: String): Boolean = sameShape(shape, shapesNamed(otherShape))
 
     /** A record that a rule creates: the shapes that the record counts as, and the values of the fields that the creation block gives. */
-    inner class Created(val shape: String, val values: Map<String, Value>) {
+    inner class Created(val shape: String, val values: FieldValues<Value>) {
         val shapes = shapesNamed(shape)
         val members = model.membersOf(shape)
     }
@@ -413,7 +413,7 @@ internal class BodyEffects(
             val made = state.made.toMutableList()
             for (update in updates) {
                 val earlier = made[update.index]
-                made[update.index] = Made(Created(earlier.created.shape, earlier.created.values + (update.field to update.value)), earlier.creator)
+                made[update.index] = Made(Created(earlier.created.shape, earlier.created.values.with(update.field, update.value)), earlier.creator)
             }
             made += creations
             var entries = state.assigns
@@ -707,8 +707,9 @@ internal class BodyEffects(
                 val field = compactLinkField(rule, subjectShape, creation, target, values.keys, aliases)
                 values[field] = low(rule.value(target))
             }
-            creations += Made(Created(creation.shape, values), rule)
-            planned += PlannedWrite.Create(creation.shape, values)
+            val givenValues = FieldValues(values)
+            creations += Made(Created(creation.shape, givenValues), rule)
+            planned += PlannedWrite.Create(creation.shape, givenValues)
         }
         val deletions = deleteStatements.map { statement -> deletedRecord(rule, statement.item, ::low) }
         return Commit(rule.name, assigns, updates, creations, planned, deletions)

@@ -31,10 +31,10 @@ class TransactionRunTest {
 
     // ── Reference section 21: the invoice that ApplyPayment leaves paid and Settle settles ──
 
-    private val invoice = ExampleRecord(0, "Invoice", "the invoice", mapOf("total" to n(100), "paid" to n(0), "settled" to ExBool(false)))
+    private val invoice = ExampleRecord(0, "Invoice", "the invoice", FieldValues(mapOf("total" to n(100), "paid" to n(0), "settled" to ExBool(false))))
 
     private fun payment(amount: Int) = TransactionStart.Arrival(
-        listOf(ExampleRecord(1, "Payment", "the payment", mapOf("amount" to n(amount)), mapOf("invoice" to 0))),
+        listOf(ExampleRecord(1, "Payment", "the payment", FieldValues(mapOf("amount" to n(amount))), FieldValues(mapOf("invoice" to 0)))),
     )
 
     @Test
@@ -75,10 +75,10 @@ class TransactionRunTest {
 
     // ── Reference section 21: the deposit that restores service ──
 
-    private fun account(balance: Int) = ExampleRecord(0, "Account", "the account", mapOf("balance" to n(balance), "suspended" to ExBool(true)))
+    private fun account(balance: Int) = ExampleRecord(0, "Account", "the account", FieldValues(mapOf("balance" to n(balance), "suspended" to ExBool(true))))
 
     private fun deposit(amount: Int) = TransactionStart.Arrival(
-        listOf(ExampleRecord(1, "Deposit", "the deposit", mapOf("amount" to n(amount)), mapOf("account" to 0))),
+        listOf(ExampleRecord(1, "Deposit", "the deposit", FieldValues(mapOf("amount" to n(amount))), FieldValues(mapOf("account" to 0)))),
     )
 
     @Test
@@ -115,8 +115,8 @@ class TransactionRunTest {
         """,
     )
 
-    private val counter = ExampleRecord(0, "Counter", "a counter", mapOf("a" to whole(0), "b" to whole(5), "marked" to ExBool(false)))
-    private val bump = TransactionStart.Arrival(listOf(ExampleRecord(1, "Bump", "the bump", emptyMap(), mapOf("counter" to 0))))
+    private val counter = ExampleRecord(0, "Counter", "a counter", FieldValues(mapOf("a" to whole(0), "b" to whole(5), "marked" to ExBool(false))))
+    private val bump = TransactionStart.Arrival(listOf(ExampleRecord(1, "Bump", "the bump", FieldValues(), FieldValues(mapOf("counter" to 0)))))
 
     @Test
     fun `two rules set off by one commit both fire, and the consequences of the first run before the second`() {
@@ -143,7 +143,7 @@ class TransactionRunTest {
         """,
     )
 
-    private fun ticket(id: Int, closed: Boolean) = ExampleRecord(id, "Ticket", "a ticket", mapOf("closed" to ExBool(closed), "archived" to ExBool(false)))
+    private fun ticket(id: Int, closed: Boolean) = ExampleRecord(id, "Ticket", "a ticket", FieldValues(mapOf("closed" to ExBool(closed), "archived" to ExBool(false))))
 
     @Test
     fun `a scheduled firing runs the rule, and the rules that the commit sets off run in the same transaction`() {
@@ -172,7 +172,7 @@ class TransactionRunTest {
         """,
     )
 
-    private fun order(dueOn: Int) = ExampleRecord(0, "Order", "an order", mapOf("dueOn" to ExDate(BigDecimal(dueOn)), "expired" to ExBool(false)))
+    private fun order(dueOn: Int) = ExampleRecord(0, "Order", "an order", FieldValues(mapOf("dueOn" to ExDate(BigDecimal(dueOn)), "expired" to ExBool(false))))
 
     private val tickBefore = TickMoment(ExDateTime(BigDecimal("98.5")), ExDate(BigDecimal(98)))
 
@@ -210,23 +210,23 @@ class TransactionRunTest {
         """,
     )
 
-    private fun ingredient(id: Int) = ExampleRecord(id, "Ingredient", "an ingredient", mapOf("name" to ExText("i$id")))
+    private fun ingredient(id: Int) = ExampleRecord(id, "Ingredient", "an ingredient", FieldValues(mapOf("name" to ExText("i$id"))))
 
-    private fun patient(vararg held: Int) = ExampleRecord(0, "Patient", "a patient", emptyMap(), emptyMap(), mapOf("allergies" to held.toList()))
+    private fun patient(vararg held: Int) = ExampleRecord(0, "Patient", "a patient", FieldValues(), FieldValues(), FieldValues(mapOf("allergies" to held.toList())))
 
     @Test
     fun `a rule that sets a field of many records from the request gives the field the request's records`() {
-        val request = ExampleRecord(9, "SetAllergies", "the act", emptyMap(), mapOf("patient" to 0), mapOf("allergies" to listOf(1, 2)))
+        val request = ExampleRecord(9, "SetAllergies", "the act", FieldValues(), FieldValues(mapOf("patient" to 0)), FieldValues(mapOf("allergies" to listOf(1, 2))))
         val result = settled(TransactionRun(allergies).run(example(patient(), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(request))))
         assertEquals(listOf(1, 2), result.state.record(0)!!.many["allergies"])
     }
 
     @Test
     fun `a rule that adds a record to a field of many records, or takes one away, changes the field by that record`() {
-        val added = ExampleRecord(9, "AddAllergy", "the act", emptyMap(), mapOf("patient" to 0, "ingredient" to 2))
+        val added = ExampleRecord(9, "AddAllergy", "the act", FieldValues(), FieldValues(mapOf("patient" to 0, "ingredient" to 2)))
         val afterAdding = settled(TransactionRun(allergies).run(example(patient(1), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(added))))
         assertEquals(listOf(1, 2), afterAdding.state.record(0)!!.many["allergies"])
-        val dropped = ExampleRecord(9, "DropAllergy", "the act", emptyMap(), mapOf("patient" to 0, "ingredient" to 1))
+        val dropped = ExampleRecord(9, "DropAllergy", "the act", FieldValues(), FieldValues(mapOf("patient" to 0, "ingredient" to 1)))
         val afterDropping = settled(TransactionRun(allergies).run(example(patient(1, 2), ingredient(1), ingredient(2)), TransactionStart.Arrival(listOf(dropped))))
         assertEquals(listOf(2), afterDropping.state.record(0)!!.many["allergies"])
     }
@@ -243,7 +243,7 @@ class TransactionRunTest {
         """,
     )
 
-    private val switchArrival = TransactionStart.Arrival(listOf(ExampleRecord(0, "Switch", "a switch", mapOf("lit" to ExBool(true)))))
+    private val switchArrival = TransactionStart.Arrival(listOf(ExampleRecord(0, "Switch", "a switch", FieldValues(mapOf("lit" to ExBool(true))))))
 
     @Test
     fun `a cascade that never ends is cut short at the depth bound`() {
@@ -277,8 +277,8 @@ class TransactionRunTest {
             rule ResetAll when Reset { for each c in Counter { c.a = 0 } }
             """,
         )
-        val start = TransactionStart.Arrival(listOf(ExampleRecord(1, "Reset", "the reset", emptyMap())))
-        val result = TransactionRun(spec).run(example(ExampleRecord(0, "Counter", "a counter", mapOf("a" to whole(3)))), start)
+        val start = TransactionStart.Arrival(listOf(ExampleRecord(1, "Reset", "the reset", FieldValues())))
+        val result = TransactionRun(spec).run(example(ExampleRecord(0, "Counter", "a counter", FieldValues(mapOf("a" to whole(3))))), start)
         val stopped = assertIs<TransactionResult.CannotRun>(result, result.report())
         assertTrue("for each" in stopped.why, stopped.why)
         assertEquals(listOf("ResetAll#1@1"), firings(stopped))
@@ -287,7 +287,7 @@ class TransactionRunTest {
     @Test
     fun `a field that the example leaves unset is reported as cannot run and not guessed`() {
         // The invoice has no `paid`, so the evaluator cannot read the invoice.
-        val bare = ExampleRecord(0, "Invoice", "the invoice", mapOf("total" to n(100), "settled" to ExBool(false)))
+        val bare = ExampleRecord(0, "Invoice", "the invoice", FieldValues(mapOf("total" to n(100), "settled" to ExBool(false))))
         val result = TransactionRun(file("invoice-settle")).run(example(bare), payment(100))
         val stopped = assertIs<TransactionResult.CannotRun>(result, result.report())
         assertTrue("paid" in stopped.why, stopped.why)
@@ -295,7 +295,7 @@ class TransactionRunTest {
 
     @Test
     fun `an arriving record that reuses an id of the books cannot run`() {
-        val clash = TransactionStart.Arrival(listOf(ExampleRecord(0, "Payment", "the payment", mapOf("amount" to n(1)), mapOf("invoice" to 0))))
+        val clash = TransactionStart.Arrival(listOf(ExampleRecord(0, "Payment", "the payment", FieldValues(mapOf("amount" to n(1))), FieldValues(mapOf("invoice" to 0)))))
         assertIs<TransactionResult.CannotRun>(TransactionRun(file("invoice-settle")).run(example(invoice), clash))
     }
 
@@ -315,10 +315,10 @@ class TransactionRunTest {
     @Test
     fun `a deleted record is read by the rules that the deletion sets off, and a pointer left at the record is reported`() {
         val books = example(
-            ExampleRecord(0, "Owner", "an owner", mapOf("name" to ExText("Ann"))),
-            ExampleRecord(1, "Pet", "a pet", emptyMap(), mapOf("owner" to 0)),
+            ExampleRecord(0, "Owner", "an owner", FieldValues(mapOf("name" to ExText("Ann")))),
+            ExampleRecord(1, "Pet", "a pet", FieldValues(), FieldValues(mapOf("owner" to 0))),
         )
-        val start = TransactionStart.Arrival(listOf(ExampleRecord(2, "Remove", "the removal", emptyMap(), mapOf("owner" to 0))))
+        val start = TransactionStart.Arrival(listOf(ExampleRecord(2, "Remove", "the removal", FieldValues(), FieldValues(mapOf("owner" to 0)))))
         val result = settled(TransactionRun(pets).run(books, start))
         assertEquals(listOf("Drop#2@1", "Archive#0@2"), firings(result))
         assertNull(result.state.record(0))

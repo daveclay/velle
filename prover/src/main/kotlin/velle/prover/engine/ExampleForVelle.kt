@@ -93,8 +93,8 @@ class ExampleForVelle(private val model: Model) {
 
     private fun fieldsOf(record: velle.prover.tableau.ExampleRecord, recordById: Map<Int, ExampleRecord>): Map<String, ExampleValue> {
         val members = model.membersOf(record.shape)
-        val values = record.values.mapValues { (field, value) -> exampleValueOf(value, members[field]?.type) }
-        val links = record.links.mapValues { (_, linkedId) -> referenceTo(linkedId, recordById) }
+        val values = record.values.associate { (field, value) -> field to exampleValueOf(value, members[field]?.type) }
+        val links = record.links.associate { (field, linkedId) -> field to referenceTo(linkedId, recordById) }
         return values + links
     }
 

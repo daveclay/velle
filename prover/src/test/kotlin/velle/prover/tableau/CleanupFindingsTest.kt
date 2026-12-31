@@ -53,7 +53,7 @@ class CleanupFindingsTest {
     fun `the example of an act names a record for each required link that the question leaves open`() {
         val f = fileRun("mutants/moderation/mod-handover-write-dropped.velle").findings.single { it.rule == "ApplyHandOver" && it.constraint.startsWith("required reference Payout.seller") }
         val act = assertNotNull(f.witnessExample).record(0)!!
-        assertEquals(setOf("payout", "departing", "successor"), act.links.keys)
+        assertEquals(setOf("payout", "departing", "successor"), act.links.fields)
         assertTrue(act.links.values.all { it != null })
         assertEquals(CheckOutcome.Status.AGREED, f.witnessCheck?.status)
     }

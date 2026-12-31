@@ -807,7 +807,7 @@ class Refusals(
         if (creation.forExpr != null) throw Unsupported("The creation uses the compact form with for, which the first version does not read")
         val values = linkedMapOf<String, Value>()
         for (field in creation.fields) values[field.name] = conditions.writtenValue(field.value, ctx.subject!!, ctx.refinedAs)
-        val made = effects.Created(creation.shape, values)
+        val made = effects.Created(creation.shape, FieldValues(values))
         val branches = mutableListOf<Condition>()
         // The forbidden configuration holds for the new record.
         if (sameShape(constraint.base, made.shapes)) branches += normalize(effects.NewRecord(ctx, made, subjectIsNew = true, elementIsNew = false).condition(constraint.expanded))
@@ -824,7 +824,7 @@ class Refusals(
         if (sites.sites > 0) branches += atLeast(1, Collection(AllOf(constraint.base), constraint.base, normalize(where)))
         val text = "the creation of a ${creation.shape} record from { ${creation.fields.joinToString(", ") { "${it.name}: ${Printer.expr(it.value)}" }} }"
         val sweetened = if (sites.sites > 0) sweetenedSums(constraint.base, normalize(where), made) else emptyList()
-        return Asked(text, normalize(or(branches)), listOf(PlannedWrite.Create(creation.shape, values)), sweetened)
+        return Asked(text, normalize(or(branches)), listOf(PlannedWrite.Create(creation.shape, FieldValues(values))), sweetened)
     }
 
     /**
@@ -835,7 +835,7 @@ class Refusals(
      */
     private fun createdSeveral(ctx: RuleContext, constraint: StoredRecordConstraint, creations: List<Creation>): Asked {
         if (creations.any { creation -> creation.forExpr != null }) throw Unsupported("A creation uses the compact form with for, which the first version does not read")
-        val made = creations.map { creation -> effects.Created(creation.shape, valuesOf(ctx, creation)) }
+        val made = creations.map { creation -> effects.Created(creation.shape, FieldValues(valuesOf(ctx, creation))) }
         val createdShapes = made.flatMap { creation -> creation.shapes }.toSet()
         val writtenValues = made.flatMap { creation -> creation.values.values }
         if (writtenValues.any { value -> effects.mentionsShape({ rewriter -> rewriter.value(value) }, createdShapes) }) {
@@ -1000,7 +1000,7 @@ class Refusals(
         val out = mutableListOf<PlannedWrite>()
         fun attempt(plan: () -> PlannedWrite) { try { out += plan() } catch (skipped: Unsupported) { } }
         for (statement in ctx.body.creates) if (!statement.inLoop && statement.item.forExpr == null) attempt {
-            PlannedWrite.Create(statement.item.shape, statement.item.fields.associate { it.name to conditions.writtenValue(it.value, ctx.subject!!, ctx.refinedAs) })
+            PlannedWrite.Create(statement.item.shape, FieldValues(statement.item.fields.associate { it.name to conditions.writtenValue(it.value, ctx.subject!!, ctx.refinedAs) }))
         }
         for (statement in ctx.body.assigns) if (!statement.inLoop && statement.item.filter == null) attempt {
             PlannedWrite.Assign(ctx.value(splitTarget(statement.item).record), splitTarget(statement.item).field, ctx.value(statement.item.value))
@@ -2567,7 +2567,7 @@ class Refusals(
             val initially = declared?.initially ?: continue
             val value = runCatching { conditions.writtenValue(initially, creation.shape) }.getOrNull() ?: continue
             if (value.unresolvedReasons().isNotEmpty()) continue
-            val read = readInCreation(value, creation.shape, given)
+            val read = readInCreation(value, creation.shape, FieldValues(given))
             val text = "the creation of a ${creation.shape} record starts ${info.name} with `initially ${Printer.expr(initially)}`"
             if (read == null) {
                 if (absenceOf(value) !is Absence.Never) out += Fill(ctx.name, target, info.name, text, null, "the default reads the new record in a way that the checker does not follow")

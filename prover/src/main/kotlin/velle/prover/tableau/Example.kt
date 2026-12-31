@@ -76,14 +76,14 @@ class ExampleRecord(
     val id: Int,
     val shape: String,
     val label: String,
-    val values: Map<String, ExValue?>,
-    val links: Map<String, Int?> = emptyMap(),
-    val many: Map<String, List<Int>> = emptyMap(),
+    val values: FieldValues<ExValue?>,
+    val links: FieldValues<Int?> = FieldValues(),
+    val many: FieldValues<List<Int>> = FieldValues(),
 ) {
     override fun toString(): String {
-        val fields = values.entries.map { (field, value) -> "$field=${value ?: "none"}" } +
-            links.entries.map { (field, target) -> "$field=${target?.let { "#$it" } ?: "none"}" } +
-            many.entries.map { (field, targets) -> "$field=[${targets.joinToString(", ") { "#$it" }}]" }
+        val fields = values.map { (field, value) -> "$field=${value ?: "none"}" } +
+            links.map { (field, target) -> "$field=${target?.let { "#$it" } ?: "none"}" } +
+            many.map { (field, targets) -> "$field=[${targets.joinToString(", ") { "#$it" }}]" }
         return "#$id $shape ($label)" + if (fields.isEmpty()) "" else ": " + fields.joinToString(", ")
     }
 }
