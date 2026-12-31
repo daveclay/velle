@@ -83,7 +83,23 @@ internal class ArrivingRecord(
     private val arrivals: Set<String> =
         (model.exposed + model.transients).flatMap { model.closureShapes(it) + it }.toSet()
 
-    private val memo = HashMap<String, Boolean>()
+    /** One question whether the record that a rule fires for is certainly the arriving record: the name of the rule. */
+    private data class ArrivingQuestion(val rule: String)
+
+    /** The answer to each question decided outside a cycle of rules, kept under its question. */
+    private class ArrivingAnswers {
+        private val answerByQuestion = HashMap<ArrivingQuestion, Boolean>()
+
+        /** The answer kept for [question], or null when the question was not decided yet. */
+        fun answerTo(question: ArrivingQuestion): Boolean? = answerByQuestion[question]
+
+        /** Keeps [answer] for [question]. */
+        fun keep(question: ArrivingQuestion, answer: Boolean) {
+            answerByQuestion[question] = answer
+        }
+    }
+
+    private val arrivingAnswers = ArrivingAnswers()
 
     /**
      * Whether the record that the rule fires for is certainly the record that arrives in the current transaction. That holds when:
@@ -96,13 +112,13 @@ internal class ArrivingRecord(
     fun isArriving(rule: String): Boolean = decide(rule, linkedSetOf())
 
     private fun decide(rule: String, assumed: MutableSet<String>): Boolean {
-        memo[rule]?.let { return it }
+        arrivingAnswers.answerTo(ArrivingQuestion(rule))?.let { return it }
         // A cycle of rules that only write their own record adds no entry from outside, so a rule that is being decided counts as arriving while its cycle is checked.
         if (rule in assumed) return true
         assumed += rule
         val answer = try { compute(rule, assumed) } catch (error: RuntimeException) { false }
         assumed -= rule
-        if (assumed.isEmpty()) memo[rule] = answer
+        if (assumed.isEmpty()) arrivingAnswers.keep(ArrivingQuestion(rule), answer)
         return answer
     }
 
