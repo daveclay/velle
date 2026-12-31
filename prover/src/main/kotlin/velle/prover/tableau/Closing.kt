@@ -158,13 +158,18 @@ internal class Closer(
 
     // ── Decisions ───────────────────────────────────────────────────────────
 
-    /** The field [field] of an element of shape [shape], written about `this`, with derived values replaced by their definitions. */
-    private val elementValues = HashMap<Pair<String, String>, Value?>()
+    /** The fields of elements read so far, each with its value written about `this`. */
+    private val elementValues = ElementValues()
 
-    private fun elementValue(shape: String, field: String): Value? = elementValues.getOrPut(shape to field) {
-        val info = runCatching { conditions.model.membersOf(shape)[field] }.getOrNull() ?: return@getOrPut null
+    /** The field [field] of an element of shape [shape], written about `this`, with derived values replaced by their definitions. */
+    private fun elementValue(shape: String, field: String): Value? = elementValues.valueOf(ElementField(shape, field)) {
+        readElementValue(shape, field)
+    }
+
+    private fun readElementValue(shape: String, field: String): Value? {
+        val info = runCatching { conditions.model.membersOf(shape)[field] }.getOrNull() ?: return null
         val member = Field(RecordValue(Subject(shape)), info.owner, field, info.type, info.derived != null)
-        (conditions.expanded(Compare(CompareOp.GE, member, Literal("integer", "0"))) as? Compare)?.left
+        return (conditions.expanded(Compare(CompareOp.GE, member, Literal("integer", "0"))) as? Compare)?.left
     }
 
     /** The summed field of the member [member], as a value about the node, with every record on the way read from the branch as far as the branch holds it. */
@@ -277,7 +282,7 @@ internal class Closer(
                 branch.isAbsentSource(collection) -> emptyList()
                 else -> throw CannotClose(ClosingFailure.UNREADABLE, "a collection of ${collection.elementShape} records could not be read from the branch")
             }
-            val inside = members.filter { it.second }.map { it.first }
+            val inside = members.filter { membership -> membership.meetsFilter }.map { membership -> membership.member }
             val zero = Lin.constant(Kind.NUM, Rational.ZERO)
             if (atom is Count) {
                 val count = inside.size.toLong()
@@ -298,11 +303,11 @@ internal class Closer(
         }
 
         /** The member [member] with whether the member meets the filter of the resolved collection. */
-        private fun membership(resolved: Collection, member: Int): Pair<Int, Boolean> {
+        private fun membership(resolved: Collection, member: Int): MemberMembership {
             val filter = branch.instantiate(resolved, member)
             return when {
-                filter == null || branch.holds(member, filter) -> member to true
-                branch.holds(member, negate(filter)) -> member to false
+                filter == null || branch.holds(member, filter) -> MemberMembership(member, meetsFilter = true)
+                branch.holds(member, negate(filter)) -> MemberMembership(member, meetsFilter = false)
                 else -> throw CannotClose(ClosingFailure.UNREADABLE, "${branch.nodes.getValue(member).name} is not decided to meet or to miss the filter of a collection")
             }
         }
@@ -330,7 +335,8 @@ internal class Closer(
                 if (product.op != "*") continue
                 val leftFactor = linearizer.lin(product.left) ?: continue
                 val rightFactor = linearizer.lin(product.right) ?: continue
-                val (pinned, other) = if (pinsRight) rightFactor to leftFactor else leftFactor to rightFactor
+                val pinned = if (pinsRight) rightFactor else leftFactor
+                val other = if (pinsRight) leftFactor else rightFactor
                 val unknown = linearizer.lin(product) ?: continue
                 equalities += ExplainedExpression(pinned - Lin.constant(Kind.NUM, pinnedValue), "the ${if (pinsRight) "right" else "left"} factor of ${branch.say(product)} is ${pinnedValue.toPlain()} in the closed example")
                 equalities += ExplainedExpression(unknown - other.scaled(pinnedValue), "${branch.say(product)} is then ${pinnedValue.toPlain()} times the other factor")
@@ -400,7 +406,7 @@ internal class Closer(
 
     private fun checked(branch: Branch, values: ChosenNumbers, parts: List<Condition>): ClosingOutcome {
         // A node of a union of shapes may take any of several shapes, and the evaluator is the judge of which shape gives an example that holds.
-        val candidates = branch.nodes.values.associate { it.id to ExampleBuilder(branch, conditions, values).candidateShapes(it) }.filterValues { it.size > 1 }
+        val candidates = branch.nodes.values.associate { node -> node.id to ExampleBuilder(branch, conditions, values).candidateShapes(node) }.filterValues { shapes -> shapes.size > 1 }
         var firstFailure: ClosingOutcome.Failed? = null
         for (choice in combinations(candidates)) {
             // The example of an act names a record for each required link that the branch leaves open, so that a reader can replay the act. When such an example
@@ -419,12 +425,12 @@ internal class Closer(
     }
 
     /** The choices of one shape for each node, in order, at most [MAX_SHAPE_CHOICES] of them. The first choice picks the first shape of every node. */
-    private fun combinations(candidates: Map<Int, List<String>>): List<Map<Int, String>> {
-        val choices = ArrayList<Map<Int, String>>()
+    private fun combinations(candidates: Map<Int, List<String>>): List<ShapeChoice> {
+        val choices = ArrayList<ShapeChoice>()
         val nodes = candidates.keys.toList()
         val shapeIndexes = IntArray(nodes.size)
         while (choices.size < MAX_SHAPE_CHOICES) {
-            choices += nodes.indices.associate { nodes[it] to candidates.getValue(nodes[it])[shapeIndexes[it]] }
+            choices += ShapeChoice(nodes.indices.map { position -> NodeShape(nodes[position], candidates.getValue(nodes[position])[shapeIndexes[position]]) })
             var position = nodes.size - 1
             while (position >= 0 && ++shapeIndexes[position] == candidates.getValue(nodes[position]).size) { shapeIndexes[position] = 0; position-- }
             if (position < 0) break
@@ -478,7 +484,7 @@ internal class ExampleBuilder(
     private val conditions: Conditions,
     private val values: ChosenNumbers,
     /** The shape that each node of a union of shapes has in the example. A node that is not listed gets the first shape that the branch allows. */
-    private val shapes: Map<Int, String> = emptyMap(),
+    private val shapes: ShapeChoice = ShapeChoice(emptyList()),
     /**
      * Whether an act of the example gets a fresh record for each required link that the branch leaves open (and those records get fresh records for their own required links, to a depth of two).
      * The fresh records hold plain values and no link to any other record of the branch.
@@ -488,45 +494,49 @@ internal class ExampleBuilder(
     private val textChoices: TextChoices = TextChoices(),
 ) {
 
-    private fun fieldKey(value: Value): Pair<Int, String>? {
+    private fun fieldKey(value: Value): ExampleField? {
         val field = plainValue(value) as? Field ?: return null
         val owner = (field.of as? RecordValue)?.record as? Placeholder ?: return null
-        return owner.id to field.name
+        return ExampleField(owner.id, field.name)
     }
 
-    private val numbers = HashMap<Pair<Int, String>, Rational>()
-    private val literalOf = HashMap<Pair<Int, String>, String>()
-    private val booleans = HashMap<Pair<Int, String>, Boolean>()
-    private val absent = HashSet<Pair<Int, String>>()
-    private val different = HashMap<Pair<Int, String>, MutableSet<String>>()
-    private val parent = HashMap<Pair<Int, String>, Pair<Int, String>>()
-    private val textOfClass = HashMap<Pair<Int, String>, String>()
+    /** The number that the linear reasoning chose for each field that an unknown of the solution stands for. */
+    private val numbers = FieldFacts<Rational>()
+
+    /** The text literal that an equality of the branch ties each field to. */
+    private val literalOf = FieldFacts<String>()
+
+    /** The boolean literal that an equality of the branch ties each field to. */
+    private val booleans = FieldFacts<Boolean>()
+    private val absent = HashSet<ExampleField>()
+
+    /** The text literals that the branch says each field differs from. */
+    private val different = RuledOutTexts()
+
+    /** The classes of fields that the branch says hold one value. */
+    private val classes = FieldClasses()
+
+    /** The text that each class of fields holds, kept under the field that stands for the class. */
+    private val textOfClass = FieldFacts<String>()
 
     /** The word that the equality reasoning chose for a field, which is `true` or `false` for a boolean. */
-    private val chosenWord = HashMap<Pair<Int, String>, String>()
+    private val chosenWord = FieldFacts<String>()
     private var freshTexts = 0
 
     /** The tests of the branch that read a `many` of texts (see ManyValues.kt). */
     private val manyTests: List<ManyTest> = ManyValues.testsOf(branch.entries().map { nodeEntry -> nodeEntry.entry })
 
-    private fun find(key: Pair<Int, String>): Pair<Int, String> {
-        var root = key
-        while (true) root = parent[root] ?: return root
-    }
+    private fun find(key: ExampleField): ExampleField = classes.representativeOf(key)
 
-    private fun union(firstKey: Pair<Int, String>, secondKey: Pair<Int, String>) {
-        val firstRoot = find(firstKey)
-        val secondRoot = find(secondKey)
-        if (firstRoot != secondRoot) parent[secondRoot] = firstRoot
-    }
+    private fun union(firstKey: ExampleField, secondKey: ExampleField) = classes.join(firstKey, secondKey)
 
     /** The records of the example are numbered from 0 in the order of the nodes, so that a merge of two nodes leaves no gap. */
-    private val numbering: Map<Int, Int> = branch.nodes.keys.withIndex().associate { (index, id) -> id to index }
+    private val numbering = RecordNumbering(branch.nodes.keys.toList())
 
-    private fun number(id: Int): Int = numbering.getValue(id)
+    private fun number(id: Int): Int = numbering.numberOf(id)
 
     fun build(): Example {
-        values.forEach { value, chosenNumber -> fieldKey(value)?.let { key -> numbers[key] = chosenNumber } }
+        values.forEach { value, chosenNumber -> fieldKey(value)?.let { key -> numbers.set(key, chosenNumber) } }
         for ((_, entry) in branch.entries()) readCondition(entry.cond)
         // The equality reasoning knows every class of texts, words, and booleans, and the value that the class must have.
         val equalities = ValueAnalysis(branch).equalities
@@ -535,13 +545,13 @@ internal class ExampleBuilder(
             val representativeKey = fieldKey(representative) ?: continue
             union(termKey, representativeKey)
         }
-        for ((key, text) in literalOf) textOfClass[find(key)] = text
+        literalOf.forEach { key, text -> textOfClass.set(find(key), text) }
         for ((term, word) in equalities.words()) {
             val key = fieldKey(term) ?: continue
-            chosenWord[key] = word
-            textOfClass[find(key)] = word
+            chosenWord.set(key, word)
+            textOfClass.set(find(key), word)
         }
-        textChoices.forEach { field, text -> textOfClass[find(field.node to field.field)] = text }
+        textChoices.forEach { field, text -> textOfClass.set(find(ExampleField(field.node, field.field)), text) }
 
         val records = ArrayList<ExampleRecord>()
         val freshRecords = FreshRecords(branch.nodes.size)
@@ -564,7 +574,7 @@ internal class ExampleBuilder(
         if (!((condition is Not && unequal.op == CompareOp.EQ) || (condition !is Not && unequal.op == CompareOp.NE))) return
         val key = fieldKey(unequal.left) ?: fieldKey(unequal.right)
         val literal = (unequal.left as? Literal) ?: (unequal.right as? Literal)
-        if (key != null && literal != null && literal.kind == "text") different.getOrPut(key) { HashSet() }.add(literal.text)
+        if (key != null && literal != null && literal.kind == "text") different.ruleOut(key, literal.text)
     }
 
     /** Reads an equality of the branch: two fields that hold one value, or a field that holds a text or a boolean literal. */
@@ -575,8 +585,8 @@ internal class ExampleBuilder(
         if (leftKey != null && rightKey != null) union(leftKey, rightKey)
         val key = leftKey ?: rightKey
         if (key == null || literal == null) return
-        if (literal.kind == "text") literalOf[key] = literal.text
-        if (literal.kind == "boolean") booleans[key] = literal.text == "true"
+        if (literal.kind == "text") literalOf.set(key, literal.text)
+        if (literal.kind == "boolean") booleans.set(key, literal.text == "true")
     }
 
     /** The records that the example adds for the required links that the branch leaves open, numbered after the nodes. */
@@ -605,7 +615,7 @@ internal class ExampleBuilder(
                     continue
                 }
                 val optional = info.type is VType.Optional
-                scalar(key to info.name, if (optional) (info.type as VType.Optional).inner else info.type)?.let { scalars[info.name] = it }
+                scalar(ExampleField(key, info.name), if (optional) (info.type as VType.Optional).inner else info.type)?.let { scalars[info.name] = it }
             }
             made += ExampleRecord(id, shape, "a $shape that the act names", FieldValues(scalars), FieldValues(links))
             return id
@@ -636,7 +646,7 @@ internal class ExampleBuilder(
                 else if (fillActs && shape in model.exposed + model.transients) links[info.name] = freshRecords.record(info.type, 1)
                 continue
             }
-            val key = node.id to info.name
+            val key = ExampleField(node.id, info.name)
             val optional = info.type is VType.Optional
             if (optional && key in absent) { scalars[info.name] = null; continue }
             scalar(key, if (optional) (info.type as VType.Optional).inner else info.type)?.let { scalars[info.name] = it }
@@ -659,7 +669,9 @@ internal class ExampleBuilder(
         val named = ArrayList<String>()
         val ruledOut = HashSet<String>()
         for ((_, entry) in branch.entries()) {
-            val (inner, positive) = (entry.cond as? Not)?.let { it.inner to false } ?: (entry.cond to true)
+            val negated = entry.cond as? Not
+            val inner = negated?.inner ?: entry.cond
+            val positive = negated == null
             val test = inner as? InRefinement ?: continue
             val owner = (test.record as? RecordValue)?.record as? Placeholder ?: continue
             if (owner.id != node.id) continue
@@ -676,15 +688,15 @@ internal class ExampleBuilder(
     }
 
     /** The text that the example gave [field], once [build] has run, or null when the field got no text. */
-    fun textOf(field: TextField): String? = textOfClass[find(field.node to field.field)]
+    fun textOf(field: TextField): String? = textOfClass.of(find(ExampleField(field.node, field.field)))
 
-    private fun concreteShape(node: Node): String = shapes[node.id] ?: candidateShapes(node).first()
+    private fun concreteShape(node: Node): String = shapes.shapeOf(node.id) ?: candidateShapes(node).first()
 
     private fun toDecimal(rational: Rational): BigDecimal =
         if (rational.isInteger) BigDecimal(rational.num) else BigDecimal(rational.num).divide(BigDecimal(rational.den), MathContext.DECIMAL128)
 
-    private fun scalar(key: Pair<Int, String>, type: VType): ExValue? {
-        val number = numbers[key]
+    private fun scalar(key: ExampleField, type: VType): ExValue? {
+        val number = numbers.of(key)
         return when (type) {
             is VType.Num -> ExNumber(number?.let { toDecimal(it) } ?: BigDecimal.ZERO, type.name == "integer" || type.name == "long")
             is VType.Ext -> {
@@ -693,8 +705,8 @@ internal class ExampleBuilder(
                     type.qualifiedName.substringAfterLast('.') == "Money" -> ExNumber(number?.let { toDecimal(it) } ?: BigDecimal.ZERO, false)
                     // A field that takes one of a few words holds a word. The word is the literal that the branch forces, or a word that the branch does not rule out.
                     words != null -> ExText(
-                        textOfClass[find(key)]
-                            ?: (words.firstOrNull { it !in different[key].orEmpty() } ?: words.first()).also { textOfClass[find(key)] = it },
+                        textOfClass.of(find(key))
+                            ?: (words.firstOrNull { word -> !different.isRuledOut(key, word) } ?: words.first()).also { word -> textOfClass.set(find(key), word) },
                     )
                     // A field of an ordered type that the question read as a number (OrderedExtensionConstants) holds the number chosen for it, and a
                     // field of a type that reads number constants, which the question does not constrain, holds zero.
@@ -703,8 +715,8 @@ internal class ExampleBuilder(
                     else -> throw CannotClose(ClosingFailure.UNREADABLE, "no value was chosen for a field of the type ${type.qualifiedName}")
                 }
             }
-            VType.Text, VType.UuidT, VType.BytesT, VType.Id -> ExText(textOfClass[find(key)] ?: "text ${++freshTexts}".also { textOfClass[find(key)] = it })
-            VType.Bool -> ExBool(chosenWord[key]?.let { it == "true" } ?: booleans[key] ?: false)
+            VType.Text, VType.UuidT, VType.BytesT, VType.Id -> ExText(textOfClass.of(find(key)) ?: "text ${++freshTexts}".also { text -> textOfClass.set(find(key), text) })
+            VType.Bool -> ExBool(chosenWord.of(key)?.let { word -> word == "true" } ?: booleans.of(key) ?: false)
             VType.DateT -> ExDate(number?.let { toDecimal(it) } ?: BigDecimal(CLOCK_DAY))
             VType.DateTimeT -> ExDateTime(number?.let { toDecimal(it) } ?: BigDecimal(CLOCK_DAY))
             VType.DurationT -> ExDuration(number?.let { toDecimal(it) } ?: BigDecimal.ZERO)
@@ -720,5 +732,91 @@ internal class ExampleBuilder(
     private companion object {
         /** A day to use for a date that nothing constrains: 2024-10-04. */
         const val CLOCK_DAY = 20000
+    }
+}
+
+/** One field of an element shape: the name of the shape and the name of the field. */
+private data class ElementField(val shape: String, val field: String)
+
+/** The value of each field of an element read so far, written about `this`, or null when the field could not be read. */
+private class ElementValues {
+    private val valueByField = HashMap<ElementField, Value?>()
+
+    /** The value kept for [field], or the one [reading] gives, which is then kept. A null value is read again the next time. */
+    fun valueOf(field: ElementField, reading: () -> Value?): Value? = valueByField.getOrPut(field, reading)
+}
+
+/** A member of a collection, and whether the member meets the filter of the collection. */
+private data class MemberMembership(val member: Int, val meetsFilter: Boolean)
+
+/** The shape that one node of a union of shapes has in an example. */
+internal data class NodeShape(val node: Int, val shape: String)
+
+/** The shapes chosen for the nodes of unions of shapes in one example. A node that is not listed has no chosen shape. */
+internal class ShapeChoice(private val nodeShapes: List<NodeShape>) {
+    /** The shape chosen for the node [node], or null when no shape was chosen for the node. */
+    fun shapeOf(node: Int): String? = nodeShapes.firstOrNull { nodeShape -> nodeShape.node == node }?.shape
+}
+
+/**
+ * One field of one record of an example: the record is the node with the id [record], or a fresh record that an act names, which has a
+ * negative key in place of a node id. [field] is the name of the field.
+ */
+private data class ExampleField(val record: Int, val field: String)
+
+/** One fact of the kind [Fact] for some fields of an example, at most one for each field. */
+private class FieldFacts<Fact> {
+    private val factByField = HashMap<ExampleField, Fact>()
+
+    /** The fact kept for [field], or null when there is none. */
+    fun of(field: ExampleField): Fact? = factByField[field]
+
+    /** Keeps [fact] for [field], in place of any fact kept before. */
+    fun set(field: ExampleField, fact: Fact) {
+        factByField[field] = fact
+    }
+
+    /** Calls [action] with each field and its fact. */
+    fun forEach(action: (field: ExampleField, fact: Fact) -> Unit) = factByField.forEach { (field, fact) -> action(field, fact) }
+}
+
+/** The text literals that the branch says each field of an example differs from. */
+private class RuledOutTexts {
+    private val textsByField = HashMap<ExampleField, MutableSet<String>>()
+
+    /** Records that [field] differs from the text [text]. */
+    fun ruleOut(field: ExampleField, text: String) {
+        textsByField.getOrPut(field) { HashSet() }.add(text)
+    }
+
+    /** Whether the branch says that [field] differs from the text [text]. */
+    fun isRuledOut(field: ExampleField, text: String): Boolean = textsByField[field]?.contains(text) == true
+}
+
+/** The classes of fields of an example that hold one value. Each class is kept as a tree whose root is the field that stands for the class. */
+private class FieldClasses {
+    private val parentByField = HashMap<ExampleField, ExampleField>()
+
+    /** The field that stands for the class of [field]. */
+    fun representativeOf(field: ExampleField): ExampleField {
+        var root = field
+        while (true) root = parentByField[root] ?: return root
+    }
+
+    /** Puts the classes of [firstField] and [secondField] together, with the field that stands for the class of [firstField] standing for both. */
+    fun join(firstField: ExampleField, secondField: ExampleField) {
+        val firstRoot = representativeOf(firstField)
+        val secondRoot = representativeOf(secondField)
+        if (firstRoot != secondRoot) parentByField[secondRoot] = firstRoot
+    }
+}
+
+/** The number of the record of an example for each node of a branch: the position of the node among [nodeIds], counting from 0. */
+private class RecordNumbering(private val nodeIds: List<Int>) {
+    /** The number of the record for the node with the id [node]. */
+    fun numberOf(node: Int): Int {
+        val position = nodeIds.indexOf(node)
+        if (position < 0) throw NoSuchElementException("Key $node is missing in the map.")
+        return position
     }
 }
