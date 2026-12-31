@@ -54,8 +54,8 @@ private enum class TermKind { BOOLEAN, TEXTUAL, RECORD }
  * Both sides are nodes and so certainly present, which makes the negation of `!=` exactly `==`.
  */
 internal fun sameRecordNodes(condition: Condition): SameRecordNodes? {
-    val (compare, negated) = if (condition is Not) (condition.inner as? Compare) to true else (condition as? Compare) to false
-    compare ?: return null
+    val negated = condition is Not
+    val compare = (if (condition is Not) condition.inner else condition) as? Compare ?: return null
     val equal = if (negated) compare.op == CompareOp.NE else compare.op == CompareOp.EQ
     if (!equal) return null
     val leftNode = (compare.left as? RecordValue)?.record as? Placeholder ?: return null
@@ -268,30 +268,36 @@ internal class EqualityReasoning(
         for (fact in first.facts) {
             if (fact !in current.facts) continue
             val rest = current.facts - fact
-            analyse(rest, soft).first?.let { current = it }
+            analyse(rest, soft).conflict?.let { current = it }
         }
         return current
     }
 
     private class Found(val words: Map<Value, String>, val classes: Map<Value, Value>)
 
+    /** What [analyse] finds: the [conflict] among the facts, or null when none, and the words [found] for the classes, or null when none were looked for or the search gave up. */
+    private data class AnalysedFacts(val conflict: Conflict?, val found: Found?)
+
+    /** A term joined to another by an equality: the [term], and the [fact] that joins them, or null when the join is not a fact of the question. */
+    private data class JoinedTerm(val term: Value, val fact: EqualityFact?)
+
     /**
      * Joins the terms of the equalities into classes and looks for a clash. When there is none, picks a word for every class that
      * has a literal or has only a few possible words. A disequality counts only when it is hard, or when [soft] is true.
      * The second part of the answer is null when the search for words gave up.
      */
-    private fun analyse(allFacts: List<EqualityFact>, soft: Boolean): Pair<Conflict?, Found?> {
+    private fun analyse(allFacts: List<EqualityFact>, soft: Boolean): AnalysedFacts {
         val (identities, given) = allFacts.partition { kindOfTerm(it.left) == TermKind.RECORD }
-        recordConflict(identities)?.let { return it to null }
+        recordConflict(identities)?.let { return AnalysedFacts(it, null) }
         val parent = HashMap<Value, Value>()
         fun find(term: Value): Value { var root = term; while (true) root = parent[root] ?: return root }
-        val adjacent = HashMap<Value, MutableList<Pair<Value, EqualityFact>>>()
+        val adjacent = HashMap<Value, MutableList<JoinedTerm>>()
         val terms = LinkedHashSet<Value>()
         for (fact in given) {
             terms += fact.left; terms += fact.right
             if (!fact.equal) continue
-            adjacent.getOrPut(fact.left) { ArrayList() }.add(fact.right to fact)
-            adjacent.getOrPut(fact.right) { ArrayList() }.add(fact.left to fact)
+            adjacent.getOrPut(fact.left) { ArrayList() }.add(JoinedTerm(fact.right, fact))
+            adjacent.getOrPut(fact.right) { ArrayList() }.add(JoinedTerm(fact.left, fact))
             val leftRoot = find(fact.left)
             val rightRoot = find(fact.right)
             if (leftRoot != rightRoot) parent[rightRoot] = leftRoot
@@ -299,17 +305,17 @@ internal class EqualityReasoning(
 
         /** The equalities that join two terms of one class, along a shortest chain. */
         fun path(from: Value, to: Value): List<EqualityFact> {
-            val before = HashMap<Value, Pair<Value, EqualityFact>?>()
+            val before = HashMap<Value, JoinedTerm?>()
             before[from] = null
             val queue = ArrayDeque(listOf(from))
             while (queue.isNotEmpty()) {
                 val term = queue.removeFirst()
                 if (term == to) break
-                for ((neighbour, fact) in adjacent[term].orEmpty()) if (neighbour !in before) { before[neighbour] = term to fact; queue.addLast(neighbour) }
+                for ((neighbour, fact) in adjacent[term].orEmpty()) if (neighbour !in before) { before[neighbour] = JoinedTerm(term, fact); queue.addLast(neighbour) }
             }
             val chain = ArrayList<EqualityFact>()
             var at: Value = to
-            while (true) { val step = before[at] ?: break; chain += step.second; at = step.first }
+            while (true) { val step = before[at] ?: break; step.fact?.let { chain += it }; at = step.term }
             return chain.reversed()
         }
 
@@ -323,7 +329,7 @@ internal class EqualityReasoning(
             val first = literals.firstOrNull() ?: continue
             literalOf[representative] = first
             literals.firstOrNull { it.text != first.text }?.let { other ->
-                return Conflict.Literals(path(first, other), first, other) to null
+                return AnalysedFacts(Conflict.Literals(path(first, other), first, other), null)
             }
         }
         // A literal that is not a word of the enumeration that the class belongs to.
@@ -337,7 +343,7 @@ internal class EqualityReasoning(
             } ?: continue
             domainOf[representative] = words
             val literal = literalOf[representative] ?: continue
-            if (literal.text !in words) return Conflict.NotAWord(path(field, literal), literal, words) to null
+            if (literal.text !in words) return AnalysedFacts(Conflict.NotAWord(path(field, literal), literal, words), null)
         }
         // The pieces that a text must have or must not have, from the tests of the text and from the texts that are the same text.
         val testsOf = textTests.groupBy { find(it.subject) }
@@ -348,12 +354,12 @@ internal class EqualityReasoning(
             val literal = literalOf[representative] ?: (tests.firstOrNull()?.subject as? Literal)
             val clash = TextRequirements.clashOf(tests, members, literal) { branch.say(it) } ?: continue
             val chain = given.filter { it.equal && find(it.left) == representative }
-            return Conflict.Pieces(chain, clash.tests, clash.reason) to null
+            return AnalysedFacts(Conflict.Pieces(chain, clash.tests, clash.reason), null)
         }
         // A disequality between two terms of one class.
         val unequal = given.filter { !it.equal && (it.hard || soft) }
         for (fact in unequal) {
-            if (find(fact.left) == find(fact.right)) return Conflict.Same(path(fact.left, fact.right) + fact, fact.left, fact.right) to null
+            if (find(fact.left) == find(fact.right)) return AnalysedFacts(Conflict.Same(path(fact.left, fact.right) + fact, fact.left, fact.right), null)
         }
         // The classes that must differ need different words.
         val neighbours = HashMap<Value, MutableSet<Value>>()
@@ -383,14 +389,14 @@ internal class EqualityReasoning(
             return false
         }
         if (!assign(0)) {
-            if (gaveUp) return null to null
+            if (gaveUp) return AnalysedFacts(null, null)
             val size = variables.firstOrNull()?.let { domainOf.getValue(it) } ?: emptyList()
             val boolean = variables.all { representative ->
                 classes.getValue(representative).any { member ->
                     (member is Field && scalarKind(member.type) == TermKind.BOOLEAN) || (member is Call && member.type?.let { type -> scalarKind(type) } == TermKind.BOOLEAN)
                 }
             }
-            return Conflict.TooFewWords(given, size, boolean) to null
+            return AnalysedFacts(Conflict.TooFewWords(given, size, boolean), null)
         }
         val words = LinkedHashMap<Value, String>()
         val representativeOf = LinkedHashMap<Value, Value>()
@@ -400,7 +406,7 @@ internal class EqualityReasoning(
                 chosen[representative]?.let { words[member] = it }
             }
         }
-        return null to Found(words, representativeOf)
+        return AnalysedFacts(null, Found(words, representativeOf))
     }
 
     /**
@@ -412,10 +418,10 @@ internal class EqualityReasoning(
         val none = Literal("none", "none")
         val parent = HashMap<Value, Value>()
         fun find(term: Value): Value { var root = term; while (true) root = parent[root] ?: return root }
-        val adjacent = HashMap<Value, MutableList<Pair<Value, EqualityFact?>>>()
+        val adjacent = HashMap<Value, MutableList<JoinedTerm>>()
         fun join(firstTerm: Value, secondTerm: Value, fact: EqualityFact?) {
-            adjacent.getOrPut(firstTerm) { ArrayList() }.add(secondTerm to fact)
-            adjacent.getOrPut(secondTerm) { ArrayList() }.add(firstTerm to fact)
+            adjacent.getOrPut(firstTerm) { ArrayList() }.add(JoinedTerm(secondTerm, fact))
+            adjacent.getOrPut(secondTerm) { ArrayList() }.add(JoinedTerm(firstTerm, fact))
             val firstRoot = find(firstTerm)
             val secondRoot = find(secondTerm)
             if (firstRoot != secondRoot) parent[secondRoot] = firstRoot
@@ -429,17 +435,17 @@ internal class EqualityReasoning(
 
         /** The equalities that join two terms of one class, along a shortest chain. */
         fun path(from: Value, to: Value): List<EqualityFact> {
-            val before = HashMap<Value, Pair<Value, EqualityFact?>?>()
+            val before = HashMap<Value, JoinedTerm?>()
             before[from] = null
             val queue = ArrayDeque(listOf(from))
             while (queue.isNotEmpty()) {
                 val term = queue.removeFirst()
                 if (term == to) break
-                for ((neighbour, fact) in adjacent[term].orEmpty()) if (neighbour !in before) { before[neighbour] = term to fact; queue.addLast(neighbour) }
+                for ((neighbour, fact) in adjacent[term].orEmpty()) if (neighbour !in before) { before[neighbour] = JoinedTerm(term, fact); queue.addLast(neighbour) }
             }
             val chain = ArrayList<EqualityFact>()
             var at: Value = to
-            while (true) { val step = before[at] ?: break; step.second?.let { chain += it }; at = step.first }
+            while (true) { val step = before[at] ?: break; step.fact?.let { chain += it }; at = step.term }
             return chain.reversed()
         }
 
