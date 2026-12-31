@@ -13,6 +13,9 @@ import velle.prover.conditions.and
 import velle.prover.conditions.mayBeAbsent
 import velle.prover.conditions.or
 
+/** A difference of two moments that a condition reads, and the fact that ties the truncated difference to the exact one. */
+internal data class MomentDifferenceFact(val difference: Arithmetic, val fact: Condition)
+
 /**
  * Velle's runtime and Velle's Z3 translation both cut the difference of two date-times, and the difference of two times of day, toward zero to
  * whole seconds (`Duration.between(r, l)` with the part of a second dropped). A date-time can hold a part of a second, so the cut difference is not
@@ -50,7 +53,7 @@ internal object MomentDifferences {
     }
 
     /** The first [LIMIT] distinct differences that [parts] read outside the `where` of a collection, each with its fact. */
-    fun factsFor(parts: List<Condition>): List<Pair<Arithmetic, Condition>> {
+    fun factsFor(parts: List<Condition>): List<MomentDifferenceFact> {
         val found = LinkedHashSet<Arithmetic>()
         val finder = object : Rewriter() {
             override fun value(value: Value): Value {
@@ -59,7 +62,7 @@ internal object MomentDifferences {
             }
         }
         parts.forEach { finder.condition(it) }
-        return found.take(LIMIT).map { it to fact(it) }
+        return found.take(LIMIT).map { difference -> MomentDifferenceFact(difference, fact(difference)) }
     }
 
     private fun fact(truncated: Arithmetic): Condition {

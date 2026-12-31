@@ -14,6 +14,9 @@ import velle.prover.conditions.and
 import velle.prover.conditions.mayBeAbsent
 import velle.prover.conditions.or
 
+/** A unit call that a condition reads, and the fact that defines the call. */
+internal data class UnitCallFact(val call: Call, val fact: Condition)
+
 /**
  * Velle's unit functions `weeks`, `days`, `hours`, `minutes`, `seconds`, and the `...Started` forms take a duration and give a whole number.
  * The whole-unit forms drop the part of a unit that is left over (`days(36 hours)` is 1 and `days(-36 hours)` is -1). A `...Started` form counts
@@ -51,7 +54,7 @@ internal object UnitCalls {
     }
 
     /** Each distinct unit call that [parts] read outside the `where` of a collection, with the fact that defines the call. */
-    fun factsFor(parts: List<Condition>): List<Pair<Call, Condition>> {
+    fun factsFor(parts: List<Condition>): List<UnitCallFact> {
         val found = LinkedHashSet<Call>()
         val finder = object : Rewriter() {
             override fun value(value: Value): Value {
@@ -60,7 +63,7 @@ internal object UnitCalls {
             }
         }
         parts.forEach { finder.condition(it) }
-        return found.map { it to fact(it) }
+        return found.map { call -> UnitCallFact(call, fact(call)) }
     }
 
     private fun fact(call: Call): Condition {

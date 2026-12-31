@@ -13,6 +13,9 @@ import velle.prover.conditions.and
 import velle.prover.conditions.mayBeAbsent
 import velle.prover.conditions.or
 
+/** A product of two values that a condition reads, and the fact that ties the sign of the product to the signs of its factors. */
+internal data class ProductSignFact(val product: Arithmetic, val fact: Condition)
+
 /**
  * The tableau reads a product `a * b` of two numbers that are not constants as one unknown number `p`. Linear reasoning alone knows nothing about the
  * sign of `p`, so `quantity >= 0 and price >= 0 and quantity * price < 0` would stay open. This object adds a background fact for each distinct product,
@@ -51,7 +54,7 @@ internal object ProductSigns {
     }
 
     /** The first [LIMIT] distinct products that [parts] read outside the `where` of a collection, each with its sign fact. */
-    fun factsFor(parts: List<Condition>): List<Pair<Arithmetic, Condition>> {
+    fun factsFor(parts: List<Condition>): List<ProductSignFact> {
         val found = LinkedHashSet<Arithmetic>()
         val finder = object : Rewriter() {
             override fun value(value: Value): Value {
@@ -60,7 +63,7 @@ internal object ProductSigns {
             }
         }
         parts.forEach { finder.condition(it) }
-        return found.take(LIMIT).map { it to fact(it) }
+        return found.take(LIMIT).map { product -> ProductSignFact(product, fact(product)) }
     }
 
     private fun fact(product: Arithmetic): Condition {
