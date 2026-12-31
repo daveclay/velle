@@ -4,18 +4,18 @@ import velle.prover.tableau.Moment
 
 /** Turns a [ConstraintComparisonResult] into Markdown for the reports folder. */
 object ConstraintReport {
-    private fun cell(s: String) = s.replace("|", "\\|").replace("\n", " ")
-    private fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+    private fun cell(text: String) = text.replace("|", "\\|").replace("\n", " ")
+    private fun plural(count: Int, one: String, many: String = one + "s") = "$count ${if (count == 1) one else many}"
 
     private val OFF = Moment.Anytime
     private val BETWEEN = Moment.DuringTransaction
     private val ALL = Moment.AtRest
 
-    private fun SettingRun.emptyRefinements() = map.bases.flatMap { b -> b.empty.map { it.name } }
+    private fun SettingRun.emptyRefinements() = map.bases.flatMap { baseMap -> baseMap.empty.map { it.name } }
 
     /** The report of one spec. */
-    fun markdown(r: ConstraintComparisonResult): String = buildString {
-        appendLine("# Constraints: ${r.spec}")
+    fun markdown(result: ConstraintComparisonResult): String = buildString {
+        appendLine("# Constraints: ${result.spec}")
         appendLine()
         appendLine(
             "The refinement map of the spec was built three times: with constraints off, with the constraints that no rule can move, which are the facts between two commits of a transaction (between), " +
@@ -27,7 +27,7 @@ object ConstraintReport {
         appendLine()
         appendLine("| | off | between | all |")
         appendLine("|---|---|---|---|")
-        fun row(label: String, f: (SettingRun) -> String) = appendLine("| $label | ${f(r.run(OFF))} | ${f(r.run(BETWEEN))} | ${f(r.run(ALL))} |")
+        fun row(label: String, valueOf: (SettingRun) -> String) = appendLine("| $label | ${valueOf(result.run(OFF))} | ${valueOf(result.run(BETWEEN))} | ${valueOf(result.run(ALL))} |")
         row("empty refinements") { it.emptyRefinements().size.toString() }
         row("base shapes with no record") { it.map.emptyShapes.size.toString() }
         row("constraints not used") { it.map.skippedConstraints.size.toString() }
@@ -36,43 +36,43 @@ object ConstraintReport {
         row("questions the tableau could not tell") { it.map.limits.couldNotTell.toString() }
         row("time in ms") { it.map.millis.toString() }
         appendLine()
-        val gained = r.changes.count { "gained" in it.effect }
-        val lost = r.changes.count { "lost" in it.effect }
+        val gained = result.changes.count { "gained" in it.effect }
+        val lost = result.changes.count { "lost" in it.effect }
         appendLine("Of the pairs that change, $gained gain a proof and $lost lose certainty: a pair \"loses certainty\" when a constraint adds a fact that the tableau does not reason about exactly, so that an answer that was shown possible is now only \"no clash found\".")
         appendLine()
-        appendLine("Pairs that change classification: ${plural(r.changedBetween(OFF, BETWEEN).size, "pair")} from off to between, " +
-            "${plural(r.changedBetween(BETWEEN, ALL).size, "pair")} from between to all, " +
-            "${plural(r.changedBetween(OFF, ALL).size, "pair")} from off to all.")
+        appendLine("Pairs that change classification: ${plural(result.changedBetween(OFF, BETWEEN).size, "pair")} from off to between, " +
+            "${plural(result.changedBetween(BETWEEN, ALL).size, "pair")} from between to all, " +
+            "${plural(result.changedBetween(OFF, ALL).size, "pair")} from off to all.")
 
         appendLine()
         appendLine("## Empty refinements and base shapes")
         appendLine()
         var any = false
-        for (run in r.runs) {
-            for (b in run.map.bases) for (e in b.empty) {
+        for (run in result.runs) {
+            for (baseMap in run.map.bases) for (emptyRefinement in baseMap.empty) {
                 if (run.moment == OFF) continue
                 any = true
-                appendLine("- ${run.moment.use.word}: refinement ${e.name} has no member. ${cell(CompareTerse.of(e.explanation))}${used(e.constraints)}")
+                appendLine("- ${run.moment.use.word}: refinement ${emptyRefinement.name} has no member. ${cell(CompareTerse.of(emptyRefinement.explanation))}${used(emptyRefinement.constraints)}")
             }
-            for (e in run.map.emptyShapes) {
+            for (emptyShape in run.map.emptyShapes) {
                 any = true
-                appendLine("- ${run.moment.use.word}: no ${e.name} record can exist. ${cell(CompareTerse.of(e.explanation))}${used(e.constraints)}")
+                appendLine("- ${run.moment.use.word}: no ${emptyShape.name} record can exist. ${cell(CompareTerse.of(emptyShape.explanation))}${used(emptyShape.constraints)}")
             }
         }
-        val offEmpty = r.run(OFF).emptyRefinements()
+        val offEmpty = result.run(OFF).emptyRefinements()
         if (offEmpty.isNotEmpty()) appendLine("- off: the refinements ${offEmpty.joinToString(", ")} have no member even without constraints.")
         if (!any && offEmpty.isEmpty()) appendLine("No refinement or base shape is empty under any setting.")
 
         appendLine()
         appendLine("## Pairs whose classification changes")
         appendLine()
-        if (r.changes.isEmpty()) appendLine("No pair changes classification.") else {
+        if (result.changes.isEmpty()) appendLine("No pair changes classification.") else {
             appendLine("| base | A | B | off | between | all | effect | constraints | what changed |")
             appendLine("|---|---|---|---|---|---|---|---|---|")
-            for (c in r.changes) {
+            for (change in result.changes) {
                 appendLine(
-                    "| ${c.base} | ${c.a} | ${c.b} | ${cell(c.labels.getValue(OFF))} | ${cell(c.labels.getValue(BETWEEN))} | ${cell(c.labels.getValue(ALL))} | ${c.effect} | " +
-                        "${c.constraints.joinToString(", ")} | ${c.evidence.joinToString("<br>") { cell(it) }} |",
+                    "| ${change.base} | ${change.a} | ${change.b} | ${cell(change.labels.getValue(OFF))} | ${cell(change.labels.getValue(BETWEEN))} | ${cell(change.labels.getValue(ALL))} | ${change.effect} | " +
+                        "${change.constraints.joinToString(", ")} | ${change.evidence.joinToString("<br>") { cell(it) }} |",
                 )
             }
         }
@@ -80,26 +80,26 @@ object ConstraintReport {
         appendLine()
         appendLine("## Constraints not used")
         appendLine()
-        val movable = r.run(BETWEEN).map.skippedConstraints
-        val all = r.run(ALL).map.skippedConstraints
+        val movable = result.run(BETWEEN).map.skippedConstraints
+        val all = result.run(ALL).map.skippedConstraints
         if (movable.isEmpty() && all.isEmpty()) appendLine("Every constraint is used under between and all.") else {
             appendLine("Under all, the tableau cannot read:")
             appendLine()
             if (all.isEmpty()) appendLine("- nothing.")
-            for (s in all) appendLine("- ${s.index}: ${s.written}. Left out because ${s.reason}.")
+            for (skipped in all) appendLine("- ${skipped.index}: ${skipped.written}. Left out because ${skipped.reason}.")
             appendLine()
             val unreadableNumbers = all.map { it.index }.toSet()
             val onlyMovable = movable.filter { it.index !in unreadableNumbers }
             appendLine("Under between, the tableau also leaves out the constraints that a rule can move:")
             appendLine()
             if (onlyMovable.isEmpty()) appendLine("- nothing.")
-            for (s in onlyMovable) appendLine("- ${s.index}: ${s.written}. Left out because ${s.reason}.")
+            for (skipped in onlyMovable) appendLine("- ${skipped.index}: ${skipped.written}. Left out because ${skipped.reason}.")
         }
 
         appendLine()
         appendLine("## Constraints of the spec")
         appendLine()
-        r.constraints.forEach { appendLine("- $it") }
+        result.constraints.forEach { appendLine("- $it") }
     }.trimEnd()
 
     private fun used(numbers: List<Int>) = when (numbers.size) {
@@ -120,22 +120,22 @@ object ConstraintReport {
         appendLine()
         appendLine("| spec | pairs | off to between | between to all | off to all | proof gained | certainty lost | empty refinements | empty shapes | constraints not used (between, all) | node-limit questions | could not tell | ms |")
         appendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-        fun triple(r: ConstraintComparisonResult, f: (SettingRun) -> Number) = "${f(r.run(OFF))} / ${f(r.run(BETWEEN))} / ${f(r.run(ALL))}"
-        for (r in results) {
+        fun triple(result: ConstraintComparisonResult, valueOf: (SettingRun) -> Number) = "${valueOf(result.run(OFF))} / ${valueOf(result.run(BETWEEN))} / ${valueOf(result.run(ALL))}"
+        for (result in results) {
             appendLine(
-                "| [${r.spec}](constraints-${r.spec}.md) | ${r.run(OFF).map.pairCount} | ${r.changedBetween(OFF, BETWEEN).size} | " +
-                    "${r.changedBetween(BETWEEN, ALL).size} | ${r.changedBetween(OFF, ALL).size} | " +
-                    "${r.changes.count { "gained" in it.effect }} | ${r.changes.count { "lost" in it.effect }} | " +
-                    "${triple(r) { it.emptyRefinements().size }} | ${triple(r) { it.map.emptyShapes.size }} | " +
-                    "${r.run(BETWEEN).map.skippedConstraints.size}, ${r.run(ALL).map.skippedConstraints.size} | " +
-                    "${triple(r) { it.map.limits.nodeLimitQuestions }} | ${triple(r) { it.map.limits.couldNotTell }} | ${triple(r) { it.map.millis }} |",
+                "| [${result.spec}](constraints-${result.spec}.md) | ${result.run(OFF).map.pairCount} | ${result.changedBetween(OFF, BETWEEN).size} | " +
+                    "${result.changedBetween(BETWEEN, ALL).size} | ${result.changedBetween(OFF, ALL).size} | " +
+                    "${result.changes.count { "gained" in it.effect }} | ${result.changes.count { "lost" in it.effect }} | " +
+                    "${triple(result) { it.emptyRefinements().size }} | ${triple(result) { it.map.emptyShapes.size }} | " +
+                    "${result.run(BETWEEN).map.skippedConstraints.size}, ${result.run(ALL).map.skippedConstraints.size} | " +
+                    "${triple(result) { it.map.limits.nodeLimitQuestions }} | ${triple(result) { it.map.limits.couldNotTell }} | ${triple(result) { it.map.millis }} |",
             )
         }
-        fun total(f: (ConstraintComparisonResult) -> Int) = results.sumOf(f)
-        fun totalTriple(f: (SettingRun) -> Int) = "${total { f(it.run(OFF)) }} / ${total { f(it.run(BETWEEN)) }} / ${total { f(it.run(ALL)) }}"
+        fun total(valueOf: (ConstraintComparisonResult) -> Int) = results.sumOf(valueOf)
+        fun totalTriple(valueOf: (SettingRun) -> Int) = "${total { valueOf(it.run(OFF)) }} / ${total { valueOf(it.run(BETWEEN)) }} / ${total { valueOf(it.run(ALL)) }}"
         appendLine(
             "| total | ${total { it.run(OFF).map.pairCount }} | ${total { it.changedBetween(OFF, BETWEEN).size }} | ${total { it.changedBetween(BETWEEN, ALL).size }} | " +
-                "${total { it.changedBetween(OFF, ALL).size }} | ${total { r -> r.changes.count { "gained" in it.effect } }} | ${total { r -> r.changes.count { "lost" in it.effect } }} | ${totalTriple { it.emptyRefinements().size }} | ${totalTriple { it.map.emptyShapes.size }} | " +
+                "${total { it.changedBetween(OFF, ALL).size }} | ${total { result -> result.changes.count { "gained" in it.effect } }} | ${total { result -> result.changes.count { "lost" in it.effect } }} | ${totalTriple { it.emptyRefinements().size }} | ${totalTriple { it.map.emptyShapes.size }} | " +
                 "${total { it.run(BETWEEN).map.skippedConstraints.size }}, ${total { it.run(ALL).map.skippedConstraints.size }} | " +
                 "${totalTriple { it.map.limits.nodeLimitQuestions }} | ${totalTriple { it.map.limits.couldNotTell }} | ${totalTriple { it.map.millis.toInt() }} |",
         )
