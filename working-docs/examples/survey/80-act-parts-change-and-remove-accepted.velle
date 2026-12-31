@@ -1,0 +1,36 @@
+-- One act may name one item both to change and to remove. The compiler accepts the spec.
+act Order {
+    customerName: text
+} with orderItems                    -- an order arrives with its first items
+
+shape OrderItem {
+    order: one Order                 -- gives every Order an `orderItems` collection
+    quantity: integer
+}
+
+shape OrderRevision {
+    order: one Order                 -- what the business keeps of each act
+}
+
+rule RecordRevision when ReviseOrder {
+    OrderRevision from { order: order }
+}
+
+transient act ReviseOrder {
+    order: one Order
+    removedItems: many OrderItem     -- references to stored items
+} with changedItems
+
+shape ChangedItem {
+    reviseOrder: one ReviseOrder     -- filled in by Velle
+    item: one OrderItem              -- the stored item to change
+    quantity: integer
+}
+
+rule RemoveItems when ReviseOrder {  -- fires once for the act
+    delete removedItems
+}
+
+rule ChangeItem when ChangedItem {   -- fires once for each changed item, at the same commit
+    item.quantity = quantity
+}
