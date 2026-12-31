@@ -117,8 +117,8 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
         fun run(step: Int, body: () -> String?) {
             try {
                 body()?.let { disagreements += StepFailure(step, it) }
-            } catch (u: Undecided) {
-                unchecked += StepFailure(step, u.message ?: "the evaluator could not decide")
+            } catch (undecided: Undecided) {
+                unchecked += StepFailure(step, undecided.message ?: "the evaluator could not decide")
             }
         }
         run(1) { facts(example, plan.facts) }
@@ -130,11 +130,11 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
             val writes = resolve(example, plan.writes)
             after = ApplyWrite.apply(example, writes)
             (plan.goal as? Goal.HolderPoints)?.let { deleted = recordOf(example, it.deleted, "the deleted record") }
-        } catch (u: Undecided) {
-            unchecked += StepFailure(3, u.message ?: "the writes could not be worked out")
+        } catch (undecided: Undecided) {
+            unchecked += StepFailure(3, undecided.message ?: "the writes could not be worked out")
         }
         after?.let { post -> run(4) { goal(example, post, plan.goal, deleted, succeeds) } }
-        if (!succeeds) plan.inputCondition?.let { c -> run(5) { input(example, c) } }
+        if (!succeeds) plan.inputCondition?.let { inputCondition -> run(5) { input(example, inputCondition) } }
         return CheckOutcome(disagreements, unchecked)
     }
 
@@ -144,27 +144,36 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
     // ── Steps 1, 2, and 5 ───────────────────────────────────────────────────
 
     private fun facts(example: Example, facts: ConstraintSet): String? {
-        var unknown: Undecided? = null
+        val undecidedFacts = mutableListOf<Undecided>()
         for (record in example.records) {
-            for (p in facts.appliesTo(model, record.shape)) {
-                try {
-                    if (!decided(example, record.id, p.negated)) return "the ${p.noun} ${p.label} is broken by record #${record.id} (${record.shape}), which the question assumed to meet the ${p.noun}"
-                } catch (u: Undecided) {
-                    if (unknown == null) unknown = Undecided("the ${p.noun} ${p.label} for record #${record.id}: ${u.message}")
+            val broken = brokenFact(example, record, facts, undecidedFacts)
+            if (broken != null) return broken
+        }
+        undecidedFacts.firstOrNull()?.let { throw it }
+        return null
+    }
+
+    /** The sentence about the first constraint of [facts] that [record] breaks, or null. A constraint that the evaluator cannot decide goes to [undecidedFacts]. */
+    private fun brokenFact(example: Example, record: ExampleRecord, facts: ConstraintSet, undecidedFacts: MutableList<Undecided>): String? {
+        for (constraint in facts.appliesTo(model, record.shape)) {
+            try {
+                if (!decided(example, record.id, constraint.negated)) {
+                    return "the ${constraint.noun} ${constraint.label} is broken by record #${record.id} (${record.shape}), which the question assumed to meet the ${constraint.noun}"
                 }
+            } catch (undecided: Undecided) {
+                undecidedFacts += Undecided("the ${constraint.noun} ${constraint.label} for record #${record.id}: ${undecided.message}")
             }
         }
-        unknown?.let { throw it }
         return null
     }
 
     private fun trigger(example: Example, parts: List<Condition>): String? {
         var unknown: Undecided? = null
-        parts.forEachIndexed { i, part ->
+        parts.forEachIndexed { partIndex, part ->
             try {
-                if (!decided(example, 0, part)) return "the trigger of the rule (part ${i + 1}) does not hold for the subject, record #0"
-            } catch (u: Undecided) {
-                if (unknown == null) unknown = Undecided("the trigger of the rule (part ${i + 1}): ${u.message}")
+                if (!decided(example, 0, part)) return "the trigger of the rule (part ${partIndex + 1}) does not hold for the subject, record #0"
+            } catch (undecided: Undecided) {
+                if (unknown == null) unknown = Undecided("the trigger of the rule (part ${partIndex + 1}): ${undecided.message}")
             }
         }
         unknown?.let { throw it }
@@ -185,9 +194,9 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
     // ── Step 3: the writes, worked out in the state before the write ────────
 
     private fun valueOf(example: Example, value: Value, what: String, subject: Int = 0): ExValue? {
-        val v = evaluator.valueOf(example, subject, value)
-        if (v == null && evaluator.why != null) throw Undecided("$what: ${evaluator.why}")
-        return v
+        val computed = evaluator.valueOf(example, subject, value)
+        if (computed == null && evaluator.why != null) throw Undecided("$what: ${evaluator.why}")
+        return computed
     }
 
     /** The records that [source] gives in [example], each once, in the order the source names them. */
@@ -209,18 +218,22 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
      * Works out every planned write in [example], the state before the write. The values are read about the record [subject], which is the record
      * that the rule fires for (the checks of a refusal use the record with the id 0). Raises [Undecided] when a value cannot be worked out.
      */
-    internal fun resolve(example: Example, planned: List<PlannedWrite>, subject: Int = 0): List<Write> = planned.map { w ->
-        when (w) {
+    internal fun resolve(example: Example, planned: List<PlannedWrite>, subject: Int = 0): List<Write> = planned.map { plannedWrite ->
+        when (plannedWrite) {
             is PlannedWrite.Assign -> {
-                val target = recordOf(example, w.target, "the record that the rule writes", subject)
-                val value = valueOf(example, w.value, "the value written to ${w.field}", subject)
-                Write.Assign(target, w.field, value, absentRequired = value == null && requiredStored(example, target, w.field))
+                val target = recordOf(example, plannedWrite.target, "the record that the rule writes", subject)
+                val value = valueOf(example, plannedWrite.value, "the value written to ${plannedWrite.field}", subject)
+                Write.Assign(target, plannedWrite.field, value, absentRequired = value == null && requiredStored(example, target, plannedWrite.field))
             }
-            is PlannedWrite.Delete -> Write.Delete(recordOf(example, w.target, "the record that the rule deletes", subject))
-            is PlannedWrite.AssignMany -> Write.AssignMany(recordOf(example, w.target, "the record that the rule writes", subject), w.field, recordsOf(example, w.source, w.field, subject))
+            is PlannedWrite.Delete -> Write.Delete(recordOf(example, plannedWrite.target, "the record that the rule deletes", subject))
+            is PlannedWrite.AssignMany -> Write.AssignMany(
+                recordOf(example, plannedWrite.target, "the record that the rule writes", subject),
+                plannedWrite.field,
+                recordsOf(example, plannedWrite.source, plannedWrite.field, subject),
+            )
             is PlannedWrite.Create -> {
                 val absent = mutableListOf<String>()
-                Write.Create(w.shape, createdValues(example, w, subject, absent), absent)
+                Write.Create(plannedWrite.shape, createdValues(example, plannedWrite, subject, absent), absent)
             }
         }
     }
@@ -230,33 +243,43 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
      * set at creation as `now`, the default of a field that has one, and an absent optional field. A field with none of these stays unset, and the evaluator
      * then refuses to read the field.
      */
-    private fun createdValues(example: Example, w: PlannedWrite.Create, subject: Int, absentRequired: MutableList<String> = mutableListOf()): Map<String, ExValue?> {
+    private fun createdValues(example: Example, creation: PlannedWrite.Create, subject: Int, absentRequired: MutableList<String> = mutableListOf()): Map<String, ExValue?> {
         val out = linkedMapOf<String, ExValue?>()
-        val members = runCatching { model.membersOf(w.shape) }.getOrNull() ?: throw Undecided("the shape ${w.shape} has no members to fill")
-        for (info in members.values) {
-            if (info.inverse != null || info.type is VType.Coll || info.type is VType.CollS || info.type == VType.Id || info.transient) continue
-            if (info.derived != null && !info.captured) continue
-            val given = w.values[info.name]
-            val declared = model.shapes[info.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { it.name == info.name }
-            when {
-                info.name in w.values -> {
-                    val v = valueOf(example, given!!, "the value of ${info.name} in the creation", subject)
-                    out[info.name] = v
-                    if (v == null && isRequired(info, declared)) absentRequired += info.name
-                }
-                info.timestamp -> out[info.name] = example.now ?: throw Undecided("the example holds no reading of now for the timestamp ${info.name}")
-                declared?.initially != null -> {
-                    val v = conditions.writtenValue(declared.initially!!, w.shape)
-                    // The default is written about the new record, which is not in the example yet, so the fields of the new record are read from the creation block.
-                    val read = readInCreation(v, w.shape, w.values)
-                    val computed = try { valueOf(example, read ?: v, "the default of ${info.name}", subject) } catch (u: Undecided) { null }
-                    if (computed != null) out[info.name] = computed
-                    else if (read != null && isRequired(info, declared) && evaluator.why == null) absentRequired += info.name
-                }
-                info.type is VType.Optional -> out[info.name] = null
-            }
-        }
+        val members = runCatching { model.membersOf(creation.shape) }.getOrNull() ?: throw Undecided("the shape ${creation.shape} has no members to fill")
+        for (info in members.values) fillCreatedField(example, creation, subject, info, out, absentRequired)
         return out
+    }
+
+    /** Puts the value of one field of a created record into [out], as [createdValues] describes, or leaves the field out. */
+    private fun fillCreatedField(
+        example: Example,
+        creation: PlannedWrite.Create,
+        subject: Int,
+        info: velle.MemberInfo,
+        out: MutableMap<String, ExValue?>,
+        absentRequired: MutableList<String>,
+    ) {
+        if (info.inverse != null || info.type is VType.Coll || info.type is VType.CollS || info.type == VType.Id || info.transient) return
+        if (info.derived != null && !info.captured) return
+        val given = creation.values[info.name]
+        val declared = model.shapes[info.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { it.name == info.name }
+        when {
+            info.name in creation.values -> {
+                val givenValue = valueOf(example, given!!, "the value of ${info.name} in the creation", subject)
+                out[info.name] = givenValue
+                if (givenValue == null && isRequired(info, declared)) absentRequired += info.name
+            }
+            info.timestamp -> out[info.name] = example.now ?: throw Undecided("the example holds no reading of now for the timestamp ${info.name}")
+            declared?.initially != null -> {
+                val defaultValue = conditions.writtenValue(declared.initially!!, creation.shape)
+                // The default is written about the new record, which is not in the example yet, so the fields of the new record are read from the creation block.
+                val read = readInCreation(defaultValue, creation.shape, creation.values)
+                val computed = try { valueOf(example, read ?: defaultValue, "the default of ${info.name}", subject) } catch (undecided: Undecided) { null }
+                if (computed != null) out[info.name] = computed
+                else if (read != null && isRequired(info, declared) && evaluator.why == null) absentRequired += info.name
+            }
+            info.type is VType.Optional -> out[info.name] = null
+        }
     }
 
     /** Whether a stored field must hold a value: the field is not declared optional, or it is declared `? initially required`. */
@@ -273,9 +296,9 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
 
     // ── Step 4: the state after the write ───────────────────────────────────
 
-    private fun sameShape(a: String, b: String): Boolean {
-        val named = setOf(b) + model.basesOf(b)
-        return a in named || model.basesOf(a).any { it in named }
+    private fun sameShape(recordShape: String, wantedShape: String): Boolean {
+        val named = setOf(wantedShape) + model.basesOf(wantedShape)
+        return recordShape in named || model.basesOf(recordShape).any { it in named }
     }
 
     private fun goal(before: Example, after: Example, goal: Goal, deleted: Int?, succeeds: Boolean): String? = when (goal) {
@@ -296,14 +319,22 @@ internal class RefusalChecker(private val conditions: Conditions, reading: Absen
         var unknown: Undecided? = null
         var holdsFor: Int? = null
         val newlyBroken = mutableListOf<Int>()
-        for (r in candidates) {
-            val now = try { decided(after, r.id, goal.condition) } catch (u: Undecided) { if (unknown == null) unknown = Undecided("the forbidden configuration for record #${r.id} after the write: ${u.message}"); continue }
+        // Whether the forbidden configuration holds for the record in the state, or null when the evaluator cannot decide, which [unknown] then keeps if it is the first.
+        fun decidedOrNoted(state: Example, recordId: Int, moment: String): Boolean? =
+            try {
+                decided(state, recordId, goal.condition)
+            } catch (undecided: Undecided) {
+                if (unknown == null) unknown = Undecided("the forbidden configuration for record #$recordId $moment: ${undecided.message}")
+                null
+            }
+        for (candidate in candidates) {
+            val now = decidedOrNoted(after, candidate.id, "after the write") ?: continue
             if (!now) continue
-            if (!succeeds) { holdsFor = r.id; break }
+            if (!succeeds) { holdsFor = candidate.id; break }
             // A state between commits may hold a broken record that this write did not break, and the question is about the write.
-            val existed = before.record(r.id) != null
-            val brokenBefore = if (!existed) false else try { decided(before, r.id, goal.condition) } catch (u: Undecided) { if (unknown == null) unknown = Undecided("the forbidden configuration for record #${r.id} before the write: ${u.message}"); continue }
-            if (!brokenBefore) newlyBroken += r.id
+            val existed = before.record(candidate.id) != null
+            val brokenBefore = if (!existed) false else (decidedOrNoted(before, candidate.id, "before the write") ?: continue)
+            if (!brokenBefore) newlyBroken += candidate.id
         }
         if (!succeeds) {
             if (holdsFor != null) return null
