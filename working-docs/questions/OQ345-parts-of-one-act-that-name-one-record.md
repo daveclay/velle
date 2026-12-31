@@ -101,6 +101,8 @@ No system under `examples/` has a rule that would be refused: the rules on parts
 - `wiki/Normative/checks.md` V1 and V23 state the comparison of a rule on a part with itself for any record the part points at.
 - `wiki/Reference/Reference-06-Relationships.md`, "An act that is not kept, with its parts", gains a bulk change to an order with the `never`.
 
+**Dave's note, 2026-12-31 (D1 is still open):** The example above, `80-act-parts-change-twice-accepted.velle`, reads fine to Dave as the example stands, although he understands the gap. Adding the `never` is really verbose and awkward for an edge case that normally would not happen. Two changes of one item in one act would only come from some odd bug in a UI.
+
 ## 4. Work items
 
 - [ ] Make `canGainSubject` count the parts of an act as created in the act's commit, for a transient act and for a kept act, so that V1 and V23 compare the rules of an act and of its parts.
