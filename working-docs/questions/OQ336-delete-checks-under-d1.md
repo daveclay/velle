@@ -1,6 +1,6 @@
 # OQ336 — Which refusals of the checks of deleting a record stay errors
 
-**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs Dave's decision: D7 awaits him, found during the build. D1 to D6 are decided, and the build of §3 is under way.
+**Status:** opened 2026-12-30 from OQ333's build question B2, when Dave split the question into separate decisions and noted that the question has little to do with replacing Z3. Needs no decision: D1 to D7 are decided. The build of §3 is merged except for the work item that D7 decided.
 
 **In plain terms:** The compiler checks every rule that deletes a record. Some of those checks refuse a spec because of how the spec is written, and some refuse because the prover could not prove the delete safe. This OQ decides, check by check, which refusals stay errors, which are judged record by record, and which become notices that let the spec compile.
 
@@ -208,7 +208,7 @@ This spec is from `compiler/src/test/kotlin/velle/rules/DeleteValidatorTest.kt`,
 
 **Decided:** V28 refuses when the prover cannot tell (Dave, 2026-12-30), as the changed recommendation says.
 
-### D7. A nightly delete through a collection skips held records with a refinement in its filter, `delete (order.lineItems where FreeLineItem)`
+### D7. A nightly delete through a collection skips held records with a refinement in its filter, `delete (order.lineItems where FreeLineItem)` · Decided 2026-12-31
 
 How does a rule that fires without a request say, in the filter of a delete through a collection, that it skips the records still pointed at?
 
@@ -240,12 +240,15 @@ V24 accepts the delete, because the filter names a refinement declared exactly `
 
 #### Proposed changes
 
-- `compiler/src/main/kotlin/velle/validation/ReferentialCompletenessCheck.kt`: V24 accepts a nightly delete through a collection whose filter names a refinement declared exactly `Shape where this is not held`.
+- `compiler/src/main/kotlin/velle/validation/ReferentialCompletenessCheck.kt`: V24 accepts a nightly delete through a collection whose filter names a refinement declared exactly `Shape where this is not held`, or says `not R` where `R` is declared exactly `Shape where this is held`, alone or joined to other tests with `and`. A filter that joins the test with `or`, or that says `this is not held`, is refused as an unfiltered delete is.
+- `compiler/src/test/kotlin/velle/rules/DeleteThroughACollectionTest.kt` pins each accepted form and each refused one.
 - `wiki/Reference/Reference-12-Assignment.md` and `checks.md` V24 show the spelling.
+
+**Decided:** Dave accepted the recommendation on 2026-12-31: V24 accepts a filter that names a refinement declared exactly `Shape where this is not held`, alone or joined with `and`. He also accepted the form `not R`, where `R` is declared exactly `Shape where this is held`, so that one refinement serves both a rule's condition and a delete's filter.
 
 ## 3. The build
 
-1. A delete through a collection (D1). The parser and the validator accept `delete order.lineItems`, and the runtime deletes each record of the collection in the one transaction. Every check of deleting a record judges each record as it judges a delete of one record. For a rule that fires without a request, V24 refuses the unfiltered delete when a record of the collection may be held, and accepts the filter D7 decides.
+1. A delete through a collection (D1). The parser and the validator accept `delete order.lineItems`, and the runtime deletes each record of the collection in the one transaction. Every check of deleting a record judges each record as it judges a delete of one record. For a rule that fires without a request, V24 refuses the unfiltered delete when a record of the collection may be held, and accepts a filter that names a refinement declared exactly `Shape where this is not held`, or says `not R` where `R` is declared exactly `Shape where this is held`, alone or joined to other tests with `and` (D7).
 2. V23's other four forms in one body stay errors (D1). Their catalogue specs stay as they are.
 3. Two rules at one commit (D2, D3). V23 asks the prover whether the two rules can reach the same record. V23 refuses unless the prover proves the records different, and the message shows the example when the prover has one. A spec whose constraints keep the records apart, such as the merge spec of D2, compiles.
 4. V24 (D4) keeps refusing a rule without a request that deletes a record others may point at, unless the rule says `this is not held` or deletes the pointing records. A test pins the refusal.
