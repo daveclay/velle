@@ -253,8 +253,8 @@ class InvariantFacts(
             }
             pass++
             val answers = host(alive, alive.map { ProvenInvariant(it, false, pass, emptyList()) }).transactionStep()
-            val dropped = alive.filter { answers[it] != null }
-            dropped.forEach { reasons[it] = answers.getValue(it)!! }
+            val dropped = alive.filter { invariant -> answers.reasonBroken(invariant) != null }
+            dropped.forEach { invariant -> reasons[invariant] = answers.reasonBroken(invariant)!! }
             if (dropped.isEmpty()) break
             alive = alive - dropped.toSet()
         }
@@ -272,8 +272,8 @@ class InvariantFacts(
             commitPass++
             val assumed = alive.map { ProvenInvariant(it, it in commit, rounds, emptyList()) }
             val answers = host(commit, assumed).commitStep()
-            val dropped = commit.filter { answers[it] != null }
-            commitReasons += dropped.associateWith { answers.getValue(it)!! }
+            val dropped = commit.filter { invariant -> answers.reasonBroken(invariant) != null }
+            commitReasons += dropped.associateWith { invariant -> answers.reasonBroken(invariant)!! }
             if (dropped.isEmpty()) break
             commit = commit - dropped.toSet()
         }
@@ -287,4 +287,13 @@ class InvariantFacts(
     private fun reasonOf(invariant: Invariant, everyCommit: Boolean): String =
         if (everyCommit) "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration, and the single commit of every rule that moves what the fact reads keeps the fact, so the fact holds between commits too."
         else "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration. ${commitReasons[invariant]?.let { "The fact can be broken between commits, because $it" } ?: ""}".trim()
+}
+
+/** What one round of an inductive step says of one candidate fact: [reasonBroken] is the first reason that the step does not keep [invariant], or null when the step keeps it. */
+internal data class StepAnswer(val invariant: Invariant, val reasonBroken: String?)
+
+/** What one round of an inductive step says of every candidate fact under test. */
+internal class StepAnswers(private val answers: List<StepAnswer>) {
+    /** The first reason that the step does not keep [invariant], or null when the step keeps it or the round did not test it. */
+    fun reasonBroken(invariant: Invariant): String? = answers.firstOrNull { answer -> answer.invariant == invariant }?.reasonBroken
 }

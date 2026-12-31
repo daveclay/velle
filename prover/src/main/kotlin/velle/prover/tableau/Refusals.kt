@@ -2245,13 +2245,13 @@ class Refusals(
         "the tableau stopped with an error: ${exception.message}"
     }
 
-    /** One round of the step over whole transactions for every candidate under test: null for a candidate that every start keeps, and otherwise the first reason. */
-    internal fun transactionStep(): Map<Invariant, String?> =
-        proofConstraints!!.associate { constraint -> constraint.invariant!! to guardedReason { startsReason(constraint) } }
+    /** One round of the step over whole transactions for every candidate under test: no reason for a candidate that every start keeps, and otherwise the first reason. */
+    internal fun transactionStep(): StepAnswers =
+        StepAnswers(proofConstraints!!.map { constraint -> StepAnswer(constraint.invariant!!, guardedReason { startsReason(constraint) }) })
 
-    /** One round of the step over single commits: null for a candidate that the commit of every rule keeps, and otherwise the first reason. */
-    internal fun commitStep(): Map<Invariant, String?> =
-        proofConstraints!!.associate { constraint -> constraint.invariant!! to guardedReason { commitReason(constraint) } }
+    /** One round of the step over single commits: no reason for a candidate that the commit of every rule keeps, and otherwise the first reason. */
+    internal fun commitStep(): StepAnswers =
+        StepAnswers(proofConstraints!!.map { constraint -> StepAnswer(constraint.invariant!!, guardedReason { commitReason(constraint) }) })
 
     private fun moversOf(constraint: StoredRecordConstraint): List<ConstraintMovement.Move> {
         val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("The tableau cannot tell which rules move what the fact reads")
