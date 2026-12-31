@@ -224,7 +224,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
             val frozenFields = frozenFieldsOf(refinement, instance.shape) ?: continue
             if (assignment.field !in frozenFields) continue
             if (wasMemberBefore(assignment.id, refinementName, before))
-                throw VelleRuntimeError("write to ${instance.shape}.${assignment.field}, frozen by '$refinementName' — validator gap")
+                throw FrozenFieldWritten(instance.shape, assignment.field, refinementName)
         }
     }
 
@@ -275,7 +275,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
             if (refinement.members.none { member -> member is UndeletableClause }) continue
             if (model.baseOf(refinementName) != instance.shape) continue
             if (deletion.id !in workingSet.pendingDeleted && evaluator.memberOfRefExpr(deletion.id, RefName(refinementName)))
-                throw VelleRuntimeError("delete of ${instance.shape} ${deletion.id}, undeletable in '$refinementName' — validator gap")
+                throw UndeletableRecordDeleted(instance.shape, deletion.id, refinementName)
         }
     }
 

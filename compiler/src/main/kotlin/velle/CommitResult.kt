@@ -76,6 +76,22 @@ fun <I> CommitResult.carryingNoRecord(input: I): Commit<I, Nothing?> = when (thi
 open class VelleRuntimeError(message: String) : Exception(message)
 
 /**
+ * A change that a refinement's gate forbids reached the runtime (Reference §8): a write to a field the refinement freezes, or a delete of a
+ * record the refinement makes undeletable. The validator proves the change impossible and the runtime asserts so anyway, so this error is a
+ * validator gap. [refinement] names the refinement whose gate stopped the change, and the subclass says whether the gate stopped a write or a
+ * delete, so that a reader never reads either out of the message.
+ */
+sealed class GateBreached(val refinement: String, message: String) : VelleRuntimeError(message)
+
+/** A write to [shape].[field], which [refinement] freezes. */
+class FrozenFieldWritten(val shape: String, val field: String, refinement: String) :
+    GateBreached(refinement, "write to $shape.$field, frozen by '$refinement' — validator gap")
+
+/** A delete of the record [id] of [shape], which is undeletable while the record is a member of [refinement]. */
+class UndeletableRecordDeleted(val shape: String, val id: Long, refinement: String) :
+    GateBreached(refinement, "delete of $shape $id, undeletable in '$refinement' — validator gap")
+
+/**
  * A rule firing that fails on the books rather than the machinery (Reference §10, §14): a
  * `from` block that would store an absence in a required field, or a selection that does not
  * single out a winner. Inside an act's transaction the act comes back refused naming the
