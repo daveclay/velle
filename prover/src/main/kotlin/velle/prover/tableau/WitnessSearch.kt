@@ -236,7 +236,8 @@ sealed interface WitnessResult {
     data class Found(
         val steps: List<WitnessStep>,
         val finalStep: String,
-        val finalRun: String,
+        /** What the final transaction ended with. */
+        val finalResult: TransactionResult,
         val before: Example,
         override val millis: Long,
         /** The empty books the search started from, with the clock of the start. */
@@ -247,6 +248,9 @@ sealed interface WitnessResult {
         /** The number of transactions-as-steps, counting the final one. */
         val length get() = steps.size + 1
 
+        /** The report of the final transaction. */
+        val finalRun: String get() = finalResult.report()
+
         /**
          * The witness as a short, numbered list for a report: every step with the rules that the step set off, then the last step that starts the finding, and the
          * constraints that the settled end of the last step breaks.
@@ -255,11 +259,10 @@ sealed interface WitnessResult {
             val lines = mutableListOf<String>()
             steps.forEachIndexed { stepIndex, step -> lines += "${stepIndex + 1}. ${step.text}" }
             lines += "${steps.size + 1}. ${finalStep}"
-            val run = finalRun.lines()
-            val broken = run.indexOfFirst { it.trim() == "broken constraints:" }
-            if (broken >= 0) {
+            val broken = (finalResult as? TransactionResult.Settled)?.broken.orEmpty()
+            if (broken.isNotEmpty()) {
                 lines += "The last step settles with the constraint broken:"
-                run.drop(broken + 1).forEach { lines += "  ${it.trim()}" }
+                broken.flatMap { constraint -> constraint.toString().lines() }.forEach { line -> lines += "  ${line.trim()}" }
             }
             return lines
         }
@@ -996,7 +999,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
                 StepKind.TICK -> "${move.text}: ${hit.what}"
                 StepKind.AFTER_COMMIT -> "${move.text}, then ${hit.what}"
             }
-            return WitnessResult.Found(node.steps, finalStep, hit.result.report(), hit.before, elapsed(), root, move)
+            return WitnessResult.Found(node.steps, finalStep, hit.result, hit.before, elapsed(), root, move)
         }
 
         fun enqueue(node: Node, move: WitnessMove, moved: Outcome.Moved) {
