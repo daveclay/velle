@@ -60,6 +60,7 @@ class GuardScopeTest {
             "examples/membership/membership.velle CountVisit: shown wrong",
             "examples/membership/membership.velle RestoreService: proven",
             "examples/membership/membership.velle ScoreEngagement: shown wrong",
+            "examples/moderation/moderation.velle SweepRetiringDrafts: not proven",
             "examples/pharmacy/pharmacy.velle SnapshotControlled: shown wrong",
         ).joinToString("\n")
     }
