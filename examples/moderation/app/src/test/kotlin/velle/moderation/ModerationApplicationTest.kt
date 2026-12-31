@@ -33,7 +33,7 @@ class ModerationApplicationTest {
     fun `the moderation system is served over sqlite`() {
         val described = parse(mvc.get("/api").andExpect { status { isOk() } }.andReturn().response.contentAsString)
         assertTrue((described["acts"] as List<*>).isNotEmpty(), described.toString())
-        assertEquals(emptyList<String>(), (described["schedules"] as List<*>).map { it.toString() }.sorted())
+        assertEquals(listOf("Nightly"), (described["schedules"] as List<*>).map { it.toString() }.sorted())
         mvc.get("/velle").andExpect { status { isOk() } }
     }
 }
