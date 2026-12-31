@@ -59,6 +59,18 @@ import velle.canonicalAny
 import velle.equalAny
 import velle.readLiteral
 
+/** What kept the evaluator from deciding whether a condition holds. */
+enum class UndecidedCause {
+    /**
+     * A part of the conditions that the evaluator cannot read at all: a part, a value, or a collection that was not resolved, a refinement
+     * with such a part, or a derived property that could not be expanded. No other example can be decided either.
+     */
+    UNREADABLE_PART,
+
+    /** Something about the example at hand, such as a field that the example leaves unset or values that cannot be compared. */
+    THE_EXAMPLE,
+}
+
 /**
  * Decides whether a condition holds for a record of a finite [Example]. The evaluator computes every count, sum, and
  * collection from the records of the example, and it shares no code with the solver that proposes the values of an example.
@@ -81,8 +93,12 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     var why: String? = null
         private set
 
-    /** Raised inside the evaluator when something cannot be decided. */
-    private class Cannot(why: String) : RuntimeException(why, null, false, false)
+    /** What kept the evaluator from deciding the last answer of null from [holds], or null when the last answer was true or false. */
+    var undecidedCause: UndecidedCause? = null
+        private set
+
+    /** Raised inside the evaluator when something cannot be decided, for the cause [undecidedCause]. */
+    private class Cannot(why: String, val undecidedCause: UndecidedCause = UndecidedCause.THE_EXAMPLE) : RuntimeException(why, null, false, false)
 
     /** Where an evaluation is: the example, the record that `this` stands for, and the elements of the enclosing collections, innermost first. */
     private class Ctx(val example: Example, val subject: Int, val env: List<Int>)
@@ -103,15 +119,18 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      */
     fun holds(example: Example, subject: Int, condition: Condition): Boolean? {
         why = null
+        undecidedCause = null
         depth = 0
         return try {
             checkClock(example)
             cond(condition, Ctx(example, subject, emptyList()))
         } catch (cannot: Cannot) {
             why = cannot.message
+            undecidedCause = cannot.undecidedCause
             null
         } catch (overflow: StackOverflowError) {
             why = "the definitions nest too deeply"
+            undecidedCause = UndecidedCause.THE_EXAMPLE
             null
         }
     }
@@ -119,12 +138,14 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     /** The value of [value], written about `this`, for the record [subject]. The value is absent when the answer is null and [why] is null. */
     fun valueOf(example: Example, subject: Int, value: Value): ExValue? {
         why = null
+        undecidedCause = null
         depth = 0
         return try {
             checkClock(example)
             value(value, Ctx(example, subject, emptyList()))
         } catch (cannot: Cannot) {
             why = cannot.message
+            undecidedCause = cannot.undecidedCause
             null
         }
     }
@@ -148,7 +169,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         is AtMost -> members(condition.collection, ctx).size <= condition.count
         is Defined -> if (value(condition.record, ctx) == null) false else cond(condition.definition, ctx)
         is DerivedHolds -> if (value(condition.field.of, ctx) == null) false else cond(condition.definition, ctx)
-        is UnresolvedCondition -> throw Cannot("a part was not resolved: ${condition.written} (${condition.why})")
+        is UnresolvedCondition -> throw Cannot("a part was not resolved: ${condition.written} (${condition.why})", UndecidedCause.UNREADABLE_PART)
     }
 
     /** Every part holds. A part that fails settles the answer even when another part cannot be decided. */
@@ -198,7 +219,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         if (test.name in model.shapes) return shapeMatches(ctx.example.record(id)?.shape ?: throw Cannot("record #$id is not in the example"), test.name)
         val definition = conditions.refinement(test.name)?.condition ?: throw Cannot("the refinement ${test.name} is unknown")
         val unresolved = definition.unresolvedReasons()
-        if (unresolved.isNotEmpty()) throw Cannot("the refinement ${test.name} has an unresolved part: ${unresolved.first()}")
+        if (unresolved.isNotEmpty()) throw Cannot("the refinement ${test.name} has an unresolved part: ${unresolved.first()}", UndecidedCause.UNREADABLE_PART)
         if (++depth > MAX_DEPTH) throw Cannot("the refinement ${test.name} nests too deeply")
         try {
             return cond(conditions.expanded(definition), Ctx(ctx.example, id, emptyList()))
@@ -296,7 +317,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         is Call -> call(value, ctx)
         Now -> ctx.example.now ?: throw Cannot("the example holds no reading of now")
         Today -> ctx.example.today ?: throw Cannot("the example holds no reading of today")
-        is UnresolvedValue -> throw Cannot("a value was not resolved: ${value.written} (${value.why})")
+        is UnresolvedValue -> throw Cannot("a value was not resolved: ${value.written} (${value.why})", UndecidedCause.UNREADABLE_PART)
         is Conditional -> if (cond(value.condition, ctx)) value(value.then, ctx) else value(value.otherwise, ctx)
         is Latest -> selectedRecord(value, ctx)
     }
@@ -358,7 +379,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             return record.links[field.name]?.let { ExRecordRef(it) }
         }
         if (field.name !in record.values) {
-            if (field.derived) throw Cannot("the derived property ${field.name} could not be expanded, so the evaluator cannot read the property")
+            if (field.derived) throw Cannot("the derived property ${field.name} could not be expanded, so the evaluator cannot read the property", UndecidedCause.UNREADABLE_PART)
             if (optional) return null
             throw Cannot("the field ${field.name} of record #$id is not set in the example")
         }
@@ -732,7 +753,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         val candidates: List<ExampleRecord> = when (val source = collection.source) {
             is AllOf -> example.records.filter { shapeMatches(it.shape, source.shape) }
             is Related -> relatedRecords(source, ctx) ?: return emptyList()
-            is UnresolvedSource -> throw Cannot("a collection was not resolved: ${source.written} (${source.why})")
+            is UnresolvedSource -> throw Cannot("a collection was not resolved: ${source.written} (${source.why})", UndecidedCause.UNREADABLE_PART)
         }
         val where = collection.where
         return candidates.filter { shapeMatches(it.shape, collection.elementShape) }.filter {

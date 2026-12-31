@@ -812,7 +812,7 @@ private class Search(
                 lastFailure = outcome
                 if (collected != null) cutWhy = cutWhy ?: "the closing step could not build an example for a branch (${outcome.kind.label})"
                 // A part that the evaluator cannot read, or a value that cannot be chosen, is the same in every branch, so another branch cannot help.
-                if (outcome.kind == ClosingFailure.UNEVALUABLE && ("unresolved" in outcome.why || "was not resolved" in outcome.why || "not implemented" in outcome.why || "could not be expanded" in outcome.why)) throw StopClosing()
+                if (outcome.kind == ClosingFailure.UNEVALUABLE_IN_EVERY_BRANCH) throw StopClosing()
                 if (outcome.kind == ClosingFailure.INFEASIBLE || outcome.kind == ClosingFailure.NO_WITNESS) deepenable = true
                 if (branch.extraMembers < extraCap) return addMembers(branch, closer)
                 return null

@@ -204,6 +204,23 @@ class EvaluatorTest {
     }
 
     @Test
+    fun `an unresolved part fails the closing step in every branch, and an unset field fails only this example`() {
+        val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Invoice where customer like \"\${customer}%\"")))
+        val unresolvedPart = c.expanded(c.refinement("Probe")!!.condition)
+        val evaluatorOfProbe = Evaluator(c)
+        assertNull(evaluatorOfProbe.holds(one, 0, unresolvedPart))
+        assertEquals(UndecidedCause.UNREADABLE_PART, evaluatorOfProbe.undecidedCause)
+        val closer = Closer(c, ConstraintSet(c, ConstraintUse.ALL), AbsentMembership.NOT_IN_ANY, 2000)
+        assertEquals(ClosingFailure.UNEVALUABLE_IN_EVERY_BRANCH, closer.check(one, listOf(unresolvedPart))?.kind)
+
+        val bare = Example(listOf(ExampleRecord(0, "Invoice", "an invoice", FieldValues(mapOf("customer" to ExText("c"))))))
+        val unsetField = probe("limit > 1")
+        assertNull(evaluator.holds(bare, 0, unsetField))
+        assertEquals(UndecidedCause.THE_EXAMPLE, evaluator.undecidedCause)
+        assertEquals(ClosingFailure.UNEVALUABLE, closer.check(bare, listOf(unsetField))?.kind)
+    }
+
+    @Test
     fun `checking an example means the question and every constraint`() {
         val c = Conditions(Model(Parser.parse("$spec\nnever (Payment where amount <= 0)")))
         val closer = Closer(c, ConstraintSet(c, ConstraintUse.ALL), AbsentMembership.NOT_IN_ANY, 2000)
