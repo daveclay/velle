@@ -342,13 +342,11 @@ fun RuleDecl.creationsWithLoops(): List<Pair<Creation, List<LoopBinding>>> {
 fun RuleDecl.loopBindings(): List<Pair<LoopBinding, ForEach>> =
     body.statements().filterIsInstance<ForEach>().flatMap { fe -> fe.bindings.map { it to fe } }
 
-/** `delete <path>` — instance-granularity mutation (OQ37): the instance ceases
- *  to be part of the state at this commit's close. The target is a literal
- *  static path, like assignment's (Reference §12), and always a to-one instance —
- *  no fan-out deletes in v0. Semantics: the instance becomes transient at its
- *  final commit — fully present within the deleting transaction (rules fired
- *  by the commit are its last readers), removed at transaction close. */
-data class DeleteStmt(val target: PathExpr) : BodyItem
+/** `delete <path>` or `delete (<path> where <predicate>)`: the record the path names, or each record of the
+ *  collection the path names that meets [filter], ceases to be part of the state at this commit's close. The
+ *  target is a literal static path, like assignment's (Reference §12). A record is fully present within the
+ *  deleting transaction (rules fired by the commit are its last readers) and removed at transaction close. */
+data class DeleteStmt(val target: PathExpr, val filter: Expr? = null) : BodyItem
 
 // ── Expressions (values and predicates share one grammar) ────────────────────
 

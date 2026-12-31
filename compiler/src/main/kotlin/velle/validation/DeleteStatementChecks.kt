@@ -6,12 +6,10 @@ import velle.spec.Scope
 
 // ── V23: delete statement legality (OQ37) ────────────────────────────────
 //
-// The statement: literal static to-one path; a shape known to the
-// spec, never a transient act; one deleter per instance per commit (two
-// deleters of one shape at one commit is the coincidence error); and a
-// commit never both writes a field of an instance and deletes it — there
-// is no business sentence "change it and also remove it, at once" (fail
-// closed, pending a use case). The shared delete scope and the principle
+// The statement: a literal static path to one record or to a collection,
+// whose records it deletes, with a filter only on a collection; a shape
+// known to the spec, never a transient act; one deleter per record per
+// commit; and a commit never both writes a field of a record and deletes it. The shared delete scope and the principle
 // behind every delete check are in DeleteScope.kt (checks.md V23).
 
 internal fun Validator.checkDeleteStatements() {
@@ -19,9 +17,10 @@ internal fun Validator.checkDeleteStatements() {
         val scope = subjectScope(rule) ?: continue
         for (deleteStmt in rule.body.filterIsInstance<DeleteStmt>()) checkDeleteStatement(rule, deleteStmt, scope)
     }
-    // cross-rule: one deleter per instance per commit, and no co-firing
-    // writer of a shape a sibling deletes — both fail closed at shape
-    // granularity (the coarse slice of the instance-level rulings)
+    // cross-rule: one deleter per record per commit, and no co-firing
+    // writer of a record a sibling deletes. Over one act, the prover is
+    // asked whether the two rules name one record, and V23 refuses unless the
+    // records are proven different; otherwise the two are judged by shape.
     checkCoincidentDeleters()
     checkWritersBesideDeleters()
 }
@@ -33,18 +32,18 @@ private fun Validator.checkDeleteStatement(rule: RuleDecl, deleteStmt: DeleteStm
     if (deletedShape == null) {
         if (!isTheSubjectItself(target))
             diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes '${Printer.expr(target)}', which does " +
-                "not name one record through 'one' fields; a delete removes one record, named by a " +
-                "fixed path such as 'delete this' or 'delete listing' (Reference §12)"))
+                "not name a record or a collection of records; a delete removes records named by a fixed path, " +
+                "such as 'delete this', 'delete listing', or 'delete order.lineItems' (Reference §12)"))
         return
     }
     if (deletedShape in model.transients)
         diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes the transient act '$deletedShape', which is " +
             "not kept after its commit, so there is nothing to delete (Reference §4)"))
-    // a collection anywhere in the target is a fan-out — refused
-    if (pathHasCollectionHop(target, scope))
-        diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes '${Printer.expr(target)}', which goes " +
-            "through a collection; a delete removes one record, so write a rule whose subject is " +
-            "each record to delete, and it fires once per record (Reference §12)"))
+    // a collection in the target deletes each of its records; a filter picks some of them
+    if (deleteStmt.filter != null && !pathHasCollectionHop(target, scope))
+        diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes '${Printer.deletion(deleteStmt)}', a filter " +
+            "on one record; a filter picks the records of a collection to delete, so write 'delete ${Printer.expr(target)}' " +
+            "and put the test in the rule's condition (Reference §12)"))
     checkSameBodyUses(rule, target)
 }
 
@@ -85,10 +84,11 @@ private fun Validator.checkCoincidentDeleters() {
         for (second in sites.drop(index + 1)) {
             if (first.rule === second.rule || first.shape != second.shape) continue
             if (!canCoFire(first.rule, second.rule)) continue
-            val whyTogether = firingTogetherInWords(firingTogether(first.rule, second.rule)) ?: continue
+            val together = namingOneRecord(RecordNamed(first.rule, first.stmt.target), RecordNamed(second.rule, second.stmt.target))
+            val whyTogether = firingTogetherInWords(together) ?: continue
             diagnostics.add(Diagnostic("V23", "rules '${first.rule.name}' and '${second.rule.name}' can both fire from one " +
                 "commit and each deletes a '${first.shape}', and $whyTogether, so the two could delete one record; " +
-                "condition one so the two cannot fire together (Reference §12)"))
+                "condition one so the two cannot fire together, or add a constraint that keeps the two records apart (Reference §12)"))
         }
     }
 }
@@ -99,11 +99,14 @@ private fun Validator.checkWritersBesideDeleters() {
         for (write in writes) {
             if (write.owner != site.shape || write.rule === site.rule) continue
             if (!canCoFire(write.rule, site.rule)) continue
-            val whyTogether = firingTogetherInWords(firingTogether(write.rule, site.rule)) ?: continue
+            val together = writtenRecord(write)
+                ?.let { written -> namingOneRecord(RecordNamed(write.rule, written), RecordNamed(site.rule, site.stmt.target)) }
+                ?: firingTogether(write.rule, site.rule)
+            val whyTogether = firingTogetherInWords(together) ?: continue
             diagnostics.add(Diagnostic("V23", "rule '${write.rule.name}' assigns '${write.owner}.${write.member.name}' and " +
                 "rule '${site.rule.name}' deletes a '${site.shape}', both can fire from one commit, and $whyTogether, " +
                 "so one record could be changed and removed at once; condition one so the two cannot " +
-                "fire together (Reference §12)"))
+                "fire together, or add a constraint that keeps the two records apart (Reference §12)"))
         }
     }
 }
@@ -113,4 +116,12 @@ private fun Validator.pathHasCollectionHop(target: PathExpr, scope: String): Boo
     val resolved = model.paths.resolve(target, Scope(scope))
     if (resolved.start !is PathStart.Subject && resolved.start !is PathStart.Element) return false
     return resolved.steps.any { step -> step.member.type is VType.Coll || step.member.type is VType.CollS }
+}
+
+/** The path to the record whose field [write] assigns, from the rule's subject; null for a write to every member of a collection. */
+private fun writtenRecord(write: Write): PathExpr? {
+    if (write.fanOut) return null
+    val target = write.target
+    if (target.segs.isEmpty()) return PathExpr("this")
+    return PathExpr(target.root, target.segs.dropLast(1))
 }

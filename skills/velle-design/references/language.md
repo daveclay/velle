@@ -616,7 +616,7 @@ rule NormalizeEmail when CorrectEmail {
 
 > [V1] rules 'ApplyEmailCorrection' and 'NormalizeEmail' both assign Customer.email, and both can fire for one record, for example a CorrectEmail. Give the two rules conditions that exclude each other, such as 'P' for one and 'not P' for the other, or assign Customer.email in one rule
 
-Deleting through a collection:
+A filter on a delete of one record. A filter picks the records of a collection to delete, `delete (invoice.lineItems where amount == 0)`; the test for one record belongs in the rule's condition, `when (Wipe where invoice.total == 0)`.
 
 ```velle refused
 act Invoice { total: decimal }
@@ -624,11 +624,11 @@ act LineItem { invoice: one Invoice, amount: decimal }
 transient act Wipe { invoice: one Invoice }
 
 rule ApplyWipe when Wipe {
-    delete invoice.lineItems
+    delete (invoice where total == 0)
 }
 ```
 
-> [V23] rule 'ApplyWipe' deletes 'invoice.lineItems', which goes through a collection; a delete removes one record, so write a rule whose subject is each record to delete, and it fires once per record
+> [V23] rule 'ApplyWipe' deletes '(invoice where total == 0)', a filter on one record; a filter picks the records of a collection to delete, so write 'delete invoice' and put the test in the rule's condition
 
 A scheduled rule deleting a record others hold, with nothing said of a held one:
 

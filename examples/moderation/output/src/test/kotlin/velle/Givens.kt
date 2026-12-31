@@ -56,6 +56,13 @@ class Givens(private val sys: ModerationSystem) : RequiredGivens {
         sys.commit(NewDiscardDraft(listing, "too late"))
     }
 
+    /** A seller with a draft clears every draft at once. */
+    override fun clearDrafts() {
+        val seller = seller()
+        newDraft(seller)
+        sys.commit(NewClearDrafts(seller))
+    }
+
     /** A payout owed to a seller, then paid out. */
     override fun settlePayout() {
         sys.commit(NewPayout(seller(), 40))

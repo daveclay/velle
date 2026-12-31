@@ -72,6 +72,32 @@ internal fun Validator.firingTogether(first: RuleDecl, second: RuleDecl): Firing
         ?.let { verdict -> FiringTogether.Asked(verdict) } ?: FiringTogether.Never
 }
 
+/** A record a rule's body names by a path from the rule's subject: the record it deletes, or the record whose field it writes. */
+internal data class RecordNamed(val rule: RuleDecl, val path: PathExpr)
+
+/**
+ * Whether the records [first] and [second] name can be one record at one commit. Over one act, which is the one
+ * subject of its commit, the prover is asked whether an act can fire both rules and name one record by both paths,
+ * with the constraints on the act kept, since an act that breaks one is turned away. Otherwise the answer is
+ * whether the two rules can fire for one record at all ([firingTogether]), which the coarse reading takes as reaching
+ * one record.
+ */
+internal fun Validator.namingOneRecord(first: RecordNamed, second: RecordNamed): FiringTogether {
+    val together = firingTogether(first.rule, second.rule)
+    if (together !is FiringTogether.Asked) return together
+    val base = together.verdict.base
+    if (base !in model.transients) return together
+    val sameRecord = Condition.Predicate(Binary("==", first.path, second.path), base)
+    val question = conditionsFiringBoth(first.rule, second.rule) + sameRecord + constraintsKeptOn(base)
+    val verdict = ProverVerdict(base, conditions.canAllHold(base, question))
+    return if (verdict.proven) FiringTogether.Never else FiringTogether.Asked(verdict)
+}
+
+/** What every act of [base] that reaches its commit meets: the complement of each `never` over [base] alone. */
+private fun Validator.constraintsKeptOn(base: String): List<Condition> =
+    model.nevers.filter { never -> model.basesOfExpr(never.target) == setOf(base) }
+        .map { never -> Condition.Membership(RefNot(never.target)) }
+
 /**
  * What one record must meet for both rules to fire for it at one commit. Two rules that enter their conditions need
  * it in both after the commit, and two that leave need it in both before. A rule that enters one condition and a rule

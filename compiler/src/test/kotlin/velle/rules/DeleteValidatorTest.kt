@@ -109,16 +109,6 @@ class DeleteValidatorTest {
     }
 
     @Test
-    fun `a fan-out delete through a collection is refused`() {
-        assertHas("V23", """
-            act Order { code: text }
-            shape LineItem { order: one Order? initially required, sku: text }
-            transient act Wipe { order: one Order }
-            rule ApplyWipe when Wipe { delete order.lineItems }
-        """.trimIndent())
-    }
-
-    @Test
     fun `deleting the same target twice in one body is refused`() {
         assertHas("V23", """
             act Task { name: text }

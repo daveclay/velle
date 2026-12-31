@@ -1,0 +1,18 @@
+-- A delete puts a filter on one record: `ApplyWipe` writes `delete (invoice where total == 0)`. A filter picks the records of a
+-- collection to delete, so the test for one record belongs in the rule's condition.
+act Invoice {
+    total: decimal
+}
+
+act LineItem {
+    invoice: one Invoice
+    amount: decimal
+}
+
+transient act Wipe {
+    invoice: one Invoice
+}
+
+rule ApplyWipe when Wipe {
+    delete (invoice where total == 0)
+}

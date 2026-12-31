@@ -181,6 +181,19 @@ rule RefuseDiscard when (DiscardDraft where listing is not Draft) {
     DiscardRefusal from { listingTitle: listing.title, reason: reason }
 }
 
+-- A seller may clear every draft at once. The delete goes through the
+-- seller's listings and keeps only the drafts, so a published listing, which
+-- may not be deleted, is never reached.
+-- velle: a delete through a collection with a filter (Reference §12,
+-- "Deleting the records of a collection"); the filter discharges the V27 gate
+transient act ClearDrafts {
+    seller: one Seller
+}
+
+rule ApplyClearDrafts when ClearDrafts {
+    delete (seller.listings where isDraft)
+}
+
 -- ── Closing a seller's account ───────────────────────────────────────────────
 
 -- A payout is money owed to a seller, and it always has one: the reference is

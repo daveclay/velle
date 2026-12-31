@@ -81,7 +81,11 @@ internal class Body(
     val deletes: List<Statement<DeleteStmt>>,
 )
 
-internal fun bodyOf(items: List<BodyItem>): Body {
+/**
+ * The statements of a rule body. A delete of the records of a collection, which [deletesSeveral] tells, is read as a
+ * delete inside a `for each` block, since the rule deletes many records with it.
+ */
+internal fun bodyOf(items: List<BodyItem>, deletesSeveral: (DeleteStmt) -> Boolean = { deletion -> deletion.filter != null }): Body {
     val a = mutableListOf<Statement<Assignment>>()
     val c = mutableListOf<Statement<Creation>>()
     val d = mutableListOf<Statement<DeleteStmt>>()
@@ -89,7 +93,7 @@ internal fun bodyOf(items: List<BodyItem>): Body {
         for (item in list) when (item) {
             is Assignment -> a += Statement(item, loop)
             is Creation -> c += Statement(item, loop)
-            is DeleteStmt -> d += Statement(item, loop)
+            is DeleteStmt -> d += Statement(item, loop || deletesSeveral(item))
             is ForEach -> walk(item.body, true)
             else -> {}
         }
@@ -731,4 +735,12 @@ internal class BodyEffects(
         val fields = model.typeMatchedFields(creation.shape, targetShape).filter { it !in given }
         return fields.singleOrNull() ?: throw Unsupported("the rule ${q.name} creates a ${creation.shape} for a $targetShape, and ${fields.size} fields of the ${creation.shape} take a $targetShape")
     }
+}
+
+/** Whether [deletion], read about a record of [subject], deletes the records of a collection: a filter, or a path through a collection. */
+internal fun deletesSeveral(model: velle.Model, subject: String?, deletion: DeleteStmt): Boolean {
+    if (deletion.filter != null) return true
+    if (subject == null) return false
+    val resolved = runCatching { model.paths.resolve(deletion.target, velle.spec.Scope(subject)) }.getOrNull() ?: return false
+    return resolved.steps.any { step -> step.member.type is VType.Coll || step.member.type is VType.CollS }
 }

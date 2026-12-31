@@ -141,8 +141,8 @@ class ComparingConditionsTest {
     fun `V23 - two deleters over conditions that can both hold are refused with a record that fires both`() {
         assertEquals(
             listOf("[V23] rules 'DropLarge' and 'DropSmall' can both fire from one commit and each deletes a 'Task', and both can " +
-                "fire for one record, for example a Drop with amount 101, so the two could delete one record; condition one so the " +
-                "two cannot fire together (Reference §12)"),
+                "fire for one record, for example a Drop with amount 101 and task a Task, so the two could delete one record; condition " +
+                "one so the two cannot fire together, or add a constraint that keeps the two records apart (Reference §12)"),
             assertRefusedBy("V23", deleters("amount > 50")),
         )
     }
