@@ -44,27 +44,27 @@ import velle.prover.conditions.negate
  * resolver could not work out stay as calls, and each is one unknown value.
  */
 internal object Lowering {
-    fun lower(c: Condition): Condition = Lower().condition(c)
+    fun lower(condition: Condition): Condition = Lower().condition(condition)
 }
 
 private class Lower : Rewriter() {
-    override fun condition(c: Condition): Condition = when {
-        c is Compare || c is Present -> atom(c)
-        c is Not && (c.inner is Compare || c.inner is Present) -> {
-            val lowered = atom(c.inner)
-            if (lowered == c.inner) c else negate(lowered)
+    override fun condition(condition: Condition): Condition = when {
+        condition is Compare || condition is Present -> atom(condition)
+        condition is Not && (condition.inner is Compare || condition.inner is Present) -> {
+            val lowered = atom(condition.inner)
+            if (lowered == condition.inner) condition else negate(lowered)
         }
-        else -> super.condition(c)
+        else -> super.condition(condition)
     }
 
-    override fun value(v: Value): Value {
-        val r = super.value(v)
-        return if (r is Call) extremeAsConditional(r) ?: r else r
+    override fun value(value: Value): Value {
+        val rebuilt = super.value(value)
+        return if (rebuilt is Call) extremeAsConditional(rebuilt) ?: rebuilt else rebuilt
     }
 
     /** The atom with the conditionals that it reads split into cases. The `where` of collections inside the atom is lowered at the depth where it is read. */
-    private fun atom(c: Condition): Condition {
-        val rebuilt = super.condition(c)
+    private fun atom(condition: Condition): Condition {
+        val rebuilt = super.condition(condition)
         val finder = Finder()
         finder.condition(rebuilt)
         val found = finder.first ?: return foldAbsent(rebuilt)
@@ -86,28 +86,28 @@ private class Lower : Rewriter() {
         var first: Conditional? = null
             private set
 
-        override fun value(v: Value): Value {
-            if (first == null && depth == 0 && v is Conditional) first = v
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (first == null && depth == 0 && value is Conditional) first = value
+            return super.value(value)
         }
     }
 
     private class Replacer(private val target: Conditional, private val by: Value) : Rewriter() {
-        override fun value(v: Value): Value = if (depth == 0 && v == target) by else super.value(v)
+        override fun value(value: Value): Value = if (depth == 0 && value == target) by else super.value(value)
     }
 
     /** The conditional value that [call] stands for when the call is `abs`, `max`, or `min` over ordered values, and null for any other call. */
     private fun extremeAsConditional(call: Call): Value? {
         val kind = call.type?.let { kindOf(it) } ?: return null
         if (call.name == "abs" && call.args.size == 1 && (kind == Kind.NUM || kind == Kind.DURATION)) {
-            val x = call.args.single()
+            val argument = call.args.single()
             val zero = if (kind == Kind.DURATION) Literal("duration", "0 days") else Literal("integer", "0")
-            return pick(listOf(x), Compare(CompareOp.GE, x, zero), x, Compare(CompareOp.LT, x, zero), Arithmetic("-", zero, x))
+            return pick(listOf(argument), Compare(CompareOp.GE, argument, zero), argument, Compare(CompareOp.LT, argument, zero), Arithmetic("-", zero, argument))
         }
         if ((call.name != "max" && call.name != "min") || call.args.size < 2) return null
         val first = if (call.name == "max") CompareOp.GE else CompareOp.LE
         val second = if (call.name == "max") CompareOp.GT else CompareOp.LT
-        return call.args.reduce { a, b -> pick(listOf(a, b), Compare(first, a, b), a, Compare(second, b, a), b) }
+        return call.args.reduce { soFar, next -> pick(listOf(soFar, next), Compare(first, soFar, next), soFar, Compare(second, next, soFar), next) }
     }
 
     /** `if firstTest then first else if secondTest then second else none`, without the `none` arm when no argument can be absent. */
@@ -116,29 +116,29 @@ private class Lower : Rewriter() {
         else Conditional(firstTest, first, Conditional(secondTest, second, Literal("none", "none"), fromBuiltin = true), fromBuiltin = true)
 
     /** Whether the value is the literal `none`, or arithmetic over such a value, which the prover reads as absent. */
-    private fun isAbsent(v: Value): Boolean = (v is Literal && v.kind == "none") || (v is Arithmetic && (isAbsent(v.left) || isAbsent(v.right)))
+    private fun isAbsent(value: Value): Boolean = (value is Literal && value.kind == "none") || (value is Arithmetic && (isAbsent(value.left) || isAbsent(value.right)))
 
     /** Decides a test that reads an absent value written in the spec. The conditionals of the test have been split already. */
-    private fun foldAbsent(c: Condition): Condition {
+    private fun foldAbsent(test: Condition): Condition {
         // A derived value is present exactly when its definition is, so the test reads the definition, which the tableau can reason about.
         // The definition can be the literal `none` once the split has chosen the `none` arm of a conditional, so the test is folded again.
         // A record that the question names (the subject, an element, a second record) always exists, so the record is present.
-        if (c is Present) return when {
-            isAbsent(c.value) -> Never
-            c.value is RecordValue -> Always
-            c.value is DerivedValue -> foldAbsent(Present(plainValue(c.value)))
-            else -> c
+        if (test is Present) return when {
+            isAbsent(test.value) -> Never
+            test.value is RecordValue -> Always
+            test.value is DerivedValue -> foldAbsent(Present(plainValue(test.value)))
+            else -> test
         }
-        if (c !is Compare) return c
-        val leftAbsent = isAbsent(c.left)
-        val rightAbsent = isAbsent(c.right)
-        if (!leftAbsent && !rightAbsent) return c
-        val equal = c.op == CompareOp.EQ
+        if (test !is Compare) return test
+        val leftAbsent = isAbsent(test.left)
+        val rightAbsent = isAbsent(test.right)
+        if (!leftAbsent && !rightAbsent) return test
+        val equal = test.op == CompareOp.EQ
         return when {
-            c.op != CompareOp.EQ && c.op != CompareOp.NE -> Never
+            test.op != CompareOp.EQ && test.op != CompareOp.NE -> Never
             leftAbsent && rightAbsent -> if (equal) Always else Never
             else -> {
-                val other = if (leftAbsent) c.right else c.left
+                val other = if (leftAbsent) test.right else test.left
                 // A literal written in the spec is always present, so it never equals an absent value.
                 if (other is Literal && other.kind != "none") return if (equal) Never else Always
                 if (equal) Not(Present(other)) else Present(other)

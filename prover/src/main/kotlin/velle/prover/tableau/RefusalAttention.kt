@@ -53,27 +53,27 @@ internal class Attended(
 )
 
 /** The names of the fields that a condition reads directly on the record that it is about (`this.amount`, and nothing reached through a link). */
-internal fun directReads(c: Condition): Set<String> {
+internal fun directReads(condition: Condition): Set<String> {
     val found = linkedSetOf<String>()
     object : Rewriter() {
-        override fun value(v: Value): Value {
-            if (v is Field && v.of is RecordValue && v.of.record is Subject) found += v.name
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (value is Field && value.of is RecordValue && value.of.record is Subject) found += value.name
+            return super.value(value)
         }
-    }.condition(c)
+    }.condition(condition)
     return found
 }
 
-/** The first read of each direct field of the record that the condition is about, by name. */
-internal fun directFields(c: Condition): Map<String, Field> {
+/** The first read of each direct field of the record that the condition is about, one for each field name, in the order first read. */
+internal fun directFields(condition: Condition): List<Field> {
     val found = linkedMapOf<String, Field>()
     object : Rewriter() {
-        override fun value(v: Value): Value {
-            if (v is Field && v.of is RecordValue && v.of.record is Subject) found.putIfAbsent(v.name, v)
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (value is Field && value.of is RecordValue && value.of.record is Subject) found.putIfAbsent(value.name, value)
+            return super.value(value)
         }
-    }.condition(c)
-    return found
+    }.condition(condition)
+    return found.values.toList()
 }
 
 /**
@@ -81,64 +81,68 @@ internal fun directFields(c: Condition): Map<String, Field> {
  * A count, a sum, a selection, a field of another record, a record held by a field, a refinement test, and the clock all make the answer no.
  * The one exception is the question whether a link of the record holds a record at all (`referredBy is some`), which the input decides.
  */
-internal fun dependsOnScalarFieldsOnly(c: Condition): Boolean = when (c) {
+internal fun dependsOnScalarFieldsOnly(condition: Condition): Boolean = when (condition) {
     Always, Never -> true
-    is And -> c.parts.all { dependsOnScalarFieldsOnly(it) }
-    is Or -> c.parts.all { dependsOnScalarFieldsOnly(it) }
-    is Not -> dependsOnScalarFieldsOnly(c.inner)
-    is Compare -> scalar(c.left) && scalar(c.right)
+    is And -> condition.parts.all { dependsOnScalarFieldsOnly(it) }
+    is Or -> condition.parts.all { dependsOnScalarFieldsOnly(it) }
+    is Not -> dependsOnScalarFieldsOnly(condition.inner)
+    is Compare -> scalar(condition.left) && scalar(condition.right)
     // Whether a link of the act holds a record is decided by the input alone, whichever record the link names, so `this.referredBy is some` reads no part of the books.
-    is Present -> scalar(c.value) || presentLink(c.value)
+    is Present -> scalar(condition.value) || presentLink(condition.value)
     else -> false
 }
 
-private fun presentLink(v: Value): Boolean =
-    v is Field && v.of is RecordValue && v.of.record is Subject && v.type.instanceShape() != null && v.type !is velle.VType.Coll && v.type !is velle.VType.CollS
+private fun presentLink(value: Value): Boolean =
+    value is Field && value.of is RecordValue && value.of.record is Subject && value.type.instanceShape() != null &&
+        value.type !is velle.VType.Coll && value.type !is velle.VType.CollS
 
-private fun scalar(v: Value): Boolean = when (v) {
+private fun scalar(value: Value): Boolean = when (value) {
     is Literal -> true
-    is Field -> v.of is RecordValue && v.of.record is Subject && v.type.instanceShape() == null && v.type !is velle.VType.Coll && v.type !is velle.VType.CollS
-    is Arithmetic -> scalar(v.left) && scalar(v.right)
-    is Call -> v.args.all { scalar(it) }
-    is Conditional -> dependsOnScalarFieldsOnly(v.condition) && scalar(v.then) && scalar(v.otherwise)
+    is Field -> value.of is RecordValue && value.of.record is Subject && value.type.instanceShape() == null &&
+        value.type !is velle.VType.Coll && value.type !is velle.VType.CollS
+    is Arithmetic -> scalar(value.left) && scalar(value.right)
+    is Call -> value.args.all { scalar(it) }
+    is Conditional -> dependsOnScalarFieldsOnly(value.condition) && scalar(value.then) && scalar(value.otherwise)
     else -> false
 }
 
 // ── Ranges ──────────────────────────────────────────────────────────────
 
-private fun numberOf(v: Value): BigDecimal? =
-    (v as? Literal)?.takeIf { it.kind == "integer" || it.kind == "decimal" }?.text?.toBigDecimalOrNull()
+private fun numberOf(value: Value): BigDecimal? =
+    (value as? Literal)?.takeIf { it.kind == "integer" || it.kind == "decimal" }?.text?.toBigDecimalOrNull()
 
 /**
  * The numbers that the condition compares the field with, when every comparison that mentions the field is a plain comparison with a number.
  * Returns null when some part of the condition reads the field in another way, because then the numbers in the condition are not the bounds.
  */
-private fun plainBounds(c: Condition, field: Field): List<BigDecimal>? {
+private fun plainBounds(conjunction: Condition, field: Field): List<BigDecimal>? {
     val bounds = mutableListOf<BigDecimal>()
     var plain = true
-    fun mentions(v: Value): Boolean {
+    fun mentions(searched: Value): Boolean {
         var hit = false
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v == field) hit = true
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value == field) hit = true
+                return super.value(value)
             }
-        }.value(v)
+        }.value(searched)
         return hit
     }
+    fun comparedNumber(comparison: Compare): BigDecimal? =
+        if (comparison.left == field) numberOf(comparison.right) else if (comparison.right == field) numberOf(comparison.left) else null
     object : Rewriter() {
-        override fun condition(c: Condition): Condition {
-            when (c) {
-                is Compare -> if (mentions(c.left) || mentions(c.right)) {
-                    val n = if (c.left == field) numberOf(c.right) else if (c.right == field) numberOf(c.left) else null
-                    if (n == null) plain = false else bounds += n
+        override fun condition(condition: Condition): Condition {
+            when (condition) {
+                is Compare -> if (mentions(condition.left) || mentions(condition.right)) {
+                    val bound = comparedNumber(condition)
+                    if (bound == null) plain = false else bounds += bound
                 }
-                is Present -> if (mentions(c.value)) plain = false
+                is Present -> if (mentions(condition.value)) plain = false
                 else -> {}
             }
-            return super.condition(c)
+            return super.condition(condition)
         }
-    }.condition(c)
+    }.condition(conjunction)
     return if (plain && bounds.isNotEmpty()) bounds.distinct().sorted() else null
 }
 
@@ -150,37 +154,42 @@ private fun plainBounds(c: Condition, field: Field): List<BigDecimal>? {
  */
 internal fun rangeOf(name: String, field: Field, conjunction: Condition, ask: (Condition) -> Boolean?): String? {
     val points = plainBounds(conjunction, field)?.takeIf { it.size <= 8 } ?: return null
-    fun lit(n: BigDecimal) = Literal(if (n.scale() <= 0) "integer" else "decimal", n.toPlainString())
-    fun cell(i: Int): Condition = when {
-        i == 0 -> Compare(CompareOp.LT, field, lit(points.first()))
-        i == 2 * points.size -> Compare(CompareOp.GT, field, lit(points.last()))
-        i % 2 == 1 -> Compare(CompareOp.EQ, field, lit(points[(i - 1) / 2]))
-        else -> And(listOf(Compare(CompareOp.GT, field, lit(points[i / 2 - 1])), Compare(CompareOp.LT, field, lit(points[i / 2]))))
+    fun literalOf(number: BigDecimal) = Literal(if (number.scale() <= 0) "integer" else "decimal", number.toPlainString())
+    fun cell(cellIndex: Int): Condition = when {
+        cellIndex == 0 -> Compare(CompareOp.LT, field, literalOf(points.first()))
+        cellIndex == 2 * points.size -> Compare(CompareOp.GT, field, literalOf(points.last()))
+        cellIndex % 2 == 1 -> Compare(CompareOp.EQ, field, literalOf(points[(cellIndex - 1) / 2]))
+        else -> And(
+            listOf(
+                Compare(CompareOp.GT, field, literalOf(points[cellIndex / 2 - 1])),
+                Compare(CompareOp.LT, field, literalOf(points[cellIndex / 2])),
+            ),
+        )
     }
-    val last = 2 * points.size
-    val possible = BooleanArray(last + 1)
-    for (i in 0..last) possible[i] = ask(cell(i)) ?: return null
+    val lastCell = 2 * points.size
+    val possible = BooleanArray(lastCell + 1)
+    for (cellIndex in 0..lastCell) possible[cellIndex] = ask(cell(cellIndex)) ?: return null
     if (possible.all { it }) return null
     if (possible.none { it }) return null
-    fun num(n: BigDecimal) = n.stripTrailingZeros().toPlainString()
+    fun printed(number: BigDecimal) = number.stripTrailingZeros().toPlainString()
     val runs = mutableListOf<String>()
-    var i = 0
-    while (i <= last) {
-        if (!possible[i]) { i++; continue }
-        var j = i
-        while (j < last && possible[j + 1]) j++
+    var runStart = 0
+    while (runStart <= lastCell) {
+        if (!possible[runStart]) { runStart++; continue }
+        var runEnd = runStart
+        while (runEnd < lastCell && possible[runEnd + 1]) runEnd++
         val lower = when {
-            i == 0 -> null
-            i % 2 == 1 -> "$name >= ${num(points[(i - 1) / 2])}"
-            else -> "$name > ${num(points[i / 2 - 1])}"
+            runStart == 0 -> null
+            runStart % 2 == 1 -> "$name >= ${printed(points[(runStart - 1) / 2])}"
+            else -> "$name > ${printed(points[runStart / 2 - 1])}"
         }
         val upper = when {
-            j == last -> null
-            j % 2 == 1 -> "$name <= ${num(points[(j - 1) / 2])}"
-            else -> "$name < ${num(points[j / 2])}"
+            runEnd == lastCell -> null
+            runEnd % 2 == 1 -> "$name <= ${printed(points[(runEnd - 1) / 2])}"
+            else -> "$name < ${printed(points[runEnd / 2])}"
         }
         runs += listOfNotNull(lower, upper).joinToString(" and ").ifEmpty { "any $name" }
-        i = j + 1
+        runStart = runEnd + 1
     }
     return runs.joinToString(" or ")
 }

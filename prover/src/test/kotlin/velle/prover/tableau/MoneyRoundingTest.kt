@@ -37,8 +37,8 @@ class MoneyRoundingTest {
     private fun money(text: String) = ExNumber(BigDecimal(text), false)
 
     private fun example(price: String, extra: String = "0.00") =
-        Example(listOf(ExampleRecord(0, "Bill", "a bill", mapOf<String, ExValue?>(
-            "price" to money(price), "extra" to money(extra), "rate" to ExNumber(BigDecimal(price), false), "count" to ExNumber(BigDecimal.ZERO, true)), emptyMap())))
+        Example(listOf(ExampleRecord(0, "Bill", "a bill", FieldValues(mapOf<String, ExValue?>(
+            "price" to money(price), "extra" to money(extra), "rate" to ExNumber(BigDecimal(price), false), "count" to ExNumber(BigDecimal.ZERO, true))), FieldValues())))
 
     private fun holds(example: Example, predicate: String): Boolean? {
         val c = conditions(predicate)

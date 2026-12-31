@@ -49,15 +49,15 @@ internal class TextClash(val tests: List<Entry>, val reason: String)
 
 internal object TextRequirements {
     /** The test that the entry holds, or null when the entry is not a test of a text against a literal piece, or `x is blank`. */
-    fun read(e: Entry, termOf: (Value) -> Value?): TextTest? {
-        val c = e.cond
-        val compare = (if (c is Not) c.inner else c) as? Compare ?: return null
+    fun read(entry: Entry, termOf: (Value) -> Value?): TextTest? {
+        val condition = entry.cond
+        val compare = (if (condition is Not) condition.inner else condition) as? Compare ?: return null
         val call = compare.left as? Call ?: return null
         val literal = (compare.right as? Literal)?.takeIf { it.kind == "boolean" } ?: return null
         if (compare.op != CompareOp.EQ && compare.op != CompareOp.NE) return null
         // The test holds when the comparison is `== true` or `!= false`, and the entry may sit under a `not`.
         val holds = (compare.op == CompareOp.EQ) == (literal.text == "true")
-        val negated = (c is Not) == holds
+        val negated = (condition is Not) == holds
         val kind = when {
             call.isBlankTest -> PieceKind.BLANK
             call.textOperator == "starts with" -> PieceKind.PREFIX
@@ -68,7 +68,7 @@ internal object TextRequirements {
         val subject = termOf(call.args[0]) ?: return null
         if (!isText(subject)) return null
         val piece = if (kind == PieceKind.BLANK) "" else (call.args[1] as? Literal)?.takeIf { it.kind == "text" }?.text ?: return null
-        return TextTest(e, subject, kind, piece, !negated)
+        return TextTest(entry, subject, kind, piece, !negated)
     }
 
     /** Whether the term is a text that the runtime tests: a text literal, or a stored value or call whose type is `text`. */
@@ -91,82 +91,102 @@ internal object TextRequirements {
         val mustNot = ArrayList<Req>()
         var blank: Req? = null
         var notBlank: Req? = null
-        for (t in tests) {
-            val r = Req(t.kind, t.piece, say(t.subject), t.entry)
+        for (test in tests) {
+            val requirement = Req(test.kind, test.piece, say(test.subject), test.entry)
             when {
-                t.kind == PieceKind.BLANK -> if (t.positive) blank = blank ?: r else notBlank = notBlank ?: r
-                t.positive -> must += r
-                else -> mustNot += r
+                test.kind == PieceKind.BLANK -> if (test.positive) blank = blank ?: requirement else notBlank = notBlank ?: requirement
+                test.positive -> must += requirement
+                else -> mustNot += requirement
             }
         }
         // A text written with pieces that is the same text: a literal run at the start is a prefix, one at the end is a suffix, and every run is a part.
-        for (m in members) {
-            val join = (m as? Call)?.takeIf { it.isJoin } ?: continue
-            val runs = join.args.map { (it as? Literal)?.takeIf { l -> l.kind == "text" }?.text }
+        for (member in members) {
+            val join = (member as? Call)?.takeIf { it.isJoin } ?: continue
+            val runs = join.args.map { argument -> (argument as? Literal)?.takeIf { it.kind == "text" }?.text }
             val who = say(join)
             runs.firstOrNull()?.let { must += Req(PieceKind.PREFIX, it, who, null) }
             runs.lastOrNull()?.let { must += Req(PieceKind.SUFFIX, it, who, null) }
             for (run in runs) if (run != null) must += Req(PieceKind.PART, run, who, null)
         }
         if (must.isEmpty() && blank == null && literal == null) return null
+        if (literal != null) literalClash(literal, must, mustNot, blank, notBlank)?.let { return it }
+        endsClash(must)?.let { return it }
+        forbiddenClash(must, mustNot)?.let { return it }
+        return blankClash(blank, must)
+    }
 
-        fun said(r: Req) = "${r.who} would have to ${r.kind.must} \"${r.piece}\""
-        fun clash(vararg reqs: Req?, reason: String) = TextClash(reqs.mapNotNull { it?.entry }.distinct(), reason)
-        fun same(a: Req, b: Req) = if (a.who == b.who) "" else ", and the two are the same text"
-        fun holds(kind: PieceKind, text: String, piece: String) = when (kind) {
-            PieceKind.PREFIX -> text.startsWith(piece)
-            PieceKind.SUFFIX -> text.endsWith(piece)
-            PieceKind.PART -> text.contains(piece)
-            PieceKind.BLANK -> text.isBlank()
+    private fun said(requirement: Req) = "${requirement.who} would have to ${requirement.kind.must} \"${requirement.piece}\""
+
+    private fun clash(vararg requirements: Req?, reason: String) = TextClash(requirements.mapNotNull { it?.entry }.distinct(), reason)
+
+    private fun same(first: Req, second: Req) = if (first.who == second.who) "" else ", and the two are the same text"
+
+    private fun holds(kind: PieceKind, text: String, piece: String) = when (kind) {
+        PieceKind.PREFIX -> text.startsWith(piece)
+        PieceKind.SUFFIX -> text.endsWith(piece)
+        PieceKind.PART -> text.contains(piece)
+        PieceKind.BLANK -> text.isBlank()
+    }
+
+    /** The text that is the literal: every piece that the text must have is checked against the literal, and so is every piece that the text must not have. */
+    private fun literalClash(literal: Literal, must: List<Req>, mustNot: List<Req>, blank: Req?, notBlank: Req?): TextClash? {
+        val value = literal.text
+        val shown = "\"$value\""
+        for (required in must) if (!holds(required.kind, value, required.piece)) {
+            return clash(required, reason = "${said(required)}, and the same text equals $shown, which does not ${required.kind.must} \"${required.piece}\"")
         }
-
-        // The text that is the literal: every piece that the text must have is checked against the literal, and so is every piece that the text must not have.
-        if (literal != null) {
-            val value = literal.text
-            val shown = "\"$value\""
-            for (r in must) if (!holds(r.kind, value, r.piece)) {
-                return clash(r, reason = "${said(r)}, and the same text equals $shown, which does not ${r.kind.must} \"${r.piece}\"")
-            }
-            for (f in mustNot) if (holds(f.kind, value, f.piece)) {
-                return clash(f, reason = "${f.who} must not ${f.kind.must} \"${f.piece}\", and the same text equals $shown, which ${f.kind.does} \"${f.piece}\"")
-            }
-            blank?.let { if (!value.isBlank()) return clash(it, reason = "${it.who} would have to be blank, and the same text equals $shown, which holds a character that is not whitespace") }
-            notBlank?.let { if (value.isBlank()) return clash(it, reason = "${it.who} must not be blank, and the same text equals $shown, which is blank") }
+        for (forbidden in mustNot) if (holds(forbidden.kind, value, forbidden.piece)) {
+            return clash(forbidden, reason = "${forbidden.who} must not ${forbidden.kind.must} \"${forbidden.piece}\", and the same text equals $shown, which ${forbidden.kind.does} \"${forbidden.piece}\"")
         }
+        blank?.let { if (!value.isBlank()) return clash(it, reason = "${it.who} would have to be blank, and the same text equals $shown, which holds a character that is not whitespace") }
+        notBlank?.let { if (value.isBlank()) return clash(it, reason = "${it.who} must not be blank, and the same text equals $shown, which is blank") }
+        return null
+    }
 
-        // Two prefixes, or two suffixes, that the text must have: the shorter must begin or end the longer.
+    /** Two prefixes, or two suffixes, that the text must have: the shorter must begin or end the longer. */
+    private fun endsClash(must: List<Req>): TextClash? {
         for (kind in listOf(PieceKind.PREFIX, PieceKind.SUFFIX)) {
-            val same = must.filter { it.kind == kind }
-            for (i in same.indices) for (j in i + 1 until same.size) {
-                val a = same[i]
-                val c = same[j]
-                val fits = if (kind == PieceKind.PREFIX) a.piece.startsWith(c.piece) || c.piece.startsWith(a.piece) else a.piece.endsWith(c.piece) || c.piece.endsWith(a.piece)
-                if (!fits) {
-                    return clash(a, c, reason = "${said(a)}, and ${said(c)}${same(a, c)}, but neither of \"${a.piece}\" and \"${c.piece}\" ${kind.does} the other")
-                }
-            }
-        }
-
-        // A piece that the text must have, and a piece that the text must not have, when the first piece holds the second.
-        for (r in must) for (f in mustNot) {
-            val breaks = when (f.kind) {
-                PieceKind.PART -> r.piece.contains(f.piece)
-                PieceKind.PREFIX -> r.kind == PieceKind.PREFIX && r.piece.startsWith(f.piece)
-                PieceKind.SUFFIX -> r.kind == PieceKind.SUFFIX && r.piece.endsWith(f.piece)
-                PieceKind.BLANK -> false
-            }
-            if (breaks) {
-                val how = if (f.kind == PieceKind.PART) PieceKind.PART else f.kind
-                return clash(r, f, reason = "${said(r)}, and ${f.who} must not ${f.kind.must} \"${f.piece}\"${same(r, f)}, but a text that ${r.kind.does} \"${r.piece}\" also ${how.does} \"${f.piece}\"")
-            }
-        }
-
-        // A blank text holds nothing but whitespace, so a piece that the text must have cannot hold any other character.
-        blank?.let { b ->
-            must.firstOrNull { !it.piece.isBlank() }?.let { r ->
-                return clash(b, r, reason = "${b.who} would have to be blank, which means that the text holds nothing but whitespace, and ${said(r)}${same(b, r)}, but \"${r.piece}\" holds a character that is not whitespace")
+            val sameKind = must.filter { it.kind == kind }
+            for (firstIndex in sameKind.indices) for (secondIndex in firstIndex + 1 until sameKind.size) {
+                pairClash(kind, sameKind[firstIndex], sameKind[secondIndex])?.let { return it }
             }
         }
         return null
+    }
+
+    private fun pairClash(kind: PieceKind, first: Req, second: Req): TextClash? {
+        val fits = if (kind == PieceKind.PREFIX) first.piece.startsWith(second.piece) || second.piece.startsWith(first.piece)
+            else first.piece.endsWith(second.piece) || second.piece.endsWith(first.piece)
+        if (fits) return null
+        return clash(first, second, reason = "${said(first)}, and ${said(second)}${same(first, second)}, but neither of \"${first.piece}\" and \"${second.piece}\" ${kind.does} the other")
+    }
+
+    /** A piece that the text must have, and a piece that the text must not have, when the first piece holds the second. */
+    private fun forbiddenClash(must: List<Req>, mustNot: List<Req>): TextClash? {
+        for (required in must) for (forbidden in mustNot) {
+            val breaks = when (forbidden.kind) {
+                PieceKind.PART -> required.piece.contains(forbidden.piece)
+                PieceKind.PREFIX -> required.kind == PieceKind.PREFIX && required.piece.startsWith(forbidden.piece)
+                PieceKind.SUFFIX -> required.kind == PieceKind.SUFFIX && required.piece.endsWith(forbidden.piece)
+                PieceKind.BLANK -> false
+            }
+            if (!breaks) continue
+            val how = if (forbidden.kind == PieceKind.PART) PieceKind.PART else forbidden.kind
+            return clash(
+                required, forbidden,
+                reason = "${said(required)}, and ${forbidden.who} must not ${forbidden.kind.must} \"${forbidden.piece}\"${same(required, forbidden)}, but a text that ${required.kind.does} \"${required.piece}\" also ${how.does} \"${forbidden.piece}\"",
+            )
+        }
+        return null
+    }
+
+    /** A blank text holds nothing but whitespace, so a piece that the text must have cannot hold any other character. */
+    private fun blankClash(blank: Req?, must: List<Req>): TextClash? {
+        if (blank == null) return null
+        val required = must.firstOrNull { !it.piece.isBlank() } ?: return null
+        return clash(
+            blank, required,
+            reason = "${blank.who} would have to be blank, which means that the text holds nothing but whitespace, and ${said(required)}${same(blank, required)}, but \"${required.piece}\" holds a character that is not whitespace",
+        )
     }
 }

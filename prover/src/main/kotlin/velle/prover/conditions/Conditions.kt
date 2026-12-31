@@ -78,28 +78,51 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
     /** A derived property's resolved expression: [value] for most properties, [condition] for a boolean one. */
     data class ResolvedDerived(val shape: String, val name: String, val value: Value?, val condition: Condition?)
 
-    private val derivedByKey: Map<Pair<String, String>, ResolvedDerived> = buildMap {
+    /** One derived property as read on one shape or refinement: the [shape] and the property's [name]. */
+    private data class DerivedProperty(val shape: String, val name: String)
+
+    /** The resolved expression of each derived property of the spec, kept under the property as read on its shape. */
+    private class ResolvedDerivedProperties {
+        private val resolvedByProperty = LinkedHashMap<DerivedProperty, ResolvedDerived>()
+
+        /** The resolved expression kept for [property], or null when there is none. */
+        fun resolvedOf(property: DerivedProperty): ResolvedDerived? = resolvedByProperty[property]
+
+        /** Keeps [resolved] for [property]. */
+        fun keep(property: DerivedProperty, resolved: ResolvedDerived) {
+            resolvedByProperty[property] = resolved
+        }
+    }
+
+    private val resolvedDerivedProperties = ResolvedDerivedProperties().apply {
         for (shape in model.shapes.keys + model.refinements.keys) {
             for (info in model.membersOf(shape).values) {
                 val prop = info.derived ?: continue
                 val boolean = info.type == velle.VType.Bool || (info.type as? velle.VType.Optional)?.inner == velle.VType.Bool
-                val (value, condition) = resolver.resolveDerived(shape, prop.expr, boolean)
-                put(shape to info.name, ResolvedDerived(shape, info.name, value, condition))
+                keep(DerivedProperty(shape, info.name), resolver.resolveDerived(shape, info.name, prop.expr, boolean))
             }
         }
     }
 
     /** The resolved expression of the derived property [name] as read on [shape], or null when there is none. */
-    fun derived(shape: String, name: String): ResolvedDerived? = derivedByKey[shape to name]
+    fun derived(shape: String, name: String): ResolvedDerived? = resolvedDerivedProperties.resolvedOf(DerivedProperty(shape, name))
 
     /** Every top-level condition of the spec. */
     val all: List<Condition> get() = refinements.map { it.condition } + rules.map { it.condition } + constraints.map { it.condition }
 
     private val expansion = Expansion(this)
-    private val expandedCache = HashMap<Condition, Condition>()
+    /** Each condition expanded so far, kept with its expansion. */
+    private class ExpandedConditions {
+        private val expansionByCondition = HashMap<Condition, Condition>()
+
+        /** The expansion kept for [condition], or the one [expanding] gives, which is then kept for the condition. */
+        fun expansionOf(condition: Condition, expanding: () -> Condition): Condition = expansionByCondition.getOrPut(condition, expanding)
+    }
+
+    private val expandedConditions = ExpandedConditions()
 
     /** The condition with every refinement name and derived property replaced by its re-anchored definition. */
-    fun expanded(condition: Condition): Condition = expandedCache.getOrPut(condition) { expansion.expand(condition) }
+    fun expanded(condition: Condition): Condition = expandedConditions.expansionOf(condition) { expansion.expand(condition) }
 
     /** The value that a rule body writes, resolved with the record that the rule is about as `this`, and expanded. */
     fun writtenValue(expr: velle.Expr, subjectShape: String, refinedAs: String? = null): Value =
@@ -121,46 +144,46 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
 /** Every unresolved condition, value, and source that appears anywhere inside this condition. */
 fun Condition.unresolvedReasons(): List<String> = buildList { collect(this@unresolvedReasons, this) }
 
-private fun collect(c: Condition, out: MutableList<String>) {
-    when (c) {
+private fun collect(condition: Condition, out: MutableList<String>) {
+    when (condition) {
         Always, Never -> {}
-        is And -> c.parts.forEach { collect(it, out) }
-        is Or -> c.parts.forEach { collect(it, out) }
-        is Not -> collect(c.inner, out)
-        is Compare -> { collect(c.left, out); collect(c.right, out) }
-        is Present -> collect(c.value, out)
-        is InRefinement -> collect(c.record, out)
-        is AtLeast -> collect(c.collection, out)
-        is AtMost -> collect(c.collection, out)
-        is UnresolvedCondition -> out.add(c.why)
-        is Defined -> { collect(c.record, out); collect(c.definition, out) }
-        is DerivedHolds -> { collect(c.field, out); collect(c.definition, out) }
+        is And -> condition.parts.forEach { collect(it, out) }
+        is Or -> condition.parts.forEach { collect(it, out) }
+        is Not -> collect(condition.inner, out)
+        is Compare -> { collect(condition.left, out); collect(condition.right, out) }
+        is Present -> collect(condition.value, out)
+        is InRefinement -> collect(condition.record, out)
+        is AtLeast -> collect(condition.collection, out)
+        is AtMost -> collect(condition.collection, out)
+        is UnresolvedCondition -> out.add(condition.why)
+        is Defined -> { collect(condition.record, out); collect(condition.definition, out) }
+        is DerivedHolds -> { collect(condition.field, out); collect(condition.definition, out) }
     }
 }
 
 /** Every unresolved condition, value, and source that appears anywhere inside this value. */
 fun Value.unresolvedReasons(): List<String> = buildList { collect(this@unresolvedReasons, this) }
 
-private fun collect(v: Value, out: MutableList<String>) {
-    when (v) {
-        is Field -> collect(v.of, out)
-        is Count -> collect(v.collection, out)
-        is Sum -> collect(v.collection, out)
-        is Arithmetic -> { collect(v.left, out); collect(v.right, out) }
-        is Call -> v.args.forEach { collect(it, out) }
-        is UnresolvedValue -> out.add(v.why)
-        is DerivedValue -> { collect(v.field, out); collect(v.definition, out) }
-        is Latest -> collect(v.collection, out)
-        is Conditional -> { collect(v.condition, out); collect(v.then, out); collect(v.otherwise, out) }
+private fun collect(value: Value, out: MutableList<String>) {
+    when (value) {
+        is Field -> collect(value.of, out)
+        is Count -> collect(value.collection, out)
+        is Sum -> collect(value.collection, out)
+        is Arithmetic -> { collect(value.left, out); collect(value.right, out) }
+        is Call -> value.args.forEach { collect(it, out) }
+        is UnresolvedValue -> out.add(value.why)
+        is DerivedValue -> { collect(value.field, out); collect(value.definition, out) }
+        is Latest -> collect(value.collection, out)
+        is Conditional -> { collect(value.condition, out); collect(value.then, out); collect(value.otherwise, out) }
         is RecordValue, is Literal, Now, Today -> {}
     }
 }
 
-private fun collect(c: Collection, out: MutableList<String>) {
-    when (val s = c.source) {
-        is Related -> collect(s.from, out)
-        is UnresolvedSource -> out.add(s.why)
+private fun collect(collection: Collection, out: MutableList<String>) {
+    when (val source = collection.source) {
+        is Related -> collect(source.from, out)
+        is UnresolvedSource -> out.add(source.why)
         is AllOf -> {}
     }
-    c.where?.let { collect(it, out) }
+    collection.where?.let { collect(it, out) }
 }

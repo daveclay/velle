@@ -35,11 +35,11 @@ data class GateDecl(val refinement: String, val kind: GateKind, val fields: Set<
 
 /** The gates that the refinements of [model] declare, in the order of the declarations. */
 fun gatesOf(model: Model): List<GateDecl> = buildList {
-    for (r in model.refinements.values) {
-        val frozen = r.members.filterIsInstance<FrozenClause>()
-        if (frozen.any { it.fields.isEmpty() }) add(GateDecl(r.name, GateKind.FROZEN, null))
-        else if (frozen.isNotEmpty()) add(GateDecl(r.name, GateKind.FROZEN, frozen.flatMap { it.fields }.toSet()))
-        if (r.members.any { it == UndeletableClause }) add(GateDecl(r.name, GateKind.UNDELETABLE, null))
+    for (refinement in model.refinements.values) {
+        val frozen = refinement.members.filterIsInstance<FrozenClause>()
+        if (frozen.any { it.fields.isEmpty() }) add(GateDecl(refinement.name, GateKind.FROZEN, null))
+        else if (frozen.isNotEmpty()) add(GateDecl(refinement.name, GateKind.FROZEN, frozen.flatMap { it.fields }.toSet()))
+        if (refinement.members.any { it == UndeletableClause }) add(GateDecl(refinement.name, GateKind.UNDELETABLE, null))
     }
 }
 

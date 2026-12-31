@@ -59,6 +59,28 @@ sealed interface RecordsConfirmation {
 }
 
 class RuntimeWitness(private val model: Model) {
+    /** The number of one record of the witness's books, as the key that the runtime's handle for the record is kept under. */
+    private data class WitnessRecordNumber(val id: Int)
+
+    /** The runtime's handle for each record of the witness that the runtime holds, kept under the record's number. */
+    private class HandleOfRecord {
+        private val handleByRecord = LinkedHashMap<WitnessRecordNumber, Long>()
+
+        /** The handle kept for the record numbered [id], or null when the runtime holds no record for it yet. */
+        fun handleOf(id: Int): Long? = handleByRecord[WitnessRecordNumber(id)]
+
+        /** Whether a handle is kept for the record numbered [id]. */
+        fun holdsRecord(id: Int): Boolean = WitnessRecordNumber(id) in handleByRecord
+
+        /** Whether [handle] is kept for some record. */
+        fun holdsHandle(handle: Long): Boolean = handle in handleByRecord.values
+
+        /** Keeps [handle] for the record numbered [id]. */
+        fun keep(id: Int, handle: Long) {
+            handleByRecord[WitnessRecordNumber(id)] = handle
+        }
+    }
+
     private val values = ExampleForVelle(model)
     private val secondsPerDay = BigDecimal(86_400)
 
@@ -193,16 +215,16 @@ class RuntimeWitness(private val model: Model) {
         val system = VelleSystem(model, startTime = (previousTick ?: clock)?.let { moment -> instantOf(moment.days) } ?: DEFAULT_MOMENT).also { started ->
             if (previousTick != null) started.setTime(clock?.let { moment -> instantOf(moment.days) } ?: DEFAULT_MOMENT)
         }
-        private val handleOfRecord = mutableMapOf<Int, Long>()
+        private val handleOfRecord = HandleOfRecord()
 
         /** Seeds every record of the books, each after the records it points at; the reason when one cannot be seeded. */
         fun seedTheBooks(): String? {
             val waiting = books.records.toMutableList()
             while (waiting.isNotEmpty()) {
-                val ready = waiting.firstOrNull { record -> record.links.values.all { linked -> linked == null || linked in handleOfRecord } }
+                val ready = waiting.firstOrNull { record -> record.links.values.all { linked -> linked == null || handleOfRecord.holdsRecord(linked) } }
                     ?: return "the books hold records that point at each other, which the runtime cannot seed one at a time"
                 val seeded = system.seed(ready.shape, suppliedFieldsOf(ready))
-                handleOfRecord[ready.id] = system.idOf(seeded)
+                handleOfRecord.keep(ready.id, system.idOf(seeded))
                 seedCapturedValues(ready, seeded)
                 waiting.remove(ready)
             }
@@ -213,7 +235,7 @@ class RuntimeWitness(private val model: Model) {
         private fun seedCapturedValues(record: ExampleRecord, seeded: velle.Ref.Persisted) {
             for (schema in model.captureSchemas) {
                 if (schema.base != record.shape && schema.base !in model.basesOf(record.shape)) continue
-                val captured = schema.props.filter { property -> record.values.containsKey(property.name) }
+                val captured = schema.props.filter { property -> property.name in record.values }
                 if (captured.isEmpty()) continue
                 system.seedCapture(seeded, schema.refinement, captured.associate { property ->
                     property.name to values.suppliedValueOf(schema.refinement, property.name, record.values[property.name])
@@ -222,7 +244,7 @@ class RuntimeWitness(private val model: Model) {
         }
 
         fun perform(move: WitnessMove): Performed = when (move) {
-            is WitnessMove.Seed -> Performed.Accepted.also { handleOfRecord[move.record.id] = system.idOf(system.seed(move.record.shape, suppliedFieldsOf(move.record))) }
+            is WitnessMove.Seed -> Performed.Accepted.also { handleOfRecord.keep(move.record.id, system.idOf(system.seed(move.record.shape, suppliedFieldsOf(move.record)))) }
             is WitnessMove.ActArrives -> commitAct(move)
             is WitnessMove.Tick -> tick(move.schedule)
         }
@@ -230,7 +252,7 @@ class RuntimeWitness(private val model: Model) {
         private fun commitAct(move: WitnessMove.ActArrives): Performed {
             val act = move.records.first()
             val actorField = model.shapes[act.shape]?.actor?.name
-            val actor = actorField?.let { field -> act.links[field]?.let { linked -> handleOfRecord[linked] } }
+            val actor = actorField?.let { field -> act.links[field]?.let { linked -> handleOfRecord.handleOf(linked) } }
             val fields = suppliedFieldsOf(act).filterKeys { field -> field != actorField }
             val result = try {
                 system.commit(act.shape, fields, partsOf(act, move.records.drop(1)), actor)
@@ -289,9 +311,9 @@ class RuntimeWitness(private val model: Model) {
 
         /** The stored fields of [record] as a caller supplies them: a value as Kotlin reads one, and a reference as the runtime's handle. */
         private fun suppliedFieldsOf(record: ExampleRecord): Map<String, Any?> {
-            val scalarFields = record.values.mapValues { (field, value) -> values.suppliedValueOf(record.shape, field, value) }
-            val references = record.links.mapValues { (_, linked) -> linked?.let { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
-            val manyReferences = record.many.mapValues { (_, held) -> held.map { id -> handleOfRecord[id] ?: PART_OF_THE_ACT } }
+            val scalarFields = record.values.associate { (field, value) -> field to values.suppliedValueOf(record.shape, field, value) }
+            val references = record.links.associate { (field, linked) -> field to linked?.let { id -> handleOfRecord.handleOf(id) ?: PART_OF_THE_ACT } }
+            val manyReferences = record.many.associate { (field, held) -> field to held.map { id -> handleOfRecord.handleOf(id) ?: PART_OF_THE_ACT } }
             return (scalarFields + references + manyReferences).filterKeys { field -> isStoredField(record.shape, field) }
         }
 
@@ -314,13 +336,13 @@ class RuntimeWitness(private val model: Model) {
 
         /** Gives each record of [expected] that the books did not hold the handle of a record the step created, in the order both were created. */
         private fun matchNewRecords(expected: List<ExampleRecord>, held: List<Long>) {
-            val newHandles = held.filter { handle -> handle !in handleOfRecord.values }.sorted()
-            val newRecords = expected.filter { record -> record.id !in handleOfRecord }
-            newRecords.zip(newHandles).forEach { (record, handle) -> handleOfRecord[record.id] = handle }
+            val newHandles = held.filter { handle -> !handleOfRecord.holdsHandle(handle) }.sorted()
+            val newRecords = expected.filter { record -> !handleOfRecord.holdsRecord(record.id) }
+            newRecords.zip(newHandles).forEach { (record, handle) -> handleOfRecord.keep(record.id, handle) }
         }
 
         private fun fieldDifference(record: ExampleRecord): String? {
-            val handle = handleOfRecord[record.id] ?: return "the runtime holds no record for ${record.shape} #${record.id}"
+            val handle = handleOfRecord.handleOf(record.id) ?: return "the runtime holds no record for ${record.shape} #${record.id}"
             for ((field, value) in record.values) {
                 if (!isStoredField(record.shape, field)) continue
                 val expected = values.suppliedValueOf(record.shape, field, value)
@@ -329,12 +351,12 @@ class RuntimeWitness(private val model: Model) {
             }
             for ((field, linked) in record.links) {
                 if (!isReference(record.shape, field)) continue
-                val expected = linked?.let { id -> handleOfRecord[id] }
+                val expected = linked?.let { id -> handleOfRecord.handleOf(id) }
                 if (system.get(handle, field) != expected) return "${record.shape} #${record.id} points through $field at another record in the runtime than in the witness"
             }
             for ((field, held) in record.many) {
                 if (!isReference(record.shape, field)) continue
-                val expected = held.mapNotNull { id -> handleOfRecord[id] }.toSet()
+                val expected = held.mapNotNull { id -> handleOfRecord.handleOf(id) }.toSet()
                 val inTheRuntime = (system.get(handle, field) as? Collection<*>).orEmpty().toSet()
                 if (inTheRuntime != expected) return "${record.shape} #${record.id} holds other records in $field in the runtime than in the witness"
             }

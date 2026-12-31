@@ -1,5 +1,6 @@
 package velle.prover.engine
 
+import velle.prover.tableau.FieldValues
 import velle.prover.conditions.Conditions
 import velle.prover.loadModel
 import velle.prover.tableau.ExNumber
@@ -61,7 +62,7 @@ class RuntimeWitnessTest {
         val (model, found) = witnessOfTheGadgets()
         val firstStep = found.steps.first()
         val gadget = firstStep.state.records.single { record -> record.shape == "Gadget" }
-        val wrongGadget = ExampleRecord(gadget.id, gadget.shape, gadget.label, mapOf("weight" to ExNumber(BigDecimal(77), true)))
+        val wrongGadget = ExampleRecord(gadget.id, gadget.shape, gadget.label, FieldValues(mapOf("weight" to ExNumber(BigDecimal(77), true))))
         val wrongState = Example(firstStep.state.records.map { record -> if (record.id == gadget.id) wrongGadget else record }, firstStep.state.now, firstStep.state.today)
         val tampered = found.copy(steps = listOf(WitnessStep(firstStep.text, wrongState, firstStep.move)) + found.steps.drop(1))
         val answer = RuntimeWitness(model).confirm(tampered, ExpectedRefusal.ByConstraint("Apply", 1))

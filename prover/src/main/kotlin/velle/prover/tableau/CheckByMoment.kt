@@ -59,7 +59,7 @@ internal fun commitReadsBooks(model: Model, movement: ConstraintMovement, bases:
     val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
     if (bases.any { it !in arrivals }) return false
     val moves = movement.moves(trigger) ?: return false
-    return moves.none { it.shape != "?" }
+    return moves.all { it.kind == ConstraintMovement.Move.Kind.UNRESOLVED }
 }
 
 /**
@@ -100,32 +100,33 @@ internal fun momentOfRule(model: Model, movement: ConstraintMovement, conditions
 class CheckByMoment(private val conditions: Conditions, private val override: Moment? = null) {
     private val model = conditions.model
     private val movement = ConstraintMovement(model, RuleWrites(model))
-    private val tableaux = HashMap<ConstraintUse, Tableau>()
+    /** The tableau made for each use of the constraints so far, kept under the use. */
+    private val tableaux = KeptAnswers<ConstraintUse, Tableau>()
 
     // Two moments that use the same constraints share one tableau.
-    private fun tableau(moment: Moment) = tableaux.getOrPut(moment.use) { Tableau(conditions, moment = moment) }
+    private fun tableau(moment: Moment) = tableaux.answerTo(moment.use) { Tableau(conditions, moment = moment) }
 
     private fun ask(site: UseSite, shape: String, condition: Condition): MomentVerdict {
         val moment = override ?: site.moment
         return MomentVerdict(site, moment, tableau(moment).canHold(shape, conditions.expanded(condition)))
     }
 
-    fun refinements(): List<CheckedItem> = conditions.refinements.map { r ->
-        val shape = r.bases.firstOrNull()
-        CheckedItem(r.name, false, r.bases, shape?.let { ask(UseSite.Definition, it, r.condition) })
+    fun refinements(): List<CheckedItem> = conditions.refinements.map { refinement ->
+        val shape = refinement.bases.firstOrNull()
+        CheckedItem(refinement.name, false, refinement.bases, shape?.let { ask(UseSite.Definition, it, refinement.condition) })
     }
 
-    fun rules(): List<CheckedItem> = conditions.rules.map { r ->
-        val shape = r.bases.firstOrNull() ?: return@map CheckedItem(r.name, true, r.bases, null)
-        val sites = sitesOfRule(model, movement, conditions, r)
-        val commit = sites.commit?.let { ask(it, shape, r.condition) }
-        val tick = sites.tick?.let { ask(it, shape, r.condition) }
-        if (r.decl.preposition == "after") return@map CheckedItem(r.name, true, r.bases, commit)
+    fun rules(): List<CheckedItem> = conditions.rules.map { rule ->
+        val shape = rule.bases.firstOrNull() ?: return@map CheckedItem(rule.name, true, rule.bases, null)
+        val sites = sitesOfRule(model, movement, conditions, rule)
+        val commit = sites.commit?.let { ask(it, shape, rule.condition) }
+        val tick = sites.tick?.let { ask(it, shape, rule.condition) }
+        if (rule.decl.preposition == "after") return@map CheckedItem(rule.name, true, rule.bases, commit)
         // The weaker moment decides: a rule that can fire at either moment can fire.
         val reported = listOfNotNull(commit, tick).minByOrNull { it.moment.use.ordinal }!!
         val tickContradiction = tick?.takeIf { override == null && it.verdict is Verdict.Contradictory }
         val written = (tickContradiction?.verdict as? Verdict.Contradictory)?.constraints.orEmpty()
-            .mapNotNull { n -> conditions.constraints.getOrNull(n - 1)?.let { "constraint $n: ${it.written}" } }
-        CheckedItem(r.name, true, r.bases, reported, tickContradiction, written, scheduleOnly = commit == null)
+            .mapNotNull { constraintNumber -> conditions.constraints.getOrNull(constraintNumber - 1)?.let { "constraint $constraintNumber: ${it.written}" } }
+        CheckedItem(rule.name, true, rule.bases, reported, tickContradiction, written, scheduleOnly = commit == null)
     }
 }

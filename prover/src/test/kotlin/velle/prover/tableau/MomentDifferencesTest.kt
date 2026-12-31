@@ -60,11 +60,11 @@ class MomentDifferencesTest {
         listOf(
             ExampleRecord(
                 0, "Job", "a job",
-                mapOf<String, ExValue?>(
+                FieldValues(mapOf<String, ExValue?>(
                     "startedAt" to startedAt, "endedAt" to endedAt, "opensAt" to opensAt, "closesAt" to closesAt,
                     "begins" to ExDate(BigDecimal.ZERO), "ends" to ExDate(BigDecimal.ZERO),
-                ),
-                emptyMap(),
+                )),
+                FieldValues(),
             ),
         ),
         now = moment("1000000"),

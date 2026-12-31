@@ -94,13 +94,35 @@ internal class CollectionBounds(
     /** The counters that the region questions add to. */
     val stats: RegionStats = RegionStats(),
 ) {
-    private val cache = HashMap<Triple<String, List<Condition>, String>, SumBounds?>()
+    /** One question for the limits on [field] for the records of [shape] that meet [parts], written about `this`. */
+    private data class SumQuestion(val shape: String, val parts: List<Condition>, val field: String)
+
+    /** One question whether no record of [shape] can meet all of [parts], written about `this`. */
+    private data class EmptinessQuestion(val shape: String, val parts: List<Condition>)
+
+    /** The answer to each question of one kind answered so far, kept under its question. An answer may be null, and a null answer is kept too. */
+    private class KeptRegionAnswers<Question, Answer> {
+        private val answerByQuestion = HashMap<Question, Answer?>()
+
+        /** Whether an answer to [question] is kept. */
+        fun isAnswered(question: Question): Boolean = question in answerByQuestion
+
+        /** The answer kept for [question], or null when the answer is null or none is kept. */
+        fun answerTo(question: Question): Answer? = answerByQuestion[question]
+
+        /** Keeps [answer] for [question]. */
+        fun keep(question: Question, answer: Answer?) {
+            answerByQuestion[question] = answer
+        }
+    }
+
+    private val sumAnswers = KeptRegionAnswers<SumQuestion, SumBounds>()
     private var asking = false
 
     /** The number of region side questions that the current question may still ask, and whether the questions asked now count against that number. */
     private var budget = REGION_BUDGET
     private var countingRegionQuestions = false
-    private val emptiness = HashMap<Pair<String, List<Condition>>, List<Int>?>()
+    private val emptinessAnswers = KeptRegionAnswers<EmptinessQuestion, List<Int>>()
 
     /** Called when a new main question starts, so that every question gets the same number of region side questions. */
     fun beginQuestion() { budget = REGION_BUDGET }
@@ -113,11 +135,11 @@ internal class CollectionBounds(
         if (asking) return null
         val shape = collection.elementShape
         val parts = ownFieldParts(collection)
-        val key = Triple(shape, parts, field)
-        if (key in cache) return cache[key]
+        val question = SumQuestion(shape, parts, field)
+        if (sumAnswers.isAnswered(question)) return sumAnswers.answerTo(question)
         asking = true
         try {
-            return find(shape, parts, field, collection.where != null).also { cache[key] = it }
+            return find(shape, parts, field, collection.where != null).also { bounds -> sumAnswers.keep(question, bounds) }
         } finally {
             asking = false
         }
@@ -136,8 +158,8 @@ internal class CollectionBounds(
         var upper = upperLimit(shape, parts, value, numbers)
         if (!present) {
             // An element without the field adds nothing, which is the same as adding zero.
-            lower = lower?.let { if (it.value > Rational.ZERO || (it.value.isZero && it.strict)) Limit(Rational.ZERO, false, it.constraints, clamped = true) else it }
-            upper = upper?.let { if (it.value < Rational.ZERO || (it.value.isZero && it.strict)) Limit(Rational.ZERO, false, it.constraints, clamped = true) else it }
+            lower = lower?.let { limit -> if (limit.value > Rational.ZERO || (limit.value.isZero && limit.strict)) Limit(Rational.ZERO, false, limit.constraints, clamped = true) else limit }
+            upper = upper?.let { limit -> if (limit.value < Rational.ZERO || (limit.value.isZero && limit.strict)) Limit(Rational.ZERO, false, limit.constraints, clamped = true) else limit }
         }
         return SumBounds(field, shape, value, present, lower, upper, usesFilter = hasFilter)
     }
@@ -159,13 +181,16 @@ internal class CollectionBounds(
      */
     fun regionEmpty(shape: String, parts: List<Condition>): List<Int>? {
         if (asking) return null
-        val key = shape to parts
-        if (key in emptiness) return emptiness[key]
+        val question = EmptinessQuestion(shape, parts)
+        if (emptinessAnswers.isAnswered(question)) return emptinessAnswers.answerTo(question)
         asking = true
         countingRegionQuestions = true
         try {
-            return proves(shape, parts).also { emptiness[key] = it; if (it != null) stats.emptyRegions++ }
-        } catch (e: BudgetExhausted) {
+            return proves(shape, parts).also { constraintNumbers ->
+                emptinessAnswers.keep(question, constraintNumbers)
+                if (constraintNumbers != null) stats.emptyRegions++
+            }
+        } catch (exhausted: BudgetExhausted) {
             stats.budgetHits++
             return null
         } finally {
@@ -180,13 +205,13 @@ internal class CollectionBounds(
      */
     fun regionSumBounds(shape: String, parts: List<Condition>, field: String): SumBounds? {
         if (asking) return null
-        val key = Triple(shape, parts, field)
-        if (key in cache) return cache[key]
+        val question = SumQuestion(shape, parts, field)
+        if (sumAnswers.isAnswered(question)) return sumAnswers.answerTo(question)
         asking = true
         countingRegionQuestions = true
         try {
-            return find(shape, parts, field, parts.isNotEmpty()).also { cache[key] = it }
-        } catch (e: BudgetExhausted) {
+            return find(shape, parts, field, parts.isNotEmpty()).also { bounds -> sumAnswers.keep(question, bounds) }
+        } catch (exhausted: BudgetExhausted) {
             stats.budgetHits++
             return null
         } finally {
@@ -211,8 +236,8 @@ internal class CollectionBounds(
         val parts = if (where is And) where.parts else listOf(where)
         val kept = parts.filter { part -> part.unresolvedReasons().isEmpty() && !readsOuterRecord(shape, part) }
         val aboutThis = object : Rewriter() {
-            override fun value(v: Value): Value =
-                if (v is RecordValue && v.record is Element && v.record.up == depth - 1) RecordValue(Subject(shape)) else super.value(v)
+            override fun value(value: Value): Value =
+                if (value is RecordValue && value.record is Element && value.record.up == depth - 1) RecordValue(Subject(shape)) else super.value(value)
         }
         fun about(part: Condition) = aboutThis.collection(Collection(AllOf(shape), shape, part)).where!!
         val positive = kept.map { about(it) }
@@ -224,12 +249,12 @@ internal class CollectionBounds(
     private fun readsOuterRecord(shape: String, part: Condition): Boolean {
         var outer = false
         val finder = object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is RecordValue) {
-                    val r = v.record
-                    if (r is Placeholder || r is Subject || (r is Element && r.up >= depth)) outer = true
+            override fun value(value: Value): Value {
+                if (value is RecordValue) {
+                    val record = value.record
+                    if (record is Placeholder || record is Subject || (record is Element && record.up >= depth)) outer = true
                 }
-                return super.value(v)
+                return super.value(value)
             }
         }
         // Wrapping the part in a collection of its own puts the part one level deep, so that the element of the filter is `Element(0)`.
@@ -239,46 +264,48 @@ internal class CollectionBounds(
 
     private fun lowerLimit(shape: String, parts: List<Condition>, value: Value, numbers: List<Literal>): Limit? {
         // The highest number is tried first, because a higher lower limit is stronger.
-        for (n in numbers.sortedByDescending { number(it) }) {
-            proves(shape, parts + Compare(CompareOp.LE, value, n))?.let { return Limit(number(n), true, it) }
-            proves(shape, parts + Compare(CompareOp.LT, value, n))?.let { return Limit(number(n), false, it) }
+        for (literal in numbers.sortedByDescending { number(it) }) {
+            proves(shape, parts + Compare(CompareOp.LE, value, literal))?.let { return Limit(number(literal), true, it) }
+            proves(shape, parts + Compare(CompareOp.LT, value, literal))?.let { return Limit(number(literal), false, it) }
         }
         return null
     }
 
     private fun upperLimit(shape: String, parts: List<Condition>, value: Value, numbers: List<Literal>): Limit? {
-        for (n in numbers.sortedBy { number(it) }) {
-            proves(shape, parts + Compare(CompareOp.GE, value, n))?.let { return Limit(number(n), true, it) }
-            proves(shape, parts + Compare(CompareOp.GT, value, n))?.let { return Limit(number(n), false, it) }
+        for (literal in numbers.sortedBy { number(it) }) {
+            proves(shape, parts + Compare(CompareOp.GE, value, literal))?.let { return Limit(number(literal), true, it) }
+            proves(shape, parts + Compare(CompareOp.GT, value, literal))?.let { return Limit(number(literal), false, it) }
         }
         return null
     }
 
-    private fun number(l: Literal) = Rational.of(BigDecimal(l.text))
+    private fun number(literal: Literal) = Rational.of(BigDecimal(literal.text))
 
     /** Zero, and the number literals that a constraint about [shape] or one of [parts] compares with the field [field]. */
     private fun candidates(shape: String, parts: List<Condition>, field: String): List<Literal> {
         val found = LinkedHashMap<Rational, Literal>()
         found[Rational.ZERO] = ZERO
         val reader = object : Rewriter() {
-            override fun condition(c: Condition): Condition {
-                if (c is Compare && (mentions(c.left, field) || mentions(c.right, field))) {
-                    for (side in listOf(c.left, c.right)) {
-                        if (side is Literal && side.kind in NUMBERS && runCatching { number(side) }.isSuccess) found.putIfAbsent(number(side), side)
-                    }
+            override fun condition(condition: Condition): Condition {
+                if (condition is Compare && (mentions(condition.left, field) || mentions(condition.right, field))) {
+                    for (side in listOf(condition.left, condition.right)) addNumber(side)
                 }
-                return super.condition(c)
+                return super.condition(condition)
+            }
+
+            private fun addNumber(side: Value) {
+                if (side is Literal && side.kind in NUMBERS && runCatching { number(side) }.isSuccess) found.putIfAbsent(number(side), side)
             }
         }
-        for (p in parts) reader.condition(p)
-        for (p in constraints.appliesTo(conditions.model, shape)) reader.condition(p.negated)
+        for (part in parts) reader.condition(part)
+        for (constraint in constraints.appliesTo(conditions.model, shape)) reader.condition(constraint.negated)
         return found.values.take(MAX_NUMBERS)
     }
 
-    private fun mentions(v: Value, field: String): Boolean = when (v) {
-        is Field -> v.name == field
-        is DerivedValue -> mentions(v.field, field)
-        is Arithmetic -> mentions(v.left, field) || mentions(v.right, field)
+    private fun mentions(value: Value, field: String): Boolean = when (value) {
+        is Field -> value.name == field
+        is DerivedValue -> mentions(value.field, field)
+        is Arithmetic -> mentions(value.left, field) || mentions(value.right, field)
         else -> false
     }
 
@@ -290,8 +317,8 @@ internal class CollectionBounds(
         val where = collection.where ?: return emptyList()
         val shape = collection.elementShape
         val aboutThis = object : Rewriter() {
-            override fun value(v: Value): Value =
-                if (v is RecordValue && v.record is Element && v.record.up == depth - 1) RecordValue(Subject(shape)) else super.value(v)
+            override fun value(value: Value): Value =
+                if (value is RecordValue && value.record is Element && value.record.up == depth - 1) RecordValue(Subject(shape)) else super.value(value)
         }
         val rewritten = aboutThis.collection(Collection(AllOf(shape), shape, where)).where ?: return emptyList()
         val parts = if (rewritten is And) rewritten.parts else listOf(rewritten)
@@ -316,7 +343,7 @@ private class KnownElements(val nodes: List<Int>, val values: List<Value>, val c
  * elimination, and each fact carries a note that the explanation of a clash prints.
  */
 internal class CollectionFacts(
-    private val b: Branch,
+    private val branch: Branch,
     private val entries: List<Entry>,
     private val linearizer: Linearizer,
     /** Whether a value is certainly present in the branch. */
@@ -335,27 +362,30 @@ internal class CollectionFacts(
         sumFacts(facts, known().filter { it.value is Sum }, row)
         countFacts(facts, known(), row)
         if (!useRegions) return emptyList()
-        return Regions(b, entries, linearizer, isPresent).addTo(facts, known, row)
+        return Regions(branch, entries, linearizer, isPresent).addTo(facts, known, row)
     }
 
     // ── Counts ──────────────────────────────────────────────────────────────
 
+    /** One limit on a count that the branch holds: the [limit], the [collection] counted, and whether the count is [atLeast] the limit or at most the limit. */
+    private data class CountLimit(val limit: Long, val collection: Collection, val atLeast: Boolean)
+
     private fun countFacts(facts: MutableList<Fact>, atoms: List<Atom>, row: (Lin, Boolean, Int) -> Row) {
-        for (a in atoms.filter { it.value is Count }) {
-            val i = facts.size
-            facts.add(Fact(null, "a count is never negative", listOf(row(Lin(Kind.NUM, Rational.ZERO, mapOf(a to Rational.ONE)), false, i))))
+        for (countAtom in atoms.filter { it.value is Count }) {
+            val factNumber = facts.size
+            facts.add(Fact(null, "a count is never negative", listOf(row(Lin.ofAtom(Kind.NUM, countAtom), false, factNumber))))
         }
-        for (e in entries) {
-            val (n, collection, atLeast) = when (val c = e.cond) {
-                is AtLeast -> Triple(c.n, c.collection, true)
-                is AtMost -> Triple(c.n, c.collection, false)
+        for (entry in entries) {
+            val (limitNumber, collection, atLeast) = when (val condition = entry.cond) {
+                is AtLeast -> CountLimit(condition.count, condition.collection, atLeast = true)
+                is AtMost -> CountLimit(condition.count, condition.collection, atLeast = false)
                 else -> continue
             }
-            val a = atoms.firstOrNull { it.value == Count(collection) } ?: continue
-            val i = facts.size
-            val count = Lin(Kind.NUM, Rational.ZERO, mapOf(a to Rational.ONE))
-            val bound = Lin(Kind.NUM, Rational.of(n), emptyMap())
-            facts.add(Fact(e, null, listOf(row(if (atLeast) count - bound else bound - count, false, i))))
+            val countAtom = atoms.firstOrNull { it.value == Count(collection) } ?: continue
+            val factNumber = facts.size
+            val count = Lin.ofAtom(Kind.NUM, countAtom)
+            val bound = Lin.constant(Kind.NUM, Rational.of(limitNumber))
+            facts.add(Fact(entry, null, listOf(row(if (atLeast) count - bound else bound - count, false, factNumber))))
         }
     }
 
@@ -370,7 +400,7 @@ internal class CollectionFacts(
      * (a strict limit from a constraint, for example) can make the whole total strict.
      */
     private fun sumFacts(facts: MutableList<Fact>, sums: List<Atom>, row: (Lin, Boolean, Int) -> Row) {
-        val bounds = b.bounds ?: return
+        val bounds = branch.bounds ?: return
         for (atom in sums) {
             val sum = atom.value as Sum
             val field = sum.field ?: continue
@@ -379,37 +409,49 @@ internal class CollectionFacts(
             val total = linearizer.lin(sum) ?: continue
             val count = linearizer.lin(Count(sum.collection)) ?: continue
             val elements = if (limits.present) knownElements(sum.collection, limits) else null
-            val totalText = b.say(sum)
-            val countText = b.say(Count(sum.collection))
-
-            fun add(limit: Limit, lower: Boolean) {
-                val sign = if (lower) Rational.ONE else -Rational.ONE
-                val reason = limitReason(limits, limit, lower)
-                // lower: total - lo * count >= 0. upper: hi * count - total >= 0.
-                val base = (total - count.scaled(limit.value)).scaled(sign)
-                val op = if (lower) ">=" else "<="
-                val i = facts.size
-                facts.add(Fact(null, "$totalText $op ${limit.value.toPlain()} * $countText, because $reason", listOf(row(base, false, i)), limit.constraints))
-                if (elements == null || elements.nodes.isEmpty()) return
-                // Take the known elements out of both the total and the count.
-                var rest = total
-                for (v in elements.values) rest -= linearizer.lin(v) ?: return
-                val others = count - Lin(Kind.NUM, Rational.of(elements.nodes.size.toLong()), emptyMap())
-                val withElements = (rest - others.scaled(limit.value)).scaled(sign)
-                val names = elements.nodes.joinToString(", ") { b.nodes.getValue(it).name }
-                val j = facts.size
-                facts.add(
-                    Fact(
-                        elements.cause,
-                        "$totalText $op the ${limits.field} of $names plus ${limit.value.toPlain()} for each other record in the collection, because $reason",
-                        listOf(row(withElements, false, j)),
-                        limit.constraints,
-                    ),
-                )
-            }
-            limits.lower?.let { add(it, lower = true) }
-            limits.upper?.let { add(it, lower = false) }
+            val boundedSum = BoundedSum(limits, total, count, elements, branch.say(sum), branch.say(Count(sum.collection)))
+            limits.lower?.let { addLimitFacts(facts, row, boundedSum, it, lower = true) }
+            limits.upper?.let { addLimitFacts(facts, row, boundedSum, it, lower = false) }
         }
+    }
+
+    /** One sum whose elements have limits: its total and count as linear expressions, the known elements, and the words that name the total and the count. */
+    private class BoundedSum(
+        val limits: SumBounds,
+        val total: Lin,
+        val count: Lin,
+        val elements: KnownElements?,
+        val totalText: String,
+        val countText: String,
+    )
+
+    /** Adds the fact that one limit gives about the total, and the stronger fact that also counts the known elements when the sketch holds some. */
+    private fun addLimitFacts(facts: MutableList<Fact>, row: (Lin, Boolean, Int) -> Row, sum: BoundedSum, limit: Limit, lower: Boolean) {
+        val limits = sum.limits
+        val sign = if (lower) Rational.ONE else -Rational.ONE
+        val reason = limitReason(limits, limit, lower)
+        // lower: total - lo * count >= 0. upper: hi * count - total >= 0.
+        val base = (sum.total - sum.count.scaled(limit.value)).scaled(sign)
+        val op = if (lower) ">=" else "<="
+        val baseFactNumber = facts.size
+        facts.add(Fact(null, "${sum.totalText} $op ${limit.value.toPlain()} * ${sum.countText}, because $reason", listOf(row(base, false, baseFactNumber)), limit.constraints))
+        val elements = sum.elements
+        if (elements == null || elements.nodes.isEmpty()) return
+        // Take the known elements out of both the total and the count.
+        var rest = sum.total
+        for (elementValue in elements.values) rest -= linearizer.lin(elementValue) ?: return
+        val others = sum.count - Lin.constant(Kind.NUM, Rational.of(elements.nodes.size.toLong()))
+        val withElements = (rest - others.scaled(limit.value)).scaled(sign)
+        val names = elements.nodes.joinToString(", ") { branch.nodes.getValue(it).name }
+        val elementsFactNumber = facts.size
+        facts.add(
+            Fact(
+                elements.cause,
+                "${sum.totalText} $op the ${limits.field} of $names plus ${limit.value.toPlain()} for each other record in the collection, because $reason",
+                listOf(row(withElements, false, elementsFactNumber)),
+                limit.constraints,
+            ),
+        )
     }
 
     /**
@@ -417,16 +459,16 @@ internal class CollectionFacts(
      * each one is known to be different from the others. Returns null when the collection has no source that the sketch can read.
      */
     private fun knownElements(collection: Collection, limits: SumBounds): KnownElements? {
-        val coll = b.resolveSource(collection, create = false) ?: return null
+        val source = branch.resolveSource(collection, create = false) ?: return null
         val chosen = ArrayList<Int>()
-        for (y in b.members(coll)) {
-            if (!b.meets(coll, y)) continue
-            if (chosen.all { b.isDistinct(it, y) }) chosen.add(y)
+        for (member in branch.members(source)) {
+            if (!branch.meets(source, member)) continue
+            if (chosen.all { branch.isDistinct(it, member) }) chosen.add(member)
         }
-        val values = chosen.map { b.canonicalValue(Grounder(subject = b.placeholder(it)).value(limits.value), create = false) }
+        val values = chosen.map { branch.canonicalValue(Grounder(subject = branch.placeholder(it)).value(limits.value), create = false) }
         // A shape that differs from the collection's shape would read other fields, so the elements must be records of the same shape.
-        if (chosen.any { b.nodes.getValue(it).shape != coll.elementShape }) return null
-        return KnownElements(chosen, values, chosen.firstNotNullOfOrNull { b.creatorOf(it) })
+        if (chosen.any { branch.nodes.getValue(it).shape != source.elementShape }) return null
+        return KnownElements(chosen, values, chosen.firstNotNullOfOrNull { branch.creatorOf(it) })
     }
 }
 

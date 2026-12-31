@@ -13,6 +13,9 @@ import velle.prover.conditions.and
 import velle.prover.conditions.mayBeAbsent
 import velle.prover.conditions.or
 
+/** A difference of two moments that a condition reads, and the fact that ties the truncated difference to the exact one. */
+internal data class MomentDifferenceFact(val difference: Arithmetic, val fact: Condition)
+
 /**
  * Velle's runtime and Velle's Z3 translation both cut the difference of two date-times, and the difference of two times of day, toward zero to
  * whole seconds (`Duration.between(r, l)` with the part of a second dropped). A date-time can hold a part of a second, so the cut difference is not
@@ -41,41 +44,41 @@ internal object MomentDifferences {
     /** The fact in words, for the explanation of a verdict that rests on the fact. */
     const val MEANING = "the difference of two moments is cut toward zero to whole seconds"
 
-    /** Whether [v] is a difference of two date-times or of two times of day, which the runtime cuts to whole seconds. */
-    fun isDifference(v: Value): Boolean {
-        if (v !is Arithmetic || v.op != "-") return false
-        val l = Linearizer().lin(v.left) ?: return false
-        val r = Linearizer().lin(v.right) ?: return false
-        return l.kind == r.kind && (l.kind == Kind.DATETIME || l.kind == Kind.TIME)
+    /** Whether [value] is a difference of two date-times or of two times of day, which the runtime cuts to whole seconds. */
+    fun isDifference(value: Value): Boolean {
+        if (value !is Arithmetic || value.op != "-") return false
+        val left = Linearizer().lin(value.left) ?: return false
+        val right = Linearizer().lin(value.right) ?: return false
+        return left.kind == right.kind && (left.kind == Kind.DATETIME || left.kind == Kind.TIME)
     }
 
     /** The first [LIMIT] distinct differences that [parts] read outside the `where` of a collection, each with its fact. */
-    fun factsFor(parts: List<Condition>): List<Pair<Arithmetic, Condition>> {
+    fun factsFor(parts: List<Condition>): List<MomentDifferenceFact> {
         val found = LinkedHashSet<Arithmetic>()
         val finder = object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is Arithmetic && depth == 0 && isDifference(v)) found.add(v)
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Arithmetic && depth == 0 && isDifference(value)) found.add(value)
+                return super.value(value)
             }
         }
         parts.forEach { finder.condition(it) }
-        return found.take(LIMIT).map { it to fact(it) }
+        return found.take(LIMIT).map { difference -> MomentDifferenceFact(difference, fact(difference)) }
     }
 
-    private fun fact(t: Arithmetic): Condition {
-        val d = Arithmetic(EXACT_MINUS, t.left, t.right)
+    private fun fact(truncated: Arithmetic): Condition {
+        val exact = Arithmetic(EXACT_MINUS, truncated.left, truncated.right)
         val second = Literal("duration", "1 seconds")
         val zero = Literal("duration", "0 days")
-        val above: Value = Arithmetic("+", t, second)
-        val below: Value = Arithmetic("-", t, second)
-        fun cmp(op: CompareOp, l: Value, r: Value) = Compare(op, l, r)
+        val above: Value = Arithmetic("+", truncated, second)
+        val below: Value = Arithmetic("-", truncated, second)
+        fun cmp(op: CompareOp, left: Value, right: Value) = Compare(op, left, right)
         val whenPresent = or(
             listOf(
-                and(listOf(cmp(CompareOp.GE, d, zero), cmp(CompareOp.LE, t, d), cmp(CompareOp.LT, d, above))),
-                and(listOf(cmp(CompareOp.LT, d, zero), cmp(CompareOp.LT, below, d), cmp(CompareOp.LE, d, t))),
+                and(listOf(cmp(CompareOp.GE, exact, zero), cmp(CompareOp.LE, truncated, exact), cmp(CompareOp.LT, exact, above))),
+                and(listOf(cmp(CompareOp.LT, exact, zero), cmp(CompareOp.LT, below, exact), cmp(CompareOp.LE, exact, truncated))),
             ),
         )
-        if (!mayBeAbsent(t)) return whenPresent
-        return or(listOf(and(listOf(Not(Present(d)), Not(Present(t)))), whenPresent))
+        if (!mayBeAbsent(truncated)) return whenPresent
+        return or(listOf(and(listOf(Not(Present(exact)), Not(Present(truncated)))), whenPresent))
     }
 }

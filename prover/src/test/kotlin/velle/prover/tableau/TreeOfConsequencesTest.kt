@@ -105,8 +105,8 @@ class TreeOfConsequencesTest {
         val f = only(overdraft, "ApplyWithdrawal", RefusalKind.SAFE)
         assertTrue("OpenOverdraft" in f.reason && "CoverShortfall" in f.reason, f.reason)
         // The hand-built run: a withdrawal of 20 from an account holding 5 ends allowed.
-        val account = ExampleRecord(0, "Account", "the account", mapOf("owner" to ExText("x"), "balance" to n(5)))
-        val withdrawal = ExampleRecord(1, "Withdrawal", "the withdrawal", mapOf("amount" to n(20)), mapOf("account" to 0))
+        val account = ExampleRecord(0, "Account", "the account", FieldValues(mapOf("owner" to ExText("x"), "balance" to n(5))))
+        val withdrawal = ExampleRecord(1, "Withdrawal", "the withdrawal", FieldValues(mapOf("amount" to n(20))), FieldValues(mapOf("account" to 0)))
         val r = run(overdraft, listOf(account), listOf(withdrawal))
         allowed(r)
         assertEquals(listOf("ApplyWithdrawal", "OpenOverdraft", "CoverShortfall"), r.firings.map { it.rule })
@@ -127,7 +127,7 @@ class TreeOfConsequencesTest {
     fun `a consequence that fires for the record that the rule creates is followed`() {
         val f = only(hold, "MakeHold", RefusalKind.SAFE)
         assertTrue("Clamp" in f.reason, f.reason)
-        val r = run(hold, emptyList(), listOf(ExampleRecord(1, "Reserve", "the reservation", mapOf("slot" to n(-3)))))
+        val r = run(hold, emptyList(), listOf(ExampleRecord(1, "Reserve", "the reservation", FieldValues(mapOf("slot" to n(-3))))))
         allowed(r)
         assertEquals(listOf("MakeHold", "Clamp"), r.firings.map { it.rule })
     }
@@ -148,8 +148,8 @@ class TreeOfConsequencesTest {
     fun `two sibling consequences, one that breaks and one that repairs, end allowed in any order`() {
         val spec = siblings + "rule Flag when Negative { flagged = true }\nrule Note when Negative { noted = true }"
         only(spec, "Fee", RefusalKind.SAFE)
-        val account = ExampleRecord(0, "Account", "the account", mapOf("balance" to n(3), "flagged" to ExBool(false), "noted" to ExBool(false)))
-        allowed(run(spec, listOf(account), listOf(ExampleRecord(1, "Charge", "the charge", emptyMap(), mapOf("account" to 0)))))
+        val account = ExampleRecord(0, "Account", "the account", FieldValues(mapOf("balance" to n(3), "flagged" to ExBool(false), "noted" to ExBool(false))))
+        allowed(run(spec, listOf(account), listOf(ExampleRecord(1, "Charge", "the charge", FieldValues(), FieldValues(mapOf("account" to 0))))))
     }
 
     @Test
@@ -182,8 +182,8 @@ class TreeOfConsequencesTest {
     fun `a rule that fires a second time for the same record is followed within the depth bound`() {
         val f = only(bounce, "Set", RefusalKind.SAFE)
         assertTrue(f.reason.contains("Out") && f.reason.contains("Back"), f.reason)
-        val books = ExampleRecord(0, "Target", "the target", mapOf("x" to ExBool(false), "y" to ExBool(false), "w" to ExBool(true), "seen" to ExBool(false)))
-        val r = run(bounce, listOf(books), listOf(ExampleRecord(1, "Poke", "the poke", emptyMap(), mapOf("target" to 0))))
+        val books = ExampleRecord(0, "Target", "the target", FieldValues(mapOf("x" to ExBool(false), "y" to ExBool(false), "w" to ExBool(true), "seen" to ExBool(false))))
+        val r = run(bounce, listOf(books), listOf(ExampleRecord(1, "Poke", "the poke", FieldValues(), FieldValues(mapOf("target" to 0)))))
         allowed(r)
         assertEquals(listOf("Set", "Out", "Back", "Out"), r.firings.map { it.rule })
     }
@@ -279,18 +279,18 @@ class TreeOfConsequencesTest {
     }
 
     private fun permit(quota: Int, used: Int, suspended: Boolean) =
-        ExampleRecord(0, "Permit", "the permit", mapOf("holder" to ExText("h"), "quota" to n(quota), "used" to n(used), "suspended" to ExBool(suspended)))
+        ExampleRecord(0, "Permit", "the permit", FieldValues(mapOf("holder" to ExText("h"), "quota" to n(quota), "used" to n(used), "suspended" to ExBool(suspended))))
 
     @Test
     fun `the permit reset that reinstates a suspended permit ends allowed`() {
-        val r = runFile("examples/permit-quota-boundary.velle", listOf(permit(3, 5, true)), listOf(ExampleRecord(1, "Reset", "the reset", emptyMap(), mapOf("permit" to 0))))
+        val r = runFile("examples/permit-quota-boundary.velle", listOf(permit(3, 5, true)), listOf(ExampleRecord(1, "Reset", "the reset", FieldValues(), FieldValues(mapOf("permit" to 0)))))
         allowed(r)
         assertEquals(listOf("ApplyReset", "Reinstate"), r.firings.map { it.rule })
     }
 
     @Test
     fun `an entry that stays within the quota ends allowed, and an entry that reaches the quota is refused only by constraint 2`() {
-        val entry = listOf(ExampleRecord(1, "Entry", "the entry", emptyMap(), mapOf("permit" to 0)))
+        val entry = listOf(ExampleRecord(1, "Entry", "the entry", FieldValues(), FieldValues(mapOf("permit" to 0))))
         allowed(runFile("examples/permit-quota-boundary.velle", listOf(permit(3, 1, false)), entry))
         val r = runFile("examples/permit-quota-boundary.velle", listOf(permit(3, 2, false)), entry)
         val settled = assertIs<TransactionResult.Settled>(r, r.report())
@@ -301,8 +301,8 @@ class TreeOfConsequencesTest {
     fun `admitting a member ends allowed, with the welcome note created by the consequence`() {
         // The run does not read the compact `for` creation form, so the welcome note is written out in full for this hand-built run.
         val text = File("../examples/membership/membership.velle").readText().replace("WelcomeNote for this sentOn: now", "WelcomeNote from { member: this, sentOn: now }")
-        val plan = ExampleRecord(0, "Plan", "the plan", mapOf("name" to ExText("basic"), "price" to n(10)))
-        val signUp = ExampleRecord(1, "SignUp", "the sign-up", mapOf("name" to ExText("a"), "signupEmail" to ExText("a@b.c")), mapOf("plan" to 0))
+        val plan = ExampleRecord(0, "Plan", "the plan", FieldValues(mapOf("name" to ExText("basic"), "price" to n(10))))
+        val signUp = ExampleRecord(1, "SignUp", "the sign-up", FieldValues(mapOf("name" to ExText("a"), "signupEmail" to ExText("a@b.c"))), FieldValues(mapOf("plan" to 0)))
         val clock = ExDateTime(BigDecimal("100.5")) to ExDate(BigDecimal(100))
         val r = TransactionRun(Conditions(Model(Parser.parse(text)), readHeld = true)).run(Example(listOf(plan), now = clock.first, today = clock.second), TransactionStart.Arrival(listOf(signUp)))
         allowed(r)
@@ -311,7 +311,7 @@ class TreeOfConsequencesTest {
 
     @Test
     fun `a visit is given a room and an intake form in the same transaction`() {
-        val r = runFile("examples/visit-sibling-intake.velle", emptyList(), listOf(ExampleRecord(0, "Visit", "the visit", mapOf("patient" to ExText("p"), "reason" to ExText("r")))))
+        val r = runFile("examples/visit-sibling-intake.velle", emptyList(), listOf(ExampleRecord(0, "Visit", "the visit", FieldValues(mapOf("patient" to ExText("p"), "reason" to ExText("r"))))))
         allowed(r)
         assertEquals(setOf("AssignRoom", "OpenIntake"), r.firings.map { it.rule }.toSet())
     }

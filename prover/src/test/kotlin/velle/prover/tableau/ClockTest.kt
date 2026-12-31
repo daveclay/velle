@@ -45,7 +45,7 @@ class ClockTest {
         val conditions = Conditions(Model(Parser.parse("$spec\nshape Probe = Visit where d == today")))
         val evaluator = Evaluator(conditions)
         val condition = conditions.expanded(conditions.refinement("Probe")!!.condition)
-        val record = ExampleRecord(0, "Visit", "a visit", mapOf("d" to ExDate(BigDecimal(100)), "t" to ExDateTime(BigDecimal("100.5"))))
+        val record = ExampleRecord(0, "Visit", "a visit", FieldValues(mapOf("d" to ExDate(BigDecimal(100)), "t" to ExDateTime(BigDecimal("100.5")))))
         assertEquals(true, evaluator.holds(Example(listOf(record), ExDateTime(BigDecimal("100.5")), ExDate(BigDecimal(100))), 0, condition))
         assertNull(evaluator.holds(Example(listOf(record), ExDateTime(BigDecimal("101.5")), ExDate(BigDecimal(100))), 0, condition))
         assertTrue("now falls in" in evaluator.why.orEmpty(), evaluator.why)

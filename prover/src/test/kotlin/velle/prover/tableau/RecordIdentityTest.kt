@@ -218,7 +218,7 @@ class RecordIdentityTest {
     // ── The independent evaluator ───────────────────────────────────────────
 
     private fun member(id: Int, referrer: Int?, buddy: Int) =
-        ExampleRecord(id, "Member", "a member", mapOf("name" to ExText("m$id")), mapOf("referrer" to referrer, "buddy" to buddy, "drug" to 5))
+        ExampleRecord(id, "Member", "a member", FieldValues(mapOf("name" to ExText("m$id"))), FieldValues(mapOf("referrer" to referrer, "buddy" to buddy, "drug" to 5)))
 
     private fun holds(example: Example, condition: String): Boolean? {
         val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Member where $condition")))
@@ -228,7 +228,7 @@ class RecordIdentityTest {
 
     @Test
     fun `the evaluator compares records by identity, and an absent record equals only an absent record`() {
-        val drug = ExampleRecord(5, "Drug", "a drug", mapOf("name" to ExText("d")))
+        val drug = ExampleRecord(5, "Drug", "a drug", FieldValues(mapOf("name" to ExText("d"))))
         val example = Example(listOf(member(0, 1, 0), member(1, null, 0), drug))
         assertEquals(true, holds(example, "buddy == this"))
         assertEquals(false, holds(example, "buddy != this"))

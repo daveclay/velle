@@ -16,11 +16,14 @@ import velle.IfExpr
 import velle.IntLit
 import velle.IsExpr
 import velle.ListLit
+import velle.MemberInfo
+import velle.NeverDecl
 import velle.NoneLit
 import velle.NotExpr
 import velle.PathExpr
 import velle.Printer
 import velle.RefName
+import velle.RuleDecl
 import velle.Seg
 import velle.TextLit
 import velle.Trigger
@@ -84,98 +87,137 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
     private class GiveUp : RuntimeException(null, null, false, false)
 
     /** The names of a path as a list of segments, with a leading `this` dropped. */
-    private fun segments(p: PathExpr): List<Seg> = if (p.root == "this") p.segs else listOf(Seg(p.root, false)) + p.segs
+    private fun segments(path: PathExpr): List<Seg> = if (path.root == "this") path.segs else listOf(Seg(path.root, false)) + path.segs
 
-    /** The condition P over the act, written about a record of X. Throws [GiveUp] when the translation cannot follow P. */
-    private inner class Translator(val link: String, val copied: Map<String, String>) {
+    /**
+     * One copy `link.field = from` at the top of a rule's body: the [assignment], the [link] of the act that names the record written, the
+     * [field] of that record that is written, and the field of the act, [from], whose value is copied.
+     */
+    private data class CopyThroughLink(val assignment: Assignment, val link: String, val field: String, val from: String)
+
+    /** The condition P over the act, written about a record of X, for the [copies] through [link]. Throws [GiveUp] when the translation cannot follow P. */
+    private inner class Translator(val link: String, val copies: List<CopyThroughLink>) {
         val reads = linkedSetOf<String>()
         var readsCopied = false
 
-        fun path(p: PathExpr): Expr {
-            val segs = segments(p)
+        fun path(path: PathExpr): Expr {
+            val segs = segments(path)
             val first = segs.first().name
-            if (first in copied) {
+            val copiedInto = fieldCopiedFrom(first)
+            if (copiedInto != null) {
                 readsCopied = true
-                reads += copied.getValue(first)
-                return PathExpr(copied.getValue(first), segs.drop(1))
+                reads += copiedInto
+                return PathExpr(copiedInto, segs.drop(1))
             }
             if (first == link) {
                 if (segs.size < 2) throw GiveUp()
                 val field = segs[1].name
                 // The refusal reads a value that the rule overwrites: it is about a change, not a state.
-                if (field in copied.values) throw GiveUp()
+                if (copies.any { copy -> fieldCopiedFrom(copy.from) == field }) throw GiveUp()
                 reads += field
                 return PathExpr(field, segs.drop(2))
             }
             throw GiveUp()
         }
 
-        fun expr(e: Expr): Expr = when (e) {
-            is IntLit, is DecLit, is TextLit, is BoolLit, NoneLit, is DurationLit -> e
-            is PathExpr -> path(e)
-            is UnaryMinus -> UnaryMinus(expr(e.inner))
-            is Binary -> Binary(e.op, expr(e.left), expr(e.right))
-            is NotExpr -> NotExpr(expr(e.inner))
-            is IfExpr -> IfExpr(expr(e.condition), expr(e.thenExpr), expr(e.elseExpr))
-            is IsExpr -> if (e.kind == "held") throw GiveUp() else IsExpr(expr(e.subject), e.kind, e.refinement, e.toBe)
-            is FunCall -> FunCall(e.name, e.args.map { expr(it) })
-            is ListLit -> ListLit(e.items.map { expr(it) })
+        /** The field of the record that the last copy from the act's field [actField] writes, or null when no copy reads that field. */
+        private fun fieldCopiedFrom(actField: String): String? = copies.lastOrNull { copy -> copy.from == actField }?.field
+
+        fun expr(expression: Expr): Expr = when (expression) {
+            is IntLit, is DecLit, is TextLit, is BoolLit, NoneLit, is DurationLit -> expression
+            is PathExpr -> path(expression)
+            is UnaryMinus -> UnaryMinus(expr(expression.inner))
+            is Binary -> Binary(expression.op, expr(expression.left), expr(expression.right))
+            is NotExpr -> NotExpr(expr(expression.inner))
+            is IfExpr -> IfExpr(expr(expression.condition), expr(expression.thenExpr), expr(expression.elseExpr))
+            is IsExpr -> if (expression.kind == "held") throw GiveUp() else IsExpr(expr(expression.subject), expression.kind, expression.refinement, expression.toBe)
+            is FunCall -> FunCall(expression.name, expression.args.map { expr(it) })
+            is ListLit -> ListLit(expression.items.map { expr(it) })
             else -> throw GiveUp()
         }
     }
 
     private fun excluded(shape: String, parts: List<Condition>): Boolean =
-        try { tableau.canAllHold(shape, parts) is Verdict.Contradictory } catch (e: RuntimeException) { false }
+        try { tableau.canAllHold(shape, parts) is Verdict.Contradictory } catch (exception: RuntimeException) { false }
 
     fun find(): UnrefusedResult {
         val started = System.nanoTime()
         val advisories = mutableListOf<UnrefusedPath>()
         val dropped = mutableListOf<String>()
-        for (never in model.nevers) {
-            if (never.fromActorClause || never.keyDeclaration != null || never.requirement != null) continue
-            val target = never.target as? RefName ?: continue
-            val act = target.name
-            val refusal = target.where ?: continue
-            if (act !in model.exposed && act !in model.transients) continue
-            val members = model.membersOf(act)
-            for (rule in model.rules.values) {
-                val trigger = rule.condition as? RefName ?: continue
-                if (trigger.name != act || trigger.where != null || rule.trigger != Trigger.ENTRY || rule.triggers.any { it != "commit" } || rule.by != null) continue
-                val assignments = rule.body.statements().filterIsInstance<Assignment>()
-                // The copies `link.f = x` at the top of the body, grouped by the link.
-                val copies = rule.body.filterIsInstance<Assignment>().filter { it.filter == null }.mapNotNull { a ->
-                    val segs = a.target.segs
-                    val value = a.value as? PathExpr ?: return@mapNotNull null
-                    val from = segments(value).singleOrNull()?.name ?: return@mapNotNull null
-                    if (segs.size != 1 || members[from]?.stored != true || members[from]?.actor == true) return@mapNotNull null
-                    Triple(a, a.target.root, segs.single().name to from)
-                }
-                for (link in copies.map { it.second }.distinct()) {
-                    val shape = (members[link]?.type as? VType.Inst)?.shape ?: continue
-                    if (shape !in model.shapes || members[link]?.stored != true) continue
-                    val mine = copies.filter { it.second == link }
-                    val copied = mine.associate { it.third.second to it.third.first }
-                    val translator = Translator(link, copied)
-                    val q = try { translator.expr(refusal) } catch (e: GiveUp) { continue }
-                    if (!translator.readsCopied) continue
-                    // The rule writes a field that Q reads, other than by the copy.
-                    val copyAssignments = mine.map { it.first }.toSet()
-                    if (assignments.any { a -> a !in copyAssignments && (a.target.segs.lastOrNull()?.name ?: a.target.root) in translator.reads }) continue
-                    // The copy of a field that the record gets from a creation of the same rule is not followed either.
-                    if (rule.body.statements().any { it is Creation && it.shape == shape && it.fields.any { f -> f.name in translator.reads } }) continue
-                    val state = Printer.expr(q)
-                    val condition = try {
-                        conditions.expanded(resolver.resolve(RefName(shape, q)))
-                    } catch (e: RuntimeException) { continue }
-                    if (condition.unresolvedReasons().isNotEmpty()) continue
-                    val label = "${act}: the refusal `${Printer.expr(refusal)}`, through ${rule.name}, against `$state` on $shape"
-                    // A constraint already forbids the state.
-                    if (excluded(shape, listOf(condition))) continue
-                    advisories.addAll(confirm(act, Printer.expr(refusal), shape, state, condition, rule.name, label, dropped))
-                }
-            }
-        }
+        for (never in model.nevers) advisories.addAll(advisoriesFor(never, dropped))
         return UnrefusedResult(advisories, dropped, (System.nanoTime() - started) / 1_000_000)
+    }
+
+    /** The advisories about one refusal on an act, from every rule that the act sets off. */
+    private fun advisoriesFor(never: NeverDecl, dropped: MutableList<String>): List<UnrefusedPath> {
+        if (never.fromActorClause || never.keyDeclaration != null || never.requirement != null) return emptyList()
+        val target = never.target as? RefName ?: return emptyList()
+        val act = target.name
+        val refusal = target.where ?: return emptyList()
+        if (act !in model.exposed && act !in model.transients) return emptyList()
+        val members = model.membersOf(act)
+        val advisories = mutableListOf<UnrefusedPath>()
+        for (rule in model.rules.values) advisories.addAll(advisoriesFor(act, refusal, members, rule, dropped))
+        return advisories
+    }
+
+    /** The advisories about one refusal on [act] from one rule that the act sets off, one for each link of the act that the rule copies values through. */
+    private fun advisoriesFor(act: String, refusal: Expr, members: Map<String, MemberInfo>, rule: RuleDecl, dropped: MutableList<String>): List<UnrefusedPath> {
+        val trigger = rule.condition as? RefName ?: return emptyList()
+        if (trigger.name != act || trigger.where != null || rule.trigger != Trigger.ENTRY || rule.triggers.any { it != "commit" } || rule.by != null) return emptyList()
+        // The copies `link.f = x` at the top of the body, grouped by the link.
+        val copies = rule.body.filterIsInstance<Assignment>().filter { it.filter == null }.mapNotNull { assignment ->
+            val segs = assignment.target.segs
+            val value = assignment.value as? PathExpr ?: return@mapNotNull null
+            val from = segments(value).singleOrNull()?.name ?: return@mapNotNull null
+            if (segs.size != 1 || members[from]?.stored != true || members[from]?.actor == true) return@mapNotNull null
+            CopyThroughLink(assignment, assignment.target.root, segs.single().name, from)
+        }
+        val advisories = mutableListOf<UnrefusedPath>()
+        for (link in copies.map { copy -> copy.link }.distinct()) {
+            advisories.addAll(advisoriesThrough(link, act, refusal, members, rule, copies, dropped))
+        }
+        return advisories
+    }
+
+    /** The advisory about one refusal on [act] when [rule] copies values of the act into the record that [link] names, or nothing. */
+    private fun advisoriesThrough(
+        link: String,
+        act: String,
+        refusal: Expr,
+        members: Map<String, MemberInfo>,
+        rule: RuleDecl,
+        copies: List<CopyThroughLink>,
+        dropped: MutableList<String>,
+    ): List<UnrefusedPath> {
+        val shape = (members[link]?.type as? VType.Inst)?.shape ?: return emptyList()
+        if (shape !in model.shapes || members[link]?.stored != true) return emptyList()
+        val assignments = rule.body.statements().filterIsInstance<Assignment>()
+        val mine = copies.filter { copy -> copy.link == link }
+        val translator = Translator(link, mine)
+        val translated = try { translator.expr(refusal) } catch (giveUp: GiveUp) { return emptyList() }
+        if (!translator.readsCopied) return emptyList()
+        // The rule writes a field that Q reads, other than by the copy.
+        val copyAssignments = mine.map { copy -> copy.assignment }.toSet()
+        if (assignments.any { assignment -> assignment !in copyAssignments && (assignment.target.segs.lastOrNull()?.name ?: assignment.target.root) in translator.reads }) {
+            return emptyList()
+        }
+        // The copy of a field that the record gets from a creation of the same rule is not followed either.
+        if (rule.body.statements().any { it is Creation && it.shape == shape && it.fields.any { field -> field.name in translator.reads } }) return emptyList()
+        val state = Printer.expr(translated)
+        val condition = try {
+            conditions.expanded(resolver.resolve(RefName(shape, translated)))
+        } catch (exception: RuntimeException) { return emptyList() }
+        if (condition.unresolvedReasons().isNotEmpty()) return emptyList()
+        val label = "${act}: the refusal `${Printer.expr(refusal)}`, through ${rule.name}, against `$state` on $shape"
+        // A constraint already forbids the state.
+        if (excluded(shape, listOf(condition))) return emptyList()
+        return confirm(act, Printer.expr(refusal), shape, state, condition, rule.name, label, dropped)
+    }
+
+    /** The rules among [ruleNames] whose bodies create a record of [shape] or assign any field. */
+    private fun rulesThatWrite(ruleNames: List<String>, shape: String): List<String> = ruleNames.filter { ruleName ->
+        model.rules[ruleName]?.body?.statements()?.any { (it is Creation && it.shape == shape) || it is Assignment } == true
     }
 
     private fun confirm(act: String, refusal: String, shape: String, state: String, condition: Condition, rule: String, label: String, dropped: MutableList<String>): List<UnrefusedPath> {
@@ -184,24 +226,22 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
         var through: List<String> = emptyList()
         val target = WitnessTarget("a $shape that meets $state comes about in a transaction that $act did not start") { before, _, result ->
             val hit = result.broken.isEmpty() && result.failed.isEmpty() && result.firings.none { it.shape == act } &&
-                result.state.records.any { r ->
-                    r.shape == shape && holds(result.state, r.id) == true && (before.record(r.id) == null || holds(before, r.id) == false)
+                result.state.records.any { record ->
+                    record.shape == shape && holds(result.state, record.id) == true && (before.record(record.id) == null || holds(before, record.id) == false)
                 }
             if (hit) {
                 starter = result.firings.firstOrNull { it.shape in model.exposed || it.shape in model.transients }?.shape
-                through = result.firings.map { it.rule }.distinct().filter { r ->
-                    model.rules[r]?.body?.statements()?.any { (it is Creation && it.shape == shape) || it is Assignment } == true
-                }
+                through = rulesThatWrite(result.firings.map { it.rule }.distinct(), shape)
             }
             hit
         }
         val found = try {
-            val guide = (try { tableau.canAllHold(shape, listOf(condition)) } catch (e: RuntimeException) { null })
-                ?.let { v -> (v as? Verdict.Possible)?.sketch?.example ?: (v as? Verdict.NoClashFound)?.sketch?.example }
+            val guide = (try { tableau.canAllHold(shape, listOf(condition)) } catch (exception: RuntimeException) { null })
+                ?.let { verdict -> (verdict as? Verdict.Possible)?.sketch?.example ?: (verdict as? Verdict.NoClashFound)?.sketch?.example }
             val guided = if (guide == null) null else search.search(target, guide, false, null)
             if (guided is WitnessResult.Found) guided else search.search(target, null, false, null)
-        } catch (e: RuntimeException) {
-            WitnessResult.CannotSearch("the search stopped: ${e.message ?: e.javaClass.simpleName}", 0)
+        } catch (exception: RuntimeException) {
+            WitnessResult.CannotSearch("the search stopped: ${exception.message ?: exception.javaClass.simpleName}", 0)
         }
         if (found is WitnessResult.Found) return listOf(UnrefusedPath(act, refusal, shape, state, starter, through, found))
         dropped += "$label (no witness: ${found.summary()})"

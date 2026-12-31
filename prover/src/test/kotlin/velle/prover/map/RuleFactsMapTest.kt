@@ -30,7 +30,7 @@ class RuleFactsMapTest {
     private fun build(spec: String, useFacts: Boolean = true) = RefinementMap.build(Conditions(Model(Parser.parse(spec))), "test", useFacts = useFacts)
 
     private fun pair(base: BaseMap, x: String, y: String) =
-        assertNotNull(base.pairs.firstOrNull { (it.a == x && it.b == y) || (it.a == y && it.b == x) }, "no pair for $x and $y")
+        assertNotNull(base.pairs.firstOrNull { (it.refinementA == x && it.refinementB == y) || (it.refinementA == y && it.refinementB == x) }, "no pair for $x and $y")
 
     @Test
     fun `a bound that the rules keep makes a pair of partly overlapping refinements never overlap`() {
@@ -61,7 +61,7 @@ class RuleFactsMapTest {
         assertTrue("Negative" in order.refinements)
         assertEquals(listOf("Negative"), order.emptyGivenRules.map { it.name })
         assertTrue(order.emptyGivenRules.single().facts.isNotEmpty())
-        assertTrue(order.pairs.filter { "Negative" in listOf(it.a, it.b) }.all { it.givenRules == null })
+        assertTrue(order.pairs.filter { "Negative" in listOf(it.refinementA, it.refinementB) }.all { it.givenRules == null })
         assertTrue(order.hierarchyGivenRules.entries.none { "Negative" in it.members })
         assertTrue(order.hierarchy.entries.any { "Negative" in it.members })
     }

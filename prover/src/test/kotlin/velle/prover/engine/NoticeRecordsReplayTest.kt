@@ -1,5 +1,6 @@
 package velle.prover.engine
 
+import velle.prover.tableau.FieldValues
 import velle.prover.tableau.ExDateTime
 import velle.prover.tableau.ExNumber
 import velle.prover.tableau.Example
@@ -37,7 +38,7 @@ class NoticeRecordsReplayTest {
         rule Wear when Gadget after commit { weight = weight - 1 }
     """.trimIndent()))
 
-    private fun gadget(id: Int, weight: Int) = ExampleRecord(id, "Gadget", "Gadget #$id", mapOf("weight" to ExNumber(BigDecimal(weight), true)))
+    private fun gadget(id: Int, weight: Int) = ExampleRecord(id, "Gadget", "Gadget #$id", FieldValues(mapOf("weight" to ExNumber(BigDecimal(weight), true))))
 
     @Test
     fun `the runtime confirms records for which a nightly firing breaks the constraint`() {
@@ -55,14 +56,14 @@ class NoticeRecordsReplayTest {
 
     @Test
     fun `the runtime confirms records whose arriving request sets off a firing the constraint refuses`() {
-        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val use = ExampleRecord(0, "Use", "Use #0", FieldValues(), links = FieldValues(mapOf("gadget" to 1)))
         val records = Example(listOf(use, gadget(1, 0)))
         assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(requestedGadgets).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
     }
 
     @Test
     fun `the runtime contradicts records whose arriving request the runtime accepts`() {
-        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val use = ExampleRecord(0, "Use", "Use #0", FieldValues(), links = FieldValues(mapOf("gadget" to 1)))
         val records = Example(listOf(use, gadget(1, 3)))
         assertIs<RecordsConfirmation.Contradicted>(RuntimeWitness(requestedGadgets).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
     }
@@ -88,14 +89,14 @@ class NoticeRecordsReplayTest {
 
     @Test
     fun `the runtime confirms records whose request sets off a firing after its commit that the constraint refuses`() {
-        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val use = ExampleRecord(0, "Use", "Use #0", FieldValues(), links = FieldValues(mapOf("gadget" to 1)))
         val records = Example(listOf(use, gadget(1, 0)))
         assertEquals(RecordsConfirmation.Confirmed, RuntimeWitness(afterTheRequest).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
     }
 
     @Test
     fun `the runtime contradicts records whose request sets off a firing after its commit that the constraint keeps`() {
-        val use = ExampleRecord(0, "Use", "Use #0", emptyMap(), links = mapOf("gadget" to 1))
+        val use = ExampleRecord(0, "Use", "Use #0", FieldValues(), links = FieldValues(mapOf("gadget" to 1)))
         val records = Example(listOf(use, gadget(1, 4)))
         assertIs<RecordsConfirmation.Contradicted>(RuntimeWitness(afterTheRequest).confirmRecords(records, "Apply", ExpectedRefusal.ByConstraint("Apply", 1)))
     }
@@ -107,7 +108,7 @@ class NoticeRecordsReplayTest {
         rule Overfill when (Crate where load >= 5) { load = load + 6 }
     """.trimIndent()))
 
-    private fun crate(load: Int) = ExampleRecord(0, "Crate", "Crate #0", mapOf("load" to ExNumber(BigDecimal(load), true)))
+    private fun crate(load: Int) = ExampleRecord(0, "Crate", "Crate #0", FieldValues(mapOf("load" to ExNumber(BigDecimal(load), true))))
 
     @Test
     fun `the runtime confirms records whose request makes the record that enters the condition`() {
@@ -133,10 +134,10 @@ class NoticeRecordsReplayTest {
     private val today = velle.prover.tableau.ExDate(BigDecimal(20_000))
     private val now = ExDateTime(BigDecimal("20000.5"))
 
-    private fun pass(validUntilDaysBefore: Int, lapses: Int) = ExampleRecord(0, "Pass", "Pass #0", mapOf(
+    private fun pass(validUntilDaysBefore: Int, lapses: Int) = ExampleRecord(0, "Pass", "Pass #0", FieldValues(mapOf(
         "validUntil" to velle.prover.tableau.ExDate(BigDecimal(20_000 - validUntilDaysBefore)),
         "lapses" to ExNumber(BigDecimal(lapses), true),
-    ))
+    )))
 
     @Test
     fun `the runtime confirms records whose pass lapsed since an earlier tick and the lapse breaks the constraint`() {
@@ -152,7 +153,7 @@ class NoticeRecordsReplayTest {
 
     @Test
     fun `the runtime cannot replay records whose record left the condition by a change of its fields`() {
-        val cancelled = ExampleRecord(0, "Pass", "Pass #0", mapOf("cancelled" to velle.prover.tableau.ExBool(true), "lapses" to ExNumber(BigDecimal(0), true)))
+        val cancelled = ExampleRecord(0, "Pass", "Pass #0", FieldValues(mapOf("cancelled" to velle.prover.tableau.ExBool(true), "lapses" to ExNumber(BigDecimal(0), true))))
         val answer = RuntimeWitness(lapsingByHand).confirmRecords(Example(listOf(cancelled), now, today), "Lapse", ExpectedRefusal.ByConstraint("Lapse", 1))
         assertIs<RecordsConfirmation.NotReplayed>(answer)
         assertTrue("'Lapse'" in answer.why, answer.why)

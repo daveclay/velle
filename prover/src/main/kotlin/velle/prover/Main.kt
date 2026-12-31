@@ -58,7 +58,7 @@ fun main(arguments: Array<String>) {
     val moment = override ?: Moment.AtRest
     // The word after --moment or --constraints is the value of the flag, not the path of a spec.
     val valueFlags = listOf("--witness-seconds", "--witness-steps", "--cascade-depth").map { arguments.indexOf(it) }.filter { it >= 0 }.map { it + 1 }
-    val positional = arguments.filterIndexed { i, a -> !a.startsWith("--") && !(flagAt >= 0 && i == flagAt + 1) && !(oldFlagAt >= 0 && i == oldFlagAt + 1) && i !in valueFlags }
+    val positional = arguments.filterIndexed { index, argument -> !argument.startsWith("--") && !(flagAt >= 0 && index == flagAt + 1) && !(oldFlagAt >= 0 && index == oldFlagAt + 1) && index !in valueFlags }
     val depthAt = arguments.indexOf("--cascade-depth")
     val cascadeDepth = if (depthAt < 0) velle.prover.tableau.DEFAULT_CASCADE_DEPTH else arguments.getOrNull(depthAt + 1)?.toIntOrNull() ?: 0
     if (cascadeDepth < 1) {
@@ -108,19 +108,19 @@ fun main(arguments: Array<String>) {
         check(conditions, specPath, override)
         return
     }
-    fun show(c: Condition) = ConditionPrinter.print(if (expand) conditions.expanded(c) else c, 1)
+    fun show(condition: Condition) = ConditionPrinter.print(if (expand) conditions.expanded(condition) else condition, 1)
     println("${if (expand) "Expanded" else "Resolved"} conditions of $specPath")
-    for (r in conditions.refinements) {
-        println("\nrefinement ${r.name}, over ${r.bases.joinToString()}")
-        println(show(r.condition))
+    for (refinement in conditions.refinements) {
+        println("\nrefinement ${refinement.name}, over ${refinement.bases.joinToString()}")
+        println(show(refinement.condition))
     }
-    for (r in conditions.rules) {
-        println("\nrule ${r.name}, over ${r.bases.joinToString()}")
-        println(show(r.condition))
+    for (rule in conditions.rules) {
+        println("\nrule ${rule.name}, over ${rule.bases.joinToString()}")
+        println(show(rule.condition))
     }
-    for (p in conditions.constraints) {
-        println("\n${p.keyword}: ${p.written}, over ${p.bases.joinToString()}")
-        println(show(p.condition))
+    for (constraint in conditions.constraints) {
+        println("\n${constraint.keyword}: ${constraint.written}, over ${constraint.bases.joinToString()}")
+        println(show(constraint.condition))
     }
 }
 
@@ -139,12 +139,12 @@ private fun check(conditions: Conditions, specPath: String, override: Moment?) {
             println("  skipped: the condition has no single base shape")
             return
         }
-        answer.verdict.lines().forEachIndexed { i, line -> println(if (i == 0) "  $line" else line) }
+        answer.verdict.lines().forEachIndexed { index, line -> println(if (index == 0) "  $line" else line) }
         val tick = item.neverAtTick ?: return
         val named = item.tickConstraints.ifEmpty { listOf("a constraint of the spec") }.joinToString("; ")
         val consequence = if (item.scheduleOnly || answer.verdict is Verdict.Contradictory) "so the rule never fires" else "so the scheduled firing alone never happens, although the rule can fire on a commit"
         println("  finding: the condition of the rule can never hold at a schedule tick, $consequence. A tick starts from a state at rest, where every constraint holds, and $named rules out the condition.")
     }
-    for (r in checker.refinements()) report("refinement", r)
-    for (r in checker.rules()) report("rule", r)
+    for (refinement in checker.refinements()) report("refinement", refinement)
+    for (rule in checker.rules()) report("rule", rule)
 }

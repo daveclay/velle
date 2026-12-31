@@ -15,7 +15,7 @@ sealed interface Write {
     data class Assign(val record: Int, val field: String, val value: ExValue?, val absentRequired: Boolean = false) : Write
 
     /** Adds a record of the shape [shape]. [values] holds every field that the new record has, and a record as the value makes the field point at that record. */
-    data class Create(val shape: String, val values: Map<String, ExValue?>, val absentRequired: List<String> = emptyList()) : Write
+    data class Create(val shape: String, val values: FieldValues<ExValue?>, val absentRequired: List<String> = emptyList()) : Write
 
     /** Removes the record [record]. Records that point at the removed record keep their pointers, which are then dangling. */
     data class Delete(val record: Int) : Write
@@ -36,30 +36,28 @@ object ApplyWrite {
                 is Write.Assign -> records.map { if (it.id == write.record) assigned(it, write) else it }
                 is Write.Create -> records + created(maxOf(records.maxOfOrNull { it.id }?.plus(1) ?: 0, firstFreshId), write)
                 is Write.Delete -> records.filter { it.id != write.record }
-                is Write.AssignMany -> records.map { if (it.id == write.record) ExampleRecord(it.id, it.shape, it.label, it.values, it.links, it.many + (write.field to write.items)) else it }
+                is Write.AssignMany -> records.map { if (it.id == write.record) ExampleRecord(it.id, it.shape, it.label, it.values, it.links, it.many.with(write.field, write.items)) else it }
             }
         }
         return Example(records, example.now, example.today, example.showClock)
     }
 
-    private fun assigned(r: ExampleRecord, w: Write.Assign): ExampleRecord {
-        val values = r.values.toMutableMap()
-        val links = r.links.toMutableMap()
-        val value = w.value
-        when {
-            value is ExRecordRef -> { links[w.field] = value.id; values.remove(w.field) }
-            value == null && w.field in links -> links[w.field] = null
-            else -> { values[w.field] = value; links.remove(w.field) }
+    private fun assigned(record: ExampleRecord, write: Write.Assign): ExampleRecord {
+        val field = write.field
+        val value = write.value
+        return when {
+            value is ExRecordRef -> ExampleRecord(record.id, record.shape, record.label, record.values.without(setOf(field)), record.links.with(field, value.id), record.many)
+            value == null && field in record.links -> ExampleRecord(record.id, record.shape, record.label, record.values, record.links.with(field, null), record.many)
+            else -> ExampleRecord(record.id, record.shape, record.label, record.values.with(field, value), record.links.without(setOf(field)), record.many)
         }
-        return ExampleRecord(r.id, r.shape, r.label, values, links, r.many)
     }
 
-    private fun created(id: Int, w: Write.Create): ExampleRecord {
+    private fun created(id: Int, write: Write.Create): ExampleRecord {
         val values = linkedMapOf<String, ExValue?>()
         val links = linkedMapOf<String, Int?>()
-        for ((name, value) in w.values) {
+        for ((name, value) in write.values) {
             if (value is ExRecordRef) links[name] = value.id else values[name] = value
         }
-        return ExampleRecord(id, w.shape, "created by the rule", values, links)
+        return ExampleRecord(id, write.shape, "created by the rule", FieldValues(values), FieldValues(links))
     }
 }

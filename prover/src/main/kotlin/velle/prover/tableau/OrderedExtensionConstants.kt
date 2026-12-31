@@ -41,43 +41,62 @@ internal class OrderedExtensionConstants(private val model: Model) {
         val ordering = type.orderingOrNull ?: return false
         val fromNumber = type.literals.fromNumber ?: return false
         val values = try {
-            constants.distinct().sorted().map { number -> number to fromNumber(number) }
+            constants.distinct().sorted().map { number -> ConstantRead(number, fromNumber(number)) }
         } catch (rejected: Exception) {
             return false
         }
         return values.zipWithNext().all { (lower, higher) -> orderAgrees(ordering, lower, higher) }
     }
 
+    /** One number constant as written, [number], and the value of the extension type that the type reads the number as, [typeValue]. */
+    private data class ConstantRead(val number: BigDecimal, val typeValue: Any)
+
     @Suppress("UNCHECKED_CAST")
-    private fun orderAgrees(ordering: Comparator<*>, lower: Pair<BigDecimal, Any>, higher: Pair<BigDecimal, Any>): Boolean {
-        val typeOrder = (ordering as Comparator<Any>).compare(lower.second, higher.second)
-        return Integer.signum(typeOrder) == lower.first.compareTo(higher.first)
+    private fun orderAgrees(ordering: Comparator<*>, lower: ConstantRead, higher: ConstantRead): Boolean {
+        val typeOrder = (ordering as Comparator<Any>).compare(lower.typeValue, higher.typeValue)
+        return Integer.signum(typeOrder) == lower.number.compareTo(higher.number)
+    }
+
+    /** The name of one extension type that a question reads, as the key its constants are kept under. */
+    private data class ExtensionTypeName(val name: String)
+
+    /** The number constants compared with the fields of each extension type, kept under the type, in the order found. */
+    private class ConstantsOfType {
+        private val constantsByType = HashMap<ExtensionTypeName, MutableList<BigDecimal>>()
+
+        /** The constants found for [type] so far. */
+        fun constantsOf(type: ExtensionTypeName): List<BigDecimal> = constantsByType[type].orEmpty()
+
+        /** Notes that [number] is compared with a field of [type]. */
+        fun add(type: ExtensionTypeName, number: BigDecimal) {
+            constantsByType.getOrPut(type) { mutableListOf() } += number
+        }
     }
 
     /** Finds the extension types whose fields the question reads, the number constants compared with them, and the types read in any other way. */
     private inner class TypeReads : Rewriter() {
         val typesSeen = linkedSetOf<String>()
         val typesReadOtherwise = mutableSetOf<String>()
-        private val constants = mutableMapOf<String, MutableList<BigDecimal>>()
+        private val constants = ConstantsOfType()
 
-        fun constantsOf(typeName: String): List<BigDecimal> = constants[typeName].orEmpty()
+        fun constantsOf(typeName: String): List<BigDecimal> = constants.constantsOf(ExtensionTypeName(typeName))
 
-        override fun condition(c: Condition): Condition {
-            if (c is Present && extensionOf(c.value) != null) {
-                typesSeen += extensionOf(c.value)!!
-                visitInside(c.value as Field)
-                return c
+        override fun condition(condition: Condition): Condition {
+            if (condition is Present && extensionOf(condition.value) != null) {
+                typesSeen += extensionOf(condition.value)!!
+                visitInside(condition.value as Field)
+                return condition
             }
-            if (c is Compare && comparisonOfOneType(c)) return c
-            return super.condition(c)
+            if (condition is Compare && comparisonOfOneType(condition)) return condition
+            return super.condition(condition)
         }
 
-        override fun value(v: Value): Value {
-            extensionOf(v)?.let { typeName ->
+        override fun value(value: Value): Value {
+            extensionOf(value)?.let { typeName ->
                 typesSeen += typeName
                 typesReadOtherwise += typeName
             }
-            return super.value(v)
+            return super.value(value)
         }
 
         /** Notes a comparison of a field of an extension type with a number constant or a field of the same type; false for any other comparison. */
@@ -89,7 +108,7 @@ internal class OrderedExtensionConstants(private val model: Model) {
             val rightFits = rightType == typeName || numberOf(compare.right) != null
             if (!leftFits || !rightFits) return false
             typesSeen += typeName
-            listOfNotNull(numberOf(compare.left), numberOf(compare.right)).forEach { number -> constants.getOrPut(typeName) { mutableListOf() } += number }
+            listOfNotNull(numberOf(compare.left), numberOf(compare.right)).forEach { number -> constants.add(ExtensionTypeName(typeName), number) }
             listOf(compare.left, compare.right).filterIsInstance<Field>().forEach { field -> visitInside(field) }
             return true
         }
@@ -102,8 +121,8 @@ internal class OrderedExtensionConstants(private val model: Model) {
 
     /** Gives every field of the [numeric] types the type `decimal`. */
     private inner class FieldsAsNumbers(private val numeric: Set<String>) : Rewriter() {
-        override fun value(v: Value): Value {
-            val rebuilt = super.value(v)
+        override fun value(value: Value): Value {
+            val rebuilt = super.value(value)
             if (rebuilt !is Field || extensionOf(rebuilt) !in numeric) return rebuilt
             val decimal = VType.Num("decimal")
             return rebuilt.copy(type = if (rebuilt.type is VType.Optional) VType.Optional(decimal) else decimal)

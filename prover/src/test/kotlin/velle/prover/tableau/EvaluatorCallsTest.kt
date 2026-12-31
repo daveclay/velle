@@ -39,11 +39,11 @@ class EvaluatorCallsTest {
 
     private fun coupon(vararg values: Pair<String, ExValue?>) = ExampleRecord(
         0, "Coupon", "a coupon",
-        mapOf(
+        FieldValues(mapOf(
             "code" to ExText("ABC-12"), "label" to ExText("x"), "opened" to ExDate(BigDecimal(100)), "closed" to ExDate(BigDecimal(120)),
             "tags" to ExMany(listOf(ExText("honors"), ExText("late"))), "tierText" to ExText("gold"),
             "balance" to ExNumber(BigDecimal("-4"), true), "limit" to ExNumber(BigDecimal("7"), true),
-        ) + values,
+        ) + values),
     )
 
     private fun holds(predicate: String, vararg values: Pair<String, ExValue?>): Boolean? {

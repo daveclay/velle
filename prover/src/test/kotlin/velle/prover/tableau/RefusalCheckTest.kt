@@ -43,13 +43,13 @@ class RefusalCheckTest {
     private fun plan(input: Condition? = null) = CheckPlan(
         facts = Tableau(conditions).constraintSet,
         trigger = trigger,
-        writes = listOf(PlannedWrite.Create("Loan", mapOf("applicant" to value("applicant"), "amount" to value("amount")))),
+        writes = listOf(PlannedWrite.Create("Loan", FieldValues(mapOf("applicant" to value("applicant"), "amount" to value("amount"))))),
         goal = Goal.Forbidden("Loan", forbidden),
         inputCondition = input,
     )
 
     private fun request(amount: Int) = Example(
-        listOf(ExampleRecord(0, "RequestLoan", "this", mapOf("applicant" to ExText("a"), "amount" to ExNumber(BigDecimal(amount), true)))),
+        listOf(ExampleRecord(0, "RequestLoan", "this", FieldValues(mapOf("applicant" to ExText("a"), "amount" to ExNumber(BigDecimal(amount), true))))),
         now = ExDateTime(BigDecimal("100.5")),
         today = ExDate(BigDecimal(100)),
     )
@@ -98,7 +98,7 @@ class RefusalCheckTest {
 
     @Test
     fun `an example that leaves a field unset is unchecked at step 3, not a disagreement`() {
-        val bare = Example(listOf(ExampleRecord(0, "RequestLoan", "this", mapOf("applicant" to ExText("a")))), ExDateTime(BigDecimal("100.5")), ExDate(BigDecimal(100)))
+        val bare = Example(listOf(ExampleRecord(0, "RequestLoan", "this", FieldValues(mapOf("applicant" to ExText("a"))))), ExDateTime(BigDecimal("100.5")), ExDate(BigDecimal(100)))
         val outcome = checker.check(bare, plan(), succeeds = false)
         assertEquals(CheckOutcome.Status.UNCHECKED, outcome.status)
         assertTrue(outcome.unchecked.any { it.step == 3 }, outcome.unchecked.toString())

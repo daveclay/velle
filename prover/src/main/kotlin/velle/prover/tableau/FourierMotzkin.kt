@@ -22,7 +22,7 @@ import java.math.BigInteger
 
 /** `sum(coefs[i] * x_i) + const >= 0`, or `> 0` when [strict]. [origin] holds the numbers of the original facts that the row came from. */
 internal class Row(val coefs: Map<Int, Rational>, val const: Rational, val strict: Boolean, val origin: Set<Int>) {
-    override fun toString() = coefs.entries.joinToString(" + ") { "${it.value}*x${it.key}" } + " + $const " + (if (strict) "> 0" else ">= 0")
+    override fun toString() = coefs.entries.joinToString(" + ") { (unknown, coefficient) -> "${coefficient}*x${unknown}" } + " + $const " + (if (strict) "> 0" else ">= 0")
 }
 
 /** The solver stopped because the system grew past the row limit. */
@@ -46,157 +46,198 @@ internal class Feasible(val witness: Map<Int, Rational>?) : Outcome
 internal class FourierMotzkin(private val step: (Int) -> Rational?, private val rowCap: Int) {
 
     /** Whether the unknown is a whole number in the units that the solver works in, which is true for every unknown that has a step. */
-    private fun isWhole(v: Int): Boolean = step(v) != null
+    private fun isWhole(unknown: Int): Boolean = step(unknown) != null
 
     /** The row with the coefficient of each unknown that has a step multiplied by the step, so that the unknown reads as a whole number. */
-    private fun rescaled(r: Row): Row =
-        if (r.coefs.keys.all { step(it) == null || step(it) == Rational.ONE }) r
-        else Row(r.coefs.mapValues { (u, c) -> step(u)?.let { c * it } ?: c }, r.const, r.strict, r.origin)
+    private fun rescaled(row: Row): Row =
+        if (row.coefs.keys.all { step(it) == null || step(it) == Rational.ONE }) row
+        else Row(row.coefs.mapValues { (unknown, coefficient) -> step(unknown)?.let { coefficient * it } ?: coefficient }, row.const, row.strict, row.origin)
 
     fun solve(original: List<Row>): Outcome {
         val input = original.map(::rescaled)
         var rows = LinkedHashMap<Map<Int, Rational>, Row>()
-        for (r in input) {
-            val n = normalise(r)
-            if (n.coefs.isEmpty()) {
-                if (!holds(n)) return Infeasible(n.origin)
+        for (inputRow in input) {
+            val normalised = normalise(inputRow)
+            if (normalised.coefs.isEmpty()) {
+                if (!holds(normalised)) return Infeasible(normalised.origin)
                 continue
             }
-            keep(rows, n)
+            keep(rows, normalised)
         }
-        val eliminated = ArrayList<Pair<Int, List<Row>>>()
+        val eliminated = ArrayList<EliminatedUnknown>()
         while (true) {
-            val v = nextUnknown(rows.values) ?: break
+            val unknown = nextUnknown(rows.values) ?: break
             val lower = ArrayList<Row>()
             val upper = ArrayList<Row>()
             val next = LinkedHashMap<Map<Int, Rational>, Row>()
-            for (r in rows.values) {
-                val a = r.coefs[v]
+            for (row in rows.values) {
+                val coefficient = row.coefs[unknown]
                 when {
-                    a == null -> next[r.coefs] = r
-                    a.signum() > 0 -> lower.add(r)
-                    else -> upper.add(r)
+                    coefficient == null -> next[row.coefs] = row
+                    coefficient.signum() > 0 -> lower.add(row)
+                    else -> upper.add(row)
                 }
             }
-            eliminated.add(v to (lower + upper))
-            for (lo in lower) {
-                for (up in upper) {
-                    val combined = combine(lo, up, v)
-                    if (combined.coefs.isEmpty()) {
-                        if (!holds(combined)) return Infeasible(combined.origin)
-                        continue
-                    }
-                    keep(next, combined)
-                    if (next.size > rowCap) throw RowCapReached(rowCap)
-                }
-            }
+            eliminated.add(EliminatedUnknown(unknown, lower + upper))
+            val contradiction = combineEveryPair(lower, upper, unknown, next)
+            if (contradiction != null) return contradiction
             rows = next
         }
-        return Feasible(witness(input, eliminated)?.mapValues { (u, x) -> step(u)?.let { x * it } ?: x })
+        return Feasible(witness(input, eliminated)?.mapValues { (unknown, value) -> step(unknown)?.let { value * it } ?: value })
+    }
+
+    /**
+     * Combines every lower bound on the unknown with every upper bound and keeps each combination in [next]. Returns the
+     * contradiction when a combination with no unknowns left is false, and null otherwise.
+     */
+    private fun combineEveryPair(lower: List<Row>, upper: List<Row>, unknown: Int, next: MutableMap<Map<Int, Rational>, Row>): Infeasible? {
+        for (lowerRow in lower) {
+            for (upperRow in upper) {
+                val combined = combine(lowerRow, upperRow, unknown)
+                if (combined.coefs.isEmpty()) {
+                    if (!holds(combined)) return Infeasible(combined.origin)
+                    continue
+                }
+                keep(next, combined)
+                if (next.size > rowCap) throw RowCapReached(rowCap)
+            }
+        }
+        return null
     }
 
     /** The unknown whose elimination creates the fewest new rows: the fewest lower bounds times the fewest upper bounds. */
     private fun nextUnknown(rows: Collection<Row>): Int? {
         val lowers = HashMap<Int, Int>()
         val uppers = HashMap<Int, Int>()
-        for (r in rows) for ((v, a) in r.coefs) {
-            if (a.signum() > 0) lowers.merge(v, 1, Int::plus) else uppers.merge(v, 1, Int::plus)
+        for (row in rows) for ((unknown, coefficient) in row.coefs) {
+            if (coefficient.signum() > 0) lowers.merge(unknown, 1, Int::plus) else uppers.merge(unknown, 1, Int::plus)
         }
         val all = (lowers.keys + uppers.keys).toSortedSet()
         return all.minByOrNull { (lowers[it] ?: 0).toLong() * (uppers[it] ?: 0) }
     }
 
-    private fun combine(lo: Row, up: Row, v: Int): Row {
-        val a = lo.coefs.getValue(v)
-        val b = -up.coefs.getValue(v)
+    private fun combine(lowerRow: Row, upperRow: Row, unknown: Int): Row {
+        val lowerCoefficient = lowerRow.coefs.getValue(unknown)
+        val upperCoefficient = -upperRow.coefs.getValue(unknown)
         val coefs = java.util.TreeMap<Int, Rational>()
-        for ((u, c) in lo.coefs) if (u != v) coefs.merge(u, c * b, Rational::plus)
-        for ((u, c) in up.coefs) if (u != v) coefs.merge(u, c * a, Rational::plus)
+        for ((otherUnknown, coefficient) in lowerRow.coefs) if (otherUnknown != unknown) coefs.merge(otherUnknown, coefficient * upperCoefficient, Rational::plus)
+        for ((otherUnknown, coefficient) in upperRow.coefs) if (otherUnknown != unknown) coefs.merge(otherUnknown, coefficient * lowerCoefficient, Rational::plus)
         coefs.values.removeIf { it.isZero }
-        return normalise(Row(coefs, lo.const * b + up.const * a, lo.strict || up.strict, lo.origin + up.origin))
+        return normalise(
+            Row(coefs, lowerRow.const * upperCoefficient + upperRow.const * lowerCoefficient, lowerRow.strict || upperRow.strict, lowerRow.origin + upperRow.origin)
+        )
     }
 
     /** Adds the row, or keeps the stronger of the row and an earlier row with the same coefficients. */
-    private fun keep(rows: MutableMap<Map<Int, Rational>, Row>, r: Row) {
-        val old = rows[r.coefs]
-        if (old == null || stronger(r, old)) rows[r.coefs] = r
+    private fun keep(rows: MutableMap<Map<Int, Rational>, Row>, row: Row) {
+        val old = rows[row.coefs]
+        if (old == null || stronger(row, old)) rows[row.coefs] = row
     }
 
-    private fun stronger(a: Row, b: Row): Boolean = a.const < b.const || (a.const == b.const && a.strict && !b.strict)
+    private fun stronger(firstRow: Row, secondRow: Row): Boolean =
+        firstRow.const < secondRow.const || (firstRow.const == secondRow.const && firstRow.strict && !secondRow.strict)
 
-    private fun holds(r: Row): Boolean = r.const.signum() > 0 || (r.const.signum() == 0 && !r.strict)
+    private fun holds(row: Row): Boolean = row.const.signum() > 0 || (row.const.signum() == 0 && !row.strict)
 
     /**
      * Scales the row so that equal rows look equal. A row over whole numbers only gets whole coefficients with no
      * common factor, and its constant is tightened. Any other row is scaled so that its first coefficient is 1 or -1.
      */
-    private fun normalise(r: Row): Row {
-        if (r.coefs.isEmpty()) return r
-        if (r.coefs.keys.all { isWhole(it) }) {
-            var lcm = BigInteger.ONE
-            for (c in r.coefs.values) lcm = lcm / lcm.gcd(c.den) * c.den
-            val scale = Rational.of(lcm)
-            val scaled = r.coefs.mapValues { it.value * scale }
-            var g = BigInteger.ZERO
-            for (c in scaled.values) g = g.gcd(c.num)
-            val factor = scale / Rational.of(g)
-            val coefs = r.coefs.mapValues { it.value * factor }
-            val c = r.const * factor
-            // The sum of the unknowns is a whole number, so `sum + c >= 0` means `sum >= ceil(-c)`.
-            return if (r.strict) {
-                val bound = (-c).floor() + BigInteger.ONE
-                Row(coefs, Rational.of(bound.negate()), false, r.origin)
-            } else {
-                Row(coefs, Rational.of(c.floor()), false, r.origin)
-            }
+    private fun normalise(row: Row): Row {
+        if (row.coefs.isEmpty()) return row
+        if (row.coefs.keys.all { isWhole(it) }) return normaliseWhole(row)
+        val lead = row.coefs.values.first().abs()
+        return if (lead == Rational.ONE) row else Row(row.coefs.mapValues { it.value / lead }, row.const / lead, row.strict, row.origin)
+    }
+
+    /** The row over whole numbers only, with whole coefficients that share no common factor and a tightened constant. */
+    private fun normaliseWhole(row: Row): Row {
+        var lcm = BigInteger.ONE
+        for (coefficient in row.coefs.values) lcm = lcm / lcm.gcd(coefficient.den) * coefficient.den
+        val scale = Rational.of(lcm)
+        val scaled = row.coefs.mapValues { it.value * scale }
+        var commonFactor = BigInteger.ZERO
+        for (coefficient in scaled.values) commonFactor = commonFactor.gcd(coefficient.num)
+        val factor = scale / Rational.of(commonFactor)
+        val coefs = row.coefs.mapValues { it.value * factor }
+        val constant = row.const * factor
+        // The sum of the unknowns is a whole number, so `sum + constant >= 0` means `sum >= ceil(-constant)`.
+        return if (row.strict) {
+            val bound = (-constant).floor() + BigInteger.ONE
+            Row(coefs, Rational.of(bound.negate()), false, row.origin)
+        } else {
+            Row(coefs, Rational.of(constant.floor()), false, row.origin)
         }
-        val lead = r.coefs.values.first().abs()
-        return if (lead == Rational.ONE) r else Row(r.coefs.mapValues { it.value / lead }, r.const / lead, r.strict, r.origin)
     }
 
     // ── The witness ─────────────────────────────────────────────────────────
 
-    /** A value for every unknown, found in the reverse order of the elimination, or null when no value fits a bound. */
-    private fun witness(input: List<Row>, eliminated: List<Pair<Int, List<Row>>>): Map<Int, Rational>? {
-        val value = HashMap<Int, Rational>()
-        // An unknown that no row mentions any longer is free, because every row that mentioned the unknown has been combined away.
-        val removed = eliminated.mapTo(HashSet()) { it.first }
-        for (r in input) for (u in r.coefs.keys) if (u !in removed) value[u] = Rational.ZERO
-        for ((v, rows) in eliminated.asReversed()) {
-            var low: Rational? = null
-            var lowStrict = false
-            var high: Rational? = null
-            var highStrict = false
-            for (r in rows) {
-                var rest = r.const
-                for ((u, c) in r.coefs) if (u != v) rest += c * (value[u] ?: return null)
-                val a = r.coefs.getValue(v)
-                val bound = -rest / a
-                if (a.signum() > 0) {
-                    if (low == null || bound > low) { low = bound; lowStrict = r.strict }
-                    else if (bound == low) lowStrict = lowStrict || r.strict
-                } else {
-                    if (high == null || bound < high) { high = bound; highStrict = r.strict }
-                    else if (bound == high) highStrict = highStrict || r.strict
-                }
-            }
-            value[v] = pick(isWhole(v), low, lowStrict, high, highStrict) ?: return null
+    /** The tightest lower and upper bounds on one unknown, each marked strict when the bound itself is excluded. */
+    /** One unknown that the elimination removed, by its number, with the rows that bounded the unknown when it was removed. */
+    private data class EliminatedUnknown(val unknown: Int, val rows: List<Row>)
+
+    private class Bounds {
+        var low: Rational? = null
+        var lowStrict = false
+        var high: Rational? = null
+        var highStrict = false
+
+        fun addLower(bound: Rational, strict: Boolean) {
+            val current = low
+            if (current == null || bound > current) { low = bound; lowStrict = strict }
+            else if (bound == current) lowStrict = lowStrict || strict
         }
-        // A last check against the original rows guards against a mistake in the steps above.
-        for (r in input) {
-            var sum = r.const
-            for ((u, c) in r.coefs) sum += c * (value[u] ?: return null)
-            if (sum.signum() < 0 || (sum.signum() == 0 && r.strict)) return null
+
+        fun addUpper(bound: Rational, strict: Boolean) {
+            val current = high
+            if (current == null || bound < current) { high = bound; highStrict = strict }
+            else if (bound == current) highStrict = highStrict || strict
         }
-        return value
     }
 
-    private fun above(x: Rational, low: Rational?, strict: Boolean) = low == null || x > low || (x == low && !strict)
-    private fun below(x: Rational, high: Rational?, strict: Boolean) = high == null || x < high || (x == high && !strict)
+    /** A value for every unknown, found in the reverse order of the elimination, or null when no value fits a bound. */
+    private fun witness(input: List<Row>, eliminated: List<EliminatedUnknown>): Map<Int, Rational>? {
+        val value = HashMap<Int, Rational>()
+        // An unknown that no row mentions any longer is free, because every row that mentioned the unknown has been combined away.
+        val removed = eliminated.mapTo(HashSet()) { eliminatedUnknown -> eliminatedUnknown.unknown }
+        for (inputRow in input) for (unknown in inputRow.coefs.keys) if (unknown !in removed) value[unknown] = Rational.ZERO
+        for ((unknown, rows) in eliminated.asReversed()) {
+            val bounds = boundsOn(unknown, rows, value) ?: return null
+            value[unknown] = pick(isWhole(unknown), bounds.low, bounds.lowStrict, bounds.high, bounds.highStrict) ?: return null
+        }
+        // A last check against the original rows guards against a mistake in the steps above.
+        return if (meetsEveryRow(input, value)) value else null
+    }
+
+    /** The bounds that the rows put on the unknown, given the values already picked, or null when a row names an unknown with no value yet. */
+    private fun boundsOn(unknown: Int, rows: List<Row>, value: Map<Int, Rational>): Bounds? {
+        val bounds = Bounds()
+        for (row in rows) {
+            var rest = row.const
+            for ((otherUnknown, coefficient) in row.coefs) if (otherUnknown != unknown) rest += coefficient * (value[otherUnknown] ?: return null)
+            val unknownCoefficient = row.coefs.getValue(unknown)
+            val bound = -rest / unknownCoefficient
+            if (unknownCoefficient.signum() > 0) bounds.addLower(bound, row.strict) else bounds.addUpper(bound, row.strict)
+        }
+        return bounds
+    }
+
+    /** Whether the values meet every row, which is false when a row names an unknown with no value. */
+    private fun meetsEveryRow(input: List<Row>, value: Map<Int, Rational>): Boolean {
+        for (inputRow in input) {
+            var sum = inputRow.const
+            for ((unknown, coefficient) in inputRow.coefs) sum += coefficient * (value[unknown] ?: return false)
+            if (sum.signum() < 0 || (sum.signum() == 0 && inputRow.strict)) return false
+        }
+        return true
+    }
+
+    private fun above(candidate: Rational, low: Rational?, strict: Boolean) = low == null || candidate > low || (candidate == low && !strict)
+    private fun below(candidate: Rational, high: Rational?, strict: Boolean) = high == null || candidate < high || (candidate == high && !strict)
 
     /** A value inside the bounds. Zero is preferred, then a whole number for an unknown that must be whole, then a value in the middle. */
     private fun pick(whole: Boolean, low: Rational?, lowStrict: Boolean, high: Rational?, highStrict: Boolean): Rational? {
-        val fits = { x: Rational -> above(x, low, lowStrict) && below(x, high, highStrict) }
+        val fits = { candidate: Rational -> above(candidate, low, lowStrict) && below(candidate, high, highStrict) }
         if (fits(Rational.ZERO)) return Rational.ZERO
         if (whole) {
             val candidate = when {

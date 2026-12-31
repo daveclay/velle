@@ -41,8 +41,8 @@ class MutantRunsTest {
 
     // ── bookings ──────────────────────────────────────────────────────────
 
-    private fun booking(id: Int, slot: Int) = ExampleRecord(id, "Booking", "a booking", mapOf("slot" to dt(slot), "bookedFor" to ExText("Ann"), "bookedOn" to dt(1)))
-    private fun bookNow(id: Int, slot: Int) = ExampleRecord(id, "BookNow", "the act", mapOf("slot" to dt(slot), "bookedFor" to ExText("Bob")))
+    private fun booking(id: Int, slot: Int) = ExampleRecord(id, "Booking", "a booking", FieldValues(mapOf("slot" to dt(slot), "bookedFor" to ExText("Ann"), "bookedOn" to dt(1))))
+    private fun bookNow(id: Int, slot: Int) = ExampleRecord(id, "BookNow", "the act", FieldValues(mapOf("slot" to dt(slot), "bookedFor" to ExText("Bob"))))
 
     @Test
     fun `bk-dropped-other-not-self - every booking is now forbidden, on empty books`() {
@@ -88,13 +88,13 @@ class MutantRunsTest {
 
     // ── moderation ────────────────────────────────────────────────────────
 
-    private val seller0 = ExampleRecord(0, "Seller", "a seller", mapOf("name" to ExText("Sam")))
-    private fun payoutOf(id: Int, seller: Int) = ExampleRecord(id, "Payout", "a payout", mapOf("amount" to whole(5)), mapOf("seller" to seller))
+    private val seller0 = ExampleRecord(0, "Seller", "a seller", FieldValues(mapOf("name" to ExText("Sam"))))
+    private fun payoutOf(id: Int, seller: Int) = ExampleRecord(id, "Payout", "a payout", FieldValues(mapOf("amount" to whole(5))), FieldValues(mapOf("seller" to seller)))
 
     @Test
     fun `mod-close-refusal-dropped - closing a held seller is turned away at the door in the original and rolls back in the mutant`() {
         val books = books(seller0, payoutOf(1, 0))
-        val close = ExampleRecord(2, "CloseAccount", "the act", emptyMap(), mapOf("seller" to 0))
+        val close = ExampleRecord(2, "CloseAccount", "the act", FieldValues(), FieldValues(mapOf("seller" to 0)))
         assertTrue(doorRefuses(original("moderation"), withArrival(books, close), 2))
         assertTrue(!doorRefuses(mutant("moderation", "mod-close-refusal-dropped"), withArrival(books, close), 2))
         val r = settled(TransactionRun(mutant("moderation", "mod-close-refusal-dropped")).run(books, arrive(close)))
@@ -107,9 +107,9 @@ class MutantRunsTest {
     @Test
     fun `mod-handover-write-dropped - the payout of the departing seller is left pointing at the deleted seller`() {
         val departing = seller0
-        val successor = ExampleRecord(1, "Seller", "a seller", mapOf("name" to ExText("Sue")))
+        val successor = ExampleRecord(1, "Seller", "a seller", FieldValues(mapOf("name" to ExText("Sue"))))
         val books = books(departing, successor, payoutOf(2, 0))
-        val handOver = ExampleRecord(3, "HandOverAndClose", "the act", emptyMap(), mapOf("payout" to 2, "departing" to 0, "successor" to 1))
+        val handOver = ExampleRecord(3, "HandOverAndClose", "the act", FieldValues(), FieldValues(mapOf("payout" to 2, "departing" to 0, "successor" to 1)))
         clean(TransactionRun(original("moderation")).run(books, arrive(handOver)))
         val r = settled(TransactionRun(mutant("moderation", "mod-handover-write-dropped")).run(books, arrive(handOver)))
         assertTrue(r.broken.any { "Payout.seller" in it.label }, r.report())
@@ -118,7 +118,7 @@ class MutantRunsTest {
 
     @Test
     fun `mod-sweep-all-listings - the sweep fires for a published orphan in the mutant only, and the run does not read undeletable`() {
-        val published = ExampleRecord(0, "Listing", "a listing", mapOf("title" to ExText("Lamp"), "isDraft" to ExBool(false)), mapOf("seller" to null))
+        val published = ExampleRecord(0, "Listing", "a listing", FieldValues(mapOf("title" to ExText("Lamp"), "isDraft" to ExBool(false))), FieldValues(mapOf("seller" to null)))
         val books = books(published)
         val fired = settled(TransactionRun(mutant("moderation", "mod-sweep-all-listings")).run(books, TransactionStart.Direct("SweepOrphanedDrafts", 0)))
         assertEquals(listOf(0), fired.deleted)
@@ -130,29 +130,29 @@ class MutantRunsTest {
 
     // ── vendors ───────────────────────────────────────────────────────────
 
-    private val vendor0 = ExampleRecord(0, "Vendor", "a vendor", mapOf("name" to ExText("Acme")))
-    private val admin1 = ExampleRecord(1, "Staff", "a staff member", mapOf("name" to ExText("Ada"), "email" to ExText("a@x"), "identityId" to ExText("i1"), "role" to ExText("admin")))
-    private val staff2 = ExampleRecord(2, "Staff", "a staff member", mapOf("name" to ExText("Stu"), "email" to ExText("s@x"), "identityId" to ExText("i2"), "role" to ExText("staff")))
-    private val assignment3 = ExampleRecord(3, "VendorAssignment", "an assignment", emptyMap(), mapOf("staff" to 2, "vendor" to 0))
-    private val product4 = ExampleRecord(4, "Product", "a product", mapOf("name" to ExText("Lamp"), "price" to n(20), "cost" to n(10)), mapOf("vendor" to 0))
+    private val vendor0 = ExampleRecord(0, "Vendor", "a vendor", FieldValues(mapOf("name" to ExText("Acme"))))
+    private val admin1 = ExampleRecord(1, "Staff", "a staff member", FieldValues(mapOf("name" to ExText("Ada"), "email" to ExText("a@x"), "identityId" to ExText("i1"), "role" to ExText("admin"))))
+    private val staff2 = ExampleRecord(2, "Staff", "a staff member", FieldValues(mapOf("name" to ExText("Stu"), "email" to ExText("s@x"), "identityId" to ExText("i2"), "role" to ExText("staff"))))
+    private val assignment3 = ExampleRecord(3, "VendorAssignment", "an assignment", FieldValues(), FieldValues(mapOf("staff" to 2, "vendor" to 0)))
+    private val product4 = ExampleRecord(4, "Product", "a product", FieldValues(mapOf("name" to ExText("Lamp"), "price" to n(20), "cost" to n(10))), FieldValues(mapOf("vendor" to 0)))
 
     @Test
     fun `ven-refusal-moved-to-constraint - a price below cost is turned away at the door in the original and rolls back in the mutant`() {
         val books = books(vendor0, admin1, staff2, assignment3, product4)
-        val change = ExampleRecord(5, "ChangePrice", "the act", mapOf("price" to n(5)), mapOf("actor" to 2, "product" to 4))
+        val change = ExampleRecord(5, "ChangePrice", "the act", FieldValues(mapOf("price" to n(5))), FieldValues(mapOf("actor" to 2, "product" to 4)))
         assertTrue(doorRefuses(original("vendors"), withArrival(books, change), 5))
         assertTrue(!doorRefuses(mutant("vendors", "ven-refusal-moved-to-constraint"), withArrival(books, change), 5))
         val r = TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(change))
         brokenBy(r, "never (Product where price < cost)")
         // A price at or above cost ends allowed.
-        val fine = ExampleRecord(5, "ChangePrice", "the act", mapOf("price" to n(10)), mapOf("actor" to 2, "product" to 4))
+        val fine = ExampleRecord(5, "ChangePrice", "the act", FieldValues(mapOf("price" to n(10))), FieldValues(mapOf("actor" to 2, "product" to 4)))
         clean(TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(fine)))
     }
 
     @Test
     fun `ven-refusal-moved-to-constraint - a listing below cost is allowed by the original and rolls back in the mutant`() {
         val books = books(vendor0, admin1)
-        val list = ExampleRecord(2, "ListProduct", "the act", mapOf("name" to ExText("Lamp"), "price" to n(5), "cost" to n(10)), mapOf("actor" to 1, "vendor" to 0))
+        val list = ExampleRecord(2, "ListProduct", "the act", FieldValues(mapOf("name" to ExText("Lamp"), "price" to n(5), "cost" to n(10))), FieldValues(mapOf("actor" to 1, "vendor" to 0)))
         clean(TransactionRun(original("vendors")).run(books, arrive(list)))
         brokenBy(TransactionRun(mutant("vendors", "ven-refusal-moved-to-constraint")).run(books, arrive(list)), "never (Product where price < cost)")
     }
@@ -161,10 +161,10 @@ class MutantRunsTest {
 
     private val drug1 = ExampleRecord(
         1, "Drug", "a drug",
-        mapOf("name" to ExText("D"), "strength" to ExText("5mg"), "form" to ExText("tab"), "schedule" to whole(0), "requiresCounselling" to ExBool(false), "reorderPoint" to whole(0)),
+        FieldValues(mapOf("name" to ExText("D"), "strength" to ExText("5mg"), "form" to ExText("tab"), "schedule" to whole(0), "requiresCounselling" to ExBool(false), "reorderPoint" to whole(0))),
     )
-    private val admin0 = ExampleRecord(0, "Staff", "a staff member", mapOf("name" to ExText("Ada"), "email" to ExText("a@x"), "identityId" to ExText("i1"), "role" to ExText("admin")))
-    private fun setReorder(value: Int) = ExampleRecord(2, "SetReorderPoint", "the act", mapOf("reorderPoint" to whole(value)), mapOf("actor" to 0, "drug" to 1))
+    private val admin0 = ExampleRecord(0, "Staff", "a staff member", FieldValues(mapOf("name" to ExText("Ada"), "email" to ExText("a@x"), "identityId" to ExText("i1"), "role" to ExText("admin"))))
+    private fun setReorder(value: Int) = ExampleRecord(2, "SetReorderPoint", "the act", FieldValues(mapOf("reorderPoint" to whole(value))), FieldValues(mapOf("actor" to 0, "drug" to 1)))
 
     @Test
     fun `ph-reorder-refusal-offbyone - a reorder point of -1 is turned away by the original and ends forbidden in the mutant`() {
@@ -190,20 +190,20 @@ class MutantRunsTest {
 
     // ── membership ────────────────────────────────────────────────────────
 
-    private val plan0 = ExampleRecord(0, "Plan", "a plan", mapOf("name" to ExText("Basic"), "price" to n(10)))
+    private val plan0 = ExampleRecord(0, "Plan", "a plan", FieldValues(mapOf("name" to ExText("Basic"), "price" to n(10))))
     private fun member(id: Int, balance: Int, referredBy: Int? = null) = ExampleRecord(
         id, "Member", "a member",
-        mapOf(
+        FieldValues(mapOf(
             "name" to ExText("Mia"), "signupEmail" to ExText("m@x"), "joinedOn" to dt(1), "lastChangedOn" to dt(1), "balance" to n(balance),
             "lowestBalance" to n(minOf(balance, 0)), "visitCount" to whole(0), "suspended" to ExBool(false), "engagementScore" to n(0),
-        ),
-        mapOf("plan" to 0, "referredBy" to referredBy),
+        )),
+        FieldValues(mapOf("plan" to 0, "referredBy" to referredBy)),
     )
     private fun charge(id: Int, member: Int, amount: Int) =
-        ExampleRecord(id, "Charge", "a charge", mapOf("amount" to n(amount), "reference" to ExText("r$id"), "requestedOn" to ExDate(BigDecimal(90))), mapOf("member" to member))
+        ExampleRecord(id, "Charge", "a charge", FieldValues(mapOf("amount" to n(amount), "reference" to ExText("r$id"), "requestedOn" to ExDate(BigDecimal(90)))), FieldValues(mapOf("member" to member)))
     private fun deposit(id: Int, member: Int, amount: Int) =
-        ExampleRecord(id, "Deposit", "a deposit", mapOf("amount" to n(amount), "applied" to ExBool(false)), mapOf("member" to member))
-    private fun flag(id: Int, member: Int) = ExampleRecord(id, "DelinquencyFlag", "a flag", mapOf("flaggedOn" to ExDate(BigDecimal(90))), mapOf("member" to member))
+        ExampleRecord(id, "Deposit", "a deposit", FieldValues(mapOf("amount" to n(amount), "applied" to ExBool(false))), FieldValues(mapOf("member" to member)))
+    private fun flag(id: Int, member: Int) = ExampleRecord(id, "DelinquencyFlag", "a flag", FieldValues(mapOf("flaggedOn" to ExDate(BigDecimal(90)))), FieldValues(mapOf("member" to member)))
 
     @Test
     fun `mem-flag-offbyone - a renewal charge that takes a member below zero opens a flag, which the mutant forbids`() {
@@ -271,7 +271,7 @@ class MutantRunsTest {
         assertTrue(forbidden(m, referred))
         assertTrue(!forbidden(m, unreferred))
         assertTrue(!forbidden(original("membership"), referred))
-        val signUp = ExampleRecord(5, "SignUp", "the act", mapOf("name" to ExText("Mia"), "signupEmail" to ExText("m@x")), mapOf("plan" to 0, "referredBy" to 1))
+        val signUp = ExampleRecord(5, "SignUp", "the act", FieldValues(mapOf("name" to ExText("Mia"), "signupEmail" to ExText("m@x"))), FieldValues(mapOf("plan" to 0, "referredBy" to 1)))
         val cannot = assertIs<TransactionResult.CannotRun>(TransactionRun(m).run(books(plan0, member(1, 0)), arrive(signUp)))
         assertTrue("compact form `for`" in cannot.why, cannot.why)
     }
@@ -301,40 +301,40 @@ class MutantRunsTest {
     // ── pharmacy: the fill ────────────────────────────────────────────────
 
     private fun fillBooks(): List<ExampleRecord> {
-        val staff = ExampleRecord(0, "Staff", "a technician", mapOf("name" to ExText("Tom"), "email" to ExText("t@x"), "identityId" to ExText("i1"), "role" to ExText("technician")))
+        val staff = ExampleRecord(0, "Staff", "a technician", FieldValues(mapOf("name" to ExText("Tom"), "email" to ExText("t@x"), "identityId" to ExText("i1"), "role" to ExText("technician"))))
         val drug = ExampleRecord(
             1, "Drug", "a drug",
-            mapOf("name" to ExText("D"), "strength" to ExText("5mg"), "form" to ExText("tab"), "schedule" to whole(0), "requiresCounselling" to ExBool(false), "reorderPoint" to whole(0)),
-            emptyMap(), mapOf("ingredients" to emptyList()),
+            FieldValues(mapOf("name" to ExText("D"), "strength" to ExText("5mg"), "form" to ExText("tab"), "schedule" to whole(0), "requiresCounselling" to ExBool(false), "reorderPoint" to whole(0))),
+            FieldValues(), FieldValues(mapOf("ingredients" to emptyList())),
         )
         val patient = ExampleRecord(
-            2, "Patient", "a patient", mapOf("name" to ExText("Pat"), "birthDate" to ExDate(BigDecimal(-9000)), "phone" to ExText("1")),
-            mapOf("plan" to null), mapOf("allergies" to emptyList()),
+            2, "Patient", "a patient", FieldValues(mapOf("name" to ExText("Pat"), "birthDate" to ExDate(BigDecimal(-9000)), "phone" to ExText("1"))),
+            FieldValues(mapOf("plan" to null)), FieldValues(mapOf("allergies" to emptyList())),
         )
-        val prescriber = ExampleRecord(3, "Prescriber", "a prescriber", mapOf("name" to ExText("Dr"), "deaNumber" to ExText("d"), "fax" to ExText("f")))
-        val order = ExampleRecord(4, "PrescriberOrder", "an order", mapOf("writtenOn" to ExDate(BigDecimal(90))), mapOf("prescriber" to 3, "patient" to 2, "enteredBy" to 0))
+        val prescriber = ExampleRecord(3, "Prescriber", "a prescriber", FieldValues(mapOf("name" to ExText("Dr"), "deaNumber" to ExText("d"), "fax" to ExText("f"))))
+        val order = ExampleRecord(4, "PrescriberOrder", "an order", FieldValues(mapOf("writtenOn" to ExDate(BigDecimal(90)))), FieldValues(mapOf("prescriber" to 3, "patient" to 2, "enteredBy" to 0)))
         val prescription = ExampleRecord(
             5, "Prescription", "a prescription",
-            mapOf("quantity" to whole(10), "daysSupply" to whole(10), "refillsAuthorized" to whole(3), "directions" to ExText("daily")),
-            mapOf("order" to 4, "drug" to 1),
+            FieldValues(mapOf("quantity" to whole(10), "daysSupply" to whole(10), "refillsAuthorized" to whole(3), "directions" to ExText("daily"))),
+            FieldValues(mapOf("order" to 4, "drug" to 1)),
         )
         val lot = ExampleRecord(
-            6, "StockLot", "a lot", mapOf("lotNumber" to ExText("L1"), "expiresOn" to ExDate(BigDecimal(500)), "received" to whole(10)),
-            mapOf("drug" to 1, "purchaseOrder" to null),
+            6, "StockLot", "a lot", FieldValues(mapOf("lotNumber" to ExText("L1"), "expiresOn" to ExDate(BigDecimal(500)), "received" to whole(10))),
+            FieldValues(mapOf("drug" to 1, "purchaseOrder" to null)),
         )
         // An earlier fill took 8 of the 10 units, so the lot holds 2.
         val earlier = ExampleRecord(
             7, "Fill", "an earlier fill",
-            mapOf("quantity" to whole(8), "fillNumber" to whole(1), "unitPrice" to n(0), "filledOn" to ExDate(BigDecimal(95)), "filledAt" to dt(95)),
-            mapOf("prescription" to 5, "lot" to 6, "filledBy" to 0),
+            FieldValues(mapOf("quantity" to whole(8), "fillNumber" to whole(1), "unitPrice" to n(0), "filledOn" to ExDate(BigDecimal(95)), "filledAt" to dt(95))),
+            FieldValues(mapOf("prescription" to 5, "lot" to 6, "filledBy" to 0)),
         )
         return listOf(staff, drug, patient, prescriber, order, prescription, lot, earlier)
     }
 
     private fun fillRequest(quantity: Int) = ExampleRecord(
         10, "FillPrescription", "the act",
-        mapOf("requestKey" to ExText("k"), "quantity" to whole(quantity), "fillNumber" to whole(2)),
-        mapOf("filledBy" to 0, "prescription" to 5, "lot" to 6),
+        FieldValues(mapOf("requestKey" to ExText("k"), "quantity" to whole(quantity), "fillNumber" to whole(2))),
+        FieldValues(mapOf("filledBy" to 0, "prescription" to 5, "lot" to 6)),
     )
 
     @Test
@@ -355,7 +355,7 @@ class MutantRunsTest {
     fun `mem-flag-offbyone - the scheduled error for ApplyDeposit rests on a deposit that no rule can create`() {
         val m = mutant("membership", "mem-flag-offbyone")
         // The checker's example for ApplyDeposit has a Deposit of -1. RecordDeposit copies the amount from MakeDeposit, and the door refuses amount <= 0.
-        val negative = ExampleRecord(9, "MakeDeposit", "the act", mapOf("amount" to n(-1)), mapOf("member" to 1))
+        val negative = ExampleRecord(9, "MakeDeposit", "the act", FieldValues(mapOf("amount" to n(-1))), FieldValues(mapOf("member" to 1)))
         assertTrue(doorRefuses(m, Example(listOf(plan0, member(1, 0), negative), now = clock.first, today = clock.second), 9))
         // A deposit that RecordDeposit can create (a positive amount) never takes a member below zero, so the run ends clean in the mutant too.
         val books = books(plan0, member(1, 0), deposit(2, 1, 3))

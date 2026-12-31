@@ -14,6 +14,9 @@ import velle.prover.conditions.and
 import velle.prover.conditions.mayBeAbsent
 import velle.prover.conditions.or
 
+/** A unit call that a condition reads, and the fact that defines the call. */
+internal data class UnitCallFact(val call: Call, val fact: Condition)
+
 /**
  * Velle's unit functions `weeks`, `days`, `hours`, `minutes`, `seconds`, and the `...Started` forms take a duration and give a whole number.
  * The whole-unit forms drop the part of a unit that is left over (`days(36 hours)` is 1 and `days(-36 hours)` is -1). A `...Started` form counts
@@ -28,67 +31,74 @@ import velle.prover.conditions.or
  * the duration is absent, so the fact then says that both are absent.
  */
 internal object UnitCalls {
-    private val UNITS = mapOf(
-        "weeks" to "weeks", "days" to "days", "hours" to "hours", "minutes" to "minutes", "seconds" to "seconds",
-        "weeksStarted" to "weeks", "daysStarted" to "days", "hoursStarted" to "hours", "minutesStarted" to "minutes",
+    /** One unit function: the [function]'s name, and the [unit] that the function counts, as a duration literal names the unit. */
+    private data class UnitFunction(val function: String, val unit: String)
+
+    private val UNIT_FUNCTIONS = listOf(
+        UnitFunction("weeks", "weeks"), UnitFunction("days", "days"), UnitFunction("hours", "hours"), UnitFunction("minutes", "minutes"),
+        UnitFunction("seconds", "seconds"), UnitFunction("weeksStarted", "weeks"), UnitFunction("daysStarted", "days"),
+        UnitFunction("hoursStarted", "hours"), UnitFunction("minutesStarted", "minutes"),
     )
+
+    /** The unit that the unit function [name] counts, or null when [name] is not a unit function. */
+    private fun unitCountedBy(name: String): String? = UNIT_FUNCTIONS.firstOrNull { unitFunction -> unitFunction.function == name }?.unit
 
     /** The start of the rule name that the definition of a unit call carries as the rule of its entry. */
     const val RULE_PREFIX = "the meaning of "
 
     /** The definition of the unit function [name] in words, for the explanation of a verdict that rests on the definition. */
     fun meaning(name: String): String {
-        val unit = UNITS.getValue(name).removeSuffix("s")
+        val unit = unitCountedBy(name)!!.removeSuffix("s")
         return if (name.endsWith("Started")) "$name counts a part of a $unit as one more $unit, away from zero"
         else "$name counts only the whole ${unit}s in a duration and drops the part of a $unit that is left over"
     }
 
     /** Whether [call] is a call of one of the unit functions over one duration, which the tableau can read exactly. */
     fun isUnit(call: Call): Boolean {
-        if (call.name !in UNITS || call.args.size != 1) return false
+        if (unitCountedBy(call.name) == null || call.args.size != 1) return false
         if (kindOf(call.type ?: return false) != Kind.NUM) return false
         return Linearizer().lin(call.args.single())?.kind == Kind.DURATION
     }
 
     /** Each distinct unit call that [parts] read outside the `where` of a collection, with the fact that defines the call. */
-    fun factsFor(parts: List<Condition>): List<Pair<Call, Condition>> {
+    fun factsFor(parts: List<Condition>): List<UnitCallFact> {
         val found = LinkedHashSet<Call>()
         val finder = object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is Call && depth == 0 && isUnit(v)) found.add(v)
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Call && depth == 0 && isUnit(value)) found.add(value)
+                return super.value(value)
             }
         }
         parts.forEach { finder.condition(it) }
-        return found.map { it to fact(it) }
+        return found.map { call -> UnitCallFact(call, fact(call)) }
     }
 
     private fun fact(call: Call): Condition {
-        val d = call.args.single()
-        val unit = Literal("duration", "1 ${UNITS.getValue(call.name)}")
+        val duration = call.args.single()
+        val unit = Literal("duration", "1 ${unitCountedBy(call.name)!!}")
         val zero = Literal("duration", "0 days")
-        val w: Value = call
-        val uw: Value = Arithmetic("*", w, unit)
-        val above: Value = Arithmetic("+", uw, unit)
-        val below: Value = Arithmetic("-", uw, unit)
-        fun cmp(op: CompareOp, l: Value, r: Value) = Compare(op, l, r)
+        val units: Value = call
+        val unitsAsDuration: Value = Arithmetic("*", units, unit)
+        val above: Value = Arithmetic("+", unitsAsDuration, unit)
+        val below: Value = Arithmetic("-", unitsAsDuration, unit)
+        fun cmp(op: CompareOp, left: Value, right: Value) = Compare(op, left, right)
         val whenPresent = if (call.name.endsWith("Started")) {
             or(
                 listOf(
-                    and(listOf(cmp(CompareOp.GT, d, zero), cmp(CompareOp.LT, below, d), cmp(CompareOp.LE, d, uw))),
-                    and(listOf(cmp(CompareOp.EQ, d, zero), cmp(CompareOp.EQ, w, Literal("integer", "0")))),
-                    and(listOf(cmp(CompareOp.LT, d, zero), cmp(CompareOp.LE, uw, d), cmp(CompareOp.LT, d, above))),
+                    and(listOf(cmp(CompareOp.GT, duration, zero), cmp(CompareOp.LT, below, duration), cmp(CompareOp.LE, duration, unitsAsDuration))),
+                    and(listOf(cmp(CompareOp.EQ, duration, zero), cmp(CompareOp.EQ, units, Literal("integer", "0")))),
+                    and(listOf(cmp(CompareOp.LT, duration, zero), cmp(CompareOp.LE, unitsAsDuration, duration), cmp(CompareOp.LT, duration, above))),
                 ),
             )
         } else {
             or(
                 listOf(
-                    and(listOf(cmp(CompareOp.GE, d, zero), cmp(CompareOp.LE, uw, d), cmp(CompareOp.LT, d, above))),
-                    and(listOf(cmp(CompareOp.LT, d, zero), cmp(CompareOp.LT, below, d), cmp(CompareOp.LE, d, uw))),
+                    and(listOf(cmp(CompareOp.GE, duration, zero), cmp(CompareOp.LE, unitsAsDuration, duration), cmp(CompareOp.LT, duration, above))),
+                    and(listOf(cmp(CompareOp.LT, duration, zero), cmp(CompareOp.LT, below, duration), cmp(CompareOp.LE, duration, unitsAsDuration))),
                 ),
             )
         }
-        if (!mayBeAbsent(d)) return whenPresent
-        return or(listOf(and(listOf(Not(Present(d)), Not(Present(w)))), whenPresent))
+        if (!mayBeAbsent(duration)) return whenPresent
+        return or(listOf(and(listOf(Not(Present(duration)), Not(Present(units)))), whenPresent))
     }
 }

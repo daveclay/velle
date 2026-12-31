@@ -26,7 +26,7 @@ class NoneComparisonTest {
     private fun holds(note: String?, predicate: String): Boolean? {
         val c = Conditions(Model(Parser.parse("$spec\nshape Probe = Task where $predicate")))
         val values = mapOf<String, ExValue?>("note" to note?.let { ExText(it) })
-        val example = Example(listOf(ExampleRecord(0, "Task", "a task", values)))
+        val example = Example(listOf(ExampleRecord(0, "Task", "a task", FieldValues(values))))
         return Evaluator(c).holds(example, 0, c.expanded(c.refinement("Probe")!!.condition))
     }
 

@@ -34,12 +34,12 @@ class RefinementMapTest {
     private fun mapOfFile(path: String) = RefinementMap.build(Conditions(loadModel(File(path))), File(path).nameWithoutExtension)
 
     private fun pair(base: BaseMap, x: String, y: String): PairResult =
-        assertNotNull(base.pairs.firstOrNull { (it.a == x && it.b == y) || (it.a == y && it.b == x) }, "no pair for $x and $y")
+        assertNotNull(base.pairs.firstOrNull { (it.refinementA == x && it.refinementB == y) || (it.refinementA == y && it.refinementB == x) }, "no pair for $x and $y")
 
     /** The relationship, read as "[sub] is always a [sup]" when that is what the pair says. */
     private fun isAlways(base: BaseMap, sub: String, sup: String, strictly: Boolean): Boolean {
         val p = pair(base, sub, sup)
-        val want = if (p.a == sub) (if (strictly) Relationship.A_IN_B_STRICTLY else Relationship.A_IN_B_POSSIBLY_SAME)
+        val want = if (p.refinementA == sub) (if (strictly) Relationship.A_IN_B_STRICTLY else Relationship.A_IN_B_POSSIBLY_SAME)
         else (if (strictly) Relationship.B_IN_A_STRICTLY else Relationship.B_IN_A_POSSIBLY_SAME)
         return p.relationship == want
     }
@@ -53,7 +53,7 @@ class RefinementMapTest {
         assertEquals(Relationship.PARTLY_OVERLAP, pair(item, "Big", "Flagged").relationship)
         assertEquals(Relationship.SAME, pair(item, "Big", "BigToo").relationship)
         assertEquals(listOf("Nothing"), item.empty.map { it.name })
-        assertFalse(item.pairs.any { it.a == "Nothing" || it.b == "Nothing" })
+        assertFalse(item.pairs.any { it.refinementA == "Nothing" || it.refinementB == "Nothing" })
     }
 
     @Test

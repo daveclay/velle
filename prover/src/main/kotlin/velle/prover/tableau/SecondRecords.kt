@@ -71,46 +71,53 @@ internal class SecondRecords(private val conditions: Conditions, private val sea
             val plainShape = decl.condition as? velle.RefName
             if (plainShape != null && plainShape.where == null && plainShape.name in model.shapes) continue
             for (creation in decl.topCreationsOf()) {
-                for (init in creation.fields) {
-                    val value = init.value as? PathExpr ?: continue
-                    if (value.root != "this" || value.segs.isNotEmpty()) continue
-                    val type = model.membersOf(creation.shape)[init.name]?.type ?: continue
-                    if ((if (type is VType.Optional) type.inner else type) !is VType.Inst) continue
-                    out += Candidate(rule.name, subject, velle.Printer.refExpr(decl.condition), creation.shape, init.name)
-                }
+                for (field in linkFieldsToThis(creation)) out += Candidate(rule.name, subject, velle.Printer.refExpr(decl.condition), creation.shape, field)
             }
         }
         return out
+    }
+
+    /** The fields of the creation that link to a record and that the creation sets to `this`. */
+    private fun linkFieldsToThis(creation: Creation): List<String> {
+        val fields = mutableListOf<String>()
+        for (init in creation.fields) {
+            val value = init.value as? PathExpr ?: continue
+            if (value.root != "this" || value.segs.isNotEmpty()) continue
+            val type = model.membersOf(creation.shape)[init.name]?.type ?: continue
+            if ((if (type is VType.Optional) type.inner else type) !is VType.Inst) continue
+            fields += init.name
+        }
+        return fields
     }
 
     private fun velle.RuleDecl.topCreationsOf(): List<Creation> = body.filterIsInstance<Creation>().filter { it.forExpr == null }
 
     /** Whether the tableau shows that the question has no answer (every branch ends in a clash). A question that cannot be asked counts as open. */
     private fun excluded(subject: String, parts: List<velle.prover.conditions.Condition>): Boolean =
-        try { tableau.canAllHold(subject, parts) is Verdict.Contradictory } catch (e: RuntimeException) { false }
+        try { tableau.canAllHold(subject, parts) is Verdict.Contradictory } catch (error: RuntimeException) { false }
 
     /** Whether the condition asks about a collection of records of [shape] anywhere inside. */
     private fun readsShape(condition: velle.prover.conditions.Condition, shape: String): Boolean {
         var found = false
         object : velle.prover.conditions.Rewriter() {
-            override fun condition(c: velle.prover.conditions.Condition): velle.prover.conditions.Condition {
-                val collection = when (c) {
-                    is velle.prover.conditions.AtLeast -> c.collection
-                    is velle.prover.conditions.AtMost -> c.collection
+            override fun condition(condition: velle.prover.conditions.Condition): velle.prover.conditions.Condition {
+                val collection = when (condition) {
+                    is velle.prover.conditions.AtLeast -> condition.collection
+                    is velle.prover.conditions.AtMost -> condition.collection
                     else -> null
                 }
                 if (collection != null && (collection.elementShape == shape || shape in model.basesOf(collection.elementShape))) found = true
-                return super.condition(c)
+                return super.condition(condition)
             }
-            override fun value(v: velle.prover.conditions.Value): velle.prover.conditions.Value {
-                val collection = when (v) {
-                    is velle.prover.conditions.Count -> v.collection
-                    is velle.prover.conditions.Sum -> v.collection
-                    is velle.prover.conditions.Latest -> v.collection
+            override fun value(value: velle.prover.conditions.Value): velle.prover.conditions.Value {
+                val collection = when (value) {
+                    is velle.prover.conditions.Count -> value.collection
+                    is velle.prover.conditions.Sum -> value.collection
+                    is velle.prover.conditions.Latest -> value.collection
                     else -> null
                 }
                 if (collection != null && (collection.elementShape == shape || shape in model.basesOf(collection.elementShape))) found = true
-                return super.value(v)
+                return super.value(value)
             }
         }.condition(condition)
         return found
@@ -120,38 +127,49 @@ internal class SecondRecords(private val conditions: Conditions, private val sea
         val started = System.nanoTime()
         val advisories = mutableListOf<SecondRecordAdvisory>()
         val dropped = mutableListOf<String>()
-        for (c in candidates()) {
-            val rule = conditions.rules.first { it.name == c.rule }
+        for (candidate in candidates()) {
+            val rule = conditions.rules.first { it.name == candidate.rule }
             val trigger = conditions.expanded(rule.condition)
             if (trigger.unresolvedReasons().isNotEmpty()) continue
-            val existing = conditions.expanded(resolver.resolveExpr(Parser.parsePredicate("exists (${c.created} where ${c.field} == this)"), c.subject))
+            val existing = conditions.expanded(resolver.resolveExpr(Parser.parsePredicate("exists (${candidate.created} where ${candidate.field} == this)"), candidate.subject))
             if (existing.unresolvedReasons().isNotEmpty()) continue
             // The trigger already looks at the records of the created shape (an `exists`, or a count), so the author has thought about the records that exist.
-            if (readsShape(trigger, c.created)) continue
+            if (readsShape(trigger, candidate.created)) continue
             // The trigger already excludes an existing record of the created shape for this record.
-            if (excluded(c.subject, listOf(trigger, existing))) continue
+            if (excluded(candidate.subject, listOf(trigger, existing))) continue
             // A constraint already forbids two records of the created shape that link to the same record.
-            val twice = conditions.expanded(resolver.resolveExpr(Parser.parsePredicate("exists (${c.created} as other where other.${c.field} == this.${c.field} and not (other == this))"), c.created))
-            if (excluded(c.created, listOf(twice))) continue
-            val label = "${c.rule}: a second ${c.created} for the same ${c.subject}"
-            val target = WitnessTarget("the rule ${c.rule} fires for a ${c.subject} that already has a ${c.created} and creates another") { before, _, result ->
-                result.broken.isEmpty() && result.failed.isEmpty() && result.firings.any { f ->
-                    f.rule == c.rule && before.records.any { it.shape == c.created && it.links[c.field] == f.record } &&
-                        result.state.records.any { it.shape == c.created && it.links[c.field] == f.record && before.record(it.id) == null }
-                }
-            }
-            val found = try {
-                // The example of the tableau (a record with a created record already linked to it) guides the search toward the right books. The search tries without the guide first.
-                val guide = (try { tableau.canAllHold(c.subject, listOf(trigger, existing)) } catch (e: RuntimeException) { null })
-                    ?.let { v -> (v as? Verdict.Possible)?.sketch?.example ?: (v as? Verdict.NoClashFound)?.sketch?.example }
-                val guided = if (guide == null) null else search.search(target, guide, false, c.rule)
-                if (guided is WitnessResult.Found) guided else search.search(target, null, false, c.rule)
-            } catch (e: RuntimeException) {
-                WitnessResult.CannotSearch("the search stopped: ${e.message ?: e.javaClass.simpleName}", 0)
-            }
-            if (found is WitnessResult.Found) advisories += SecondRecordAdvisory(c.rule, c.created, c.field, c.subject, c.trigger, found)
+            val twice = conditions.expanded(
+                resolver.resolveExpr(Parser.parsePredicate("exists (${candidate.created} as other where other.${candidate.field} == this.${candidate.field} and not (other == this))"), candidate.created),
+            )
+            if (excluded(candidate.created, listOf(twice))) continue
+            val label = "${candidate.rule}: a second ${candidate.created} for the same ${candidate.subject}"
+            val found = searchForSecond(candidate, trigger, existing)
+            if (found is WitnessResult.Found) advisories += SecondRecordAdvisory(candidate.rule, candidate.created, candidate.field, candidate.subject, candidate.trigger, found)
             else dropped += "$label (no witness: ${found.summary()})"
         }
         return SecondRecordResult(advisories, dropped, (System.nanoTime() - started) / 1_000_000)
+    }
+
+    /** The target of the search: a settled transaction in which the rule fires for a record that already has a created record, and creates another for the same record. */
+    private fun secondRecordTarget(candidate: Candidate): WitnessTarget =
+        WitnessTarget("the rule ${candidate.rule} fires for a ${candidate.subject} that already has a ${candidate.created} and creates another") { before, _, result ->
+            result.broken.isEmpty() && result.failed.isEmpty() && result.firings.any { firing ->
+                firing.rule == candidate.rule && before.records.any { it.shape == candidate.created && it.links[candidate.field] == firing.record } &&
+                    result.state.records.any { it.shape == candidate.created && it.links[candidate.field] == firing.record && before.record(it.id) == null }
+            }
+        }
+
+    /** Runs the witness search for the candidate, guided by the example of the tableau when the tableau gives one, and unguided otherwise. */
+    private fun searchForSecond(candidate: Candidate, trigger: velle.prover.conditions.Condition, existing: velle.prover.conditions.Condition): WitnessResult {
+        val target = secondRecordTarget(candidate)
+        return try {
+            // The example of the tableau (a record with a created record already linked to it) guides the search toward the right books. The search tries without the guide first.
+            val guide = (try { tableau.canAllHold(candidate.subject, listOf(trigger, existing)) } catch (error: RuntimeException) { null })
+                ?.let { verdict -> (verdict as? Verdict.Possible)?.sketch?.example ?: (verdict as? Verdict.NoClashFound)?.sketch?.example }
+            val guided = if (guide == null) null else search.search(target, guide, false, candidate.rule)
+            if (guided is WitnessResult.Found) guided else search.search(target, null, false, candidate.rule)
+        } catch (error: RuntimeException) {
+            WitnessResult.CannotSearch("the search stopped: ${error.message ?: error.javaClass.simpleName}", 0)
+        }
     }
 }
