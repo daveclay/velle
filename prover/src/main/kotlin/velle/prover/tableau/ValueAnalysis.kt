@@ -127,7 +127,7 @@ internal class ValueAnalysis(
     fun check() {
         checkAbsent()
         equalities.check()
-        ManyValues.clashOf(ManyValues.testsOf(entries)) { entry -> "${branch.say(entry.cond)}${branch.tail(entry)}" }?.let { (sentence, used) -> throw Clash(listOf(sentence), used) }
+        ManyValues.clashOf(ManyValues.testsOf(entries)) { entry -> "${branch.say(entry.cond)}${branch.tail(entry)}" }?.let { clash -> throw clash }
         val core = analysis().contradiction ?: return
         throw explain(analysis(), core)
     }

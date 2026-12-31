@@ -44,15 +44,17 @@ internal object ManyValues {
     fun testsOf(entries: List<Entry>): List<ManyTest> = entries.mapNotNull { read(it) }
 
     /**
-     * The sentence that says why the tests clash, with the entries that the sentence rests on, or null when the tests do not clash.
+     * The clash of the tests: the sentence that says why the tests clash, with the entries that the sentence rests on, or null when the tests do not clash.
      * [say] writes an entry as the report writes it, with the part of the question that the entry came from.
      */
-    fun clashOf(tests: List<ManyTest>, say: (Entry) -> String): Pair<String, List<Entry>>? {
+    fun clashOf(tests: List<ManyTest>, say: (Entry) -> String): Clash? {
         for (own in tests.groupBy { it.field }.values) {
             val empty = own.firstOrNull { it.word == null && it.positive } ?: continue
             val holds = own.firstOrNull { it.word != null && it.positive } ?: continue
-            return "${say(empty.entry)} and ${say(holds.entry)} cannot hold together, because a collection that holds a word is not empty." to
-                listOf(empty.entry, holds.entry)
+            return Clash(
+                listOf("${say(empty.entry)} and ${say(holds.entry)} cannot hold together, because a collection that holds a word is not empty."),
+                listOf(empty.entry, holds.entry),
+            )
         }
         return null
     }
