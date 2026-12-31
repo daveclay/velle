@@ -94,13 +94,35 @@ internal class CollectionBounds(
     /** The counters that the region questions add to. */
     val stats: RegionStats = RegionStats(),
 ) {
-    private val cache = HashMap<Triple<String, List<Condition>, String>, SumBounds?>()
+    /** One question for the limits on [field] for the records of [shape] that meet [parts], written about `this`. */
+    private data class SumQuestion(val shape: String, val parts: List<Condition>, val field: String)
+
+    /** One question whether no record of [shape] can meet all of [parts], written about `this`. */
+    private data class EmptinessQuestion(val shape: String, val parts: List<Condition>)
+
+    /** The answer to each question of one kind answered so far, kept under its question. An answer may be null, and a null answer is kept too. */
+    private class KeptRegionAnswers<Question, Answer> {
+        private val answerByQuestion = HashMap<Question, Answer?>()
+
+        /** Whether an answer to [question] is kept. */
+        fun isAnswered(question: Question): Boolean = question in answerByQuestion
+
+        /** The answer kept for [question], or null when the answer is null or none is kept. */
+        fun answerTo(question: Question): Answer? = answerByQuestion[question]
+
+        /** Keeps [answer] for [question]. */
+        fun keep(question: Question, answer: Answer?) {
+            answerByQuestion[question] = answer
+        }
+    }
+
+    private val sumAnswers = KeptRegionAnswers<SumQuestion, SumBounds>()
     private var asking = false
 
     /** The number of region side questions that the current question may still ask, and whether the questions asked now count against that number. */
     private var budget = REGION_BUDGET
     private var countingRegionQuestions = false
-    private val emptiness = HashMap<Pair<String, List<Condition>>, List<Int>?>()
+    private val emptinessAnswers = KeptRegionAnswers<EmptinessQuestion, List<Int>>()
 
     /** Called when a new main question starts, so that every question gets the same number of region side questions. */
     fun beginQuestion() { budget = REGION_BUDGET }
@@ -113,11 +135,11 @@ internal class CollectionBounds(
         if (asking) return null
         val shape = collection.elementShape
         val parts = ownFieldParts(collection)
-        val key = Triple(shape, parts, field)
-        if (key in cache) return cache[key]
+        val question = SumQuestion(shape, parts, field)
+        if (sumAnswers.isAnswered(question)) return sumAnswers.answerTo(question)
         asking = true
         try {
-            return find(shape, parts, field, collection.where != null).also { cache[key] = it }
+            return find(shape, parts, field, collection.where != null).also { bounds -> sumAnswers.keep(question, bounds) }
         } finally {
             asking = false
         }
@@ -159,13 +181,13 @@ internal class CollectionBounds(
      */
     fun regionEmpty(shape: String, parts: List<Condition>): List<Int>? {
         if (asking) return null
-        val key = shape to parts
-        if (key in emptiness) return emptiness[key]
+        val question = EmptinessQuestion(shape, parts)
+        if (emptinessAnswers.isAnswered(question)) return emptinessAnswers.answerTo(question)
         asking = true
         countingRegionQuestions = true
         try {
             return proves(shape, parts).also { constraintNumbers ->
-                emptiness[key] = constraintNumbers
+                emptinessAnswers.keep(question, constraintNumbers)
                 if (constraintNumbers != null) stats.emptyRegions++
             }
         } catch (exhausted: BudgetExhausted) {
@@ -183,12 +205,12 @@ internal class CollectionBounds(
      */
     fun regionSumBounds(shape: String, parts: List<Condition>, field: String): SumBounds? {
         if (asking) return null
-        val key = Triple(shape, parts, field)
-        if (key in cache) return cache[key]
+        val question = SumQuestion(shape, parts, field)
+        if (sumAnswers.isAnswered(question)) return sumAnswers.answerTo(question)
         asking = true
         countingRegionQuestions = true
         try {
-            return find(shape, parts, field, parts.isNotEmpty()).also { cache[key] = it }
+            return find(shape, parts, field, parts.isNotEmpty()).also { bounds -> sumAnswers.keep(question, bounds) }
         } catch (exhausted: BudgetExhausted) {
             stats.budgetHits++
             return null
@@ -345,6 +367,9 @@ internal class CollectionFacts(
 
     // ── Counts ──────────────────────────────────────────────────────────────
 
+    /** One limit on a count that the branch holds: the [limit], the [collection] counted, and whether the count is [atLeast] the limit or at most the limit. */
+    private data class CountLimit(val limit: Long, val collection: Collection, val atLeast: Boolean)
+
     private fun countFacts(facts: MutableList<Fact>, atoms: List<Atom>, row: (Lin, Boolean, Int) -> Row) {
         for (countAtom in atoms.filter { it.value is Count }) {
             val factNumber = facts.size
@@ -352,8 +377,8 @@ internal class CollectionFacts(
         }
         for (entry in entries) {
             val (limitNumber, collection, atLeast) = when (val condition = entry.cond) {
-                is AtLeast -> Triple(condition.count, condition.collection, true)
-                is AtMost -> Triple(condition.count, condition.collection, false)
+                is AtLeast -> CountLimit(condition.count, condition.collection, atLeast = true)
+                is AtMost -> CountLimit(condition.count, condition.collection, atLeast = false)
                 else -> continue
             }
             val countAtom = atoms.firstOrNull { it.value == Count(collection) } ?: continue
