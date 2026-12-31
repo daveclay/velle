@@ -37,9 +37,9 @@ private const val CUT_SHORT = "the run of the rule on the example was cut short:
  * the function cannot turn into such a test.
  */
 internal fun emptyBlockExpr(block: ForEach): velle.Expr? = when (val source = block.bindings.firstOrNull()?.source) {
-    is LoopSource.Over -> when (val e = source.expr) {
-        is PathExpr -> Binary("==", AggCall("count", CollectionExpr(listOf(Binding(e)))), IntLit(0))
-        is SetExpr -> Binary("==", AggCall("count", e.collection), IntLit(0))
+    is LoopSource.Over -> when (val sourceExpr = source.expr) {
+        is PathExpr -> Binary("==", AggCall("count", CollectionExpr(listOf(Binding(sourceExpr)))), IntLit(0))
+        is SetExpr -> Binary("==", AggCall("count", sourceExpr.collection), IntLit(0))
         else -> null
     }
     is LoopSource.Range -> Binary(">", source.from, source.to)
@@ -150,16 +150,16 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
 
         /** The test [expr], read as a condition about the record of the rule. */
         fun conditionOf(expr: velle.Expr): Condition {
-            val c = conditions.writtenCondition(expr, subject)
-            c.unresolvedReasons().firstOrNull()?.let { throw Unsupported("the test ${velle.Printer.expr(expr)} is not resolved: $it") }
-            return c
+            val condition = conditions.writtenCondition(expr, subject)
+            condition.unresolvedReasons().firstOrNull()?.let { throw Unsupported("the test ${velle.Printer.expr(expr)} is not resolved: $it") }
+            return condition
         }
         private val refinedAs: String? = (condition as? RefName)?.name?.takeIf { it in model.refinements }
 
         override fun value(expr: velle.Expr): Value {
-            val v = conditions.writtenValue(expr, subject, refinedAs)
-            v.unresolvedReasons().firstOrNull()?.let { throw Unsupported("the expression ${velle.Printer.expr(expr)} is not resolved: $it") }
-            return v
+            val written = conditions.writtenValue(expr, subject, refinedAs)
+            written.unresolvedReasons().firstOrNull()?.let { throw Unsupported("the expression ${velle.Printer.expr(expr)} is not resolved: $it") }
+            return written
         }
     }
 
@@ -193,8 +193,8 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         for (base in resolved.bases.sorted()) {
             val answer = try {
                 confirmGuard(rule, trigger, guardOfBase(GuardRule(rule, base, resolved.decl, resolved.decl.condition), trigger, tableau))
-            } catch (e: Unsupported) {
-                GuardAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}")
+            } catch (unsupported: Unsupported) {
+                GuardAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${unsupported.message}")
             }
             when {
                 answer is GuardAnswer.Guarded -> {}
@@ -247,9 +247,9 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * from no stored records. Every other question of this class, and this question without [limit], still ignores a transaction that breaks any constraint.
      */
     fun takesOwnRecordInto(rule: String, condition: velle.RefExpr, chosenWith: velle.RefExpr? = null, assumed: AssumedConstraints = AssumedConstraints.AtTheRulesMoment, limit: Int? = null): TakingInAnswer {
-        val tolerated = limit?.let {
-            val p = conditions.constraints.getOrNull(it - 1) ?: throw IllegalArgumentException("the spec has no constraint number $it")
-            "$it: ${p.written}"
+        val tolerated = limit?.let { constraintNumber ->
+            val constraint = conditions.constraints.getOrNull(constraintNumber - 1) ?: throw IllegalArgumentException("the spec has no constraint number $constraintNumber")
+            "$constraintNumber: ${constraint.written}"
         }
         val resolved = conditions.rules.firstOrNull { it.name == rule } ?: throw IllegalArgumentException("the spec has no rule named $rule")
         if (chosenWith != null && chosenWith == condition) return TakingInAnswer.ProvenCannot
@@ -268,17 +268,17 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         val tableau = tableauFor(assumed, resolved) ?: return TakingInAnswer.CouldNotTell("the constraints to assume name a number that the spec does not declare")
         var unconfirmed: TakingInAnswer.CouldNotTell? = null
         for (base in shared) {
-            val q = GuardRule(rule, base, resolved.decl, resolved.decl.condition)
+            val bodyRule = GuardRule(rule, base, resolved.decl, resolved.decl.condition)
             val answer = try {
-                if (deletesItsOwnRecord(q) || base in model.transients) TakingInAnswer.ProvenCannot
-                else if (bodyLeavesConditionAlone(q, entered)) TakingInAnswer.ProvenCannot
-                else when (val settled = staysIn(q, listOfNotNull(trigger, Not(entered), chosen), entered, tableau, atTheCommit = true)) {
+                if (deletesItsOwnRecord(bodyRule) || base in model.transients) TakingInAnswer.ProvenCannot
+                else if (bodyLeavesConditionAlone(bodyRule, entered)) TakingInAnswer.ProvenCannot
+                else when (val settled = staysIn(bodyRule, listOfNotNull(trigger, Not(entered), chosen), entered, tableau, atTheCommit = true)) {
                     Settled.Excluded -> TakingInAnswer.ProvenCannot
                     is Settled.Stays -> confirmTakeIn(rule, condition, entered, TakingInAnswer.CanTakeIn(settled.example, base), tolerated)
                     is Settled.Unknown -> TakingInAnswer.CouldNotTell(settled.reason)
                 }
-            } catch (e: Unsupported) {
-                TakingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}")
+            } catch (unsupported: Unsupported) {
+                TakingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${unsupported.message}")
             }
             when {
                 answer is TakingInAnswer.ProvenCannot -> {}
@@ -322,10 +322,10 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         if (resolved.bases.isEmpty()) return CreatingInAnswer.CouldNotTell("the condition of the rule names no shape that the checker knows")
         val targetBases = conditions.basesOf(condition)
         val decl = resolved.decl
-        val matching = bodyOf(decl.body).creates.filter { s -> targetBases.any { effects.sameShape(s.item.shape, it) } }
+        val matching = bodyOf(decl.body).creates.filter { statement -> targetBases.any { effects.sameShape(statement.item.shape, it) } }
         if (matching.isEmpty()) return CreatingInAnswer.ProvenCannot
-        matching.firstOrNull { it.inLoop }?.let {
-            return CreatingInAnswer.CouldNotTell("the body creates a ${it.item.shape} record inside a `for each` block, and the checker does not read the values that a block gives a creation")
+        matching.firstOrNull { it.inLoop }?.let { statement ->
+            return CreatingInAnswer.CouldNotTell("the body creates a ${statement.item.shape} record inside a `for each` block, and the checker does not read the values that a block gives a creation")
         }
         val trigger = conditions.expanded(resolved.condition)
         val entered = conditions.expanded(conditions.resolve(condition))
@@ -335,11 +335,11 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
         val tableau = tableauFor(assumed, resolved) ?: return CreatingInAnswer.CouldNotTell("the constraints to assume name a number that the spec does not declare")
         var unknown: CreatingInAnswer.CouldNotTell? = null
         for (base in resolved.bases.sorted()) {
-            val q = GuardRule(rule, base, decl, decl.condition)
+            val bodyRule = GuardRule(rule, base, decl, decl.condition)
             val answers = try {
-                createsIntoBase(q, trigger, entered, targetBases, tableau)
-            } catch (e: Unsupported) {
-                listOf(CreatingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${e.message}"))
+                createsIntoBase(bodyRule, trigger, entered, targetBases, tableau)
+            } catch (unsupported: Unsupported) {
+                listOf(CreatingInAnswer.CouldNotTell("the checker cannot follow the body of the rule: ${unsupported.message}"))
             }
             for (raw in answers) when (val answer = confirmCreateInto(rule, condition, entered, targetBases, raw)) {
                 is CreatingInAnswer.CanCreateInto -> return answer
@@ -357,27 +357,27 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
     }
 
     /** The answers of [createsInto] for the one base shape of the rule [GuardRule.subject], one answer for each creation outside the blocks that matches [targetBases]. */
-    private fun createsIntoBase(q: GuardRule, trigger: Condition, entered: Condition, targetBases: Set<String>, tableau: Tableau): List<CreatingInAnswer> {
-        val record = RecordValue(Subject(q.subject))
-        val blocks = q.decl.body.any { it is ForEach }
+    private fun createsIntoBase(bodyRule: GuardRule, trigger: Condition, entered: Condition, targetBases: Set<String>, tableau: Tableau): List<CreatingInAnswer> {
+        val record = RecordValue(Subject(bodyRule.subject))
+        val blocks = bodyRule.decl.body.any { it is ForEach }
         // A `delete this` outside every block is dropped from the reading, because the question is about the created record. The run that confirms an answer follows the deletion.
-        val deletesThis = deletesItsOwnRecord(q)
-        val read = if (deletesThis) object : BodyRule by q {
-            override val body = Body(q.body.assigns, q.body.creates, q.body.deletes.filter { !(!it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty()) })
-        } else q
+        val deletesThis = deletesItsOwnRecord(bodyRule)
+        val read = if (deletesThis) object : BodyRule by bodyRule {
+            override val body = Body(bodyRule.body.assigns, bodyRule.body.creates, bodyRule.body.deletes.filter { !(!it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty()) })
+        } else bodyRule
         val commit = effects.effectsOf(read, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
         val state = commit.applyTo(effects.emptyState)
-        val conflict = if (blocks) blocksWriteWhatTheConditionReads(q, entered) else null
-        val empty = q.decl.body.filterIsInstance<ForEach>().map { block ->
+        val conflict = if (blocks) blocksWriteWhatTheConditionReads(bodyRule, entered) else null
+        val empty = bodyRule.decl.body.filterIsInstance<ForEach>().map { block ->
             val expr = emptyBlockExpr(block) ?: throw Unsupported("a `for each` block has a first source that the checker cannot test for emptiness")
-            q.conditionOf(expr)
+            bodyRule.conditionOf(expr)
         }
         val answers = mutableListOf<CreatingInAnswer>()
         for ((index, made) in state.made.withIndex()) {
             val base = targetBases.sorted().firstOrNull { effects.sameShape(made.created.shape, it) } ?: continue
-            val words = "the ${made.created.shape} record that ${q.name} creates"
+            val words = "the ${made.created.shape} record that ${bodyRule.name} creates"
             val after = effects.lower(state, entered, index, subjectIsNew = true)
-            val verdict = tableau.canAllHold(q.subject, listOf(trigger, after))
+            val verdict = tableau.canAllHold(bodyRule.subject, listOf(trigger, after))
             if (verdict is Verdict.Contradictory) {
                 answers += when {
                     deletesThis -> CreatingInAnswer.CouldNotTell("the body deletes the record that it fires for, and the checker does not read what the deletion does to $words")
@@ -386,9 +386,9 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
                 }
                 continue
             }
-            val withBlocks = if (blocks) tableau.canAllHold(q.subject, listOf(trigger, after) + empty) else verdict
+            val withBlocks = if (blocks) tableau.canAllHold(bodyRule.subject, listOf(trigger, after) + empty) else verdict
             answers += when (withBlocks) {
-                is Verdict.Possible -> confirmCreation(q, trigger, entered, index, made.created.shape, withBlocks.sketch, words, base)
+                is Verdict.Possible -> confirmCreation(bodyRule, trigger, entered, index, made.created.shape, withBlocks.sketch, words, base)
                 is Verdict.Contradictory -> CreatingInAnswer.CouldNotTell("the tableau found no record when the blocks run no times, and the checker does not follow a block that runs")
                 is Verdict.NoClashFound -> CreatingInAnswer.CouldNotTell("the tableau found no clash but cannot show a firing that creates the record: ${withBlocks.opaque.joinToString("; ").ifEmpty { withBlocks.closing ?: "some part of the condition is not reasoned about exactly" }}")
                 is Verdict.CouldNotTell -> CreatingInAnswer.CouldNotTell("the tableau stopped: ${withBlocks.why}")
@@ -402,13 +402,13 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * (the creations of the body get consecutive new identifiers, in the order of the body). The function then asks the evaluator that [trigger] holds for the record of
      * the example, and that [entered] holds for the created record.
      */
-    private fun confirmCreation(q: GuardRule, trigger: Condition, entered: Condition, index: Int, shape: String, sketch: Sketch, words: String, base: String): CreatingInAnswer {
+    private fun confirmCreation(bodyRule: GuardRule, trigger: Condition, entered: Condition, index: Int, shape: String, sketch: Sketch, words: String, base: String): CreatingInAnswer {
         val example = sketch.example ?: return CreatingInAnswer.CouldNotTell("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
         if (evaluator.holds(example, 0, trigger) == false) return CreatingInAnswer.CouldNotTell("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = true).run(example, TransactionStart.Direct(q.name, 0))
-        } catch (e: RuntimeException) {
-            return CreatingInAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${e.message}")
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = true).run(example, TransactionStart.Direct(bodyRule.name, 0))
+        } catch (error: RuntimeException) {
+            return CreatingInAnswer.CouldNotTell("the run of the rule on the example stopped with an error: ${error.message}")
         }
         val settled = when (result) {
             is TransactionResult.CutShort -> return CreatingInAnswer.CouldNotTell("the run of the rule on the example was cut short: ${result.why}")
@@ -444,15 +444,15 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
     private fun rulesOf(condition: velle.RefExpr): Set<String> = conditions.rules.filter { it.decl.condition == condition && !it.decl.trigger.exit }.map { it.name }.toSet()
 
     /** Whether the evaluator says that [condition] holds for the record [id] of [state]. An error or an answer of "cannot tell" is false, so the search never counts it as a hit. */
-    private fun holdsIn(condition: Condition): (Example, Int) -> Boolean? = { state, id -> try { evaluator.holds(state, id, condition) } catch (e: RuntimeException) { null } }
+    private fun holdsIn(condition: Condition): (Example, Int) -> Boolean? = { state, id -> try { evaluator.holds(state, id, condition) } catch (error: RuntimeException) { null } }
 
     /** Runs the search for [target], guided by [example]. A search that throws is a [WitnessResult.CannotSearch], as in the refusal checks. */
     private fun searchFor(rule: String, target: WitnessTarget, example: Example): WitnessResult {
         val scheduled = model.rules[rule]?.triggers?.any { it != "commit" } == true
         return try {
             search!!.search(target, example, scheduled, rule)
-        } catch (e: RuntimeException) {
-            WitnessResult.CannotSearch("the search stopped: ${e.message ?: e.javaClass.simpleName}", 0)
+        } catch (error: RuntimeException) {
+            WitnessResult.CannotSearch("the search stopped: ${error.message ?: error.javaClass.simpleName}", 0)
         }
     }
 
@@ -516,15 +516,15 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * Whether the body deletes the rule's own record on every path: a `delete this` that no `for each` block holds. A block may run zero times, so a delete inside a
      * block is not certain. Velle's compiler reads the body the same way. A body has no `if` statement, so a delete outside every block runs whenever the body commits.
      */
-    private fun deletesItsOwnRecord(q: GuardRule): Boolean =
-        q.body.deletes.any { !it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty() }
+    private fun deletesItsOwnRecord(bodyRule: GuardRule): Boolean =
+        bodyRule.body.deletes.any { !it.inLoop && it.item.target.root == "this" && it.item.target.segs.isEmpty() }
 
-    private fun guardOfBase(q: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
+    private fun guardOfBase(bodyRule: GuardRule, trigger: Condition, tableau: Tableau): GuardAnswer {
         // A record that the body deletes cannot meet the condition again, whatever else the body does, so the question needs no state after the body.
-        if (deletesItsOwnRecord(q)) return GuardAnswer.Guarded
-        return when (val settled = staysIn(q, listOf(trigger), trigger, tableau)) {
+        if (deletesItsOwnRecord(bodyRule)) return GuardAnswer.Guarded
+        return when (val settled = staysIn(bodyRule, listOf(trigger), trigger, tableau)) {
             Settled.Excluded -> GuardAnswer.Guarded
-            is Settled.Stays -> GuardAnswer.NotGuarded(settled.example, q.subject)
+            is Settled.Stays -> GuardAnswer.NotGuarded(settled.example, bodyRule.subject)
             is Settled.Unknown -> GuardAnswer.CouldNotTell(settled.reason, notReasonedAbout = settled.notReasonedAbout)
         }
     }
@@ -552,25 +552,25 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * can still answer when [target] reads nothing that the blocks write or create, because then the blocks do not change [target], and the statements outside the blocks
      * decide. When [target] reads something that a block writes, creates, or deletes, the second case has no answer, and a clash in the first case alone shows nothing.
      */
-    private fun staysIn(q: GuardRule, before: List<Condition>, target: Condition, tableau: Tableau, atTheCommit: Boolean = false): Settled {
-        val record = RecordValue(Subject(q.subject))
-        val blocks = q.decl.body.any { it is ForEach }
-        val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
+    private fun staysIn(bodyRule: GuardRule, before: List<Condition>, target: Condition, tableau: Tableau, atTheCommit: Boolean = false): Settled {
+        val record = RecordValue(Subject(bodyRule.subject))
+        val blocks = bodyRule.decl.body.any { it is ForEach }
+        val commit = effects.effectsOf(bodyRule, Existing(record), effects.emptyState, skipLoops = blocks, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
         val state = commit.applyTo(effects.emptyState)
         val after = effects.lower(state, Expansion.Substituter(record).condition(target))
-        val conflict = if (blocks) blocksWriteWhatTheConditionReads(q, target) else null
+        val conflict = if (blocks) blocksWriteWhatTheConditionReads(bodyRule, target) else null
         if (!blocks || conflict == null) {
             // With no block, the state after the body is known. With blocks that cannot change the target, the statements outside the blocks decide for every number of runs.
-            val verdict = tableau.canAllHold(q.subject, before + after)
+            val verdict = tableau.canAllHold(bodyRule.subject, before + after)
             if (verdict is Verdict.Contradictory) return Settled.Excluded
-            if (!blocks) return settled(verdict, q, before, target, "the tableau found no record, which should have settled the question", atTheCommit)
+            if (!blocks) return settled(verdict, bodyRule, before, target, "the tableau found no record, which should have settled the question", atTheCommit)
         }
-        val empty = q.decl.body.filterIsInstance<ForEach>().map { block ->
+        val empty = bodyRule.decl.body.filterIsInstance<ForEach>().map { block ->
             val expr = emptyBlockExpr(block) ?: throw Unsupported("a `for each` block has a first source that the checker cannot test for emptiness")
-            q.conditionOf(expr)
+            bodyRule.conditionOf(expr)
         }
         val ifBlocksRun = conflict?.let { "the body has a `for each` block that may run, and $it" } ?: "the tableau found no record that stays when the blocks run no times, and the checker does not follow a block that runs"
-        return settled(tableau.canAllHold(q.subject, before + after + empty), q, before, target, ifBlocksRun, atTheCommit)
+        return settled(tableau.canAllHold(bodyRule.subject, before + after + empty), bodyRule, before, target, ifBlocksRun, atTheCommit)
     }
 
     /**
@@ -581,20 +581,20 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * The function is used by [takesOwnRecordInto] only. In the guard question the same equality would show that the record stays in the condition, which a confirming run must
      * show, so the guard question does not use the function.
      */
-    private fun bodyLeavesConditionAlone(q: GuardRule, target: Condition): Boolean {
-        if (q.decl.body.any { it is ForEach }) return false
+    private fun bodyLeavesConditionAlone(bodyRule: GuardRule, target: Condition): Boolean {
+        if (bodyRule.decl.body.any { it is ForEach }) return false
         return try {
-            val record = RecordValue(Subject(q.subject))
-            val commit = effects.effectsOf(q, Existing(record), effects.emptyState, skipLoops = false, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
+            val record = RecordValue(Subject(bodyRule.subject))
+            val commit = effects.effectsOf(bodyRule, Existing(record), effects.emptyState, skipLoops = false, followNames = true, opaqueCreatedFields = true, readCompactFor = true)
             val read = Expansion.Substituter(record).condition(target)
             effects.lower(commit.applyTo(effects.emptyState), read) == effects.lower(effects.emptyState, read)
-        } catch (e: Unsupported) {
+        } catch (unsupported: Unsupported) {
             false
         }
     }
 
-    private fun settled(verdict: Verdict, q: GuardRule, before: List<Condition>, target: Condition, whenContradictory: String, atTheCommit: Boolean): Settled = when (verdict) {
-        is Verdict.Possible -> confirm(q, before, target, verdict.sketch, atTheCommit)
+    private fun settled(verdict: Verdict, bodyRule: GuardRule, before: List<Condition>, target: Condition, whenContradictory: String, atTheCommit: Boolean): Settled = when (verdict) {
+        is Verdict.Possible -> confirm(bodyRule, before, target, verdict.sketch, atTheCommit)
         is Verdict.Contradictory -> Settled.Unknown(whenContradictory)
         is Verdict.NoClashFound -> Settled.Unknown(
             "the tableau found no clash but cannot show a record that stays: ${verdict.opaque.joinToString("; ").ifEmpty { verdict.closing ?: "some part of the condition is not reasoned about exactly" }}",
@@ -608,20 +608,20 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * reads. The test is by name and by shape, so that a block of another record that has a field of the same name counts too. A condition that names another refinement
      * is not unfolded here, so any such name counts as read.
      */
-    private fun blocksWriteWhatTheConditionReads(q: GuardRule, trigger: Condition): String? {
-        for (s in q.body.assigns.filter { it.inLoop }) {
-            val field = splitTarget(s.item).second
+    private fun blocksWriteWhatTheConditionReads(bodyRule: GuardRule, trigger: Condition): String? {
+        for (statement in bodyRule.body.assigns.filter { it.inLoop }) {
+            val field = splitTarget(statement.item).second
             if (effects.mentionsField({ it.condition(trigger) }, field)) return "the block writes $field, which the condition reads"
         }
-        for (s in q.body.creates.filter { it.inLoop }) {
-            if (effects.mentionsShape({ it.condition(trigger) }, effects.shapesNamed(s.item.shape))) return "the block creates ${s.item.shape} records, which the condition reads"
+        for (statement in bodyRule.body.creates.filter { it.inLoop }) {
+            if (effects.mentionsShape({ it.condition(trigger) }, effects.shapesNamed(statement.item.shape))) return "the block creates ${statement.item.shape} records, which the condition reads"
         }
-        if (q.body.deletes.any { it.inLoop }) return "the block deletes records, which may change what the condition reads"
+        if (bodyRule.body.deletes.any { it.inLoop }) return "the block deletes records, which may change what the condition reads"
         var names = false
         object : velle.prover.conditions.Rewriter() {
-            override fun condition(c: Condition): Condition {
-                if (c is velle.prover.conditions.InRefinement) names = true
-                return super.condition(c)
+            override fun condition(condition: Condition): Condition {
+                if (condition is velle.prover.conditions.InRefinement) names = true
+                return super.condition(condition)
             }
         }.condition(trigger)
         return if (names) "the condition names a refinement of a record that a block may change" else null
@@ -634,22 +634,22 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * When the run of the whole cascade is cut short, the cascade goes past its bound, which is itself a cascade that may not end. The record is then judged after
      * the rule's own commit: a record that the rule's own firing leaves in [target] stays there through a cascade that never ends.
      */
-    private fun confirm(q: GuardRule, before: List<Condition>, target: Condition, sketch: Sketch, atTheCommit: Boolean): Settled {
+    private fun confirm(bodyRule: GuardRule, before: List<Condition>, target: Condition, sketch: Sketch, atTheCommit: Boolean): Settled {
         val example = sketch.example ?: return Settled.Unknown("the tableau found a possible state but built no checked example" + (sketch.unchecked?.let { ": ${it.why}" } ?: ""))
-        for (c in before) {
-            if (evaluator.holds(example, 0, c) == false) return Settled.Unknown("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
+        for (condition in before) {
+            if (evaluator.holds(example, 0, condition) == false) return Settled.Unknown("the example does not meet the condition that the question started from, so the example does not confirm the tableau")
         }
-        val settled = confirmedByRun(q, target, example, atTheCommit)
+        val settled = confirmedByRun(bodyRule, target, example, atTheCommit)
         if (atTheCommit || settled !is Settled.Unknown || !settled.reason.startsWith(CUT_SHORT)) return settled
-        return confirmedByRun(q, target, example, stopAfterFirstCommit = true)
+        return confirmedByRun(bodyRule, target, example, stopAfterFirstCommit = true)
     }
 
-    /** The run of the rule named by [q] on [example], and whether [target] holds for the record afterwards. */
-    private fun confirmedByRun(q: GuardRule, target: Condition, example: Example, stopAfterFirstCommit: Boolean): Settled {
+    /** The run of the rule named by [bodyRule] on [example], and whether [target] holds for the record afterwards. */
+    private fun confirmedByRun(bodyRule: GuardRule, target: Condition, example: Example, stopAfterFirstCommit: Boolean): Settled {
         val result = try {
-            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = stopAfterFirstCommit).run(example, TransactionStart.Direct(q.name, 0))
-        } catch (e: RuntimeException) {
-            return Settled.Unknown("the run of the rule on the example stopped with an error: ${e.message}")
+            TransactionRun(conditions, runEmptyLoops = true, runNamedCreations = true, readCompactFor = true, stopAfterFirstCommit = stopAfterFirstCommit).run(example, TransactionStart.Direct(bodyRule.name, 0))
+        } catch (error: RuntimeException) {
+            return Settled.Unknown("the run of the rule on the example stopped with an error: ${error.message}")
         }
         return when (result) {
             is TransactionResult.CutShort -> Settled.Unknown("$CUT_SHORT${result.why}")
