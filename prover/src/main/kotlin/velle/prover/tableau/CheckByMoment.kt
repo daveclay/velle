@@ -100,10 +100,18 @@ internal fun momentOfRule(model: Model, movement: ConstraintMovement, conditions
 class CheckByMoment(private val conditions: Conditions, private val override: Moment? = null) {
     private val model = conditions.model
     private val movement = ConstraintMovement(model, RuleWrites(model))
-    private val tableaux = HashMap<ConstraintUse, Tableau>()
+    /** The tableau made for each use of the constraints so far, kept under the use. */
+    private class TableauOfUse {
+        private val tableauByUse = HashMap<ConstraintUse, Tableau>()
+
+        /** The tableau kept for [use], or the one [making] gives, which is then kept for the use. */
+        fun tableauFor(use: ConstraintUse, making: () -> Tableau): Tableau = tableauByUse.getOrPut(use, making)
+    }
+
+    private val tableaux = TableauOfUse()
 
     // Two moments that use the same constraints share one tableau.
-    private fun tableau(moment: Moment) = tableaux.getOrPut(moment.use) { Tableau(conditions, moment = moment) }
+    private fun tableau(moment: Moment) = tableaux.tableauFor(moment.use) { Tableau(conditions, moment = moment) }
 
     private fun ask(site: UseSite, shape: String, condition: Condition): MomentVerdict {
         val moment = override ?: site.moment
