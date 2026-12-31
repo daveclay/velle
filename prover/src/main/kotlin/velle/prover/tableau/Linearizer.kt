@@ -18,7 +18,7 @@ import velle.VType
 /** The family of values that a comparison puts in order. Values of different kinds are never mixed. */
 internal enum class Kind { NUM, DATE, DATETIME, TIME, DURATION }
 
-internal fun kindOf(t: VType): Kind? = when (val inner = if (t is VType.Optional) t.inner else t) {
+internal fun kindOf(type: VType): Kind? = when (val inner = if (type is VType.Optional) type.inner else type) {
     is VType.Num -> Kind.NUM
     // An amount of money is ordered and summable, and a number constant is a valid amount, so the amount is read as a decimal number.
     is VType.Ext -> if (inner.qualifiedName.substringAfterLast('.') == "Money") Kind.NUM else null
@@ -29,8 +29,8 @@ internal fun kindOf(t: VType): Kind? = when (val inner = if (t is VType.Optional
     else -> null
 }
 
-private fun isIntegerType(t: VType): Boolean {
-    val inner = if (t is VType.Optional) t.inner else t
+private fun isIntegerType(type: VType): Boolean {
+    val inner = if (type is VType.Optional) type.inner else type
     return inner is VType.Num && (inner.name == "integer" || inner.name == "long")
 }
 
@@ -66,30 +66,30 @@ internal val SECOND = Rational.of(1, 86400)
 internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rational>) {
     val isConstant: Boolean get() = terms.isEmpty()
 
-    operator fun plus(o: Lin) = combine(o, Rational.ONE)
-    operator fun minus(o: Lin) = combine(o, -Rational.ONE)
+    operator fun plus(other: Lin) = combine(other, Rational.ONE)
+    operator fun minus(other: Lin) = combine(other, -Rational.ONE)
 
-    private fun combine(o: Lin, sign: Rational): Lin {
-        val t = LinkedHashMap(terms)
-        for ((a, c) in o.terms) {
-            val sum = (t[a] ?: Rational.ZERO) + c * sign
-            if (sum.isZero) t.remove(a) else t[a] = sum
+    private fun combine(other: Lin, sign: Rational): Lin {
+        val combinedTerms = LinkedHashMap(terms)
+        for ((atom, coefficient) in other.terms) {
+            val sum = (combinedTerms[atom] ?: Rational.ZERO) + coefficient * sign
+            if (sum.isZero) combinedTerms.remove(atom) else combinedTerms[atom] = sum
         }
-        return Lin(kind, const + o.const * sign, t)
+        return Lin(kind, const + other.const * sign, combinedTerms)
     }
 
     operator fun unaryMinus() = scaled(-Rational.ONE)
 
-    fun withKind(k: Kind) = Lin(k, const, terms)
+    fun withKind(newKind: Kind) = Lin(newKind, const, terms)
 
-    fun scaled(f: Rational): Lin =
-        if (f.isZero) Lin(kind, Rational.ZERO, emptyMap()) else Lin(kind, const * f, terms.mapValues { it.value * f })
+    fun scaled(factor: Rational): Lin =
+        if (factor.isZero) Lin(kind, Rational.ZERO, emptyMap()) else Lin(kind, const * factor, terms.mapValues { it.value * factor })
 
     /** Whether the whole expression is certainly a whole number. */
-    val isWhole: Boolean get() = const.isInteger && terms.all { (a, c) -> a.whole && c.isInteger }
+    val isWhole: Boolean get() = const.isInteger && terms.all { (atom, coefficient) -> atom.whole && coefficient.isInteger }
 
     /** Whether the whole expression is certainly a whole number of seconds, for an expression that counts a duration in days. */
-    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && terms.all { (a, c) -> a.wholeSeconds && c.isInteger }
+    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && terms.all { (atom, coefficient) -> atom.wholeSeconds && coefficient.isInteger }
 
     val atoms: Set<Atom> get() = terms.keys
 }
@@ -101,24 +101,26 @@ internal class Linearizer(
 ) {
     private val atoms = HashMap<Value, Atom>()
 
-    private fun atom(v: Value, kind: Kind, whole: Boolean, exact: Boolean, wholeSeconds: Boolean = false): Lin {
-        val a = atoms.getOrPut(v) { Atom(v, kind, whole, exact, wholeSeconds) }
-        return Lin(kind, Rational.ZERO, mapOf(a to Rational.ONE))
+    private fun atom(value: Value, kind: Kind, whole: Boolean, exact: Boolean, wholeSeconds: Boolean = false): Lin {
+        val atom = atoms.getOrPut(value) { Atom(value, kind, whole, exact, wholeSeconds) }
+        return Lin(kind, Rational.ZERO, mapOf(atom to Rational.ONE))
     }
 
-    private fun constant(kind: Kind, n: Rational) = Lin(kind, n, emptyMap())
+    private fun constant(kind: Kind, amount: Rational) = Lin(kind, amount, emptyMap())
 
-    /** Reads [v], or returns null when the value is not one that the reasoning can order. */
-    fun lin(v: Value): Lin? = when (v) {
-        is Literal -> literal(v)
-        is Field -> kindOf(v.type)?.let { atom(v, it, isIntegerType(v.type) || it == Kind.DATE, isStoredScalar(v), wholeSeconds = it == Kind.DURATION && !v.derived) }
-        is DerivedValue -> derived(v)
-        is Count -> atom(v, Kind.NUM, whole = true, exact = false)
-        is Sum -> atom(v, Kind.NUM, whole = false, exact = false)
-        Now -> atom(v, Kind.DATETIME, whole = false, exact = true)
-        Today -> atom(v, Kind.DATE, whole = true, exact = true)
-        is Arithmetic -> arithmetic(v)
-        is Call -> call(v)
+    /** Reads [value], or returns null when the value is not one that the reasoning can order. */
+    fun lin(value: Value): Lin? = when (value) {
+        is Literal -> literal(value)
+        is Field -> kindOf(value.type)?.let { kind ->
+            atom(value, kind, isIntegerType(value.type) || kind == Kind.DATE, isStoredScalar(value), wholeSeconds = kind == Kind.DURATION && !value.derived)
+        }
+        is DerivedValue -> derived(value)
+        is Count -> atom(value, Kind.NUM, whole = true, exact = false)
+        is Sum -> atom(value, Kind.NUM, whole = false, exact = false)
+        Now -> atom(value, Kind.DATETIME, whole = false, exact = true)
+        Today -> atom(value, Kind.DATE, whole = true, exact = true)
+        is Arithmetic -> arithmetic(value)
+        is Call -> call(value)
         else -> null
     }
 
@@ -130,22 +132,22 @@ internal class Linearizer(
      * A unit function such as `weeks` always gives a whole number, and the call is exact when the branch holds the fact that defines the call.
      * A call that gives a duration holds whole seconds when every duration that the call takes holds whole seconds.
      */
-    private fun call(v: Call): Lin? {
-        val type = v.type ?: return null
+    private fun call(call: Call): Lin? {
+        val type = call.type ?: return null
         val kind = kindOf(type) ?: return null
-        val wholeArguments = v.args.all { a -> lin(a)?.takeIf { it.kind == Kind.NUM }?.isWhole ?: true }
-        val wholeSecondArguments = v.args.all { a -> lin(a)?.takeIf { it.kind == Kind.DURATION }?.isWholeSeconds ?: true }
-        val unit = UnitCalls.isUnit(v)
+        val wholeArguments = call.args.all { argument -> lin(argument)?.takeIf { it.kind == Kind.NUM }?.isWhole ?: true }
+        val wholeSecondArguments = call.args.all { argument -> lin(argument)?.takeIf { it.kind == Kind.DURATION }?.isWholeSeconds ?: true }
+        val unit = UnitCalls.isUnit(call)
         return atom(
-            v, kind, whole = unit || kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = unit && v in unitFacts,
+            call, kind, whole = unit || kind == Kind.DATE || (isIntegerType(type) && wholeArguments), exact = unit && call in unitFacts,
             wholeSeconds = kind == Kind.DURATION && wholeSecondArguments,
         )
     }
 
-    private fun literal(v: Literal): Lin? = when (v.kind) {
-        "integer", "decimal" -> runCatching { Rational.of(BigDecimal(v.text)) }.getOrNull()?.let { constant(Kind.NUM, it) }
+    private fun literal(literal: Literal): Lin? = when (literal.kind) {
+        "integer", "decimal" -> runCatching { Rational.of(BigDecimal(literal.text)) }.getOrNull()?.let { constant(Kind.NUM, it) }
         "duration" -> {
-            val (amount, unit) = v.text.split(" ")
+            val (amount, unit) = literal.text.split(" ")
             // Every duration is counted in days, so that a unit shorter than a day is a fraction.
             val days = when (unit) {
                 "seconds" -> Rational.of(1, 86400)
@@ -158,52 +160,52 @@ internal class Linearizer(
             days?.let { constant(Kind.DURATION, Rational.of(amount.toLong()) * it) }
         }
         // A time of day is counted in days, as a fraction of one day: 09:00 is 3/8. The reading is exact down to the nanosecond.
-        "time" -> timeOfDayOf(v.text)?.let { constant(Kind.TIME, Rational.of(it.toNanoOfDay(), NANOS_PER_DAY)) }
+        "time" -> timeOfDayOf(literal.text)?.let { constant(Kind.TIME, Rational.of(it.toNanoOfDay(), NANOS_PER_DAY)) }
         else -> null
     }
 
     /** A derived value is replaced by its definition. When the definition cannot be read, the derived value stays one unknown. */
-    private fun derived(v: DerivedValue): Lin? {
-        val kind = kindOf(v.field.type)
-        val definition = lin(v.definition)
+    private fun derived(derived: DerivedValue): Lin? {
+        val kind = kindOf(derived.field.type)
+        val definition = lin(derived.definition)
         if (definition != null && (kind == null || kind == definition.kind)) return definition
-        return kind?.let { atom(v, it, isIntegerType(v.field.type), exact = false) }
+        return kind?.let { atom(derived, it, isIntegerType(derived.field.type), exact = false) }
     }
 
-    private fun arithmetic(v: Arithmetic): Lin? {
-        val l = lin(v.left) ?: return null
-        val r = lin(v.right) ?: return null
-        return when (v.op) {
+    private fun arithmetic(arithmetic: Arithmetic): Lin? {
+        val left = lin(arithmetic.left) ?: return null
+        val right = lin(arithmetic.right) ?: return null
+        return when (arithmetic.op) {
             // The exact difference of two moments, which only the facts of [MomentDifferences] write.
-            MomentDifferences.EXACT_MINUS -> if (l.kind == r.kind && (l.kind == Kind.DATETIME || l.kind == Kind.TIME)) (l - r).withKind(Kind.DURATION) else null
+            MomentDifferences.EXACT_MINUS -> if (left.kind == right.kind && (left.kind == Kind.DATETIME || left.kind == Kind.TIME)) (left - right).withKind(Kind.DURATION) else null
             "+" -> when {
-                l.kind == r.kind && (l.kind == Kind.NUM || l.kind == Kind.DURATION) -> l + r
-                r.kind == Kind.DURATION && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> l + r
-                l.kind == Kind.DURATION && (r.kind == Kind.DATE || r.kind == Kind.DATETIME) -> (l + r).withKind(r.kind)
+                left.kind == right.kind && (left.kind == Kind.NUM || left.kind == Kind.DURATION) -> left + right
+                right.kind == Kind.DURATION && (left.kind == Kind.DATE || left.kind == Kind.DATETIME) -> left + right
+                left.kind == Kind.DURATION && (right.kind == Kind.DATE || right.kind == Kind.DATETIME) -> (left + right).withKind(right.kind)
                 else -> null
             }
             "-" -> when {
-                l.kind == r.kind && (l.kind == Kind.NUM || l.kind == Kind.DURATION) -> l - r
-                l.kind == r.kind && l.kind == Kind.DATE -> (l - r).withKind(Kind.DURATION)
+                left.kind == right.kind && (left.kind == Kind.NUM || left.kind == Kind.DURATION) -> left - right
+                left.kind == right.kind && left.kind == Kind.DATE -> (left - right).withKind(Kind.DURATION)
                 // The runtime cuts the difference of two moments toward zero to whole seconds, so the difference is one unknown that holds whole
                 // seconds. The unknown is exact when the branch holds the fact of [MomentDifferences] that ties the unknown to the exact difference.
-                MomentDifferences.isDifference(v) -> atom(v, Kind.DURATION, whole = false, exact = v in unitFacts, wholeSeconds = true)
-                r.kind == Kind.DURATION && (l.kind == Kind.DATE || l.kind == Kind.DATETIME) -> l - r
+                MomentDifferences.isDifference(arithmetic) -> atom(arithmetic, Kind.DURATION, whole = false, exact = arithmetic in unitFacts, wholeSeconds = true)
+                right.kind == Kind.DURATION && (left.kind == Kind.DATE || left.kind == Kind.DATETIME) -> left - right
                 else -> null
             }
             "*" -> when {
                 // Money times a decimal is rounded to the cent at run time, so the product is exact only when the constant is a whole number
                 // (cents times a whole number is whole cents). Money times any other constant, and a side that may be money, is one unknown that
                 // is not exact. A side that is certainly not money (a decimal field, a count) is read as before.
-                l.isConstant && l.kind == Kind.NUM && !l.const.isInteger && r.kind == Kind.NUM && mayBeMoney(v.right) ||
-                    r.isConstant && r.kind == Kind.NUM && !r.const.isInteger && l.kind == Kind.NUM && mayBeMoney(v.left) ->
-                    atom(v, Kind.NUM, whole = false, exact = false)
-                l.isConstant && l.kind == Kind.NUM && r.kind != Kind.DATE && r.kind != Kind.DATETIME && r.kind != Kind.TIME -> r.scaled(l.const)
-                r.isConstant && r.kind == Kind.NUM && l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME -> l.scaled(r.const)
+                left.isConstant && left.kind == Kind.NUM && !left.const.isInteger && right.kind == Kind.NUM && mayBeMoney(arithmetic.right) ||
+                    right.isConstant && right.kind == Kind.NUM && !right.const.isInteger && left.kind == Kind.NUM && mayBeMoney(arithmetic.left) ->
+                    atom(arithmetic, Kind.NUM, whole = false, exact = false)
+                left.isConstant && left.kind == Kind.NUM && right.kind != Kind.DATE && right.kind != Kind.DATETIME && right.kind != Kind.TIME -> right.scaled(left.const)
+                right.isConstant && right.kind == Kind.NUM && left.kind != Kind.DATE && left.kind != Kind.DATETIME && left.kind != Kind.TIME -> left.scaled(right.const)
                 // A number times a duration written in the condition is that many durations, as in the facts of UnitCalls.
-                l.kind == Kind.NUM && r.isConstant && r.kind == Kind.DURATION -> l.scaled(r.const).withKind(Kind.DURATION)
-                r.kind == Kind.NUM && l.isConstant && l.kind == Kind.DURATION -> r.scaled(l.const).withKind(Kind.DURATION)
-                l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = l.isWhole && r.isWhole, exact = false)
+                left.kind == Kind.NUM && right.isConstant && right.kind == Kind.DURATION -> left.scaled(right.const).withKind(Kind.DURATION)
+                right.kind == Kind.NUM && left.isConstant && left.kind == Kind.DURATION -> right.scaled(left.const).withKind(Kind.DURATION)
+                left.kind == Kind.NUM && right.kind == Kind.NUM -> atom(arithmetic, Kind.NUM, whole = left.isWhole && right.isWhole, exact = false)
                 else -> null
             }
             // The runtime divides as a decimal that is rounded to 16 significant digits (`a.divide(b, MathContext.DECIMAL64)`), for whole
@@ -214,18 +216,18 @@ internal class Linearizer(
             // with 16 or more significant digits is outside what the reading claims. Any other constant (3, 7, 0.3, ...) gives a
             // quotient that the runtime rounds, so the quotient is an unknown that is not exact and not a whole number.
             "/" -> when {
-                r.isConstant && r.kind == Kind.NUM && !r.const.isZero && r.const.let { Rational.ONE / it }.isTerminatingDecimal &&
-                    l.kind != Kind.DATE && l.kind != Kind.DATETIME && l.kind != Kind.TIME ->
-                    l.scaled(Rational.ONE / r.const)
-                l.kind == Kind.NUM && r.kind == Kind.NUM -> atom(v, Kind.NUM, whole = false, exact = false)
+                right.isConstant && right.kind == Kind.NUM && !right.const.isZero && right.const.let { Rational.ONE / it }.isTerminatingDecimal &&
+                    left.kind != Kind.DATE && left.kind != Kind.DATETIME && left.kind != Kind.TIME ->
+                    left.scaled(Rational.ONE / right.const)
+                left.kind == Kind.NUM && right.kind == Kind.NUM -> atom(arithmetic, Kind.NUM, whole = false, exact = false)
                 else -> null
             }
-            "%" -> if (l.kind == Kind.NUM && r.kind == Kind.NUM) atom(v, Kind.NUM, whole = l.isWhole && r.isWhole, exact = false) else null
+            "%" -> if (left.kind == Kind.NUM && right.kind == Kind.NUM) atom(arithmetic, Kind.NUM, whole = left.isWhole && right.isWhole, exact = false) else null
             else -> null
         }
     }
 }
 
 /** A field that the record stores itself, holding one plain value. */
-internal fun isStoredScalar(v: Value): Boolean =
-    v is Field && !v.derived && v.of is RecordValue && v.type.let { it !is VType.Coll && it.instanceShape() == null }
+internal fun isStoredScalar(value: Value): Boolean =
+    value is Field && !value.derived && value.of is RecordValue && value.type.let { it !is VType.Coll && it.instanceShape() == null }
