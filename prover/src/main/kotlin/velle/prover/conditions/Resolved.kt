@@ -111,7 +111,7 @@ data class Literal(val kind: String, val text: String) : Value
 /** The time of day that [text] spells, read as the runtime reads it (`java.time.LocalTime.parse`), or null when the text is not one. */
 fun timeOfDayOf(text: String): java.time.LocalTime? = try {
     java.time.LocalTime.parse(text)
-} catch (e: java.time.format.DateTimeParseException) {
+} catch (exception: java.time.format.DateTimeParseException) {
     null
 }
 data class Count(val collection: Collection) : Value
@@ -241,8 +241,8 @@ data class Related(val from: Value, val relationship: Relationship) : Source
 data class AllOf(val shape: String) : Source
 data class UnresolvedSource(val written: String, val why: String) : Source
 
-/** Whether [t], or the type inside an optional [t], is Velle's extension type `Money`. */
-fun moneyType(t: VType): Boolean {
-    val inner = if (t is VType.Optional) t.inner else t
+/** Whether [type], or the type inside an optional [type], is Velle's extension type `Money`. */
+fun moneyType(type: VType): Boolean {
+    val inner = if (type is VType.Optional) type.inner else type
     return inner is VType.Ext && inner.qualifiedName.substringAfterLast('.') == "Money"
 }

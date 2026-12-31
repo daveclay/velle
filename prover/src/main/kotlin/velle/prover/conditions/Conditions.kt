@@ -121,46 +121,46 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
 /** Every unresolved condition, value, and source that appears anywhere inside this condition. */
 fun Condition.unresolvedReasons(): List<String> = buildList { collect(this@unresolvedReasons, this) }
 
-private fun collect(c: Condition, out: MutableList<String>) {
-    when (c) {
+private fun collect(condition: Condition, out: MutableList<String>) {
+    when (condition) {
         Always, Never -> {}
-        is And -> c.parts.forEach { collect(it, out) }
-        is Or -> c.parts.forEach { collect(it, out) }
-        is Not -> collect(c.inner, out)
-        is Compare -> { collect(c.left, out); collect(c.right, out) }
-        is Present -> collect(c.value, out)
-        is InRefinement -> collect(c.record, out)
-        is AtLeast -> collect(c.collection, out)
-        is AtMost -> collect(c.collection, out)
-        is UnresolvedCondition -> out.add(c.why)
-        is Defined -> { collect(c.record, out); collect(c.definition, out) }
-        is DerivedHolds -> { collect(c.field, out); collect(c.definition, out) }
+        is And -> condition.parts.forEach { collect(it, out) }
+        is Or -> condition.parts.forEach { collect(it, out) }
+        is Not -> collect(condition.inner, out)
+        is Compare -> { collect(condition.left, out); collect(condition.right, out) }
+        is Present -> collect(condition.value, out)
+        is InRefinement -> collect(condition.record, out)
+        is AtLeast -> collect(condition.collection, out)
+        is AtMost -> collect(condition.collection, out)
+        is UnresolvedCondition -> out.add(condition.why)
+        is Defined -> { collect(condition.record, out); collect(condition.definition, out) }
+        is DerivedHolds -> { collect(condition.field, out); collect(condition.definition, out) }
     }
 }
 
 /** Every unresolved condition, value, and source that appears anywhere inside this value. */
 fun Value.unresolvedReasons(): List<String> = buildList { collect(this@unresolvedReasons, this) }
 
-private fun collect(v: Value, out: MutableList<String>) {
-    when (v) {
-        is Field -> collect(v.of, out)
-        is Count -> collect(v.collection, out)
-        is Sum -> collect(v.collection, out)
-        is Arithmetic -> { collect(v.left, out); collect(v.right, out) }
-        is Call -> v.args.forEach { collect(it, out) }
-        is UnresolvedValue -> out.add(v.why)
-        is DerivedValue -> { collect(v.field, out); collect(v.definition, out) }
-        is Latest -> collect(v.collection, out)
-        is Conditional -> { collect(v.condition, out); collect(v.then, out); collect(v.otherwise, out) }
+private fun collect(value: Value, out: MutableList<String>) {
+    when (value) {
+        is Field -> collect(value.of, out)
+        is Count -> collect(value.collection, out)
+        is Sum -> collect(value.collection, out)
+        is Arithmetic -> { collect(value.left, out); collect(value.right, out) }
+        is Call -> value.args.forEach { collect(it, out) }
+        is UnresolvedValue -> out.add(value.why)
+        is DerivedValue -> { collect(value.field, out); collect(value.definition, out) }
+        is Latest -> collect(value.collection, out)
+        is Conditional -> { collect(value.condition, out); collect(value.then, out); collect(value.otherwise, out) }
         is RecordValue, is Literal, Now, Today -> {}
     }
 }
 
-private fun collect(c: Collection, out: MutableList<String>) {
-    when (val s = c.source) {
-        is Related -> collect(s.from, out)
-        is UnresolvedSource -> out.add(s.why)
+private fun collect(collection: Collection, out: MutableList<String>) {
+    when (val source = collection.source) {
+        is Related -> collect(source.from, out)
+        is UnresolvedSource -> out.add(source.why)
         is AllOf -> {}
     }
-    c.where?.let { collect(it, out) }
+    collection.where?.let { collect(it, out) }
 }
