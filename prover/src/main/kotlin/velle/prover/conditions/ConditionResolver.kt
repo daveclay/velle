@@ -128,14 +128,16 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         }
     }
 
-    /** Resolves a derived property's expression, with [shape] as the subject: a condition for a boolean property, otherwise a value. */
-    fun resolveDerived(shape: String, expr: Expr, boolean: Boolean): Pair<Value?, Condition?> {
+    /** Resolves the expression of the derived property [name], with [shape] as the subject: a condition for a boolean property, otherwise a value. */
+    fun resolveDerived(shape: String, name: String, expr: Expr, boolean: Boolean): Conditions.ResolvedDerived {
         val scope = newScope(Subject(shape), refinedAs = shape)
         return try {
-            if (boolean) null to normalize(condition(expr, scope)) else normalizeValue(value(expr, scope)) to null
+            if (boolean) Conditions.ResolvedDerived(shape, name, null, normalize(condition(expr, scope)))
+            else Conditions.ResolvedDerived(shape, name, normalizeValue(value(expr, scope)), null)
         } catch (exception: Exception) {
             val why = "internal error: ${exception.message}"
-            if (boolean) null to UnresolvedCondition(Printer.expr(expr), why) else UnresolvedValue(Printer.expr(expr), why) to null
+            if (boolean) Conditions.ResolvedDerived(shape, name, null, UnresolvedCondition(Printer.expr(expr), why))
+            else Conditions.ResolvedDerived(shape, name, UnresolvedValue(Printer.expr(expr), why), null)
         }
     }
 

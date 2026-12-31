@@ -83,8 +83,7 @@ class Conditions(val model: Model, readHeld: Boolean = false) {
             for (info in model.membersOf(shape).values) {
                 val prop = info.derived ?: continue
                 val boolean = info.type == velle.VType.Bool || (info.type as? velle.VType.Optional)?.inner == velle.VType.Bool
-                val (value, condition) = resolver.resolveDerived(shape, prop.expr, boolean)
-                put(shape to info.name, ResolvedDerived(shape, info.name, value, condition))
+                put(shape to info.name, resolver.resolveDerived(shape, info.name, prop.expr, boolean))
             }
         }
     }
