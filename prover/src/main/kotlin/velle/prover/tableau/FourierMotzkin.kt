@@ -64,7 +64,7 @@ internal class FourierMotzkin(private val step: (Int) -> Rational?, private val 
             }
             keep(rows, normalised)
         }
-        val eliminated = ArrayList<Pair<Int, List<Row>>>()
+        val eliminated = ArrayList<EliminatedUnknown>()
         while (true) {
             val unknown = nextUnknown(rows.values) ?: break
             val lower = ArrayList<Row>()
@@ -78,7 +78,7 @@ internal class FourierMotzkin(private val step: (Int) -> Rational?, private val 
                     else -> upper.add(row)
                 }
             }
-            eliminated.add(unknown to (lower + upper))
+            eliminated.add(EliminatedUnknown(unknown, lower + upper))
             val contradiction = combineEveryPair(lower, upper, unknown, next)
             if (contradiction != null) return contradiction
             rows = next
@@ -173,6 +173,9 @@ internal class FourierMotzkin(private val step: (Int) -> Rational?, private val 
     // ── The witness ─────────────────────────────────────────────────────────
 
     /** The tightest lower and upper bounds on one unknown, each marked strict when the bound itself is excluded. */
+    /** One unknown that the elimination removed, by its number, with the rows that bounded the unknown when it was removed. */
+    private data class EliminatedUnknown(val unknown: Int, val rows: List<Row>)
+
     private class Bounds {
         var low: Rational? = null
         var lowStrict = false
@@ -193,10 +196,10 @@ internal class FourierMotzkin(private val step: (Int) -> Rational?, private val 
     }
 
     /** A value for every unknown, found in the reverse order of the elimination, or null when no value fits a bound. */
-    private fun witness(input: List<Row>, eliminated: List<Pair<Int, List<Row>>>): Map<Int, Rational>? {
+    private fun witness(input: List<Row>, eliminated: List<EliminatedUnknown>): Map<Int, Rational>? {
         val value = HashMap<Int, Rational>()
         // An unknown that no row mentions any longer is free, because every row that mentioned the unknown has been combined away.
-        val removed = eliminated.mapTo(HashSet()) { it.first }
+        val removed = eliminated.mapTo(HashSet()) { eliminatedUnknown -> eliminatedUnknown.unknown }
         for (inputRow in input) for (unknown in inputRow.coefs.keys) if (unknown !in removed) value[unknown] = Rational.ZERO
         for ((unknown, rows) in eliminated.asReversed()) {
             val bounds = boundsOn(unknown, rows, value) ?: return null
