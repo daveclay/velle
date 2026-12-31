@@ -131,7 +131,7 @@ class ExpansionTest {
         val a = cs.refinement("A")!!.condition
         val b = assertIs<AtLeast>(cs.refinement("B")!!.condition)
         val inner = assertIs<AtLeast>(b.collection.where)
-        assertEquals(1, inner.n)
+        assertEquals(1, inner.count)
         // Only the `from` differs: it reads the invoice element of the outer collection instead of `this`.
         val from = assertIs<Related>(inner.collection.source).from
         assertEquals(RecordValue(Element(0, "Invoice")), from)
@@ -228,7 +228,7 @@ class ExpansionTest {
 
     /** A rewriter that replaces every derived field read by a literal, as a rewriter that grounds a field read would. */
     private class ReplacesDerived : Rewriter() {
-        override fun value(v: Value): Value = if (v is Field && v.derived) Literal("integer", "7") else super.value(v)
+        override fun value(value: Value): Value = if (value is Field && value.derived) Literal("integer", "7") else super.value(value)
     }
 
     @Test
