@@ -744,7 +744,7 @@ private class Search(
             }
             ClosingStep.Materialize -> return explore(b) { c -> c.materializePresence() }
             ClosingStep.Order -> return explore(b) { c -> c.addStrictOrders() }
-            is ClosingStep.Merge -> return explore(b) { c -> c.merge(step.a, step.b) }
+            is ClosingStep.Merge -> return explore(b) { c -> c.merge(step.firstNode, step.secondNode) }
             is ClosingStep.Reach -> return explore(b) { c -> closer.apply(c, step) }
             null -> {}
         }
