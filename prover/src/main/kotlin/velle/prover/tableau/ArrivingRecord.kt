@@ -74,9 +74,9 @@ internal class ArrivingRecord(
 ) {
     private val model = conditions.model
 
-    private fun sameShape(a: String, b: String): Boolean {
-        val named = setOf(b) + model.basesOf(b)
-        return a in named || model.basesOf(a).any { it in named }
+    private fun sameShape(shape: String, base: String): Boolean {
+        val named = setOf(base) + model.basesOf(base)
+        return shape in named || model.basesOf(shape).any { it in named }
     }
 
     /** Every shape that a record can arrive as: the kept acts, the transient acts, and every part that arrives with one of them. */
@@ -100,7 +100,7 @@ internal class ArrivingRecord(
         // A cycle of rules that only write their own record adds no entry from outside, so a rule that is being decided counts as arriving while its cycle is checked.
         if (rule in assumed) return true
         assumed += rule
-        val answer = try { compute(rule, assumed) } catch (e: RuntimeException) { false }
+        val answer = try { compute(rule, assumed) } catch (error: RuntimeException) { false }
         assumed -= rule
         if (assumed.isEmpty()) memo[rule] = answer
         return answer
@@ -115,7 +115,7 @@ internal class ArrivingRecord(
         val trigger = conditions.expanded(resolved.condition)
         if (trigger.unresolvedReasons().isNotEmpty() || !readsOnlyTheRecord(trigger)) return false
         val moves = movement.moves(trigger) ?: return false
-        return moves.all { m -> m.shape != "?" && m.unsupported == null && entersOnlyTheRecord(m, subject, assumed) }
+        return moves.all { move -> move.shape != "?" && move.unsupported == null && entersOnlyTheRecord(move, subject, assumed) }
     }
 
     /**
@@ -123,82 +123,88 @@ internal class ArrivingRecord(
      * record enter the condition as time passes. A read through another record, or over every record of a shape, or over a shape that arrives by itself, lets a
      * stored record enter the condition when something else changes.
      */
-    private fun readsOnlyTheRecord(c: Condition): Boolean {
+    private fun readsOnlyTheRecord(trigger: Condition): Boolean {
         var clean = true
-        fun source(coll: Collection) {
-            val s = coll.source
-            val fromTheRecord = s is Related && (s.from as? RecordValue)?.record is Subject
-            if (!fromTheRecord || arrivals.any { sameShape(coll.elementShape, it) }) clean = false
+        fun source(collection: Collection) {
+            val collectionSource = collection.source
+            val fromTheRecord = collectionSource is Related && (collectionSource.from as? RecordValue)?.record is Subject
+            if (!fromTheRecord || arrivals.any { sameShape(collection.elementShape, it) }) clean = false
         }
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                when (v) {
+            override fun value(value: Value): Value {
+                when (value) {
                     Now, Today -> clean = false
-                    is Count -> source(v.collection)
-                    is Sum -> source(v.collection)
-                    is Latest -> source(v.collection)
-                    is velle.prover.conditions.Field -> if (v.of !is RecordValue || (v.of as RecordValue).record !is Subject) clean = false
+                    is Count -> source(value.collection)
+                    is Sum -> source(value.collection)
+                    is Latest -> source(value.collection)
+                    is velle.prover.conditions.Field -> if (value.of !is RecordValue || (value.of as RecordValue).record !is Subject) clean = false
                     else -> {}
                 }
-                return super.value(v)
+                return super.value(value)
             }
 
-            override fun condition(c: Condition): Condition {
-                when (c) {
-                    is AtLeast -> source(c.collection)
-                    is AtMost -> source(c.collection)
+            override fun condition(condition: Condition): Condition {
+                when (condition) {
+                    is AtLeast -> source(condition.collection)
+                    is AtMost -> source(condition.collection)
                     else -> {}
                 }
-                return super.condition(c)
+                return super.condition(condition)
             }
-        }.condition(c)
+        }.condition(trigger)
         return clean
     }
 
     private class Statement<T>(val item: T, val inLoop: Boolean)
 
-    private fun walk(items: List<BodyItem>, loop: Boolean, assigns: MutableList<Statement<Assignment>>, creates: MutableList<Statement<Creation>>, deletes: MutableList<DeleteStmt>) {
+    private fun walk(items: List<BodyItem>, inLoop: Boolean, assigns: MutableList<Statement<Assignment>>, creates: MutableList<Statement<Creation>>, deletes: MutableList<DeleteStmt>) {
         for (item in items) when (item) {
-            is Assignment -> assigns += Statement(item, loop)
-            is Creation -> creates += Statement(item, loop)
+            is Assignment -> assigns += Statement(item, inLoop)
+            is Creation -> creates += Statement(item, inLoop)
             is DeleteStmt -> deletes += item
             is ForEach -> walk(item.body, true, assigns, creates, deletes)
             else -> {}
         }
     }
 
-    /** Whether the write [m] of a rule brings a record into the condition only when the record is the record that the writing rule fires for, which is itself the arriving record. */
-    private fun entersOnlyTheRecord(m: ConstraintMovement.Move, subject: String, assumed: MutableSet<String>): Boolean {
-        val writer = conditions.rules.first { it.name == m.rule }
+    /** Whether the write [move] of a rule brings a record into the condition only when the record is the record that the writing rule fires for, which is itself the arriving record. */
+    private fun entersOnlyTheRecord(move: ConstraintMovement.Move, subject: String, assumed: MutableSet<String>): Boolean {
+        val writer = conditions.rules.first { it.name == move.rule }
         val writerSubject = writer.bases.singleOrNull() ?: return false
-        if (!sameShape(writerSubject, subject) || !decide(m.rule, assumed)) return false
+        if (!sameShape(writerSubject, subject) || !decide(move.rule, assumed)) return false
         val assigns = mutableListOf<Statement<Assignment>>()
         val creates = mutableListOf<Statement<Creation>>()
         val deletes = mutableListOf<DeleteStmt>()
         walk(writer.decl.body, false, assigns, creates, deletes)
-        return when (m.kind) {
+        return when (move.kind) {
             ConstraintMovement.Move.Kind.DELETE -> false
             ConstraintMovement.Move.Kind.ASSIGN -> {
-                val mine = assigns.filter { Printer.expr(it.item.target) == m.written }
-                mine.isNotEmpty() && mine.all { s ->
-                    val t = s.item.target
-                    !s.inLoop && s.item.filter == null && (t.segs.isEmpty() || (t.root == "this" && t.segs.size == 1))
-                }
+                val mine = assigns.filter { Printer.expr(it.item.target) == move.written }
+                mine.isNotEmpty() && mine.all { writesOnlyTheRecord(it) }
             }
             ConstraintMovement.Move.Kind.CREATE -> {
                 val refinedAs = (writer.decl.condition as? RefName)?.name?.takeIf { it in model.refinements }
-                creates.filter { sameShape(it.item.shape, m.shape) }.all { s ->
-                    val c = s.item
-                    if (s.inLoop || c.forExpr != null) return@all false
-                    val members = model.membersOf(c.shape)
-                    c.fields.all { f ->
-                        val target = members[f.name]?.type?.instanceShape()
-                        if (target == null || !sameShape(target, subject)) return@all true
-                        val v = conditions.writtenValue(f.value, writerSubject, refinedAs)
-                        (v as? RecordValue)?.record is Subject
-                    }
-                }
+                creates.filter { sameShape(it.item.shape, move.shape) }.all { pointsOnlyAtTheRecord(it, subject, writerSubject, refinedAs) }
             }
+        }
+    }
+
+    /** Whether the assignment writes a field of the record that the rule fires for, outside every block and without a filter. */
+    private fun writesOnlyTheRecord(statement: Statement<Assignment>): Boolean {
+        val target = statement.item.target
+        return !statement.inLoop && statement.item.filter == null && (target.segs.isEmpty() || (target.root == "this" && target.segs.size == 1))
+    }
+
+    /** Whether every field of the creation that points at a record of [subject] points at the record that the writing rule fires for. */
+    private fun pointsOnlyAtTheRecord(statement: Statement<Creation>, subject: String, writerSubject: String, refinedAs: String?): Boolean {
+        val creation = statement.item
+        if (statement.inLoop || creation.forExpr != null) return false
+        val members = model.membersOf(creation.shape)
+        return creation.fields.all { field ->
+            val target = members[field.name]?.type?.instanceShape()
+            if (target == null || !sameShape(target, subject)) return@all true
+            val written = conditions.writtenValue(field.value, writerSubject, refinedAs)
+            (written as? RecordValue)?.record is Subject
         }
     }
 
@@ -223,24 +229,24 @@ internal class ArrivingRecord(
         val earlierCreates = writes.creates.filter { it.rule in earlier }
         val read = linkedSetOf<String>()
         val finder = object : Rewriter() {
-            fun see(c: Collection) { read += c.elementShape }
-            override fun value(v: Value): Value {
-                when (v) {
-                    is Count -> see(v.collection)
-                    is Sum -> see(v.collection)
-                    is Latest -> see(v.collection)
+            fun see(collection: Collection) { read += collection.elementShape }
+            override fun value(value: Value): Value {
+                when (value) {
+                    is Count -> see(value.collection)
+                    is Sum -> see(value.collection)
+                    is Latest -> see(value.collection)
                     else -> {}
                 }
-                return super.value(v)
+                return super.value(value)
             }
 
-            override fun condition(c: Condition): Condition {
-                when (c) {
-                    is AtLeast -> see(c.collection)
-                    is AtMost -> see(c.collection)
+            override fun condition(condition: Condition): Condition {
+                when (condition) {
+                    is AtLeast -> see(condition.collection)
+                    is AtMost -> see(condition.collection)
                     else -> {}
                 }
-                return super.condition(c)
+                return super.condition(condition)
             }
         }
         about.forEach { finder.condition(it) }
@@ -250,14 +256,19 @@ internal class ArrivingRecord(
             if (inline.any { sameShape(shape, it) } || earlierCreates.any { sameShape(shape, it.shape) }) continue
             val members = runCatching { model.membersOf(shape) }.getOrNull() ?: continue
             for (info in members.values) {
-                if (info.inverse != null || info.derived != null || info.type is VType.Coll || info.type is VType.CollS) continue
-                val target = info.type.instanceShape() ?: continue
-                if (!sameShape(target, subject)) continue
+                val target = linkTarget(info, subject) ?: continue
                 val relationship = Relationship(shape, info.name, target, Direction.BACKWARD, false)
                 out += AtMost(0, Collection(Related(RecordValue(Subject(subject)), relationship), shape, null))
                 links += ArrivalLink(shape, info.name)
             }
         }
         return ArrivalFacts(out, links)
+    }
+
+    /** The shape that the member points at, when the member is a stored link to one record of [subject], and null otherwise. */
+    private fun linkTarget(info: velle.MemberInfo, subject: String): String? {
+        if (info.inverse != null || info.derived != null || info.type is VType.Coll || info.type is VType.CollS) return null
+        val target = info.type.instanceShape() ?: return null
+        return if (sameShape(target, subject)) target else null
     }
 }
