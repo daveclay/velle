@@ -53,22 +53,27 @@ class WitnessInWords(private val found: WitnessResult.Found) {
         else -> value.toString()
     }
 
+    /** The number of one record in the books, as the key that the step which first held the record is kept under. */
+    private data class RecordNumber(val id: Int)
+
+    /** The step that first held one record, and the record's shape. */
+    private data class FirstHeld(val step: Int, val shape: String)
+
     /** Which step first held each record, and so how a later step names the record. */
     private class StepOfRecord {
-        private val stepByRecordNumber = mutableMapOf<Int, Int>()
-        private val shapeByRecordNumber = mutableMapOf<Int, String>()
+        private val firstHeldByRecord = mutableMapOf<RecordNumber, FirstHeld>()
 
         fun noteNewRecords(books: Example, step: Int) {
             for (record in books.records) {
-                if (record.id in stepByRecordNumber) continue
-                stepByRecordNumber[record.id] = step
-                shapeByRecordNumber[record.id] = record.shape
+                val recordNumber = RecordNumber(record.id)
+                if (recordNumber in firstHeldByRecord) continue
+                firstHeldByRecord[recordNumber] = FirstHeld(step, record.shape)
             }
         }
 
         fun nameOf(recordNumber: Int): String {
-            val step = stepByRecordNumber[recordNumber] ?: return "a record already in the system"
-            return "the ${shapeByRecordNumber[recordNumber]} from step $step"
+            val firstHeld = firstHeldByRecord[RecordNumber(recordNumber)] ?: return "a record already in the system"
+            return "the ${firstHeld.shape} from step ${firstHeld.step}"
         }
     }
 
