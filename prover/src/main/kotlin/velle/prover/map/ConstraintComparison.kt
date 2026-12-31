@@ -9,7 +9,7 @@ data class SettingRun(val moment: Moment, val map: SpecMap)
 
 /**
  * A pair of refinements whose classification is not the same under every setting. [labels] gives the classification
- * under each setting, [constraints] the numbers of the constraints that the proofs name for the later settings,
+ * under each setting, in the order of the settings, [constraints] the numbers of the constraints that the proofs name for the later settings,
  * [evidence] one line for each question whose answer changed, and [effect] whether the change gained a proof, lost
  * certainty (an answer that was shown possible is now not settled), or both.
  */
@@ -17,11 +17,27 @@ data class PairChange(
     val base: String,
     val refinementA: String,
     val refinementB: String,
-    val labels: Map<Moment, String>,
+    val labels: List<MomentLabel>,
     val constraints: List<Int>,
     val evidence: List<String>,
-    val effect: String,
-)
+    val effect: ChangeEffect,
+) {
+    /** The classification of the pair under the setting [moment], or null when the comparison did not run that setting. */
+    fun labelAt(moment: Moment): String? = labels.firstOrNull { momentLabel -> momentLabel.moment == moment }?.label
+}
+
+/** The classification [label] of a pair of refinements under the setting [moment]. */
+data class MomentLabel(val moment: Moment, val label: String)
+
+/** What a change of classification did to the answers of a pair: gained a proof, lost certainty, both, or neither. */
+enum class ChangeEffect(val label: String, val gainsProof: Boolean, val losesCertainty: Boolean) {
+    GAINED_AND_LOST("proof gained, certainty lost", true, true),
+    GAINED("proof gained", true, false),
+    LOST("certainty lost", false, true),
+    OTHER("other", false, false);
+
+    override fun toString(): String = label
+}
 
 /** The maps of one spec under the three settings, and the pairs that the settings classify differently. */
 data class ConstraintComparisonResult(
@@ -34,7 +50,7 @@ data class ConstraintComparisonResult(
 
     /** The pairs whose classification under [from] differs from the classification under [to]. */
     fun changedBetween(from: Moment, to: Moment): List<PairChange> =
-        changes.filter { it.labels[from] != it.labels[to] }
+        changes.filter { change -> change.labelAt(from) != change.labelAt(to) }
 }
 
 /**
@@ -114,12 +130,13 @@ object ConstraintComparison {
             addAnswerChanges(now, first, second, old, new, found)
         }
         val effect = when {
-            found.gained && found.lost -> "proof gained, certainty lost"
-            found.gained -> "proof gained"
-            found.lost -> "certainty lost"
-            else -> "other"
+            found.gained && found.lost -> ChangeEffect.GAINED_AND_LOST
+            found.gained -> ChangeEffect.GAINED
+            found.lost -> ChangeEffect.LOST
+            else -> ChangeEffect.OTHER
         }
-        return PairChange(base, first, second, labels, found.numbers.toList(), found.lines, effect)
+        val momentLabels = labels.map { (moment, label) -> MomentLabel(moment, label) }
+        return PairChange(base, first, second, momentLabels, found.numbers.toList(), found.lines, effect)
     }
 
     /** Adds to [found] that each of [empties] became empty at [now]. */

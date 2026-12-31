@@ -36,8 +36,8 @@ object ConstraintReport {
         row("questions the tableau could not tell") { it.map.limits.couldNotTell.toString() }
         row("time in ms") { it.map.millis.toString() }
         appendLine()
-        val gained = result.changes.count { "gained" in it.effect }
-        val lost = result.changes.count { "lost" in it.effect }
+        val gained = result.changes.count { it.effect.gainsProof }
+        val lost = result.changes.count { it.effect.losesCertainty }
         appendLine("Of the pairs that change, $gained gain a proof and $lost lose certainty: a pair \"loses certainty\" when a constraint adds a fact that the tableau does not reason about exactly, so that an answer that was shown possible is now only \"no clash found\".")
         appendLine()
         appendLine("Pairs that change classification: ${plural(result.changedBetween(OFF, BETWEEN).size, "pair")} from off to between, " +
@@ -71,7 +71,7 @@ object ConstraintReport {
             appendLine("|---|---|---|---|---|---|---|---|---|")
             for (change in result.changes) {
                 appendLine(
-                    "| ${change.base} | ${change.refinementA} | ${change.refinementB} | ${cell(change.labels.getValue(OFF))} | ${cell(change.labels.getValue(BETWEEN))} | ${cell(change.labels.getValue(ALL))} | ${change.effect} | " +
+                    "| ${change.base} | ${change.refinementA} | ${change.refinementB} | ${cell(checkNotNull(change.labelAt(OFF)))} | ${cell(checkNotNull(change.labelAt(BETWEEN)))} | ${cell(checkNotNull(change.labelAt(ALL)))} | ${change.effect.label} | " +
                         "${change.constraints.joinToString(", ")} | ${change.evidence.joinToString("<br>") { cell(it) }} |",
                 )
             }
@@ -125,7 +125,7 @@ object ConstraintReport {
             appendLine(
                 "| [${result.spec}](constraints-${result.spec}.md) | ${result.run(OFF).map.pairCount} | ${result.changedBetween(OFF, BETWEEN).size} | " +
                     "${result.changedBetween(BETWEEN, ALL).size} | ${result.changedBetween(OFF, ALL).size} | " +
-                    "${result.changes.count { "gained" in it.effect }} | ${result.changes.count { "lost" in it.effect }} | " +
+                    "${result.changes.count { it.effect.gainsProof }} | ${result.changes.count { it.effect.losesCertainty }} | " +
                     "${triple(result) { it.emptyRefinements().size }} | ${triple(result) { it.map.emptyShapes.size }} | " +
                     "${result.run(BETWEEN).map.skippedConstraints.size}, ${result.run(ALL).map.skippedConstraints.size} | " +
                     "${triple(result) { it.map.limits.nodeLimitQuestions }} | ${triple(result) { it.map.limits.couldNotTell }} | ${triple(result) { it.map.millis }} |",
@@ -135,7 +135,7 @@ object ConstraintReport {
         fun totalTriple(valueOf: (SettingRun) -> Int) = "${total { valueOf(it.run(OFF)) }} / ${total { valueOf(it.run(BETWEEN)) }} / ${total { valueOf(it.run(ALL)) }}"
         appendLine(
             "| total | ${total { it.run(OFF).map.pairCount }} | ${total { it.changedBetween(OFF, BETWEEN).size }} | ${total { it.changedBetween(BETWEEN, ALL).size }} | " +
-                "${total { it.changedBetween(OFF, ALL).size }} | ${total { result -> result.changes.count { "gained" in it.effect } }} | ${total { result -> result.changes.count { "lost" in it.effect } }} | ${totalTriple { it.emptyRefinements().size }} | ${totalTriple { it.map.emptyShapes.size }} | " +
+                "${total { it.changedBetween(OFF, ALL).size }} | ${total { result -> result.changes.count { it.effect.gainsProof } }} | ${total { result -> result.changes.count { it.effect.losesCertainty } }} | ${totalTriple { it.emptyRefinements().size }} | ${totalTriple { it.map.emptyShapes.size }} | " +
                 "${total { it.run(BETWEEN).map.skippedConstraints.size }}, ${total { it.run(ALL).map.skippedConstraints.size }} | " +
                 "${totalTriple { it.map.limits.nodeLimitQuestions }} | ${totalTriple { it.map.limits.couldNotTell }} | ${totalTriple { it.map.millis.toInt() }} |",
         )
