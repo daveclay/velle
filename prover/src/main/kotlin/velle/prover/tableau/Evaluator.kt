@@ -750,10 +750,21 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         }
     }
 
-    private val fieldValues = HashMap<Pair<String, String>, Value>()
+    /** One field of the elements of a collection: the [shape] of the elements and the field's [name]. */
+    private data class ElementField(val shape: String, val name: String)
+
+    /** How each element field asked for so far is read, written about `this`, kept under the field. */
+    private class ElementFieldReadings {
+        private val readingByField = HashMap<ElementField, Value>()
+
+        /** How [field] is read, or the reading that [reading] gives, which is then kept for the field. */
+        fun readingOf(field: ElementField, reading: () -> Value): Value = readingByField.getOrPut(field, reading)
+    }
+
+    private val elementFieldReadings = ElementFieldReadings()
 
     /** The field of an element, written about `this` with derived values replaced by their definitions. */
-    private fun elementField(shape: String, name: String): Value = fieldValues.getOrPut(shape to name) {
+    private fun elementField(shape: String, name: String): Value = elementFieldReadings.readingOf(ElementField(shape, name)) {
         val info = runCatching { conditions.model.membersOf(shape)[name] }.getOrNull() ?: throw Cannot("the shape $shape has no field $name")
         val member = Field(RecordValue(Subject(shape)), info.owner, name, info.type, info.derived != null)
         (conditions.expanded(Compare(CompareOp.GE, member, Literal("integer", "0"))) as? Compare)?.left
