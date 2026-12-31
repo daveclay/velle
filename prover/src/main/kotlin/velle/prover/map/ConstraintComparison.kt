@@ -148,13 +148,16 @@ object ConstraintComparison {
         }
     }
 
+    /** One of the four answers of a pair, in words as [what], before the change as [oldAnswer] when there was one, and after it as [newAnswer]. */
+    private data class AnswerBeforeAndAfter(val what: String, val oldAnswer: Answer?, val newAnswer: Answer)
+
     /** Adds to [found] each of the four answers of the pair that changed from [old] to [new] at [now]. */
     private fun addAnswerChanges(now: Moment, first: String, second: String, old: PairResult?, new: PairResult, found: ChangeEvidence) {
         for ((what, oldAnswer, newAnswer) in listOf(
-            Triple("$first and $second together", old?.both, new.both),
-            Triple("$first outside $second", old?.aNotB, new.aNotB),
-            Triple("$second outside $first", old?.bNotA, new.bNotA),
-            Triple("outside both", old?.neither, new.neither),
+            AnswerBeforeAndAfter("$first and $second together", old?.both, new.both),
+            AnswerBeforeAndAfter("$first outside $second", old?.aNotB, new.aNotB),
+            AnswerBeforeAndAfter("$second outside $first", old?.bNotA, new.bNotA),
+            AnswerBeforeAndAfter("outside both", old?.neither, new.neither),
         )) {
             if (oldAnswer?.fact == newAnswer.fact) continue
             val word = when (newAnswer.fact) {
