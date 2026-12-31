@@ -62,22 +62,22 @@ internal class OrderedExtensionConstants(private val model: Model) {
 
         fun constantsOf(typeName: String): List<BigDecimal> = constants[typeName].orEmpty()
 
-        override fun condition(c: Condition): Condition {
-            if (c is Present && extensionOf(c.value) != null) {
-                typesSeen += extensionOf(c.value)!!
-                visitInside(c.value as Field)
-                return c
+        override fun condition(condition: Condition): Condition {
+            if (condition is Present && extensionOf(condition.value) != null) {
+                typesSeen += extensionOf(condition.value)!!
+                visitInside(condition.value as Field)
+                return condition
             }
-            if (c is Compare && comparisonOfOneType(c)) return c
-            return super.condition(c)
+            if (condition is Compare && comparisonOfOneType(condition)) return condition
+            return super.condition(condition)
         }
 
-        override fun value(v: Value): Value {
-            extensionOf(v)?.let { typeName ->
+        override fun value(value: Value): Value {
+            extensionOf(value)?.let { typeName ->
                 typesSeen += typeName
                 typesReadOtherwise += typeName
             }
-            return super.value(v)
+            return super.value(value)
         }
 
         /** Notes a comparison of a field of an extension type with a number constant or a field of the same type; false for any other comparison. */
@@ -102,8 +102,8 @@ internal class OrderedExtensionConstants(private val model: Model) {
 
     /** Gives every field of the [numeric] types the type `decimal`. */
     private inner class FieldsAsNumbers(private val numeric: Set<String>) : Rewriter() {
-        override fun value(v: Value): Value {
-            val rebuilt = super.value(v)
+        override fun value(value: Value): Value {
+            val rebuilt = super.value(value)
             if (rebuilt !is Field || extensionOf(rebuilt) !in numeric) return rebuilt
             val decimal = VType.Num("decimal")
             return rebuilt.copy(type = if (rebuilt.type is VType.Optional) VType.Optional(decimal) else decimal)

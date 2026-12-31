@@ -105,37 +105,40 @@ class RuleWrites(private val model: Model) {
                     item.alias?.let { aliases[it] = item.shape }
                 }
                 is DeleteStmt -> deletion(item, aliases)
-                is ForEach -> {
-                    val inner = LinkedHashMap(aliases)
-                    for (binding in item.bindings) {
-                        val shape = loopShape(binding.source, inner)
-                        if (shape != null) inner[binding.name] = shape else inner.remove(binding.name)
-                    }
-                    items(item.body, inner)
-                }
+                is ForEach -> items(item.body, loopAliases(item, aliases))
                 else -> {}
             }
         }
 
-        private fun assignment(a: Assignment, aliases: Map<String, String>) {
-            val resolved = model.paths.resolve(a.target, Scope.of(subject, aliases, subject))
+        /** The aliases inside the block: the enclosing aliases, with each name that the block binds naming the shape of its source, or removed when the shape is unknown. */
+        private fun loopAliases(block: ForEach, aliases: Map<String, String>): MutableMap<String, String> {
+            val inner = LinkedHashMap(aliases)
+            for (binding in block.bindings) {
+                val shape = loopShape(binding.source, inner)
+                if (shape != null) inner[binding.name] = shape else inner.remove(binding.name)
+            }
+            return inner
+        }
+
+        private fun assignment(assignment: Assignment, aliases: Map<String, String>) {
+            val resolved = model.paths.resolve(assignment.target, Scope.of(subject, aliases, subject))
             val step = resolved.steps.lastOrNull()
             if (!resolved.resolves || step == null) {
-                lost += "the rule ${rule.name} assigns ${Printer.expr(a.target)}, a path that the tableau cannot resolve"
+                lost += "the rule ${rule.name} assigns ${Printer.expr(assignment.target)}, a path that the tableau cannot resolve"
                 return
             }
             val shapes = (step.recordsOf + step.readOn + step.member.owner).flatMap { shapesNamed(it) }.toSet()
-            assigned += AssignedField(rule.name, Printer.expr(a.target), step.member.name, shapes)
+            assigned += AssignedField(rule.name, Printer.expr(assignment.target), step.member.name, shapes)
         }
 
-        private fun deletion(d: DeleteStmt, aliases: Map<String, String>) {
-            val resolved = model.paths.resolve(d.target, Scope.of(subject, aliases, subject))
+        private fun deletion(deletion: DeleteStmt, aliases: Map<String, String>) {
+            val resolved = model.paths.resolve(deletion.target, Scope.of(subject, aliases, subject))
             val shape = if (resolved.resolves) resolved.endShape else null
             if (shape == null) {
-                lost += "the rule ${rule.name} deletes ${Printer.expr(d.target)}, a path that the tableau cannot resolve to a record"
+                lost += "the rule ${rule.name} deletes ${Printer.expr(deletion.target)}, a path that the tableau cannot resolve to a record"
                 return
             }
-            deleted += RecordsOfShape(rule.name, shape, shapesNamed(shape), Printer.expr(d.target))
+            deleted += RecordsOfShape(rule.name, shape, shapesNamed(shape), Printer.expr(deletion.target))
         }
 
         /** The shape of the records that a `for each` source yields, or null for a source of numbers or of plain values. */

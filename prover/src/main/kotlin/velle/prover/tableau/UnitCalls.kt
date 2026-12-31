@@ -54,9 +54,9 @@ internal object UnitCalls {
     fun factsFor(parts: List<Condition>): List<Pair<Call, Condition>> {
         val found = LinkedHashSet<Call>()
         val finder = object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is Call && depth == 0 && isUnit(v)) found.add(v)
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Call && depth == 0 && isUnit(value)) found.add(value)
+                return super.value(value)
             }
         }
         parts.forEach { finder.condition(it) }
@@ -64,31 +64,31 @@ internal object UnitCalls {
     }
 
     private fun fact(call: Call): Condition {
-        val d = call.args.single()
+        val duration = call.args.single()
         val unit = Literal("duration", "1 ${UNITS.getValue(call.name)}")
         val zero = Literal("duration", "0 days")
-        val w: Value = call
-        val uw: Value = Arithmetic("*", w, unit)
-        val above: Value = Arithmetic("+", uw, unit)
-        val below: Value = Arithmetic("-", uw, unit)
-        fun cmp(op: CompareOp, l: Value, r: Value) = Compare(op, l, r)
+        val units: Value = call
+        val unitsAsDuration: Value = Arithmetic("*", units, unit)
+        val above: Value = Arithmetic("+", unitsAsDuration, unit)
+        val below: Value = Arithmetic("-", unitsAsDuration, unit)
+        fun cmp(op: CompareOp, left: Value, right: Value) = Compare(op, left, right)
         val whenPresent = if (call.name.endsWith("Started")) {
             or(
                 listOf(
-                    and(listOf(cmp(CompareOp.GT, d, zero), cmp(CompareOp.LT, below, d), cmp(CompareOp.LE, d, uw))),
-                    and(listOf(cmp(CompareOp.EQ, d, zero), cmp(CompareOp.EQ, w, Literal("integer", "0")))),
-                    and(listOf(cmp(CompareOp.LT, d, zero), cmp(CompareOp.LE, uw, d), cmp(CompareOp.LT, d, above))),
+                    and(listOf(cmp(CompareOp.GT, duration, zero), cmp(CompareOp.LT, below, duration), cmp(CompareOp.LE, duration, unitsAsDuration))),
+                    and(listOf(cmp(CompareOp.EQ, duration, zero), cmp(CompareOp.EQ, units, Literal("integer", "0")))),
+                    and(listOf(cmp(CompareOp.LT, duration, zero), cmp(CompareOp.LE, unitsAsDuration, duration), cmp(CompareOp.LT, duration, above))),
                 ),
             )
         } else {
             or(
                 listOf(
-                    and(listOf(cmp(CompareOp.GE, d, zero), cmp(CompareOp.LE, uw, d), cmp(CompareOp.LT, d, above))),
-                    and(listOf(cmp(CompareOp.LT, d, zero), cmp(CompareOp.LT, below, d), cmp(CompareOp.LE, d, uw))),
+                    and(listOf(cmp(CompareOp.GE, duration, zero), cmp(CompareOp.LE, unitsAsDuration, duration), cmp(CompareOp.LT, duration, above))),
+                    and(listOf(cmp(CompareOp.LT, duration, zero), cmp(CompareOp.LT, below, duration), cmp(CompareOp.LE, duration, unitsAsDuration))),
                 ),
             )
         }
-        if (!mayBeAbsent(d)) return whenPresent
-        return or(listOf(and(listOf(Not(Present(d)), Not(Present(w)))), whenPresent))
+        if (!mayBeAbsent(duration)) return whenPresent
+        return or(listOf(and(listOf(Not(Present(duration)), Not(Present(units)))), whenPresent))
     }
 }

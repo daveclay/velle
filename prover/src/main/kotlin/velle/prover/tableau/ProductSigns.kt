@@ -43,44 +43,44 @@ internal object ProductSigns {
     /** The fact in words, for the explanation of a verdict that rests on the fact. */
     const val MEANING = "the sign of a product follows from the signs of its factors"
 
-    private fun isProduct(v: Value): Boolean {
-        if (v !is Arithmetic || v.op != "*") return false
-        val l = Linearizer().lin(v.left) ?: return false
-        val r = Linearizer().lin(v.right) ?: return false
-        return l.kind == Kind.NUM && r.kind == Kind.NUM && !l.isConstant && !r.isConstant
+    private fun isProduct(value: Value): Boolean {
+        if (value !is Arithmetic || value.op != "*") return false
+        val left = Linearizer().lin(value.left) ?: return false
+        val right = Linearizer().lin(value.right) ?: return false
+        return left.kind == Kind.NUM && right.kind == Kind.NUM && !left.isConstant && !right.isConstant
     }
 
     /** The first [LIMIT] distinct products that [parts] read outside the `where` of a collection, each with its sign fact. */
     fun factsFor(parts: List<Condition>): List<Pair<Arithmetic, Condition>> {
         val found = LinkedHashSet<Arithmetic>()
         val finder = object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is Arithmetic && depth == 0 && isProduct(v)) found.add(v)
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Arithmetic && depth == 0 && isProduct(value)) found.add(value)
+                return super.value(value)
             }
         }
         parts.forEach { finder.condition(it) }
         return found.take(LIMIT).map { it to fact(it) }
     }
 
-    private fun fact(p: Arithmetic): Condition {
-        val a = p.left
-        val b = p.right
+    private fun fact(product: Arithmetic): Condition {
+        val firstFactor = product.left
+        val secondFactor = product.right
         val zero = Literal("integer", "0")
-        fun cmp(op: CompareOp, l: Value, r: Value = zero) = Compare(op, l, r)
+        fun cmp(op: CompareOp, left: Value, right: Value = zero) = Compare(op, left, right)
         val whenPresent = or(
             listOf(
-                and(listOf(cmp(CompareOp.GT, a), cmp(CompareOp.GT, b), cmp(CompareOp.GT, p))),
-                and(listOf(cmp(CompareOp.LT, a), cmp(CompareOp.LT, b), cmp(CompareOp.GT, p))),
-                and(listOf(cmp(CompareOp.GT, a), cmp(CompareOp.LT, b), cmp(CompareOp.LT, p))),
-                and(listOf(cmp(CompareOp.LT, a), cmp(CompareOp.GT, b), cmp(CompareOp.LT, p))),
-                and(listOf(or(listOf(cmp(CompareOp.EQ, a), cmp(CompareOp.EQ, b))), cmp(CompareOp.EQ, p))),
+                and(listOf(cmp(CompareOp.GT, firstFactor), cmp(CompareOp.GT, secondFactor), cmp(CompareOp.GT, product))),
+                and(listOf(cmp(CompareOp.LT, firstFactor), cmp(CompareOp.LT, secondFactor), cmp(CompareOp.GT, product))),
+                and(listOf(cmp(CompareOp.GT, firstFactor), cmp(CompareOp.LT, secondFactor), cmp(CompareOp.LT, product))),
+                and(listOf(cmp(CompareOp.LT, firstFactor), cmp(CompareOp.GT, secondFactor), cmp(CompareOp.LT, product))),
+                and(listOf(or(listOf(cmp(CompareOp.EQ, firstFactor), cmp(CompareOp.EQ, secondFactor))), cmp(CompareOp.EQ, product))),
             ),
         )
-        if (!mayBeAbsent(a) && !mayBeAbsent(b)) return whenPresent
+        if (!mayBeAbsent(firstFactor) && !mayBeAbsent(secondFactor)) return whenPresent
         val absentFactors = mutableListOf<Condition>()
-        if (mayBeAbsent(a)) absentFactors += Not(Present(a))
-        if (mayBeAbsent(b)) absentFactors += Not(Present(b))
-        return or(listOf(and(listOf(or(absentFactors), Not(Present(p)))), whenPresent))
+        if (mayBeAbsent(firstFactor)) absentFactors += Not(Present(firstFactor))
+        if (mayBeAbsent(secondFactor)) absentFactors += Not(Present(secondFactor))
+        return or(listOf(and(listOf(or(absentFactors), Not(Present(product)))), whenPresent))
     }
 }
