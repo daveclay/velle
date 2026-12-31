@@ -254,7 +254,39 @@ What the author may write about a held record:
 - **Record the refusal.** Condition the deleting rule on `seller is not held`, and write a second rule on `seller is held` that creates a record of the act that was turned away.
 - **Delete the pointing record too.** A rule that deletes the payout and the seller in one body leaves nothing pointing.
 
-A rule that runs on a schedule has no act to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too. A rule on a schedule that deletes through a collection of records that others may point at is refused unless the rule deletes the pointing records too, since any record of the collection could be held.
+A rule that runs on a schedule has no act to turn away. Its condition must leave a held record alone, `this is not held` in the rule's `where` with `delete this` in its body, or the rule deletes the pointing record too.
+
+A rule on a schedule that deletes through a collection leaves the held records alone with its filter. A marketplace sweeps a retiring seller's drafts every night, but keeps a draft that a buyer has reported. From `examples/moderation/moderation.velle`:
+
+```
+act Seller {
+    name: text
+    retiring: boolean initially false
+}
+
+act Listing {
+    title: text
+    seller: one Seller? initially required    -- gives each Seller the collection listings
+    isDraft: boolean initially true
+}
+
+act Report {
+    listing: one Listing                      -- required, so a reported listing is held
+    reason: text
+}
+
+shape UnreportedListing = Listing where this is not held
+
+rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
+    delete (listings where isDraft and UnreportedListing)
+}
+```
+
+- `UnreportedListing` names the listings that no record points at. Inside the refinement, `this` is each listing.
+- The filter deletes each of the seller's listings that is a draft and an `UnreportedListing`. A reported draft stays, and a later night deletes the draft once nothing points at it.
+- The filter must name the refinement. Inside a filter `this` is the seller, so `delete (listings where this is not held)` would test the seller and not each listing.
+- The refinement is joined to the other tests with `and`. A refinement of the held records works the same way with `not`: `delete (listings where isDraft and not ReportedListing)`, where `shape ReportedListing = Listing where this is held`.
+- Without such a refinement in the filter, the delete is refused, since any listing could be held, unless the rule deletes the pointing records too.
 
 An act may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
 
@@ -285,7 +317,7 @@ rule ApplyHandOver when HandOverAndClose {
 - **Rejects** an assignment in a shape body.
 - **Rejects** assigning a value of another type than the field's, `note.locked = 5` on a `boolean`, and assigning a value that may be absent by declaration to a required field, naming the `is some` test to write or the `?` to declare ([checks.md, F2](checks#f2--type-checking)).
 - **Rejects** a `delete` whose target is a value or a transient act, a filter on a delete of one record, two deletes of one record in one rule body, and a body that both assigns a field of a record and deletes the record. Two rules that one commit sets off, one deleting records of a shape and the other writing or deleting records of the same shape, are rejected unless the compiler proves that the two never name one record ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
-- **Rejects** a rule on a schedule, or behind `after commit`, that deletes a record a required `one` link can point at, unless the rule's own condition says `is not held` or the rule deletes the pointing record as well. Links that let go need nothing. There is no cascade. It also rejects a rule that deletes the record a required link points at while keeping the record that holds the link, `delete payout.seller`, since every act that fires the rule would be turned away ([checks.md, V24](checks#v24--referential-completeness-coarse)).
+- **Rejects** a rule on a schedule, or behind `after commit`, that deletes a record a required `one` link can point at, unless the rule's own condition says `is not held`, the filter of a delete through a collection names a refinement of the records that are not held, or the rule deletes the pointing record as well. Links that let go need nothing. There is no cascade. It also rejects a rule that deletes the record a required link points at while keeping the record that holds the link, `delete payout.seller`, since every act that fires the rule would be turned away ([checks.md, V24](checks#v24--referential-completeness-coarse)).
 - **Rejects** a delete when a `not exists` guard or a singular `(Shape for ...)` read depends on the deleted shape, unless the deleting rule's condition provably excludes those records. When the compiler cannot tell, the delete is rejected ([checks.md, V25](checks#v25--existence-dependency-coarse)). A delete by a rule on a schedule, or behind `after commit`, is also rejected when a `never` forbids the delete for a record the rule applies to ([V26](checks#v26--deleters-join-never-induction)).
 - **Rejects** a delete that could reach a record in an `undeletable` refinement. The usual fix is to trigger the deleting rule on the deletable subset, as `ApplyDiscard` does with `Draft` ([checks.md, V27](checks#v27--the-deletion-gate)).
 - **Rejects** a `when leaving` rule with `after commit` or a schedule that a deletion could hand a record that no longer exists ([checks.md, V28](checks#v28--deletion-stranding)).

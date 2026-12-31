@@ -154,6 +154,13 @@ class DeleteThroughACollectionTest {
     }
 
     @Test
+    fun `the advised filter keeps the author's own filter`() {
+        val found = heldRecordRefusals("delete (lineItems where sku != \"\")")
+        assertTrue(found.any { diagnostic -> "delete (lineItems where sku != \"\" and FreeLineItem)" in diagnostic.message },
+            "expected the V24 to join the refinement to the author's filter, got: $found")
+    }
+
+    @Test
     fun `a delete through a collection that may delete a guard's evidence is refused`() {
         val source = """
             act Account { name: text }

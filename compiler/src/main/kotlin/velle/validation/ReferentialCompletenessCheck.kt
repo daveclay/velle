@@ -106,8 +106,9 @@ private fun Validator.leaveHeldRecordsAlone(site: DeleteSite): String {
     val target = Printer.expr(site.stmt.target)
     if (!deletesSeveral(site)) return "condition the rule on '$target is not held'"
     val freeRecords = "Free${site.shape}"
+    val filter = site.stmt.filter?.let { authorsFilter -> "${Printer.expr(authorsFilter)} and $freeRecords" } ?: freeRecords
     return "declare 'shape $freeRecords = ${site.shape} where this is not held' and delete only those records, " +
-        "'delete ($target where $freeRecords)'"
+        "'delete ($target where $filter)'"
 }
 
 /**
