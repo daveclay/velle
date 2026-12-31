@@ -64,8 +64,8 @@ internal fun directReads(condition: Condition): Set<String> {
     return found
 }
 
-/** The first read of each direct field of the record that the condition is about, by name. */
-internal fun directFields(condition: Condition): Map<String, Field> {
+/** The first read of each direct field of the record that the condition is about, one for each field name, in the order first read. */
+internal fun directFields(condition: Condition): List<Field> {
     val found = linkedMapOf<String, Field>()
     object : Rewriter() {
         override fun value(value: Value): Value {
@@ -73,7 +73,7 @@ internal fun directFields(condition: Condition): Map<String, Field> {
             return super.value(value)
         }
     }.condition(condition)
-    return found
+    return found.values.toList()
 }
 
 /**

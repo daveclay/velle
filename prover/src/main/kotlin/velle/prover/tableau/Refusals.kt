@@ -1210,9 +1210,9 @@ class Refusals(
             else -> Attention.MISSING_DOOR_CHECK
         }
         val conjunction = normalize(and(ctx.triggerParts + relevant.map { normalize(Not(it)) } + post))
-        val fields = directFields(conjunction).filterValues { it.type.instanceShape() == null }
-        val ranges = fields.mapNotNull { (name, field) ->
-            rangeOf(name, field, conjunction) { cell -> refusedInCell(ctx, act, post, cell) }
+        val fields = directFields(conjunction).filter { field -> field.type.instanceShape() == null }
+        val ranges = fields.mapNotNull { field ->
+            rangeOf(field.name, field, conjunction) { cell -> refusedInCell(ctx, act, post, cell) }
         }
         return Attended(attention, ConditionPrinter.print(conjunction, 0), ranges, conjunction)
     }
