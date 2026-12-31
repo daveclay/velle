@@ -129,24 +129,33 @@ class InvariantFacts(
         }
         for (constraint in failed) addMembershipCandidates(out, constraint)
         // A fact that a failed constraint already names keeps the text of that candidate. The candidates for the fills come first, so that the limit on their number does not drop them.
-        val named = linkedMapOf<Pair<String, Condition>, Invariant>()
+        val named = mutableListOf<Invariant>()
         for (fill in fills) {
             val forbidden = normalize(fill.forbidden)
             if (forbidden.unresolvedReasons().isNotEmpty() || readsClock(forbidden)) continue
-            named.putIfAbsent(fill.base to forbidden, out.byKey[fill.base to forbidden] ?: Invariant(fill.base, forbidden, fill.text))
+            if (named.none { invariant -> invariant.forbids(fill.base, forbidden) }) named += out.candidateFor(fill.base, forbidden) ?: Invariant(fill.base, forbidden, fill.text)
         }
-        for ((key, invariant) in out.byKey) named.putIfAbsent(key, invariant)
-        return named.values.take(maxCandidates)
+        for (candidate in out.candidates) if (named.none { invariant -> invariant.forbids(candidate.base, candidate.forbidden) }) named += candidate
+        return named.take(maxCandidates)
     }
 
-    /** The candidates found so far, by base shape and normalized forbidden condition. A candidate that reads the clock or has an unresolved part is left out. */
+    /** Whether this candidate is about records of [base] and forbids exactly [forbidden]. */
+    private fun Invariant.forbids(base: String, forbidden: Condition): Boolean = this.base == base && this.forbidden == forbidden
+
+    /**
+     * The candidates found so far, in the order found, at most one for each base shape and normalized forbidden condition. A candidate that reads the clock or has an
+     * unresolved part is left out.
+     */
     private inner class CandidateSet {
-        val byKey = linkedMapOf<Pair<String, Condition>, Invariant>()
+        val candidates = mutableListOf<Invariant>()
+
+        /** The candidate about records of [base] that forbids [forbidden], or null when none is found yet. */
+        fun candidateFor(base: String, forbidden: Condition): Invariant? = candidates.firstOrNull { candidate -> candidate.forbids(base, forbidden) }
 
         fun add(base: String, forbidden: Condition, text: String) {
             val normalized = normalize(forbidden)
             if (normalized.unresolvedReasons().isNotEmpty() || readsClock(normalized)) return
-            byKey.putIfAbsent(base to normalized, Invariant(base, normalized, text))
+            if (candidateFor(base, normalized) == null) candidates += Invariant(base, normalized, text)
         }
     }
 
@@ -273,7 +282,7 @@ class InvariantFacts(
             val assumed = alive.map { ProvenInvariant(it, it in commit, rounds, emptyList()) }
             val answers = host(commit, assumed).commitStep()
             val dropped = commit.filter { invariant -> answers.reasonBroken(invariant) != null }
-            commitReasons += dropped.associateWith { invariant -> answers.reasonBroken(invariant)!! }
+            brokenBetweenCommits += dropped.map { invariant -> StepAnswer(invariant, answers.reasonBroken(invariant)!!) }
             if (dropped.isEmpty()) break
             commit = commit - dropped.toSet()
         }
@@ -282,11 +291,12 @@ class InvariantFacts(
         return ProvenInvariants(proven, unproven, elapsed(), stoppedBy)
     }
 
-    private val commitReasons = linkedMapOf<Invariant, String>()
+    /** For each candidate that a round dropped from the facts kept between commits, the answer of that round, with the reason. The answer given last counts. */
+    private val brokenBetweenCommits = mutableListOf<StepAnswer>()
 
     private fun reasonOf(invariant: Invariant, everyCommit: Boolean): String =
         if (everyCommit) "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration, and the single commit of every rule that moves what the fact reads keeps the fact, so the fact holds between commits too."
-        else "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration. ${commitReasons[invariant]?.let { "The fact can be broken between commits, because $it" } ?: ""}".trim()
+        else "Base: empty books meet the fact. Step: every start of a transaction ends outside the forbidden configuration. ${brokenBetweenCommits.lastOrNull { answer -> answer.invariant == invariant }?.reasonBroken?.let { "The fact can be broken between commits, because $it" } ?: ""}".trim()
 }
 
 /** What one round of an inductive step says of one candidate fact: [reasonBroken] is the first reason that the step does not keep [invariant], or null when the step keeps it. */
