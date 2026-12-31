@@ -283,7 +283,7 @@ private class Search(
         // A branch that closed inside a case split of a background fact, before the search chose any `or` of the spec, proves
         // every case of the spec at once, so the branch belongs to no case.
         if (!(branch.casePath.isEmpty() && branch.tookBackgroundChoice)) {
-            val group = groups.getOrPut(branch.casePath) { CaseGroup() }
+            val group = groups.groupFor(CasePath(branch.casePath))
             group.last = clash
             group.facts.note(clash, branch)
         } else shared.note(clash, branch)
@@ -300,12 +300,26 @@ private class Search(
     private val total = FactNotes()
 
     /** The closed branches, grouped by the cases of the spec's `or` choices that the branches made, in the order that the groups first closed. */
-    private val groups = LinkedHashMap<List<String>, CaseGroup>()
+    private val groups = CaseGroups()
 
-    /** The closed branches that share one path of cases: the last clash of the group, and what the clashes of the group rest on. */
-    private inner class CaseGroup {
+    /** The closed branches that share the path of cases [path]: the last clash of the group, and what the clashes of the group rest on. */
+    private inner class CaseGroup(val path: CasePath) {
         var last: Clash? = null
         val facts = FactNotes()
+    }
+
+    /** The groups of closed branches, one for each path of cases, in the order that the groups first closed. */
+    private inner class CaseGroups {
+        private val groupByPath = LinkedHashMap<CasePath, CaseGroup>()
+
+        /** How many groups there are. */
+        val size: Int get() = groupByPath.size
+
+        /** Every group, in the order that the groups first closed. */
+        val all: List<CaseGroup> get() = groupByPath.values.toList()
+
+        /** The group for [path], which is made the first time a branch of the path closes. */
+        fun groupFor(path: CasePath): CaseGroup = groupByPath.getOrPut(path) { CaseGroup(path) }
     }
 
     /** The name of the background fact that [entry] was derived from, or null when the entry does not rest on a background fact. */
@@ -337,10 +351,10 @@ private class Search(
         private var otherClashes = 0
 
         /** The comparisons of the question that the clashes of the fact branches used, with the number that orders the comparisons. */
-        private val factOwnTexts = LinkedHashMap<String, Int>()
+        private val factOwnTexts = UsedComparisons()
 
-        /** The background facts that the clashes used, in words, keyed by the entry rule. */
-        private val factMeanings = LinkedHashMap<String, String>()
+        /** The entry rules of the background facts that the clashes used, in the order first used. */
+        private val factRules = LinkedHashSet<String>()
 
         /** Sorts the entries that the clash [clash] names into the comparisons of the question and the background facts that the clash rests on. */
         fun note(clash: Clash, branch: Branch) {
@@ -354,12 +368,15 @@ private class Search(
             }
             if (rules.isEmpty()) { otherClashes++; return }
             factClashes++
-            for ((text, seq) in own) factOwnTexts.merge(text, seq) { oldSeq, newSeq -> minOf(oldSeq, newSeq) }
-            for (rule in rules) factMeanings[rule] = when (rule) {
-                ProductSigns.RULE -> ProductSigns.MEANING
-                MomentDifferences.RULE -> MomentDifferences.MEANING
-                else -> UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
-            }
+            for ((text, seq) in own) factOwnTexts.note(UsedComparison(text, seq))
+            factRules.addAll(rules)
+        }
+
+        /** The background fact that the entry rule [rule] stands for, in words. */
+        private fun meaningOf(rule: String): String = when (rule) {
+            ProductSigns.RULE -> ProductSigns.MEANING
+            MomentDifferences.RULE -> MomentDifferences.MEANING
+            else -> UnitCalls.meaning(rule.removePrefix(UnitCalls.RULE_PREFIX))
         }
 
         /**
@@ -369,11 +386,11 @@ private class Search(
         fun explanation(also: FactNotes? = null): List<String>? {
             val clashes = factClashes + (also?.factClashes ?: 0)
             val others = otherClashes + (also?.otherClashes ?: 0)
-            val ownTexts = LinkedHashMap(factOwnTexts)
-            also?.factOwnTexts?.forEach { (text, seq) -> ownTexts.merge(text, seq) { oldSeq, newSeq -> minOf(oldSeq, newSeq) } }
+            val ownTexts = factOwnTexts.copy()
+            also?.factOwnTexts?.let { alsoTexts -> ownTexts.noteAll(alsoTexts) }
             if (clashes == 0 || others > 0 || ownTexts.isEmpty()) return null
-            val texts = ownTexts.entries.sortedBy { it.value }.map { it.key }
-            val meanings = (factMeanings + (also?.factMeanings ?: emptyMap())).values.toList()
+            val texts = ownTexts.textsInOrder()
+            val meanings = (factRules + (also?.factRules ?: emptySet())).map { rule -> meaningOf(rule) }
             fun join(parts: List<String>): String = when (parts.size) {
                 1 -> parts[0]
                 2 -> "${parts[0]} and ${parts[1]}"
@@ -389,9 +406,9 @@ private class Search(
      * between 2 and [MAX_CASES] groups of branches and every group made at least one choice.
      */
     private fun cases(): List<CaseExplanation> {
-        if (groups.size < 2 || groups.size > MAX_CASES || groups.keys.any { it.isEmpty() }) return emptyList()
-        return groups.map { (path, group) ->
-            CaseExplanation(path.joinToString(", "), group.facts.explanation(shared) ?: group.last?.sentences ?: return emptyList())
+        if (groups.size < 2 || groups.size > MAX_CASES || groups.all.any { group -> group.path.choices.isEmpty() }) return emptyList()
+        return groups.all.map { group ->
+            CaseExplanation(group.path.choices.joinToString(", "), group.facts.explanation(shared) ?: group.last?.sentences ?: return emptyList())
         }
     }
 
@@ -1140,4 +1157,35 @@ private class Search(
         const val CLOSING_NODE_CAP = 40
         val CONSTRAINT_NUMBER = Regex("the $CONSTRAINT_WORD (\\d+):")
     }
+}
+
+/** The words of the parts of the spec's `or` choices that a branch took, in order. */
+private data class CasePath(val choices: List<String>)
+
+/** A comparison of the question that a clash used, in words, and the number that orders the comparison among the others. */
+private data class UsedComparison(val text: String, val seq: Int)
+
+/** The comparisons of the question that some clashes used, each once, in the order first used, with the smallest number seen for it. */
+private class UsedComparisons {
+    private val comparisons = ArrayList<UsedComparison>()
+
+    /** Adds [comparison], or lowers the number of the same text already kept when the new number is smaller. */
+    fun note(comparison: UsedComparison) {
+        val position = comparisons.indexOfFirst { kept -> kept.text == comparison.text }
+        if (position < 0) comparisons += comparison
+        else comparisons[position] = UsedComparison(comparison.text, minOf(comparisons[position].seq, comparison.seq))
+    }
+
+    /** Adds every comparison of [other], as [note] does. */
+    fun noteAll(other: UsedComparisons) {
+        for (comparison in other.comparisons) note(comparison)
+    }
+
+    fun isEmpty(): Boolean = comparisons.isEmpty()
+
+    /** The texts of the comparisons, ordered by their numbers, with equal numbers in the order first used. */
+    fun textsInOrder(): List<String> = comparisons.sortedBy { comparison -> comparison.seq }.map { comparison -> comparison.text }
+
+    /** A copy of its own that holds the same comparisons. */
+    fun copy(): UsedComparisons = UsedComparisons().also { comparisonsCopy -> comparisonsCopy.comparisons.addAll(comparisons) }
 }
