@@ -115,7 +115,7 @@ internal class ArrivingRecord(
         val trigger = conditions.expanded(resolved.condition)
         if (trigger.unresolvedReasons().isNotEmpty() || !readsOnlyTheRecord(trigger)) return false
         val moves = movement.moves(trigger) ?: return false
-        return moves.all { move -> move.shape != "?" && move.unsupported == null && entersOnlyTheRecord(move, subject, assumed) }
+        return moves.all { move -> move.kind != ConstraintMovement.Move.Kind.UNRESOLVED && move.unsupported == null && entersOnlyTheRecord(move, subject, assumed) }
     }
 
     /**
@@ -177,7 +177,7 @@ internal class ArrivingRecord(
         val deletes = mutableListOf<DeleteStmt>()
         walk(writer.decl.body, false, assigns, creates, deletes)
         return when (move.kind) {
-            ConstraintMovement.Move.Kind.DELETE -> false
+            ConstraintMovement.Move.Kind.DELETE, ConstraintMovement.Move.Kind.UNRESOLVED -> false
             ConstraintMovement.Move.Kind.ASSIGN -> {
                 val mine = assigns.filter { Printer.expr(it.item.target) == move.written }
                 mine.isNotEmpty() && mine.all { writesOnlyTheRecord(it) }

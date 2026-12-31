@@ -516,7 +516,7 @@ class Refusals(
         if (ruleName in writes.unresolvedRules) {
             out += RefusalFinding(ruleName, "(every constraint)", "a write that the tableau cannot resolve", RefusalKind.COULD_NOT_TELL,
                 "The rule has a write whose path the tableau cannot resolve, so the tableau cannot tell which constraints the write moves. " +
-                    writes.unresolved.filter { it.startsWith("the rule $ruleName ") }.joinToString(" ") { "$it." })
+                    writes.unresolved.filter { write -> write.rule == ruleName }.joinToString(" ") { write -> "${write.sentence}." })
         }
         for (constraint in proofConstraints ?: storedRecordConstraints) constraintFinding(ctx, constraint)?.let { out += it }
         if (!inProof) for (deletion in ctx.body.deletes) out += deleteFindings(ctx, deletion)
@@ -534,9 +534,9 @@ class Refusals(
         val ruleName = ctx.name
         val scheduled = isScheduled(ctx.decl)
         val all = movement.moves(constraint.expanded, constraint.base) ?: return null
-        val moves = all.filter { it.rule == ruleName && it.shape != "?" }
+        val moves = all.filter { it.rule == ruleName && it.kind != ConstraintMovement.Move.Kind.UNRESOLVED }
         val inCascade = all.filter { it.rule in cascadeOf(ruleName) }
-        val downstream = inCascade.filter { it.shape == "?" || !harmless(constraint, it) }.map { it.rule }.toSet()
+        val downstream = inCascade.filter { it.kind == ConstraintMovement.Move.Kind.UNRESOLVED || !harmless(constraint, it) }.map { it.rule }.toSet()
         // A consequence that only adds records where the forbidden configuration needs none, or only removes records that the configuration needs, can produce no
         // forbidden state, but can change a forbidden state into an accepted one.
         val onlyHelps = inCascade.map { it.rule }.toSet() - downstream
@@ -1413,7 +1413,7 @@ class Refusals(
     /** Stops the tree when a write of the commit moves the constraint in a way that the lowerer does not read: a field that the constraint reads through another record or a collection. */
     private fun checkConstraintMoves(constraint: StoredRecordConstraint, commit: Commit) {
         val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("the tableau cannot tell which rules move the constraint")
-        all.firstOrNull { it.rule == commit.rule && it.shape == "?" }?.let { throw Unsupported("the rule ${commit.rule} has a write that the tableau cannot resolve") }
+        all.firstOrNull { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.UNRESOLVED }?.let { throw Unsupported("the rule ${commit.rule} has a write that the tableau cannot resolve") }
         val texts = commit.assigns.map { it.written to it.field } + commit.updates.map { it.written to it.field }
         for ((text, field) in texts) {
             all.filter { it.rule == commit.rule && it.kind == ConstraintMovement.Move.Kind.ASSIGN && it.written == text && !it.readThroughLink }.firstNotNullOfOrNull { it.unsupported }?.let {
@@ -1485,7 +1485,7 @@ class Refusals(
     private fun candidatesFor(candidateRule: RuleContext, writerRule: RuleContext, commit: Commit, after: StateMap): List<Candidate> {
         val subjectShape = candidateRule.subject!!
         val moves = (movement.moves(candidateRule.trigger) ?: throw Unsupported("the tableau cannot tell which writes move the trigger of ${candidateRule.name}")).filter { it.rule == writerRule.name }
-        moves.firstOrNull { it.shape == "?" }?.let { throw Unsupported("the rule ${writerRule.name} has a write that the tableau cannot resolve") }
+        moves.firstOrNull { it.kind == ConstraintMovement.Move.Kind.UNRESOLVED }?.let { throw Unsupported("the rule ${writerRule.name} has a write that the tableau cannot resolve") }
         val out = mutableListOf<Candidate>()
         fun add(candidate: Candidate) { if (out.none { it == candidate || (it is Existing && candidate is Existing && sameRecord(it.record, candidate.record)) }) out += candidate }
         for (assignment in commit.assigns) {
@@ -2255,7 +2255,7 @@ class Refusals(
 
     private fun moversOf(constraint: StoredRecordConstraint): List<ConstraintMovement.Move> {
         val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("The tableau cannot tell which rules move what the fact reads")
-        all.firstOrNull { it.shape == "?" }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, so the write might change what the fact reads") }
+        all.firstOrNull { it.kind == ConstraintMovement.Move.Kind.UNRESOLVED }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, so the write might change what the fact reads") }
         return all.filterNot { harmless(constraint, it) }
     }
 
@@ -2911,7 +2911,7 @@ class Refusals(
 
     private fun guarantee(constraint: StoredRecordConstraint, creators: List<String>): GuaranteedConstraint? {
         val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("The tableau cannot tell which rules move the constraint")
-        all.firstOrNull { it.shape == "?" }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, and the write may create or change a record") }
+        all.firstOrNull { it.kind == ConstraintMovement.Move.Kind.UNRESOLVED }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, and the write may create or change a record") }
         val byRule = all.groupBy { it.rule }
         for (rule in creators) {
             if (byRule[rule].orEmpty().none { it.kind == ConstraintMovement.Move.Kind.CREATE }) {
@@ -2993,7 +2993,7 @@ class Refusals(
     ) {
         if (!ctx.booksRead || ctx.subject == null) return
         for (constraint in storedRecordConstraints) {
-            val moves = (movement.moves(constraint.expanded, constraint.base) ?: continue).filter { it.rule == ctx.name && it.shape != "?" }
+            val moves = (movement.moves(constraint.expanded, constraint.base) ?: continue).filter { it.rule == ctx.name && it.kind != ConstraintMovement.Move.Kind.UNRESOLVED }
             val real = moves.filterNot { harmless(constraint, it) }
             if (real.isEmpty()) continue
             try {

@@ -162,7 +162,7 @@ class InductiveFacts(
     // ── The search ──────────────────────────────────────────────────────────
 
     fun prove(): ProvenBounds {
-        val blocked = writes.unresolved.firstOrNull { " deletes " !in it }
+        val blocked = writes.unresolved.firstOrNull { write -> write !is UnresolvedWrite.Deletion }?.sentence
         val candidates = candidates()
         val proven = mutableListOf<ProvenBound>()
         val reasons = linkedMapOf<Bound, String>()

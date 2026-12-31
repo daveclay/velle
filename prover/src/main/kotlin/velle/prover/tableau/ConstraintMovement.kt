@@ -153,7 +153,8 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
          */
         val deletesFromCollection: Boolean = false,
     ) {
-        enum class Kind { ASSIGN, CREATE, DELETE }
+        /** What the write does: assigns a field, creates records, deletes records, or is a write that [RuleWrites] could not resolve, whose [shape] is then "?". */
+        enum class Kind { ASSIGN, CREATE, DELETE, UNRESOLVED }
     }
 
     /**
@@ -167,7 +168,7 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
         if (reads.unknown != null) return null
         val out = LinkedHashSet<Move>()
         for (rule in writes.unresolvedRules) {
-            out += Move(rule, Move.Kind.ASSIGN, "?", null, null, "the rule $rule has a write that the tableau cannot resolve", "the rule has a write that the tableau cannot resolve")
+            out += Move(rule, Move.Kind.UNRESOLVED, "?", null, null, "the rule $rule has a write that the tableau cannot resolve", "the rule has a write that the tableau cannot resolve")
         }
         for (field in reads.fields) for (assignment in writes.assigns) addFieldMoves(out, field, assignment)
         if (base != null) for (creation in writes.creates) if (sameShape(base, creation.shapes)) {
@@ -226,7 +227,7 @@ internal class ConstraintMovement(private val model: Model, private val writes: 
      * The reason names the rule and what the rule writes, creates, or deletes.
      */
     fun reasonMoved(expanded: Condition): String? {
-        writes.unresolved.firstOrNull()?.let { return "$it, so no constraint is known to stay fixed" }
+        writes.unresolved.firstOrNull()?.let { write -> return "${write.sentence}, so no constraint is known to stay fixed" }
         val reads = Reads().also { it.condition(expanded) }
         reads.unknown?.let { return "$it, so the constraint may be moved by a rule" }
 

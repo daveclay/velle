@@ -59,7 +59,7 @@ internal fun commitReadsBooks(model: Model, movement: ConstraintMovement, bases:
     val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
     if (bases.any { it !in arrivals }) return false
     val moves = movement.moves(trigger) ?: return false
-    return moves.none { it.shape != "?" }
+    return moves.all { it.kind == ConstraintMovement.Move.Kind.UNRESOLVED }
 }
 
 /**
