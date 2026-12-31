@@ -2114,10 +2114,10 @@ class Refusals(
         val queue = ArrayDeque(listOf(rule))
         while (queue.isNotEmpty()) {
             val next = queue.removeFirst()
-            for (q in conditions.rules) {
-                if (q.name in seen || !firesOnCommit(q.decl) || !setsOffInCascade(next, q.name)) continue
-                seen += q.name
-                queue += q.name
+            for (candidateRule in conditions.rules) {
+                if (candidateRule.name in seen || !firesOnCommit(candidateRule.decl) || !setsOffInCascade(next, candidateRule.name)) continue
+                seen += candidateRule.name
+                queue += candidateRule.name
             }
         }
         seen - rule
@@ -2141,19 +2141,19 @@ class Refusals(
 
     /** Whether a write of [writer] can bring a record into the condition of [target], or take a record out, in the commit of [writer]. */
     private fun setsOff(writer: String, target: String): Boolean = setOffCache.getOrPut(writer to target) {
-        val q = conditions.rules.first { it.name == target }
+        val targetRule = conditions.rules.first { it.name == target }
         if (writer in writes.unresolvedRules) return@getOrPut true
-        val subject = q.bases.singleOrNull() ?: return@getOrPut true
+        val subject = targetRule.bases.singleOrNull() ?: return@getOrPut true
         // A record that a rule creates was not a member before the commit, so the creation alone cannot make the record leave a refinement. A creation can still make another record leave
         // (a refinement that counts the created shape), and then the movement test below finds the creation.
-        if (!q.decl.trigger.exit && writes.creates.any { it.rule == writer && sameShape(subject, it.shapes) }) return@getOrPut true
-        if (q.decl.trigger.exit && writes.deletes.any { it.rule == writer && sameShape(subject, it.shapes) }) return@getOrPut true
-        val moves = movement.moves(conditions.expanded(q.condition)) ?: return@getOrPut true
+        if (!targetRule.decl.trigger.exit && writes.creates.any { it.rule == writer && sameShape(subject, it.shapes) }) return@getOrPut true
+        if (targetRule.decl.trigger.exit && writes.deletes.any { it.rule == writer && sameShape(subject, it.shapes) }) return@getOrPut true
+        val moves = movement.moves(conditions.expanded(targetRule.condition)) ?: return@getOrPut true
         moves.any { it.rule == writer }
     }
 
-    private fun moversOfConstraint(c: StoredRecordConstraint): Set<String> =
-        (movement.moves(c.expanded, c.base) ?: emptyList()).map { it.rule }.toSet()
+    private fun moversOfConstraint(constraint: StoredRecordConstraint): Set<String> =
+        (movement.moves(constraint.expanded, constraint.base) ?: emptyList()).map { it.rule }.toSet()
 
     private fun moversOfReference(holder: velle.HoldingField): Set<String> =
         (writes.assigns.filter { it.field == holder.field && sameShape(holder.shape, it.shapes) }.map { it.rule } +
@@ -2173,7 +2173,7 @@ class Refusals(
         facts = assumed
         settledTableau = null
         betweenTableau = null
-        proofConstraints = under.mapIndexed { i, inv -> StoredRecordConstraint(PROOF_NUMBER_BASE + i, inv.text, inv.base, inv.forbidden, inv) }
+        proofConstraints = under.mapIndexed { index, candidate -> StoredRecordConstraint(PROOF_NUMBER_BASE + index, candidate.text, candidate.base, candidate.forbidden, candidate) }
     }
 
     private val plainSettled by lazy { Tableau(conditions, moment = Moment.AtRest, provenBounds = bounds.proven) }
@@ -2184,8 +2184,8 @@ class Refusals(
 
     /** Whether the rule fires on commit and on a schedule, so that the commit firing is not part of any tree of consequences. */
     private fun firesBoth(rule: String): Boolean {
-        val d = conditions.rules.first { it.name == rule }.decl
-        return d.preposition != "after" && "commit" in d.triggers && d.triggers.any { it != "commit" }
+        val decl = conditions.rules.first { it.name == rule }.decl
+        return decl.preposition != "after" && "commit" in decl.triggers && decl.triggers.any { it != "commit" }
     }
 
     /** The shapes whose records can enter the books from outside the rules: the arrival of an act or of a part, a shape that no rule creates, and the actors that a seed may put in. */
@@ -2202,16 +2202,16 @@ class Refusals(
     private fun brief(text: String) = text.trim().let { if (it.length > 1500) it.take(1500).substringBeforeLast(' ') + " ..." else it }
 
     /** Why the proof does not handle the candidate at all, or null. The candidate must read only its own record, the collections of records, and no clock. */
-    private fun outOfScope(c: StoredRecordConstraint): String? {
+    private fun outOfScope(constraint: StoredRecordConstraint): String? {
         var clock = false
         var link: String? = null
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v == Now || v == Today) clock = true
-                if (v is Field && v.of !is RecordValue && link == null) link = ConditionPrinter.value(v)
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value == Now || value == Today) clock = true
+                if (value is Field && value.of !is RecordValue && link == null) link = ConditionPrinter.value(value)
+                return super.value(value)
             }
-        }.condition(c.expanded)
+        }.condition(constraint.expanded)
         if (clock) return "the fact reads the clock, and the passing of time alone can break such a fact"
         link?.let { return "the fact reads $it, a field of another record through a link, which the proof does not follow" }
         if (writes.unresolvedRules.isNotEmpty()) return "the rule ${writes.unresolvedRules.first()} has a write that the tableau cannot resolve, so the write might change what the fact reads"
@@ -2223,43 +2223,43 @@ class Refusals(
      * the books, meets the constraints of the spec and nothing else, so the constraints must rule out the forbidden configuration for such a record. Another shape that
      * the fact reads and that can arrive from outside Velle makes the proof fail, because such an arrival can change what the fact reads.
      */
-    private fun baseCaseReason(c: StoredRecordConstraint): String? {
-        val read = collectionsOf(c.expanded).map { it.elementShape }.toSet()
+    private fun baseCaseReason(constraint: StoredRecordConstraint): String? {
+        val read = collectionsOf(constraint.expanded).map { it.elementShape }.toSet()
         read.firstOrNull { it in model.transients }?.let { return "the fact reads the transient act $it, which is never kept" }
-        read.firstOrNull { !sameShape(it, c.base) && comesFromOutside(it) }?.let { return "records of $it can come from outside the rules (an arriving act or part, a record that no rule creates, or a seeded actor), and such a record can change what the fact reads" }
-        if (comesFromOutside(c.base)) {
-            val verdict = plainSettled.canAllHold(c.base, listOf(c.expanded))
-            if (verdict !is Verdict.Contradictory) return "records of ${c.base} can come from outside the rules, and the constraints of the spec do not rule out the forbidden configuration for such a record"
+        read.firstOrNull { !sameShape(it, constraint.base) && comesFromOutside(it) }?.let { return "records of $it can come from outside the rules (an arriving act or part, a record that no rule creates, or a seeded actor), and such a record can change what the fact reads" }
+        if (comesFromOutside(constraint.base)) {
+            val verdict = plainSettled.canAllHold(constraint.base, listOf(constraint.expanded))
+            if (verdict !is Verdict.Contradictory) return "records of ${constraint.base} can come from outside the rules, and the constraints of the spec do not rule out the forbidden configuration for such a record"
         }
         return null
     }
 
     private fun guardedReason(body: () -> String?): String? = try {
         body()
-    } catch (e: Unsupported) {
-        "${e.message}".trim()
-    } catch (e: RuntimeException) {
-        "the tableau stopped with an error: ${e.message}"
+    } catch (unsupported: Unsupported) {
+        "${unsupported.message}".trim()
+    } catch (exception: RuntimeException) {
+        "the tableau stopped with an error: ${exception.message}"
     }
 
     /** One round of the step over whole transactions for every candidate under test: null for a candidate that every start keeps, and otherwise the first reason. */
     internal fun transactionStep(): Map<Invariant, String?> =
-        proofConstraints!!.associate { c -> c.invariant!! to guardedReason { startsReason(c) } }
+        proofConstraints!!.associate { constraint -> constraint.invariant!! to guardedReason { startsReason(constraint) } }
 
     /** One round of the step over single commits: null for a candidate that the commit of every rule keeps, and otherwise the first reason. */
     internal fun commitStep(): Map<Invariant, String?> =
-        proofConstraints!!.associate { c -> c.invariant!! to guardedReason { commitReason(c) } }
+        proofConstraints!!.associate { constraint -> constraint.invariant!! to guardedReason { commitReason(constraint) } }
 
-    private fun moversOf(c: StoredRecordConstraint): List<ConstraintMovement.Move> {
-        val all = movement.moves(c.expanded, c.base) ?: throw Unsupported("The tableau cannot tell which rules move what the fact reads")
+    private fun moversOf(constraint: StoredRecordConstraint): List<ConstraintMovement.Move> {
+        val all = movement.moves(constraint.expanded, constraint.base) ?: throw Unsupported("The tableau cannot tell which rules move what the fact reads")
         all.firstOrNull { it.shape == "?" }?.let { throw Unsupported("The rule ${it.rule} has a write that the tableau cannot resolve, so the write might change what the fact reads") }
-        return all.filterNot { harmless(c, it) }
+        return all.filterNot { harmless(constraint, it) }
     }
 
-    private fun startsReason(c: StoredRecordConstraint): String? {
-        outOfScope(c)?.let { return it }
-        baseCaseReason(c)?.let { return it }
-        val movers = moversOf(c).map { it.rule }.toSet()
+    private fun startsReason(constraint: StoredRecordConstraint): String? {
+        outOfScope(constraint)?.let { return it }
+        baseCaseReason(constraint)?.let { return it }
+        val movers = moversOf(constraint).map { it.rule }.toSet()
         movers.firstOrNull { firesBoth(it) }?.let { return "the rule $it moves what the fact reads and fires on commit and on a schedule, and the tree of consequences does not follow its firing on commit" }
         (movers - startCover).firstOrNull()?.let { return "the rule $it moves what the fact reads, and no start of a transaction sets the rule off" }
         for (start in startRules) {
@@ -2268,20 +2268,20 @@ class Refusals(
                 if (start in movers || cascadeOf(start).any { it in movers }) return "the rule $start has no single base shape, so the tableau cannot follow the rule"
                 continue
             }
-            val found = constraintFinding(ctx, c) ?: continue
+            val found = constraintFinding(ctx, constraint) ?: continue
             if (found.kind != RefusalKind.SAFE) return "a transaction that starts with the rule $start: ${found.kind.word}. ${brief(found.reason)}"
         }
         return null
     }
 
-    private fun commitReason(c: StoredRecordConstraint): String? {
-        outOfScope(c)?.let { return it }
-        baseCaseReason(c)?.let { return it }
-        val real = moversOf(c)
+    private fun commitReason(constraint: StoredRecordConstraint): String? {
+        outOfScope(constraint)?.let { return it }
+        baseCaseReason(constraint)?.let { return it }
+        val real = moversOf(constraint)
         for (rule in real.map { it.rule }.distinct()) {
             val ctx = RuleContext(rule)
             if (ctx.subject == null) return "the rule $rule has no single base shape, so the tableau cannot follow the rule"
-            val found = answer(ctx, c.label, c, real.filter { it.rule == rule })
+            val found = answer(ctx, constraint.label, constraint, real.filter { it.rule == rule })
             if (found.kind != RefusalKind.SAFE) return "the commit of the rule $rule: ${found.kind.word}. ${brief(found.reason)}"
         }
         return null
@@ -2289,15 +2289,15 @@ class Refusals(
 
     /** The shapes whose records a rule reads in its trigger. */
     private fun shapesReadBy(rule: String): Set<String> {
-        val r = conditions.rules.first { it.name == rule }
+        val resolvedRule = conditions.rules.first { it.name == rule }
         val out = linkedSetOf<String>()
-        out += r.bases
-        val expanded = conditions.expanded(r.condition)
+        out += resolvedRule.bases
+        val expanded = conditions.expanded(resolvedRule.condition)
         collectionsOf(expanded).forEach { out += it.elementShape }
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is Field) out += v.owner
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is Field) out += value.owner
+                return super.value(value)
             }
         }.condition(expanded)
         return out
@@ -2306,9 +2306,9 @@ class Refusals(
     private fun readsClock(rule: String): Boolean {
         var found = false
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v == Now || v == Today) found = true
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value == Now || value == Today) found = true
+                return super.value(value)
             }
         }.condition(conditions.expanded(conditions.rules.first { it.name == rule }.condition))
         return found
@@ -2324,9 +2324,9 @@ class Refusals(
         var grew = true
         while (grew) {
             grew = false
-            for (r in conditions.rules) {
-                val name = r.name
-                if (name in driven || !firesOnCommit(r.decl) || firesBoth(name) || r.bases.singleOrNull() == null) continue
+            for (candidateRule in conditions.rules) {
+                val name = candidateRule.name
+                if (name in driven || !firesOnCommit(candidateRule.decl) || firesBoth(name) || candidateRule.bases.singleOrNull() == null) continue
                 if (shapesReadBy(name).any { comesFromOutside(it) } || readsClock(name)) continue
                 val writers = conditions.rules.map { it.name }.filter { it != name && setsOffInCascade(it, name) }
                 if (writers.isEmpty() || writers.any { it !in driven }) continue
@@ -2346,30 +2346,30 @@ class Refusals(
     private fun deriveFromStarts(findings: List<RefusalFinding>): List<RefusalFinding> {
         val starts = startRules.filter { !firesBoth(it) }.toSet()
         val byPair = findings.groupBy { it.rule to it.constraint }
-        return findings.map { f ->
-            if (f.kind != RefusalKind.REFUSED_AT_END && f.kind != RefusalKind.COULD_NOT_TELL) return@map f
-            if (f.rule in startRules || f.rule !in drivenRules) return@map f
-            val c = storedRecordConstraints.firstOrNull { it.label == f.constraint } ?: return@map f
-            val driving = starts.filter { f.rule in cascadeOf(it) }
-            if (driving.isEmpty()) return@map f
-            if (!driving.all { s -> byPair[s to c.label].orEmpty().all { it.kind == RefusalKind.SAFE } }) return@map f
-            RefusalFinding(f.rule, f.constraint, f.write, RefusalKind.SAFE,
+        return findings.map { finding ->
+            if (finding.kind != RefusalKind.REFUSED_AT_END && finding.kind != RefusalKind.COULD_NOT_TELL) return@map finding
+            if (finding.rule in startRules || finding.rule !in drivenRules) return@map finding
+            val constraint = storedRecordConstraints.firstOrNull { it.label == finding.constraint } ?: return@map finding
+            val driving = starts.filter { finding.rule in cascadeOf(it) }
+            if (driving.isEmpty()) return@map finding
+            if (!driving.all { start -> byPair[start to constraint.label].orEmpty().all { it.kind == RefusalKind.SAFE } }) return@map finding
+            RefusalFinding(finding.rule, finding.constraint, finding.write, RefusalKind.SAFE,
                 "The rule reads a state between commits, so the facts that only a whole transaction keeps do not hold there. Every transaction that fires the rule starts with " +
                     "${driving.sorted().joinToString(", ")}, and the tree of consequences of each such start, which includes the firing of this rule, never ends in the forbidden configuration, " +
-                    "given the facts about the books at the start of the transaction.", readState = f.readState)
+                    "given the facts about the books at the start of the transaction.", readState = finding.readState)
         }
     }
 
     /** The constraints and the writes against gates for which the checker found no safe answer, as the places to look for facts. */
     private fun failuresOf(findings: List<RefusalFinding>): List<FailedConstraint> {
         val seen = linkedSetOf<String>()
-        for (f in findings) {
-            val open = f.kind == RefusalKind.COULD_NOT_TELL || f.kind == RefusalKind.ERROR || f.kind == RefusalKind.SCHEDULED_ERROR ||
-                (f.kind == RefusalKind.REFUSED_AT_END && f.attention == Attention.DEPENDS_ON_BOOKS)
-            if (open) seen += f.constraint
+        for (finding in findings) {
+            val open = finding.kind == RefusalKind.COULD_NOT_TELL || finding.kind == RefusalKind.ERROR || finding.kind == RefusalKind.SCHEDULED_ERROR ||
+                (finding.kind == RefusalKind.REFUSED_AT_END && finding.attention == Attention.DEPENDS_ON_BOOKS)
+            if (open) seen += finding.constraint
         }
-        return storedRecordConstraints.filter { it.label in seen }.map { c ->
-            FailedConstraint(c.label, c.base, c.expanded, conditions.constraints[c.number - 1].condition, relevantRules(c))
+        return storedRecordConstraints.filter { it.label in seen }.map { constraint ->
+            FailedConstraint(constraint.label, constraint.base, constraint.expanded, conditions.constraints[constraint.number - 1].condition, relevantRules(constraint))
         }
     }
 
@@ -2408,24 +2408,24 @@ class Refusals(
             val ctx = RuleContext(rule.name)
             if (ctx.subject == null) continue
             val made = creationAliases(ctx.decl.body)
-            for (d in ctx.body.deletes) {
-                val text = "the deletion of ${Printer.expr(d.item.target)}"
-                if (d.item.target.root in made) continue
+            for (deletion in ctx.body.deletes) {
+                val text = "the deletion of ${Printer.expr(deletion.item.target)}"
+                if (deletion.item.target.root in made) continue
                 // a delete of the records of a collection is judged against the gate by the compiler, which reads the delete's filter
-                if (deletesSeveral(model, ctx.subject, d.item)) continue
+                if (deletesSeveral(model, ctx.subject, deletion.item)) continue
                 val gates = declared.filter { it.kind == GateKind.UNDELETABLE }
-                val fromWrites = writes.deletes.filter { w -> w.rule == ctx.name && w.written == Printer.expr(d.item.target) }.flatMap { w -> w.shapes }.toSet()
-                val answers = askGates(ctx, text, null, gates) { ctx.value(d.item.target) } ?: unresolvedGate(ctx, text, null, gates, fromWrites)
-                out += answers.map { answer -> answer.copy(target = Printer.expr(d.item.target)) }
+                val fromWrites = writes.deletes.filter { write -> write.rule == ctx.name && write.written == Printer.expr(deletion.item.target) }.flatMap { write -> write.shapes }.toSet()
+                val answers = askGates(ctx, text, null, gates) { ctx.value(deletion.item.target) } ?: unresolvedGate(ctx, text, null, gates, fromWrites)
+                out += answers.map { answer -> answer.copy(target = Printer.expr(deletion.item.target)) }
             }
-            for (a in ctx.body.assigns) {
-                val (prefix, field) = splitTarget(a.item)
-                val text = "the assignment ${Printer.expr(a.item.target)}"
+            for (assignment in ctx.body.assigns) {
+                val (prefix, field) = splitTarget(assignment.item)
+                val text = "the assignment ${Printer.expr(assignment.item.target)}"
                 if (prefix.root in made) continue
                 val gates = declared.filter { it.freezes(field) }
-                val fromWrites = writes.assigns.filter { w -> w.rule == ctx.name && w.written == Printer.expr(a.item.target) }.flatMap { w -> w.shapes }.toSet()
+                val fromWrites = writes.assigns.filter { write -> write.rule == ctx.name && write.written == Printer.expr(assignment.item.target) }.flatMap { write -> write.shapes }.toSet()
                 val answers = askGates(ctx, text, field, gates) { ctx.value(prefix) } ?: unresolvedGate(ctx, text, field, gates, fromWrites)
-                out += answers.map { answer -> answer.copy(target = Printer.expr(a.item.target)) }
+                out += answers.map { answer -> answer.copy(target = Printer.expr(assignment.item.target)) }
             }
         }
         return out
@@ -2436,76 +2436,76 @@ class Refusals(
      * ([target] throws), so that the caller can report the write as one that the tableau cannot follow.
      */
     private fun askGates(ctx: RuleContext, text: String, field: String?, gates: List<GateDecl>, target: () -> Value): List<GateFinding>? {
-        val value = try { target() } catch (e: RuntimeException) { return null }
+        val value = try { target() } catch (exception: RuntimeException) { return null }
         val shape = shapeOf(value) ?: return null
         val out = mutableListOf<GateFinding>()
-        for (g in gates) {
-            if (!sameShape(shape, shapesNamed(g.refinement))) continue
-            if (model.isStaticUnion(g.refinement)) continue
-            out += askGate(ctx, g, text, field, value)
+        for (gate in gates) {
+            if (!sameShape(shape, shapesNamed(gate.refinement))) continue
+            if (model.isStaticUnion(gate.refinement)) continue
+            out += askGate(ctx, gate, text, field, value)
         }
         return out
     }
 
     /** A write whose target the tableau cannot read as a record, against the gates that apply to the shapes that the write may reach. The witness search may still confirm an error. */
     private fun unresolvedGate(ctx: RuleContext, text: String, field: String?, gates: List<GateDecl>, shapes: Set<String>): List<GateFinding> =
-        gates.filter { g -> shapes.any { sameShape(it, shapesNamed(g.refinement)) } }.map { g ->
+        gates.filter { gate -> shapes.any { sameShape(it, shapesNamed(gate.refinement)) } }.map { gate ->
             val why = "The tableau cannot follow the record that this write reaches (a record named inside a `for each` block, or a path that the tableau does not resolve), so the tableau cannot ask whether the trigger of the rule can hold together with membership."
-            settle(ctx, g, text, field, null, why)
+            settle(ctx, gate, text, field, null, why)
         }
 
-    private fun askGate(ctx: RuleContext, g: GateDecl, text: String, field: String?, target: Value): GateFinding {
-        val member = conditions.expanded(InRefinement(target, g.refinement))
+    private fun askGate(ctx: RuleContext, gate: GateDecl, text: String, field: String?, target: Value): GateFinding {
+        val member = conditions.expanded(InRefinement(target, gate.refinement))
         val parts = ctx.triggerParts + member
         val verdict = try {
             askArriving(ctx, parts, arriving.facts(ctx.name, parts), trusted = false)
-        } catch (e: RuntimeException) {
-            Verdict.CouldNotTell("the tableau stopped with an error: ${e.message}")
+        } catch (exception: RuntimeException) {
+            Verdict.CouldNotTell("the tableau stopped with an error: ${exception.message}")
         }
         if (verdict !is Verdict.Contradictory && target is RecordValue && target.record is Subject && !ctx.decl.trigger.exit) {
-            failedGates += FailedGate(ctx.name, ctx.subject!!, g.refinement, ctx.triggerParts, member)
+            failedGates += FailedGate(ctx.name, ctx.subject!!, gate.refinement, ctx.triggerParts, member)
         }
         return when (verdict) {
-            is Verdict.Contradictory -> GateFinding(ctx.name, g.kind, g.refinement, text, field, GateAnswer.SAFE,
-                "The trigger of the rule cannot hold together with membership in ${g.refinement}, in the state that the firing reads. ${verdict.explanation.lastOrNull().orEmpty()}")
-            is Verdict.Possible -> settle(ctx, g, text, field, verdict.sketch.example ?: verdict.sketch.unchecked?.example,
-                "The trigger of the rule can hold together with membership in ${g.refinement}.", sketch = verdict.sketch.toString(), tableauPossible = true,
+            is Verdict.Contradictory -> GateFinding(ctx.name, gate.kind, gate.refinement, text, field, GateAnswer.SAFE,
+                "The trigger of the rule cannot hold together with membership in ${gate.refinement}, in the state that the firing reads. ${verdict.explanation.lastOrNull().orEmpty()}")
+            is Verdict.Possible -> settle(ctx, gate, text, field, verdict.sketch.example ?: verdict.sketch.unchecked?.example,
+                "The trigger of the rule can hold together with membership in ${gate.refinement}.", sketch = verdict.sketch.toString(), tableauPossible = true,
                 cases = questionCases(ctx, ctx.triggerParts.size, parts, arriving.facts(ctx.name, parts)))
-            is Verdict.NoClashFound -> settle(ctx, g, text, field, verdict.sketch.example ?: verdict.sketch.unchecked?.example,
-                "The tableau found no clash between the trigger of the rule and membership in ${g.refinement}, but the tableau does not reason exactly about ${verdict.opaque.take(3).joinToString("; ")}.", sketch = verdict.sketch.toString())
-            is Verdict.CouldNotTell -> settle(ctx, g, text, field, null, "The tableau stopped: ${verdict.why}.")
+            is Verdict.NoClashFound -> settle(ctx, gate, text, field, verdict.sketch.example ?: verdict.sketch.unchecked?.example,
+                "The tableau found no clash between the trigger of the rule and membership in ${gate.refinement}, but the tableau does not reason exactly about ${verdict.opaque.take(3).joinToString("; ")}.", sketch = verdict.sketch.toString())
+            is Verdict.CouldNotTell -> settle(ctx, gate, text, field, null, "The tableau stopped: ${verdict.why}.")
         }
     }
 
     /** Applies the witness rule to a write that the tableau did not prove safe. */
     private fun settle(
-        ctx: RuleContext, g: GateDecl, text: String, field: String?, example: Example?, said: String,
+        ctx: RuleContext, gate: GateDecl, text: String, field: String?, example: Example?, said: String,
         sketch: String? = null, tableauPossible: Boolean = false, cases: RefusedCases? = null,
-    ): GateFinding = settleGate(ctx, g, text, field, example, said, sketch, tableauPossible).let { if (cases == null) it else it.copy(refusedCases = cases) }
+    ): GateFinding = settleGate(ctx, gate, text, field, example, said, sketch, tableauPossible).let { if (cases == null) it else it.copy(refusedCases = cases) }
 
     private fun settleGate(
-        ctx: RuleContext, g: GateDecl, text: String, field: String?, example: Example?, said: String,
+        ctx: RuleContext, gate: GateDecl, text: String, field: String?, example: Example?, said: String,
         sketch: String? = null, tableauPossible: Boolean = false,
     ): GateFinding {
-        val gateWord = if (g.kind == GateKind.UNDELETABLE) "deletes a record that is a member of ${g.refinement}" else "writes the frozen field ${field} of a record that is a member of ${g.refinement}"
+        val gateWord = if (gate.kind == GateKind.UNDELETABLE) "deletes a record that is a member of ${gate.refinement}" else "writes the frozen field ${field} of a record that is a member of ${gate.refinement}"
         if (witness == null || !searchGates) {
-            return if (tableauPossible) GateFinding(ctx.name, g.kind, g.refinement, text, field, GateAnswer.ERROR, "$said The rule $gateWord when its trigger holds, and the witness search was not asked to confirm that a firing can happen.", example = sketch)
-            else GateFinding(ctx.name, g.kind, g.refinement, text, field, GateAnswer.COULD_NOT_TELL, said, example = sketch)
+            return if (tableauPossible) GateFinding(ctx.name, gate.kind, gate.refinement, text, field, GateAnswer.ERROR, "$said The rule $gateWord when its trigger holds, and the witness search was not asked to confirm that a firing can happen.", example = sketch)
+            else GateFinding(ctx.name, gate.kind, gate.refinement, text, field, GateAnswer.COULD_NOT_TELL, said, example = sketch)
         }
         val scheduled = isScheduled(ctx.decl)
-        val bases = shapesNamed(g.refinement)
-        val target = WitnessTarget.forWrite(ctx.name, g.refinement, field, { shape -> sameShape(shape, bases) }) { books, id, name ->
+        val bases = shapesNamed(gate.refinement)
+        val target = WitnessTarget.forWrite(ctx.name, gate.refinement, field, { shape -> sameShape(shape, bases) }) { books, id, name ->
             membership.holds(books, id, conditions.expanded(conditions.refinement(name)!!.condition))
         }
         val result = try {
             searchEngine.search(target, example, scheduled, ctx.name)
-        } catch (e: RuntimeException) {
-            WitnessResult.CannotSearch("the search stopped: ${e.message ?: e.javaClass.simpleName}", 0)
+        } catch (exception: RuntimeException) {
+            WitnessResult.CannotSearch("the search stopped: ${exception.message ?: exception.javaClass.simpleName}", 0)
         }
         if (result is WitnessResult.Found) {
-            return GateFinding(ctx.name, g.kind, g.refinement, text, field, GateAnswer.ERROR,
+            return GateFinding(ctx.name, gate.kind, gate.refinement, text, field, GateAnswer.ERROR,
                 "$said The rule $gateWord, and the witness shows a sequence of transactions from empty books that reaches the firing. " +
-                    if (g.kind == GateKind.UNDELETABLE) "A record in an undeletable refinement may not be deleted by any rule." else "A frozen field may not be written by any rule while the record is a member.",
+                    if (gate.kind == GateKind.UNDELETABLE) "A record in an undeletable refinement may not be deleted by any rule." else "A frozen field may not be written by any rule while the record is a member.",
                 example = sketch, search = result)
         }
         val stop = when (result) {
@@ -2513,7 +2513,7 @@ class Refusals(
             is WitnessResult.CannotSearch -> "the search could not run (${result.reason})"
             is WitnessResult.Found -> "a witness was found"
         }
-        return GateFinding(ctx.name, g.kind, g.refinement, text, field, GateAnswer.COULD_NOT_TELL,
+        return GateFinding(ctx.name, gate.kind, gate.refinement, text, field, GateAnswer.COULD_NOT_TELL,
             "The tableau suspects an error: the rule $gateWord when its trigger holds. $said The checker reports an error only when the witness search finds a sequence of transactions from empty books " +
                 "that reaches a state in which the rule fires on a member, and $stop. The books of the tableau may be a state that no act and no rule can produce, so the spec is allowed.",
             suspected = true, example = sketch, search = result, state = example)
@@ -2531,51 +2531,59 @@ class Refusals(
     /** The required fields that the rule fills with a selection, in a creation (a `from` block or a field `initially`) or in an assignment. A fill that the checker cannot follow has [Fill.unknown] set. */
     private fun fillsOf(ctx: RuleContext): List<Fill> {
         val out = mutableListOf<Fill>()
-        fun add(target: String, field: String, text: String, v: Value) {
-            when (val a = absenceOf(v)) {
-                is Absence.Never -> {}
-                is Absence.When -> out += Fill(ctx.name, target, field, text, a.condition, null)
-                is Absence.Unknown -> out += Fill(ctx.name, target, field, text, null, a.why)
-            }
+        for (statement in ctx.body.creates) out += creationFills(ctx, statement.item)
+        for (statement in ctx.body.assigns) assignmentFill(ctx, statement)?.let { out += it }
+        return out
+    }
+
+    /** The fill of [field] with [value], when a selection in the value may leave the field empty, or null when the value is never absent. */
+    private fun fillOf(ctx: RuleContext, target: String, field: String, text: String, value: Value): Fill? =
+        when (val absence = absenceOf(value)) {
+            is Absence.Never -> null
+            is Absence.When -> Fill(ctx.name, target, field, text, absence.condition, null)
+            is Absence.Unknown -> Fill(ctx.name, target, field, text, null, absence.why)
         }
-        for (s in ctx.body.creates) {
-            val cr = s.item
-            if (cr.forExpr != null) continue
-            val members = runCatching { model.membersOf(cr.shape) }.getOrNull() ?: continue
-            val given = linkedMapOf<String, Value>()
-            for (f in cr.fields) runCatching { ctx.value(f.value) }.getOrNull()?.let { given[f.name] = it }
-            val target = "the ${cr.shape} record that ${ctx.name} creates"
-            for (f in cr.fields) {
-                val info = members[f.name] ?: continue
-                if (!requiredStored(info)) continue
-                val v = given[f.name] ?: continue
-                add(target, f.name, "the creation of a ${cr.shape} record fills ${f.name} with ${Printer.expr(f.value)}", v)
-            }
-            for (info in members.values) {
-                if (info.name in given || info.name in cr.fields.map { it.name } || !requiredStored(info) || info.timestamp || info.actor || info.captured) continue
-                val declared = model.shapes[info.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { it.name == info.name }
-                val initially = declared?.initially ?: continue
-                val v = runCatching { conditions.writtenValue(initially, cr.shape) }.getOrNull() ?: continue
-                if (v.unresolvedReasons().isNotEmpty()) continue
-                val read = readInCreation(v, cr.shape, given)
-                val text = "the creation of a ${cr.shape} record starts ${info.name} with `initially ${Printer.expr(initially)}`"
-                if (read == null) {
-                    if (absenceOf(v) !is Absence.Never) out += Fill(ctx.name, target, info.name, text, null, "the default reads the new record in a way that the checker does not follow")
-                } else add(target, info.name, text, read)
-            }
-        }
-        for (s in ctx.body.assigns) {
-            val a = s.item
-            if (s.inLoop || a.filter != null) continue
-            val (prefix, field) = splitTarget(a)
-            val record = runCatching { ctx.value(prefix) }.getOrNull() ?: continue
-            val shape = shapeOf(record) ?: continue
-            val info = runCatching { model.membersOf(shape)[field] }.getOrNull() ?: continue
+
+    /** The required fields that one creation fills with a selection, in its `from` block or by the `initially` of the field. */
+    private fun creationFills(ctx: RuleContext, creation: Creation): List<Fill> {
+        if (creation.forExpr != null) return emptyList()
+        val members = runCatching { model.membersOf(creation.shape) }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<Fill>()
+        val given = linkedMapOf<String, Value>()
+        for (field in creation.fields) runCatching { ctx.value(field.value) }.getOrNull()?.let { given[field.name] = it }
+        val target = "the ${creation.shape} record that ${ctx.name} creates"
+        for (field in creation.fields) {
+            val info = members[field.name] ?: continue
             if (!requiredStored(info)) continue
-            val v = runCatching { ctx.value(a.value) }.getOrNull() ?: continue
-            add("the record that ${Printer.expr(prefix)} names", field, "the assignment ${Printer.expr(a.target)} = ${Printer.expr(a.value)}", v)
+            val value = given[field.name] ?: continue
+            fillOf(ctx, target, field.name, "the creation of a ${creation.shape} record fills ${field.name} with ${Printer.expr(field.value)}", value)?.let { out += it }
+        }
+        for (info in members.values) {
+            if (info.name in given || info.name in creation.fields.map { it.name } || !requiredStored(info) || info.timestamp || info.actor || info.captured) continue
+            val declared = model.shapes[info.owner]?.members?.filterIsInstance<StoredProp>()?.firstOrNull { it.name == info.name }
+            val initially = declared?.initially ?: continue
+            val value = runCatching { conditions.writtenValue(initially, creation.shape) }.getOrNull() ?: continue
+            if (value.unresolvedReasons().isNotEmpty()) continue
+            val read = readInCreation(value, creation.shape, given)
+            val text = "the creation of a ${creation.shape} record starts ${info.name} with `initially ${Printer.expr(initially)}`"
+            if (read == null) {
+                if (absenceOf(value) !is Absence.Never) out += Fill(ctx.name, target, info.name, text, null, "the default reads the new record in a way that the checker does not follow")
+            } else fillOf(ctx, target, info.name, text, read)?.let { out += it }
         }
         return out
+    }
+
+    /** The fill of a required field by one assignment, when a selection in the written value may leave the field empty, or null. */
+    private fun assignmentFill(ctx: RuleContext, statement: Statement<Assignment>): Fill? {
+        val assignment = statement.item
+        if (statement.inLoop || assignment.filter != null) return null
+        val (prefix, field) = splitTarget(assignment)
+        val record = runCatching { ctx.value(prefix) }.getOrNull() ?: return null
+        val shape = shapeOf(record) ?: return null
+        val info = runCatching { model.membersOf(shape)[field] }.getOrNull() ?: return null
+        if (!requiredStored(info)) return null
+        val value = runCatching { ctx.value(assignment.value) }.getOrNull() ?: return null
+        return fillOf(ctx, "the record that ${Printer.expr(prefix)} names", field, "the assignment ${Printer.expr(assignment.target)} = ${Printer.expr(assignment.value)}", value)
     }
 
     /** Whether a member is a stored field that must hold a value: it is not declared optional (or is declared `? initially required`), and it is not derived, a collection, or a transient field. */
@@ -2624,10 +2632,10 @@ class Refusals(
         val absent = fill.absent ?: return finding(FillAnswer.COULD_NOT_TELL, "The checker does not follow this value: ${fill.unknown}.")
         val decision = try {
             decideFill(ctx, absent)
-        } catch (e: Unsupported) {
-            FillDecision(FillDecision.Kind.UNKNOWN, "${e.message}.".replace("..", "."))
-        } catch (e: RuntimeException) {
-            FillDecision(FillDecision.Kind.UNKNOWN, "The tableau stopped with an error: ${e.message}.")
+        } catch (unsupported: Unsupported) {
+            FillDecision(FillDecision.Kind.UNKNOWN, "${unsupported.message}.".replace("..", "."))
+        } catch (exception: RuntimeException) {
+            FillDecision(FillDecision.Kind.UNKNOWN, "The tableau stopped with an error: ${exception.message}.")
         }
         cases = decision.cases
         if (decision.kind != FillDecision.Kind.SAFE && !inProof) {
@@ -2668,8 +2676,8 @@ class Refusals(
             val target = WitnessTarget.forFill(ctx.name, fill.field)
             searchEngine.search(target, null, scheduled, ctx.name).takeIf { it is WitnessResult.Found }
                 ?: searchEngine.search(target, decision.example, scheduled, ctx.name)
-        } catch (e: RuntimeException) {
-            WitnessResult.CannotSearch("the search stopped: ${e.message ?: e.javaClass.simpleName}", 0)
+        } catch (exception: RuntimeException) {
+            WitnessResult.CannotSearch("the search stopped: ${exception.message ?: exception.javaClass.simpleName}", 0)
         }
         if (result is WitnessResult.Found) {
             return finding(errorKind ?: neutral, said, decision.sketch, search = result)
@@ -2695,7 +2703,7 @@ class Refusals(
         }
         // A rule that reads a state between commits: the questions about any state of a transaction come first, with only what every commit keeps.
         val parts = ctx.triggerParts + absent
-        val between = try { askArriving(ctx, parts, arriving.facts(ctx.name, parts), trusted = false) } catch (e: RuntimeException) { Verdict.CouldNotTell("the tableau stopped with an error: ${e.message}") }
+        val between = try { askArriving(ctx, parts, arriving.facts(ctx.name, parts), trusted = false) } catch (exception: RuntimeException) { Verdict.CouldNotTell("the tableau stopped with an error: ${exception.message}") }
         if (between is Verdict.Contradictory) {
             return FillDecision(FillDecision.Kind.SAFE, "The trigger of the rule cannot hold together with an empty selection in any state of a transaction, given what every commit keeps. ${between.explanation.lastOrNull().orEmpty()}")
         }
