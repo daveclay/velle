@@ -124,6 +124,9 @@ private class CheckCounts {
     var unchecked = 0
 }
 
+/** One example of a finding to check: what the example is called in a disagreement, the check made of the example, and the example's text. */
+private data class CheckedExample(val name: String, val check: CheckOutcome?, val example: String?)
+
 /** Counts the single-write checks of the witness and the complement witness of [finding] into [specCounts]. */
 private fun countSingleWriteChecks(
     specName: String,
@@ -132,10 +135,13 @@ private fun countSingleWriteChecks(
     disagreements: MutableList<String>,
     reasons: java.util.TreeMap<String, Int>,
 ) {
-    for ((what, check) in listOf("witness" to finding.witnessCheck, "complement witness" to finding.complementCheck)) {
+    val checkedExamples = listOf(
+        CheckedExample("witness", finding.witnessCheck, finding.witness),
+        CheckedExample("complement witness", finding.complementCheck, finding.complementWitness),
+    )
+    for ((what, check, example) in checkedExamples) {
         if (check == null) continue
         val where = "$specName: rule ${finding.rule}, ${finding.constraint}, $what"
-        val example = if (what == "witness") finding.witness else finding.complementWitness
         countSingleWriteCheck(where, finding, example, check, specCounts, disagreements, reasons)
     }
 }
@@ -178,11 +184,14 @@ private fun countWholeTransactionRuns(
     val scheduled = finding.kind == RefusalKind.SCHEDULED_ERROR
     val counts = if (scheduled) scheduledCounts else normalCounts
     var normalRuns = 0
-    for ((what, check) in listOf("concrete run of the whole transaction on the witness" to finding.runCheck, "concrete run of the whole transaction on the complement witness" to finding.complementRunCheck)) {
+    val checkedExamples = listOf(
+        CheckedExample("concrete run of the whole transaction on the witness", finding.runCheck, finding.witness),
+        CheckedExample("concrete run of the whole transaction on the complement witness", finding.complementRunCheck, finding.complementWitness),
+    )
+    for ((what, check, example) in checkedExamples) {
         if (check == null) continue
         val where = "$specName: rule ${finding.rule}, ${finding.constraint}, $what"
         if (!scheduled) normalRuns++
-        val example = if (what.endsWith("complement witness")) finding.complementWitness else finding.witness
         countWholeTransactionRun(specName, where, finding, example, check, counts, disagreements, runReasons)
     }
     return normalRuns
