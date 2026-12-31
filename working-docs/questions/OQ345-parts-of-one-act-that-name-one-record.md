@@ -37,7 +37,9 @@ The author's way out for V23 is the sentence that `80-act-parts-bulk-change-work
 
 Does the compiler refuse a rule on a part that writes a field of a record the part points at, or deletes that record, unless a `never` keeps two parts of one act from naming the same record?
 
-I recommend yes. Where the prover cannot tell, a delete would be refused, as V23 does for two rules, and a write would compile with a notice, as V1 does for two rules over one shape.
+There are two options, and neither is recommended over the other. The first is the refusal by the compiler, described here. The second is a refusal by the running system, described under "Another option" below.
+
+Under the first option, where the prover cannot tell, a delete would be refused, as V23 does for two rules, and a write would compile with a notice, as V1 does for two rules over one shape.
 
 The spec that would be refused, `working-docs/examples/survey/80-act-parts-change-twice-accepted.velle`:
 
@@ -81,21 +83,33 @@ The same spec would compile with this sentence added:
 never (ChangedItem where count(reviseOrder.changedItems where item == this.item) > 1)
 ```
 
-**If we do it**
+**If the compiler refuses the rule**
 - Pro: a wrong result that nobody is told about, the lost change, becomes a question the author answers in the spec.
 - Pro: one act that removes an item twice is refused in the words of the spec, and no longer fails with an internal error.
 - Pro: a rule compared with itself is treated as two rules are, so the checks have one principle.
 - Con: every spec with a list of changes must hold one more sentence, even when the author would not think of the case.
 - Con: the prover must learn to use a `never` that counts the parts of one act. Until the prover can, the sentence above leaves the notice standing for a write, and a delete has no spelling that compiles.
 
-**If we don't**
+**If nothing changes**
 - Pro: a bulk change is spelled with fewer sentences.
 - Con: the lost change stays silent, and the double removal stays an internal error.
 - Con: the result depends on the order of the parts, although `wiki/Normative/evaluation.md` says that the order in which the rules of one commit fire is never observable in a valid spec.
 
 No system under `examples/` has a rule that would be refused: the rules on parts in `examples/orders/orders.velle` only create records.
 
+**Another option: the running system refuses the act**
+
+The compiler accepts `rule ChangeItem` as the rule is written above, with no message and no `never`. When an act arrives whose parts write different values to one field of one record, the running system refuses the act, and the refusal names the record, the field, and the values. Parts that write the same value agree, so the act goes through. Two parts that remove the same item also agree, and the item is removed once.
+
+- Pro: the author writes no extra sentence for a case that normally would not happen.
+- Pro: a bug in a UI that sends two different changes of one item is reported, and no change is lost silently.
+- Pro: an act that removes an item twice no longer fails with an internal error.
+- Con: the author learns of the case when an act is refused, and not when the spec is compiled.
+- Con: the spec does not say that such an act is refused. The rule would be Velle's own, stated in the wiki.
+
 #### Proposed changes
+
+These are the changes for the first option. The list for the second option is written if Dave chooses the second option.
 
 - The compiler refuses a rule on a part that writes or deletes a record the part points at, unless the prover proves that two parts of one act never name one record. The message shows two parts that do, and the `never` to write.
 - `wiki/Normative/checks.md` V1 and V23 state the comparison of a rule on a part with itself for any record the part points at.
