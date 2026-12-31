@@ -89,29 +89,39 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
     /** The names of a path as a list of segments, with a leading `this` dropped. */
     private fun segments(path: PathExpr): List<Seg> = if (path.root == "this") path.segs else listOf(Seg(path.root, false)) + path.segs
 
-    /** The condition P over the act, written about a record of X. Throws [GiveUp] when the translation cannot follow P. */
-    private inner class Translator(val link: String, val copied: Map<String, String>) {
+    /**
+     * One copy `link.field = from` at the top of a rule's body: the [assignment], the [link] of the act that names the record written, the
+     * [field] of that record that is written, and the field of the act, [from], whose value is copied.
+     */
+    private data class CopyThroughLink(val assignment: Assignment, val link: String, val field: String, val from: String)
+
+    /** The condition P over the act, written about a record of X, for the [copies] through [link]. Throws [GiveUp] when the translation cannot follow P. */
+    private inner class Translator(val link: String, val copies: List<CopyThroughLink>) {
         val reads = linkedSetOf<String>()
         var readsCopied = false
 
         fun path(path: PathExpr): Expr {
             val segs = segments(path)
             val first = segs.first().name
-            if (first in copied) {
+            val copiedInto = fieldCopiedFrom(first)
+            if (copiedInto != null) {
                 readsCopied = true
-                reads += copied.getValue(first)
-                return PathExpr(copied.getValue(first), segs.drop(1))
+                reads += copiedInto
+                return PathExpr(copiedInto, segs.drop(1))
             }
             if (first == link) {
                 if (segs.size < 2) throw GiveUp()
                 val field = segs[1].name
                 // The refusal reads a value that the rule overwrites: it is about a change, not a state.
-                if (field in copied.values) throw GiveUp()
+                if (copies.any { copy -> fieldCopiedFrom(copy.from) == field }) throw GiveUp()
                 reads += field
                 return PathExpr(field, segs.drop(2))
             }
             throw GiveUp()
         }
+
+        /** The field of the record that the last copy from the act's field [actField] writes, or null when no copy reads that field. */
+        private fun fieldCopiedFrom(actField: String): String? = copies.lastOrNull { copy -> copy.from == actField }?.field
 
         fun expr(expression: Expr): Expr = when (expression) {
             is IntLit, is DecLit, is TextLit, is BoolLit, NoneLit, is DurationLit -> expression
@@ -161,10 +171,10 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
             val value = assignment.value as? PathExpr ?: return@mapNotNull null
             val from = segments(value).singleOrNull()?.name ?: return@mapNotNull null
             if (segs.size != 1 || members[from]?.stored != true || members[from]?.actor == true) return@mapNotNull null
-            Triple(assignment, assignment.target.root, segs.single().name to from)
+            CopyThroughLink(assignment, assignment.target.root, segs.single().name, from)
         }
         val advisories = mutableListOf<UnrefusedPath>()
-        for (link in copies.map { it.second }.distinct()) {
+        for (link in copies.map { copy -> copy.link }.distinct()) {
             advisories.addAll(advisoriesThrough(link, act, refusal, members, rule, copies, dropped))
         }
         return advisories
@@ -177,19 +187,18 @@ internal class UnrefusedPaths(private val conditions: Conditions, private val se
         refusal: Expr,
         members: Map<String, MemberInfo>,
         rule: RuleDecl,
-        copies: List<Triple<Assignment, String, Pair<String, String>>>,
+        copies: List<CopyThroughLink>,
         dropped: MutableList<String>,
     ): List<UnrefusedPath> {
         val shape = (members[link]?.type as? VType.Inst)?.shape ?: return emptyList()
         if (shape !in model.shapes || members[link]?.stored != true) return emptyList()
         val assignments = rule.body.statements().filterIsInstance<Assignment>()
-        val mine = copies.filter { it.second == link }
-        val copied = mine.associate { it.third.second to it.third.first }
-        val translator = Translator(link, copied)
+        val mine = copies.filter { copy -> copy.link == link }
+        val translator = Translator(link, mine)
         val translated = try { translator.expr(refusal) } catch (giveUp: GiveUp) { return emptyList() }
         if (!translator.readsCopied) return emptyList()
         // The rule writes a field that Q reads, other than by the copy.
-        val copyAssignments = mine.map { it.first }.toSet()
+        val copyAssignments = mine.map { copy -> copy.assignment }.toSet()
         if (assignments.any { assignment -> assignment !in copyAssignments && (assignment.target.segs.lastOrNull()?.name ?: assignment.target.root) in translator.reads }) {
             return emptyList()
         }
