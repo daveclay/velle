@@ -47,8 +47,8 @@ enum class Blocking(val letter: Char, val title: String) {
 data class BlockedPair(
     val spec: String,
     val base: String,
-    val a: String,
-    val b: String,
+    val refinementA: String,
+    val refinementB: String,
     val aText: String,
     val bText: String,
     /** For each category, the questions that the category blocks, each with the sentences of the conditions that block it. */
@@ -84,10 +84,10 @@ object Inventory {
         fun inside(name: String) = conditions.expanded(InRefinement(subject, name))
         fun outside(name: String) = conditions.expanded(Not(InRefinement(subject, name)))
         val questions = listOf(
-            Triple("${pair.a} and ${pair.b} together", pair.both, listOf(inside(pair.a), inside(pair.b))),
-            Triple("${pair.a} outside ${pair.b}", pair.aNotB, listOf(inside(pair.a), outside(pair.b))),
-            Triple("${pair.b} outside ${pair.a}", pair.bNotA, listOf(inside(pair.b), outside(pair.a))),
-            Triple("outside both", pair.neither, listOf(outside(pair.a), outside(pair.b))),
+            Triple("${pair.refinementA} and ${pair.refinementB} together", pair.both, listOf(inside(pair.refinementA), inside(pair.refinementB))),
+            Triple("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB, listOf(inside(pair.refinementA), outside(pair.refinementB))),
+            Triple("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, listOf(inside(pair.refinementB), outside(pair.refinementA))),
+            Triple("outside both", pair.neither, listOf(outside(pair.refinementA), outside(pair.refinementB))),
         )
         val blocking = linkedMapOf<Blocking, MutableList<BlockedQuestion>>()
         for ((label, answer, parts) in questions) {
@@ -97,7 +97,7 @@ object Inventory {
                 blocking.getOrPut(category) { mutableListOf() } += BlockedQuestion(label, facts.map { it.first }.distinct(), facts.map { it.second }.toSet())
             }
         }
-        return BlockedPair(spec, base.base, pair.a, pair.b, textOf(conditions, pair.a), textOf(conditions, pair.b), blocking)
+        return BlockedPair(spec, base.base, pair.refinementA, pair.refinementB, textOf(conditions, pair.refinementA), textOf(conditions, pair.refinementB), blocking)
     }
 
     private fun textOf(conditions: Conditions, name: String): String =
@@ -279,12 +279,12 @@ object Inventory {
         appendLine()
         appendLine("| spec | pair | categories |")
         appendLine("|---|---|---|")
-        for (pair in pairs) appendLine("| ${pair.spec} | ${pair.a} / ${pair.b} | ${pair.categories.map { it.letter }.sorted().joinToString(", ")} |")
+        for (pair in pairs) appendLine("| ${pair.spec} | ${pair.refinementA} / ${pair.refinementB} | ${pair.categories.map { it.letter }.sorted().joinToString(", ")} |")
     }
 
     /** One example pair of [category]: the pair, the texts of its refinements, and up to two of its open questions that [category] blocks. */
     private fun StringBuilder.appendExample(pair: BlockedPair, category: Blocking) {
-        appendLine("- Spec `${pair.spec}`, base shape `${pair.base}`, pair `${pair.a}` and `${pair.b}`.")
+        appendLine("- Spec `${pair.spec}`, base shape `${pair.base}`, pair `${pair.refinementA}` and `${pair.refinementB}`.")
         appendLine("  - ${pair.aText}")
         appendLine("  - ${pair.bText}")
         for (question in pair.blocking.getValue(category).take(2)) {

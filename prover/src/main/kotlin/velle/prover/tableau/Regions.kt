@@ -274,8 +274,8 @@ internal class Regions(
         // The counts that the branch limits with "at least" and "at most".
         for (entry in group.entries) {
             val (limit, collection, atLeast) = when (val cond = entry.cond) {
-                is AtLeast -> Triple(cond.n, cond.collection, true)
-                is AtMost -> Triple(cond.n, cond.collection, false)
+                is AtLeast -> Triple(cond.count, cond.collection, true)
+                is AtMost -> Triple(cond.count, cond.collection, false)
                 else -> continue
             }
             val bound = Lin(Kind.NUM, Rational.of(limit), emptyMap())

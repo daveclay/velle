@@ -333,7 +333,7 @@ internal class BodyEffects(
 
         override fun condition(condition: Condition): Condition = when (condition) {
             is AtLeast -> when {
-                emptyBecauseNew(condition.collection) -> if (condition.n <= 0) Always else Never
+                emptyBecauseNew(condition.collection) -> if (condition.count <= 0) Always else Never
                 touches(condition.collection) -> grownAtLeast(condition)
                 else -> super.condition(condition)
             }
@@ -356,8 +356,8 @@ internal class BodyEffects(
         private fun grownAtLeast(atLeastCondition: AtLeast): Condition {
             val matches = newMatches(atLeastCondition.collection)
             val grown = collection(atLeastCondition.collection)
-            return if (deltaOnly) and(listOf(matches, atLeast(atLeastCondition.n - 1, grown)))
-            else or(listOf(AtLeast(atLeastCondition.n, grown), and(listOf(matches, atLeast(atLeastCondition.n - 1, grown)))))
+            return if (deltaOnly) and(listOf(matches, atLeast(atLeastCondition.count - 1, grown)))
+            else or(listOf(AtLeast(atLeastCondition.count, grown), and(listOf(matches, atLeast(atLeastCondition.count - 1, grown)))))
         }
 
         /** "At most" over a collection that the new record may join. */
@@ -365,7 +365,7 @@ internal class BodyEffects(
             val matches = newMatches(atMostCondition.collection)
             val grown = collection(atMostCondition.collection)
             return if (deltaOnly) Never
-            else and(listOf(AtMost(atMostCondition.n, grown), or(listOf(normalize(Not(matches)), atMost(atMostCondition.n - 1, grown)))))
+            else and(listOf(AtMost(atMostCondition.count, grown), or(listOf(normalize(Not(matches)), atMost(atMostCondition.count - 1, grown)))))
         }
 
         /** Whether a value that is not the new record is present, read after the creation. */

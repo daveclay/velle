@@ -134,8 +134,8 @@ internal open class Rewriter {
         is Compare -> Compare(condition.op, value(condition.left), value(condition.right))
         is Present -> Present(value(condition.value))
         is InRefinement -> InRefinement(value(condition.record), condition.name)
-        is AtLeast -> AtLeast(condition.n, collection(condition.collection))
-        is AtMost -> AtMost(condition.n, collection(condition.collection))
+        is AtLeast -> AtLeast(condition.count, collection(condition.collection))
+        is AtMost -> AtMost(condition.count, collection(condition.collection))
         is Defined -> Defined(value(condition.record), condition.name, condition(condition.definition))
         is DerivedHolds -> when (val rebuiltField = value(condition.field)) {
             is Field -> DerivedHolds(rebuiltField, condition(condition.definition))

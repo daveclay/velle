@@ -902,12 +902,12 @@ private class Search(
         val collection = branch.resolveSource(atLeast.collection, create = true) ?: run {
             if (branch.isAbsentSource(atLeast.collection)) {
                 val from = (atLeast.collection.source as Related).from
-                throw branch.absentClash("must have at least ${atLeast.n} ${atLeast.collection.elementShape} records related to it", branch.canonicalValue(from, create = false), entry)
+                throw branch.absentClash("must have at least ${atLeast.count} ${atLeast.collection.elementShape} records related to it", branch.canonicalValue(from, create = false), entry)
             }
             return
         }
-        if (atLeast.n > nodeLimit) throw LimitReached("a condition needs ${atLeast.n} records, more than the limit of $nodeLimit nodes")
-        val count = atLeast.n.toInt()
+        if (atLeast.count > nodeLimit) throw LimitReached("a condition needs ${atLeast.count} records, more than the limit of $nodeLimit nodes")
+        val count = atLeast.count.toInt()
         // When the rule is run again after a case split, the nodes that the first run made are used again.
         val fresh = branch.madeFor(entry) ?: run {
             val meeting = branch.members(collection).filter { branch.meets(collection, it) }
@@ -941,7 +941,7 @@ private class Search(
         var changed = false
         for ((_, entry) in branch.entries()) {
             val atMost = entry.cond as? AtMost ?: continue
-            if (atMost.n != 0L) continue
+            if (atMost.count != 0L) continue
             val collection = branch.resolveSource(atMost.collection, create = true) ?: continue
             if (applyAtMostZero(branch, entry, collection)) changed = true
         }
@@ -997,7 +997,7 @@ private class Search(
     private fun atMostChoice(branch: Branch): List<Alternative>? {
         for ((_, entry) in branch.entries()) {
             val atMost = entry.cond as? AtMost ?: continue
-            if (atMost.n == 0L) continue
+            if (atMost.count == 0L) continue
             val collection = branch.resolveSource(atMost.collection, create = true) ?: continue
             atMostChoice(branch, entry, atMost, collection)?.let { return it }
         }
@@ -1009,8 +1009,8 @@ private class Search(
         val members = branch.members(collection)
         filterChoice(branch, entry, collection, members)?.let { return it }
         val meeting = members.filter { branch.meets(collection, it) }
-        if (meeting.size <= atMost.n) return null
-        val most = atMost.n.toInt()
+        if (meeting.size <= atMost.count) return null
+        val most = atMost.count.toInt()
         if (branch.hasDistinctSet(meeting, most + 1)) {
             val names = meeting.joinToString(", ") { branch.nodes.getValue(it).name }
             throw branch.clash(

@@ -15,8 +15,8 @@ data class SettingRun(val moment: Moment, val map: SpecMap)
  */
 data class PairChange(
     val base: String,
-    val a: String,
-    val b: String,
+    val refinementA: String,
+    val refinementB: String,
     val labels: Map<Moment, String>,
     val constraints: List<Int>,
     val evidence: List<String>,
@@ -80,7 +80,7 @@ object ConstraintComparison {
     }
 
     private fun pairOf(base: BaseMap?, first: String, second: String): PairResult? =
-        base?.pairs?.firstOrNull { it.a == first && it.b == second }
+        base?.pairs?.firstOrNull { it.refinementA == first && it.refinementB == second }
 
     private fun labelOf(base: BaseMap?, first: String, second: String): String {
         if (base == null) return "not mapped"

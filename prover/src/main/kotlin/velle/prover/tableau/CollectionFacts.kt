@@ -352,8 +352,8 @@ internal class CollectionFacts(
         }
         for (entry in entries) {
             val (limitNumber, collection, atLeast) = when (val condition = entry.cond) {
-                is AtLeast -> Triple(condition.n, condition.collection, true)
-                is AtMost -> Triple(condition.n, condition.collection, false)
+                is AtLeast -> Triple(condition.count, condition.collection, true)
+                is AtMost -> Triple(condition.count, condition.collection, false)
                 else -> continue
             }
             val countAtom = atoms.firstOrNull { it.value == Count(collection) } ?: continue

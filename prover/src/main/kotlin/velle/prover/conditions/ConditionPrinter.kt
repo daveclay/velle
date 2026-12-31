@@ -46,8 +46,8 @@ private class Session(private val names: (Placeholder) -> String) {
                 out.append(pad).append(value(condition.field)).append(" holds, which means:\n")
                 lines(condition.definition, depth + 1, out)
             }
-            is AtLeast -> collectionLines("at least ${condition.n} of", condition.collection, depth, out)
-            is AtMost -> collectionLines("at most ${condition.n} of", condition.collection, depth, out)
+            is AtLeast -> collectionLines("at least ${condition.count} of", condition.collection, depth, out)
+            is AtMost -> collectionLines("at most ${condition.count} of", condition.collection, depth, out)
             else -> out.append(pad).append(inline(condition)).append('\n')
         }
     }
@@ -89,8 +89,8 @@ private class Session(private val names: (Placeholder) -> String) {
         is InRefinement -> "${value(condition.record)} is ${condition.name}"
         is Defined -> "${value(condition.record)} is ${condition.name} (which means: ${inline(condition.definition)})"
         is DerivedHolds -> "${value(condition.field)} holds (which means: ${inline(condition.definition)})"
-        is AtLeast -> "at least ${condition.n} of ${collectionInline(condition.collection)}"
-        is AtMost -> "at most ${condition.n} of ${collectionInline(condition.collection)}"
+        is AtLeast -> "at least ${condition.count} of ${collectionInline(condition.collection)}"
+        is AtMost -> "at most ${condition.count} of ${collectionInline(condition.collection)}"
         is UnresolvedCondition -> "UNRESOLVED [${condition.written}] (${condition.why})"
     }
 

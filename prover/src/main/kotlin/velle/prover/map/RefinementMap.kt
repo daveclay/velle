@@ -71,13 +71,13 @@ enum class Relationship(val label: String) {
 }
 
 /**
- * The four answers for the pair {[a], [b]}, the relationship that the answers prove, and a sentence that
+ * The four answers for the pair {[refinementA], [refinementB]}, the relationship that the answers prove, and a sentence that
  * describes the relationship. [both] asks for a record in A and B, [aNotB] for a record in A and outside B,
  * [bNotA] for the reverse, and [neither] for a record outside both.
  */
 data class PairResult(
-    val a: String,
-    val b: String,
+    val refinementA: String,
+    val refinementB: String,
     val both: Answer,
     val aNotB: Answer,
     val bNotA: Answer,
@@ -330,7 +330,7 @@ object RefinementMap {
             pairs += if (withFacts == null || first in goneGiven || second in goneGiven) result
             else withAnswersGivenRules(result, base, parts, written, withFacts, rules!!)
         }
-        val given = pairs.filter { it.a !in goneGiven && it.b !in goneGiven }.map { pair -> pair.givenRules?.let { pair.copy(relationship = it.relationship, description = it.description) } ?: pair }
+        val given = pairs.filter { it.refinementA !in goneGiven && it.refinementB !in goneGiven }.map { pair -> pair.givenRules?.let { pair.copy(relationship = it.relationship, description = it.description) } ?: pair }
         val hierarchyGiven = if (pairs.none { it.stronger } && emptyGiven.isEmpty()) null else buildHierarchy(live - goneGiven, given)
         val hierarchy = buildHierarchy(live, pairs)
         return BaseMap(base, live, empty, pairs, hierarchy, emptyGiven, hierarchyGiven ?: hierarchy)
@@ -353,7 +353,7 @@ object RefinementMap {
             else answer(withFacts.canAllHold(base, part)).takeIf { it.fact == Fact.IMPOSSIBLE }?.let { it.copy(facts = rules.neededFor(base, part)) } ?: written[index]
         }
         if (given == written) return result
-        val stronger = classify(result.a, result.b, given[0], given[1], given[2], given[3])
+        val stronger = classify(result.refinementA, result.refinementB, given[0], given[1], given[2], given[3])
         val used = given.flatMap { it.facts }.distinct().sorted()
         return result.copy(givenRules = RuleAnswers(given[0], given[1], given[2], given[3], stronger.relationship, stronger.description, used))
     }
@@ -443,7 +443,7 @@ object RefinementMap {
         // Group the refinements that are proven to be the same records.
         val group = names.associateWithTo(linkedMapOf()) { it }.toMutableMap()
         fun find(name: String): String { var root = name; while (group.getValue(root) != root) root = group.getValue(root); return root }
-        for (pair in pairs.filter { it.relationship == Relationship.SAME }) group[find(pair.b)] = find(pair.a)
+        for (pair in pairs.filter { it.relationship == Relationship.SAME }) group[find(pair.refinementB)] = find(pair.refinementA)
         val entries = names.groupBy { find(it) }.values.map { HierarchyEntry(it) }
         val representativeOf = entries.flatMap { entry -> entry.members.map { it to entry.representative } }.toMap()
 
@@ -451,8 +451,8 @@ object RefinementMap {
         val edges = linkedMapOf<String, MutableSet<String>>()
         for (pair in pairs) {
             val (sub, sup) = when (pair.relationship) {
-                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> pair.a to pair.b
-                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> pair.b to pair.a
+                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> pair.refinementA to pair.refinementB
+                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> pair.refinementB to pair.refinementA
                 else -> continue
             }
             val subRepresentative = representativeOf.getValue(sub)

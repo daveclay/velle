@@ -782,8 +782,8 @@ class Refusals(
     /** Reads every collection of the [deletedShapes] without the [deleted] record, as the books hold the collection after the delete. */
     private inner class WithoutRecord(val deleted: Value, val deletedShapes: Set<String>) : Unnamed() {
         override fun condition(condition: Condition): Condition = when (val rebuilt = super.condition(condition)) {
-            is AtLeast -> AtLeast(rebuilt.n, without(rebuilt.collection))
-            is AtMost -> AtMost(rebuilt.n, without(rebuilt.collection))
+            is AtLeast -> AtLeast(rebuilt.count, without(rebuilt.collection))
+            is AtMost -> AtMost(rebuilt.count, without(rebuilt.collection))
             else -> rebuilt
         }
 

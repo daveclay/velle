@@ -12,7 +12,7 @@ object MapReport {
         if (baseMap.neverOverlaps > 0) parts += pairs(baseMap.neverOverlaps, "never overlaps", "never overlap") + " without covering every record"
         if (baseMap.same > 0) parts += pairs(baseMap.same, "is", "are") + " the same records"
         val alwaysRefinements = baseMap.pairs.filter { it.relationship.isAlways }.map {
-            if (it.relationship == Relationship.A_IN_B_STRICTLY || it.relationship == Relationship.A_IN_B_POSSIBLY_SAME) it.a else it.b
+            if (it.relationship == Relationship.A_IN_B_STRICTLY || it.relationship == Relationship.A_IN_B_POSSIBLY_SAME) it.refinementA else it.refinementB
         }.distinct().size
         if (alwaysRefinements > 0) parts += "${plural(alwaysRefinements, "refinement")} ${if (alwaysRefinements == 1) "is" else "are"} always ${if (alwaysRefinements == 1) "a case" else "cases"} of another"
         if (baseMap.partly > 0) parts += pairs(baseMap.partly, "partly overlaps", "partly overlap")
@@ -43,9 +43,9 @@ object MapReport {
     /** The evidence of a pair: every proven fact with the tableau's explanation, and every shown fact with a sketch summary. */
     fun evidence(pair: PairResult): String {
         val items = listOf(
-            "${pair.a} and ${pair.b} together" to pair.both,
-            "${pair.a} outside ${pair.b}" to pair.aNotB,
-            "${pair.b} outside ${pair.a}" to pair.bNotA,
+            "${pair.refinementA} and ${pair.refinementB} together" to pair.both,
+            "${pair.refinementA} outside ${pair.refinementB}" to pair.aNotB,
+            "${pair.refinementB} outside ${pair.refinementA}" to pair.bNotA,
             "outside both" to pair.neither,
         )
         val lines = items.map { (what, answer) ->
@@ -75,8 +75,8 @@ object MapReport {
         // A disjoint pair of entries is drawn once. A pair is left out when the disjointness of two ancestors already implies it.
         val disjoint = linkedMapOf<Pair<String, String>, Relationship>()
         for (pair in baseMap.pairs.filter { it.relationship.isDisjoint }) {
-            val firstRepresentative = hierarchy.entryOf(pair.a)!!.representative
-            val secondRepresentative = hierarchy.entryOf(pair.b)!!.representative
+            val firstRepresentative = hierarchy.entryOf(pair.refinementA)!!.representative
+            val secondRepresentative = hierarchy.entryOf(pair.refinementB)!!.representative
             val key = if (firstRepresentative <= secondRepresentative) firstRepresentative to secondRepresentative else secondRepresentative to firstRepresentative
             if (disjoint[key] != Relationship.SPLIT) disjoint[key] = pair.relationship
         }
@@ -106,9 +106,9 @@ object MapReport {
         val out = linkedSetOf<Triple<String, String, String>>()
         for (pair in baseMap.pairs) {
             val givenRules = pair.givenRules ?: continue
-            if (pair.a in gone || pair.b in gone) continue
-            val firstRepresentative = baseMap.hierarchy.entryOf(pair.a)!!.representative
-            val secondRepresentative = baseMap.hierarchy.entryOf(pair.b)!!.representative
+            if (pair.refinementA in gone || pair.refinementB in gone) continue
+            val firstRepresentative = baseMap.hierarchy.entryOf(pair.refinementA)!!.representative
+            val secondRepresentative = baseMap.hierarchy.entryOf(pair.refinementB)!!.representative
             if (firstRepresentative == secondRepresentative) continue
             val aInB = pair.relationship == Relationship.A_IN_B_STRICTLY || pair.relationship == Relationship.A_IN_B_POSSIBLY_SAME
             val bInA = pair.relationship == Relationship.B_IN_A_STRICTLY || pair.relationship == Relationship.B_IN_A_POSSIBLY_SAME
@@ -131,9 +131,9 @@ object MapReport {
     private fun changeSentence(specMap: SpecMap, pair: PairResult): String {
         val givenRules = pair.givenRules!!
         val items = listOf(
-            Triple("${pair.a} and ${pair.b} together", pair.both, givenRules.both),
-            Triple("${pair.a} outside ${pair.b}", pair.aNotB, givenRules.aNotB),
-            Triple("${pair.b} outside ${pair.a}", pair.bNotA, givenRules.bNotA),
+            Triple("${pair.refinementA} and ${pair.refinementB} together", pair.both, givenRules.both),
+            Triple("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB, givenRules.aNotB),
+            Triple("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, givenRules.bNotA),
             Triple("outside both", pair.neither, givenRules.neither),
         )
         return items.filter { it.second != it.third }.joinToString("<br>") { (what, was, now) ->
@@ -168,7 +168,7 @@ object MapReport {
         if (all.isNotEmpty()) {
             add("| base | A | B | as written | given the rules | what changed, and the facts that made the difference |")
             add("|---|---|---|---|---|---|")
-            for ((baseMap, pair) in all) add("| ${baseMap.base} | ${pair.a} | ${pair.b} | ${pair.relationship.label} | ${pair.givenRules!!.relationship.label} | ${changeSentence(specMap, pair)} |")
+            for ((baseMap, pair) in all) add("| ${baseMap.base} | ${pair.refinementA} | ${pair.refinementB} | ${pair.relationship.label} | ${pair.givenRules!!.relationship.label} | ${changeSentence(specMap, pair)} |")
         }
         if (gone.isNotEmpty()) {
             add("")
@@ -208,7 +208,7 @@ object MapReport {
             if (baseMap.pairs.isEmpty()) appendLine("There are no pairs to compare.") else {
                 appendLine("| A | B | relationship | evidence |")
                 appendLine("|---|---|---|---|")
-                for (pair in baseMap.pairs) appendLine("| ${pair.a} | ${pair.b} | ${cell(pair.description)}${if (pair.stronger) " **Stronger given the rules: ${pair.givenRules!!.relationship.label}.**" else ""} | ${evidence(pair)} |")
+                for (pair in baseMap.pairs) appendLine("| ${pair.refinementA} | ${pair.refinementB} | ${cell(pair.description)}${if (pair.stronger) " **Stronger given the rules: ${pair.givenRules!!.relationship.label}.**" else ""} | ${evidence(pair)} |")
             }
             appendLine()
             appendLine("### Diagram")
@@ -253,7 +253,7 @@ object MapReport {
             appendLine()
             appendLine("${baseMap.base}: ${paragraph(baseMap)}")
             hierarchyLines(baseMap.hierarchy).forEach { appendLine("  $it") }
-            for (pair in baseMap.pairs) appendLine("  ${pair.a} / ${pair.b}: ${pair.relationship.label}" + if (pair.stronger) " (given the rules: ${pair.givenRules!!.relationship.label})" else "")
+            for (pair in baseMap.pairs) appendLine("  ${pair.refinementA} / ${pair.refinementB}: ${pair.relationship.label}" + if (pair.stronger) " (given the rules: ${pair.givenRules!!.relationship.label})" else "")
             for (emptyRefinement in baseMap.emptyGivenRules) appendLine("  empty given the rules: ${emptyRefinement.name}")
             for (emptyRefinement in baseMap.empty) appendLine("  empty: ${emptyRefinement.name}")
         }

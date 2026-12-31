@@ -71,7 +71,7 @@ object ConstraintReport {
             appendLine("|---|---|---|---|---|---|---|---|---|")
             for (change in result.changes) {
                 appendLine(
-                    "| ${change.base} | ${change.a} | ${change.b} | ${cell(change.labels.getValue(OFF))} | ${cell(change.labels.getValue(BETWEEN))} | ${cell(change.labels.getValue(ALL))} | ${change.effect} | " +
+                    "| ${change.base} | ${change.refinementA} | ${change.refinementB} | ${cell(change.labels.getValue(OFF))} | ${cell(change.labels.getValue(BETWEEN))} | ${cell(change.labels.getValue(ALL))} | ${change.effect} | " +
                         "${change.constraints.joinToString(", ")} | ${change.evidence.joinToString("<br>") { cell(it) }} |",
                 )
             }
