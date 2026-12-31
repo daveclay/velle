@@ -704,12 +704,12 @@ class Refusals(
     // ── Assignment ──────────────────────────────────────────────────────────
 
     private fun assigned(ctx: RuleContext, constraint: StoredRecordConstraint, assigns: List<Assignment>): Asked {
-        val prefixes = assigns.map { Printer.expr(splitTarget(it).first) }.distinct()
+        val prefixes = assigns.map { Printer.expr(splitTarget(it).record) }.distinct()
         if (prefixes.size > 1) throw Unsupported("The rule assigns fields of several records (${prefixes.joinToString(", ")}), and the first version follows one record")
-        val record = ctx.value(splitTarget(assigns.first()).first)
+        val record = ctx.value(splitTarget(assigns.first()).record)
         val shape = shapeOf(record) ?: throw Unsupported("The record that the assignment writes is not a plain record")
         val values = linkedMapOf<String, Value>()
-        for (assignment in assigns) values[splitTarget(assignment).second] = ctx.value(assignment.value)
+        for (assignment in assigns) values[splitTarget(assignment).field] = ctx.value(assignment.value)
         val written = ChangedFields(record, values, shapesNamed(shape))
         val branches = mutableListOf<Condition>()
         // The forbidden configuration holds for the written record itself.
@@ -725,7 +725,7 @@ class Refusals(
         if (branches.isEmpty()) throw Unsupported("The constraint is about ${constraint.base} records, and the rule writes a field of a $shape record that the constraint does not read")
         val post = normalize(or(branches))
         val text = assigns.joinToString("; ") { "${Printer.expr(it.target)} = ${Printer.expr(it.value)}" }
-        val planned = assigns.map { PlannedWrite.Assign(ctx.value(splitTarget(it).first), splitTarget(it).second, ctx.value(it.value)) }
+        val planned = assigns.map { PlannedWrite.Assign(ctx.value(splitTarget(it).record), splitTarget(it).field, ctx.value(it.value)) }
         return Asked("the assignment $text", post, planned)
     }
 
@@ -970,7 +970,7 @@ class Refusals(
         }
         val writer = writers.singleOrNull()
         if (writer != null) {
-            val target = ctx.value(splitTarget(writer.item).first)
+            val target = ctx.value(splitTarget(writer.item).record)
             others += Compare(CompareOp.NE, element, target)
             parts += Compare(CompareOp.EQ, ctx.value(writer.item.value), deleted)
         }
@@ -986,8 +986,8 @@ class Refusals(
 
     /** Whether [assignment] writes the field of [holder], on a record that may be of the holder's shape (or on a record whose shape the tableau cannot read). */
     private fun writesHolderField(ctx: RuleContext, assignment: Assignment, holder: velle.HoldingField): Boolean {
-        if (splitTarget(assignment).second != holder.field || !model.membersOf(holder.shape).containsKey(holder.field)) return false
-        val prefix = runCatching { shapeOf(ctx.value(splitTarget(assignment).first)) }.getOrNull()
+        if (splitTarget(assignment).field != holder.field || !model.membersOf(holder.shape).containsKey(holder.field)) return false
+        val prefix = runCatching { shapeOf(ctx.value(splitTarget(assignment).record)) }.getOrNull()
         return prefix == null || sameShape(prefix, holder.shape)
     }
 
@@ -1003,7 +1003,7 @@ class Refusals(
             PlannedWrite.Create(statement.item.shape, statement.item.fields.associate { it.name to conditions.writtenValue(it.value, ctx.subject!!, ctx.refinedAs) })
         }
         for (statement in ctx.body.assigns) if (!statement.inLoop && statement.item.filter == null) attempt {
-            PlannedWrite.Assign(ctx.value(splitTarget(statement.item).first), splitTarget(statement.item).second, ctx.value(statement.item.value))
+            PlannedWrite.Assign(ctx.value(splitTarget(statement.item).record), splitTarget(statement.item).field, ctx.value(statement.item.value))
         }
         for (statement in ctx.body.deletes) if (!statement.inLoop) attempt { PlannedWrite.Delete(ctx.value(statement.item.target)) }
         return out
@@ -1351,7 +1351,7 @@ class Refusals(
         if (!setsOffInCascade(rule.name, rule.name)) return false
         if (rule.name in writes.unresolvedRules || writes.creates.any { it.rule == rule.name } || writes.deletes.any { it.rule == rule.name } || rule.body.deletes.isNotEmpty()) return true
         val own = RecordValue(Subject(subject))
-        if (rule.body.assigns.any { it.inLoop || it.item.filter != null || runCatching { rule.value(splitTarget(it.item).first) }.getOrNull() != own }) return true
+        if (rule.body.assigns.any { it.inLoop || it.item.filter != null || runCatching { rule.value(splitTarget(it.item).record) }.getOrNull() != own }) return true
         val moves = movement.moves(rule.trigger)?.filter { it.rule == rule.name } ?: return true
         if (moves.any { it.unsupported != null || it.kind != ConstraintMovement.Move.Kind.ASSIGN }) return true
         return triggerReadsBeyondThis(rule)
@@ -1363,7 +1363,7 @@ class Refusals(
      * bring another record into the trigger.
      */
     private fun triggerReadsBeyondThis(rule: RuleContext): Boolean {
-        val written = rule.body.assigns.map { splitTarget(it.item).second }.toSet()
+        val written = rule.body.assigns.map { splitTarget(it.item).field }.toSet()
         var beyond = false
         object : Rewriter() {
             override fun value(value: Value): Value {
@@ -1445,7 +1445,7 @@ class Refusals(
             val readers = try {
                 val ctx = RuleContext(queued)
                 val values = mutableListOf<Value>()
-                for (statement in ctx.body.assigns) { values += ctx.value(statement.item.value); values += ctx.value(splitTarget(statement.item).first) }
+                for (statement in ctx.body.assigns) { values += ctx.value(statement.item.value); values += ctx.value(splitTarget(statement.item).record) }
                 for (statement in ctx.body.creates) for (field in statement.item.fields) values += ctx.value(field.value)
                 movement.moves(normalize(and(values.map { Compare(CompareOp.EQ, it, it) })))?.map { it.rule }
             } catch (exception: RuntimeException) {

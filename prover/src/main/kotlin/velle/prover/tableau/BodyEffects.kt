@@ -102,9 +102,12 @@ internal fun bodyOf(items: List<BodyItem>, deletesSeveral: (DeleteStmt) -> Boole
     return Body(assignments, creations, deletions)
 }
 
-internal fun splitTarget(assignment: Assignment): Pair<PathExpr, String> =
-    if (assignment.target.segs.isEmpty()) PathExpr("this") to assignment.target.root
-    else PathExpr(assignment.target.root, assignment.target.segs.dropLast(1)) to assignment.target.segs.last().name
+/** What an assignment writes: the path to the record, and the name of the field of that record. */
+internal data class AssignmentTarget(val record: PathExpr, val field: String)
+
+internal fun splitTarget(assignment: Assignment): AssignmentTarget =
+    if (assignment.target.segs.isEmpty()) AssignmentTarget(PathExpr("this"), assignment.target.root)
+    else AssignmentTarget(PathExpr(assignment.target.root, assignment.target.segs.dropLast(1)), assignment.target.segs.last().name)
 
 internal fun shapeOf(value: Value): String? = when (value) {
     is RecordValue -> value.record.shape

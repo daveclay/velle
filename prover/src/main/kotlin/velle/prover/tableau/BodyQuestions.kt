@@ -610,7 +610,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      */
     private fun blocksWriteWhatTheConditionReads(bodyRule: GuardRule, trigger: Condition): String? {
         for (statement in bodyRule.body.assigns.filter { it.inLoop }) {
-            val field = splitTarget(statement.item).second
+            val field = splitTarget(statement.item).field
             if (effects.mentionsField({ it.condition(trigger) }, field)) return "the block writes $field, which the condition reads"
         }
         for (statement in bodyRule.body.creates.filter { it.inLoop }) {
