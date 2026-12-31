@@ -81,9 +81,9 @@ class ExampleRecord(
     val many: Map<String, List<Int>> = emptyMap(),
 ) {
     override fun toString(): String {
-        val fields = values.entries.map { (k, v) -> "$k=${v ?: "none"}" } +
-            links.entries.map { (k, v) -> "$k=${v?.let { "#$it" } ?: "none"}" } +
-            many.entries.map { (k, v) -> "$k=[${v.joinToString(", ") { "#$it" }}]" }
+        val fields = values.entries.map { (field, value) -> "$field=${value ?: "none"}" } +
+            links.entries.map { (field, target) -> "$field=${target?.let { "#$it" } ?: "none"}" } +
+            many.entries.map { (field, targets) -> "$field=[${targets.joinToString(", ") { "#$it" }}]" }
         return "#$id $shape ($label)" + if (fields.isEmpty()) "" else ": " + fields.joinToString(", ")
     }
 }

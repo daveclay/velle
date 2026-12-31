@@ -27,17 +27,17 @@ internal class ManyTest(val entry: Entry, val field: Field, val word: String?, v
 
 internal object ManyValues {
     /** The test that the entry states, or null when the entry is not a test of a `many` of texts that this reasoning reads. */
-    fun read(e: Entry): ManyTest? {
-        val c = e.cond
-        val compare = (if (c is Not) c.inner else c) as? Compare ?: return null
+    fun read(entry: Entry): ManyTest? {
+        val condition = entry.cond
+        val compare = (if (condition is Not) condition.inner else condition) as? Compare ?: return null
         val call = compare.left as? Call ?: return null
         val field = call.manyField ?: return null
         val literal = (compare.right as? Literal)?.takeIf { it.kind == "boolean" } ?: return null
         if (compare.op != CompareOp.EQ && compare.op != CompareOp.NE) return null
         val holds = (compare.op == CompareOp.EQ) == (literal.text == "true")
-        val negated = (c is Not) == holds
+        val negated = (condition is Not) == holds
         val word = if (call.isEmptyTest) null else (call.args[1] as Literal).text
-        return ManyTest(e, field, word, !negated)
+        return ManyTest(entry, field, word, !negated)
     }
 
     /** The tests of the entries that read a `many` of texts. */
@@ -66,8 +66,8 @@ internal object ManyValues {
         val words = own.filter { it.word != null && it.positive }.map { it.word!! }.distinct()
         if (words.isNotEmpty() || own.none { it.word == null && !it.positive }) return words
         val forbidden = own.filter { it.word != null && !it.positive }.map { it.word }.toSet()
-        var n = 1
-        while ("text $n" in forbidden) n++
-        return listOf("text $n")
+        var number = 1
+        while ("text $number" in forbidden) number++
+        return listOf("text $number")
     }
 }

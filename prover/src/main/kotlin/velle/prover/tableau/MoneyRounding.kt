@@ -20,40 +20,40 @@ import java.math.RoundingMode
  * money, round the result to the cent, half to even (`Money.times`). The reasoning and the evaluator read an amount of money as a plain
  * decimal, which is right for every operation except that product. This file tells them when a product is such a product.
  *
- * Whether [v] is an amount of money: true when the type of the value is money, false when the value is certainly something else, and
+ * Whether [value] is an amount of money: true when the type of the value is money, false when the value is certainly something else, and
  * null when the value does not say. A number, a count, `now`, `today`, and a literal are never money. Arithmetic is money when a side is
  * money and the other side is a number, and is not money when both sides are not money.
  */
-internal fun moneyOf(v: Value): Boolean? = when (v) {
-    is Field -> moneyType(v.type)
-    is DerivedValue -> moneyType(v.field.type)
+internal fun moneyOf(value: Value): Boolean? = when (value) {
+    is Field -> moneyType(value.type)
+    is DerivedValue -> moneyType(value.field.type)
     is Literal, is Count, Now, Today -> false
-    is Sum -> v.money
-    is Call -> v.type?.let { moneyType(it) }
+    is Sum -> value.money
+    is Call -> value.type?.let { moneyType(it) }
     is Arithmetic -> {
-        val l = moneyOf(v.left)
-        val r = moneyOf(v.right)
+        val leftIsMoney = moneyOf(value.left)
+        val rightIsMoney = moneyOf(value.right)
         when {
-            v.op == "/" || v.op == "%" -> if (l == false && r == false) false else null
-            l == true || r == true -> true
-            l == false && r == false -> false
+            value.op == "/" || value.op == "%" -> if (leftIsMoney == false && rightIsMoney == false) false else null
+            leftIsMoney == true || rightIsMoney == true -> true
+            leftIsMoney == false && rightIsMoney == false -> false
             else -> null
         }
     }
     is Conditional -> {
-        val t = moneyOf(v.then)
-        val o = moneyOf(v.otherwise)
+        val thenIsMoney = moneyOf(value.then)
+        val otherwiseIsMoney = moneyOf(value.otherwise)
         when {
-            t == true || o == true -> true
-            t == false && o == false -> false
+            thenIsMoney == true || otherwiseIsMoney == true -> true
+            thenIsMoney == false && otherwiseIsMoney == false -> false
             else -> null
         }
     }
     else -> null
 }
 
-/** Whether [v] might be money, which is the safe question for the reasoning: a side that is not known to be something else may be money. */
-internal fun mayBeMoney(v: Value): Boolean = moneyOf(v) != false
+/** Whether [value] might be money, which is the safe question for the reasoning: a side that is not known to be something else may be money. */
+internal fun mayBeMoney(value: Value): Boolean = moneyOf(value) != false
 
 /** An amount to the cent, rounded half to even, as `Money.times` does. */
-internal fun roundToCent(n: BigDecimal): BigDecimal = n.setScale(2, RoundingMode.HALF_EVEN)
+internal fun roundToCent(amount: BigDecimal): BigDecimal = amount.setScale(2, RoundingMode.HALF_EVEN)
