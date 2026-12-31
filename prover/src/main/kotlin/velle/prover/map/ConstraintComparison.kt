@@ -51,84 +51,105 @@ object ConstraintComparison {
         val runs = COMPARED.map { moment ->
             SettingRun(moment, RefinementMap.build(conditions, spec, Tableau(conditions, moment = moment), useFacts = false))
         }
-        val written = conditions.constraints.mapIndexed { i, p -> "${i + 1}: ${p.written}" }
+        val written = conditions.constraints.mapIndexed { index, constraint -> "${index + 1}: ${constraint.written}" }
         return ConstraintComparisonResult(spec, written, runs, changes(runs))
     }
 
     private fun changes(runs: List<SettingRun>): List<PairChange> {
-        val bases = runs.flatMap { r -> r.map.bases.map { it.base } }.distinct()
+        val bases = runs.flatMap { run -> run.map.bases.map { it.base } }.distinct()
         val out = mutableListOf<PairChange>()
         for (base in bases) {
-            val perSetting = runs.associate { it.moment to it.map.bases.firstOrNull { b -> b.base == base } }
-            val names = perSetting.values.filterNotNull().flatMap { it.refinements + it.empty.map { e -> e.name } }.distinct()
-            for (i in names.indices) for (j in i + 1 until names.size) {
-                val a = names[i]
-                val b = names[j]
-                val labels = runs.associate { it.moment to labelOf(perSetting.getValue(it.moment), a, b) }
-                if (labels.values.toSet().size < 2) continue
-                out += describe(base, a, b, labels, runs.associate { it.moment to perSetting.getValue(it.moment) })
-            }
+            val perSetting = runs.associate { run -> run.moment to run.map.bases.firstOrNull { baseMap -> baseMap.base == base } }
+            val names = perSetting.values.filterNotNull().flatMap { baseMap -> baseMap.refinements + baseMap.empty.map { empty -> empty.name } }.distinct()
+            out += changedPairs(base, names, runs, perSetting)
         }
         return out
     }
 
-    private fun pairOf(base: BaseMap?, a: String, b: String): PairResult? =
-        base?.pairs?.firstOrNull { it.a == a && it.b == b }
-
-    private fun labelOf(base: BaseMap?, a: String, b: String): String {
-        if (base == null) return "not mapped"
-        if (base.empty.any { it.name == a || it.name == b }) return EMPTY
-        return pairOf(base, a, b)?.relationship?.label ?: "not mapped"
+    /** The pairs of [names] whose classification is not the same under every run. */
+    private fun changedPairs(base: String, names: List<String>, runs: List<SettingRun>, perSetting: Map<Moment, BaseMap?>): List<PairChange> {
+        val out = mutableListOf<PairChange>()
+        for (firstIndex in names.indices) for (secondIndex in firstIndex + 1 until names.size) {
+            val first = names[firstIndex]
+            val second = names[secondIndex]
+            val labels = runs.associate { it.moment to labelOf(perSetting.getValue(it.moment), first, second) }
+            if (labels.values.toSet().size < 2) continue
+            out += describe(base, first, second, labels, runs.associate { it.moment to perSetting.getValue(it.moment) })
+        }
+        return out
     }
 
-    private fun describe(base: String, a: String, b: String, labels: Map<Moment, String>, bases: Map<Moment, BaseMap?>): PairChange {
-        val uses = COMPARED
-        val evidence = mutableListOf<String>()
+    private fun pairOf(base: BaseMap?, first: String, second: String): PairResult? =
+        base?.pairs?.firstOrNull { it.a == first && it.b == second }
+
+    private fun labelOf(base: BaseMap?, first: String, second: String): String {
+        if (base == null) return "not mapped"
+        if (base.empty.any { it.name == first || it.name == second }) return EMPTY
+        return pairOf(base, first, second)?.relationship?.label ?: "not mapped"
+    }
+
+    /** The evidence that [describe] collects over the steps from one setting to the next. */
+    private class ChangeEvidence {
+        val lines = mutableListOf<String>()
         val numbers = sortedSetOf<Int>()
         var gained = false
         var lost = false
+    }
+
+    private fun describe(base: String, first: String, second: String, labels: Map<Moment, String>, bases: Map<Moment, BaseMap?>): PairChange {
+        val uses = COMPARED
+        val found = ChangeEvidence()
         // Compare each setting with the one before it, and say what changed at each step.
-        for (k in 1 until uses.size) {
-            val before = uses[k - 1]
-            val now = uses[k]
+        for (step in 1 until uses.size) {
+            val before = uses[step - 1]
+            val now = uses[step]
             if (labels[before] == labels[now]) continue
-            val empties = bases[now]?.empty?.filter { it.name == a || it.name == b }.orEmpty()
             if (labels[now] == EMPTY && labels[before] != EMPTY) {
-                for (e in empties) {
-                    evidence += "${now.use.word}: ${e.name} is empty, because ${terse(e.explanation)}"
-                    numbers += e.constraints
-                    gained = true
-                }
+                val empties = bases[now]?.empty?.filter { it.name == first || it.name == second }.orEmpty()
+                addEmpties(now, empties, found)
                 continue
             }
-            val old = pairOf(bases[before], a, b)
-            val new = pairOf(bases[now], a, b)
-            if (new == null) continue
-            for ((what, x, y) in listOf(
-                Triple("$a and $b together", old?.both, new.both),
-                Triple("$a outside $b", old?.aNotB, new.aNotB),
-                Triple("$b outside $a", old?.bNotA, new.bNotA),
-                Triple("outside both", old?.neither, new.neither),
-            )) {
-                if (x?.fact == y.fact) continue
-                val word = when (y.fact) {
-                    Fact.IMPOSSIBLE -> "now proven impossible"
-                    Fact.SHOWN -> "now shown possible"
-                    Fact.NOT_SETTLED -> "now not settled"
-                }
-                evidence += "${now.use.word}: $what, $word: ${terse(y.evidence)}"
-                numbers += y.constraints
-                if (y.fact == Fact.IMPOSSIBLE) gained = true
-                if (y.fact == Fact.NOT_SETTLED) lost = true
-            }
+            val old = pairOf(bases[before], first, second)
+            val new = pairOf(bases[now], first, second) ?: continue
+            addAnswerChanges(now, first, second, old, new, found)
         }
         val effect = when {
-            gained && lost -> "proof gained, certainty lost"
-            gained -> "proof gained"
-            lost -> "certainty lost"
+            found.gained && found.lost -> "proof gained, certainty lost"
+            found.gained -> "proof gained"
+            found.lost -> "certainty lost"
             else -> "other"
         }
-        return PairChange(base, a, b, labels, numbers.toList(), evidence, effect)
+        return PairChange(base, first, second, labels, found.numbers.toList(), found.lines, effect)
+    }
+
+    /** Adds to [found] that each of [empties] became empty at [now]. */
+    private fun addEmpties(now: Moment, empties: List<EmptyRefinement>, found: ChangeEvidence) {
+        for (empty in empties) {
+            found.lines += "${now.use.word}: ${empty.name} is empty, because ${terse(empty.explanation)}"
+            found.numbers += empty.constraints
+            found.gained = true
+        }
+    }
+
+    /** Adds to [found] each of the four answers of the pair that changed from [old] to [new] at [now]. */
+    private fun addAnswerChanges(now: Moment, first: String, second: String, old: PairResult?, new: PairResult, found: ChangeEvidence) {
+        for ((what, oldAnswer, newAnswer) in listOf(
+            Triple("$first and $second together", old?.both, new.both),
+            Triple("$first outside $second", old?.aNotB, new.aNotB),
+            Triple("$second outside $first", old?.bNotA, new.bNotA),
+            Triple("outside both", old?.neither, new.neither),
+        )) {
+            if (oldAnswer?.fact == newAnswer.fact) continue
+            val word = when (newAnswer.fact) {
+                Fact.IMPOSSIBLE -> "now proven impossible"
+                Fact.SHOWN -> "now shown possible"
+                Fact.NOT_SETTLED -> "now not settled"
+            }
+            found.lines += "${now.use.word}: $what, $word: ${terse(newAnswer.evidence)}"
+            found.numbers += newAnswer.constraints
+            if (newAnswer.fact == Fact.IMPOSSIBLE) found.gained = true
+            if (newAnswer.fact == Fact.NOT_SETTLED) found.lost = true
+        }
     }
 
     /**
@@ -138,22 +159,33 @@ object ConstraintComparison {
      */
     internal fun terse(text: String): String {
         var out = text
-        for (marker in listOf(" (= ", " (which means: ")) {
-            while (true) {
-                val start = out.indexOf(marker)
-                if (start < 0) break
-                var depth = 0
-                var end = start
-                while (end < out.length) {
-                    when (out[end]) {
-                        '(' -> depth++
-                        ')' -> { depth--; if (depth == 0) break }
-                    }
-                    end++
-                }
-                out = out.substring(0, start) + if (end < out.length) out.substring(end + 1) else ""
-            }
-        }
+        for (marker in listOf(" (= ", " (which means: ")) out = withoutExpansions(out, marker)
         return out.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** [text] with every expansion that starts with [marker] dropped, up to and including the parenthesis that closes the expansion. */
+    private fun withoutExpansions(text: String, marker: String): String {
+        var out = text
+        while (true) {
+            val start = out.indexOf(marker)
+            if (start < 0) break
+            val end = closingParenthesisAt(out, start)
+            out = out.substring(0, start) + if (end < out.length) out.substring(end + 1) else ""
+        }
+        return out
+    }
+
+    /** The index of the parenthesis that closes the first one at or after [start] in [text], or the length of [text] when none closes. */
+    private fun closingParenthesisAt(text: String, start: Int): Int {
+        var depth = 0
+        var end = start
+        while (end < text.length) {
+            when (text[end]) {
+                '(' -> depth++
+                ')' -> { depth--; if (depth == 0) break }
+            }
+            end++
+        }
+        return end
     }
 }
