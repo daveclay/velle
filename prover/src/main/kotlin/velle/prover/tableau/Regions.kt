@@ -118,14 +118,23 @@ internal class Regions(
 
     private class Empty(val note: String, val constraints: List<Int>)
 
+    /** The records that one group of counts and sums is over: the [source] of the records and the [elementShape] they have. */
+    private data class GroupKey(val source: Source, val elementShape: String)
+
+    /** One limit on a count that the branch holds: the [limit], the [collection] counted, and whether the count is [atLeast] the limit or at most the limit. */
+    private data class CountLimit(val limit: Long, val collection: Collection, val atLeast: Boolean)
+
+    /** One set of regions bounded below by a number of distinct known records: the [regions] and the [records] counted in them. */
+    private data class BoundedRegions(val regions: Set<Int>, val records: Int)
+
     fun addTo(facts: MutableList<Fact>, known: () -> List<Atom>, row: (Lin, Boolean, Int) -> Row): List<ZeroTest> {
         if (bounds == null) return emptyList()
         val atoms = known().filter { it.value is Count || (it.value as? Sum)?.field != null }
         if (atoms.isEmpty()) return emptyList()
-        val groups = LinkedHashMap<Pair<Source, String>, Group>()
+        val groups = LinkedHashMap<GroupKey, Group>()
         for (atom in atoms) {
             val resolved = branch.resolveSource(collectionOf(atom.value), create = false) ?: continue
-            groups.getOrPut(resolved.source to resolved.elementShape) { Group(resolved.copy(where = null)) }.atoms.add(atom)
+            groups.getOrPut(GroupKey(resolved.source, resolved.elementShape)) { Group(resolved.copy(where = null)) }.atoms.add(atom)
         }
         for (entry in entries) {
             val collection = when (val cond = entry.cond) {
@@ -134,7 +143,7 @@ internal class Regions(
                 else -> continue
             }
             val resolved = branch.resolveSource(collection, create = false) ?: continue
-            groups[resolved.source to resolved.elementShape]?.entries?.add(entry)
+            groups[GroupKey(resolved.source, resolved.elementShape)]?.entries?.add(entry)
         }
         val tests = ArrayList<ZeroTest>()
         var nextGroupId = 0
@@ -274,8 +283,8 @@ internal class Regions(
         // The counts that the branch limits with "at least" and "at most".
         for (entry in group.entries) {
             val (limit, collection, atLeast) = when (val cond = entry.cond) {
-                is AtLeast -> Triple(cond.count, cond.collection, true)
-                is AtMost -> Triple(cond.count, cond.collection, false)
+                is AtLeast -> CountLimit(cond.count, cond.collection, atLeast = true)
+                is AtMost -> CountLimit(cond.count, cond.collection, atLeast = false)
                 else -> continue
             }
             val bound = Lin.constant(Kind.NUM, Rational.of(limit))
@@ -348,12 +357,12 @@ internal class Regions(
         val own = allowed.values.filter { it.isNotEmpty() }.toSet()
         val candidates = LinkedHashSet<Set<Int>>(own)
         for (firstSet in own) for (secondSet in own) if (candidates.size < MAX_MEMBER_SETS) candidates.add(firstSet + secondSet)
-        val made = HashSet<Pair<Set<Int>, Int>>()
+        val made = HashSet<BoundedRegions>()
         for (regionSet in candidates) {
             val inside = members.filter { allowed.getValue(it).isNotEmpty() && regionSet.containsAll(allowed.getValue(it)) }
             val chosen = ArrayList<Int>()
             for (memberId in inside) if (chosen.all { branch.isDistinct(it, memberId) }) chosen.add(memberId)
-            if (chosen.isEmpty() || !made.add(regionSet to chosen.size)) continue
+            if (chosen.isEmpty() || !made.add(BoundedRegions(regionSet, chosen.size))) continue
             val names = chosen.joinToString(", ") { branch.nodes.getValue(it).name }
             val sum = regionSet.filter { it in live }.fold(Lin.constant(Kind.NUM, Rational.ZERO)) { sumSoFar, mask -> sumSoFar + Lin.ofAtom(Kind.NUM, counts[mask]!!) }
             val lin = sum - Lin.constant(Kind.NUM, Rational.of(chosen.size.toLong()))
