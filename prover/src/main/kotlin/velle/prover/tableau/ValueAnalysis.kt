@@ -72,8 +72,24 @@ internal class ValueAnalysis(
     /** The reasoning about equality between texts, words, and booleans, which the linear reasoning does not read. See Equalities.kt. */
     val equalities: EqualityReasoning by lazy { EqualityReasoning(branch, entries, ::isPresent) }
 
+    /** The values that the atoms of a branch force to be present, each kept with the entries that show it, in the order marked. */
+    private class PresenceReasons {
+        private val reasonsByValue = LinkedHashMap<Value, List<Entry>>()
+
+        /** Whether [value] is marked present. */
+        operator fun contains(value: Value): Boolean = value in reasonsByValue
+
+        /** The entries that show [value] present, or null when the value is not marked present. */
+        fun reasonsFor(value: Value): List<Entry>? = reasonsByValue[value]
+
+        /** Marks [value] present, shown by the entries [why]. */
+        fun mark(value: Value, why: List<Entry>) {
+            reasonsByValue[value] = why
+        }
+    }
+
     /** The values that the atoms of the branch force to be present, each with the entries that show it. */
-    private val knownPresent = LinkedHashMap<Value, List<Entry>>()
+    private val knownPresent = PresenceReasons()
 
     init {
         // A positive ordered comparison, and an equality with a present value, can hold only when both sides are present.
@@ -89,12 +105,15 @@ internal class ValueAnalysis(
         } while (changed)
     }
 
+    /** The two sides of an equality, read one way round: the side that may be present already, and the other side. */
+    private data class SidesOfEquality(val presentSide: Value, val otherSide: Value)
+
     /** When [entry] is an equality with one side present, marks the other side present. Whether a side was newly marked. */
     private fun spreadPresence(entry: Entry): Boolean {
         val comparison = entry.cond as Compare
         if (comparison.op != CompareOp.EQ) return false
         var changed = false
-        for ((presentSide, otherSide) in listOf(comparison.left to comparison.right, comparison.right to comparison.left)) {
+        for ((presentSide, otherSide) in listOf(SidesOfEquality(comparison.left, comparison.right), SidesOfEquality(comparison.right, comparison.left))) {
             val why = presentBecause(presentSide) ?: continue
             if (!isPresent(otherSide)) { markPresent(otherSide, listOf(entry) + why); changed = true }
         }
@@ -103,7 +122,7 @@ internal class ValueAnalysis(
 
     private fun markPresent(value: Value, why: List<Entry>) {
         if (value in knownPresent) return
-        knownPresent[value] = why
+        knownPresent.mark(value, why)
         // An arithmetic result is present only when every operand is present, and a derived value only when its definition is.
         if (value is Arithmetic) { markPresent(value.left, why); markPresent(value.right, why) }
         // A call is present only when every argument is present.
@@ -117,7 +136,7 @@ internal class ValueAnalysis(
     private fun presentBecause(value: Value): List<Entry>? = when {
         !mayBeAbsent(value) -> emptyList()
         value is DerivedValue && value !in knownPresent -> presentBecause(value.definition)
-        value in knownPresent -> knownPresent.getValue(value)
+        value in knownPresent -> knownPresent.reasonsFor(value)
         else -> null
     }
 
@@ -221,7 +240,7 @@ internal class ValueAnalysis(
                     ),
                 )
             }
-            val why = knownPresent[absentValue] ?: continue
+            val why = knownPresent.reasonsFor(absentValue) ?: continue
             val first = why.firstOrNull() ?: continue
             val also = why.drop(1)
             val reasons = (listOf(first) + also).distinct().joinToString(" and ") { "${branch.say(it.cond)}${branch.tail(it)}" }
@@ -239,6 +258,12 @@ internal class ValueAnalysis(
     /** A `!=` comparison: the number of its fact, and the difference of its two sides, which must not be zero. */
     private class Disequality(val fact: Int, val diff: Lin)
 
+    /** One entry of the branch and the comparison that the entry is read as. */
+    private data class ComparisonOfEntry(val entry: Entry, val comparison: Compare)
+
+    /** The two rows that one `!=` is split into: the row for the [less] side and the row for the [greater] side. */
+    private data class SplitDisequality(val less: Row, val greater: Row)
+
     private fun analyse(regions: Boolean): Analysis {
         val facts = ArrayList<Fact>()
         val index = LinkedHashMap<Atom, Int>()
@@ -251,9 +276,9 @@ internal class ValueAnalysis(
 
         // A comparison under `not` is the opposite comparison once both sides are known to be present, because then neither side can be absent.
         val negatedPresent = entries.mapNotNull { entry ->
-            ((entry.cond as? Not)?.inner as? Compare)?.takeIf { isPresent(it.left) && isPresent(it.right) }?.let { entry to it.copy(op = it.op.negated()) }
+            ((entry.cond as? Not)?.inner as? Compare)?.takeIf { isPresent(it.left) && isPresent(it.right) }?.let { ComparisonOfEntry(entry, it.copy(op = it.op.negated())) }
         }
-        for ((entry, comparison) in compares.map { it to (it.cond as Compare) } + negatedPresent) addComparisonFact(entry, comparison, facts, disequalities, ::row)
+        for ((entry, comparison) in compares.map { ComparisonOfEntry(it, it.cond as Compare) } + negatedPresent) addComparisonFact(entry, comparison, facts, disequalities, ::row)
         addClockFacts(facts, index, ::row)
         addTimeOfDayFacts(facts, index, ::row)
         // Background facts about the counts and sums that appear in the comparisons.
@@ -264,7 +289,7 @@ internal class ValueAnalysis(
 
         // The rows for both sides of each `!=` are made before the unknowns are listed, because a `!=` may mention an unknown that nothing else does.
         val checked = disequalities.take(MAX_SPLITS)
-        val splits = checked.map { disequality -> row(-disequality.diff, true, disequality.fact) to row(disequality.diff, true, disequality.fact) }
+        val splits = checked.map { disequality -> SplitDisequality(row(-disequality.diff, true, disequality.fact), row(disequality.diff, true, disequality.fact)) }
         // A count that only a `!=` mentions is an unknown now, so a closed branch can state the count exactly.
         if (closure != null) addClosedFacts(closure, facts, index, ::row)
         val unknowns = index.keys.toList()
