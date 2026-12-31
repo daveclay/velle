@@ -2,10 +2,12 @@ package velle.prover.tableau
 
 import velle.prover.conditions.Conditions
 import velle.prover.loadModel
+import velle.prover.map.RefusalReport
 import java.io.File
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -244,8 +246,13 @@ class TreeOfConsequencesTest {
         val shallow = chainFinding(null)
         assertEquals(RefusalKind.COULD_NOT_TELL, shallow.kind, shallow.toString())
         assertTrue("at most 4 commits" in shallow.reason, shallow.reason)
+        // The finding carries the cut as its cause, and the report reads the cause, never the words of the reason.
+        assertEquals(CouldNotTellCause.CASCADE_LIMIT, shallow.couldNotTellCause)
+        assertTrue(RefusalReport.cutByCascade(SpecRefusals("test", listOf(shallow), emptyList(), 0)))
         val deep = chainFinding(8)
         assertEquals(RefusalKind.REFUSED_AT_END, deep.kind, deep.toString())
+        assertEquals(null, deep.couldNotTellCause)
+        assertFalse(RefusalReport.cutByCascade(SpecRefusals("test", listOf(deep), emptyList(), 0)))
     }
 
     @Test
@@ -255,6 +262,16 @@ class TreeOfConsequencesTest {
         fun run(bounds: WitnessBounds) = WitnessSearch(conditions, bounds).search(target, null, false, null)
         assertIs<WitnessResult.NoWitness>(run(WitnessBounds(maxSteps = 4, millis = 5_000)))
         assertIs<WitnessResult.Found>(run(WitnessBounds(maxSteps = 4, millis = 5_000, cascadeDepth = 8)))
+    }
+
+    @Test
+    fun `a search that the cascade depth stops on the way to the target says which bound stopped the search`() {
+        val conditions = Conditions(Model(Parser.parse(chain.trimIndent())), readHeld = true)
+        val target = WitnessTarget("the last rule of the chain fires") { _, _, result -> result.firings.any { firing -> firing.rule == "R5" } }
+        // R2 fires as the third commit of the cascade, which a depth of 2 cuts, so the run that would reach the target rule never settles.
+        val result = WitnessSearch(conditions, WitnessBounds(maxSteps = 4, millis = 5_000, cascadeDepth = 2)).search(target, null, false, "R2")
+        val cannotSearch = assertIs<WitnessResult.CannotSearch>(result)
+        assertEquals(RunBound.CASCADE_DEPTH, cannotSearch.bound)
     }
 
     @Test

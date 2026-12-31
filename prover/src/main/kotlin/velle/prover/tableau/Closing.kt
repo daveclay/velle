@@ -46,6 +46,9 @@ internal enum class ClosingFailure(val label: String) {
     UNREADABLE("a collection or a value could not be read as records and numbers"),
     REJECTED("the evaluator rejected the example"),
     UNEVALUABLE("the evaluator could not decide something about the example"),
+
+    /** The evaluator could not read a part of the conditions at all ([UndecidedCause.UNREADABLE_PART]), so no other branch can be decided either. */
+    UNEVALUABLE_IN_EVERY_BRANCH("the evaluator could not decide something about the example"),
     LIMIT("a limit of the closing step was reached"),
 }
 
@@ -451,7 +454,7 @@ internal class Closer(
             when (evaluator.holds(example, 0, part)) {
                 true -> {}
                 false -> return ClosingOutcome.Failed(ClosingFailure.REJECTED, "part ${index + 1} of the question does not hold for the subject of the example")
-                null -> return ClosingOutcome.Failed(ClosingFailure.UNEVALUABLE, "part ${index + 1} of the question: ${evaluator.why}")
+                null -> return ClosingOutcome.Failed(undecidedFailure(), "part ${index + 1} of the question: ${evaluator.why}")
             }
         }
         for (record in example.records) {
@@ -466,11 +469,15 @@ internal class Closer(
             when (evaluator.holds(example, record.id, constraint.negated)) {
                 true -> {}
                 false -> return ClosingOutcome.Failed(ClosingFailure.REJECTED, "the constraint ${constraint.label} is broken by record #${record.id} (${record.shape})")
-                null -> return ClosingOutcome.Failed(ClosingFailure.UNEVALUABLE, "the constraint ${constraint.label} for record #${record.id}: ${evaluator.why}")
+                null -> return ClosingOutcome.Failed(undecidedFailure(), "the constraint ${constraint.label} for record #${record.id}: ${evaluator.why}")
             }
         }
         return null
     }
+
+    /** The failure for the last answer of null from the evaluator: a part that the evaluator cannot read fails in every branch, and anything else fails in this one. */
+    private fun undecidedFailure(): ClosingFailure =
+        if (evaluator.undecidedCause == UndecidedCause.UNREADABLE_PART) ClosingFailure.UNEVALUABLE_IN_EVERY_BRANCH else ClosingFailure.UNEVALUABLE
 }
 
 /**

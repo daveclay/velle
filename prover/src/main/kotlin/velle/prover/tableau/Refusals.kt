@@ -87,6 +87,15 @@ enum class RefusalKind(val word: String) {
     SAFE("safe"),
 }
 
+/** What kept the tableau from telling, for a finding of [RefusalKind.COULD_NOT_TELL] whose cause the checker acts on. */
+enum class CouldNotTellCause {
+    /** A path through the consequences, or a run of the transaction in the witness search, went deeper in the cascade than the cascade limit allows. */
+    CASCADE_LIMIT,
+
+    /** The tableau found an error, but a firing that may still be waiting to run in the same transaction moves what the constraint reads. */
+    FIRING_MAY_BE_WAITING,
+}
+
 /** One answer: the rule [rule], the constraint [constraint], and the write [write] that moves the constraint. */
 data class RefusalFinding(
     val rule: String,
@@ -133,6 +142,8 @@ data class RefusalFinding(
     val suspected: RefusalKind? = null,
     /** The refused inputs described as conditions, when the question could list them. Null when no list was made. */
     val refusedCases: RefusedCases? = null,
+    /** For [RefusalKind.COULD_NOT_TELL]: what kept the tableau from telling, when the checker acts on the cause. Null for every other cause and every other kind. */
+    val couldNotTellCause: CouldNotTellCause? = null,
 )
 
 /**
@@ -431,6 +442,7 @@ class Refusals(
                 !isError -> finding
                 else -> finding.copy(
                     kind = RefusalKind.COULD_NOT_TELL,
+                    couldNotTellCause = if (result is WitnessResult.CannotSearch && result.bound == RunBound.CASCADE_DEPTH) CouldNotTellCause.CASCADE_LIMIT else null,
                     suspected = finding.kind,
                     witnessSearch = result,
                     reason = demotedReason(finding, result),
@@ -549,7 +561,7 @@ class Refusals(
             else -> {
                 // A consequence or a sibling that only helps cannot make the rule unsafe, but can change a refused state into an accepted one, so the tree decides the findings that the single write leaves open.
                 val single = answer(ctx, constraint.label, constraint, moves)
-                val left = single.kind == RefusalKind.ERROR || single.kind == RefusalKind.REFUSED_AT_END || (single.kind == RefusalKind.COULD_NOT_TELL && waitingMark in single.reason)
+                val left = single.kind == RefusalKind.ERROR || single.kind == RefusalKind.REFUSED_AT_END || (single.kind == RefusalKind.COULD_NOT_TELL && single.couldNotTellCause == CouldNotTellCause.FIRING_MAY_BE_WAITING)
                 if ((onlyHelps.intersect(cascadeOf(ruleName)).isNotEmpty() || withSiblings) && left) followCascade(ctx, constraint, withSiblings) else single
             }
         }
@@ -1244,6 +1256,7 @@ class Refusals(
         val exit = if (ctx.decl.trigger.exit) " The rule fires when a record leaves a state or is deleted, so the question assumes nothing about the record that the rule reads." else ""
         val error = finding.copy(
             kind = RefusalKind.SCHEDULED_ERROR,
+            couldNotTellCause = null,
             reason = "The rule names a schedule, so a tick fires the rule with nobody waiting for the answer. A firing for a record that meets the condition of the rule on settled books can leave a state that the constraint refuses, " +
                 "and no rule that the rule sets off changes what the constraint reads, so the transaction of the tick can end in that state. A refused firing comes back at every tick until someone fixes the record or the spec.$exit",
             attention = null, inputCondition = null, ranges = emptyList(), complementWitness = null, complementCheck = null, someFiringSucceeds = true,
@@ -1258,7 +1271,7 @@ class Refusals(
     private fun cutByConsequence(ctx: RuleContext, finding: RefusalFinding, movers: Set<String>, kinds: Set<RefusalKind>): RefusalFinding {
         val followed = movers.intersect(cascadeOf(ctx.name)).sorted()
         if (followed.isEmpty() || finding.kind !in kinds) return finding
-        return finding.copy(kind = RefusalKind.COULD_NOT_TELL, reason = "A rule that the rule sets off (${followed.joinToString(", ")}) also moves what the constraint reads, and the first version does not follow the consequence of this write, so the path is cut here.",
+        return finding.copy(kind = RefusalKind.COULD_NOT_TELL, couldNotTellCause = null, reason = "A rule that the rule sets off (${followed.joinToString(", ")}) also moves what the constraint reads, and the first version does not follow the consequence of this write, so the path is cut here.",
             witness = null, witnessExample = null, witnessCheck = null, complementCheck = null, runCheck = null, runReport = null, complementRunCheck = null, complementRunReport = null,
             attention = null, inputCondition = null, ranges = emptyList(), complementWitness = null)
     }
@@ -1834,9 +1847,9 @@ class Refusals(
         val startingFacts = if (leftItsCondition) listOf(normalize(Not(ctx.trigger))) else emptyList()
         work.addFirst(Node(afterFirst, startingFacts, decisions, listOf("${ctx.name} fires for the record that the rule is about"), first.planned))
         var count = 0
-        fun cut(words: List<String>, why: String) {
+        fun cut(words: List<String>, why: String, cause: CouldNotTellCause? = null) {
             count++
-            answers += cutAnswer(words, why)
+            answers += cutAnswer(words, why, cause)
         }
         while (work.isNotEmpty()) {
             if (count > pathCap) throw Unsupported("the tree has more than $pathCap paths, and the tree stops at that bound")
@@ -1864,7 +1877,7 @@ class Refusals(
             if (!fireOk) continue
             val fireWords = node.words + "${decision.rule} fires for $who"
             if (decision.depth > depthBound) {
-                cut(fireWords, "${decision.rule} could fire for $who as commit ${decision.depth} of the cascade, and the tree follows at most $depthBound commits")
+                cut(fireWords, "${decision.rule} could fire for $who as commit ${decision.depth} of the cascade, and the tree follows at most $depthBound commits", CouldNotTellCause.CASCADE_LIMIT)
                 continue
             }
             try {
@@ -1881,10 +1894,10 @@ class Refusals(
         return Tree(answers, followed, siblings, firstWrite)
     }
 
-    /** The answer for a path that the tree cannot follow further: "could not tell", with the reason [why]. */
-    private fun cutAnswer(words: List<String>, why: String): PathAnswer {
+    /** The answer for a path that the tree cannot follow further: "could not tell", with the reason [why] and the cause [cause] when the checker acts on the cause. */
+    private fun cutAnswer(words: List<String>, why: String, cause: CouldNotTellCause? = null): PathAnswer {
         val verdict = Verdict.CouldNotTell("the path is cut: $why")
-        return PathAnswer(words.joinToString("; "), verdict) { verdict }
+        return PathAnswer(words.joinToString("; "), verdict, cause) { verdict }
     }
 
     /** The answer for a path of the tree that has no decision left: whether the state that the path ends in can meet the forbidden configuration. */
@@ -1939,10 +1952,17 @@ class Refusals(
     private fun modeled(ctx: RuleContext, tree: Tree): Set<String> =
         if (tree.siblings.isEmpty()) emptySet() else (listOf(ctx.name) + tree.siblings).flatMap { setOf(it) + cascadeOf(it) }.toSet()
 
-    /** One path through a consequence: the words for the path, the answer to "can the end state be forbidden", and the question "can the end state be allowed", asked only when needed. */
-    private class PathAnswer(val words: String, val forbidden: Verdict, allowedQuestion: () -> Verdict) {
+    /**
+     * One path through a consequence: the words for the path, the answer to "can the end state be forbidden", the cause of a path that the tree cut when the checker acts on
+     * the cause, and the question "can the end state be allowed", asked only when needed.
+     */
+    private class PathAnswer(val words: String, val forbidden: Verdict, val cutCause: CouldNotTellCause? = null, allowedQuestion: () -> Verdict) {
         val allowed: Verdict by lazy(allowedQuestion)
     }
+
+    /** The cause of a "could not tell" over [paths]: the cause of the first path that cut, among the paths that [undecidedWhy] tells of. */
+    private fun undecidedCause(paths: List<PathAnswer>): CouldNotTellCause? =
+        paths.filter { path -> path.forbidden !is Verdict.Contradictory }.firstNotNullOfOrNull { path -> path.cutCause }
 
     /** One path through the consequences: [words] say where the path goes, and [verdict] is what the tableau said of the path. */
     private data class PathVerdict(val words: String, val verdict: Verdict)
@@ -1978,7 +1998,8 @@ class Refusals(
         }
         if (errors.isNotEmpty()) return errors.firstOrNull { it.runCheck?.status == CheckOutcome.Status.AGREED } ?: errors.first()
         if (paths.all { it.forbidden is Verdict.Contradictory }) return safeOverPaths(ctx, constraint, write, followed, paths)
-        return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState)
+        return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState,
+            couldNotTellCause = undecidedCause(paths))
     }
 
     /**
@@ -1990,7 +2011,8 @@ class Refusals(
         val open = paths.first { it.forbidden !is Verdict.Contradictory }
         val why = if (open.forbidden is Verdict.Possible) "the tableau found a state in which the path where ${open.words} ends in the forbidden configuration"
         else undecidedWhy(listOf(PathVerdict(open.words, open.forbidden))).trim()
-        return RefusalFinding(ctx.name, constraint.label, write, if (open.forbidden is Verdict.Possible) RefusalKind.REFUSED_AT_END else RefusalKind.COULD_NOT_TELL, why, readState = ctx.readState)
+        if (open.forbidden is Verdict.Possible) return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.REFUSED_AT_END, why, readState = ctx.readState)
+        return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, why, readState = ctx.readState, couldNotTellCause = open.cutCause)
     }
 
     private fun safeOverPaths(ctx: RuleContext, constraint: StoredRecordConstraint, write: String, followed: List<String>, paths: List<PathAnswer>) =
@@ -2008,7 +2030,8 @@ class Refusals(
         val forbidden = paths.firstNotNullOfOrNull { pathAnswer -> (pathAnswer.forbidden as? Verdict.Possible)?.let { found -> PossiblePath(pathAnswer.words, found) } }
         if (forbidden == null) {
             if (paths.all { it.forbidden is Verdict.Contradictory }) return safeOverPaths(ctx, constraint, write, followed, paths)
-            return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState)
+            return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState,
+                couldNotTellCause = undecidedCause(paths))
         }
         val allowed = paths.firstNotNullOfOrNull { pathAnswer -> (pathAnswer.allowed as? Verdict.Possible)?.let { ok -> PossiblePath(pathAnswer.words, ok) } }
         val (forbiddenPath, found) = forbidden
@@ -2053,15 +2076,13 @@ class Refusals(
         if (waiting.isEmpty()) return finding
         return finding.copy(
             kind = RefusalKind.COULD_NOT_TELL,
-            reason = "Every firing of the rule that the tableau followed ends the transaction in a state that the constraint refuses. However, ${waiting.joinToString(", ")} $waitingMark in the same transaction, " +
+            couldNotTellCause = CouldNotTellCause.FIRING_MAY_BE_WAITING,
+            reason = "Every firing of the rule that the tableau followed ends the transaction in a state that the constraint refuses. However, ${waiting.joinToString(", ")} may still be waiting to run in the same transaction, " +
                 "and ${if (waiting.size == 1) "that rule moves" else "those rules move"} what the constraint reads, so the tableau cannot tell whether a later firing changes the state back.",
             witness = null, witnessExample = null, witnessCheck = null, complementCheck = null, runCheck = null, runReport = null,
             complementRunCheck = null, complementRunReport = null, attention = null, inputCondition = null, ranges = emptyList(), complementWitness = null,
         )
     }
-
-    /** The words in the reason of a finding that a firing which may still be waiting turned into "could not tell". */
-    private val waitingMark = "may still be waiting to run"
 
     /** For each rule, the rules that may still have a firing to run after a firing of the rule (see [waitingFor]). */
     private val waitingRulesOfRule = KeptAnswers<RuleQuestion, Set<String>>()

@@ -27,6 +27,7 @@ import velle.prover.conditions.UnresolvedValue
 import velle.prover.conditions.Value
 import velle.prover.conditions.mayBeAbsent
 import velle.prover.tableau.Blocker
+import velle.prover.tableau.LimitationKind
 import velle.prover.tableau.Linearizer
 import velle.prover.tableau.Tableau
 import velle.prover.tableau.Verdict
@@ -124,15 +125,20 @@ object Inventory {
             is Verdict.NoClashFound -> {
                 val collections = collectionsOf(verdict.branch)
                 for (blocker in verdict.blockers) for (tag in tagsOf(blocker, collections)) add(tag, blocker.said)
-                for (text in verdict.limitations) {
-                    add(Tag(Blocking.OTHER, if ("whole-number" in text) "no whole-number witness" else if ("!=" in text) "too many != comparisons" else "no witness for the comparisons"), text)
-                }
+                for (limitation in verdict.limitations) add(Tag(Blocking.OTHER, detailOf(limitation.kind)), limitation.said)
                 if (out.isEmpty()) add(Tag(Blocking.OTHER, "no blocking condition was recorded"), "no blocking condition was recorded")
             }
             is Verdict.CouldNotTell -> add(Tag(Blocking.OTHER, "the search hit a limit"), "the tableau could not tell: ${verdict.why}")
             else -> {}
         }
         return out
+    }
+
+    /** The detail that the inventory shows for a limitation of the kind [kind]. */
+    private fun detailOf(kind: LimitationKind): String = when (kind) {
+        LimitationKind.NO_WHOLE_NUMBER_VALUES -> "no whole-number witness"
+        LimitationKind.TOO_MANY_DISEQUALITIES -> "too many != comparisons"
+        LimitationKind.NO_WHOLE_SECOND_VALUES, LimitationKind.NO_VALUES -> "no witness for the comparisons"
     }
 
     // ── Sorting one condition ───────────────────────────────────────────────

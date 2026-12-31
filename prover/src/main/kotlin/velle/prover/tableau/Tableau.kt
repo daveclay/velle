@@ -812,7 +812,7 @@ private class Search(
                 lastFailure = outcome
                 if (collected != null) cutWhy = cutWhy ?: "the closing step could not build an example for a branch (${outcome.kind.label})"
                 // A part that the evaluator cannot read, or a value that cannot be chosen, is the same in every branch, so another branch cannot help.
-                if (outcome.kind == ClosingFailure.UNEVALUABLE && ("unresolved" in outcome.why || "was not resolved" in outcome.why || "not implemented" in outcome.why || "could not be expanded" in outcome.why)) throw StopClosing()
+                if (outcome.kind == ClosingFailure.UNEVALUABLE_IN_EVERY_BRANCH) throw StopClosing()
                 if (outcome.kind == ClosingFailure.INFEASIBLE || outcome.kind == ClosingFailure.NO_WITNESS) deepenable = true
                 if (branch.extraMembers < extraCap) return addMembers(branch, closer)
                 return null
@@ -1061,8 +1061,8 @@ private class Search(
     // ── The answer ──────────────────────────────────────────────────────────
 
     /** What the tableau does not understand exactly about a finished branch. The branch is exact when [opaque] is empty. */
-    private class Findings(val everything: List<Condition>, val blockers: List<Blocker>, val limitations: List<String>) {
-        val opaque: List<String> = (blockers.map { it.said } + limitations).distinct()
+    private class Findings(val everything: List<Condition>, val blockers: List<Blocker>, val limitations: List<Limitation>) {
+        val opaque: List<String> = (blockers.map { it.said } + limitations.map { limitation -> limitation.said }).distinct()
     }
 
     private fun findings(branch: Branch): Findings {
