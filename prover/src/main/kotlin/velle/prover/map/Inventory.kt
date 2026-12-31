@@ -67,6 +67,15 @@ data class BlockedQuestion(val category: Blocking, val question: String, val fac
 /** A category together with a short phrase that says what kind of condition in the category it is. */
 private data class Tag(val category: Blocking, val detail: String)
 
+/** One of the four questions of a pair: its [label] in words, the [answer] the map gave, and the [parts] that the question asks can all hold. */
+private data class PairQuestion(val label: String, val answer: Answer, val parts: List<Condition>)
+
+/** One condition that blocks a question: the [text] of the condition, and the [detail] that says what kind of condition it is. */
+private data class BlockingCondition(val text: String, val detail: String)
+
+/** One kind of condition, by its [detail], that blocks an open question of [pair]. */
+private data class KindInPair(val detail: String, val pair: BlockedPair)
+
 /**
  * Lists, for every pair of refinements that the map leaves "not settled", what blocks the open questions of the pair.
  * Each open question is asked again, and each condition that the tableau did not reason about exactly is sorted into one
@@ -88,17 +97,17 @@ object Inventory {
         fun inside(name: String) = conditions.expanded(InRefinement(subject, name))
         fun outside(name: String) = conditions.expanded(Not(InRefinement(subject, name)))
         val questions = listOf(
-            Triple("${pair.refinementA} and ${pair.refinementB} together", pair.both, listOf(inside(pair.refinementA), inside(pair.refinementB))),
-            Triple("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB, listOf(inside(pair.refinementA), outside(pair.refinementB))),
-            Triple("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, listOf(inside(pair.refinementB), outside(pair.refinementA))),
-            Triple("outside both", pair.neither, listOf(outside(pair.refinementA), outside(pair.refinementB))),
+            PairQuestion("${pair.refinementA} and ${pair.refinementB} together", pair.both, listOf(inside(pair.refinementA), inside(pair.refinementB))),
+            PairQuestion("${pair.refinementA} outside ${pair.refinementB}", pair.aNotB, listOf(inside(pair.refinementA), outside(pair.refinementB))),
+            PairQuestion("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, listOf(inside(pair.refinementB), outside(pair.refinementA))),
+            PairQuestion("outside both", pair.neither, listOf(outside(pair.refinementA), outside(pair.refinementB))),
         )
         val blocked = mutableListOf<BlockedQuestion>()
         for ((label, answer, parts) in questions) {
             if (answer.fact != Fact.NOT_SETTLED) continue
             val factsByCategory = sortedFacts(tableau.canAllHold(base.base, parts))
             for ((category, facts) in factsByCategory) {
-                blocked += BlockedQuestion(category, label, facts.map { it.first }.distinct(), facts.map { it.second }.toSet())
+                blocked += BlockedQuestion(category, label, facts.map { fact -> fact.text }.distinct(), facts.map { fact -> fact.detail }.toSet())
             }
         }
         return BlockedPair(spec, base.base, pair.refinementA, pair.refinementB, textOf(conditions, pair.refinementA), textOf(conditions, pair.refinementB), blocked)
@@ -108,9 +117,9 @@ object Inventory {
         conditions.refinement(name)?.decl?.let { Printer.print(it) }?.replace(Regex("\\s+"), " ")?.trim() ?: name
 
     /** For each category that blocks the verdict, the sentences of the conditions in the category, each with the kind of condition. */
-    private fun sortedFacts(verdict: Verdict): Map<Blocking, List<Pair<String, String>>> {
-        val out = linkedMapOf<Blocking, MutableList<Pair<String, String>>>()
-        fun add(tag: Tag, text: String) { out.getOrPut(tag.category) { mutableListOf() } += text to tag.detail }
+    private fun sortedFacts(verdict: Verdict): Map<Blocking, List<BlockingCondition>> {
+        val out = linkedMapOf<Blocking, MutableList<BlockingCondition>>()
+        fun add(tag: Tag, text: String) { out.getOrPut(tag.category) { mutableListOf() } += BlockingCondition(text, tag.detail) }
         when (verdict) {
             is Verdict.NoClashFound -> {
                 val collections = collectionsOf(verdict.branch)
@@ -265,7 +274,7 @@ object Inventory {
         appendLine("| category | kind of condition | pairs |")
         appendLine("|---|---|---|")
         for (category in Blocking.entries) {
-            val kinds = pairs.flatMap { pair -> pair.questionsBlockedBy(category).flatMap { it.details }.distinct().map { it to pair } }.groupBy({ it.first }, { it.second })
+            val kinds = pairs.flatMap { pair -> pair.questionsBlockedBy(category).flatMap { it.details }.distinct().map { detail -> KindInPair(detail, pair) } }.groupBy({ kindInPair -> kindInPair.detail }, { kindInPair -> kindInPair.pair })
             for ((kind, rows) in kinds.entries.sortedByDescending { it.value.size }) appendLine("| ${category.letter} | $kind | ${rows.size} |")
         }
         appendLine()
