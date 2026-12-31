@@ -51,14 +51,18 @@ data class BlockedPair(
     val refinementB: String,
     val aText: String,
     val bText: String,
-    /** For each category, the questions that the category blocks, each with the sentences of the conditions that block it. */
-    val blocking: Map<Blocking, List<BlockedQuestion>>,
+    /** Each open question with a category that blocks it and the sentences of the conditions in that category; a question blocked by several categories is listed once for each. */
+    val blocked: List<BlockedQuestion>,
 ) {
-    val categories: Set<Blocking> get() = blocking.keys
+    /** The categories that block an open question of the pair, in the order first found. */
+    val categories: Set<Blocking> get() = blocked.map { question -> question.category }.toCollection(linkedSetOf())
+
+    /** The open questions that [category] blocks. */
+    fun questionsBlockedBy(category: Blocking): List<BlockedQuestion> = blocked.filter { question -> question.category == category }
 }
 
-/** An open question of a pair (which of the four it is) and the sentences of the conditions in the category that block it. */
-data class BlockedQuestion(val question: String, val facts: List<String>, val details: Set<String> = emptySet())
+/** An open question of a pair (which of the four it is), a category that blocks it, and the sentences of the conditions in the category that block it. */
+data class BlockedQuestion(val category: Blocking, val question: String, val facts: List<String>, val details: Set<String> = emptySet())
 
 /** A category together with a short phrase that says what kind of condition in the category it is. */
 private data class Tag(val category: Blocking, val detail: String)
@@ -89,15 +93,15 @@ object Inventory {
             Triple("${pair.refinementB} outside ${pair.refinementA}", pair.bNotA, listOf(inside(pair.refinementB), outside(pair.refinementA))),
             Triple("outside both", pair.neither, listOf(outside(pair.refinementA), outside(pair.refinementB))),
         )
-        val blocking = linkedMapOf<Blocking, MutableList<BlockedQuestion>>()
+        val blocked = mutableListOf<BlockedQuestion>()
         for ((label, answer, parts) in questions) {
             if (answer.fact != Fact.NOT_SETTLED) continue
             val factsByCategory = sortedFacts(tableau.canAllHold(base.base, parts))
             for ((category, facts) in factsByCategory) {
-                blocking.getOrPut(category) { mutableListOf() } += BlockedQuestion(label, facts.map { it.first }.distinct(), facts.map { it.second }.toSet())
+                blocked += BlockedQuestion(category, label, facts.map { it.first }.distinct(), facts.map { it.second }.toSet())
             }
         }
-        return BlockedPair(spec, base.base, pair.refinementA, pair.refinementB, textOf(conditions, pair.refinementA), textOf(conditions, pair.refinementB), blocking)
+        return BlockedPair(spec, base.base, pair.refinementA, pair.refinementB, textOf(conditions, pair.refinementA), textOf(conditions, pair.refinementB), blocked)
     }
 
     private fun textOf(conditions: Conditions, name: String): String =
@@ -261,7 +265,7 @@ object Inventory {
         appendLine("| category | kind of condition | pairs |")
         appendLine("|---|---|---|")
         for (category in Blocking.entries) {
-            val kinds = pairs.flatMap { pair -> pair.blocking[category].orEmpty().flatMap { it.details }.distinct().map { it to pair } }.groupBy({ it.first }, { it.second })
+            val kinds = pairs.flatMap { pair -> pair.questionsBlockedBy(category).flatMap { it.details }.distinct().map { it to pair } }.groupBy({ it.first }, { it.second })
             for ((kind, rows) in kinds.entries.sortedByDescending { it.value.size }) appendLine("| ${category.letter} | $kind | ${rows.size} |")
         }
         appendLine()
@@ -287,7 +291,7 @@ object Inventory {
         appendLine("- Spec `${pair.spec}`, base shape `${pair.base}`, pair `${pair.refinementA}` and `${pair.refinementB}`.")
         appendLine("  - ${pair.aText}")
         appendLine("  - ${pair.bText}")
-        for (question in pair.blocking.getValue(category).take(2)) {
+        for (question in pair.questionsBlockedBy(category).take(2)) {
             appendLine("  - Open question \"${question.question}\" is blocked by: ${question.facts.take(3).joinToString("; ") { shorten(it) }}")
         }
     }
