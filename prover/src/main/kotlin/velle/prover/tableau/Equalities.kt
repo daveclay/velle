@@ -53,15 +53,24 @@ private enum class TermKind { BOOLEAN, TEXTUAL, RECORD }
  * The two nodes that the condition [condition] says are one record, which is `a == b` or `not (a != b)` about two nodes, or null.
  * Both sides are nodes and so certainly present, which makes the negation of `!=` exactly `==`.
  */
-internal fun sameRecordNodes(condition: Condition): Pair<Placeholder, Placeholder>? {
+internal fun sameRecordNodes(condition: Condition): SameRecordNodes? {
     val (compare, negated) = if (condition is Not) (condition.inner as? Compare) to true else (condition as? Compare) to false
     compare ?: return null
     val equal = if (negated) compare.op == CompareOp.NE else compare.op == CompareOp.EQ
     if (!equal) return null
     val leftNode = (compare.left as? RecordValue)?.record as? Placeholder ?: return null
     val rightNode = (compare.right as? RecordValue)?.record as? Placeholder ?: return null
-    return if (leftNode.id != rightNode.id) leftNode to rightNode else null
+    return if (leftNode.id != rightNode.id) SameRecordNodes(leftNode, rightNode) else null
 }
+
+/** Two different nodes that a condition says are one record. */
+internal data class SameRecordNodes(val firstNode: Placeholder, val secondNode: Placeholder)
+
+/** The word that the term [term] must have: a literal it is tied to, a word of its type, or `true` or `false` for a boolean. */
+internal data class TermWord(val term: Value, val word: String)
+
+/** A term and the first term of its class, which stands for every term with the same value. */
+internal data class TermClass(val term: Value, val representative: Value)
 
 /** The reason that a set of comparisons cannot hold together, kept apart from the sentence so that the set can be made smaller first. */
 private sealed interface Conflict {
@@ -229,10 +238,10 @@ internal class EqualityReasoning(
     val limitation: String? get() = result.limitation
 
     /** The value that each term must have, for the terms in a class that holds a literal or has few possible words. A boolean is the word `true` or `false`. */
-    fun words(): Map<Value, String> = result.words
+    fun words(): List<TermWord> = result.words.map { (term, word) -> TermWord(term, word) }
 
     /** The first term of the class of each term, so that two terms with one value share one entry. */
-    fun classes(): Map<Value, Value> = result.classes
+    fun classes(): List<TermClass> = result.classes.map { (term, representative) -> TermClass(term, representative) }
 
     // ── Solving ─────────────────────────────────────────────────────────────
 

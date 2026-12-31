@@ -693,7 +693,7 @@ private class Search(
     /** Two records that an equality says are one record are made one node, which lets every fact about either record meet the other. */
     private fun mergeRule(branch: Branch): Round {
         val same = branch.entries().firstNotNullOfOrNull { (_, entry) -> sameRecordNodes(entry.cond) } ?: return Round.Proceed(branch)
-        val merge = { copy: Branch -> copy.merge(same.first.id, same.second.id) }
+        val merge = { copy: Branch -> copy.merge(same.firstNode.id, same.secondNode.id) }
         return roundStep(branch, merge, again = { true })
     }
 
