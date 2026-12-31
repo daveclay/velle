@@ -459,7 +459,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
     /** The reason of a "can" answer that the witness search could not confirm. [claim] says what the tableau's example shows. */
     private fun unconfirmedReason(claim: String, result: WitnessResult): String {
         val stop = when (result) {
-            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.bound}, having expanded ${result.states} states)"
+            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.stop.text}, having expanded ${result.states} states)"
             is WitnessResult.CannotSearch -> "the search could not run (${result.reason})"
             is WitnessResult.Found -> "a witness was found"
         }

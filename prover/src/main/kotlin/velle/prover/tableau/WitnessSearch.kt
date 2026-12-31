@@ -274,16 +274,41 @@ sealed interface WitnessResult {
         }
     }
 
-    /** No witness was found. [bound] names what stopped the search, and [unknown] counts the branches that ended as unknown, by reason. */
-    data class NoWitness(val bound: String, val states: Int, val unknown: ReasonCounts, override val millis: Long) : WitnessResult
+    /** No witness was found. [stop] says what stopped the search, and [unknown] counts the branches that ended as unknown, by reason. */
+    data class NoWitness(val stop: SearchStop, val states: Int, val unknown: ReasonCounts, override val millis: Long) : WitnessResult
 
     /** The search could not be run, with the reason. [bound] is the bound that cut short the runs the reason tells of, or null when no bound did. */
     data class CannotSearch(val reason: String, override val millis: Long, val bound: RunBound? = null) : WitnessResult
 }
 
+/** What stopped a search that found no witness. [text] says the stop in the words of a reason. */
+sealed interface SearchStop {
+    val text: String
+
+    /** The search ran for longer than its time limit of [seconds] seconds. */
+    data class TimeLimit(val seconds: Long) : SearchStop {
+        override val text get() = "the time limit of $seconds seconds"
+    }
+
+    /** The search expanded as many states as its limit of [states] allows. */
+    data class StateLimit(val states: Int) : SearchStop {
+        override val text get() = "the limit of $states states"
+    }
+
+    /** The search left out a sequence that would pass its limit of [steps] steps. */
+    data class StepLimit(val steps: Int) : SearchStop {
+        override val text get() = "the limit of $steps steps"
+    }
+
+    /** The search tried every candidate within its pools: at most [relevantCandidates] values for an act that the example makes relevant, and [otherCandidates] for another. */
+    data class EveryCandidateTried(val relevantCandidates: Int, val otherCandidates: Int) : SearchStop {
+        override val text get() = "every candidate within the pools was tried (at most $relevantCandidates values for an act that the example makes relevant, $otherCandidates for another)"
+    }
+}
+
 fun WitnessResult.summary(): String = when (this) {
     is WitnessResult.Found -> "witness found, $length steps"
-    is WitnessResult.NoWitness -> "no witness within the bound ($bound)"
+    is WitnessResult.NoWitness -> "no witness within the bound (${stop.text})"
     is WitnessResult.CannotSearch -> "cannot search ($reason)"
 }
 
@@ -1042,7 +1067,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         queue.add(Node(root, startTicks, emptyList(), score(root, guide)))
         val seen = hashSetOf(fingerprint(root, startTicks))
         var expanded = 0
-        var stoppedBy: String? = null
+        var stoppedBy: SearchStop? = null
         var skippedAtDepth = false
         var anyMove = false
         var capped = false
@@ -1066,7 +1091,7 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         /** Runs each move from [node], and returns the witness when one meets the target. */
         fun tryMoves(node: Node, moves: List<WitnessMove>): WitnessResult.Found? {
             for (move in moves) {
-                if (elapsed() > bounds.millis) { stoppedBy = "the time limit of ${bounds.millis / 1000} seconds"; break }
+                if (elapsed() > bounds.millis) { stoppedBy = SearchStop.TimeLimit(bounds.millis / 1000); break }
                 when (val outcome = session.runMove(node.books, move)) {
                     is Outcome.Hit -> return found(node, move, outcome)
                     is Outcome.Moved -> enqueue(node, move, outcome)
@@ -1078,8 +1103,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         }
 
         while (queue.isNotEmpty()) {
-            if (elapsed() > bounds.millis) { stoppedBy = "the time limit of ${bounds.millis / 1000} seconds"; break }
-            if (expanded >= bounds.maxStates) { stoppedBy = "the limit of ${bounds.maxStates} states"; break }
+            if (elapsed() > bounds.millis) { stoppedBy = SearchStop.TimeLimit(bounds.millis / 1000); break }
+            if (expanded >= bounds.maxStates) { stoppedBy = SearchStop.StateLimit(bounds.maxStates); break }
             val node = queue.poll()
             if (node.steps.size >= bounds.maxSteps) { skippedAtDepth = true; continue }
             expanded++
@@ -1101,8 +1126,8 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
             val mostCommon = session.unknown.counts().mostCommon()!!.reason
             return WitnessResult.CannotSearch("no transaction could be run: $mostCommon", millis, session.boundOf(mostCommon))
         }
-        val bound = stoppedBy ?: if (skippedAtDepth) "the limit of ${bounds.maxSteps} steps" else "every candidate within the pools was tried (at most ${bounds.relevantCandidates} values for an act that the example makes relevant, ${bounds.otherCandidates} for another)"
-        return WitnessResult.NoWitness(bound, expanded, session.unknown.counts(), millis)
+        val stop = stoppedBy ?: if (skippedAtDepth) SearchStop.StepLimit(bounds.maxSteps) else SearchStop.EveryCandidateTried(bounds.relevantCandidates, bounds.otherCandidates)
+        return WitnessResult.NoWitness(stop, expanded, session.unknown.counts(), millis)
     }
 
     private fun movesFor(books: Example, guide: Guide?, ticks: ScheduleTicks): List<WitnessMove> {

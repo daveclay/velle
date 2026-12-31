@@ -2,9 +2,11 @@ package velle.prover.tableau
 
 import velle.prover.conditions.Conditions
 import velle.prover.loadModel
+import velle.prover.map.RefusalReport
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import velle.Model
@@ -174,6 +176,23 @@ class WitnessSearchTest {
         val findings = ruledFindingsOf(file("mutants/membership/mem-flag-offbyone.velle"), "mem-flag-offbyone")
         val charge = findings.single { it.rule == "ApplyCharge" && it.kind == RefusalKind.SCHEDULED_ERROR }
         assertIs<WitnessResult.Found>(charge.witnessSearch)
+    }
+
+    @Test
+    fun `the witness rule - an error whose witness needs more steps than the limit is could not tell, and carries the step limit as its cause`() {
+        // the witness of ApplyCharge takes at least three steps (the case above), so a limit of one step stops the search
+        val spec = file("mutants/membership/mem-flag-offbyone.velle")
+        val limited = Refusals(spec, WitnessBounds(maxSteps = 1, millis = 8_000)).run("mem-flag-offbyone").findings
+            .single { finding -> finding.rule == "ApplyCharge" && finding.suspected == RefusalKind.SCHEDULED_ERROR }
+        assertEquals(RefusalKind.COULD_NOT_TELL, limited.kind, limited.reason)
+        val noWitness = assertIs<WitnessResult.NoWitness>(limited.witnessSearch)
+        assertEquals(SearchStop.StepLimit(1), noWitness.stop)
+        assertTrue("the limit of 1 steps" in limited.reason, limited.reason)
+        // the report reads the cause, never the words of the reason
+        assertEquals(CouldNotTellCause.WITNESS_STEP_LIMIT, limited.couldNotTellCause)
+        assertTrue(RefusalReport.stoppedBySteps(SpecRefusals("mem-flag-offbyone", listOf(limited), emptyList(), 0)))
+        val confirmed = ruledFindingsOf(spec, "mem-flag-offbyone").single { finding -> finding.rule == "ApplyCharge" && finding.kind == RefusalKind.SCHEDULED_ERROR }
+        assertFalse(RefusalReport.stoppedBySteps(SpecRefusals("mem-flag-offbyone", listOf(confirmed), emptyList(), 0)))
     }
 
     // ── Actors ──
