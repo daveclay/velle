@@ -31,24 +31,31 @@ internal data class UnitCallFact(val call: Call, val fact: Condition)
  * the duration is absent, so the fact then says that both are absent.
  */
 internal object UnitCalls {
-    private val UNITS = mapOf(
-        "weeks" to "weeks", "days" to "days", "hours" to "hours", "minutes" to "minutes", "seconds" to "seconds",
-        "weeksStarted" to "weeks", "daysStarted" to "days", "hoursStarted" to "hours", "minutesStarted" to "minutes",
+    /** One unit function: the [function]'s name, and the [unit] that the function counts, as a duration literal names the unit. */
+    private data class UnitFunction(val function: String, val unit: String)
+
+    private val UNIT_FUNCTIONS = listOf(
+        UnitFunction("weeks", "weeks"), UnitFunction("days", "days"), UnitFunction("hours", "hours"), UnitFunction("minutes", "minutes"),
+        UnitFunction("seconds", "seconds"), UnitFunction("weeksStarted", "weeks"), UnitFunction("daysStarted", "days"),
+        UnitFunction("hoursStarted", "hours"), UnitFunction("minutesStarted", "minutes"),
     )
+
+    /** The unit that the unit function [name] counts, or null when [name] is not a unit function. */
+    private fun unitCountedBy(name: String): String? = UNIT_FUNCTIONS.firstOrNull { unitFunction -> unitFunction.function == name }?.unit
 
     /** The start of the rule name that the definition of a unit call carries as the rule of its entry. */
     const val RULE_PREFIX = "the meaning of "
 
     /** The definition of the unit function [name] in words, for the explanation of a verdict that rests on the definition. */
     fun meaning(name: String): String {
-        val unit = UNITS.getValue(name).removeSuffix("s")
+        val unit = unitCountedBy(name)!!.removeSuffix("s")
         return if (name.endsWith("Started")) "$name counts a part of a $unit as one more $unit, away from zero"
         else "$name counts only the whole ${unit}s in a duration and drops the part of a $unit that is left over"
     }
 
     /** Whether [call] is a call of one of the unit functions over one duration, which the tableau can read exactly. */
     fun isUnit(call: Call): Boolean {
-        if (call.name !in UNITS || call.args.size != 1) return false
+        if (unitCountedBy(call.name) == null || call.args.size != 1) return false
         if (kindOf(call.type ?: return false) != Kind.NUM) return false
         return Linearizer().lin(call.args.single())?.kind == Kind.DURATION
     }
@@ -68,7 +75,7 @@ internal object UnitCalls {
 
     private fun fact(call: Call): Condition {
         val duration = call.args.single()
-        val unit = Literal("duration", "1 ${UNITS.getValue(call.name)}")
+        val unit = Literal("duration", "1 ${unitCountedBy(call.name)!!}")
         val zero = Literal("duration", "0 days")
         val units: Value = call
         val unitsAsDuration: Value = Arithmetic("*", units, unit)
