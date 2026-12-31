@@ -401,6 +401,9 @@ object RefusalReport {
         }
     }
 
+    /** One section of a spec's report on findings: the [kind] of finding it lists, its [title], and the [intro] that explains the kind. */
+    private data class FindingSection(val kind: RefusalKind, val title: String, val intro: String)
+
     fun markdown(refusals: SpecRefusals, allInputs: Boolean = false): String = buildString {
         appendLine("# Refusals: ${refusals.spec}")
         appendLine()
@@ -451,9 +454,9 @@ object RefusalReport {
                     if (suspected.isEmpty()) "No finding of this spec was turned into \"could not tell\" in this way." else "${suspected.size} ${if (suspected.size == 1) "finding was" else "findings were"} turned into \"could not tell\" in this way, and ${if (suspected.size == 1) "is" else "are"} listed under \"Could not tell\".",
             )
         }
-        for ((kind, title, intro) in listOf<Triple<RefusalKind, String, String>>(
-            Triple(RefusalKind.ERROR, "Errors", "For each rule below, every firing ends its transaction in a state that a constraint refuses, on every path through the consequences that the tableau followed, and no rule that may still be waiting to run in the same transaction moves what the constraint reads, so the rule can never succeed. Each error also has a witness: a sequence of transactions from empty books that reaches a firing of the rule, so the error is not a state that no act can produce."),
-            Triple(
+        for ((kind, title, intro) in listOf(
+            FindingSection(RefusalKind.ERROR, "Errors", "For each rule below, every firing ends its transaction in a state that a constraint refuses, on every path through the consequences that the tableau followed, and no rule that may still be waiting to run in the same transaction moves what the constraint reads, so the rule can never succeed. Each error also has a witness: a sequence of transactions from empty books that reaches a firing of the rule, so the error is not a state that no act can produce."),
+            FindingSection(
                 RefusalKind.SCHEDULED_ERROR, "Scheduled rules: a firing can end in a forbidden state",
                 "A rule that names a schedule is fired by a tick with nobody waiting for the answer, and a refused firing comes back at every tick until someone fixes the record or the spec. " +
                     "So the report holds such a rule to the strict test: the rule is an error as soon as one firing can end the transaction in a state that a constraint forbids. " +
@@ -461,8 +464,8 @@ object RefusalReport {
                     "Only the settled end state counts. Each case below has an example from the tableau and a concrete run of the whole transaction on that example, made without the tableau. " +
                     "The books of an example meet the shapes and the constraints and nothing more, so an example may hold a state that no act and no rule can produce.",
             ),
-            Triple(RefusalKind.COULD_NOT_TELL, "Could not tell", "For each rule below, the checker could not decide, and the reason says what stopped the checker. A rule that the tableau suspected of an error, and for which the witness search found no witness, is listed here with the reason that stopped the search."),
-            Triple(RefusalKind.NEVER_FIRES, "Rules that can never fire", "For each rule below, the trigger can never hold, so the rule never fires. This is a different finding from an error."),
+            FindingSection(RefusalKind.COULD_NOT_TELL, "Could not tell", "For each rule below, the checker could not decide, and the reason says what stopped the checker. A rule that the tableau suspected of an error, and for which the witness search found no witness, is listed here with the reason that stopped the search."),
+            FindingSection(RefusalKind.NEVER_FIRES, "Rules that can never fire", "For each rule below, the trigger can never hold, so the rule never fires. This is a different finding from an error."),
         )) {
             if (kind == RefusalKind.COULD_NOT_TELL) refusedAtEnd(refusals, allInputs)
             appendLine()
@@ -641,6 +644,9 @@ object RefusalReport {
         }
     }.trimEnd()
 
+    /** One [item] of the report on one spec, with the name of the [spec]. */
+    private data class InSpec<Item>(val spec: String, val item: Item)
+
     fun index(results: List<SpecRefusals>, notLoaded: List<String> = emptyList(), suffix: String = ""): String = buildString {
         appendLine("# Refusals in the examples")
         appendLine()
@@ -669,26 +675,26 @@ object RefusalReport {
         }
         fun total(kind: RefusalKind) = results.sumOf { it.count(kind) }
         appendLine("| total | ${total(RefusalKind.ERROR)} | ${total(RefusalKind.SCHEDULED_ERROR)} | ${results.sumOf { it.count(Attention.DOOR_GAP) }} | ${results.sumOf { it.count(Attention.MISSING_DOOR_CHECK) }} | ${total(RefusalKind.REFUSED_AT_END) - results.sumOf { it.unexpected.size }} | ${total(RefusalKind.COULD_NOT_TELL)} | ${total(RefusalKind.NEVER_FIRES)} | ${total(RefusalKind.SAFE)} | ${results.sumOf { it.guaranteed.size }} | ${results.sumOf { it.duplicated.size }} | ${results.sumOf { it.allowances.size }} | ${results.sumOf { it.secondRecords.size }} | ${results.sumOf { it.unrefusedPaths.size }} | ${results.sumOf { refusals -> refusals.count(GateAnswer.ERROR) }} | ${results.sumOf { refusals -> refusals.count(GateAnswer.COULD_NOT_TELL) }} | ${results.sumOf { refusals -> refusals.count(FillAnswer.ERROR) + refusals.count(FillAnswer.SCHEDULED_ERROR) }} | ${results.sumOf { refusals -> refusals.count(FillAnswer.REFUSED_AT_END) }} | ${results.sumOf { refusals -> refusals.count(FillAnswer.COULD_NOT_TELL) }} | ${results.sumOf { it.millis }} | ${results.sumOf { it.witnessMillis }} |")
-        val errors = results.flatMap { refusals -> refusals.findings.filter { it.kind == RefusalKind.ERROR }.map { refusals.spec to it } }
+        val errors = results.flatMap { refusals -> refusals.findings.filter { it.kind == RefusalKind.ERROR }.map { item -> InSpec(refusals.spec, item) } }
         appendLine()
         appendLine("## Every error (every firing is refused)")
         appendLine()
         if (errors.isEmpty()) appendLine("None.")
         for ((spec, finding) in errors) appendLine("- $spec: the rule ${finding.rule} against ${finding.constraint}.")
-        val scheduled = results.flatMap { refusals -> refusals.findings.filter { it.kind == RefusalKind.SCHEDULED_ERROR }.map { refusals.spec to it } }
-        val gateErrors = results.flatMap { refusals -> refusals.gates.filter { it.answer == GateAnswer.ERROR }.map { refusals.spec to it } }
+        val scheduled = results.flatMap { refusals -> refusals.findings.filter { it.kind == RefusalKind.SCHEDULED_ERROR }.map { item -> InSpec(refusals.spec, item) } }
+        val gateErrors = results.flatMap { refusals -> refusals.gates.filter { it.answer == GateAnswer.ERROR }.map { item -> InSpec(refusals.spec, item) } }
         appendLine()
         appendLine("## Every write that an undeletable or frozen refinement forbids (one firing meets a member, with a witness)")
         appendLine()
         if (gateErrors.isEmpty()) appendLine("None.")
         for ((spec, gate) in gateErrors) appendLine("- $spec: the rule ${gate.rule}, through ${gate.write}, against ${if (gate.kind == GateKind.UNDELETABLE) "undeletable" else "frozen"} ${gate.refinement}.")
-        val gateSuspected = results.flatMap { refusals -> refusals.gates.filter { it.answer == GateAnswer.COULD_NOT_TELL }.map { refusals.spec to it } }
+        val gateSuspected = results.flatMap { refusals -> refusals.gates.filter { it.answer == GateAnswer.COULD_NOT_TELL }.map { item -> InSpec(refusals.spec, item) } }
         appendLine()
         appendLine("## Every write against undeletable or frozen that could not be told (suspected, no witness)")
         appendLine()
         if (gateSuspected.isEmpty()) appendLine("None.")
         for ((spec, gate) in gateSuspected) appendLine("- $spec: the rule ${gate.rule}, through ${gate.write}, against ${if (gate.kind == GateKind.UNDELETABLE) "undeletable" else "frozen"} ${gate.refinement}.")
-        val fillAnswers = results.flatMap { refusals -> refusals.fills.filter { it.answer != FillAnswer.SAFE }.map { refusals.spec to it } }
+        val fillAnswers = results.flatMap { refusals -> refusals.fills.filter { it.answer != FillAnswer.SAFE }.map { item -> InSpec(refusals.spec, item) } }
         appendLine()
         appendLine("## Every required field that a selection may leave empty (not safe)")
         appendLine()
@@ -710,7 +716,7 @@ object RefusalReport {
         appendLine()
         appendLine("## Every input that the door check leaves to the end of the transaction")
         appendLine()
-        val unexpected = results.flatMap { refusals -> refusals.unexpected.map { refusals.spec to it } }
+        val unexpected = results.flatMap { refusals -> refusals.unexpected.map { item -> InSpec(refusals.spec, item) } }
         if (unexpected.isEmpty()) appendLine("None.")
         for ((spec, finding) in unexpected) {
             val range = if (finding.ranges.isEmpty()) "" else " (${finding.ranges.joinToString("; ")})"
