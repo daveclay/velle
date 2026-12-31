@@ -2,6 +2,7 @@ package velle.prover.map
 
 import velle.prover.tableau.Attention
 import velle.prover.tableau.CheckOutcome
+import velle.prover.tableau.CouldNotTellCause
 import velle.prover.tableau.GateAnswer
 import velle.prover.tableau.GateFinding
 import velle.prover.tableau.GateKind
@@ -21,7 +22,8 @@ object RefusalReport {
      * True when some "could not tell" finding was cut because a cascade went deeper than the cascade limit. The reasons only exist as text, so the check
      * looks for the words that the tree and the transaction runner use when they stop at the limit.
      */
-    fun cutByCascade(refusals: SpecRefusals) = refusals.findings.any { it.kind == RefusalKind.COULD_NOT_TELL && "of the cascade, and the" in it.reason }
+    fun cutByCascade(refusals: SpecRefusals) =
+        refusals.findings.any { finding -> finding.kind == RefusalKind.COULD_NOT_TELL && finding.couldNotTellCause == CouldNotTellCause.CASCADE_LIMIT }
 
     /** True when some "could not tell" finding was stopped by the step limit of the witness search, whose reason says "the limit of N steps". */
     fun stoppedBySteps(refusals: SpecRefusals) = refusals.findings.any { it.kind == RefusalKind.COULD_NOT_TELL && Regex("the limit of \\d+ steps").containsMatchIn(it.reason) }

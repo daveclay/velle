@@ -89,6 +89,9 @@ enum class RefusalKind(val word: String) {
 
 /** What kept the tableau from telling, for a finding of [RefusalKind.COULD_NOT_TELL] whose cause the checker acts on. */
 enum class CouldNotTellCause {
+    /** A path through the consequences, or a run of the transaction in the witness search, went deeper in the cascade than the cascade limit allows. */
+    CASCADE_LIMIT,
+
     /** The tableau found an error, but a firing that may still be waiting to run in the same transaction moves what the constraint reads. */
     FIRING_MAY_BE_WAITING,
 }
@@ -439,7 +442,7 @@ class Refusals(
                 !isError -> finding
                 else -> finding.copy(
                     kind = RefusalKind.COULD_NOT_TELL,
-                    couldNotTellCause = null,
+                    couldNotTellCause = if (result is WitnessResult.CannotSearch && result.bound == RunBound.CASCADE_DEPTH) CouldNotTellCause.CASCADE_LIMIT else null,
                     suspected = finding.kind,
                     witnessSearch = result,
                     reason = demotedReason(finding, result),
@@ -1844,9 +1847,9 @@ class Refusals(
         val startingFacts = if (leftItsCondition) listOf(normalize(Not(ctx.trigger))) else emptyList()
         work.addFirst(Node(afterFirst, startingFacts, decisions, listOf("${ctx.name} fires for the record that the rule is about"), first.planned))
         var count = 0
-        fun cut(words: List<String>, why: String) {
+        fun cut(words: List<String>, why: String, cause: CouldNotTellCause? = null) {
             count++
-            answers += cutAnswer(words, why)
+            answers += cutAnswer(words, why, cause)
         }
         while (work.isNotEmpty()) {
             if (count > pathCap) throw Unsupported("the tree has more than $pathCap paths, and the tree stops at that bound")
@@ -1874,7 +1877,7 @@ class Refusals(
             if (!fireOk) continue
             val fireWords = node.words + "${decision.rule} fires for $who"
             if (decision.depth > depthBound) {
-                cut(fireWords, "${decision.rule} could fire for $who as commit ${decision.depth} of the cascade, and the tree follows at most $depthBound commits")
+                cut(fireWords, "${decision.rule} could fire for $who as commit ${decision.depth} of the cascade, and the tree follows at most $depthBound commits", CouldNotTellCause.CASCADE_LIMIT)
                 continue
             }
             try {
@@ -1891,10 +1894,10 @@ class Refusals(
         return Tree(answers, followed, siblings, firstWrite)
     }
 
-    /** The answer for a path that the tree cannot follow further: "could not tell", with the reason [why]. */
-    private fun cutAnswer(words: List<String>, why: String): PathAnswer {
+    /** The answer for a path that the tree cannot follow further: "could not tell", with the reason [why] and the cause [cause] when the checker acts on the cause. */
+    private fun cutAnswer(words: List<String>, why: String, cause: CouldNotTellCause? = null): PathAnswer {
         val verdict = Verdict.CouldNotTell("the path is cut: $why")
-        return PathAnswer(words.joinToString("; "), verdict) { verdict }
+        return PathAnswer(words.joinToString("; "), verdict, cause) { verdict }
     }
 
     /** The answer for a path of the tree that has no decision left: whether the state that the path ends in can meet the forbidden configuration. */
@@ -1949,10 +1952,17 @@ class Refusals(
     private fun modeled(ctx: RuleContext, tree: Tree): Set<String> =
         if (tree.siblings.isEmpty()) emptySet() else (listOf(ctx.name) + tree.siblings).flatMap { setOf(it) + cascadeOf(it) }.toSet()
 
-    /** One path through a consequence: the words for the path, the answer to "can the end state be forbidden", and the question "can the end state be allowed", asked only when needed. */
-    private class PathAnswer(val words: String, val forbidden: Verdict, allowedQuestion: () -> Verdict) {
+    /**
+     * One path through a consequence: the words for the path, the answer to "can the end state be forbidden", the cause of a path that the tree cut when the checker acts on
+     * the cause, and the question "can the end state be allowed", asked only when needed.
+     */
+    private class PathAnswer(val words: String, val forbidden: Verdict, val cutCause: CouldNotTellCause? = null, allowedQuestion: () -> Verdict) {
         val allowed: Verdict by lazy(allowedQuestion)
     }
+
+    /** The cause of a "could not tell" over [paths]: the cause of the first path that cut, among the paths that [undecidedWhy] tells of. */
+    private fun undecidedCause(paths: List<PathAnswer>): CouldNotTellCause? =
+        paths.filter { path -> path.forbidden !is Verdict.Contradictory }.firstNotNullOfOrNull { path -> path.cutCause }
 
     /** One path through the consequences: [words] say where the path goes, and [verdict] is what the tableau said of the path. */
     private data class PathVerdict(val words: String, val verdict: Verdict)
@@ -1988,7 +1998,8 @@ class Refusals(
         }
         if (errors.isNotEmpty()) return errors.firstOrNull { it.runCheck?.status == CheckOutcome.Status.AGREED } ?: errors.first()
         if (paths.all { it.forbidden is Verdict.Contradictory }) return safeOverPaths(ctx, constraint, write, followed, paths)
-        return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState)
+        return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState,
+            couldNotTellCause = undecidedCause(paths))
     }
 
     /**
@@ -2000,7 +2011,8 @@ class Refusals(
         val open = paths.first { it.forbidden !is Verdict.Contradictory }
         val why = if (open.forbidden is Verdict.Possible) "the tableau found a state in which the path where ${open.words} ends in the forbidden configuration"
         else undecidedWhy(listOf(PathVerdict(open.words, open.forbidden))).trim()
-        return RefusalFinding(ctx.name, constraint.label, write, if (open.forbidden is Verdict.Possible) RefusalKind.REFUSED_AT_END else RefusalKind.COULD_NOT_TELL, why, readState = ctx.readState)
+        if (open.forbidden is Verdict.Possible) return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.REFUSED_AT_END, why, readState = ctx.readState)
+        return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, why, readState = ctx.readState, couldNotTellCause = open.cutCause)
     }
 
     private fun safeOverPaths(ctx: RuleContext, constraint: StoredRecordConstraint, write: String, followed: List<String>, paths: List<PathAnswer>) =
@@ -2018,7 +2030,8 @@ class Refusals(
         val forbidden = paths.firstNotNullOfOrNull { pathAnswer -> (pathAnswer.forbidden as? Verdict.Possible)?.let { found -> PossiblePath(pathAnswer.words, found) } }
         if (forbidden == null) {
             if (paths.all { it.forbidden is Verdict.Contradictory }) return safeOverPaths(ctx, constraint, write, followed, paths)
-            return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState)
+            return RefusalFinding(ctx.name, constraint.label, write, RefusalKind.COULD_NOT_TELL, undecidedWhy(paths.map { PathVerdict(it.words, it.forbidden) }), readState = ctx.readState,
+                couldNotTellCause = undecidedCause(paths))
         }
         val allowed = paths.firstNotNullOfOrNull { pathAnswer -> (pathAnswer.allowed as? Verdict.Possible)?.let { ok -> PossiblePath(pathAnswer.words, ok) } }
         val (forbiddenPath, found) = forbidden

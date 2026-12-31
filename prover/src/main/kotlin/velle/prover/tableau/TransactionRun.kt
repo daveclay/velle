@@ -101,6 +101,15 @@ data class BrokenConstraint(val label: String, val records: List<Int>) {
     override fun toString() = "$label: broken by ${records.joinToString(", ") { "#$it" }}"
 }
 
+/** The bounds that cut a transaction run short. */
+enum class RunBound {
+    /** A firing would be a commit deeper in the cascade than the cascade depth allows. */
+    CASCADE_DEPTH,
+
+    /** The cascade has more firings than the run allows. */
+    FIRINGS,
+}
+
 /** What a transaction run ended with. [firings] lists every commit of the run in the order that the commits ran. */
 sealed interface TransactionResult {
     val firings: List<Firing>
@@ -121,8 +130,8 @@ sealed interface TransactionResult {
         val failed: List<FailedFiring> = emptyList(),
     ) : TransactionResult
 
-    /** The run reached a bound before the cascade ended, so the run says nothing about the end state. */
-    data class CutShort(override val firings: List<Firing>, override val queued: List<Firing>, val why: String) : TransactionResult
+    /** The run reached the bound [bound] before the cascade ended, so the run says nothing about the end state. */
+    data class CutShort(override val firings: List<Firing>, override val queued: List<Firing>, val why: String, val bound: RunBound) : TransactionResult
 
     /** The run met something that the run does not do or cannot decide, and stopped. */
     data class CannotRun(override val firings: List<Firing>, override val queued: List<Firing>, val why: String) : TransactionResult
@@ -202,8 +211,8 @@ class TransactionRun(
     /** Raised when the run cannot go on, with the sentence that says why. */
     private class Cannot(why: String) : RuntimeException(why, null, false, false)
 
-    /** Raised when the run reaches a bound. */
-    private class Bound(why: String) : RuntimeException(why, null, false, false)
+    /** Raised when the run reaches the bound [bound]. */
+    private class Bound(why: String, val bound: RunBound) : RuntimeException(why, null, false, false)
 
     /** Runs the transaction that [start] begins on the books [books], which are a settled state. */
     fun run(books: Example, start: TransactionStart): TransactionResult = Run(books).go(start)
@@ -337,7 +346,7 @@ class TransactionRun(
         } catch (cannot: Cannot) {
             TransactionResult.CannotRun(firings.toList(), queued.toList(), cannot.message ?: "the run cannot go on")
         } catch (bound: Bound) {
-            TransactionResult.CutShort(firings.toList(), queued.toList(), bound.message ?: "the run reached a bound")
+            TransactionResult.CutShort(firings.toList(), queued.toList(), bound.message ?: "the run reached a bound", bound.bound)
         }
 
         private fun highestId(example: Example) = example.records.maxOfOrNull { it.id } ?: -1
@@ -400,9 +409,9 @@ class TransactionRun(
         private fun fire(rule: ResolvedRule, id: Int, depth: Int, inherited: Set<Int>) {
             val record = state.record(id) ?: throw Cannot("the rule ${rule.name} fires for record #$id, which is not in the state")
             if (depth > depthBound) {
-                throw Bound("the firing of ${rule.name} for #$id would be commit $depth of the cascade, and the bound is $depthBound commits")
+                throw Bound("the firing of ${rule.name} for #$id would be commit $depth of the cascade, and the bound is $depthBound commits", RunBound.CASCADE_DEPTH)
             }
-            if (firings.size >= firingBound) throw Bound("the cascade has more than $firingBound firings, and the run stops at that bound")
+            if (firings.size >= firingBound) throw Bound("the cascade has more than $firingBound firings, and the run stops at that bound", RunBound.FIRINGS)
             firings += Firing(rule.name, id, record.shape, depth)
             val before = state
             if (runEmptyLoops) checkLoopsRunNoTimes(rule, id, record.shape)
