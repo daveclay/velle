@@ -2,9 +2,11 @@ package velle.prover.tableau
 
 import velle.prover.conditions.Conditions
 import velle.prover.loadModel
+import velle.prover.map.RefusalReport
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import velle.Model
@@ -176,6 +178,23 @@ class WitnessSearchTest {
         assertIs<WitnessResult.Found>(charge.witnessSearch)
     }
 
+    @Test
+    fun `the witness rule - an error whose witness needs more steps than the limit is could not tell, and carries the step limit as its cause`() {
+        // the witness of ApplyCharge takes at least three steps (the case above), so a limit of one step stops the search
+        val spec = file("mutants/membership/mem-flag-offbyone.velle")
+        val limited = Refusals(spec, WitnessBounds(maxSteps = 1, millis = 8_000)).run("mem-flag-offbyone").findings
+            .single { finding -> finding.rule == "ApplyCharge" && finding.suspected == RefusalKind.SCHEDULED_ERROR }
+        assertEquals(RefusalKind.COULD_NOT_TELL, limited.kind, limited.reason)
+        val noWitness = assertIs<WitnessResult.NoWitness>(limited.witnessSearch)
+        assertEquals(SearchStop.StepLimit(1), noWitness.stop)
+        assertTrue("the limit of 1 steps" in limited.reason, limited.reason)
+        // the report reads the cause, never the words of the reason
+        assertEquals(CouldNotTellCause.WITNESS_STEP_LIMIT, limited.couldNotTellCause)
+        assertTrue(RefusalReport.stoppedBySteps(SpecRefusals("mem-flag-offbyone", listOf(limited), emptyList(), 0)))
+        val confirmed = ruledFindingsOf(spec, "mem-flag-offbyone").single { finding -> finding.rule == "ApplyCharge" && finding.kind == RefusalKind.SCHEDULED_ERROR }
+        assertFalse(RefusalReport.stoppedBySteps(SpecRefusals("mem-flag-offbyone", listOf(confirmed), emptyList(), 0)))
+    }
+
     // ── Actors ──
 
     private val staffed = """
@@ -242,5 +261,38 @@ class WitnessSearchTest {
         val target = WitnessTarget("a person exists") { _, _, result -> result.state.records.any { it.shape == "Person" } }
         val found = assertIs<WitnessResult.Found>(search(spec, target, null, scheduled = false, millis = 3_000))
         assertTrue(found.steps.none { it.text.startsWith("seed Person") } && !found.finalStep.startsWith("seed Person"), found.report())
+    }
+
+    // ── A rule that the run cannot follow ──
+
+    /** Two rules whose names share a beginning: the run follows `Apply`, and cannot follow the `for each` block of `ApplyPacking`. */
+    private val rulesSharingABeginning = """
+        shape Gadget { weight: integer }
+        shape Box { gadgets: many Gadget }
+        transient act Use { gadget: one Gadget }
+        transient act Pack { box: one Box }
+        rule Apply when Use { gadget.weight = gadget.weight - 1 }
+        rule ApplyPacking when Pack {
+            for each gadget in box.gadgets {
+                gadget.weight = 0
+            }
+        }
+        """
+
+    /** A target that no transaction meets, so that the search ends by saying why it found nothing. */
+    private val unreachable = WitnessTarget("no transaction meets this target") { _, _, _ -> false }
+
+    @Test
+    fun `a search whose own rule cannot be followed by the run says that the rule cannot be run`() {
+        val result = search(inline(rulesSharingABeginning), unreachable, null, scheduled = false, millis = 2_000, rule = "ApplyPacking")
+        val cannotSearch = assertIs<WitnessResult.CannotSearch>(result, result.report())
+        assertTrue("a rule on the way to the target cannot be run" in cannotSearch.reason && "ApplyPacking" in cannotSearch.reason, cannotSearch.reason)
+    }
+
+    @Test
+    fun `a rule that the run cannot follow does not block the search of another rule whose name the first one begins with`() {
+        // the reason names ApplyPacking, whose name holds the text Apply; the search for Apply reads the rule that the reason is about, not its words
+        val result = search(inline(rulesSharingABeginning), unreachable, null, scheduled = false, millis = 2_000, rule = "Apply")
+        assertIs<WitnessResult.NoWitness>(result, result.report())
     }
 }

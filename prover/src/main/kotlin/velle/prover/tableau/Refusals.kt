@@ -94,6 +94,9 @@ enum class CouldNotTellCause {
 
     /** The tableau found an error, but a firing that may still be waiting to run in the same transaction moves what the constraint reads. */
     FIRING_MAY_BE_WAITING,
+
+    /** The tableau found an error, and the witness search stopped at its limit on steps without finding a witness. */
+    WITNESS_STEP_LIMIT,
 }
 
 /** One answer: the rule [rule], the constraint [constraint], and the write [write] that moves the constraint. */
@@ -442,7 +445,7 @@ class Refusals(
                 !isError -> finding
                 else -> finding.copy(
                     kind = RefusalKind.COULD_NOT_TELL,
-                    couldNotTellCause = if (result is WitnessResult.CannotSearch && result.bound == RunBound.CASCADE_DEPTH) CouldNotTellCause.CASCADE_LIMIT else null,
+                    couldNotTellCause = couldNotTellCauseOf(result),
                     suspected = finding.kind,
                     witnessSearch = result,
                     reason = demotedReason(finding, result),
@@ -452,11 +455,18 @@ class Refusals(
         return Confirmed(out, millis)
     }
 
+    /** The cause that the checker acts on, of a finding that the witness rule turned into "could not tell" because the search ended with [result]; null when the checker acts on none. */
+    private fun couldNotTellCauseOf(result: WitnessResult): CouldNotTellCause? = when {
+        result is WitnessResult.CannotSearch && result.bound == RunBound.CASCADE_DEPTH -> CouldNotTellCause.CASCADE_LIMIT
+        result is WitnessResult.NoWitness && result.stop is SearchStop.StepLimit -> CouldNotTellCause.WITNESS_STEP_LIMIT
+        else -> null
+    }
+
     private fun demotedReason(finding: RefusalFinding, result: WitnessResult): String {
         val suspicion = if (finding.kind == RefusalKind.SCHEDULED_ERROR) "one firing of the rule can end its transaction in a state that the constraint forbids"
         else "every firing of the rule ends its transaction in a state that the constraint forbids"
         val stop = when (result) {
-            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.bound}, having expanded ${result.states} states)"
+            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.stop.text}, having expanded ${result.states} states)"
             is WitnessResult.CannotSearch -> "the search could not run (${result.reason})"
             is WitnessResult.Found -> "a witness was found"
         }
@@ -2571,7 +2581,7 @@ class Refusals(
                 example = sketch, search = result)
         }
         val stop = when (result) {
-            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.bound}, having expanded ${result.states} states)"
+            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.stop.text}, having expanded ${result.states} states)"
             is WitnessResult.CannotSearch -> "the search could not run (${result.reason})"
             is WitnessResult.Found -> "a witness was found"
         }
@@ -2745,7 +2755,7 @@ class Refusals(
             return finding(errorKind ?: neutral, said, decision.sketch, search = result)
         }
         val stop = when (result) {
-            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.bound}, having expanded ${result.states} states)"
+            is WitnessResult.NoWitness -> "the search found none (the search stopped at ${result.stop.text}, having expanded ${result.states} states)"
             is WitnessResult.CannotSearch -> "the search could not run (${result.reason})"
             is WitnessResult.Found -> "a witness was found"
         }

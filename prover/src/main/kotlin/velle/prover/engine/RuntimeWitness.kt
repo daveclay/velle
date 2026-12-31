@@ -8,6 +8,7 @@ import velle.prover.tableau.WitnessResult
 import java.math.BigDecimal
 import java.time.Instant
 import velle.CommitResult
+import velle.GateBreached
 import velle.Model
 import velle.RelType
 import velle.StoredProp
@@ -257,7 +258,7 @@ class RuntimeWitness(private val model: Model) {
             val result = try {
                 system.commit(act.shape, fields, partsOf(act, move.records.drop(1)), actor)
             } catch (gate: VelleRuntimeError) {
-                return Performed.StoppedAtAGate(gate.message.orEmpty())
+                return Performed.StoppedAtAGate.by(gate)
             }
             return when (result) {
                 // A firing behind the act's `after commit` boundary runs in a transaction of its own, and its refusal comes back with the accepted act.
@@ -275,7 +276,7 @@ class RuntimeWitness(private val model: Model) {
             if (refusals.none { refusal -> refusal.rule == rule } && (rejected.report.firings[rule] ?: 0) == 0) LeaverTick.DidNotFire
             else LeaverTick.Fired(Performed.Refused(rejected.message.orEmpty(), refusals))
         } catch (gate: VelleRuntimeError) {
-            LeaverTick.Fired(Performed.StoppedAtAGate(gate.message.orEmpty()))
+            LeaverTick.Fired(Performed.StoppedAtAGate.by(gate))
         }
 
         /**
@@ -286,7 +287,8 @@ class RuntimeWitness(private val model: Model) {
             if (result.afterCommitRejections.isNotEmpty()) return Performed.Refused(result.afterCommitRejections.joinToString("; ") { rejection -> rejection.message },
                 result.afterCommitRejections.map { rejection -> RefusalOfAFiring(rejection.rule, rejection.never) })
             val stoppedAtAGate = result.afterCommitFailures.filter { failure -> failure.cause is VelleRuntimeError }
-            if (stoppedAtAGate.isNotEmpty()) return Performed.StoppedAtAGate(stoppedAtAGate.joinToString("; ") { failure -> failure.message })
+            if (stoppedAtAGate.isNotEmpty()) return Performed.StoppedAtAGate(stoppedAtAGate.joinToString("; ") { failure -> failure.message },
+                stoppedAtAGate.mapNotNull { failure -> refinementOfTheGate(failure.cause) })
             return Performed.Accepted
         }
 
@@ -296,7 +298,7 @@ class RuntimeWitness(private val model: Model) {
         } catch (rejected: TickRejected) {
             Performed.Refused(rejected.message.orEmpty(), rejected.rejections.map { rejection -> RefusalOfAFiring(rejection.rule, rejection.never) })
         } catch (gate: VelleRuntimeError) {
-            Performed.StoppedAtAGate(gate.message.orEmpty())
+            Performed.StoppedAtAGate.by(gate)
         }
 
         /** The parts that arrive with [act], by the closure edge of the act that each one belongs to. */
@@ -405,11 +407,22 @@ private sealed interface LeaverTick {
 /** A firing that a constraint refused: [rule] is null for the act's own transaction, and [constraint] is the constraint's number, counted from 1. */
 private data class RefusalOfAFiring(val rule: String?, val constraint: Int)
 
+/** The refinement whose gate stopped a write or a delete with [error]; null when [error] is another error. */
+private fun refinementOfTheGate(error: Throwable): String? = (error as? GateBreached)?.refinement
+
 /** What the runtime did with one move. */
 private sealed interface Performed {
     data object Accepted : Performed
     data class Refused(val why: String, val refusals: List<RefusalOfAFiring>) : Performed
-    data class StoppedAtAGate(val why: String) : Performed
+    /**
+     * The runtime stopped the transaction with an error: [refinements] names each refinement whose gate stopped a write or a delete (the
+     * compiler's [GateBreached]), and is empty when the error was another one.
+     */
+    data class StoppedAtAGate(val why: String, val refinements: List<String>) : Performed {
+        companion object {
+            fun by(error: VelleRuntimeError) = StoppedAtAGate(error.message.orEmpty(), listOfNotNull(refinementOfTheGate(error)))
+        }
+    }
 
     fun refusedWhy(): String? = when (this) {
         Accepted -> null
@@ -426,7 +439,7 @@ private sealed interface Performed {
             else -> null
         }
         is ExpectedRefusal.ByGate -> when {
-            this is StoppedAtAGate && "'${expected.refinement}'" in why -> null
+            this is StoppedAtAGate && expected.refinement in refinements -> null
             else -> "the runtime does not stop the transaction at the gate of ${expected.refinement} (${refusedWhy() ?: "the runtime accepts the transaction"})"
         }
         ExpectedRefusal.NoRefusal -> refusedWhy()?.let { why -> "the runtime does not accept the transaction ($why)" }

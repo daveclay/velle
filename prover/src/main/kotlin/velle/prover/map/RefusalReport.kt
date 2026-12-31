@@ -18,15 +18,13 @@ import velle.prover.tableau.WitnessResult
 object RefusalReport {
     private fun cell(text: String) = text.replace("|", "\\|").replace("\n", " ")
 
-    /**
-     * True when some "could not tell" finding was cut because a cascade went deeper than the cascade limit. The reasons only exist as text, so the check
-     * looks for the words that the tree and the transaction runner use when they stop at the limit.
-     */
+    /** True when some "could not tell" finding was cut because a cascade went deeper than the cascade limit, as the finding's cause says. */
     fun cutByCascade(refusals: SpecRefusals) =
         refusals.findings.any { finding -> finding.kind == RefusalKind.COULD_NOT_TELL && finding.couldNotTellCause == CouldNotTellCause.CASCADE_LIMIT }
 
-    /** True when some "could not tell" finding was stopped by the step limit of the witness search, whose reason says "the limit of N steps". */
-    fun stoppedBySteps(refusals: SpecRefusals) = refusals.findings.any { it.kind == RefusalKind.COULD_NOT_TELL && Regex("the limit of \\d+ steps").containsMatchIn(it.reason) }
+    /** True when some "could not tell" finding was stopped by the step limit of the witness search, as the finding's cause says. */
+    fun stoppedBySteps(refusals: SpecRefusals) =
+        refusals.findings.any { finding -> finding.kind == RefusalKind.COULD_NOT_TELL && finding.couldNotTellCause == CouldNotTellCause.WITNESS_STEP_LIMIT }
 
     fun summaryLine(refusals: SpecRefusals) =
         "${refusals.spec}: ${refusals.count(RefusalKind.ERROR)} errors, ${refusals.count(RefusalKind.SCHEDULED_ERROR)} scheduled errors, " +
@@ -59,7 +57,7 @@ object RefusalReport {
             }
             is WitnessResult.NoWitness -> if (finding.suspected != null) {
                 appendLine()
-                appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.bound}.")
+                appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.stop.text}.")
                 if (searchResult.unknown.isNotEmpty()) {
                     appendLine("  ${searchResult.unknown.total} branches ended because a transaction could not be run. The most common reasons are:")
                     searchResult.unknown.mostCommon(3).forEach { reasonCount -> appendLine("  - ${reasonCount.count} times: ${cell(reasonCount.reason)}") }
@@ -233,7 +231,7 @@ object RefusalReport {
             }
             is WitnessResult.NoWitness -> {
                 appendLine()
-                appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.bound}.")
+                appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.stop.text}.")
                 if (searchResult.unknown.isNotEmpty()) {
                     appendLine("  ${searchResult.unknown.total} branches ended because a transaction could not be run. The most common reasons are:")
                     searchResult.unknown.mostCommon(3).forEach { reasonCount -> appendLine("  - ${reasonCount.count} times: ${cell(reasonCount.reason)}") }
@@ -302,7 +300,7 @@ object RefusalReport {
             }
             is WitnessResult.NoWitness -> if (fill.suspected != null) {
                 appendLine()
-                appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.bound}.")
+                appendLine("  The witness search ran for ${searchResult.millis} ms and expanded ${searchResult.states} states. It stopped at ${searchResult.stop.text}.")
                 if (searchResult.unknown.isNotEmpty()) {
                     appendLine("  ${searchResult.unknown.total} branches ended because a transaction could not be run. The most common reasons are:")
                     searchResult.unknown.mostCommon(3).forEach { reasonCount -> appendLine("  - ${reasonCount.count} times: ${cell(reasonCount.reason)}") }
