@@ -77,6 +77,11 @@ private data class PathValue(val value: Value) : PathResult
 private data class PathCollection(val from: Value, val relationship: Relationship) : PathResult
 private data class PathFail(val why: String) : PathResult
 
+/** What the source of one binding of a collection reads, or why the source cannot be read. */
+private sealed interface BindingSourceReading
+private data class BindingSourceRead(val source: Source, val elementShape: String, val refinement: String?) : BindingSourceReading
+private data class BindingSourceFailed(val why: String) : BindingSourceReading
+
 /**
  * Turns the conditions of a [Model] into resolved conditions. The resolver never throws on a valid
  * spec: a part that it cannot read becomes an unresolved item that keeps the original text.
@@ -97,8 +102,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         val written = Printer.refExpr(expr)
         return try {
             normalize(ref(expr, basesOf(expr).singleOrNull()))
-        } catch (e: Exception) {
-            UnresolvedCondition(written, "internal error: ${e.message}")
+        } catch (exception: Exception) {
+            UnresolvedCondition(written, "internal error: ${exception.message}")
         }
     }
 
@@ -106,8 +111,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     fun resolveExpr(expr: Expr, subjectShape: String): Condition {
         return try {
             normalize(condition(expr, newScope(Subject(subjectShape))))
-        } catch (e: Exception) {
-            UnresolvedCondition(Printer.expr(expr), "internal error: ${e.message}")
+        } catch (exception: Exception) {
+            UnresolvedCondition(Printer.expr(expr), "internal error: ${exception.message}")
         }
     }
 
@@ -118,8 +123,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     fun resolveValueExpr(expr: Expr, subjectShape: String, refinedAs: String? = null): Value {
         return try {
             normalizeValue(value(expr, newScope(Subject(subjectShape), refinedAs)))
-        } catch (e: Exception) {
-            UnresolvedValue(Printer.expr(expr), "internal error: ${e.message}")
+        } catch (exception: Exception) {
+            UnresolvedValue(Printer.expr(expr), "internal error: ${exception.message}")
         }
     }
 
@@ -128,8 +133,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         val scope = newScope(Subject(shape), refinedAs = shape)
         return try {
             if (boolean) null to normalize(condition(expr, scope)) else normalizeValue(value(expr, scope)) to null
-        } catch (e: Exception) {
-            val why = "internal error: ${e.message}"
+        } catch (exception: Exception) {
+            val why = "internal error: ${exception.message}"
             if (boolean) null to UnresolvedCondition(Printer.expr(expr), why) else UnresolvedValue(Printer.expr(expr), why) to null
         }
     }
@@ -156,35 +161,35 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
 
     // ── Conditions ──────────────────────────────────────────────────────────
 
-    private fun unresolved(e: Expr, why: String) = UnresolvedCondition(Printer.expr(e), why)
+    private fun unresolved(expr: Expr, why: String) = UnresolvedCondition(Printer.expr(expr), why)
 
-    private fun condition(e: Expr, scope: Scope): Condition = when (e) {
-        is BoolLit -> if (e.value) Always else Never
+    private fun condition(expr: Expr, scope: Scope): Condition = when (expr) {
+        is BoolLit -> if (expr.value) Always else Never
         is NotExpr -> {
-            val inner = e.inner
+            val inner = expr.inner
             if (inner is Binary && inner.op == "in") membership(inner, scope, negated = true)
             else Not(condition(inner, scope))
         }
-        is Binary -> when (e.op) {
-            "and" -> and(listOf(condition(e.left, scope), condition(e.right, scope)))
-            "or" -> or(listOf(condition(e.left, scope), condition(e.right, scope)))
-            "in" -> membership(e, scope, negated = false)
-            else -> comparison(e, scope)
+        is Binary -> when (expr.op) {
+            "and" -> and(listOf(condition(expr.left, scope), condition(expr.right, scope)))
+            "or" -> or(listOf(condition(expr.left, scope), condition(expr.right, scope)))
+            "in" -> membership(expr, scope, negated = false)
+            else -> comparison(expr, scope)
         }
-        is IsExpr -> isCondition(e, scope)
+        is IsExpr -> isCondition(expr, scope)
         is ExistsExpr -> {
-            val c = if (e.collection != null) existenceCollection(e.collection!!, scope)
-            else collection(CollectionExpr(listOf(velle.Binding(ShapeForSource(e.shape!!, e.forExpr!!)))), scope)
-            atLeast(1, c)
+            val existsCollection = if (expr.collection != null) existenceCollection(expr.collection!!, scope)
+            else collection(CollectionExpr(listOf(velle.Binding(ShapeForSource(expr.shape!!, expr.forExpr!!)))), scope)
+            atLeast(1, existsCollection)
         }
-        is PathExpr -> pathCondition(e, scope)
+        is PathExpr -> pathCondition(expr, scope)
         // A conditional that is itself a condition: either the condition holds and the then part holds, or the condition does not hold and the else part holds.
         is IfExpr -> {
-            val test = condition(e.condition, scope)
-            or(listOf(and(listOf(test, condition(e.thenExpr, scope))), and(listOf(Not(test), condition(e.elseExpr, scope)))))
+            val test = condition(expr.condition, scope)
+            or(listOf(and(listOf(test, condition(expr.thenExpr, scope))), and(listOf(Not(test), condition(expr.elseExpr, scope)))))
         }
-        is FunCall -> callCondition(e, scope)
-        else -> unresolved(e, "expression form not handled as a condition")
+        is FunCall -> callCondition(expr, scope)
+        else -> unresolved(expr, "expression form not handled as a condition")
     }
 
     /**
@@ -192,23 +197,23 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * `true`, so the call is read as `call == true`, and an absent result does not hold. A call with another type, or with an argument
      * that was not resolved, stays unresolved.
      */
-    private fun callCondition(e: FunCall, scope: Scope): Condition {
-        val call = call(e, scope) as Call
-        call.args.filterIsInstance<UnresolvedValue>().firstOrNull()?.let { return unresolved(e, it.why) }
-        if (call.type != VType.Bool) return unresolved(e, "a call of a function that does not give a boolean, used as a condition")
+    private fun callCondition(expr: FunCall, scope: Scope): Condition {
+        val call = call(expr, scope) as Call
+        call.args.filterIsInstance<UnresolvedValue>().firstOrNull()?.let { return unresolved(expr, it.why) }
+        if (call.type != VType.Bool) return unresolved(expr, "a call of a function that does not give a boolean, used as a condition")
         return Compare(CompareOp.EQ, call, Literal("boolean", "true"))
     }
 
-    private fun pathCondition(e: PathExpr, scope: Scope): Condition {
-        if (e.segs.isEmpty() && e.root.first().isUpperCase()) {
-            return if (e.root in model.refinements || e.root in model.shapes)
-                InRefinement(RecordValue(scope.record(scope.current)), e.root)
-            else unresolved(e, "unknown name '${e.root}'")
+    private fun pathCondition(expr: PathExpr, scope: Scope): Condition {
+        if (expr.segs.isEmpty() && expr.root.first().isUpperCase()) {
+            return if (expr.root in model.refinements || expr.root in model.shapes)
+                InRefinement(RecordValue(scope.record(scope.current)), expr.root)
+            else unresolved(expr, "unknown name '${expr.root}'")
         }
-        return when (val r = path(e, scope)) {
-            is PathValue -> Compare(CompareOp.EQ, r.value, Literal("boolean", "true"))
-            is PathCollection -> unresolved(e, "a collection used as a condition")
-            is PathFail -> unresolved(e, r.why)
+        return when (val pathResult = path(expr, scope)) {
+            is PathValue -> Compare(CompareOp.EQ, pathResult.value, Literal("boolean", "true"))
+            is PathCollection -> unresolved(expr, "a collection used as a condition")
+            is PathFail -> unresolved(expr, pathResult.why)
         }
     }
 
@@ -217,9 +222,9 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * "`x` is present and `x` equals one of the items that are not the literal `none`". An empty list, or a list of only `none`, gives `Never`.
      * `not (x in [...])` is the negation of that reading, which holds when `x` is absent or differs from every item.
      */
-    private fun membership(e: Binary, scope: Scope, negated: Boolean): Condition {
-        val list = e.right as? velle.ListLit ?: return unresolved(e, "'in' with something other than a list")
-        val left = value(e.left, scope)
+    private fun membership(expr: Binary, scope: Scope, negated: Boolean): Condition {
+        val list = expr.right as? velle.ListLit ?: return unresolved(expr, "'in' with something other than a list")
+        val left = value(expr.left, scope)
         val items = list.items.map { value(it, scope) }.filterNot { it.isNone() }
         val holds = and(listOf(Present(left), or(items.map { Compare(CompareOp.EQ, left, it) })))
         return if (negated) Not(holds) else holds
@@ -239,11 +244,11 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
 
     private fun Value.isNone() = this is Literal && kind == "none"
 
-    private fun comparison(e: Binary, scope: Scope): Condition {
-        if (e.op in TEXT_TESTS) return textTest(e, scope)
-        val op = CompareOp.of(e.op) ?: return unresolved(e, "operator '${e.op}' is not handled")
-        val joinedLeft = joinedBesideText(e.left, e.right, scope)
-        val joinedRight = joinedBesideText(e.right, e.left, scope)
+    private fun comparison(expr: Binary, scope: Scope): Condition {
+        if (expr.op in TEXT_TESTS) return textTest(expr, scope)
+        val op = CompareOp.of(expr.op) ?: return unresolved(expr, "operator '${expr.op}' is not handled")
+        val joinedLeft = joinedBesideText(expr.left, expr.right, scope)
+        val joinedRight = joinedBesideText(expr.right, expr.left, scope)
         // A text constant beside a time of day is read as a time of day, as the runtime reads it (`unify` in Velle's Evaluator).
         val left = timeBeside(joinedLeft, joinedRight)
         val right = timeBeside(joinedRight, joinedLeft)
@@ -272,19 +277,19 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * when an operand is absent, which is how the comparison reads a call that is absent. The same call serves `contains` on a `many` of values,
      * which is membership. When an operand was not resolved (a pattern written with pieces, or a collection of records), the whole test stays unresolved.
      */
-    private fun textTest(e: Binary, scope: Scope): Condition {
+    private fun textTest(expr: Binary, scope: Scope): Condition {
         // A literal with pieces beside `matches` is a pattern whose text pieces are characters. Beside `like` the literal stays unresolved.
         // Beside the other tests, the literal is the joined text.
-        val patternOperand = e.op == "matches" || e.op == "like"
-        val left = if (e.left is Interpolation) joined(e.left as Interpolation, scope)
-        else (if (e.op == "contains") valuesField(e.left, scope) else null) ?: value(e.left, scope)
+        val patternOperand = expr.op == "matches" || expr.op == "like"
+        val left = if (expr.left is Interpolation) joined(expr.left as Interpolation, scope)
+        else (if (expr.op == "contains") valuesField(expr.left, scope) else null) ?: value(expr.left, scope)
         val right = when {
-            e.right is Interpolation && e.op == "matches" -> joined(e.right as Interpolation, scope, PATTERN_NAME)
-            e.right is Interpolation && !patternOperand -> joined(e.right as Interpolation, scope)
-            else -> value(e.right, scope)
+            expr.right is Interpolation && expr.op == "matches" -> joined(expr.right as Interpolation, scope, PATTERN_NAME)
+            expr.right is Interpolation && !patternOperand -> joined(expr.right as Interpolation, scope)
+            else -> value(expr.right, scope)
         }
-        (listOf(left, right).firstOrNull { it is UnresolvedValue } as? UnresolvedValue)?.let { return unresolved(e, "operator '${e.op}' on a part that is not resolved: ${it.why}") }
-        return Compare(CompareOp.EQ, Call("operator ${e.op}", listOf(left, right), VType.Bool, false), Literal("boolean", "true"))
+        (listOf(left, right).firstOrNull { it is UnresolvedValue } as? UnresolvedValue)?.let { return unresolved(expr, "operator '${expr.op}' on a part that is not resolved: ${it.why}") }
+        return Compare(CompareOp.EQ, Call("operator ${expr.op}", listOf(left, right), VType.Bool, false), Literal("boolean", "true"))
     }
 
     /**
@@ -292,8 +297,8 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * The runtime makes the text absent when any piece is absent, and otherwise puts the pieces together, which is how a call reads its arguments.
      * Returns an unresolved value when a piece is not resolved.
      */
-    private fun joined(e: Interpolation, scope: Scope, name: String = JOIN_NAME): Value {
-        val parts = e.parts.map { part ->
+    private fun joined(expr: Interpolation, scope: Scope, name: String = JOIN_NAME): Value {
+        val parts = expr.parts.map { part ->
             when (part) {
                 is TextRun -> Literal("text", part.text)
                 is TextPiece -> value(part.expr, scope)
@@ -304,149 +309,152 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
     }
 
     /**
-     * The value of [e] beside [other] in a comparison. A literal with pieces is read as a joined text only when the other side is a text, because
+     * The value of [expr] beside [other] in a comparison. A literal with pieces is read as a joined text only when the other side is a text, because
      * a literal with pieces beside a value of a declared type (a `Regex`) is read as a pattern by the runtime.
      */
-    private fun joinedBesideText(e: Expr, other: Expr, scope: Scope): Value {
-        if (e !is Interpolation) return value(e, scope)
+    private fun joinedBesideText(expr: Expr, other: Expr, scope: Scope): Value {
+        if (expr !is Interpolation) return value(expr, scope)
         val otherType = if (other is Interpolation) VType.Text else typeOf(value(other, scope))?.let { if (it is VType.Optional) it.inner else it }
-        return if (otherType == VType.Text) joined(e, scope) else value(e, scope)
+        return if (otherType == VType.Text) joined(expr, scope) else value(expr, scope)
     }
 
-    /** The field that [e] names when the field is a `many` of plain texts, or null. */
-    private fun valuesField(e: Expr, scope: Scope): Field? =
-        ((e as? PathExpr)?.let { path(it, scope, allowValues = true) } as? PathValue)?.value?.let { it as? Field }?.takeIf { it.type is VType.CollS }
+    /** The field that [expr] names when the field is a `many` of plain texts, or null. */
+    private fun valuesField(expr: Expr, scope: Scope): Field? =
+        ((expr as? PathExpr)?.let { path(it, scope, allowValues = true) } as? PathValue)?.value?.let { it as? Field }?.takeIf { it.type is VType.CollS }
 
     private fun Value.isInteger() = this is Literal && kind == "integer" && text.toLongOrNull() != null
 
-    private fun countCompare(op: CompareOp, c: Collection, k: Long): Condition = when (op) {
-        CompareOp.GT -> atLeast(k + 1, c)
-        CompareOp.GE -> atLeast(k, c)
-        CompareOp.LT -> atMost(k - 1, c)
-        CompareOp.LE -> atMost(k, c)
-        CompareOp.EQ -> if (k == 0L) atMost(0, c) else and(listOf(atLeast(k, c), atMost(k, c)))
-        CompareOp.NE -> if (k == 0L) atLeast(1, c) else or(listOf(atMost(k - 1, c), atLeast(k + 1, c)))
+    private fun countCompare(op: CompareOp, collection: Collection, count: Long): Condition = when (op) {
+        CompareOp.GT -> atLeast(count + 1, collection)
+        CompareOp.GE -> atLeast(count, collection)
+        CompareOp.LT -> atMost(count - 1, collection)
+        CompareOp.LE -> atMost(count, collection)
+        CompareOp.EQ -> if (count == 0L) atMost(0, collection) else and(listOf(atLeast(count, collection), atMost(count, collection)))
+        CompareOp.NE -> if (count == 0L) atLeast(1, collection) else or(listOf(atMost(count - 1, collection), atLeast(count + 1, collection)))
     }
 
     /**
      * `x is held`: some record of a kept shape points at `x` through a required `one` link (Reference §6, "A required reference holds its
      * target"). The test becomes an existence test over the records that point at `x`, one for each field that holds `x`.
      */
-    private fun held(e: IsExpr, scope: Scope): Condition {
-        val subject = value(e.subject, scope)
-        if (subject is UnresolvedValue) return unresolved(e, subject.why)
+    private fun held(expr: IsExpr, scope: Scope): Condition {
+        val subject = value(expr.subject, scope)
+        if (subject is UnresolvedValue) return unresolved(expr, subject.why)
         // Velle's runtime reads `is held` on a value that is not a record, such as a text, as false, because no record points at a value.
-        val shape = shapeOf(subject) ?: return if (typeOf(subject) != null) Never else unresolved(e, "'is held' on something that is not a record")
+        val shape = shapeOf(subject) ?: return if (typeOf(subject) != null) Never else unresolved(expr, "'is held' on something that is not a record")
         val holders = model.holdingFields(shape)
-        val parts = holders.map { h ->
-            atLeast(1, Collection(Related(subject, Relationship(h.shape, h.field, shape, Direction.BACKWARD, false)), h.shape, null))
+        val parts = holders.map { holder ->
+            atLeast(1, Collection(Related(subject, Relationship(holder.shape, holder.field, shape, Direction.BACKWARD, false)), holder.shape, null))
         }
         return or(parts)
     }
 
-    private fun isCondition(e: IsExpr, scope: Scope): Condition = when (e.kind) {
-        "none" -> Not(Present(value(e.subject, scope)))
-        "some" -> Present(value(e.subject, scope))
-        "refinement" -> InRefinement(value(e.subject, scope), e.refinement ?: "?")
-        "held" -> if (readHeld) held(e, scope) else unresolved(e, "'is held' is not read unless the resolver is asked to read it")
-        "empty", "notEmpty" -> {
-            val subject = e.subject
-            val ce = when (subject) {
-                is SetExpr -> subject.collection
-                is PathExpr -> CollectionExpr(listOf(velle.Binding(subject)))
-                else -> null
-            }
-            val isValue = subject is PathExpr && path(subject, scope) is PathValue
-            val subjectValue = if (subject is PathExpr && isValue) (path(subject, scope) as PathValue).value else null
-            val subjectType = subjectValue?.let { typeOf(it) }?.let { if (it is VType.Optional) it.inner else it }
-            val values = valuesField(subject, scope)
-            when {
-                // A `many` of plain texts is empty when it holds no word. The tableau reads the one test as an unknown that it knows the facts of.
-                values != null -> {
-                    val empty = Compare(CompareOp.EQ, Call(EMPTY_NAME, listOf(values), VType.Bool, false), Literal("boolean", "true"))
-                    if (e.kind == "empty") empty else Not(empty)
-                }
-                // The runtime reads `x is empty` on a text as true when the text is absent or holds nothing but whitespace.
-                subjectValue != null && subjectType == VType.Text -> {
-                    val blank = Compare(CompareOp.EQ, Call(BLANK_NAME, listOf(subjectValue), VType.Bool, false), Literal("boolean", "true"))
-                    // A text that cannot be absent needs no case for absence.
-                    val canBeAbsent = mayBeAbsent(subjectValue)
-                    when {
-                        e.kind == "empty" -> if (canBeAbsent) or(listOf(Not(Present(subjectValue)), blank)) else blank
-                        else -> if (canBeAbsent) and(listOf(Present(subjectValue), Not(blank))) else Not(blank)
-                    }
-                }
-                ce == null || isValue -> unresolved(e, "emptiness of something that is not a collection of records")
-                e.kind == "empty" -> atMost(0, existenceCollection(ce, scope))
-                else -> atLeast(1, existenceCollection(ce, scope))
-            }
+    private fun isCondition(expr: IsExpr, scope: Scope): Condition = when (expr.kind) {
+        "none" -> Not(Present(value(expr.subject, scope)))
+        "some" -> Present(value(expr.subject, scope))
+        "refinement" -> InRefinement(value(expr.subject, scope), expr.refinement ?: "?")
+        "held" -> if (readHeld) held(expr, scope) else unresolved(expr, "'is held' is not read unless the resolver is asked to read it")
+        "empty", "notEmpty" -> emptiness(expr, scope)
+        else -> unresolved(expr, "'is ${expr.kind}' is not handled")
+    }
+
+    /** `x is empty` and `x is not empty`, on a `many` of plain texts, on a text, or on a collection of records. */
+    private fun emptiness(expr: IsExpr, scope: Scope): Condition {
+        val subject = expr.subject
+        val collectionExpr = when (subject) {
+            is SetExpr -> subject.collection
+            is PathExpr -> CollectionExpr(listOf(velle.Binding(subject)))
+            else -> null
         }
-        else -> unresolved(e, "'is ${e.kind}' is not handled")
+        val isValue = subject is PathExpr && path(subject, scope) is PathValue
+        val subjectValue = if (subject is PathExpr && isValue) (path(subject, scope) as PathValue).value else null
+        val subjectType = subjectValue?.let { typeOf(it) }?.let { if (it is VType.Optional) it.inner else it }
+        val values = valuesField(subject, scope)
+        return when {
+            // A `many` of plain texts is empty when it holds no word. The tableau reads the one test as an unknown that it knows the facts of.
+            values != null -> {
+                val empty = Compare(CompareOp.EQ, Call(EMPTY_NAME, listOf(values), VType.Bool, false), Literal("boolean", "true"))
+                if (expr.kind == "empty") empty else Not(empty)
+            }
+            // The runtime reads `x is empty` on a text as true when the text is absent or holds nothing but whitespace.
+            subjectValue != null && subjectType == VType.Text -> {
+                val blank = Compare(CompareOp.EQ, Call(BLANK_NAME, listOf(subjectValue), VType.Bool, false), Literal("boolean", "true"))
+                // A text that cannot be absent needs no case for absence.
+                val canBeAbsent = mayBeAbsent(subjectValue)
+                when {
+                    expr.kind == "empty" -> if (canBeAbsent) or(listOf(Not(Present(subjectValue)), blank)) else blank
+                    else -> if (canBeAbsent) and(listOf(Present(subjectValue), Not(blank))) else Not(blank)
+                }
+            }
+            collectionExpr == null || isValue -> unresolved(expr, "emptiness of something that is not a collection of records")
+            expr.kind == "empty" -> atMost(0, existenceCollection(collectionExpr, scope))
+            else -> atLeast(1, existenceCollection(collectionExpr, scope))
+        }
     }
 
     // ── Values ──────────────────────────────────────────────────────────────
 
-    private fun unresolvedValue(e: Expr, why: String) = UnresolvedValue(Printer.expr(e), why)
+    private fun unresolvedValue(expr: Expr, why: String) = UnresolvedValue(Printer.expr(expr), why)
 
-    private fun value(e: Expr, scope: Scope): Value = when (e) {
-        is IntLit -> Literal("integer", e.value.toString())
-        is DecLit -> Literal("decimal", e.text)
-        is TextLit -> Literal("text", e.value)
-        is BoolLit -> Literal("boolean", e.value.toString())
+    private fun value(expr: Expr, scope: Scope): Value = when (expr) {
+        is IntLit -> Literal("integer", expr.value.toString())
+        is DecLit -> Literal("decimal", expr.text)
+        is TextLit -> Literal("text", expr.value)
+        is BoolLit -> Literal("boolean", expr.value.toString())
         NoneLit -> Literal("none", "none")
         EmptyLit -> Literal("empty", "empty")
-        is DurationLit -> Literal("duration", "${e.amount} ${e.unit}")
+        is DurationLit -> Literal("duration", "${expr.amount} ${expr.unit}")
         NowLit -> Now
         TodayLit -> Today
-        is UnaryMinus -> when (val inner = value(e.inner, scope)) {
+        is UnaryMinus -> when (val inner = value(expr.inner, scope)) {
             is Literal -> if (inner.kind == "integer" || inner.kind == "decimal") Literal(inner.kind, "-" + inner.text) else Arithmetic("-", Literal("integer", "0"), inner)
             else -> Arithmetic("-", Literal("integer", "0"), inner)
         }
         is Binary ->
-            if (e.op in setOf("+", "-", "*", "/", "%")) Arithmetic(e.op, value(e.left, scope), value(e.right, scope))
-            else unresolvedValue(e, "operator '${e.op}' in value position")
-        is FunCall -> call(e, scope)
-        is IfExpr -> Conditional(condition(e.condition, scope), value(e.thenExpr, scope), value(e.elseExpr, scope))
-        is Access -> access(e, scope)
+            if (expr.op in setOf("+", "-", "*", "/", "%")) Arithmetic(expr.op, value(expr.left, scope), value(expr.right, scope))
+            else unresolvedValue(expr, "operator '${expr.op}' in value position")
+        is FunCall -> call(expr, scope)
+        is IfExpr -> Conditional(condition(expr.condition, scope), value(expr.thenExpr, scope), value(expr.elseExpr, scope))
+        is Access -> access(expr, scope)
         // `(Shape for expr)` reads the one record of the shape that points at the record. The reader may assume only that the value is a member of the collection of such records.
         is SingularFor -> {
-            val c = collection(CollectionExpr(listOf(velle.Binding(ShapeForSource(e.shape, e.forExpr)))), scope)
-            val source = c.source
-            if (source is UnresolvedSource) UnresolvedValue(Printer.expr(e), source.why) else Latest(c, emptyList(), true)
+            val pointingRecords = collection(CollectionExpr(listOf(velle.Binding(ShapeForSource(expr.shape, expr.forExpr)))), scope)
+            val source = pointingRecords.source
+            if (source is UnresolvedSource) UnresolvedValue(Printer.expr(expr), source.why) else Latest(pointingRecords, emptyList(), true)
         }
-        is AggCall -> when (e.name) {
-            "count" -> Count(collection(e.collection, scope))
-            "sum" -> collection(e.collection, scope).let { c ->
-                val type = e.field?.let { f -> members(c.elementShape)?.get(f)?.type }
-                Sum(c, e.field, type?.let { moneyType(it) })
+        is AggCall -> when (expr.name) {
+            "count" -> Count(collection(expr.collection, scope))
+            "sum" -> collection(expr.collection, scope).let { summed ->
+                val type = expr.field?.let { fieldName -> members(summed.elementShape)?.get(fieldName)?.type }
+                Sum(summed, expr.field, type?.let { moneyType(it) })
             }
-            "latest", "first" -> selection(e, scope)
-            else -> unresolvedValue(e, "'${e.name}' is not handled yet")
+            "latest", "first" -> selection(expr, scope)
+            else -> unresolvedValue(expr, "'${expr.name}' is not handled yet")
         }
         is PathExpr -> when {
-            e.segs.isEmpty() && e.root.first().isUpperCase() -> unresolvedValue(e, "a shape name in value position")
-            else -> when (val r = path(e, scope)) {
-                is PathValue -> r.value
-                is PathCollection -> unresolvedValue(e, "a collection in value position")
-                is PathFail -> unresolvedValue(e, r.why)
+            expr.segs.isEmpty() && expr.root.first().isUpperCase() -> unresolvedValue(expr, "a shape name in value position")
+            else -> when (val pathResult = path(expr, scope)) {
+                is PathValue -> pathResult.value
+                is PathCollection -> unresolvedValue(expr, "a collection in value position")
+                is PathFail -> unresolvedValue(expr, pathResult.why)
             }
         }
-        else -> unresolvedValue(e, "expression form not handled as a value")
+        else -> unresolvedValue(expr, "expression form not handled as a value")
     }
 
     /**
      * A call of a function. The model's function resolver picks the signature that fits the types of the arguments, and the
      * signature gives the type of the result. When the function is unknown, or no signature fits, the call keeps a null type.
      */
-    private fun call(e: FunCall, scope: Scope): Value {
-        val args = e.args.map { value(it, scope) }
-        val function = model.functionScope[e.name] ?: return Call(e.name, args, null, false)
-        val resolverArgs = e.args.indices.map { FunctionResolver.Arg(typeOf(args[it]), FunctionResolver.isConstant(e.args[it])) }
-        val outcome = model.functionResolver.resolve(function, Printer.expr(e), resolverArgs) { Printer.expr(e.args[it]) }
-        val ok = outcome as? FunctionResolver.Outcome.Ok ?: return Call(e.name, args, null, false)
+    private fun call(expr: FunCall, scope: Scope): Value {
+        val args = expr.args.map { value(it, scope) }
+        val function = model.functionScope[expr.name] ?: return Call(expr.name, args, null, false)
+        val resolverArgs = expr.args.indices.map { FunctionResolver.Arg(typeOf(args[it]), FunctionResolver.isConstant(expr.args[it])) }
+        val outcome = model.functionResolver.resolve(function, Printer.expr(expr), resolverArgs) { Printer.expr(expr.args[it]) }
+        val ok = outcome as? FunctionResolver.Outcome.Ok ?: return Call(expr.name, args, null, false)
         val result = (ok.result as? VType.Optional)?.inner ?: ok.result
         if (function is EnumReader && args.size == 1 && args.single() !is UnresolvedValue) return wordReading(function, args.single())
-        return Call(e.name, args, result.takeIf { it != VType.Unknown }, ok.signature.optionalResult)
+        return Call(expr.name, args, result.takeIf { it != VType.Unknown }, ok.signature.optionalResult)
     }
 
     /**
@@ -467,9 +475,9 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * The type of a resolved value, as far as the type is clear from the value alone, and null otherwise. A value that may be
      * absent gets an optional type, so that the function resolver sees the same types that Velle's own type checker sees.
      */
-    private fun typeOf(v: Value): VType? = when (v) {
-        is Field -> v.type
-        is Literal -> when (v.kind) {
+    private fun typeOf(value: Value): VType? = when (value) {
+        is Field -> value.type
+        is Literal -> when (value.kind) {
             "integer" -> VType.Num("integer")
             "decimal" -> VType.Num("decimal")
             "text" -> VType.Text
@@ -481,94 +489,94 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         Now -> VType.DateTimeT
         Today -> VType.DateT
         is Count -> VType.Num("integer")
-        is DerivedValue -> v.field.type
-        is Call -> v.type?.let { if (v.mayBeAbsentWithArguments) VType.Optional(it) else it }
-        is Arithmetic -> arithmeticTypeOf(v)
+        is DerivedValue -> value.field.type
+        is Call -> value.type?.let { if (value.mayBeAbsentWithArguments) VType.Optional(it) else it }
+        is Arithmetic -> arithmeticTypeOf(value)
         else -> null
     }
 
     /** The type of arithmetic on two values whose types are clear: numbers give a decimal, and dates and durations follow Velle's rules. */
-    private fun arithmeticTypeOf(v: Arithmetic): VType? {
-        val leftRead = typeOf(v.left)
-        val rightRead = typeOf(v.right)
+    private fun arithmeticTypeOf(arithmetic: Arithmetic): VType? {
+        val leftRead = typeOf(arithmetic.left)
+        val rightRead = typeOf(arithmetic.right)
         val left = (leftRead as? VType.Optional)?.inner ?: leftRead
         val right = (rightRead as? VType.Optional)?.inner ?: rightRead
-        val plusOrMinus = v.op == "+" || v.op == "-"
+        val plusOrMinus = arithmetic.op == "+" || arithmetic.op == "-"
         val result = when {
             left is VType.Num && right is VType.Num -> VType.Num("decimal")
             plusOrMinus && (left == VType.DateT || left == VType.DateTimeT) && right == VType.DurationT -> left
             plusOrMinus && left == VType.DurationT && right == VType.DurationT -> VType.DurationT
-            v.op == "-" && left == VType.DateT && right == VType.DateT -> VType.DurationT
-            v.op == "-" && left == VType.DateTimeT && right == VType.DateTimeT -> VType.DurationT
-            v.op == "-" && left == VType.TimeT && right == VType.TimeT -> VType.DurationT
+            arithmetic.op == "-" && left == VType.DateT && right == VType.DateT -> VType.DurationT
+            arithmetic.op == "-" && left == VType.DateTimeT && right == VType.DateTimeT -> VType.DurationT
+            arithmetic.op == "-" && left == VType.TimeT && right == VType.TimeT -> VType.DurationT
             else -> null
         } ?: return null
         return if (leftRead is VType.Optional || rightRead is VType.Optional) VType.Optional(result) else result
     }
 
     /** `latest(...)` or `first(...)`: the record of the collection with the greatest or the least ordering keys. */
-    private fun selection(e: AggCall, scope: Scope): Value {
-        val c = collection(e.collection, scope)
-        if (c.source is UnresolvedSource) return UnresolvedValue(Printer.expr(e), (c.source as UnresolvedSource).why)
-        return Latest(c, e.orderBy, e.name == "latest")
+    private fun selection(expr: AggCall, scope: Scope): Value {
+        val selectedFrom = collection(expr.collection, scope)
+        if (selectedFrom.source is UnresolvedSource) return UnresolvedValue(Printer.expr(expr), (selectedFrom.source as UnresolvedSource).why)
+        return Latest(selectedFrom, expr.orderBy, expr.name == "latest")
     }
 
     /** A field read after a value that stands for a record, such as `latest(...).outcome`. */
-    private fun access(e: Access, scope: Scope): Value {
-        val base = value(e.target, scope)
+    private fun access(expr: Access, scope: Scope): Value {
+        val base = value(expr.target, scope)
         if (base is UnresolvedValue) return base
-        var cur: Value = base
-        for ((i, seg) in e.segs.withIndex()) {
-            val shape = shapeOf(cur) ?: return unresolvedValue(e, "'${seg.name}' is read from something that is not a record")
-            val info = members(shape)?.get(seg.name) ?: return unresolvedValue(e, "'$shape' has no member '${seg.name}'")
+        var current: Value = base
+        for (segment in expr.segs) {
+            val shape = shapeOf(current) ?: return unresolvedValue(expr, "'${segment.name}' is read from something that is not a record")
+            val info = members(shape)?.get(segment.name) ?: return unresolvedValue(expr, "'$shape' has no member '${segment.name}'")
             if (relationshipOf(shape, info) != null || info.type is VType.Coll || info.type is VType.CollS) {
-                return unresolvedValue(e, "the path continues into the collection '${seg.name}'")
+                return unresolvedValue(expr, "the path continues into the collection '${segment.name}'")
             }
-            cur = Field(cur, info.owner, seg.name, info.type, info.derived != null)
+            current = Field(current, info.owner, segment.name, info.type, info.derived != null)
         }
-        return cur
+        return current
     }
 
     // ── Paths ───────────────────────────────────────────────────────────────
 
-    private fun shapeOf(v: Value): String? = when (v) {
-        is RecordValue -> v.record.shape
-        is Field -> v.type.instanceShape()
-        is Latest -> v.collection.elementShape
+    private fun shapeOf(value: Value): String? = when (value) {
+        is RecordValue -> value.record.shape
+        is Field -> value.type.instanceShape()
+        is Latest -> value.collection.elementShape
         else -> null
     }
 
     private fun members(shape: String): Map<String, MemberInfo>? =
         if (known(shape)) model.membersOf(shape) else null
 
-    private fun path(p: PathExpr, scope: Scope, allowValues: Boolean = false): PathResult {
+    private fun path(pathExpr: PathExpr, scope: Scope, allowValues: Boolean = false): PathResult {
         val baseAnchor: Anchor
         val names: List<String>
         when {
-            p.root == "this" -> { baseAnchor = scope.subjectAnchor; names = p.segs.map { it.name } }
-            p.root in scope.aliases -> { baseAnchor = scope.aliases.getValue(p.root); names = p.segs.map { it.name } }
-            p.root.first().isUpperCase() -> return PathFail("'${p.root}' is a shape name, not a record")
-            else -> { baseAnchor = scope.current; names = listOf(p.root) + p.segs.map { it.name } }
+            pathExpr.root == "this" -> { baseAnchor = scope.subjectAnchor; names = pathExpr.segs.map { it.name } }
+            pathExpr.root in scope.aliases -> { baseAnchor = scope.aliases.getValue(pathExpr.root); names = pathExpr.segs.map { it.name } }
+            pathExpr.root.first().isUpperCase() -> return PathFail("'${pathExpr.root}' is a shape name, not a record")
+            else -> { baseAnchor = scope.current; names = listOf(pathExpr.root) + pathExpr.segs.map { it.name } }
         }
         val base: Value = RecordValue(scope.record(baseAnchor))
         if (names.isEmpty()) return PathValue(base)
-        var cur: Value = base
-        for ((i, name) in names.withIndex()) {
-            val shape = shapeOf(cur) ?: return PathFail("'$name' is read from something that is not a record")
-            val refinedShape = if (i == 0) scope.refined[baseAnchor] else null
+        var current: Value = base
+        for ((index, name) in names.withIndex()) {
+            val shape = shapeOf(current) ?: return PathFail("'$name' is read from something that is not a record")
+            val refinedShape = if (index == 0) scope.refined[baseAnchor] else null
             val info = refinedShape?.let { members(it)?.get(name) } ?: members(shape)?.get(name) ?: return PathFail("'$shape' has no member '$name'")
-            val last = i == names.lastIndex
-            val rel = relationshipOf(shape, info)
-            if (rel != null) {
-                return if (last) PathCollection(cur, rel) else PathFail("the path continues past the collection '$name'")
+            val last = index == names.lastIndex
+            val relationship = relationshipOf(shape, info)
+            if (relationship != null) {
+                return if (last) PathCollection(current, relationship) else PathFail("the path continues past the collection '$name'")
             }
             if (info.type is VType.CollS) {
                 // A `many` of plain texts may end a path that asks whether the collection is empty or holds a word.
                 if (!(allowValues && last && info.derived == null && (info.type as VType.CollS).name == "text")) return PathFail("'$name' is a collection of values, not of records")
             }
-            cur = Field(cur, info.owner, name, info.type, info.derived != null)
+            current = Field(current, info.owner, name, info.type, info.derived != null)
         }
-        return PathValue(cur)
+        return PathValue(current)
     }
 
     private fun relationshipOf(shape: String, info: MemberInfo): Relationship? {
@@ -594,52 +602,30 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
      * both aliases through the relative element numbering. A count or a sum over several bindings counts pairs, which this layer does
      * not read, so [collection] leaves that case unresolved.
      */
-    private fun existenceCollection(c: CollectionExpr, scope: Scope): Collection = nested(c, scope, scope.current)
+    private fun existenceCollection(collectionExpr: CollectionExpr, scope: Scope): Collection = nested(collectionExpr, scope, scope.current)
 
-    private fun nested(c: CollectionExpr, scope: Scope, sourceCurrent: Anchor): Collection {
-        if (c.bindings.size <= 1) return collection(c, scope, sourceCurrent)
-        val first = CollectionExpr(listOf(c.bindings.first()), null)
-        val head = collection(first, scope, sourceCurrent, rest = c.copy(bindings = c.bindings.drop(1)))
+    private fun nested(collectionExpr: CollectionExpr, scope: Scope, sourceCurrent: Anchor): Collection {
+        if (collectionExpr.bindings.size <= 1) return collection(collectionExpr, scope, sourceCurrent)
+        val first = CollectionExpr(listOf(collectionExpr.bindings.first()), null)
+        val head = collection(first, scope, sourceCurrent, rest = collectionExpr.copy(bindings = collectionExpr.bindings.drop(1)))
         return head
     }
 
-    private fun collection(c: CollectionExpr, scope: Scope, sourceCurrent: Anchor = scope.current, rest: CollectionExpr? = null): Collection {
-        val written = Printer.expr(SetExpr(c))
+    private fun collection(collectionExpr: CollectionExpr, scope: Scope, sourceCurrent: Anchor = scope.current, rest: CollectionExpr? = null): Collection {
+        val written = Printer.expr(SetExpr(collectionExpr))
         val sourceScope = if (sourceCurrent == scope.current) scope else scope.copy(current = sourceCurrent)
-        val binding = c.bindings.singleOrNull() ?: return unresolvedCollection(written, "several bindings in one collection: a count or a sum over pairs is not read")
-        var source: Source
-        val elementShape: String
-        var sourceRefinement: String? = null
-        when (val s = binding.source) {
-            is PathExpr ->
-                if (s.segs.isEmpty() && s.root.first().isUpperCase()) {
-                    if (!known(s.root)) return unresolvedCollection(written, "unknown shape '${s.root}'")
-                    source = AllOf(baseOf(s.root)); elementShape = baseOf(s.root); sourceRefinement = s.root.takeIf { it in model.refinements }
-                } else when (val r = path(s, sourceScope)) {
-                    is PathCollection -> { source = Related(r.from, r.relationship); elementShape = r.relationship.elementShape }
-                    is PathValue -> return unresolvedCollection(written, "'${s.root}' is not a collection")
-                    is PathFail -> return unresolvedCollection(written, r.why)
-                }
-            is ShapeForSource -> {
-                if (!known(s.shape)) return unresolvedCollection(written, "unknown shape '${s.shape}'")
-                val from = value(s.forExpr, sourceScope)
-                val fromShape = shapeOf(from) ?: return unresolvedCollection(written, "'for' needs a record")
-                val matches = singleFieldPointingAt(s.shape, fromShape)
-                if (matches.size != 1) return unresolvedCollection(
-                    written,
-                    if (matches.isEmpty()) "no field of ${s.shape} points at $fromShape" else "several fields of ${s.shape} point at $fromShape: ${matches.joinToString()}",
-                )
-                elementShape = baseOf(s.shape)
-                sourceRefinement = s.shape.takeIf { it in model.refinements }
-                source = Related(from, Relationship(elementShape, matches.single(), fromShape, Direction.BACKWARD, false))
-            }
-            is WalkExpr -> return unresolvedCollection(written, "walks are not handled yet")
-            else -> return unresolvedCollection(written, "collection source not handled")
+        val binding = collectionExpr.bindings.singleOrNull() ?: return unresolvedCollection(written, "several bindings in one collection: a count or a sum over pairs is not read")
+        val reading = when (val read = readBindingSource(binding.source, sourceScope)) {
+            is BindingSourceFailed -> return unresolvedCollection(written, read.why)
+            is BindingSourceRead -> read
         }
+        var source: Source = reading.source
+        val elementShape = reading.elementShape
+        val sourceRefinement = reading.refinement
 
         // A filter that names a refinement of the element's shape as one of its conjuncts reads the refinement's own properties on the element, as Velle's validator does.
         // The conjunct itself still reads as the test that the element is in the refinement, so the refinement adds no test of its own.
-        val readAs = sourceRefinement ?: refinementNamedIn(c.where, elementShape)
+        val readAs = sourceRefinement ?: refinementNamedIn(collectionExpr.where, elementShape)
         // Inside the where, one more collection encloses the place being read, and that collection binds the element.
         val element = Anchor(scope.depth + 1, elementShape)
         val inner = scope.copy(
@@ -648,15 +634,15 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
             refined = readAs?.let { scope.refined + (element to it) } ?: scope.refined,
             aliases = binding.alias?.let { scope.aliases + (it to element) } ?: scope.aliases,
         )
-        var conjuncts = c.where?.let { conjunctsOf(it) } ?: emptyList()
+        var conjuncts = collectionExpr.where?.let { conjunctsOf(it) } ?: emptyList()
         val extra = mutableListOf<Condition>()
         val allOf = source as? AllOf
         if (allOf != null) {
             val base = allOf.shape
-            for ((i, conjunct) in conjuncts.withIndex()) {
+            for ((index, conjunct) in conjuncts.withIndex()) {
                 val correlated = correlation(conjunct, base, scope, inner) ?: continue
                 source = Related(correlated.first, correlated.second)
-                conjuncts = conjuncts.filterIndexed { j, _ -> j != i }
+                conjuncts = conjuncts.filterIndexed { otherIndex, _ -> otherIndex != index }
                 break
             }
         }
@@ -664,6 +650,40 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         val later = rest?.let { atLeast(1, nested(it, inner, sourceCurrent)) }
         val where = and(extra + conjuncts.map { condition(it, inner) } + listOfNotNull(later))
         return Collection(source, elementShape, where.takeUnless { it == Always })
+    }
+
+    /** Reads the source of one binding of a collection: the source of the records, the shape of the records, and the refinement that the source names. */
+    private fun readBindingSource(bindingSource: Expr, sourceScope: Scope): BindingSourceReading = when (bindingSource) {
+        is PathExpr ->
+            if (bindingSource.segs.isEmpty() && bindingSource.root.first().isUpperCase()) readShapeName(bindingSource.root)
+            else when (val pathResult = path(bindingSource, sourceScope)) {
+                is PathCollection -> BindingSourceRead(Related(pathResult.from, pathResult.relationship), pathResult.relationship.elementShape, null)
+                is PathValue -> BindingSourceFailed("'${bindingSource.root}' is not a collection")
+                is PathFail -> BindingSourceFailed(pathResult.why)
+            }
+        is ShapeForSource -> readShapeFor(bindingSource, sourceScope)
+        is WalkExpr -> BindingSourceFailed("walks are not handled yet")
+        else -> BindingSourceFailed("collection source not handled")
+    }
+
+    /** A binding source that is a bare shape or refinement name: every record of the base shape. */
+    private fun readShapeName(name: String): BindingSourceReading {
+        if (!known(name)) return BindingSourceFailed("unknown shape '$name'")
+        return BindingSourceRead(AllOf(baseOf(name)), baseOf(name), name.takeIf { it in model.refinements })
+    }
+
+    /** A binding source `Shape for expr`: the records of the shape that point at the record of `expr` through their one field that can. */
+    private fun readShapeFor(bindingSource: ShapeForSource, sourceScope: Scope): BindingSourceReading {
+        if (!known(bindingSource.shape)) return BindingSourceFailed("unknown shape '${bindingSource.shape}'")
+        val from = value(bindingSource.forExpr, sourceScope)
+        val fromShape = shapeOf(from) ?: return BindingSourceFailed("'for' needs a record")
+        val matches = singleFieldPointingAt(bindingSource.shape, fromShape)
+        if (matches.size != 1) return BindingSourceFailed(
+            if (matches.isEmpty()) "no field of ${bindingSource.shape} points at $fromShape" else "several fields of ${bindingSource.shape} point at $fromShape: ${matches.joinToString()}",
+        )
+        val elementShape = baseOf(bindingSource.shape)
+        val refinement = bindingSource.shape.takeIf { it in model.refinements }
+        return BindingSourceRead(Related(from, Relationship(elementShape, matches.single(), fromShape, Direction.BACKWARD, false)), elementShape, refinement)
     }
 
     /**
@@ -681,16 +701,16 @@ class ConditionResolver(private val model: Model, private val readHeld: Boolean 
         /** The single base shape of a refinement, or the name itself for a base shape or a union. */
     private fun baseOf(name: String): String = if (name in model.refinements) model.basesOf(name).singleOrNull() ?: name else name
 
-    private fun conjunctsOf(e: Expr): List<Expr> =
-        if (e is Binary && e.op == "and") conjunctsOf(e.left) + conjunctsOf(e.right) else listOf(e)
+    private fun conjunctsOf(expr: Expr): List<Expr> =
+        if (expr is Binary && expr.op == "and") conjunctsOf(expr.left) + conjunctsOf(expr.right) else listOf(expr)
 
     /** The fields of [shape] that point at a record of [target], not counting derived fields or inverses. */
     private fun singleFieldPointingAt(shape: String, target: String): List<String> {
         val targetBases = model.basesOf(target)
-        return members(shape).orEmpty().values.filter { m ->
-            val t = m.type.instanceShape()
-            m.inverse == null && m.derived == null && m.type !is VType.Coll && t != null && known(t) &&
-                (t == target || t in targetBases || model.basesOf(t).intersect(targetBases).isNotEmpty())
+        return members(shape).orEmpty().values.filter { member ->
+            val memberShape = member.type.instanceShape()
+            member.inverse == null && member.derived == null && member.type !is VType.Coll && memberShape != null && known(memberShape) &&
+                (memberShape == target || memberShape in targetBases || model.basesOf(memberShape).intersect(targetBases).isNotEmpty())
         }.map { it.name }
     }
 
