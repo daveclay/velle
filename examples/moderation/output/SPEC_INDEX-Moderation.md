@@ -26,6 +26,14 @@ each case below is an executable test.
 
 - ApplyClearDrafts - a new ClearDrafts 
 
+## RetireSellerSpec.kt
+
+- ApplyRetire - a new RetireSeller sets seller.retiring
+
+## SellerSpec.kt
+
+- SweepRetiringDrafts - at the Nightly tick, a Seller 
+
 ## SettlePayoutSpec.kt
 
 - ApplySettle - a new SettlePayout produces a Settlement

@@ -41,6 +41,12 @@ interface RequiredGivens {
     /** Commit ONE new 'ClearDrafts' that enters 'ClearDrafts' at its commit. The act is transient — nothing to return. */
     fun clearDrafts()
 
+    /** Commit ONE new 'RetireSeller' that enters 'RetireSeller' at its commit. The act is transient — nothing to return. */
+    fun retireSeller()
+
+    /** Bring ONE subject into 'Seller' without ticking 'Nightly'; return the subject. */
+    fun sellerForSweepRetiringDrafts(): Seller
+
     /** Commit ONE new 'SettlePayout' that enters 'SettlePayout' at its commit. The act is transient — nothing to return. */
     fun settlePayout()
 

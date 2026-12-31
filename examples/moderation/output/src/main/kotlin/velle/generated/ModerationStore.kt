@@ -17,6 +17,7 @@ import java.time.LocalDate
 data class SellerRow(
     val key: StoreKey,
     val name: String,
+    val retiring: Boolean,
 )
 
 /** One stored Listing row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
@@ -82,6 +83,13 @@ data class DiscardRefusalRow(
     val refusedOn: Instant,
 )
 
+/** One stored Dispute row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
+data class DisputeRow(
+    val key: StoreKey,
+    val listing: Ref.Persisted,
+    val reason: String,
+)
+
 /** One stored Payout row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class PayoutRow(
     val key: StoreKey,
@@ -121,6 +129,7 @@ interface ModerationStore {
     fun reporterNotices(keys: List<StoreKey>): List<ReporterNoticeRow>
     fun discardRecords(keys: List<StoreKey>): List<DiscardRecordRow>
     fun discardRefusals(keys: List<StoreKey>): List<DiscardRefusalRow>
+    fun disputes(keys: List<StoreKey>): List<DisputeRow>
     fun payouts(keys: List<StoreKey>): List<PayoutRow>
     fun settlements(keys: List<StoreKey>): List<SettlementRow>
 
@@ -134,6 +143,7 @@ interface ModerationStore {
     fun allReporterNotices(): List<ReporterNoticeRow>
     fun allDiscardRecords(): List<DiscardRecordRow>
     fun allDiscardRefusals(): List<DiscardRefusalRow>
+    fun allDisputes(): List<DisputeRow>
     fun allPayouts(): List<PayoutRow>
     fun allSettlements(): List<SettlementRow>
 
@@ -142,6 +152,7 @@ interface ModerationStore {
     fun sellerNoticesBySellers(targets: List<Ref.Persisted>): List<SellerNoticeRow>
     fun listingReportsByListings(targets: List<Ref.Persisted>): List<ListingReportRow>
     fun reporterNoticesByReports(targets: List<Ref.Persisted>): List<ReporterNoticeRow>
+    fun disputesByListings(targets: List<Ref.Persisted>): List<DisputeRow>
     fun payoutsBySellers(targets: List<Ref.Persisted>): List<PayoutRow>
 
     // ── candidate reads: one per condition with a testable part ──
@@ -154,6 +165,9 @@ interface ModerationStore {
     /** Serves rule NotifyReporter — `OrphanReport where not (exists ReporterNotice for this)`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun notifyReporterCandidates(): List<ListingReportRow>
+    /** Serves rule SweepRetiringDrafts — `Seller where retiring`.
+     *  Superset contract: any superset of the matching rows is correct. */
+    fun sweepRetiringDraftsCandidates(): List<SellerRow>
     /** Serves never #1 — `Listing where title == ""`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun never1Candidates(): List<ListingRow>
@@ -170,6 +184,7 @@ fun ModerationStore.listingReport(key: StoreKey): ListingReportRow? = listingRep
 fun ModerationStore.reporterNotice(key: StoreKey): ReporterNoticeRow? = reporterNotices(listOf(key)).firstOrNull()
 fun ModerationStore.discardRecord(key: StoreKey): DiscardRecordRow? = discardRecords(listOf(key)).firstOrNull()
 fun ModerationStore.discardRefusal(key: StoreKey): DiscardRefusalRow? = discardRefusals(listOf(key)).firstOrNull()
+fun ModerationStore.dispute(key: StoreKey): DisputeRow? = disputes(listOf(key)).firstOrNull()
 fun ModerationStore.payout(key: StoreKey): PayoutRow? = payouts(listOf(key)).firstOrNull()
 fun ModerationStore.settlement(key: StoreKey): SettlementRow? = settlements(listOf(key)).firstOrNull()
 fun ModerationStore.listingsBySeller(target: Ref.Persisted): List<ListingRow> =
@@ -180,6 +195,8 @@ fun ModerationStore.listingReportsByListing(target: Ref.Persisted): List<Listing
     listingReportsByListings(listOf(target))
 fun ModerationStore.reporterNoticesByReport(target: Ref.Persisted): List<ReporterNoticeRow> =
     reporterNoticesByReports(listOf(target))
+fun ModerationStore.disputesByListing(target: Ref.Persisted): List<DisputeRow> =
+    disputesByListings(listOf(target))
 fun ModerationStore.payoutsBySeller(target: Ref.Persisted): List<PayoutRow> =
     payoutsBySellers(listOf(target))
 
@@ -188,6 +205,7 @@ class ModerationStoreQuestions(model: Model) {
     val draftCandidates = QTemplate.of(model, "Listing", RefName("Draft"))
     val publishedListingCandidates = QTemplate.of(model, "Listing", RefName("PublishedListing"))
     val notifyReporterCandidates = QTemplate.of(model, "ListingReport", model.rules.getValue("NotifyReporter").condition)
+    val sweepRetiringDraftsCandidates = QTemplate.of(model, "Seller", model.rules.getValue("SweepRetiringDrafts").condition)
     val never1Candidates = QTemplate.of(model, "Listing", model.nevers[0].target)
 }
 
@@ -212,6 +230,7 @@ open class ModerationStoreOverGeneric(
     override fun reporterNotices(keys: List<StoreKey>): List<ReporterNoticeRow> = backend.fetchByKeys("ReporterNotice", keys).map { it.toReporterNoticeRow() }
     override fun discardRecords(keys: List<StoreKey>): List<DiscardRecordRow> = backend.fetchByKeys("DiscardRecord", keys).map { it.toDiscardRecordRow() }
     override fun discardRefusals(keys: List<StoreKey>): List<DiscardRefusalRow> = backend.fetchByKeys("DiscardRefusal", keys).map { it.toDiscardRefusalRow() }
+    override fun disputes(keys: List<StoreKey>): List<DisputeRow> = backend.fetchByKeys("Dispute", keys).map { it.toDisputeRow() }
     override fun payouts(keys: List<StoreKey>): List<PayoutRow> = backend.fetchByKeys("Payout", keys).map { it.toPayoutRow() }
     override fun settlements(keys: List<StoreKey>): List<SettlementRow> = backend.fetchByKeys("Settlement", keys).map { it.toSettlementRow() }
 
@@ -224,6 +243,7 @@ open class ModerationStoreOverGeneric(
     override fun allReporterNotices(): List<ReporterNoticeRow> = backend.fetchAll("ReporterNotice").map { it.toReporterNoticeRow() }
     override fun allDiscardRecords(): List<DiscardRecordRow> = backend.fetchAll("DiscardRecord").map { it.toDiscardRecordRow() }
     override fun allDiscardRefusals(): List<DiscardRefusalRow> = backend.fetchAll("DiscardRefusal").map { it.toDiscardRefusalRow() }
+    override fun allDisputes(): List<DisputeRow> = backend.fetchAll("Dispute").map { it.toDisputeRow() }
     override fun allPayouts(): List<PayoutRow> = backend.fetchAll("Payout").map { it.toPayoutRow() }
     override fun allSettlements(): List<SettlementRow> = backend.fetchAll("Settlement").map { it.toSettlementRow() }
 
@@ -235,6 +255,8 @@ open class ModerationStoreOverGeneric(
         backend.fetchReferencingAny("ListingReport", "listing", targets).map { it.toListingReportRow() }
     override fun reporterNoticesByReports(targets: List<Ref.Persisted>): List<ReporterNoticeRow> =
         backend.fetchReferencingAny("ReporterNotice", "report", targets).map { it.toReporterNoticeRow() }
+    override fun disputesByListings(targets: List<Ref.Persisted>): List<DisputeRow> =
+        backend.fetchReferencingAny("Dispute", "listing", targets).map { it.toDisputeRow() }
     override fun payoutsBySellers(targets: List<Ref.Persisted>): List<PayoutRow> =
         backend.fetchReferencingAny("Payout", "seller", targets).map { it.toPayoutRow() }
 
@@ -249,6 +271,10 @@ open class ModerationStoreOverGeneric(
     override fun notifyReporterCandidates(): List<ListingReportRow> =
         backend.fetchCandidates("ListingReport", questions.notifyReporterCandidates.instantiate(listOf()))
             .map { it.toListingReportRow() }
+
+    override fun sweepRetiringDraftsCandidates(): List<SellerRow> =
+        backend.fetchCandidates("Seller", questions.sweepRetiringDraftsCandidates.instantiate(listOf()))
+            .map { it.toSellerRow() }
 
     override fun never1Candidates(): List<ListingRow> =
         backend.fetchCandidates("Listing", questions.never1Candidates.instantiate(listOf()))
@@ -274,6 +300,7 @@ class ModerationStoreResolver(
         "ReporterNotice" -> store.reporterNotices(keys).map { it.toRow() }
         "DiscardRecord" -> store.discardRecords(keys).map { it.toRow() }
         "DiscardRefusal" -> store.discardRefusals(keys).map { it.toRow() }
+        "Dispute" -> store.disputes(keys).map { it.toRow() }
         "Payout" -> store.payouts(keys).map { it.toRow() }
         "Settlement" -> store.settlements(keys).map { it.toRow() }
         else -> emptyList()
@@ -289,6 +316,7 @@ class ModerationStoreResolver(
         "ReporterNotice" -> store.allReporterNotices().map { it.toRow() }
         "DiscardRecord" -> store.allDiscardRecords().map { it.toRow() }
         "DiscardRefusal" -> store.allDiscardRefusals().map { it.toRow() }
+        "Dispute" -> store.allDisputes().map { it.toRow() }
         "Payout" -> store.allPayouts().map { it.toRow() }
         "Settlement" -> store.allSettlements().map { it.toRow() }
         else -> emptyList()
@@ -299,6 +327,7 @@ class ModerationStoreResolver(
         shape == "SellerNotice" && field == "seller" -> store.sellerNoticesBySellers(targets).map { it.toRow() }
         shape == "ListingReport" && field == "listing" -> store.listingReportsByListings(targets).map { it.toRow() }
         shape == "ReporterNotice" && field == "report" -> store.reporterNoticesByReports(targets).map { it.toRow() }
+        shape == "Dispute" && field == "listing" -> store.disputesByListings(targets).map { it.toRow() }
         shape == "Payout" && field == "seller" -> store.payoutsBySellers(targets).map { it.toRow() }
         else -> emptyList()
     }
@@ -310,6 +339,8 @@ class ModerationStoreResolver(
             questions.publishedListingCandidates.match(filter)?.let { h -> return store.publishedListingCandidates().map { it.toRow() } }
         if (shape == "ListingReport")
             questions.notifyReporterCandidates.match(filter)?.let { h -> return store.notifyReporterCandidates().map { it.toRow() } }
+        if (shape == "Seller")
+            questions.sweepRetiringDraftsCandidates.match(filter)?.let { h -> return store.sweepRetiringDraftsCandidates().map { it.toRow() } }
         if (shape == "Listing")
             questions.never1Candidates.match(filter)?.let { h -> return store.never1Candidates().map { it.toRow() } }
         return fetchAll(shape) // unrecognized filters fall back to the scan floor
@@ -325,10 +356,12 @@ class ModerationStoreResolver(
 fun Row.toSellerRow(): SellerRow = SellerRow(
     key = key,
     name = fields["name"] as String,
+    retiring = fields["retiring"] as Boolean,
 )
 
 fun SellerRow.toRow(): Row = Row("Seller", key, buildMap {
     put("name", name)
+    put("retiring", retiring)
 })
 
 fun Row.toListingRow(): ListingRow = ListingRow(
@@ -431,6 +464,17 @@ fun DiscardRefusalRow.toRow(): Row = Row("DiscardRefusal", key, buildMap {
     put("listingTitle", listingTitle)
     put("reason", reason)
     put("refusedOn", refusedOn)
+})
+
+fun Row.toDisputeRow(): DisputeRow = DisputeRow(
+    key = key,
+    listing = fields["listing"] as Ref.Persisted,
+    reason = fields["reason"] as String,
+)
+
+fun DisputeRow.toRow(): Row = Row("Dispute", key, buildMap {
+    put("listing", listing)
+    put("reason", reason)
 })
 
 fun Row.toPayoutRow(): PayoutRow = PayoutRow(

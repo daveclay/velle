@@ -9,6 +9,9 @@ import java.time.LocalDate
 
 class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) : GeneratedSystem(SPEC, startTime) {
 
+    // ── ticks: scheduled events and user acts are both external input ──
+    fun tickNightly() = system.tick("Nightly")
+
     /** Queue keys: none — this commit contends with no other work.
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
@@ -45,6 +48,18 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
     fun commit(input: NewClearDrafts): Commit<NewClearDrafts, Nothing?> =
         boundary("ClearDrafts", input).carryingNoRecord(input)
 
+    /** Queue key: [dispute.listing].
+     *  Commits sharing a queue key are handled one at a time, in arrival
+     *  order (U3); commits whose keys are disjoint run in parallel. */
+    fun commit(input: NewDispute): Commit<NewDispute, Ref<Dispute>> =
+        boundary("Dispute", input).carrying(input)
+
+    /** Queue key: [retireSeller.seller].
+     *  Commits sharing a queue key are handled one at a time, in arrival
+     *  order (U3); commits whose keys are disjoint run in parallel. */
+    fun commit(input: NewRetireSeller): Commit<NewRetireSeller, Nothing?> =
+        boundary("RetireSeller", input).carryingNoRecord(input)
+
     /** Queue key: [payout.seller].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
@@ -78,11 +93,13 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
     fun reporterNotices(): List<ReporterNotice> = all("ReporterNotice") { materializeReporterNotice(it) }
     fun discardRecords(): List<DiscardRecord> = all("DiscardRecord") { materializeDiscardRecord(it) }
     fun discardRefusals(): List<DiscardRefusal> = all("DiscardRefusal") { materializeDiscardRefusal(it) }
+    fun disputes(): List<Dispute> = all("Dispute") { materializeDispute(it) }
     fun payouts(): List<Payout> = all("Payout") { materializePayout(it) }
     fun settlements(): List<Settlement> = all("Settlement") { materializeSettlement(it) }
     fun drafts(): List<Draft> = all("Draft") { materializeDraft(it) }
     fun publishedListings(): List<PublishedListing> = all("PublishedListing") { materializePublishedListing(it) }
     fun orphanReports(): List<OrphanReport> = all("OrphanReport") { materializeOrphanReport(it) }
+    fun undisputedListings(): List<UndisputedListing> = all("UndisputedListing") { materializeUndisputedListing(it) }
     fun orphanedListings(): List<OrphanedListing> = all("OrphanedListing") { materializeOrphanedListing(it) }
 
     // ── the query API: `read(ref)`, `read.<root>.where { }.orderBy { }.page(n).list()` (Reference §22) ──
@@ -135,6 +152,11 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         fun discardRefusal(key: StoreKey): DiscardRefusal = byKey("DiscardRefusal", key)
         fun discardRefusal(key: Long): DiscardRefusal = discardRefusal(StoreKey(key))
 
+        val disputes: DisputeQuery get() = query("Dispute", DisputeFields()) { materializeDispute(it) }
+        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
+        fun dispute(key: StoreKey): Dispute = byKey("Dispute", key)
+        fun dispute(key: Long): Dispute = dispute(StoreKey(key))
+
         val payouts: PayoutQuery get() = query("Payout", PayoutFields()) { materializePayout(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun payout(key: StoreKey): Payout = byKey("Payout", key)
@@ -157,6 +179,10 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         /** The record behind [ref] as a member of OrphanReport, or null when it is not one. */
         fun orphanReport(ref: Ref<ListingReport>): OrphanReport? = member("OrphanReport", ref) { materializeOrphanReport(it) }
 
+        val undisputedListings: UndisputedListingQuery get() = query("UndisputedListing", UndisputedListingFields()) { materializeUndisputedListing(it) }
+        /** The record behind [ref] as a member of UndisputedListing, or null when it is not one. */
+        fun undisputedListing(ref: Ref<Listing>): UndisputedListing? = member("UndisputedListing", ref) { materializeUndisputedListing(it) }
+
         val orphanedListings: OrphanedListingQuery get() = query("OrphanedListing", OrphanedListingFields()) { materializeOrphanedListing(it) }
         /** The record behind [ref] as a member of OrphanedListing, or null when it is not one. */
         fun orphanedListing(ref: Ref<Listing>): OrphanedListing? = member("OrphanedListing", ref) { materializeOrphanedListing(it) }
@@ -173,6 +199,7 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         "ReporterNotice" -> materializeReporterNotice(id)
         "DiscardRecord" -> materializeDiscardRecord(id)
         "DiscardRefusal" -> materializeDiscardRefusal(id)
+        "Dispute" -> materializeDispute(id)
         "Payout" -> materializePayout(id)
         "Settlement" -> materializeSettlement(id)
         else -> throw IllegalStateException("no model object for '$shape'")
@@ -181,6 +208,7 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
     private fun materializeSeller(id: Long): Seller = Seller(
         key = system.refFor(id).key,
         name = system.get(id, "name") as String,
+        retiring = system.get(id, "retiring") as Boolean,
         listings = (system.get(id, "listings") as List<*>).map { system.refFor(it as Long) },
         sellerNotices = (system.get(id, "sellerNotices") as List<*>).map { system.refFor(it as Long) },
         payouts = (system.get(id, "payouts") as List<*>).map { system.refFor(it as Long) },
@@ -192,7 +220,9 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         seller = (system.get(id, "seller") as Long?)?.let { system.refFor(it) },
         isDraft = system.get(id, "isDraft") as Boolean,
         listingReports = (system.get(id, "listingReports") as List<*>).map { system.refFor(it as Long) },
+        disputes = (system.get(id, "disputes") as List<*>).map { system.refFor(it as Long) },
         isPublishedListing = system.isMember(id, "PublishedListing"),
+        isUndisputedListing = system.isMember(id, "UndisputedListing"),
         isOrphanedListing = system.isMember(id, "OrphanedListing"),
     )
 
@@ -246,6 +276,12 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         refusedOn = system.get(id, "refusedOn") as Instant,
     )
 
+    private fun materializeDispute(id: Long): Dispute = Dispute(
+        key = system.refFor(id).key,
+        listing = system.refFor(system.get(id, "listing") as Long),
+        reason = system.get(id, "reason") as String,
+    )
+
     private fun materializePayout(id: Long): Payout = Payout(
         key = system.refFor(id).key,
         seller = system.refFor(system.get(id, "seller") as Long),
@@ -265,7 +301,9 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         seller = (system.get(id, "seller") as Long?)?.let { system.refFor(it) },
         isDraft = system.get(id, "isDraft") as Boolean,
         listingReports = (system.get(id, "listingReports") as List<*>).map { system.refFor(it as Long) },
+        disputes = (system.get(id, "disputes") as List<*>).map { system.refFor(it as Long) },
         isPublishedListing = system.isMember(id, "PublishedListing"),
+        isUndisputedListing = system.isMember(id, "UndisputedListing"),
         isOrphanedListing = system.isMember(id, "OrphanedListing"),
     )
 
@@ -275,6 +313,8 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         seller = (system.get(id, "seller") as Long?)?.let { system.refFor(it) },
         isDraft = system.get(id, "isDraft") as Boolean,
         listingReports = (system.get(id, "listingReports") as List<*>).map { system.refFor(it as Long) },
+        disputes = (system.get(id, "disputes") as List<*>).map { system.refFor(it as Long) },
+        isUndisputedListing = system.isMember(id, "UndisputedListing"),
         isOrphanedListing = system.isMember(id, "OrphanedListing"),
     )
 
@@ -287,13 +327,26 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
         reporterNotices = (system.get(id, "reporterNotices") as List<*>).map { system.refFor(it as Long) },
     )
 
+    private fun materializeUndisputedListing(id: Long): UndisputedListing = UndisputedListing(
+        key = system.refFor(id).key,
+        title = system.get(id, "title") as String,
+        seller = (system.get(id, "seller") as Long?)?.let { system.refFor(it) },
+        isDraft = system.get(id, "isDraft") as Boolean,
+        listingReports = (system.get(id, "listingReports") as List<*>).map { system.refFor(it as Long) },
+        disputes = (system.get(id, "disputes") as List<*>).map { system.refFor(it as Long) },
+        isPublishedListing = system.isMember(id, "PublishedListing"),
+        isOrphanedListing = system.isMember(id, "OrphanedListing"),
+    )
+
     private fun materializeOrphanedListing(id: Long): OrphanedListing = OrphanedListing(
         key = system.refFor(id).key,
         title = system.get(id, "title") as String,
         seller = (system.get(id, "seller") as Long?)?.let { system.refFor(it) },
         isDraft = system.get(id, "isDraft") as Boolean,
         listingReports = (system.get(id, "listingReports") as List<*>).map { system.refFor(it as Long) },
+        disputes = (system.get(id, "disputes") as List<*>).map { system.refFor(it as Long) },
         isPublishedListing = system.isMember(id, "PublishedListing"),
+        isUndisputedListing = system.isMember(id, "UndisputedListing"),
     )
 
     companion object {
@@ -317,6 +370,7 @@ class ModerationSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
 
 act Seller {
     name: text
+    retiring: boolean initially false
 }
 
 -- A listing requires a seller at creation, but the reference is declared
@@ -494,6 +548,34 @@ rule ApplyClearDrafts when ClearDrafts {
     delete (seller.listings where isDraft)
 }
 
+-- A buyer may open a dispute about a listing. A dispute must point at its
+-- listing, so a disputed listing is held, and no rule may delete the listing
+-- while the dispute stands. A ListingReport, above, lets go of its listing instead.
+-- velle: a required reference holds its target (Reference §6)
+act Dispute {
+    listing: one Listing
+    reason: text
+}
+
+-- A seller who is retiring has their drafts swept every night, except a draft
+-- under dispute, which stays until nothing points at it.
+-- velle: a delete through a collection on a schedule, filtered to the records
+-- that are not held (Reference §12, checks.md V24); `this` in the refinement
+-- is each listing
+transient act RetireSeller {
+    seller: one Seller
+}
+
+rule ApplyRetire when RetireSeller {
+    seller.retiring = true
+}
+
+shape UndisputedListing = Listing where this is not held
+
+rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
+    delete (listings where isDraft and UndisputedListing)
+}
+
 -- ── Closing a seller's account ───────────────────────────────────────────────
 
 -- A payout is money owed to a seller, and it always has one: the reference is
@@ -585,20 +667,24 @@ typealias ListingReportQuery = TypedQuery<ListingReportFields, ListingReport>
 typealias ReporterNoticeQuery = TypedQuery<ReporterNoticeFields, ReporterNotice>
 typealias DiscardRecordQuery = TypedQuery<DiscardRecordFields, DiscardRecord>
 typealias DiscardRefusalQuery = TypedQuery<DiscardRefusalFields, DiscardRefusal>
+typealias DisputeQuery = TypedQuery<DisputeFields, Dispute>
 typealias PayoutQuery = TypedQuery<PayoutFields, Payout>
 typealias SettlementQuery = TypedQuery<SettlementFields, Settlement>
 typealias DraftQuery = TypedQuery<DraftFields, Draft>
 typealias PublishedListingQuery = TypedQuery<PublishedListingFields, PublishedListing>
 typealias OrphanReportQuery = TypedQuery<OrphanReportFields, OrphanReport>
+typealias UndisputedListingQuery = TypedQuery<UndisputedListingFields, UndisputedListing>
 typealias OrphanedListingQuery = TypedQuery<OrphanedListingFields, OrphanedListing>
 
 // ── act inputs (Reference §22, "External input"): one typed value per act,
 // every stored field the committer supplies and nothing else ──
 data class NewSeller(
     val name: String,
+    val retiring: Boolean? = null,
 ) : NewValue {
     override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
         put("name", name)
+        retiring?.let { put("retiring", it) }
     }
     override fun register(reg: NewRegistry) {
     }
@@ -670,6 +756,30 @@ data class NewClearDrafts(
     fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "ClearDrafts") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
 }
 
+data class NewDispute(
+    val listing: Ref<Listing>,
+    val reason: String,
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("listing", system.idOf(listing))
+        put("reason", reason)
+    }
+    override fun register(reg: NewRegistry) {
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "Dispute") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
+data class NewRetireSeller(
+    val seller: Ref<Seller>,
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("seller", system.idOf(seller))
+    }
+    override fun register(reg: NewRegistry) {
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "RetireSeller") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
 data class NewPayout(
     val seller: Ref<Seller>,
     val amount: Int,
@@ -729,6 +839,7 @@ data class NewHandOverAndClose(
 data class Seller(
     override val key: StoreKey,
     val name: String,
+    val retiring: Boolean,
     val listings: List<Ref<Listing>>,
     val sellerNotices: List<Ref<SellerNotice>>,
     val payouts: List<Ref<Payout>>,
@@ -744,8 +855,11 @@ data class Listing(
     val seller: Ref<Seller>?,
     val isDraft: Boolean,
     val listingReports: List<Ref<ListingReport>>,
+    val disputes: List<Ref<Dispute>>,
     /** membership of PublishedListing at the moment of the read */
     val isPublishedListing: Boolean,
+    /** membership of UndisputedListing at the moment of the read */
+    val isUndisputedListing: Boolean,
     /** membership of OrphanedListing at the moment of the read */
     val isOrphanedListing: Boolean,
 ) : Ref<Listing> {
@@ -833,6 +947,16 @@ data class DiscardRefusal(
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
 
+data class Dispute(
+    override val key: StoreKey,
+    val listing: Ref<Listing>,
+    val reason: String,
+) : Ref<Dispute> {
+    override val shape: String get() = "Dispute"
+    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
+    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+}
+
 data class Payout(
     override val key: StoreKey,
     val seller: Ref<Seller>,
@@ -860,8 +984,11 @@ data class Draft(
     val seller: Ref<Seller>?,
     val isDraft: Boolean,
     val listingReports: List<Ref<ListingReport>>,
+    val disputes: List<Ref<Dispute>>,
     /** membership of PublishedListing at the moment of the read */
     val isPublishedListing: Boolean,
+    /** membership of UndisputedListing at the moment of the read */
+    val isUndisputedListing: Boolean,
     /** membership of OrphanedListing at the moment of the read */
     val isOrphanedListing: Boolean,
 ) : Ref<Listing> {
@@ -876,6 +1003,9 @@ data class PublishedListing(
     val seller: Ref<Seller>?,
     val isDraft: Boolean,
     val listingReports: List<Ref<ListingReport>>,
+    val disputes: List<Ref<Dispute>>,
+    /** membership of UndisputedListing at the moment of the read */
+    val isUndisputedListing: Boolean,
     /** membership of OrphanedListing at the moment of the read */
     val isOrphanedListing: Boolean,
 ) : Ref<Listing> {
@@ -897,14 +1027,34 @@ data class OrphanReport(
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
 
+data class UndisputedListing(
+    override val key: StoreKey,
+    val title: String,
+    val seller: Ref<Seller>?,
+    val isDraft: Boolean,
+    val listingReports: List<Ref<ListingReport>>,
+    val disputes: List<Ref<Dispute>>,
+    /** membership of PublishedListing at the moment of the read */
+    val isPublishedListing: Boolean,
+    /** membership of OrphanedListing at the moment of the read */
+    val isOrphanedListing: Boolean,
+) : Ref<Listing> {
+    override val shape: String get() = "Listing"
+    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
+    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+}
+
 data class OrphanedListing(
     override val key: StoreKey,
     val title: String,
     val seller: Ref<Seller>?,
     val isDraft: Boolean,
     val listingReports: List<Ref<ListingReport>>,
+    val disputes: List<Ref<Dispute>>,
     /** membership of PublishedListing at the moment of the read */
     val isPublishedListing: Boolean,
+    /** membership of UndisputedListing at the moment of the read */
+    val isUndisputedListing: Boolean,
 ) : Ref<Listing> {
     override val shape: String get() = "Listing"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
@@ -915,6 +1065,7 @@ data class OrphanedListing(
 
 class SellerFields(path: List<String> = emptyList()) : Fields(path) {
     val name: TextField get() = TextField(fieldPath + "name")
+    val retiring: BoolField get() = BoolField(fieldPath + "retiring")
 }
 
 class ListingFields(path: List<String> = emptyList()) : Fields(path) {
@@ -922,6 +1073,7 @@ class ListingFields(path: List<String> = emptyList()) : Fields(path) {
     val seller: SellerFields get() = SellerFields(fieldPath + "seller")
     val isDraft: BoolField get() = BoolField(fieldPath + "isDraft")
     fun isPublishedListing(): Expr = isA("PublishedListing")
+    fun isUndisputedListing(): Expr = isA("UndisputedListing")
     fun isOrphanedListing(): Expr = isA("OrphanedListing")
 }
 
@@ -967,6 +1119,11 @@ class DiscardRefusalFields(path: List<String> = emptyList()) : Fields(path) {
     val refusedOn: DateTimeField get() = DateTimeField(fieldPath + "refusedOn")
 }
 
+class DisputeFields(path: List<String> = emptyList()) : Fields(path) {
+    val listing: ListingFields get() = ListingFields(fieldPath + "listing")
+    val reason: TextField get() = TextField(fieldPath + "reason")
+}
+
 class PayoutFields(path: List<String> = emptyList()) : Fields(path) {
     val seller: SellerFields get() = SellerFields(fieldPath + "seller")
     val amount: NumField get() = NumField(fieldPath + "amount")
@@ -983,6 +1140,7 @@ class DraftFields(path: List<String> = emptyList()) : Fields(path) {
     val seller: SellerFields get() = SellerFields(fieldPath + "seller")
     val isDraft: BoolField get() = BoolField(fieldPath + "isDraft")
     fun isPublishedListing(): Expr = isA("PublishedListing")
+    fun isUndisputedListing(): Expr = isA("UndisputedListing")
     fun isOrphanedListing(): Expr = isA("OrphanedListing")
 }
 
@@ -990,6 +1148,7 @@ class PublishedListingFields(path: List<String> = emptyList()) : Fields(path) {
     val title: TextField get() = TextField(fieldPath + "title")
     val seller: SellerFields get() = SellerFields(fieldPath + "seller")
     val isDraft: BoolField get() = BoolField(fieldPath + "isDraft")
+    fun isUndisputedListing(): Expr = isA("UndisputedListing")
     fun isOrphanedListing(): Expr = isA("OrphanedListing")
 }
 
@@ -1000,17 +1159,27 @@ class OrphanReportFields(path: List<String> = emptyList()) : Fields(path) {
     val reportedOn: DateTimeField get() = DateTimeField(fieldPath + "reportedOn")
 }
 
+class UndisputedListingFields(path: List<String> = emptyList()) : Fields(path) {
+    val title: TextField get() = TextField(fieldPath + "title")
+    val seller: SellerFields get() = SellerFields(fieldPath + "seller")
+    val isDraft: BoolField get() = BoolField(fieldPath + "isDraft")
+    fun isPublishedListing(): Expr = isA("PublishedListing")
+    fun isOrphanedListing(): Expr = isA("OrphanedListing")
+}
+
 class OrphanedListingFields(path: List<String> = emptyList()) : Fields(path) {
     val title: TextField get() = TextField(fieldPath + "title")
     val seller: SellerFields get() = SellerFields(fieldPath + "seller")
     val isDraft: BoolField get() = BoolField(fieldPath + "isDraft")
     fun isPublishedListing(): Expr = isA("PublishedListing")
+    fun isUndisputedListing(): Expr = isA("UndisputedListing")
 }
 
 fun main() {
     val sys = ModerationSystem()
     println("Velle MockHarness — Moderation")
-    println("Commits: commit(NewSeller(...)), commit(NewListing(...)), commit(NewPublish(...)), commit(NewListingReport(...)), commit(NewDiscardDraft(...)), commit(NewClearDrafts(...)), commit(NewPayout(...)), commit(NewSettlePayout(...)), commit(NewCloseAccount(...)), commit(NewHandOverAndClose(...))")
+    println("Commits: commit(NewSeller(...)), commit(NewListing(...)), commit(NewPublish(...)), commit(NewListingReport(...)), commit(NewDiscardDraft(...)), commit(NewClearDrafts(...)), commit(NewDispute(...)), commit(NewRetireSeller(...)), commit(NewPayout(...)), commit(NewSettlePayout(...)), commit(NewCloseAccount(...)), commit(NewHandOverAndClose(...))")
+    println("Ticks: tickNightly()")
     println("Edit this main to drive the system; state prints below.")
 
     // <your scenario here>
@@ -1024,6 +1193,7 @@ fun main() {
     println("ReporterNotice: " + sys.reporterNotices().size)
     println("DiscardRecord: " + sys.discardRecords().size)
     println("DiscardRefusal: " + sys.discardRefusals().size)
+    println("Dispute: " + sys.disputes().size)
     println("Payout: " + sys.payouts().size)
     println("Settlement: " + sys.settlements().size)
 }
