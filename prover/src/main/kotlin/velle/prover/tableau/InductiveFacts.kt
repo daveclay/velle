@@ -121,22 +121,23 @@ class InductiveFacts(
         val assignments = mutableListOf<Statement<Assignment>>()
 
         init {
-            fun walk(list: List<BodyItem>, loop: Boolean) {
-                for (item in list) when (item) {
-                    is Creation -> creations += Statement(item, loop)
-                    is Assignment -> assignments += Statement(item, loop)
-                    is ForEach -> walk(item.body, true)
-                    else -> {}
-                }
-            }
             walk(decl.body, false)
+        }
+
+        private fun walk(items: List<BodyItem>, inLoop: Boolean) {
+            for (item in items) when (item) {
+                is Creation -> creations += Statement(item, inLoop)
+                is Assignment -> assignments += Statement(item, inLoop)
+                is ForEach -> walk(item.body, true)
+                else -> {}
+            }
         }
 
         /** The value of [expr] in the state that the rule reads, or a refusal to read it. */
         fun value(expr: velle.Expr): Value {
-            val v = conditions.writtenValue(expr, subject!!, refinedAs)
-            v.unresolvedReasons().firstOrNull()?.let { throw Stop("the expression ${Printer.expr(expr)} is not resolved: $it") }
-            return v
+            val written = conditions.writtenValue(expr, subject!!, refinedAs)
+            written.unresolvedReasons().firstOrNull()?.let { throw Stop("the expression ${Printer.expr(expr)} is not resolved: $it") }
+            return written
         }
     }
 
@@ -173,16 +174,8 @@ class InductiveFacts(
             val rest = mutableListOf<Candidate>()
             for (candidate in pending) {
                 if (blocked != null) { reasons[candidate.bound] = "$blocked, so a write might change any field"; continue }
-                try {
-                    proven += prove(candidate.bound, pass)
-                    reasons.remove(candidate.bound)
-                } catch (s: Stop) {
-                    reasons[candidate.bound] = s.message ?: "the proof stopped"
-                    rest += candidate
-                } catch (e: RuntimeException) {
-                    reasons[candidate.bound] = "the tableau stopped with an error: ${e.message}"
-                    rest += candidate
-                }
+                val provenBound = attempt(candidate, pass, reasons)
+                if (provenBound != null) proven += provenBound else rest += candidate
             }
             if (blocked != null || proven.size == before) break
             // The bounds of this pass become facts only now, so a bound with a later pass number really needed a bound of an earlier pass.
@@ -190,20 +183,34 @@ class InductiveFacts(
             tableaus = null
             pending = rest
         }
-        val kept = proven.filter { p -> proven.none { q -> q !== p && implies(q.bound, p.bound) && !implies(p.bound, q.bound) } }
+        val kept = proven.filter { provenBound ->
+            proven.none { other -> other !== provenBound && implies(other.bound, provenBound.bound) && !implies(provenBound.bound, other.bound) }
+        }
         val fromStart = candidates.filter { it.fromStartingValue }.map { it.bound }.toSet()
         val unproven = reasons.map { (bound, why) -> UnprovenBound(bound, why, bound in fromStart) }
-            .filter { u -> kept.none { implies(it.bound, u.bound) } }
+            .filter { unprovenBound -> kept.none { implies(it.bound, unprovenBound.bound) } }
         return ProvenBounds(kept, unproven)
     }
+
+    /** The proof of one candidate in the pass, or null when the proof stopped, in which case [reasons] holds why. */
+    private fun attempt(candidate: Candidate, pass: Int, reasons: MutableMap<Bound, String>): ProvenBound? =
+        try {
+            prove(candidate.bound, pass).also { reasons.remove(candidate.bound) }
+        } catch (stop: Stop) {
+            reasons[candidate.bound] = stop.message ?: "the proof stopped"
+            null
+        } catch (error: RuntimeException) {
+            reasons[candidate.bound] = "the tableau stopped with an error: ${error.message}"
+            null
+        }
 
     /** Whether every value that meets [strong] also meets [weak]. */
     private fun implies(strong: Bound, weak: Bound): Boolean {
         if (strong.shape != weak.shape || strong.field != weak.field || strong.side.fromBelow != weak.side.fromBelow) return false
-        val c = number(strong.constant).compareTo(number(weak.constant))
+        val comparison = number(strong.constant).compareTo(number(weak.constant))
         // For a lower bound, "> a" needs a >= b to give "> b" or ">= b", and ">= a" needs a > b to give "> b" (a >= b gives ">= b").
         // An upper bound is the same with the order reversed.
-        val order = if (strong.side.fromBelow) c else -c
+        val order = if (strong.side.fromBelow) comparison else -comparison
         return when {
             order > 0 -> true
             order < 0 -> false
@@ -211,13 +218,13 @@ class InductiveFacts(
         }
     }
 
-    private fun number(l: Literal): BigDecimal = BigDecimal(l.text)
+    private fun number(literal: Literal): BigDecimal = BigDecimal(literal.text)
 
     // ── The candidates ──────────────────────────────────────────────────────
 
     private class Candidate(val bound: Bound, val fromStartingValue: Boolean)
 
-    private fun numeric(t: VType) = t is VType.Num || (t is VType.Ext && t.qualifiedName.substringAfterLast('.') == "Money")
+    private fun numeric(type: VType) = type is VType.Num || (type is VType.Ext && type.qualifiedName.substringAfterLast('.') == "Money")
 
     private fun storedField(shape: String, name: String): StoredProp? =
         model.shapes[shape]?.takeIf { it.name !in model.sharedShapes && it.name !in model.transients }
@@ -226,155 +233,187 @@ class InductiveFacts(
     private fun fieldType(shape: String, name: String): VType? =
         model.membersOf(shape)[name]?.takeIf { it.stored && it.derived == null && !it.timestamp }?.type?.takeIf { numeric(it) }
 
+    /** The candidates found so far, by shape, field, side, and the constant with no trailing zeros. */
+    private class FoundCandidates {
+        val byKey = linkedMapOf<Triple<String, String, Pair<BoundSide, BigDecimal>>, Candidate>()
+    }
+
     private fun candidates(): List<Candidate> {
-        val found = linkedMapOf<Triple<String, String, Pair<BoundSide, BigDecimal>>, Candidate>()
-        fun add(shape: String, field: String, constant: Literal, start: Boolean) {
-            if (constant.kind != "integer" && constant.kind != "decimal") return
-            val type = fieldType(shape, field) ?: return
-            if (storedField(shape, field) == null) return
-            // A bound at the starting value of a field is tried on the non-strict sides only: a strict bound at the constant cannot be proven from the start of the field.
-            for (side in BoundSide.entries) {
-                if (start && side.strict) continue
-                val key = Triple(shape, field, side to number(constant).stripTrailingZeros())
-                val old = found[key]
-                if (old == null || (start && !old.fromStartingValue)) found[key] = Candidate(Bound(shape, field, side, constant, type), start || old?.fromStartingValue == true)
-            }
-        }
+        val found = FoundCandidates()
         for ((shape, decl) in model.shapes) for (member in decl.members.filterIsInstance<StoredProp>()) {
             val start = member.initially ?: continue
-            val value = try { conditions.writtenValue(start, shape) } catch (e: RuntimeException) { continue }
-            if (value is Literal) add(shape, member.name, value, true)
+            val value = try { conditions.writtenValue(start, shape) } catch (error: RuntimeException) { continue }
+            if (value is Literal) addCandidate(found, shape, member.name, value, true)
         }
         val reader = object : Rewriter() {
-            override fun condition(c: Condition): Condition {
-                if (c is Compare) {
-                    val (l, r) = c.left to c.right
-                    if (l is Field && !l.derived && r is Literal) add(l.owner, l.name, r, false)
-                    if (r is Field && !r.derived && l is Literal) add(r.owner, r.name, l, false)
-                }
-                return super.condition(c)
+            override fun condition(condition: Condition): Condition {
+                if (condition is Compare) addComparedConstant(found, condition.left, condition.right)
+                return super.condition(condition)
             }
         }
-        for (c in conditions.all) reader.condition(conditions.expanded(c))
+        for (condition in conditions.all) reader.condition(conditions.expanded(condition))
 
         // The refusals of an act are facts about every act record that a rule reads. A rule that triggers on the act copies a field of the act into a stored field,
         // and the constants in the refusals of the act are the bounds that the stored field may keep. Constants that appear nowhere else would be missed otherwise.
-        for (r in conditions.rules) {
-            val act = r.bases.singleOrNull()?.takeIf { it in model.transients } ?: continue
+        for (rule in conditions.rules) {
+            val act = rule.bases.singleOrNull()?.takeIf { it in model.transients } ?: continue
             val constants = actConstants(act)
             if (constants.isEmpty()) continue
-            val v = view(r.name)
-            val targets = mutableListOf<Pair<String, String>>()
-            for (c in v.creations) if (!c.inLoop && c.item.forExpr == null) c.item.fields.forEach { targets += c.item.shape to it.name }
-            for (a in v.assignments) if (!a.inLoop) {
-                val target = try { v.value(a.item.target) } catch (e: RuntimeException) { null }
-                if (target is Field && !target.derived) targets += target.owner to target.name
-            }
-            for ((shape, field) in targets) for (constant in constants) add(shape, field, constant, false)
+            for ((shape, field) in ruleTargets(view(rule.name))) for (constant in constants) addCandidate(found, shape, field, constant, false)
         }
-        return found.values.toList()
+        return found.byKey.values.toList()
+    }
+
+    /** Adds a candidate for a stored field that a comparison compares with a constant, on either side of the comparison. */
+    private fun addComparedConstant(found: FoundCandidates, left: Value, right: Value) {
+        if (left is Field && !left.derived && right is Literal) addCandidate(found, left.owner, left.name, right, false)
+        if (right is Field && !right.derived && left is Literal) addCandidate(found, right.owner, right.name, left, false)
+    }
+
+    /** The shape and field of every stored field that the rule creates or assigns outside a `for each` block. */
+    private fun ruleTargets(ruleView: RuleView): List<Pair<String, String>> {
+        val targets = mutableListOf<Pair<String, String>>()
+        for (creation in ruleView.creations) {
+            if (!creation.inLoop && creation.item.forExpr == null) creation.item.fields.forEach { targets += creation.item.shape to it.name }
+        }
+        for (assignment in ruleView.assignments) {
+            if (assignment.inLoop) continue
+            val target = try { ruleView.value(assignment.item.target) } catch (error: RuntimeException) { null }
+            if (target is Field && !target.derived) targets += target.owner to target.name
+        }
+        return targets
+    }
+
+    private fun addCandidate(found: FoundCandidates, shape: String, field: String, constant: Literal, start: Boolean) {
+        if (constant.kind != "integer" && constant.kind != "decimal") return
+        val type = fieldType(shape, field) ?: return
+        if (storedField(shape, field) == null) return
+        // A bound at the starting value of a field is tried on the non-strict sides only: a strict bound at the constant cannot be proven from the start of the field.
+        for (side in BoundSide.entries) {
+            if (start && side.strict) continue
+            val key = Triple(shape, field, side to number(constant).stripTrailingZeros())
+            val old = found.byKey[key]
+            if (old == null || (start && !old.fromStartingValue)) found.byKey[key] = Candidate(Bound(shape, field, side, constant, type), start || old?.fromStartingValue == true)
+        }
     }
 
     /** The numbers that the constraints about the act [act] compare with a field, which are the constants that the door refusals of the act state. */
     private fun actConstants(act: String): List<Literal> {
         val found = mutableListOf<Literal>()
         val reader = object : Rewriter() {
-            override fun condition(c: Condition): Condition {
-                if (c is Compare) {
-                    if (c.left is Field && c.right is Literal) found += c.right as Literal
-                    if (c.right is Field && c.left is Literal) found += c.left as Literal
+            override fun condition(condition: Condition): Condition {
+                if (condition is Compare) {
+                    if (condition.left is Field && condition.right is Literal) found += condition.right as Literal
+                    if (condition.right is Field && condition.left is Literal) found += condition.left as Literal
                 }
-                return super.condition(c)
+                return super.condition(condition)
             }
         }
-        for (p in conditions.constraints) if (p.bases.singleOrNull() == act) reader.condition(conditions.expanded(p.condition))
+        for (constraint in conditions.constraints) if (constraint.bases.singleOrNull() == act) reader.condition(conditions.expanded(constraint.condition))
         return found
     }
 
     // ── One proof ───────────────────────────────────────────────────────────
 
-    private fun violated(value: Value, b: Bound): Condition = normalize(Not(Compare(b.side.op, value, b.constant)))
-    private fun kept(value: Value, b: Bound): Condition = normalize(Compare(b.side.op, value, b.constant))
+    private fun violated(value: Value, bound: Bound): Condition = normalize(Not(Compare(bound.side.op, value, bound.constant)))
+    private fun kept(value: Value, bound: Bound): Condition = normalize(Compare(bound.side.op, value, bound.constant))
 
-    private fun prove(b: Bound, pass: Int): ProvenBound {
+    private fun prove(bound: Bound, pass: Int): ProvenBound {
         val creators = mutableListOf<String>()
         val writers = mutableListOf<String>()
-        val shape = b.shape
+        val shape = bound.shape
         if (shape in model.transients) throw Stop("${shape} is a transient act, whose records are never kept")
-        val here = Field(RecordValue(Subject(shape)), shape, b.field, b.type, false)
+        val here = Field(RecordValue(Subject(shape)), shape, bound.field, bound.type, false)
 
         // The records that come from outside the rules: the arrival of an act or of a part, and a shape that nothing creates.
         val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
-        val made = conditions.rules.flatMap { r -> view(r.name).creations.filter { it.item.shape == shape }.map { r.name to it } }
+        val made = conditions.rules.flatMap { rule -> view(rule.name).creations.filter { it.item.shape == shape }.map { rule.name to it } }
         val outside = shape in arrivals || made.isEmpty()
-        if (outside) {
-            val who = if (shape in model.exposed) "the act $shape" else if (shape in arrivals) "the part $shape of an act" else "records of $shape, which no act and no rule creates and so come from outside Velle"
-            when (tableauFor(true).canAllHold(shape, listOf(violated(here, b)))) {
-                is Verdict.Contradictory -> creators += "$who: the constraints about $shape give ${b.field} ${b.side.symbol} ${b.constant.text}"
-                else -> throw Stop("$who can carry any value that the constraints about $shape allow, and no constraint states ${b.text}")
-            }
-        }
+        if (outside) creators += outsideReason(bound, here, arrivals)
 
         // The records that a rule creates.
-        for ((rule, statement) in made) {
-            val v = view(rule)
-            val creation = statement.item
-            if (statement.inLoop) throw Stop("the rule $rule creates $shape inside a for each block")
-            if (creation.forExpr != null) throw Stop("the rule $rule creates $shape in the compact form with for")
-            val subject = v.subject ?: throw Stop("the rule $rule has no single base shape")
-            val given = creation.fields.firstOrNull { it.name == b.field }
-            val (value, said) = if (given != null) v.value(given.value) to "${b.field} = ${Printer.expr(given.value)}" else {
-                val start = storedField(shape, b.field)?.initially ?: throw Stop("the rule $rule creates $shape and leaves ${b.field} without a value")
-                val starting = conditions.writtenValue(start, shape)
-                if (starting.unresolvedReasons().isNotEmpty() || readsRecords(starting)) throw Stop("the starting value of ${b.field} reads another record, so the proof cannot tell what the rule creates")
-                starting to "the starting value ${Printer.expr(start)}"
-            }
-            val verdict = tableauFor(v.booksRead).canAllHold(subject, v.triggerParts + violated(value, b))
-            when (verdict) {
-                is Verdict.Contradictory -> creators += "rule $rule creates $shape with $said, which never breaks the bound${named(verdict)}"
-                else -> throw Stop("the rule $rule creates $shape with $said, which can break the bound")
-            }
-        }
+        for ((rule, statement) in made) creators += creationReason(bound, rule, statement)
 
         // The writes to the field.
-        for (r in conditions.rules) {
-            val matched = writes.assigns.filter { it.rule == r.name && it.field == b.field && shape in it.shapes }.map { it.written }.toSet()
-            if (matched.isEmpty()) continue
-            val v = view(r.name)
-            val subject = v.subject ?: throw Stop("the rule ${r.name} has no single base shape")
-            for (s in v.assignments.filter { Printer.expr(it.item.target) in matched }) {
-                val a = s.item
-                if (s.inLoop) throw Stop("the rule ${r.name} assigns ${Printer.expr(a.target)} inside a for each block")
-                if (a.filter != null) throw Stop("the rule ${r.name} assigns ${Printer.expr(a.target)} to many records through a filter")
-                val old = v.value(a.target)
-                if (old !is Field) throw Stop("the target ${Printer.expr(a.target)} of the rule ${r.name} is not a stored field of a record")
-                val parts = v.triggerParts + kept(old, b) + violated(v.value(a.value), b)
-                val verdict = tableauFor(v.booksRead).canAllHold(subject, parts)
-                when (verdict) {
-                    is Verdict.Contradictory -> writers += "rule ${r.name} assigns ${Printer.expr(a.target)} = ${Printer.expr(a.value)}, which keeps the bound when the old value meets the bound${named(verdict)}"
-                    else -> throw Stop("the rule ${r.name} assigns ${Printer.expr(a.target)} = ${Printer.expr(a.value)}, which can break the bound")
-                }
-            }
+        for (rule in conditions.rules) writers += writeReasons(bound, rule.name)
+        if (writers.isEmpty()) writers += "no rule writes ${shape}.${bound.field}"
+        return ProvenBound(bound, pass, creators, writers)
+    }
+
+    /** The reason that the records which come from outside the rules meet the bound, or a stop when the constraints do not state the bound. */
+    private fun outsideReason(bound: Bound, here: Field, arrivals: Set<String>): String {
+        val shape = bound.shape
+        val who = if (shape in model.exposed) "the act $shape" else if (shape in arrivals) "the part $shape of an act" else "records of $shape, which no act and no rule creates and so come from outside Velle"
+        return when (tableauFor(true).canAllHold(shape, listOf(violated(here, bound)))) {
+            is Verdict.Contradictory -> "$who: the constraints about $shape give ${bound.field} ${bound.side.symbol} ${bound.constant.text}"
+            else -> throw Stop("$who can carry any value that the constraints about $shape allow, and no constraint states ${bound.text}")
         }
-        if (writers.isEmpty()) writers += "no rule writes ${shape}.${b.field}"
-        return ProvenBound(b, pass, creators, writers)
+    }
+
+    /** The reason that the record which the rule creates meets the bound, or a stop when the creation can break the bound. */
+    private fun creationReason(bound: Bound, rule: String, statement: Statement<Creation>): String {
+        val shape = bound.shape
+        val ruleView = view(rule)
+        val creation = statement.item
+        if (statement.inLoop) throw Stop("the rule $rule creates $shape inside a for each block")
+        if (creation.forExpr != null) throw Stop("the rule $rule creates $shape in the compact form with for")
+        val subject = ruleView.subject ?: throw Stop("the rule $rule has no single base shape")
+        val given = creation.fields.firstOrNull { it.name == bound.field }
+        val (value, said) = if (given != null) ruleView.value(given.value) to "${bound.field} = ${Printer.expr(given.value)}" else startingValue(bound, rule)
+        val verdict = tableauFor(ruleView.booksRead).canAllHold(subject, ruleView.triggerParts + violated(value, bound))
+        return when (verdict) {
+            is Verdict.Contradictory -> "rule $rule creates $shape with $said, which never breaks the bound${named(verdict)}"
+            else -> throw Stop("the rule $rule creates $shape with $said, which can break the bound")
+        }
+    }
+
+    /** The starting value of the bound's field and the words that name the value, for a creation that leaves the field out. */
+    private fun startingValue(bound: Bound, rule: String): Pair<Value, String> {
+        val shape = bound.shape
+        val start = storedField(shape, bound.field)?.initially ?: throw Stop("the rule $rule creates $shape and leaves ${bound.field} without a value")
+        val starting = conditions.writtenValue(start, shape)
+        if (starting.unresolvedReasons().isNotEmpty() || readsRecords(starting)) throw Stop("the starting value of ${bound.field} reads another record, so the proof cannot tell what the rule creates")
+        return starting to "the starting value ${Printer.expr(start)}"
+    }
+
+    /** The reason that each write of the rule to the bound's field keeps the bound, or a stop when a write can break the bound. */
+    private fun writeReasons(bound: Bound, rule: String): List<String> {
+        val matched = writes.assigns.filter { it.rule == rule && it.field == bound.field && bound.shape in it.shapes }.map { it.written }.toSet()
+        if (matched.isEmpty()) return emptyList()
+        val ruleView = view(rule)
+        val subject = ruleView.subject ?: throw Stop("the rule $rule has no single base shape")
+        return ruleView.assignments.filter { Printer.expr(it.item.target) in matched }.map { statement -> writeReason(bound, rule, ruleView, subject, statement) }
+    }
+
+    private fun writeReason(bound: Bound, rule: String, ruleView: RuleView, subject: String, statement: Statement<Assignment>): String {
+        val assignment = statement.item
+        if (statement.inLoop) throw Stop("the rule $rule assigns ${Printer.expr(assignment.target)} inside a for each block")
+        if (assignment.filter != null) throw Stop("the rule $rule assigns ${Printer.expr(assignment.target)} to many records through a filter")
+        val old = ruleView.value(assignment.target)
+        if (old !is Field) throw Stop("the target ${Printer.expr(assignment.target)} of the rule $rule is not a stored field of a record")
+        val parts = ruleView.triggerParts + kept(old, bound) + violated(ruleView.value(assignment.value), bound)
+        val verdict = tableauFor(ruleView.booksRead).canAllHold(subject, parts)
+        return when (verdict) {
+            is Verdict.Contradictory -> "rule $rule assigns ${Printer.expr(assignment.target)} = ${Printer.expr(assignment.value)}, which keeps the bound when the old value meets the bound${named(verdict)}"
+            else -> throw Stop("the rule $rule assigns ${Printer.expr(assignment.target)} = ${Printer.expr(assignment.value)}, which can break the bound")
+        }
     }
 
     /** The constraints that the clash of a proof names, such as the refusal of an act, as a phrase for a reason line. Empty when the clash names none. */
     private fun named(verdict: Verdict.Contradictory): String {
-        val written = verdict.constraints.distinct().mapNotNull { n -> conditions.constraints.getOrNull(n - 1)?.let { "$n: ${it.written}" } }
+        val written = verdict.constraints.distinct().mapNotNull { constraintNumber -> conditions.constraints.getOrNull(constraintNumber - 1)?.let { "$constraintNumber: ${it.written}" } }
         return if (written.isEmpty()) "" else " (using the constraint ${written.joinToString("; ")})"
     }
 
     /** Whether the value reads any record, which a starting value must not do when it is read from the state of another record. */
-    private fun readsRecords(v: Value): Boolean {
+    private fun readsRecords(value: Value): Boolean {
         var found = false
         object : Rewriter() {
-            override fun value(v: Value): Value {
-                if (v is RecordValue) found = true
-                return super.value(v)
+            override fun value(value: Value): Value {
+                if (value is RecordValue) found = true
+                return super.value(value)
             }
-        }.value(v)
+        }.value(value)
         return found
     }
 }
