@@ -107,10 +107,10 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         return try {
             checkClock(example)
             cond(condition, Ctx(example, subject, emptyList()))
-        } catch (c: Cannot) {
-            why = c.message
+        } catch (cannot: Cannot) {
+            why = cannot.message
             null
-        } catch (e: StackOverflowError) {
+        } catch (overflow: StackOverflowError) {
             why = "the definitions nest too deeply"
             null
         }
@@ -123,42 +123,42 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         return try {
             checkClock(example)
             value(value, Ctx(example, subject, emptyList()))
-        } catch (c: Cannot) {
-            why = c.message
+        } catch (cannot: Cannot) {
+            why = cannot.message
             null
         }
     }
 
     // ── Conditions ──────────────────────────────────────────────────────────
 
-    private fun cond(c: Condition, ctx: Ctx): Boolean = when (c) {
+    private fun cond(condition: Condition, ctx: Ctx): Boolean = when (condition) {
         Always -> true
         Never -> false
-        is And -> all(c.parts, ctx)
-        is Or -> any(c.parts, ctx)
-        is Not -> negation(c.inner, ctx)
-        is Compare -> compare(c, ctx)
+        is And -> all(condition.parts, ctx)
+        is Or -> any(condition.parts, ctx)
+        is Not -> negation(condition.inner, ctx)
+        is Compare -> compare(condition, ctx)
         is Present -> {
-            val v = c.value
+            val presentValue = condition.value
             // Whether a selection found a record does not depend on which tied record wins.
-            if (v is Latest) selected(v, ctx).isNotEmpty() else value(v, ctx) != null
+            if (presentValue is Latest) selected(presentValue, ctx).isNotEmpty() else value(presentValue, ctx) != null
         }
-        is InRefinement -> inRefinement(c, ctx)
-        is AtLeast -> members(c.collection, ctx).size >= c.n
-        is AtMost -> members(c.collection, ctx).size <= c.n
-        is Defined -> if (value(c.record, ctx) == null) false else cond(c.definition, ctx)
-        is DerivedHolds -> if (value(c.field.of, ctx) == null) false else cond(c.definition, ctx)
-        is UnresolvedCondition -> throw Cannot("a part was not resolved: ${c.written} (${c.why})")
+        is InRefinement -> inRefinement(condition, ctx)
+        is AtLeast -> members(condition.collection, ctx).size >= condition.n
+        is AtMost -> members(condition.collection, ctx).size <= condition.n
+        is Defined -> if (value(condition.record, ctx) == null) false else cond(condition.definition, ctx)
+        is DerivedHolds -> if (value(condition.field.of, ctx) == null) false else cond(condition.definition, ctx)
+        is UnresolvedCondition -> throw Cannot("a part was not resolved: ${condition.written} (${condition.why})")
     }
 
     /** Every part holds. A part that fails settles the answer even when another part cannot be decided. */
     private fun all(parts: List<Condition>, ctx: Ctx): Boolean {
         var unknown: Cannot? = null
-        for (p in parts) {
+        for (part in parts) {
             try {
-                if (!cond(p, ctx)) return false
-            } catch (c: Cannot) {
-                if (unknown == null) unknown = c
+                if (!cond(part, ctx)) return false
+            } catch (cannot: Cannot) {
+                if (unknown == null) unknown = cannot
             }
         }
         unknown?.let { throw it }
@@ -168,11 +168,11 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     /** Some part holds. A part that holds settles the answer even when another part cannot be decided. */
     private fun any(parts: List<Condition>, ctx: Ctx): Boolean {
         var unknown: Cannot? = null
-        for (p in parts) {
+        for (part in parts) {
             try {
-                if (cond(p, ctx)) return true
-            } catch (c: Cannot) {
-                if (unknown == null) unknown = c
+                if (cond(part, ctx)) return true
+            } catch (cannot: Cannot) {
+                if (unknown == null) unknown = cannot
             }
         }
         unknown?.let { throw it }
@@ -191,15 +191,15 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         return !cond(inner, ctx)
     }
 
-    private fun inRefinement(c: InRefinement, ctx: Ctx): Boolean {
-        val record = value(c.record, ctx) ?: return false
-        val id = (record as? ExRecordRef)?.id ?: throw Cannot("${c.name} is tested on something that is not a record")
+    private fun inRefinement(test: InRefinement, ctx: Ctx): Boolean {
+        val record = value(test.record, ctx) ?: return false
+        val id = (record as? ExRecordRef)?.id ?: throw Cannot("${test.name} is tested on something that is not a record")
         val model = conditions.model
-        if (c.name in model.shapes) return shapeMatches(ctx.example.record(id)?.shape ?: throw Cannot("record #$id is not in the example"), c.name)
-        val definition = conditions.refinement(c.name)?.condition ?: throw Cannot("the refinement ${c.name} is unknown")
+        if (test.name in model.shapes) return shapeMatches(ctx.example.record(id)?.shape ?: throw Cannot("record #$id is not in the example"), test.name)
+        val definition = conditions.refinement(test.name)?.condition ?: throw Cannot("the refinement ${test.name} is unknown")
         val unresolved = definition.unresolvedReasons()
-        if (unresolved.isNotEmpty()) throw Cannot("the refinement ${c.name} has an unresolved part: ${unresolved.first()}")
-        if (++depth > MAX_DEPTH) throw Cannot("the refinement ${c.name} nests too deeply")
+        if (unresolved.isNotEmpty()) throw Cannot("the refinement ${test.name} has an unresolved part: ${unresolved.first()}")
+        if (++depth > MAX_DEPTH) throw Cannot("the refinement ${test.name} nests too deeply")
         try {
             return cond(conditions.expanded(definition), Ctx(ctx.example, id, emptyList()))
         } finally {
@@ -209,56 +209,59 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
 
     // ── Comparisons ─────────────────────────────────────────────────────────
 
-    private fun compare(c: Compare, ctx: Ctx): Boolean {
-        val left = value(c.left, ctx)
-        val right = value(c.right, ctx)
-        return when (c.op) {
+    private fun compare(comparison: Compare, ctx: Ctx): Boolean {
+        val left = value(comparison.left, ctx)
+        val right = value(comparison.right, ctx)
+        return when (comparison.op) {
             CompareOp.EQ -> equal(left, right)
             CompareOp.NE -> !equal(left, right)
-            else -> {
-                if (left == null || right == null) return false
-                val order = order(left, right)
-                when (c.op) {
-                    CompareOp.LT -> order < 0
-                    CompareOp.LE -> order <= 0
-                    CompareOp.GT -> order > 0
-                    else -> order >= 0
-                }
-            }
+            else -> ordered(comparison.op, left, right)
         }
     }
 
-    private fun equal(a: ExValue?, b: ExValue?): Boolean {
-        // An absent value equals only an absent value, so a record is never equal to an absent record.
-        if (a == null || b == null) return a == null && b == null
-        // Two records are the same record exactly when the two references name one id of the example, whatever the shapes of the references.
-        if (a is ExRecordRef || b is ExRecordRef) {
-            return (a as? ExRecordRef ?: throw Cannot("a record is compared with a value that is not a record")).id ==
-                (b as? ExRecordRef ?: throw Cannot("a record is compared with a value that is not a record")).id
+    /** An ordered comparison by [op], which holds only when both sides are present. */
+    private fun ordered(op: CompareOp, left: ExValue?, right: ExValue?): Boolean {
+        if (left == null || right == null) return false
+        val order = order(left, right)
+        return when (op) {
+            CompareOp.LT -> order < 0
+            CompareOp.LE -> order <= 0
+            CompareOp.GT -> order > 0
+            else -> order >= 0
         }
-        if (a is ExBool && b is ExBool) return a.value == b.value
-        if (a is ExText && b is ExText) return a.text == b.text
-        return order(a, b) == 0
+    }
+
+    private fun equal(left: ExValue?, right: ExValue?): Boolean {
+        // An absent value equals only an absent value, so a record is never equal to an absent record.
+        if (left == null || right == null) return left == null && right == null
+        // Two records are the same record exactly when the two references name one id of the example, whatever the shapes of the references.
+        if (left is ExRecordRef || right is ExRecordRef) {
+            return (left as? ExRecordRef ?: throw Cannot("a record is compared with a value that is not a record")).id ==
+                (right as? ExRecordRef ?: throw Cannot("a record is compared with a value that is not a record")).id
+        }
+        if (left is ExBool && right is ExBool) return left.value == right.value
+        if (left is ExText && right is ExText) return left.text == right.text
+        return order(left, right) == 0
     }
 
     /** The order of two present values of the same kind. A text is read as a time of day or a date when the other side is one. */
-    private fun order(a: ExValue, b: ExValue): Int {
-        val (x, y) = unify(a, b)
+    private fun order(left: ExValue, right: ExValue): Int {
+        val (unifiedLeft, unifiedRight) = unify(left, right)
         return when {
-            x is ExNumber && y is ExNumber -> x.value.compareTo(y.value)
-            x is ExText && y is ExText -> x.text.compareTo(y.text)
-            x is ExDate && y is ExDate -> x.days.compareTo(y.days)
-            x is ExDateTime && y is ExDateTime -> x.days.compareTo(y.days)
-            x is ExTime && y is ExTime -> x.days.compareTo(y.days)
-            x is ExDuration && y is ExDuration -> x.days.compareTo(y.days)
-            else -> throw Cannot("values of different kinds cannot be compared: $a and $b")
+            unifiedLeft is ExNumber && unifiedRight is ExNumber -> unifiedLeft.value.compareTo(unifiedRight.value)
+            unifiedLeft is ExText && unifiedRight is ExText -> unifiedLeft.text.compareTo(unifiedRight.text)
+            unifiedLeft is ExDate && unifiedRight is ExDate -> unifiedLeft.days.compareTo(unifiedRight.days)
+            unifiedLeft is ExDateTime && unifiedRight is ExDateTime -> unifiedLeft.days.compareTo(unifiedRight.days)
+            unifiedLeft is ExTime && unifiedRight is ExTime -> unifiedLeft.days.compareTo(unifiedRight.days)
+            unifiedLeft is ExDuration && unifiedRight is ExDuration -> unifiedLeft.days.compareTo(unifiedRight.days)
+            else -> throw Cannot("values of different kinds cannot be compared: $left and $right")
         }
     }
 
-    private fun unify(a: ExValue, b: ExValue): Pair<ExValue, ExValue> = when {
-        a is ExText && (b is ExTime || b is ExDate) -> parseText(a, b) to b
-        b is ExText && (a is ExTime || a is ExDate) -> a to parseText(b, a)
-        else -> a to b
+    private fun unify(left: ExValue, right: ExValue): Pair<ExValue, ExValue> = when {
+        left is ExText && (right is ExTime || right is ExDate) -> parseText(left, right) to right
+        right is ExText && (left is ExTime || left is ExDate) -> left to parseText(right, left)
+        else -> left to right
     }
 
     private fun parseText(text: ExText, like: ExValue): ExValue = try {
@@ -266,39 +269,42 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             is ExTime -> ExTime(timeValue(LocalTime.parse(text.text)))
             else -> ExDate(BigDecimal(java.time.LocalDate.parse(text.text).toEpochDay()))
         }
-    } catch (e: java.time.format.DateTimeParseException) {
+    } catch (parseError: java.time.format.DateTimeParseException) {
         throw Cannot("the text \"${text.text}\" cannot be read as a time or a date")
     }
 
     /** A time of day as a fraction of one day, with the nanoseconds kept. */
-    private fun timeValue(t: LocalTime): BigDecimal = BigDecimal(t.toNanoOfDay()).divide(BigDecimal(NANOS_PER_DAY), MathContext.DECIMAL128)
+    private fun timeValue(time: LocalTime): BigDecimal = BigDecimal(time.toNanoOfDay()).divide(BigDecimal(NANOS_PER_DAY), MathContext.DECIMAL128)
 
     // ── Values ──────────────────────────────────────────────────────────────
 
-    private fun value(v: Value, ctx: Ctx): ExValue? = when (v) {
-        is RecordValue -> when (val r = v.record) {
+    private fun value(value: Value, ctx: Ctx): ExValue? = when (value) {
+        is RecordValue -> when (val record = value.record) {
             is Subject -> ExRecordRef(ctx.subject)
-            is Element -> ExRecordRef(ctx.env.getOrNull(r.up) ?: throw Cannot("an element reference reaches outside every collection"))
+            is Element -> ExRecordRef(ctx.env.getOrNull(record.up) ?: throw Cannot("an element reference reaches outside every collection"))
             is Placeholder -> throw Cannot("a placeholder is not a record of an example")
         }
-        is Field -> field(v, ctx)
-        is DerivedValue -> value(v.definition, ctx)
-        is Literal -> literal(v)
-        is Count -> ExNumber(BigDecimal(members(v.collection, ctx).size), true)
-        is Sum -> sum(v, ctx)
-        is Arithmetic -> arithmetic(v, ctx)
-        is Call -> call(v, ctx)
+        is Field -> field(value, ctx)
+        is DerivedValue -> value(value.definition, ctx)
+        is Literal -> literal(value)
+        is Count -> ExNumber(BigDecimal(members(value.collection, ctx).size), true)
+        is Sum -> sum(value, ctx)
+        is Arithmetic -> arithmetic(value, ctx)
+        is Call -> call(value, ctx)
         Now -> ctx.example.now ?: throw Cannot("the example holds no reading of now")
         Today -> ctx.example.today ?: throw Cannot("the example holds no reading of today")
-        is UnresolvedValue -> throw Cannot("a value was not resolved: ${v.written} (${v.why})")
-        is Conditional -> if (cond(v.condition, ctx)) value(v.then, ctx) else value(v.otherwise, ctx)
-        is Latest -> {
-            val chosen = selected(v, ctx)
-            when (chosen.size) {
-                0 -> null
-                1 -> ExRecordRef(chosen.single())
-                else -> throw Cannot("${chosen.size} records tie for the ${if (v.greatest) "latest" else "first"} ${v.collection.elementShape} by ${v.keys.joinToString(", ")}, and the example does not say which one wins")
-            }
+        is UnresolvedValue -> throw Cannot("a value was not resolved: ${value.written} (${value.why})")
+        is Conditional -> if (cond(value.condition, ctx)) value(value.then, ctx) else value(value.otherwise, ctx)
+        is Latest -> selectedRecord(value, ctx)
+    }
+
+    /** The record that a selection picks, absent when the collection is empty. */
+    private fun selectedRecord(selection: Latest, ctx: Ctx): ExValue? {
+        val chosen = selected(selection, ctx)
+        return when (chosen.size) {
+            0 -> null
+            1 -> ExRecordRef(chosen.single())
+            else -> throw Cannot("${chosen.size} records tie for the ${if (selection.greatest) "latest" else "first"} ${selection.collection.elementShape} by ${selection.keys.joinToString(", ")}, and the example does not say which one wins")
         }
     }
 
@@ -306,117 +312,119 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      * The members of the selection's collection that no other member beats, comparing the ordering keys in turn. The list is empty when the
      * collection is empty, holds one id when the selection is decided, and holds several ids when members tie on every key.
      */
-    private fun selected(l: Latest, ctx: Ctx): List<Int> {
-        val ids = members(l.collection, ctx)
-        if (ids.isEmpty() || l.keys.isEmpty()) return ids
-        val reads = l.keys.map { elementField(l.collection.elementShape, it) }
-        val keyed = ids.map { id -> id to reads.map { r -> value(r, Ctx(ctx.example, id, emptyList())) ?: throw Cannot("a ${l.collection.elementShape} has no value for an ordering key of the selection") } }
-        fun beats(a: List<ExValue>, b: List<ExValue>): Boolean {
-            for (i in a.indices) {
-                val o = order(a[i], b[i])
-                if (o != 0) return if (l.greatest) o > 0 else o < 0
-            }
-            return false
+    private fun selected(selection: Latest, ctx: Ctx): List<Int> {
+        val ids = members(selection.collection, ctx)
+        if (ids.isEmpty() || selection.keys.isEmpty()) return ids
+        val reads = selection.keys.map { elementField(selection.collection.elementShape, it) }
+        val keyed = ids.map { id -> id to reads.map { keyRead -> value(keyRead, Ctx(ctx.example, id, emptyList())) ?: throw Cannot("a ${selection.collection.elementShape} has no value for an ordering key of the selection") } }
+        return keyed.filter { (_, keys) -> keyed.none { (_, otherKeys) -> beats(otherKeys, keys, selection.greatest) } }.map { it.first }
+    }
+
+    /** Whether the ordering keys [first] beat [second]: the first key that differs decides, the greater winning when [greatest] is true. */
+    private fun beats(first: List<ExValue>, second: List<ExValue>, greatest: Boolean): Boolean {
+        for (keyIndex in first.indices) {
+            val keyOrder = order(first[keyIndex], second[keyIndex])
+            if (keyOrder != 0) return if (greatest) keyOrder > 0 else keyOrder < 0
         }
-        return keyed.filter { (_, k) -> keyed.none { (_, other) -> beats(other, k) } }.map { it.first }
+        return false
     }
 
     /** A field read directly from a selection: when records tie, the read is decided only when every tied record gives the same value. */
-    private fun fieldOfSelection(f: Field, l: Latest, ctx: Ctx): ExValue? {
-        val chosen = selected(l, ctx)
+    private fun fieldOfSelection(field: Field, selection: Latest, ctx: Ctx): ExValue? {
+        val chosen = selected(selection, ctx)
         if (chosen.isEmpty()) return null
-        val answers = chosen.map { id -> field(f.copy(of = RecordValue(Subject(f.owner))), Ctx(ctx.example, id, emptyList())) }
-        if (answers.distinct().size > 1) throw Cannot("${chosen.size} records tie for the ${if (l.greatest) "latest" else "first"} ${l.collection.elementShape}, and the tied records differ in ${f.name}")
+        val answers = chosen.map { id -> field(field.copy(of = RecordValue(Subject(field.owner))), Ctx(ctx.example, id, emptyList())) }
+        if (answers.distinct().size > 1) throw Cannot("${chosen.size} records tie for the ${if (selection.greatest) "latest" else "first"} ${selection.collection.elementShape}, and the tied records differ in ${field.name}")
         return answers.first()
     }
 
-    private fun field(f: Field, ctx: Ctx): ExValue? {
-        (f.of as? Latest)?.let { return fieldOfSelection(f, it, ctx) }
-        val owner = value(f.of, ctx) ?: return null
-        val id = (owner as? ExRecordRef)?.id ?: throw Cannot("the field ${f.name} is read from something that is not a record")
+    private fun field(field: Field, ctx: Ctx): ExValue? {
+        (field.of as? Latest)?.let { return fieldOfSelection(field, it, ctx) }
+        val owner = value(field.of, ctx) ?: return null
+        val id = (owner as? ExRecordRef)?.id ?: throw Cannot("the field ${field.name} is read from something that is not a record")
         val record = ctx.example.record(id) ?: throw Cannot("record #$id is not in the example")
-        val optional = f.type is VType.Optional
-        if (holdsOneRecord(f)) {
-            if (!record.links.containsKey(f.name)) {
+        val optional = field.type is VType.Optional
+        if (holdsOneRecord(field)) {
+            if (!record.links.containsKey(field.name)) {
                 if (optional) return null
-                throw Cannot("the field ${f.name} of record #$id is not set in the example")
+                throw Cannot("the field ${field.name} of record #$id is not set in the example")
             }
-            return record.links[f.name]?.let { ExRecordRef(it) }
+            return record.links[field.name]?.let { ExRecordRef(it) }
         }
-        if (!record.values.containsKey(f.name)) {
-            if (f.derived) throw Cannot("the derived property ${f.name} could not be expanded, so the evaluator cannot read the property")
+        if (!record.values.containsKey(field.name)) {
+            if (field.derived) throw Cannot("the derived property ${field.name} could not be expanded, so the evaluator cannot read the property")
             if (optional) return null
-            throw Cannot("the field ${f.name} of record #$id is not set in the example")
+            throw Cannot("the field ${field.name} of record #$id is not set in the example")
         }
-        return record.values[f.name]
+        return record.values[field.name]
     }
 
-    private fun literal(l: Literal): ExValue? = when (l.kind) {
-        "integer" -> ExNumber(BigDecimal(l.text), true)
-        "decimal" -> ExNumber(BigDecimal(l.text), false)
-        "text" -> ExText(l.text)
-        "boolean" -> ExBool(l.text == "true")
-        "time" -> ExTime(timeValue(timeOfDayOf(l.text) ?: throw Cannot("the text \"${l.text}\" cannot be read as a time of day")))
+    private fun literal(literal: Literal): ExValue? = when (literal.kind) {
+        "integer" -> ExNumber(BigDecimal(literal.text), true)
+        "decimal" -> ExNumber(BigDecimal(literal.text), false)
+        "text" -> ExText(literal.text)
+        "boolean" -> ExBool(literal.text == "true")
+        "time" -> ExTime(timeValue(timeOfDayOf(literal.text) ?: throw Cannot("the text \"${literal.text}\" cannot be read as a time of day")))
         "none" -> null
         "duration" -> {
-            val (amount, unit) = l.text.split(" ")
-            val n = BigDecimal(amount)
+            val (amount, unit) = literal.text.split(" ")
+            val count = BigDecimal(amount)
             val days = when (unit) {
-                "seconds" -> n.divide(BigDecimal(86400), MathContext.DECIMAL128)
-                "minutes" -> n.divide(BigDecimal(1440), MathContext.DECIMAL128)
-                "hours" -> n.divide(BigDecimal(24), MathContext.DECIMAL128)
-                "days" -> n
-                "weeks" -> n.multiply(BigDecimal(7))
+                "seconds" -> count.divide(BigDecimal(86400), MathContext.DECIMAL128)
+                "minutes" -> count.divide(BigDecimal(1440), MathContext.DECIMAL128)
+                "hours" -> count.divide(BigDecimal(24), MathContext.DECIMAL128)
+                "days" -> count
+                "weeks" -> count.multiply(BigDecimal(7))
                 else -> throw Cannot("the duration unit $unit is not handled")
             }
             ExDuration(days)
         }
-        else -> throw Cannot("a literal of the kind ${l.kind} is not handled")
+        else -> throw Cannot("a literal of the kind ${literal.kind} is not handled")
     }
 
-    private fun number(v: ExValue?, what: String): ExNumber? = when (v) {
+    private fun number(value: ExValue?, what: String): ExNumber? = when (value) {
         null -> null
-        is ExNumber -> v
-        else -> throw Cannot("$what is not a number: $v")
+        is ExNumber -> value
+        else -> throw Cannot("$what is not a number: $value")
     }
 
-    private fun arithmetic(a: Arithmetic, ctx: Ctx): ExValue? {
-        val l = value(a.left, ctx) ?: return null
-        val r = value(a.right, ctx) ?: return null
-        if (l is ExNumber && r is ExNumber) return if (a.op == "*") product(a, l, r) else numeric(a.op, l, r)
-        return when (a.op) {
+    private fun arithmetic(arithmetic: Arithmetic, ctx: Ctx): ExValue? {
+        val left = value(arithmetic.left, ctx) ?: return null
+        val right = value(arithmetic.right, ctx) ?: return null
+        if (left is ExNumber && right is ExNumber) return if (arithmetic.op == "*") product(arithmetic, left, right) else numeric(arithmetic.op, left, right)
+        return when (arithmetic.op) {
             "+" -> when {
-                l is ExDate && r is ExDuration -> ExDate(l.days + r.days)
-                l is ExDuration && r is ExDate -> ExDate(l.days + r.days)
-                l is ExDateTime && r is ExDuration -> ExDateTime(l.days + r.days)
-                l is ExDuration && r is ExDateTime -> ExDateTime(l.days + r.days)
-                l is ExDuration && r is ExDuration -> ExDuration(l.days + r.days)
-                else -> throw Cannot("$l + $r cannot be added")
+                left is ExDate && right is ExDuration -> ExDate(left.days + right.days)
+                left is ExDuration && right is ExDate -> ExDate(left.days + right.days)
+                left is ExDateTime && right is ExDuration -> ExDateTime(left.days + right.days)
+                left is ExDuration && right is ExDateTime -> ExDateTime(left.days + right.days)
+                left is ExDuration && right is ExDuration -> ExDuration(left.days + right.days)
+                else -> throw Cannot("$left + $right cannot be added")
             }
             "-" -> when {
-                l is ExDate && r is ExDate -> ExDuration(l.days - r.days)
+                left is ExDate && right is ExDate -> ExDuration(left.days - right.days)
                 // The runtime cuts the difference of two moments toward zero to whole seconds (`Duration.between` and `ofJava`).
-                l is ExDateTime && r is ExDateTime -> wholeSeconds(l.days - r.days)
-                l is ExTime && r is ExTime -> wholeSeconds(l.days - r.days)
-                l is ExDate && r is ExDuration -> ExDate(l.days - r.days)
-                l is ExDateTime && r is ExDuration -> ExDateTime(l.days - r.days)
-                l is ExDuration && r is ExDuration -> ExDuration(l.days - r.days)
-                else -> throw Cannot("$l - $r cannot be subtracted")
+                left is ExDateTime && right is ExDateTime -> wholeSeconds(left.days - right.days)
+                left is ExTime && right is ExTime -> wholeSeconds(left.days - right.days)
+                left is ExDate && right is ExDuration -> ExDate(left.days - right.days)
+                left is ExDateTime && right is ExDuration -> ExDateTime(left.days - right.days)
+                left is ExDuration && right is ExDuration -> ExDuration(left.days - right.days)
+                else -> throw Cannot("$left - $right cannot be subtracted")
             }
             // The exact difference of two moments, which only the background facts of the tableau use.
             MomentDifferences.EXACT_MINUS -> when {
-                l is ExDateTime && r is ExDateTime -> ExDuration(l.days - r.days)
-                l is ExTime && r is ExTime -> ExDuration(l.days - r.days)
-                else -> throw Cannot("$l and $r have no exact difference")
+                left is ExDateTime && right is ExDateTime -> ExDuration(left.days - right.days)
+                left is ExTime && right is ExTime -> ExDuration(left.days - right.days)
+                else -> throw Cannot("$left and $right have no exact difference")
             }
             "*" -> when {
-                l is ExDuration && r is ExNumber -> ExDuration(l.days * r.value)
-                l is ExNumber && r is ExDuration -> ExDuration(l.value * r.days)
-                else -> throw Cannot("$l * $r cannot be multiplied")
+                left is ExDuration && right is ExNumber -> ExDuration(left.days * right.value)
+                left is ExNumber && right is ExDuration -> ExDuration(left.value * right.days)
+                else -> throw Cannot("$left * $right cannot be multiplied")
             }
             // Velle's type checker has no duration divided by a number, and the runtime refuses the form ("'/' on non-number").
-            "/" -> throw Cannot("$l / $r cannot be divided")
-            else -> throw Cannot("$l ${a.op} $r is not handled")
+            "/" -> throw Cannot("$left / $right cannot be divided")
+            else -> throw Cannot("$left ${arithmetic.op} $right is not handled")
         }
     }
 
@@ -436,33 +444,33 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      * place that makes one. When a side's type cannot be told and the exact product has more than two decimal places, the product could be
      * either, so the evaluation stops instead of guessing.
      */
-    private fun product(a: Arithmetic, l: ExNumber, r: ExNumber): ExNumber {
-        val exact = numeric("*", l, r)
-        val left = moneyOf(a.left)
-        val right = moneyOf(a.right)
-        if ((left == true && right == false) || (left == false && right == true)) return ExNumber(roundToCent(exact.value), false)
-        if ((left == null || right == null) && exact.value.stripTrailingZeros().scale() > 2) {
-            throw Cannot("the product ${ConditionPrinter.value(a)} may be money, which rounds to the cent, and the evaluator cannot tell")
+    private fun product(arithmetic: Arithmetic, leftNumber: ExNumber, rightNumber: ExNumber): ExNumber {
+        val exact = numeric("*", leftNumber, rightNumber)
+        val leftIsMoney = moneyOf(arithmetic.left)
+        val rightIsMoney = moneyOf(arithmetic.right)
+        if ((leftIsMoney == true && rightIsMoney == false) || (leftIsMoney == false && rightIsMoney == true)) return ExNumber(roundToCent(exact.value), false)
+        if ((leftIsMoney == null || rightIsMoney == null) && exact.value.stripTrailingZeros().scale() > 2) {
+            throw Cannot("the product ${ConditionPrinter.value(arithmetic)} may be money, which rounds to the cent, and the evaluator cannot tell")
         }
         return exact
     }
 
-    private fun numeric(op: String, l: ExNumber, r: ExNumber): ExNumber {
-        val whole = l.whole && r.whole
+    private fun numeric(op: String, leftNumber: ExNumber, rightNumber: ExNumber): ExNumber {
+        val whole = leftNumber.whole && rightNumber.whole
         return when (op) {
-            "+" -> ExNumber(l.value + r.value, whole)
-            "-" -> ExNumber(l.value - r.value, whole)
-            "*" -> ExNumber(l.value * r.value, whole)
+            "+" -> ExNumber(leftNumber.value + rightNumber.value, whole)
+            "-" -> ExNumber(leftNumber.value - rightNumber.value, whole)
+            "*" -> ExNumber(leftNumber.value * rightNumber.value, whole)
             // As in the runtime (`a.divide(b, MathContext.DECIMAL64)`): a decimal with 16 significant digits, also for two whole numbers,
             // so 3 / 2 is 1.5. The runtime throws on a zero divisor, and the evaluation fails here in the same way. The quotient is not
             // marked whole, because a quotient of whole numbers is a whole number only for some values.
             "/" -> {
-                if (r.value.signum() == 0) throw Cannot("a division by zero")
-                ExNumber(l.value.divide(r.value, MathContext.DECIMAL64), false)
+                if (rightNumber.value.signum() == 0) throw Cannot("a division by zero")
+                ExNumber(leftNumber.value.divide(rightNumber.value, MathContext.DECIMAL64), false)
             }
             "%" -> {
-                if (r.value.signum() == 0) throw Cannot("a remainder by zero")
-                ExNumber(l.value.remainder(r.value), whole)
+                if (rightNumber.value.signum() == 0) throw Cannot("a remainder by zero")
+                ExNumber(leftNumber.value.remainder(rightNumber.value), whole)
             }
             else -> throw Cannot("the operator $op is not handled")
         }
@@ -475,58 +483,60 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
      * disagree with the runtime about what a function does. As in the runtime, an absent argument makes the call absent, and the body
      * is not run.
      */
-    private fun call(c: Call, ctx: Ctx): ExValue? {
-        c.textOperator?.let { return textTest(it, c, ctx) }
-        if (c.isEmptyTest) return when (val x = value(c.args[0], ctx)) {
-            is ExMany -> ExBool(x.items.isEmpty())
-            else -> throw Cannot("a test of emptiness on something that is not a collection of values: ${ConditionPrinter.value(c)}")
+    private fun call(call: Call, ctx: Ctx): ExValue? {
+        call.textOperator?.let { return textTest(it, call, ctx) }
+        if (call.isEmptyTest) return when (val tested = value(call.args[0], ctx)) {
+            is ExMany -> ExBool(tested.items.isEmpty())
+            else -> throw Cannot("a test of emptiness on something that is not a collection of values: ${ConditionPrinter.value(call)}")
         }
-        if (c.isBlankTest) return when (val x = value(c.args[0], ctx)) {
+        if (call.isBlankTest) return when (val tested = value(call.args[0], ctx)) {
             null -> null
-            is ExText -> ExBool(x.text.isBlank())
-            else -> throw Cannot("a test of blankness on something that is not a text: ${ConditionPrinter.value(c)}")
+            is ExText -> ExBool(tested.text.isBlank())
+            else -> throw Cannot("a test of blankness on something that is not a text: ${ConditionPrinter.value(call)}")
         }
-        if (c.isPattern) return pattern(c, ctx)
-        if (c.isJoin) {
-            // The runtime makes the text absent when any piece is absent, and otherwise puts the pieces together. Only text pieces are read.
-            val out = StringBuilder()
-            for (part in c.args) {
-                when (val x = value(part, ctx)) {
-                    null -> return null
-                    is ExText -> out.append(x.text)
-                    else -> throw Cannot("a piece that is not a text cannot be put into a text: ${ConditionPrinter.value(c)}")
-                }
-            }
-            return ExText(out.toString())
-        }
-        val args = c.args.map { value(it, ctx) }
+        if (call.isPattern) return pattern(call, ctx)
+        if (call.isJoin) return joined(call, ctx)
+        val args = call.args.map { value(it, ctx) }
         if (args.any { it == null }) return null
         val given = args.map { it!! }
         val model = conditions.model
-        val function = model.functionScope[c.name] ?: throw Cannot("the function ${c.name} is unknown")
-        val written = ConditionPrinter.value(c)
-        val resolverArgs = c.args.indices.map { FunctionResolver.Arg(argumentType(c.args[it], given[it]), isConstantValue(c.args[it])) }
-        val ok = when (val r = model.functionResolver.resolve(function, written, resolverArgs) { ConditionPrinter.value(c.args[it]) }) {
-            is FunctionResolver.Outcome.Ok -> r
-            is FunctionResolver.Outcome.NoMatch -> throw Cannot(r.reasons.firstOrNull()?.message ?: "$written matches no signature")
+        val function = model.functionScope[call.name] ?: throw Cannot("the function ${call.name} is unknown")
+        val written = ConditionPrinter.value(call)
+        val resolverArgs = call.args.indices.map { FunctionResolver.Arg(argumentType(call.args[it], given[it]), isConstantValue(call.args[it])) }
+        val ok = when (val outcome = model.functionResolver.resolve(function, written, resolverArgs) { ConditionPrinter.value(call.args[it]) }) {
+            is FunctionResolver.Outcome.Ok -> outcome
+            is FunctionResolver.Outcome.NoMatch -> throw Cannot(outcome.reasons.firstOrNull()?.message ?: "$written matches no signature")
         }
-        val typed = given.indices.map { i -> typedArgument(c.args[i], given[i], ok.argTypes[i], written) }
+        val typed = given.indices.map { argIndex -> typedArgument(call.args[argIndex], given[argIndex], ok.argTypes[argIndex], written) }
         val raw = try {
             ok.signature.apply(FunctionContext.COMPILE_TIME, typed)
-        } catch (e: Exception) {
-            throw Cannot("the function ${c.name} could not be run without a running system (${e.message ?: e.javaClass.simpleName})")
+        } catch (failure: Exception) {
+            throw Cannot("the function ${call.name} could not be run without a running system (${failure.message ?: failure.javaClass.simpleName})")
         }
         val wholeAnswer = ok.signature.result is Returns.SameAs && given.all { it is ExNumber && it.whole }
         return resultOf(raw, ok.result, wholeAnswer)
+    }
+
+    /** The pieces of a joined text put together. The runtime makes the text absent when any piece is absent. Only text pieces are read. */
+    private fun joined(call: Call, ctx: Ctx): ExValue? {
+        val text = StringBuilder()
+        for (part in call.args) {
+            when (val piece = value(part, ctx)) {
+                null -> return null
+                is ExText -> text.append(piece.text)
+                else -> throw Cannot("a piece that is not a text cannot be put into a text: ${ConditionPrinter.value(call)}")
+            }
+        }
+        return ExText(text.toString())
     }
 
     /**
      * The pattern written with pieces: each run is pattern, and each text piece is its characters, quoted, as the runtime builds the pattern.
      * An absent piece makes the pattern absent, and a piece that is not a text, such as a field of the type `Regex`, is not read.
      */
-    private fun pattern(c: Call, ctx: Ctx): ExValue? {
+    private fun pattern(call: Call, ctx: Ctx): ExValue? {
         val pattern = StringBuilder()
-        for (part in c.args) {
+        for (part in call.args) {
             if (part is Literal && part.kind == "text") { pattern.append(part.text); continue }
             val declared = (plainValue(part) as? Field)?.type?.let { if (it is VType.Optional) it.inner else it }
             if (declared != null && declared != VType.Text) throw Cannot("a piece of a pattern that is not a text: ${ConditionPrinter.value(part)}")
@@ -539,13 +549,13 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         return ExText(pattern.toString())
     }
 
-    private fun isConstantValue(v: Value): Boolean = v is Literal && (v.kind == "integer" || v.kind == "decimal" || v.kind == "text")
+    private fun isConstantValue(value: Value): Boolean = value is Literal && (value.kind == "integer" || value.kind == "decimal" || value.kind == "text")
 
     /** The type that the function resolver sees for an argument: the runtime reads every number as a decimal, and a word of a declared type as that type. */
-    private fun argumentType(v: Value, given: ExValue): VType {
-        val declared = when (val p = plainValue(v)) {
-            is Field -> p.type
-            is Call -> p.type
+    private fun argumentType(argument: Value, given: ExValue): VType {
+        val declared = when (val plain = plainValue(argument)) {
+            is Field -> plain.type
+            is Call -> plain.type
             else -> null
         }?.let { if (it is VType.Optional) it.inner else it }
         if (declared is VType.Ext) {
@@ -583,26 +593,26 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     }
 
     /** A value as the Kotlin value that a function body takes. */
-    private fun rawOf(v: ExValue): Any = when (v) {
-        is ExNumber -> v.value
-        is ExText -> v.text
-        is ExBool -> v.value
-        is ExDate -> LocalDate.ofEpochDay(wholeOf(v.days, "a date"))
+    private fun rawOf(value: ExValue): Any = when (value) {
+        is ExNumber -> value.value
+        is ExText -> value.text
+        is ExBool -> value.value
+        is ExDate -> LocalDate.ofEpochDay(wholeOf(value.days, "a date"))
         is ExDateTime -> {
-            val seconds = v.days.multiply(SECONDS_PER_DAY)
+            val seconds = value.days.multiply(SECONDS_PER_DAY)
             val whole = seconds.setScale(0, RoundingMode.FLOOR)
             Instant.ofEpochSecond(whole.toLong(), seconds.subtract(whole).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
         }
-        is ExTime -> LocalTime.ofNanoOfDay(v.days.multiply(SECONDS_PER_DAY).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
+        is ExTime -> LocalTime.ofNanoOfDay(value.days.multiply(SECONDS_PER_DAY).movePointRight(9).setScale(0, RoundingMode.HALF_UP).toLong())
         // A duration is held in days, and a part of a day such as 2 hours and a half is a division that the decimal arithmetic rounds in its last digits, so the seconds are rounded away from that noise.
-        is ExDuration -> Duration.ofSeconds(wholeOf(v.days.multiply(SECONDS_PER_DAY).let { s -> s.setScale(0, RoundingMode.HALF_UP).takeIf { (s - it).abs() < DURATION_NOISE } ?: s }, "a duration in seconds"))
-        is ExRecordRef, is ExMany -> throw Cannot("$v cannot be given to a function")
+        is ExDuration -> Duration.ofSeconds(wholeOf(value.days.multiply(SECONDS_PER_DAY).let { seconds -> seconds.setScale(0, RoundingMode.HALF_UP).takeIf { (seconds - it).abs() < DURATION_NOISE } ?: seconds }, "a duration in seconds"))
+        is ExRecordRef, is ExMany -> throw Cannot("$value cannot be given to a function")
     }
 
-    private fun wholeOf(n: BigDecimal, what: String): Long = try {
-        n.setScale(0, RoundingMode.UNNECESSARY).longValueExact()
-    } catch (e: ArithmeticException) {
-        throw Cannot("$what has a fraction or is too large: ${n.stripTrailingZeros().toPlainString()}")
+    private fun wholeOf(number: BigDecimal, what: String): Long = try {
+        number.setScale(0, RoundingMode.UNNECESSARY).longValueExact()
+    } catch (arithmeticError: ArithmeticException) {
+        throw Cannot("$what has a fraction or is too large: ${number.stripTrailingZeros().toPlainString()}")
     }
 
     /** The result of a function body as a value. A body gives null for an absent result. */
@@ -611,16 +621,7 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         val bare = if (type is VType.Optional) type.inner else type
         val registry = conditions.model.registry
         val kind = registry.typeFor(bare)
-        if (kind != null && !(kind.namespace == "velle" && registry.builtins[kind.name] === kind)) {
-            if (kind is EnumType && raw is String) return ExText(raw)
-            // An amount of money is held as a number: the type's own text for the amount is a number, and reading the number back gives the same amount.
-            if (kindOf(bare) == Kind.NUM) {
-                val number = runCatching { BigDecimal(kind.canonicalAny(raw)) }.getOrNull()
-                val back = number?.let { (kind.readLiteral(it, null) as? LiteralRead.Ok)?.value }
-                if (number != null && back != null && kind.equalAny(back, raw)) return ExNumber(number, false)
-            }
-            throw Cannot("a result of the type ${kind.name} cannot be read by the evaluator")
-        }
+        if (kind != null && !(kind.namespace == "velle" && registry.builtins[kind.name] === kind)) return declaredResultOf(raw, bare, kind)
         val integerType = bare is VType.Num && (bare.name == "integer" || bare.name == "long")
         return when (raw) {
             is BigDecimal -> ExNumber(raw, integerType || whole)
@@ -638,63 +639,75 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
         }
     }
 
+    /** The result [raw] of a function whose result type [bare] is a declared type [kind]: a word of the type, or an amount of money. */
+    private fun declaredResultOf(raw: Any, bare: VType, kind: velle.ext.VelleType<*>): ExValue {
+        if (kind is EnumType && raw is String) return ExText(raw)
+        // An amount of money is held as a number: the type's own text for the amount is a number, and reading the number back gives the same amount.
+        if (kindOf(bare) == Kind.NUM) {
+            val number = runCatching { BigDecimal(kind.canonicalAny(raw)) }.getOrNull()
+            val back = number?.let { (kind.readLiteral(it, null) as? LiteralRead.Ok)?.value }
+            if (number != null && back != null && kind.equalAny(back, raw)) return ExNumber(number, false)
+        }
+        throw Cannot("a result of the type ${kind.name} cannot be read by the evaluator")
+    }
+
     /**
      * A text test, worked out as the runtime works it out (`textOperator` in Velle's evaluator). The tests are exact and case-sensitive.
      * An absent operand makes the test false. `contains` on a `many` of values is membership, under the equality of the evaluator. `matches` reads
      * the right side as a Java regular expression that must match the whole text. `like` uses `%` for any run of characters, `_` for any one
      * character, and `\` to escape either of them or itself.
      */
-    private fun textTest(op: String, c: Call, ctx: Ctx): ExBool {
-        val left = value(c.args[0], ctx)
-        val right = value(c.args[1], ctx)
+    private fun textTest(op: String, call: Call, ctx: Ctx): ExBool {
+        val left = value(call.args[0], ctx)
+        val right = value(call.args[1], ctx)
         if (op == "contains" && left is ExMany) return ExBool(right != null && left.items.any { sameValue(it, right) })
         val subject = (left as? ExText)?.text
         val pattern = (right as? ExText)?.text
         if (subject == null || pattern == null) {
-            if (left != null && right != null) throw Cannot("'$op' on something that is not a text: ${ConditionPrinter.value(c)}")
+            if (left != null && right != null) throw Cannot("'$op' on something that is not a text: ${ConditionPrinter.value(call)}")
             return ExBool(false)
         }
         // A word of a declared type is not a text for the runtime, which refuses the test.
-        if (c.args.any { (plainValue(it) as? Field)?.type?.let { t -> (if (t is VType.Optional) t.inner else t) is VType.Ext } == true })
-            throw Cannot("'$op' on a value of a declared type: ${ConditionPrinter.value(c)}")
+        if (call.args.any { (plainValue(it) as? Field)?.type?.let { type -> (if (type is VType.Optional) type.inner else type) is VType.Ext } == true })
+            throw Cannot("'$op' on a value of a declared type: ${ConditionPrinter.value(call)}")
         return ExBool(when (op) {
             "contains" -> subject.contains(pattern)
             "starts with" -> subject.startsWith(pattern)
             "ends with" -> subject.endsWith(pattern)
-            "matches" -> try { Regex(pattern).matches(subject) } catch (e: java.util.regex.PatternSyntaxException) { throw Cannot("the pattern \"$pattern\" is not a regular expression") }
+            "matches" -> try { Regex(pattern).matches(subject) } catch (syntaxError: java.util.regex.PatternSyntaxException) { throw Cannot("the pattern \"$pattern\" is not a regular expression") }
             "like" -> likePattern(pattern).matches(subject)
             else -> throw Cannot("the text test $op is not handled")
         })
     }
 
     /** Whether two present values are equal for the membership test: numbers by value, and any other value by what it holds. */
-    private fun sameValue(a: ExValue, b: ExValue): Boolean = when {
-        a is ExNumber && b is ExNumber -> a.value.compareTo(b.value) == 0
-        a is ExDate && b is ExDate -> a.days.compareTo(b.days) == 0
-        a is ExDateTime && b is ExDateTime -> a.days.compareTo(b.days) == 0
-        a is ExTime && b is ExTime -> a.days.compareTo(b.days) == 0
-        a is ExDuration && b is ExDuration -> a.days.compareTo(b.days) == 0
-        else -> a == b
+    private fun sameValue(first: ExValue, second: ExValue): Boolean = when {
+        first is ExNumber && second is ExNumber -> first.value.compareTo(second.value) == 0
+        first is ExDate && second is ExDate -> first.days.compareTo(second.days) == 0
+        first is ExDateTime && second is ExDateTime -> first.days.compareTo(second.days) == 0
+        first is ExTime && second is ExTime -> first.days.compareTo(second.days) == 0
+        first is ExDuration && second is ExDuration -> first.days.compareTo(second.days) == 0
+        else -> first == second
     }
 
     /**
      * The pattern of `like` as a regular expression. This is a copy of `likePattern` in Velle's evaluator, which is private: `%` is any run
      * of characters (the empty run too), `_` is any one character, a backslash escapes the next character, and every other character is literal.
      */
-    private fun likePattern(p: String): Regex {
-        val sb = StringBuilder()
-        var i = 0
-        while (i < p.length) {
-            val ch = p[i]
+    private fun likePattern(likeText: String): Regex {
+        val regex = StringBuilder()
+        var position = 0
+        while (position < likeText.length) {
+            val character = likeText[position]
             when {
-                ch == '\\' && i + 1 < p.length -> { sb.append(Regex.escape(p[i + 1].toString())); i++ }
-                ch == '%' -> sb.append(".*")
-                ch == '_' -> sb.append(".")
-                else -> sb.append(Regex.escape(ch.toString()))
+                character == '\\' && position + 1 < likeText.length -> { regex.append(Regex.escape(likeText[position + 1].toString())); position++ }
+                character == '%' -> regex.append(".*")
+                character == '_' -> regex.append(".")
+                else -> regex.append(Regex.escape(character.toString()))
             }
-            i++
+            position++
         }
-        return Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL)
+        return Regex(regex.toString(), RegexOption.DOT_MATCHES_ALL)
     }
 
     // ── Collections ─────────────────────────────────────────────────────────
@@ -702,35 +715,39 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
     private fun shapeMatches(recordShape: String, elementShape: String): Boolean {
         if (recordShape == elementShape) return true
         val model = conditions.model
-        fun known(n: String) = n in model.shapes || n in model.refinements
+        fun known(shapeName: String) = shapeName in model.shapes || shapeName in model.refinements
         if (!known(recordShape) || !known(elementShape)) return false
         return elementShape in model.basesOf(recordShape) || recordShape in model.basesOf(elementShape)
     }
 
-    /** The ids of the records of the example that belong to [c], when the collection is read from the place that [ctx] describes. */
-    private fun members(c: Collection, ctx: Ctx): List<Int> {
+    /** The ids of the records of the example that belong to [collection], when the collection is read from the place that [ctx] describes. */
+    private fun members(collection: Collection, ctx: Ctx): List<Int> {
         val example = ctx.example
-        val candidates: List<ExampleRecord> = when (val s = c.source) {
-            is AllOf -> example.records.filter { shapeMatches(it.shape, s.shape) }
-            is Related -> {
-                val from = value(s.from, ctx) ?: return emptyList()
-                val x = (from as? ExRecordRef)?.id ?: throw Cannot("a collection is read from something that is not a record")
-                val rel = s.relationship
-                when {
-                    rel.direction == Direction.BACKWARD && !rel.many ->
-                        example.records.filter { shapeMatches(it.shape, rel.declaredOn) && it.links[rel.field] == x }
-                    rel.direction == Direction.BACKWARD ->
-                        example.records.filter { shapeMatches(it.shape, rel.declaredOn) && x in it.many[rel.field].orEmpty() }
-                    else -> (example.record(x) ?: throw Cannot("record #$x is not in the example")).many[rel.field].orEmpty()
-                        .map { example.record(it) ?: throw Cannot("record #$it is not in the example") }
-                }
-            }
-            is UnresolvedSource -> throw Cannot("a collection was not resolved: ${s.written} (${s.why})")
+        val candidates: List<ExampleRecord> = when (val source = collection.source) {
+            is AllOf -> example.records.filter { shapeMatches(it.shape, source.shape) }
+            is Related -> relatedRecords(source, ctx) ?: return emptyList()
+            is UnresolvedSource -> throw Cannot("a collection was not resolved: ${source.written} (${source.why})")
         }
-        val where = c.where
-        return candidates.filter { shapeMatches(it.shape, c.elementShape) }.filter {
+        val where = collection.where
+        return candidates.filter { shapeMatches(it.shape, collection.elementShape) }.filter {
             where == null || cond(where, Ctx(example, ctx.subject, listOf(it.id) + ctx.env))
         }.map { it.id }
+    }
+
+    /** The records that a relationship leads to from its starting record, or null when the starting record is absent. */
+    private fun relatedRecords(source: Related, ctx: Ctx): List<ExampleRecord>? {
+        val example = ctx.example
+        val from = value(source.from, ctx) ?: return null
+        val fromId = (from as? ExRecordRef)?.id ?: throw Cannot("a collection is read from something that is not a record")
+        val rel = source.relationship
+        return when {
+            rel.direction == Direction.BACKWARD && !rel.many ->
+                example.records.filter { shapeMatches(it.shape, rel.declaredOn) && it.links[rel.field] == fromId }
+            rel.direction == Direction.BACKWARD ->
+                example.records.filter { shapeMatches(it.shape, rel.declaredOn) && fromId in it.many[rel.field].orEmpty() }
+            else -> (example.record(fromId) ?: throw Cannot("record #$fromId is not in the example")).many[rel.field].orEmpty()
+                .map { example.record(it) ?: throw Cannot("record #$it is not in the example") }
+        }
     }
 
     private val fieldValues = HashMap<Pair<String, String>, Value>()
@@ -743,17 +760,17 @@ class Evaluator(private val conditions: Conditions, private val reading: AbsentM
             ?: throw Cannot("the field $name of $shape could not be read")
     }
 
-    private fun sum(s: Sum, ctx: Ctx): ExValue {
-        val name = s.field ?: throw Cannot("a sum has no field")
-        val shape = s.collection.elementShape
+    private fun sum(sum: Sum, ctx: Ctx): ExValue {
+        val name = sum.field ?: throw Cannot("a sum has no field")
+        val shape = sum.collection.elementShape
         val read = elementField(shape, name)
         var total = BigDecimal.ZERO
         var whole = true
-        for (id in members(s.collection, ctx)) {
-            val v = value(read, Ctx(ctx.example, id, emptyList())) ?: continue
-            val n = number(v, "the $name of a $shape")!!
-            total += n.value
-            whole = whole && n.whole
+        for (id in members(sum.collection, ctx)) {
+            val fieldValue = value(read, Ctx(ctx.example, id, emptyList())) ?: continue
+            val fieldNumber = number(fieldValue, "the $name of a $shape")!!
+            total += fieldNumber.value
+            whole = whole && fieldNumber.whole
         }
         return ExNumber(total, whole)
     }
