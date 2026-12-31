@@ -76,7 +76,7 @@ enum class Moment(internal val use: ConstraintUse) {
         }
 
         /** The moment that the older command-line word of [ConstraintUse] names (`off`, `between`, or `all`), or null when the word names none. */
-        fun ofOldWord(word: String): Moment? = ConstraintUse.of(word)?.let { u -> entries.first { it.use == u } }
+        fun ofOldWord(word: String): Moment? = ConstraintUse.of(word)?.let { use -> entries.first { it.use == use } }
     }
 }
 
@@ -163,37 +163,56 @@ internal class ConstraintSet(
         val movableList = mutableListOf<SkippedConstraint>()
         if (use != ConstraintUse.OFF) {
             val movement = if (use == ConstraintUse.BETWEEN_COMMITS) ConstraintMovement(conditions.model, RuleWrites(conditions.model)) else null
-            conditions.constraints.forEachIndexed { i, p ->
-                val number = i + 1
+            conditions.constraints.forEachIndexed { index, constraint ->
+                val number = index + 1
                 if (number in excluded) return@forEachIndexed
-                val written = p.written
-                val expanded = conditions.expanded(p.condition)
-                val unresolved = expanded.unresolvedReasons()
-                val base = p.bases.singleOrNull()
-                when {
-                    base == null -> unreadableList += SkippedConstraint(number, written, "the constraint has no single base shape")
-                    unresolved.isNotEmpty() -> unreadableList += SkippedConstraint(number, written, "the condition has an unresolved part: ${unresolved.first()}")
-                    else -> {
-                        val moved = movement?.reasonMoved(expanded)
-                        if (moved != null) movableList += SkippedConstraint(number, written, moved)
-                        else {
-                            val negated = negate(expanded)
-                            if (readsOptionalRecord(negated)) { hasChains = true; if (withoutChains) return@forEachIndexed }
-                            usableList += UsableConstraint(number, "$number: $written", base, negated)
-                        }
-                    }
+                val sorted = sort(conditions, number, constraint, movement)
+                when (sorted) {
+                    is Sorted.Usable -> usableList += sorted.constraint
+                    is Sorted.Unreadable -> unreadableList += sorted.skipped
+                    is Sorted.Movable -> movableList += sorted.skipped
+                    Sorted.LeftOut -> {}
                 }
             }
         }
-        bounds.forEachIndexed { i, b -> usableList += UsableConstraint(BOUND_INDEX_BASE + i, b.text, b.bound.shape, b.bound.holds(), "proven bound") }
+        bounds.forEachIndexed { index, provenBound ->
+            usableList += UsableConstraint(BOUND_INDEX_BASE + index, provenBound.text, provenBound.bound.shape, provenBound.bound.holds(), "proven bound")
+        }
         if (use != ConstraintUse.OFF) {
-            invariants.forEachIndexed { i, f ->
-                if ((use == ConstraintUse.ALL || f.everyCommit) && !(withoutChains && readsOptionalRecord(f.invariant.forbidden))) usableList += UsableConstraint(FACT_INDEX_BASE + i, f.text, f.invariant.base, negate(f.invariant.forbidden), "proven fact")
+            invariants.forEachIndexed { index, fact ->
+                if ((use == ConstraintUse.ALL || fact.everyCommit) && !(withoutChains && readsOptionalRecord(fact.invariant.forbidden))) {
+                    usableList += UsableConstraint(FACT_INDEX_BASE + index, fact.text, fact.invariant.base, negate(fact.invariant.forbidden), "proven fact")
+                }
             }
         }
         usable = usableList
         unreadable = unreadableList
         movable = movableList
+    }
+
+    /** Which list one constraint of the spec goes to, or that the constraint is left out because the set has no chains. */
+    private sealed interface Sorted {
+        class Usable(val constraint: UsableConstraint) : Sorted
+        class Unreadable(val skipped: SkippedConstraint) : Sorted
+        class Movable(val skipped: SkippedConstraint) : Sorted
+        data object LeftOut : Sorted
+    }
+
+    private fun sort(conditions: Conditions, number: Int, constraint: velle.prover.conditions.ResolvedConstraint, movement: ConstraintMovement?): Sorted {
+        val written = constraint.written
+        val expanded = conditions.expanded(constraint.condition)
+        val unresolved = expanded.unresolvedReasons()
+        val base = constraint.bases.singleOrNull()
+        if (base == null) return Sorted.Unreadable(SkippedConstraint(number, written, "the constraint has no single base shape"))
+        if (unresolved.isNotEmpty()) return Sorted.Unreadable(SkippedConstraint(number, written, "the condition has an unresolved part: ${unresolved.first()}"))
+        val moved = movement?.reasonMoved(expanded)
+        if (moved != null) return Sorted.Movable(SkippedConstraint(number, written, moved))
+        val negated = negate(expanded)
+        if (readsOptionalRecord(negated)) {
+            hasChains = true
+            if (withoutChains) return Sorted.LeftOut
+        }
+        return Sorted.Usable(UsableConstraint(number, "$number: $written", base, negated))
     }
 
     companion object {
@@ -210,14 +229,14 @@ internal class ConstraintSet(
 }
 
 /** Whether a condition reads a field that may be absent and that holds a record, which is the link that can lead the search into a chain of records. */
-private fun readsOptionalRecord(c: Condition): Boolean {
+private fun readsOptionalRecord(condition: Condition): Boolean {
     var found = false
     object : velle.prover.conditions.Rewriter() {
-        override fun value(v: Value): Value {
-            if (v is Field && v.type is velle.VType.Optional && v.type.instanceShape() != null) found = true
-            return super.value(v)
+        override fun value(value: Value): Value {
+            if (value is Field && value.type is velle.VType.Optional && value.type.instanceShape() != null) found = true
+            return super.value(value)
         }
-    }.condition(c)
+    }.condition(condition)
     return found
 }
 
@@ -236,43 +255,43 @@ private fun readsOptionalRecord(c: Condition): Boolean {
  * record is in a refinement (`drug is Controlled`), reads any collection or count or sum (whether the collection comes
  * from a relation or from every record of a shape), or has a part that is unresolved.
  */
-internal fun readsBeyondOwnFields(c: Condition): String? = when (c) {
+internal fun readsBeyondOwnFields(condition: Condition): String? = when (condition) {
     Always, Never -> null
-    is And -> c.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
-    is Or -> c.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
-    is Not -> readsBeyondOwnFields(c.inner)
-    is Compare -> readsBeyondOwnFields(c.left) ?: readsBeyondOwnFields(c.right)
-    is Present -> readsBeyondOwnFields(c.value)
-    is InRefinement -> ownRecord(c.record)?.let { "$it, to test whether the record is ${article(c.name)} ${c.name}" }
-    is Defined -> ownRecord(c.record)?.let { "$it, to test whether the record is ${article(c.name)} ${c.name}" } ?: readsBeyondOwnFields(c.definition)
-    is DerivedHolds -> ownField(c.field) ?: readsBeyondOwnFields(c.definition)
-    is AtLeast -> "the condition reads a collection of ${c.collection.elementShape} records"
-    is AtMost -> "the condition reads a collection of ${c.collection.elementShape} records"
+    is And -> condition.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
+    is Or -> condition.parts.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
+    is Not -> readsBeyondOwnFields(condition.inner)
+    is Compare -> readsBeyondOwnFields(condition.left) ?: readsBeyondOwnFields(condition.right)
+    is Present -> readsBeyondOwnFields(condition.value)
+    is InRefinement -> ownRecord(condition.record)?.let { "$it, to test whether the record is ${article(condition.name)} ${condition.name}" }
+    is Defined -> ownRecord(condition.record)?.let { "$it, to test whether the record is ${article(condition.name)} ${condition.name}" } ?: readsBeyondOwnFields(condition.definition)
+    is DerivedHolds -> ownField(condition.field) ?: readsBeyondOwnFields(condition.definition)
+    is AtLeast -> "the condition reads a collection of ${condition.collection.elementShape} records"
+    is AtMost -> "the condition reads a collection of ${condition.collection.elementShape} records"
     is UnresolvedCondition -> "the condition has an unresolved part"
 }
 
-private fun readsBeyondOwnFields(v: Value): String? = when (v) {
-    is RecordValue -> ownRecord(v)
-    is Field -> ownField(v)
+private fun readsBeyondOwnFields(value: Value): String? = when (value) {
+    is RecordValue -> ownRecord(value)
+    is Field -> ownField(value)
     is Literal, Now, Today -> null
-    is Arithmetic -> readsBeyondOwnFields(v.left) ?: readsBeyondOwnFields(v.right)
-    is Call -> v.args.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
-    is DerivedValue -> ownField(v.field) ?: readsBeyondOwnFields(v.definition)
-    is Count -> "the condition counts a collection of ${v.collection.elementShape} records"
-    is Sum -> "the condition sums a collection of ${v.collection.elementShape} records"
+    is Arithmetic -> readsBeyondOwnFields(value.left) ?: readsBeyondOwnFields(value.right)
+    is Call -> value.args.firstNotNullOfOrNull { readsBeyondOwnFields(it) }
+    is DerivedValue -> ownField(value.field) ?: readsBeyondOwnFields(value.definition)
+    is Count -> "the condition counts a collection of ${value.collection.elementShape} records"
+    is Sum -> "the condition sums a collection of ${value.collection.elementShape} records"
     is UnresolvedValue -> "the condition has an unresolved part"
-    is Latest -> "the condition selects a ${v.collection.elementShape} record with ${if (v.greatest) "latest" else "first"}"
-    is Conditional -> readsBeyondOwnFields(v.condition) ?: readsBeyondOwnFields(v.then) ?: readsBeyondOwnFields(v.otherwise)
+    is Latest -> "the condition selects a ${value.collection.elementShape} record with ${if (value.greatest) "latest" else "first"}"
+    is Conditional -> readsBeyondOwnFields(value.condition) ?: readsBeyondOwnFields(value.then) ?: readsBeyondOwnFields(value.otherwise)
 }
 
 /** Null when the field is read directly from the subject, otherwise the reason that the field belongs to another record. */
-private fun ownField(f: Field): String? =
-    if ((f.of as? RecordValue)?.record is Subject) null else "the condition reads ${say(f)}, a field of another record"
+private fun ownField(field: Field): String? =
+    if ((field.of as? RecordValue)?.record is Subject) null else "the condition reads ${say(field)}, a field of another record"
 
 /** Null when the value is the subject itself, otherwise the reason that the value is another record. */
-private fun ownRecord(v: Value): String? =
-    if ((v as? RecordValue)?.record is Subject) null else "the condition reads ${say(v)}, which is another record"
+private fun ownRecord(value: Value): String? =
+    if ((value as? RecordValue)?.record is Subject) null else "the condition reads ${say(value)}, which is another record"
 
-private fun say(v: Value) = ConditionPrinter.value(v)
+private fun say(value: Value) = ConditionPrinter.value(value)
 
 private fun article(word: String) = if (word.first().lowercaseChar() in "aeiou") "an" else "a"
