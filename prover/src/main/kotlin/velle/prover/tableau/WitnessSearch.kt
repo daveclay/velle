@@ -776,7 +776,17 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         class Unknown(val why: String) : Outcome
     }
 
-    private fun doorRefusal(books: Example, records: List<ExampleRecord>): String? {
+    /** What the door says of an arriving act when the door does not simply let the act in. */
+    private sealed interface DoorAnswer {
+        /** The door refuses the act, because [constraint] does not hold for an arriving record. */
+        data class Refused(val constraint: velle.prover.conditions.ResolvedConstraint) : DoorAnswer
+
+        /** The door check could not be decided, for [reason]. */
+        data class Undecided(val reason: String) : DoorAnswer
+    }
+
+    /** What the door says of the arriving [records], or null when the door lets them in. */
+    private fun doorRefusal(books: Example, records: List<ExampleRecord>): DoorAnswer? {
         val withArrival = Example(books.records + records, books.now, books.today, books.showClock)
         for (constraint in conditions.constraints) {
             if (!model.isOverRequestsOnly(constraint.decl)) continue
@@ -785,15 +795,15 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         return null
     }
 
-    /** Why [constraint] refuses the arriving [records] at the door, a text that starts with "?" when the check cannot be decided, or null when it lets them in. */
-    private fun refusalBy(constraint: velle.prover.conditions.ResolvedConstraint, records: List<ExampleRecord>, withArrival: Example): String? {
+    /** What [constraint] says of the arriving [records] at the door, or null when the constraint lets them in. */
+    private fun refusalBy(constraint: velle.prover.conditions.ResolvedConstraint, records: List<ExampleRecord>, withArrival: Example): DoorAnswer? {
         val expanded = conditions.expanded(constraint.condition)
         for (record in records) {
             if (constraint.bases.none { sameShape(record.shape, it) }) continue
             when (evaluator.holds(withArrival, record.id, expanded)) {
-                true -> return "the door refuses the act: ${constraint.written}"
+                true -> return DoorAnswer.Refused(constraint)
                 false -> {}
-                null -> return "?" + (evaluator.why ?: "the door check could not be decided for ${constraint.written}")
+                null -> return DoorAnswer.Undecided(evaluator.why ?: "the door check could not be decided for ${constraint.written}")
             }
         }
         return null
@@ -876,9 +886,10 @@ class WitnessSearch(private val conditions: Conditions, private val bounds: Witn
         }
 
         private fun runAct(books: Example, move: WitnessMove.ActArrives): Outcome {
-            when (val refusal = doorRefusal(books, move.records)) {
+            when (val doorAnswer = doorRefusal(books, move.records)) {
                 null -> {}
-                else -> return if (refusal.startsWith("?")) Outcome.Unknown(refusal.drop(1)) else Outcome.Unchanged
+                is DoorAnswer.Refused -> return Outcome.Unchanged
+                is DoorAnswer.Undecided -> return Outcome.Unknown(doorAnswer.reason)
             }
             val first = transaction(books, TransactionStart.Arrival(move.records), StepKind.ACT, move.text)
             if (first is Outcome.Moved && first.queued.isNotEmpty()) return afterCommit(first.books, first.queued, StringBuilder(first.log))
