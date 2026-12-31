@@ -70,11 +70,14 @@ internal class CaseDescriber(private val conditions: Conditions) {
         return found
     }
 
+    /** The refinement [name] that a branch shows the node [node] to be in, with the facts that the definition of the refinement implies. */
+    private data class NodeRefinement(val node: Int, val name: String, val impliedFacts: Set<Condition>)
+
     /** The refinement of the node that the branch shows to hold, with the facts that the definition of the refinement implies. Null when the branch shows none. */
-    private fun refinementOf(branch: Branch, node: Int): Pair<String, Set<Condition>>? {
+    private fun refinementOf(branch: Branch, node: Int): NodeRefinement? {
         val shape = branch.nodes.getValue(node).shape
         val base = model.basesOf(shape).singleOrNull() ?: shape
-        var best: Pair<String, Set<Condition>>? = null
+        var best: NodeRefinement? = null
         for (name in model.refinements.keys) {
             if (model.basesOf(name).singleOrNull() != base || name == shape) continue
             val definition = try {
@@ -83,7 +86,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
             } catch (exception: RuntimeException) { continue }
             val parts = if (definition is And) definition.parts else listOf(definition)
             if (parts.isEmpty() || !branch.holds(node, definition)) continue
-            if (best == null || parts.size > best.second.size) best = name to parts.toSet()
+            if (best == null || parts.size > best.impliedFacts.size) best = NodeRefinement(node, name, parts.toSet())
         }
         return best
     }
@@ -93,10 +96,16 @@ internal class CaseDescriber(private val conditions: Conditions) {
      * The shortest path from the record that starts the rule to each node of one branch that the rule reaches through links, such as
      * `this.fill.filledBy`. One description computes its own paths, so the name of a node never depends on a branch described before.
      */
-    private class ShortestPaths(private val pathByNode: Map<Int, String>) {
+    private class ShortestPaths(private val paths: List<NodePath>) {
         /** The name that a case uses for [id]: the shortest path to the node, or the name that [branch] gave the node. */
-        fun nameOf(branch: Branch, id: Int): String = pathByNode[branch.placeholder(id).id] ?: branch.nameOf(branch.placeholder(id))
+        fun nameOf(branch: Branch, id: Int): String {
+            val node = branch.placeholder(id).id
+            return paths.firstOrNull { nodePath -> nodePath.node == node }?.path ?: branch.nameOf(branch.placeholder(id))
+        }
     }
+
+    /** The shortest path, such as `this.fill.filledBy`, from the record that starts the rule to the node [node] of a branch. */
+    private data class NodePath(val node: Int, val path: String)
 
     /**
      * One case, as the clauses that describe it. [relevant] holds the numbers of the parts of the question that say what the rule writes.
@@ -115,7 +124,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
                 if (path !in list && list.size < 6 && path.length < 80) list += path
             }
         }
-        val shortest = ShortestPaths(aliases.mapValues { (_, paths) -> paths.minWithOrNull(compareBy({ it.length }, { it }))!! })
+        val shortest = ShortestPaths(aliases.map { (node, paths) -> NodePath(node, paths.minWithOrNull(compareBy({ it.length }, { it }))!!) })
         fun best(id: Int) = aliases[id]?.minWithOrNull(compareBy({ it.length }, { it })) ?: branch.nodes.getValue(id).name
         fun nameFor(id: Int, marked: Int?) = if (id == marked) "\u0001" else best(id)
 
@@ -131,9 +140,8 @@ internal class CaseDescriber(private val conditions: Conditions) {
         val inCase = LinkedHashSet<Int>()
         for (id in existential) if (branch.creatorOf(id)?.let { creator -> roots(creator).any { it in relevant } } == true) inCase += id
         // A fact that is a leaf of the definition of a refinement is implied by the name of the refinement.
-        val refinements = HashMap<Int, Pair<String, Set<Condition>>>()
-        for (id in live) refinementOf(branch, id)?.let { refinements[id] = it }
-        val implied = refinements.values.flatMap { it.second }.toSet()
+        val refinements = live.mapNotNull { id -> refinementOf(branch, id) }
+        val implied = refinements.flatMap { refinement -> refinement.impliedFacts }.toSet()
 
         class Fact(val cond: Condition, val owner: Int)
         val leaves = mutableListOf<Fact>()
@@ -184,7 +192,7 @@ internal class CaseDescriber(private val conditions: Conditions) {
         val clauses = mutableListOf<String>()
         clauses += general.distinct()
         for (id in inCase) {
-            val kind = refinements[id]?.first ?: branch.nodes.getValue(id).shape
+            val kind = refinements.firstOrNull { refinement -> refinement.node == id }?.name ?: branch.nodes.getValue(id).shape
             // The clauses that say the record is a different record from another come last.
             val items = perNode[id].orEmpty().distinct() + differentRecords[id].orEmpty().distinct()
             clauses += if (items.isEmpty()) "there is an existing $kind" else "an existing $kind ${joined(items)}"
