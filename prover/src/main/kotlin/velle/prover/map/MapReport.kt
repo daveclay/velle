@@ -1,5 +1,8 @@
 package velle.prover.map
 
+/** An edge of the hierarchy that holds only given the rules: the refinement [sub] is always a case of [sup], or the same records, as [label] says. */
+data class RuleEdge(val sub: String, val sup: String, val label: String)
+
 /** Turns a [SpecMap] into text for the terminal and into Markdown for the reports folder. */
 object MapReport {
     private fun plural(count: Int, one: String, many: String = one + "s") = "$count ${if (count == 1) one else many}"
@@ -94,16 +97,16 @@ object MapReport {
             appendLine("  ${mermaidId(key.first)} -. ${if (relationship == Relationship.SPLIT) "split" else "never overlap"} .- ${mermaidId(key.second)}")
         }
         // The "always a" edges that hold only given the rules are dashed arrows with a label.
-        for (edge in ruleEdges(baseMap)) appendLine("  ${mermaidId(edge.first)} -. \"${edge.third}\" .-> ${mermaidId(edge.second)}")
+        for (edge in ruleEdges(baseMap)) appendLine("  ${mermaidId(edge.sub)} -. \"${edge.label}\" .-> ${mermaidId(edge.sup)}")
     }.trimEnd()
 
     /**
-     * The edges that hold only given the rules, as (sub, sup, label) over the representatives of the hierarchy as written. A pair that the rules make "the same records"
+     * The edges that hold only given the rules, over the representatives of the hierarchy as written. A pair that the rules make "the same records"
      * gives an edge for each direction that the hierarchy as written lacks. A pair that involves a refinement that the rules make empty is left out.
      */
-    fun ruleEdges(baseMap: BaseMap): List<Triple<String, String, String>> {
+    fun ruleEdges(baseMap: BaseMap): List<RuleEdge> {
         val gone = baseMap.emptyGivenRules.map { it.name }.toSet()
-        val out = linkedSetOf<Triple<String, String, String>>()
+        val out = linkedSetOf<RuleEdge>()
         for (pair in baseMap.pairs) {
             val givenRules = pair.givenRules ?: continue
             if (pair.refinementA in gone || pair.refinementB in gone) continue
@@ -113,11 +116,11 @@ object MapReport {
             val aInB = pair.relationship == Relationship.A_IN_B_STRICTLY || pair.relationship == Relationship.A_IN_B_POSSIBLY_SAME
             val bInA = pair.relationship == Relationship.B_IN_A_STRICTLY || pair.relationship == Relationship.B_IN_A_POSSIBLY_SAME
             when (givenRules.relationship) {
-                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> if (!aInB) out += Triple(firstRepresentative, secondRepresentative, "always a, given the rules")
-                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> if (!bInA) out += Triple(secondRepresentative, firstRepresentative, "always a, given the rules")
+                Relationship.A_IN_B_STRICTLY, Relationship.A_IN_B_POSSIBLY_SAME -> if (!aInB) out += RuleEdge(firstRepresentative, secondRepresentative, "always a, given the rules")
+                Relationship.B_IN_A_STRICTLY, Relationship.B_IN_A_POSSIBLY_SAME -> if (!bInA) out += RuleEdge(secondRepresentative, firstRepresentative, "always a, given the rules")
                 Relationship.SAME -> {
-                    if (!aInB) out += Triple(firstRepresentative, secondRepresentative, "same, given the rules")
-                    if (!bInA) out += Triple(secondRepresentative, firstRepresentative, "same, given the rules")
+                    if (!aInB) out += RuleEdge(firstRepresentative, secondRepresentative, "same, given the rules")
+                    if (!bInA) out += RuleEdge(secondRepresentative, firstRepresentative, "same, given the rules")
                 }
                 else -> {}
             }
