@@ -192,8 +192,8 @@ internal class Regions(
         val regionsText = if (filterCount == 1) "the records that meet ${filterText(0)} and the records that do not"
         else "the records that meet or fail each of the filters ${(0 until filterCount).joinToString("; ") { filterText(it) }}"
 
-        fun term(atom: Atom, coefficient: Rational = Rational.ONE) = Lin(Kind.NUM, Rational.ZERO, if (coefficient.isZero) emptyMap() else mapOf(atom to coefficient))
-        val zero = Lin(Kind.NUM, Rational.ZERO, emptyMap())
+        fun term(atom: Atom, coefficient: Rational = Rational.ONE) = if (coefficient.isZero) Lin.constant(Kind.NUM, Rational.ZERO) else Lin.ofAtom(Kind.NUM, atom, coefficient)
+        val zero = Lin.constant(Kind.NUM, Rational.ZERO)
         fun total(atoms: List<Atom>) = atoms.fold(zero) { sumSoFar, atom -> sumSoFar + term(atom) }
         fun fact(entry: Entry?, note: String?, constraints: List<Int> = emptyList(), rows: (Int) -> List<Row>) {
             val factIndex = facts.size
@@ -278,7 +278,7 @@ internal class Regions(
                 is AtMost -> Triple(cond.count, cond.collection, false)
                 else -> continue
             }
-            val bound = Lin(Kind.NUM, Rational.of(limit), emptyMap())
+            val bound = Lin.constant(Kind.NUM, Rational.of(limit))
             val inside = masksInside(filterOf(collection)?.let { filters.getValue(it) })
             val count = total(inside.filter { it in live }.map { counts[it]!! })
             val which = if (filterOf(collection) == null) "all the regions of $wholeText" else "the regions of $wholeText that meet ${filterText(filters.getValue(filterOf(collection)!!))}"
@@ -355,8 +355,8 @@ internal class Regions(
             for (memberId in inside) if (chosen.all { branch.isDistinct(it, memberId) }) chosen.add(memberId)
             if (chosen.isEmpty() || !made.add(regionSet to chosen.size)) continue
             val names = chosen.joinToString(", ") { branch.nodes.getValue(it).name }
-            val sum = regionSet.filter { it in live }.fold(Lin(Kind.NUM, Rational.ZERO, emptyMap())) { sumSoFar, mask -> sumSoFar + Lin(Kind.NUM, Rational.ZERO, mapOf(counts[mask]!! to Rational.ONE)) }
-            val lin = sum - Lin(Kind.NUM, Rational.of(chosen.size.toLong()), emptyMap())
+            val sum = regionSet.filter { it in live }.fold(Lin.constant(Kind.NUM, Rational.ZERO)) { sumSoFar, mask -> sumSoFar + Lin.ofAtom(Kind.NUM, counts[mask]!!) }
+            val lin = sum - Lin.constant(Kind.NUM, Rational.of(chosen.size.toLong()))
             val factIndex = facts.size
             val baseRow = row(lin, false, factIndex)
             val extra = regionSet.filter { emptyFact[it] >= 0 }.map { emptyFact[it] }

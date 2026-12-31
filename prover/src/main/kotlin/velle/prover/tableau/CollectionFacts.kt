@@ -348,7 +348,7 @@ internal class CollectionFacts(
     private fun countFacts(facts: MutableList<Fact>, atoms: List<Atom>, row: (Lin, Boolean, Int) -> Row) {
         for (countAtom in atoms.filter { it.value is Count }) {
             val factNumber = facts.size
-            facts.add(Fact(null, "a count is never negative", listOf(row(Lin(Kind.NUM, Rational.ZERO, mapOf(countAtom to Rational.ONE)), false, factNumber))))
+            facts.add(Fact(null, "a count is never negative", listOf(row(Lin.ofAtom(Kind.NUM, countAtom), false, factNumber))))
         }
         for (entry in entries) {
             val (limitNumber, collection, atLeast) = when (val condition = entry.cond) {
@@ -358,8 +358,8 @@ internal class CollectionFacts(
             }
             val countAtom = atoms.firstOrNull { it.value == Count(collection) } ?: continue
             val factNumber = facts.size
-            val count = Lin(Kind.NUM, Rational.ZERO, mapOf(countAtom to Rational.ONE))
-            val bound = Lin(Kind.NUM, Rational.of(limitNumber), emptyMap())
+            val count = Lin.ofAtom(Kind.NUM, countAtom)
+            val bound = Lin.constant(Kind.NUM, Rational.of(limitNumber))
             facts.add(Fact(entry, null, listOf(row(if (atLeast) count - bound else bound - count, false, factNumber))))
         }
     }
@@ -415,7 +415,7 @@ internal class CollectionFacts(
         // Take the known elements out of both the total and the count.
         var rest = sum.total
         for (elementValue in elements.values) rest -= linearizer.lin(elementValue) ?: return
-        val others = sum.count - Lin(Kind.NUM, Rational.of(elements.nodes.size.toLong()), emptyMap())
+        val others = sum.count - Lin.constant(Kind.NUM, Rational.of(elements.nodes.size.toLong()))
         val withElements = (rest - others.scaled(limit.value)).scaled(sign)
         val names = elements.nodes.joinToString(", ") { branch.nodes.getValue(it).name }
         val elementsFactNumber = facts.size

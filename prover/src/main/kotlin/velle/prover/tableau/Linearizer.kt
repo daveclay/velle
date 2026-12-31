@@ -63,15 +63,18 @@ internal val SECOND = Rational.of(1, 86400)
  * A value written as `const + sum(coefficient * unknown)`. Dates and date-times are counted in days, and durations are counted in days too,
  * so that `issued + 30 days` is the unknown `issued` plus the constant 30.
  */
-internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rational>) {
-    val isConstant: Boolean get() = terms.isEmpty()
+internal class Lin private constructor(val kind: Kind, val const: Rational, private val coefficientByAtom: Map<Atom, Rational>) {
+    /** The terms of the expression, in the order that their unknowns first appeared. */
+    val terms: List<LinearTerm> get() = coefficientByAtom.map { (atom, coefficient) -> LinearTerm(atom, coefficient) }
+
+    val isConstant: Boolean get() = coefficientByAtom.isEmpty()
 
     operator fun plus(other: Lin) = combine(other, Rational.ONE)
     operator fun minus(other: Lin) = combine(other, -Rational.ONE)
 
     private fun combine(other: Lin, sign: Rational): Lin {
-        val combinedTerms = LinkedHashMap(terms)
-        for ((atom, coefficient) in other.terms) {
+        val combinedTerms = LinkedHashMap(coefficientByAtom)
+        for ((atom, coefficient) in other.coefficientByAtom) {
             val sum = (combinedTerms[atom] ?: Rational.ZERO) + coefficient * sign
             if (sum.isZero) combinedTerms.remove(atom) else combinedTerms[atom] = sum
         }
@@ -80,19 +83,30 @@ internal class Lin(val kind: Kind, val const: Rational, val terms: Map<Atom, Rat
 
     operator fun unaryMinus() = scaled(-Rational.ONE)
 
-    fun withKind(newKind: Kind) = Lin(newKind, const, terms)
+    fun withKind(newKind: Kind) = Lin(newKind, const, coefficientByAtom)
 
     fun scaled(factor: Rational): Lin =
-        if (factor.isZero) Lin(kind, Rational.ZERO, emptyMap()) else Lin(kind, const * factor, terms.mapValues { it.value * factor })
+        if (factor.isZero) Lin.constant(kind, Rational.ZERO) else Lin(kind, const * factor, coefficientByAtom.mapValues { it.value * factor })
 
     /** Whether the whole expression is certainly a whole number. */
-    val isWhole: Boolean get() = const.isInteger && terms.all { (atom, coefficient) -> atom.whole && coefficient.isInteger }
+    val isWhole: Boolean get() = const.isInteger && coefficientByAtom.all { (atom, coefficient) -> atom.whole && coefficient.isInteger }
 
     /** Whether the whole expression is certainly a whole number of seconds, for an expression that counts a duration in days. */
-    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && terms.all { (atom, coefficient) -> atom.wholeSeconds && coefficient.isInteger }
+    val isWholeSeconds: Boolean get() = (const / SECOND).isInteger && coefficientByAtom.all { (atom, coefficient) -> atom.wholeSeconds && coefficient.isInteger }
 
-    val atoms: Set<Atom> get() = terms.keys
+    val atoms: Set<Atom> get() = coefficientByAtom.keys
+
+    companion object {
+        /** The constant [amount] of [kind], with no unknown. */
+        fun constant(kind: Kind, amount: Rational): Lin = Lin(kind, amount, emptyMap())
+
+        /** [coefficient] times the unknown [atom], plus [amount]. */
+        fun ofAtom(kind: Kind, atom: Atom, coefficient: Rational = Rational.ONE, amount: Rational = Rational.ZERO): Lin = Lin(kind, amount, mapOf(atom to coefficient))
+    }
 }
+
+/** One term of a linear expression: [coefficient] times the unknown [atom]. */
+internal data class LinearTerm(val atom: Atom, val coefficient: Rational)
 
 /** Turns a [Value] into a [Lin]. The same unknown always becomes the same [Atom], because atoms are looked up by value. */
 internal class Linearizer(
@@ -103,10 +117,10 @@ internal class Linearizer(
 
     private fun atom(value: Value, kind: Kind, whole: Boolean, exact: Boolean, wholeSeconds: Boolean = false): Lin {
         val atom = atoms.getOrPut(value) { Atom(value, kind, whole, exact, wholeSeconds) }
-        return Lin(kind, Rational.ZERO, mapOf(atom to Rational.ONE))
+        return Lin.ofAtom(kind, atom)
     }
 
-    private fun constant(kind: Kind, amount: Rational) = Lin(kind, amount, emptyMap())
+    private fun constant(kind: Kind, amount: Rational) = Lin.constant(kind, amount)
 
     /** Reads [value], or returns null when the value is not one that the reasoning can order. */
     fun lin(value: Value): Lin? = when (value) {

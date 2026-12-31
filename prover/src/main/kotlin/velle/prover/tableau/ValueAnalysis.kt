@@ -335,7 +335,7 @@ internal class ValueAnalysis(
         if (clock.size != 2) return
         val now = linearizer.lin(Now)!!
         val today = linearizer.lin(Today)!!
-        val one = Lin(Kind.NUM, Rational.ONE, emptyMap())
+        val one = Lin.constant(Kind.NUM, Rational.ONE)
         val note = "today is the day that now falls in"
         var factIndex = facts.size
         facts.add(Fact(null, note, listOf(row(now - today, false, factIndex))))
@@ -350,11 +350,11 @@ internal class ValueAnalysis(
     private fun addTimeOfDayFacts(facts: MutableList<Fact>, index: LinkedHashMap<Atom, Int>, row: (Lin, Boolean, Int) -> Row) {
         val note = "a time of day is from 00:00 up to, and not including, 24:00"
         for (atom in index.keys.toList().filter { it.kind == Kind.TIME }) {
-            val time = Lin(Kind.TIME, Rational.ZERO, mapOf(atom to Rational.ONE))
+            val time = Lin.ofAtom(Kind.TIME, atom)
             var factIndex = facts.size
             facts.add(Fact(null, note, listOf(row(time, false, factIndex))))
             factIndex = facts.size
-            facts.add(Fact(null, note, listOf(row(Lin(Kind.TIME, Rational.ONE, emptyMap()) - time, true, factIndex))))
+            facts.add(Fact(null, note, listOf(row(Lin.constant(Kind.TIME, Rational.ONE) - time, true, factIndex))))
         }
     }
 
@@ -370,7 +370,7 @@ internal class ValueAnalysis(
     private fun addZeroFacts(tests: List<ZeroTest>, facts: MutableList<Fact>, index: LinkedHashMap<Atom, Int>, row: (Lin, Boolean, Int) -> Row) {
         for (test in tests) {
             branch.bounds?.stats?.let { it.zeroTests++ }
-            val oneRecord = row(Lin(Kind.NUM, -Rational.ONE, mapOf(test.count to Rational.ONE)), false, hypothesis)
+            val oneRecord = row(Lin.ofAtom(Kind.NUM, test.count, amount = -Rational.ONE), false, hypothesis)
             val atoms = index.keys.toList()
             val solver = FourierMotzkin({ atoms[it].step }, rowCap)
             val system = connectedTo(oneRecord, facts.flatMap { it.rows }) + oneRecord
@@ -389,7 +389,7 @@ internal class ValueAnalysis(
         val rows = ArrayList<Row>()
         for (sum in sums) {
             for (sign in listOf(Rational.ONE, -Rational.ONE)) {
-                val baseRow = row(Lin(Kind.NUM, Rational.ZERO, mapOf(sum to sign)), false, factIndex)
+                val baseRow = row(Lin.ofAtom(Kind.NUM, sum, sign), false, factIndex)
                 rows.add(Row(baseRow.coefs, baseRow.const, baseRow.strict, baseRow.origin + proof))
             }
         }

@@ -278,10 +278,10 @@ internal class Closer(
                 else -> throw CannotClose(ClosingFailure.UNREADABLE, "a collection of ${collection.elementShape} records could not be read from the branch")
             }
             val inside = members.filter { it.second }.map { it.first }
-            val zero = Lin(Kind.NUM, Rational.ZERO, emptyMap())
+            val zero = Lin.constant(Kind.NUM, Rational.ZERO)
             if (atom is Count) {
                 val count = inside.size.toLong()
-                return ExplainedExpression(Lin(Kind.NUM, Rational.of(count), emptyMap()), "${branch.say(atom)} is $count in the closed example, which holds ${inside.size} ${collection.elementShape} records of the collection")
+                return ExplainedExpression(Lin.constant(Kind.NUM, Rational.of(count)), "${branch.say(atom)} is $count in the closed example, which holds ${inside.size} ${collection.elementShape} records of the collection")
             }
             val sum = atom as Sum
             val field = sum.field ?: throw CannotClose(ClosingFailure.UNREADABLE, "a sum has no field")
@@ -332,7 +332,7 @@ internal class Closer(
                 val rightFactor = linearizer.lin(product.right) ?: continue
                 val (pinned, other) = if (pinsRight) rightFactor to leftFactor else leftFactor to rightFactor
                 val unknown = linearizer.lin(product) ?: continue
-                equalities += ExplainedExpression(pinned - Lin(Kind.NUM, pinnedValue, emptyMap()), "the ${if (pinsRight) "right" else "left"} factor of ${branch.say(product)} is ${pinnedValue.toPlain()} in the closed example")
+                equalities += ExplainedExpression(pinned - Lin.constant(Kind.NUM, pinnedValue), "the ${if (pinsRight) "right" else "left"} factor of ${branch.say(product)} is ${pinnedValue.toPlain()} in the closed example")
                 equalities += ExplainedExpression(unknown - other.scaled(pinnedValue), "${branch.say(product)} is then ${pinnedValue.toPlain()} times the other factor")
             }
             return equalities
