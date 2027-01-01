@@ -1,0 +1,20 @@
+-- A rule on a part runs after the act is accepted and sets an item's quantity, and two parts of one act can name one item.
+act Item {
+    quantity: integer
+}
+
+act CountStock {
+    countedBy: text
+} with corrections
+
+shape Correction {
+    countStock: one CountStock
+    item: one Item
+    quantity: integer
+    applied: boolean initially false
+}
+
+rule ApplyCorrection when (Correction where not applied) after commit, Hourly {
+    item.quantity = quantity
+    this.applied = true
+}

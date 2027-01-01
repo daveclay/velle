@@ -81,7 +81,8 @@ private fun Validator.checkSiblingPairs(observed: ObservedRefinement, commitRule
 /** [reportOrder] is true for one of the two orderings of each pair, so the
  *  order diagnostic is reported once per pair. */
 private fun Validator.checkSiblingPair(observed: ObservedRefinement, first: RuleDecl, second: RuleDecl, reportOrder: Boolean) {
-    if (!canInterfere(first, second)) return
+    // the rules an act and its parts set off make their changes together, so no transition lies between two of them (Reference §6)
+    if (!canInterfereForOneRecord(first, second)) return
     val firstFlips = membershipFlips(first, observed)
     val secondFlips = membershipFlips(second, observed)
     if (reportOrder && orderDecidesTransition(firstFlips, secondFlips)) {

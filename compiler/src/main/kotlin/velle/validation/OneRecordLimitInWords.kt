@@ -113,7 +113,7 @@ private fun Validator.afterCommitInWords(running: RunningFirst, declared: Declar
 }
 
 /** A condition as it follows `when` in a rule: a refinement with a `where` in parentheses. */
-private fun conditionAsWritten(condition: RefExpr): String =
+internal fun conditionAsWritten(condition: RefExpr): String =
     if (condition is RefName && condition.where == null) condition.name else "(${Printer.refExpr(condition)})"
 
 /**

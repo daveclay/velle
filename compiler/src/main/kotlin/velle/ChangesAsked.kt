@@ -12,15 +12,12 @@ internal class AskedByARule(val rule: RuleDecl, val askedFor: Long, val change: 
 internal class ChangesAsked(private val system: VelleSystem, private val transaction: Transaction) {
     private val askedByRecord = HashMap<Long, MutableList<AskedByARule>>()
 
-    /** The records a firing has deleted. */
-    val deleted: Set<Long> get() = deletedRecords
-    private val deletedRecords = mutableSetOf<Long>()
-
-    /** [changes], which [rule] asks for in firing for [askedFor], without those another firing has already made; refuses the act when one opposes another. */
-    fun withoutRepeats(rule: RuleDecl, askedFor: Long, changes: List<Mutation>): List<Mutation> {
-        val newChanges = changes.filter { change -> !alreadyMade(AskedByARule(rule, askedFor, change)) }
-        changes.forEach { change -> remember(AskedByARule(rule, askedFor, change)) }
-        return newChanges
+    /** The positions in [changes], which [rule] asks for in firing for [askedFor], of those another firing asked for already; refuses the act when one opposes another. */
+    fun repeatsAmong(rule: RuleDecl, askedFor: Long, changes: List<Mutation>): Set<Int> {
+        val asked = changes.map { change -> AskedByARule(rule, askedFor, change) }
+        val repeats = asked.indices.filter { position -> alreadyMade(asked[position]) }.toSet()
+        asked.forEach { change -> remember(change) }
+        return repeats
     }
 
     private fun alreadyMade(asked: AskedByARule): Boolean {
@@ -35,7 +32,6 @@ internal class ChangesAsked(private val system: VelleSystem, private val transac
     private fun remember(asked: AskedByARule) {
         val record = recordChanged(asked.change) ?: return
         askedByRecord.getOrPut(record) { mutableListOf() }.add(asked)
-        if (asked.change is Mutation.Delete) deletedRecords.add(record)
     }
 
     private fun recordChanged(change: Mutation): Long? = when (change) {

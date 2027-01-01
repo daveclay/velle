@@ -49,7 +49,7 @@ private fun Validator.firesFor(arrival: PossibleCommit.Creates, rule: RuleDecl):
     arrival.shape in model.basesOfExpr(rule.condition) && canGainSubject(arrival, rule)
 
 /** Whether one [act] can carry two records of [shape]: every part can come more than once, and so can what is nested in a part. */
-private fun Validator.arrivesMoreThanOnce(act: String, shape: String): Boolean {
+internal fun Validator.arrivesMoreThanOnce(act: String, shape: String): Boolean {
     fun among(edges: List<ClosureEdge>, insideAPart: Boolean): Boolean = edges.any { edge ->
         val repeated = insideAPart || !edge.byValue
         (repeated && shape in model.basesOf(edge.partShape)) || among(edge.children, repeated)

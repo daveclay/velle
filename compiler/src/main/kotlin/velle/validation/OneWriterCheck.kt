@@ -82,6 +82,7 @@ private fun longerRouteByOneHop(firstRoute: List<String>, secondRoute: List<Stri
 
 private fun Validator.checkSiblingReadWrite() {
     checkOnCommitSiblings()
+    checkPartsWritingLater()
     checkAfterCommitFollowers()
 }
 
