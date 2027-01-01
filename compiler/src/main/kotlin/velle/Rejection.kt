@@ -40,7 +40,7 @@ data class Rejection(
      *  the [violating] records pointing through it at a deleted record (Reference §12); else null. Such a
      *  rejection comes from the declaration of the reference and from no `never`, so [never] is 0. */
     val requiredReference: String? = null,
-    /** The two different things the act asks of one record, when the act or its parts do (Reference §6); else
+    /** The conflicting changes the act makes to one record, when the act or its parts make any (Reference §6); else
      *  null. Such a rejection comes from no `never`, so [never] is 0. */
     val opposingChanges: OpposingChanges? = null,
     /** The shape the constraint is over. */
@@ -119,7 +119,7 @@ interface TickListener {
     fun afterCommit(act: RecordRef?, rejections: List<Rejection>, failures: List<FiringFailure>) {}
 }
 
-/** Two things one act asks of [record] that cannot both be done; [record] is null when the committer may not see it. */
+/** Two changes one act makes to [record] that cannot both be done; [record] is null when the committer may not see it. */
 data class OpposingChanges(val record: RecordRef?, val first: ChangeAsked, val second: ChangeAsked)
 
 /** What [rule] asked for when it fired for [askedFor], the act or one of its parts. */
@@ -192,7 +192,7 @@ object RejectionRenderer {
 
         if (r.opposingChanges != null) {
             val opposing = r.opposingChanges
-            appendLine("the act asks for two different things of ${opposing.record ?: "one ${r.targetShape}"}.")
+            appendLine("the act makes conflicting changes to ${opposing.record ?: "one ${r.targetShape}"}.")
             appendLine("  ${asked(opposing.first)}")
             appendLine("  ${asked(opposing.second)}")
         } else if (r.requiredReference != null) {

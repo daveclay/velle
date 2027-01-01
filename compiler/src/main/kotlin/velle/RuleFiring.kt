@@ -30,7 +30,7 @@ internal class RuleFiring(private val system: VelleSystem) {
         }
 
     /** What each of [pending] asks for, read before any of them changes anything; refuses the act when two that fire
-     *  for different records in [arrived] ask for different things of one record. */
+     *  for different records in [arrived] make conflicting changes to one record. */
     fun plan(pending: List<Firing>, arrived: Set<Long>, asked: ChangesAsked): List<PlannedFiring> = pending.map { (rule, subject) ->
         val changes = namingTheRule(rule) { mutationsOf(rule, subject) }
         PlannedFiring(rule, subject, changes, if (subject in arrived) asked.repeatsAmong(rule, subject, changes) else emptySet())

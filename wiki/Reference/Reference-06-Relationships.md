@@ -315,9 +315,9 @@ rule RecordPriceChange when PriceChange {
 - `rule RecordPriceChange when PriceChange` fires once per price change, at the update's commit, with that kind's own fields in view.
 - When the kinds are better kept apart, the act declares a view over one kind, `listings: many Listing = (Listing where catalogueUpdate == this)`, and names that as the edge instead; the view reads the act's own parts inside its commit, which is allowed for a view on the act or on one of its parts and for nothing durable ([checks.md, V17](checks#v17--transient-isolation), [V22](checks#v22--closure-edge-resolution)).
 
-## An act that asks for two things of one record
+## When two parts of an act change the same record
 
-An act can carry several parts that each name a stored record, so two of them can name the same one. Velle refuses an act that asks for two different things of one record. You write nothing for this.
+An act can carry several parts that each name a stored record, so two of them can name the same one. Velle refuses an act whose changes to one record conflict, such as an act that sets a note to two different texts, or that rewrites a note and also deletes the note. You write nothing for this.
 
 "The customer rewrites some of the notes on an order and drops others, in one act," from `examples/orders/orders.velle`:
 
@@ -349,7 +349,7 @@ rule DropNotes when ReviseNotes {
 
 What happens when two parts, or the act and one of its parts, reach one record:
 
-| What the two ask for | What happens |
+| What the two do | What happens |
 |---|---|
 | Two different fields are written | Both are written |
 | One field is set to the same value twice | The act is accepted |
@@ -359,10 +359,10 @@ What happens when two parts, or the act and one of its parts, reach one record:
 | One deletes the record and the other writes any field of it | The act is refused |
 | Both delete the record | The record is deleted once |
 
-The refusal names the record and what each part asked for:
+The refusal names the record and what each part does:
 
 ```
-ReviseNotes refused: the act asks for two different things of Customization#7.
+ReviseNotes refused: the act makes conflicting changes to Customization#7.
   RewrittenNote#12 sets note to "plain paper", by rule RewriteNote
   RewrittenNote#13 sets note to "no paper", by rule RewriteNote
 ```

@@ -201,7 +201,7 @@ open class OrdersFlowTest {
     }
 
     @Test
-    fun `one act rewrites some notes and drops others, and is refused when it asks for two things of one note`() {
+    fun `one act rewrites some notes and drops others, and is refused when it makes conflicting changes to one note`() {
         val sys = newSystem()
         val ada = sys.read(accept(sys.commit(NewCustomer("Ada"))).ref)
         val lamp = sys.read(accept(sys.commit(NewProduct("SKU-1", unitPrice = 10))).ref)
