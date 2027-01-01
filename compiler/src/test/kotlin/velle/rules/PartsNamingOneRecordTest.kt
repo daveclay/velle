@@ -216,6 +216,36 @@ class PartsNamingOneRecordTest {
         }
     }
 
+    // ── rules that watch what the parts change ───────────────────────────────
+
+    private val moves = "shape Move { reviseOrder: one ReviseOrder, item: one OrderItem, amount: integer }\n" +
+        "rule MoveItem when Move { item.quantity = item.quantity + amount }\n"
+
+    @Test
+    fun `a rule that watches an item sees the item after every part`() {
+        val watched = moves + "shape LowItem = OrderItem where quantity < 0\nshape Reorder { item: one OrderItem }\n" +
+            "rule OrderMore when LowItem { Reorder from { item: this } }"
+        inBothOrders(shop("} with moves", watched)) {
+            fun move(item: Int, amount: Int) = naming(item) + ("amount" to amount)
+            idOfAccepted(revise(mapOf("moves" to listOf(move(0, -3), move(0, 10)))))
+            assertEquals(listOf("8", "2", "3"), quantities())
+            assertEquals(emptyList(), system.instancesOf("Reorder"))
+            idOfAccepted(revise(mapOf("moves" to listOf(move(1, -3), move(1, -3), move(2, -1)))))
+            assertEquals(listOf("8", "-4", "2"), quantities())
+            assertEquals(1, system.instancesOf("Reorder").size)
+        }
+    }
+
+    @Test
+    fun `a watching rule still runs inside the act's transaction, and a constraint on what it does refuses the act`() {
+        val watched = moves + "shape LowItem = OrderItem where quantity < 0\nshape Reorder { item: one OrderItem }\n" +
+            "rule OrderMore when LowItem { Reorder from { item: this } }\nnever (Reorder where item.quantity < -5)"
+        inBothOrders(shop("} with moves", watched)) {
+            assertIs<CommitResult.Refused>(revise(mapOf("moves" to listOf(naming(0) + ("amount" to -5), naming(0) + ("amount" to -5)))))
+            assertEquals(listOf("1", "2", "3"), quantities())
+        }
+    }
+
     // ── what the compiler refuses ────────────────────────────────────────────
 
     @Test
@@ -263,6 +293,48 @@ class PartsNamingOneRecordTest {
         val messages = messagesOf(shop("} with addedLines", numbered), "V15")
         assertEquals(1, messages.size, "$messages")
         assertContains(messages.single(), "'AddLine' fires once for each part an act carries")
+    }
+
+    private fun correctedLater(itemField: String, body: String, clause: String = "after commit, Hourly", more: String = "") =
+        shop("} with corrections", """
+            shape Correction {
+                reviseOrder: one ReviseOrder
+                $itemField
+                quantity: integer
+                applied: boolean initially false
+                $more
+            }
+            rule ApplyCorrection when (Correction where not applied) $clause {
+                $body
+                this.applied = true
+            }
+        """.trimIndent(), actKind = "act")
+
+    @Test
+    fun `V15 refuses a rule on a part that sets another record after the act is accepted`() {
+        for (clause in listOf("after commit, Hourly", "on Hourly")) {
+            val messages = messagesOf(correctedLater("item: one OrderItem", "item.quantity = quantity", clause), "V15")
+            assertEquals(1, messages.size, "$clause: $messages")
+            assertContains(messages.single(), "sets 'OrderItem.quantity' once for each 'Correction' an act carries")
+        }
+    }
+
+    @Test
+    fun `a rule on a part may run later when no value can be lost`() {
+        val accepted = listOf(
+            correctedLater("item: one OrderItem", "item.quantity = quantity", clause = ""),
+            correctedLater("item: one OrderItem", "item.quantity = item.quantity + quantity"),
+            correctedLater("item: one OrderItem", "item.quantity = 0"),
+            correctedLater("item: one OrderItem unique", "item.quantity = quantity"),
+            correctedLater("item: one OrderItem", "item.quantity = quantity", more = "unique (reviseOrder, item)"),
+        )
+        for (source in accepted) assertEquals(emptyList(), messagesOf(source, "V15"), source)
+    }
+
+    @Test
+    fun `a key over another field does not keep two parts from naming one record`() {
+        val source = correctedLater("item: one OrderItem", "item.quantity = quantity", more = "unique (item, quantity)")
+        assertEquals(1, messagesOf(source, "V15").size)
     }
 
     @Test

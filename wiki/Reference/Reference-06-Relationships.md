@@ -367,12 +367,15 @@ ReviseNotes refused: the act asks for two different things of Customization#7.
   RewrittenNote#13 sets note to "no paper", by rule RewriteNote
 ```
 
-This covers the rules that run in the act's own transaction. A rule `after commit` runs once the act has been accepted, so there is no act left to refuse.
+A rule that watches a record waits until the rules on the act and on all of its parts have made their changes. Suppose an item holds 6, and one act brings two movements, one that takes 3 away and one that adds 10. A rule `when LowItem`, for an item that holds fewer than 5, does not fire, because the item holds 13 when the rule looks.
+
+All of this happens in the act's own transaction. A rule `after commit` runs once the act has been accepted ([§11](Reference-11-rule-when-on)), so there is no act left to refuse.
 
 What the compiler checks:
 
 - The compiler rejects a rule on a part that computes a field of another record in a way that depends on which part comes first, `item.quantity = item.quantity * 2 + quantity`, unless the field is declared with `tolerates reordering` ([checks.md, V8](checks#v8--fold-obligations-and-tolerance-coverage)).
 - The compiler rejects a rule on the act or a part whose body reads what a rule on another part writes or creates ([checks.md, V15](checks#v15--confluence-coarse)). The same holds for one rule on a part that reads what it writes for the other parts, such as a count of the records it creates.
+- The compiler rejects a rule on a part that runs `after commit` or on a schedule and sets a field of a record that two parts can name, since one of two values would be lost ([checks.md, V15](checks#v15--confluence-coarse)). Let the rule run in the act's transaction. Or declare a key on the part, such as `unique (countStock, item)`, which says that no two parts of one act name the same item ([§21, "Keys"](Reference-21-never#keys)).
 - Two rules that fire for the same act, or for the same part, are compared when the spec is compiled, as any two rules are ([checks.md, V1](checks#v1--one-writer-disjointness) and [V23](checks#v23--delete-statement-legality-coarse)).
 
 ## A reference supplied by value (`with` naming a `one` field)

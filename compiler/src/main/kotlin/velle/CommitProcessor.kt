@@ -15,18 +15,50 @@ internal class CommitProcessor(private val system: VelleSystem) {
 
     /** Apply [mutations] as one commit of the open transaction; returns the handles of the records it created, in order. */
     fun apply(mutations: List<Mutation>, actCommit: Boolean = false): List<Long> {
+        val changes = ChangesOfACommit(watchers.footprintOf(mutations), deletedBy(mutations)) { transaction, before -> applyMutations(mutations, transaction, before) }
+        return commit(changes, actCommit)
+    }
+
+    /**
+     * Apply the changes of [firings], the rules that an act and the records arriving in it set off, as one commit: a
+     * rule that watches what they change sees the state after all of them (Reference §6; evaluation.md, "Processing
+     * one commit").
+     */
+    fun applyTogether(firings: List<PlannedFiring>) {
+        val mutations = firings.flatMap { firing -> firing.changes }
+        if (mutations.isEmpty()) return
+        val deleted = deletedBy(mutations)
+        val changes = ChangesOfACommit(watchers.footprintOf(mutations), deleted) { transaction, before ->
+            firings.flatMap { firing ->
+                system.ruleFiring.namingTheRule(firing.rule) { applyMutations(system.ruleFiring.changesNow(firing, deleted), transaction, before) }
+            }
+        }
+        commit(changes, actCommit = false)
+    }
+
+    private fun deletedBy(mutations: List<Mutation>): Set<Long> =
+        mutations.filterIsInstance<Mutation.Delete>().map { deletion -> deletion.id }.toSet()
+
+    /** What one commit changes: [footprint] and [deleted] are known before [make] makes the changes and returns the records created. */
+    private class ChangesOfACommit(
+        val footprint: Footprint,
+        val deleted: Set<Long>,
+        val make: (Transaction, Map<ConditionWatcher, Set<Long>>) -> List<Long>,
+    )
+
+    private fun commit(changes: ChangesOfACommit, actCommit: Boolean): List<Long> {
         val transaction = system.session.transaction ?: error("commit outside transaction")
         if (transaction.cascadeDepth++ > MAX_CASCADE_DEPTH)
             throw VelleRuntimeError("cascade depth exceeded $MAX_CASCADE_DEPTH — quiescence backstop [S3]")
 
-        val footprint = watchers.footprintOf(mutations)
+        val footprint = changes.footprint
         transaction.footprint.addAll(footprint)
         // only watchers this commit's footprint can affect get their member
         // sets evaluated — for the rest, no membership can have flipped
         val active = watchers.commitWatchers.filter { watcher -> watcher.canChangeUnder(footprint) }
         val before = active.associateWith { watcher -> watchers.membersOf(watcher) }
 
-        val createdIds = applyMutations(mutations, transaction, before)
+        val createdIds = changes.make(transaction, before)
 
         if (actCommit) {
             // the door (Reference §21; evaluation.md "An exposed call", step 1): the
@@ -40,18 +72,19 @@ internal class CommitProcessor(private val system: VelleSystem) {
 
         val change = MembershipChange(before, active.associateWith { watcher -> watchers.membersOf(watcher) })
         val retractions = captureEntrants(active, change, transaction)
-        val deletedNow = mutations.filterIsInstance<Mutation.Delete>().map { deletion -> deletion.id }.toSet()
-        val pending = pinFirings(active, change, deletedNow, createdIds, transaction)
-        val arrived = createdIds.toSet()
-        // an act with parts fires rules for several records at one commit, and two of them may reach one record
-        val asked = if (actCommit && arrived.size > 1) ChangesAsked(system, transaction) else null
-        for ((rule, subject) in system.ruleFiring.ordered(pending))
-            system.ruleFiring.fire(rule, subject, asked.takeIf { subject in arrived })
+        val pending = system.ruleFiring.ordered(pinFirings(active, change, changes.deleted, createdIds, transaction))
+        if (actCommit && createdIds.any { id -> carriesParts(id) })
+            applyTogether(system.ruleFiring.plan(pending, createdIds.toSet(), ChangesAsked(system, transaction)))
+        else for ((rule, subject) in pending) system.ruleFiring.fire(rule, subject)
 
         // close of the commit: leaver captures retract (exit rules were their last readers)
         retractions.forEach { membership -> setCapture(membership, null, transaction) }
         return createdIds
     }
+
+    /** Whether [id] is an act declared `with` parts, whether or not any part came with it. */
+    private fun carriesParts(id: Long): Boolean =
+        model.closures[workingSet.instance(id)?.shape].orEmpty().isNotEmpty()
 
     /**
      * [mutations] applied to the working set as a commit applies them, with no rule fired, no capture taken, and no

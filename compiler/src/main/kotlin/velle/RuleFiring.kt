@@ -2,6 +2,9 @@ package velle
 
 import java.math.BigDecimal
 
+/** One firing that an act's commit set off: what it asks for, and the positions in [changes] of those another firing makes already. */
+internal class PlannedFiring(val rule: RuleDecl, val subject: Long, val changes: List<Mutation>, val repeats: Set<Int>)
+
 /**
  * Firing a rule: its body run for one subject (Reference §14), the mutations it makes
  * gathered and applied as one commit, which may fire further rules in turn.
@@ -11,19 +14,36 @@ internal class RuleFiring(private val system: VelleSystem) {
     private val evaluator get() = system.evaluator
     private val workingSet get() = system.workingSet
 
-    /** [asked] holds what the firings for the other records of the same act asked for, when the act carries parts. */
-    fun fire(rule: RuleDecl, subject: Long, asked: ChangesAsked? = null) {
-        // a failure with no rule named is this firing's own, from its body or from a record it
-        // creates; one raised by a rule its commit fired arrives already named
+    fun fire(rule: RuleDecl, subject: Long) = namingTheRule(rule) {
+        val mutations = mutationsOf(rule, subject)
+        if (mutations.isNotEmpty()) system.commitProcessor.apply(mutations)
+    }
+
+    /** Runs [work] for [rule]: a failure with no rule named is this firing's own, from its body or from a record it
+     *  creates; one raised by a rule its commit fired arrives already named. */
+    fun <T> namingTheRule(rule: RuleDecl, work: () -> T): T =
         try {
-            val mutations =
-                if (asked == null) mutationsOf(rule, subject)
-                else asked.withoutRepeats(rule, subject, workingSet.readingAsBeforeDelete(asked.deleted) { mutationsOf(rule, subject) })
-            if (mutations.isNotEmpty()) system.commitProcessor.apply(mutations)
+            work()
         } catch (failure: FiringFailed) {
             if (failure.rule != null) throw failure
             throw FiringFailed(failure.message!!, rule.name)
         }
+
+    /** What each of [pending] asks for, read before any of them changes anything; refuses the act when two that fire
+     *  for different records in [arrived] ask for different things of one record. */
+    fun plan(pending: List<Firing>, arrived: Set<Long>, asked: ChangesAsked): List<PlannedFiring> = pending.map { (rule, subject) ->
+        val changes = namingTheRule(rule) { mutationsOf(rule, subject) }
+        PlannedFiring(rule, subject, changes, if (subject in arrived) asked.repeatsAmong(rule, subject, changes) else emptySet())
+    }
+
+    /** The changes [firing] makes now: a step is taken from the value the field holds after the firings before it, and
+     *  a record in [deleted] is read as the record was before its delete. */
+    fun changesNow(firing: PlannedFiring, deleted: Set<Long>): List<Mutation> {
+        val takesAStep = firing.changes.any { change -> change is Mutation.Assign && change.step is FieldStep.Steps }
+        val changes =
+            if (takesAStep) workingSet.readingAsBeforeDelete(deleted) { mutationsOf(firing.rule, firing.subject) }
+            else firing.changes
+        return changes.filterIndexed { position, _ -> position !in firing.repeats }
     }
 
     /** The mutations [rule]'s body makes for [subject], every statement reading the state before any of them is applied. */
