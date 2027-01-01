@@ -164,10 +164,10 @@ What happens when two such rules reach one record in one act:
 
 ## 5. Work items
 
-- [ ] Refuse, in the running system, an act whose rules ask for different things of one record, as D1 and D2 say, with a refusal that names the record, the field, and the values.
-- [ ] Delete a record once when two parts of one act delete the record.
-- [ ] Make V8 refuse a rule on a part whose steps give a different result in a different order.
-- [ ] Make `canGainSubject` count the parts of an act as created in the act's commit, for V15, and keep V1 and V23 silent about those pairs.
-- [ ] Check every other caller of `canCoFire`, and compile every example, once parts are counted.
-- [ ] Update the wiki pages that §4 names.
-- [ ] Turn the survey files and `PartsNamingOneRecordProbeTest` into tests of the decided results.
+- [x] Refuse, in the running system, an act whose rules ask for different things of one record, as D1 and D2 say, with a refusal that names the record, the field, and the values.
+- [x] Delete a record once when two parts of one act delete the record.
+- [x] Make V8 refuse a rule on a part whose steps give a different result in a different order.
+- [x] Make `canGainSubject` count the parts of an act as created in the act's commit, for V15, and keep V1 and V23 silent about those pairs.
+- [x] Check every other caller of `canCoFire`, and compile every example, once parts are counted.
+- [x] Update the wiki pages that §4 names.
+- [x] Turn the survey files and `PartsNamingOneRecordProbeTest` into tests of the decided results.
