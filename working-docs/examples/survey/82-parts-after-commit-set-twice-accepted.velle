@@ -1,0 +1,21 @@
+-- A rule on a part runs after the act's transaction and sets a field, and two parts can name one item.
+act Item {
+    name: text
+    quantity: integer
+}
+
+act CountStock {
+    countedBy: text
+} with corrections                        -- the act is kept, with its corrections
+
+shape Correction {
+    countStock: one CountStock            -- filled in by Velle
+    item: one Item                        -- two corrections may name one item
+    quantity: integer
+    applied: boolean initially false
+}
+
+rule ApplyCorrection when (Correction where not applied) after commit, Hourly {
+    item.quantity = quantity              -- each correction is a transaction of its own, after the act is accepted
+    this.applied = true
+}
