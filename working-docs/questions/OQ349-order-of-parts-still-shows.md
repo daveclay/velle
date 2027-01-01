@@ -133,8 +133,8 @@ The author's way out is to drop `after commit, Hourly`. The rule then runs in th
 
 ## 4. Work items
 
-- [ ] Find out which example results change under D1, before the rest of D1 is built.
-- [ ] Build D1.
-- [ ] Build D2, with its message in the catalogue of `wiki/Normative/diagnostics.md`.
-- [ ] Update the wiki pages that §3 names.
-- [ ] Turn the two survey files and `OrderOfPartsProbeTest` into tests of the decided results.
+- [x] Find out which example results change under D1, before the rest of D1 is built.
+- [x] Build D1.
+- [x] Build D2, with its message in the catalogue of `wiki/Normative/diagnostics.md`.
+- [x] Update the wiki pages that §3 names.
+- [x] Turn the two survey files and `OrderOfPartsProbeTest` into tests of the decided results.
