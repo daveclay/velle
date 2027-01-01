@@ -1,0 +1,31 @@
+-- Two changes of one act may name one item, and the result depends on which change runs first.
+act Order {
+    customerName: text
+} with orderItems                    -- an order arrives with its first items
+
+shape OrderItem {
+    order: one Order                 -- gives every Order an `orderItems` collection
+    quantity: integer
+}
+
+shape OrderRevision {
+    order: one Order                 -- what the business keeps of each act
+}
+
+rule RecordRevision when ReviseOrder {
+    OrderRevision from { order: order }
+}
+
+transient act ReviseOrder {
+    order: one Order
+} with changedItems
+
+shape ChangedItem {
+    reviseOrder: one ReviseOrder     -- filled in by Velle
+    item: one OrderItem              -- nothing keeps two changes from naming one item
+    quantity: integer
+}
+
+rule ChangeItem when ChangedItem {   -- fires once for each changed item, all at one commit
+    item.quantity = item.quantity * 2 + quantity  -- doubles first, so the order shows
+}

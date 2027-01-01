@@ -60,6 +60,27 @@ class PartsNamingOneRecordProbeTest {
     }
 
     @Test
+    fun `two additions to one item both count, in either order`() = inShop("add-twice-accepted") {
+        idOfAccepted(revise(parts = mapOf("changedItems" to listOf(change(items[0], 10), change(items[0], 20)))))
+        idOfAccepted(revise(parts = mapOf("changedItems" to listOf(change(items[1], 20), change(items[1], 10)))))
+        assertEquals(listOf("31", "32", "3"), quantities())
+    }
+
+    @Test
+    fun `the order of two parts shows when a step doubles and then adds`() {
+        fun firstQuantityAfter(vararg changes: Int): String {
+            var quantity = ""
+            inShop("order-dependent-accepted") {
+                idOfAccepted(revise(parts = mapOf("changedItems" to changes.map { amount -> change(items[0], amount) })))
+                quantity = quantities().first()
+            }
+            return quantity
+        }
+        assertEquals("44", firstQuantityAfter(10, 20))
+        assertEquals("54", firstQuantityAfter(20, 10))
+    }
+
+    @Test
     fun `one item removed by two parts is an internal error`() = inShop("remove-twice-accepted") {
         val removal = mapOf("item" to items[0])
         assertFailsWith<VelleRuntimeError> { revise(parts = mapOf("removedItems" to listOf(removal, removal))) }
