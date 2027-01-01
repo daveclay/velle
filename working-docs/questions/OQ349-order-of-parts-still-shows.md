@@ -1,6 +1,6 @@
 # OQ349 — What happens in the two cases where the order of an act's parts still shows?
 
-**Status:** opened 2027-01-01 from the build of OQ345. Needs Dave's decision: D1 is decided, and D2 awaits him. Not built.
+**Status:** opened 2027-01-01 from the build of OQ345. Needs no further decision: D1 and D2 are decided. Not built.
 
 **In plain terms:** one act can carry a list of changes, and the list has no order. In two cases the result still depends on which change the system handles first. An item can be reordered although the item never ends up low, and one of two conflicting corrections can be lost without a word.
 
@@ -78,7 +78,7 @@ rule MoveStock when Movement {            -- fires once for each movement, and e
 
 **Decided:** yes, 2027-01-01. A rule that watches a record waits until the rules on the act and on all of its child shapes have made their changes. Both rounds happen inside the act's one transaction. Rules marked `after commit` are not part of this, because they run later in transactions of their own.
 
-### D2. The compiler refuses a rule on a part that runs `after commit` and sets a field of another record
+### D2. The compiler refuses a rule on a part that runs `after commit` and sets a field of another record · Decided 2027-01-01
 
 Does the compiler refuse a rule on a part that runs `after commit`, or on a schedule, and sets a field of a record that two parts can name? The recommendation is yes.
 
@@ -122,9 +122,19 @@ The author's way out is to drop `after commit, Hourly`. The rule then runs in th
 - V15 refuses the rule. The message names the field and tells the author to let the rule run in the act's transaction.
 - `wiki/Reference/Reference-06-Relationships.md`, "An act that asks for two things of one record", says that the compiler refuses such a rule.
 
-## 3. Work items
+**Decided:** yes, 2027-01-01. The compiler refuses a rule on a child shape of an act that runs `after commit` or on a schedule and sets a field of a record that two of the act's children could both name.
 
-- [ ] Find out what D1 costs in `compiler/src/main/kotlin/velle/CommitProcessor.kt`, and which example results change.
+## 3. The build
+
+- **The running system (D1):** `compiler/src/main/kotlin/velle/CommitProcessor.kt` handles each firing today as a commit of its own, which sets off further rules at once. For an act with child shapes, the changes of every rule that the act and its children set off are made first, and the rules that watch those changes are found afterwards, once.
+- **The compiler (D2):** V15 refuses the rule, and the message says to let the rule run in the act's transaction. A rule that adds to the field is not refused, because every addition counts in either order.
+- **The wiki:** `wiki/Normative/evaluation.md`, "Processing one commit"; `wiki/Normative/checks.md` V15; and `wiki/Reference/Reference-06-Relationships.md`, "An act that asks for two things of one record".
+- **The tests:** the two survey files and `OrderOfPartsProbeTest` become tests of the decided results.
+
+## 4. Work items
+
+- [ ] Find out which example results change under D1, before the rest of D1 is built.
 - [ ] Build D1.
-- [ ] Build D2, once decided.
+- [ ] Build D2, with its message in the catalogue of `wiki/Normative/diagnostics.md`.
+- [ ] Update the wiki pages that §3 names.
 - [ ] Turn the two survey files and `OrderOfPartsProbeTest` into tests of the decided results.
