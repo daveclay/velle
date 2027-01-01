@@ -1,6 +1,6 @@
 # OQ348 — Does a shape list the named changes its records can go through?
 
-**Status:** opened 2026-12-31 from a chat about how Velle describes mutations. Needs Dave's decision: D1, D2, and D3 await him. Not designed. The work items in §5 come first, because they supply the evidence for the decisions.
+**Status:** opened 2026-12-31 from a chat about how Velle describes mutations. Needs Dave's decision: D1, D2, and D3 await him, and need a good example first (Dave's note in §1). Not designed. The work items in §5 supply the evidence for the decisions.
 
 **In plain terms:** today a rule says both when something happens and exactly which values are overwritten. To learn how a ticket can change, a reader has to search every rule. This OQ asks whether the description of a ticket should list the ways a ticket can change, and whether saying what each change means lets the compiler catch more mistakes.
 
@@ -12,6 +12,7 @@
 
 These are Dave's directions from the chat of 2026-12-31. Everything else in this file is the session's proposal.
 
+- **Dave's note, 2026-12-31, after reading this file:** "I don't think this line of thought gains much - changes in velle feel ok for now, and this needs a good example of where the current syntax gets confusing and makes something ambiguous."
 - Velle handles mutations in an awkward way that is difficult to reason about. A better description should improve readability and understanding, and let the validator handle mutations more explicitly.
 - The principle he is trying in another project is that "mutations to system state are always done through a set of model mutations for a given act". The changes are effectively create, update, and delete. A rule maps a condition to a mutation.
 - A rule must still be able to react to a condition that an earlier rule brought about.
