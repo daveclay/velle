@@ -89,6 +89,42 @@ rule ReserveStock when OrderLine {
 -- carrying a non-positive quantity is refused whole, nothing lands
 never (OrderLine where quantity <= 0)
 
+-- The customer rewrites some of the notes on an order and drops others, in one
+-- act. If the act rewrites one note twice with different words, or both
+-- rewrites and drops a note, the act is refused whole.
+-- velle: no `never` says so. Two parts of one act may not ask for different
+-- things of one record (Reference §6, "An act that asks for two things of one
+-- record"); two parts that ask for the same thing agree.
+transient act ReviseNotes {
+    order: one Order
+    droppedNotes: many Customization    -- notes already on the order, named and not described
+} with rewrittenNotes
+
+shape RewrittenNote {
+    reviseNotes: one ReviseNotes
+    customization: one Customization
+    note: text
+}
+
+shape NoteRevision {
+    order: one Order
+    revisedOn: timestamp on create
+}
+
+never (ReviseNotes where count(rewrittenNotes) == 0 and droppedNotes is empty)
+
+rule RecordRevision when ReviseNotes {
+    NoteRevision from { order: order }
+}
+
+rule RewriteNote when RewrittenNote {
+    customization.note = note
+}
+
+rule DropNotes when ReviseNotes {
+    delete droppedNotes
+}
+
 -- A request for prices: answered with a quote, and not kept. The requested
 -- items arrive as the request's parts and are removed with it when the
 -- transaction closes (Reference §6, "Inline part creation").

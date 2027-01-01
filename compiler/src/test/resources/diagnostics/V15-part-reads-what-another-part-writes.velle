@@ -1,0 +1,41 @@
+-- One part of an act sets an item's quantity, and another part of the same act copies the quantity.
+act Item {
+    quantity: integer
+}
+
+transient act Recount {
+    reason: text
+} with corrections, readings
+
+shape Correction {
+    recount: one Recount
+    item: one Item
+    quantity: integer
+}
+
+shape Reading {
+    recount: one Recount
+    item: one Item
+}
+
+shape Snapshot {
+    item: one Item
+    quantity: integer
+    reason: text
+}
+
+rule RecordRecount when Recount {
+    RecountRecord from { reason: reason }
+}
+
+shape RecountRecord {
+    reason: text
+}
+
+rule CorrectItem when Correction {
+    item.quantity = quantity
+}
+
+rule CopyItem when Reading {
+    Snapshot from { item: item, quantity: item.quantity, reason: recount.reason }
+}

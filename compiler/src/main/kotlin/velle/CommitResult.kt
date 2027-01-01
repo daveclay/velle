@@ -100,5 +100,5 @@ class UndeletableRecordDeleted(val shape: String, val id: Long, refinement: Stri
  */
 class FiringFailed(message: String, val rule: String? = null) : VelleRuntimeError(message)
 
-/** A `never` refused the envelope's final state: carries the [rejection] out of the envelope to whoever reports it. */
+/** A `never`, a required reference, or two opposing changes of one act refused the envelope: carries the [rejection] out of the envelope to whoever reports it. */
 internal class NeverViolation(val rejection: Rejection) : Exception(rejection.message)

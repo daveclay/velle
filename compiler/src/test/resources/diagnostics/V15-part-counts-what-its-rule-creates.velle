@@ -1,0 +1,29 @@
+-- A rule on a part numbers each new line by counting the lines that exist, and the parts of one act have no order.
+act Order {
+    customerName: text
+}
+
+shape Line {
+    order: one Order
+    position: integer
+}
+
+shape LinesAdded {
+    order: one Order
+}
+
+transient act AddLines {
+    order: one Order
+} with addedLines
+
+shape AddedLine {
+    addLines: one AddLines
+}
+
+rule RecordAddLines when AddLines {
+    LinesAdded from { order: order }
+}
+
+rule AddLine when AddedLine {
+    Line from { order: addLines.order, position: count(addLines.order.lines) + 1 }
+}

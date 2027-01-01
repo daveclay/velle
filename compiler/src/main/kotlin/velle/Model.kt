@@ -1286,7 +1286,12 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
         if (m.stored) readBases.forEach { base -> s.fields.add(base to m.name) }
         // an inferred inverse is the declared side read from the other end: which records it
         // holds is the reference field each of them stores (Reference §6)
-        m.inverse?.let { declaredSide -> basesOrSelf(declaredSide.shape).forEach { base -> s.fields.add(base to declaredSide.field) } }
+        m.inverse?.let { declaredSide ->
+            basesOrSelf(declaredSide.shape).forEach { base ->
+                s.fields.add(base to declaredSide.field)
+                s.shapesNewRecordsJoin.add(base)
+            }
+        }
         if (m.timestamp) readBases.forEach { base -> s.collFields.add(base to m.name) }
         (m.type as? VType.Coll)?.let { collection -> s.collShapes.addAll(basesOrSelf(collection.shape)) }
         m.derived?.let { d ->
@@ -1435,6 +1440,9 @@ class ReadSummary {
      *  (inferred inverses, declared `many` fields) — a create of one of these can
      *  change the predicate without touching any recorded field */
     val collShapes = mutableSetOf<String>()
+    /** the shapes of [collShapes] read through an inferred inverse, which a record joins by being created; a
+     *  declared `many` field holds the records that were named in it, and a new record is not among them */
+    val shapesNewRecordsJoin = mutableSetOf<String>()
     /** reads outside [fields]' vocabulary: aggregate-selected fields and
      *  timestamp fields (never assignable, but advanced by `on update`) */
     val collFields = mutableSetOf<Pair<String, String>>()
@@ -1449,6 +1457,7 @@ class ReadSummary {
         if (other.readsTime) readsTime = true
         if (other.readsHeld) readsHeld = true
         collShapes.addAll(other.collShapes)
+        shapesNewRecordsJoin.addAll(other.shapesNewRecordsJoin)
         collFields.addAll(other.collFields)
         if (other.opaque) opaque = true
     }

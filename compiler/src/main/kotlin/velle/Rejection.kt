@@ -40,6 +40,9 @@ data class Rejection(
      *  the [violating] records pointing through it at a deleted record (Reference §12); else null. Such a
      *  rejection comes from the declaration of the reference and from no `never`, so [never] is 0. */
     val requiredReference: String? = null,
+    /** The two different things the act asks of one record, when the act or its parts do (Reference §6); else
+     *  null. Such a rejection comes from no `never`, so [never] is 0. */
+    val opposingChanges: OpposingChanges? = null,
     /** The shape the constraint is over. */
     val targetShape: String,
     /** The act refused, with its fields; null when a rule firing's transaction was rejected. */
@@ -116,6 +119,22 @@ interface TickListener {
     fun afterCommit(act: RecordRef?, rejections: List<Rejection>, failures: List<FiringFailure>) {}
 }
 
+/** Two things one act asks of [record] that cannot both be done; [record] is null when the committer may not see it. */
+data class OpposingChanges(val record: RecordRef?, val first: ChangeAsked, val second: ChangeAsked)
+
+/** What [rule] asked for when it fired for [askedFor], the act or one of its parts. */
+data class ChangeAsked(val rule: String, val askedFor: RecordRef, val change: Change) {
+    sealed interface Change {
+        /** The field set to a value. */
+        data class SetField(val field: String, val value: Any?) : Change
+        /** The field computed from the value it held, as `quantity + 1` is. */
+        data class StepField(val field: String) : Change
+        data object Delete : Change
+        /** A change of a field or a record the committer may not see. */
+        data object NotShown : Change
+    }
+}
+
 /** A reference to a record: its shape and store key — the same pair a [Ref] carries. A record
  *  the refused transaction created has no key yet and is named by the runtime's handle instead. */
 data class RecordRef(val shape: String, val key: StoreKey) {
@@ -161,7 +180,22 @@ object RejectionRenderer {
             r.rule != null -> append("rule ${r.rule} rejected: ")
             else -> append("Transaction rejected: ")
         }
-        if (r.requiredReference != null) {
+        fun asked(asked: ChangeAsked): String {
+            val what = when (val change = asked.change) {
+                is ChangeAsked.Change.SetField -> "sets ${change.field} to ${show(change.value)}"
+                is ChangeAsked.Change.StepField -> "changes ${change.field} from the value it held"
+                ChangeAsked.Change.Delete -> "deletes the record"
+                ChangeAsked.Change.NotShown -> "changes the record"
+            }
+            return "${label(asked.askedFor)} $what, by rule ${asked.rule}"
+        }
+
+        if (r.opposingChanges != null) {
+            val opposing = r.opposingChanges
+            appendLine("the act asks for two different things of ${opposing.record ?: "one ${r.targetShape}"}.")
+            appendLine("  ${asked(opposing.first)}")
+            appendLine("  ${asked(opposing.second)}")
+        } else if (r.requiredReference != null) {
             appendLine("$subject would be left pointing at a deleted record through the required reference ${r.requiredReference}.")
             appendLine("  required reference: ${r.declaration}")
         } else if (r.key != null) {

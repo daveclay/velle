@@ -3,7 +3,8 @@ package velle
 /** One change a commit makes to the state (evaluation.md, "Processing one commit"). */
 internal sealed interface Mutation {
     data class Create(val shape: String, val fields: Map<String, Value>) : Mutation
-    data class Assign(val id: Long, val field: String, val value: Value) : Mutation
+    /** [step] says whether the value replaces what the field holds or steps from it. */
+    data class Assign(val id: Long, val field: String, val value: Value, val step: FieldStep = FieldStep.Sets) : Mutation
     /** OQ37: the instance becomes transient at this, its final commit — fully
      *  present within the deleting transaction (last readers), removed at close. */
     data class Delete(val id: Long) : Mutation

@@ -54,6 +54,42 @@ internal class RejectionBuilder(
         )
     }
 
+    /** The rejection for an act that asks for two different things of the record [id], which are [first] and [second] (Reference §6). */
+    fun buildForOpposingChanges(id: Long, first: AskedByARule, second: AskedByARule): Rejection {
+        val record = recordOf(id)
+        val opposing = OpposingChanges(record.takeIf { visible(id) }, changeAsked(id, first), changeAsked(id, second))
+        return Rejection(
+            never = 0,
+            constraint = "${record.shape} asked for two different things",
+            declaration = "one act may not ask for two different things of one ${record.shape}",
+            requirement = null,
+            opposingChanges = opposing,
+            targetShape = record.shape,
+            act = actId?.let(::snapshot),
+            rule = null,
+            schedule = null,
+            subject = null,
+            produced = listOf(first.askedFor, second.askedFor).filter { asker -> asker != actId && visible(asker) }.map(::project),
+            violating = emptyList(),
+            pivots = emptyList(),
+            witnesses = emptyList(),
+            evaluation = emptyList(),
+            today = null,
+        )
+    }
+
+    private fun changeAsked(id: Long, asked: AskedByARule): ChangeAsked {
+        val change = when (val mutation = asked.change) {
+            is Mutation.Assign -> when {
+                actor != null && (!visible(id) || mutation.field in system.hiddenFields(actor, id)) -> ChangeAsked.Change.NotShown
+                mutation.step is FieldStep.Steps -> ChangeAsked.Change.StepField(mutation.field)
+                else -> ChangeAsked.Change.SetField(mutation.field, plain(mutation.value))
+            }
+            else -> ChangeAsked.Change.Delete
+        }
+        return ChangeAsked(asked.rule.name, recordOf(asked.askedFor), change)
+    }
+
     /** The rejection for [never], the constraint at position [ordinal] among the spec's `never`s, counting from 1. */
     fun build(ordinal: Int, never: NeverDecl, watcher: ConditionWatcher): Rejection {
         val steps = traceOfViolations(never)

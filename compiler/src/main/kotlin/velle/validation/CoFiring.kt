@@ -19,11 +19,43 @@ import velle.*
 internal fun Validator.canCoFire(first: RuleDecl, second: RuleDecl): Boolean =
     possibleCommits.any { commit -> canGainSubject(commit, first) && canGainSubject(commit, second) }
 
-/** Can two sibling rules interfere: able to fire from one commit, not an
- *  entrant and leaver that exclude each other, and not proven never to fire
- *  for one record? The prover is asked last, when the others leave it open. */
+/** Can two sibling rules interfere: able to fire from one commit for one record,
+ *  or for two records that arrive in one act? */
 internal fun Validator.canInterfere(first: RuleDecl, second: RuleDecl): Boolean =
+    canInterfereForOneRecord(first, second) || canFireForTwoPartsOfOneAct(first, second)
+
+/** Able to fire from one commit, not an entrant and leaver that exclude each
+ *  other, and not proven never to fire for one record. The prover is asked
+ *  last, when the others leave it open. */
+internal fun Validator.canInterfereForOneRecord(first: RuleDecl, second: RuleDecl): Boolean =
     canCoFire(first, second) && !enterLeaveExclusive(first, second) && !neverFireTogether(first, second)
+
+/**
+ * Can one act fire [first] for one of the records that arrive in it and [second] for another: the act and
+ * one of its parts, parts of two kinds, or two parts of one kind (Reference §6)? The two rules may be one rule.
+ */
+internal fun Validator.canFireForTwoPartsOfOneAct(first: RuleDecl, second: RuleDecl): Boolean =
+    model.exposed.any { act ->
+        val arrivals = possibleCommits.filterIsInstance<PossibleCommit.Creates>().filter { commit -> commit.act == act }
+        arrivals.any { firstArrival ->
+            firesFor(firstArrival, first) && arrivals.any { secondArrival ->
+                firesFor(secondArrival, second) && (firstArrival.shape != secondArrival.shape || arrivesMoreThanOnce(act, firstArrival.shape))
+            }
+        }
+    }
+
+/** Whether the record [arrival] creates is one [rule] fires for. */
+private fun Validator.firesFor(arrival: PossibleCommit.Creates, rule: RuleDecl): Boolean =
+    arrival.shape in model.basesOfExpr(rule.condition) && canGainSubject(arrival, rule)
+
+/** Whether one [act] can carry two records of [shape]: every part can come more than once, and so can what is nested in a part. */
+private fun Validator.arrivesMoreThanOnce(act: String, shape: String): Boolean {
+    fun among(edges: List<ClosureEdge>, insideAPart: Boolean): Boolean = edges.any { edge ->
+        val repeated = insideAPart || !edge.byValue
+        (repeated && shape in model.basesOf(edge.partShape)) || among(edge.children, repeated)
+    }
+    return among(model.closures[act].orEmpty(), insideAPart = false)
+}
 
 internal fun Validator.canGainSubject(commit: PossibleCommit, rule: RuleDecl): Boolean {
     val bases = model.basesOfExpr(rule.condition)
@@ -58,10 +90,10 @@ private fun Validator.creationCanGainSubject(commit: PossibleCommit.Creates, rul
         .any { consult -> movesTowardFiring(signByConsult.getValue(consult), rule.leaving) }
 }
 
-/** The shapes created in the same commit as [commit]'s: everything its rule creates. */
-private fun shapesCreatedWith(commit: PossibleCommit.Creates): Set<String> =
+/** The shapes created in the same commit as [commit]'s: everything its rule creates, or the act and every part it can carry. */
+private fun Validator.shapesCreatedWith(commit: PossibleCommit.Creates): Set<String> =
     commit.byRule?.body?.statements()?.filterIsInstance<Creation>()?.map { it.shape }?.toSet()
-        ?: setOf(commit.shape) // an act's commit carries exactly the act
+        ?: possibleCommits.filterIsInstance<PossibleCommit.Creates>().filter { other -> other.act == commit.act }.map { it.shape }.toSet()
 
 private fun Validator.deletionCanGainSubject(commit: PossibleCommit.Deletes, rule: RuleDecl, bases: Set<String>): Boolean {
     // creation's mirror, signs flipped: a deletion can only unsatisfy a
