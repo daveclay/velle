@@ -42,7 +42,11 @@ internal class CommitProcessor(private val system: VelleSystem) {
         val retractions = captureEntrants(active, change, transaction)
         val deletedNow = mutations.filterIsInstance<Mutation.Delete>().map { deletion -> deletion.id }.toSet()
         val pending = pinFirings(active, change, deletedNow, createdIds, transaction)
-        for ((rule, subject) in system.ruleFiring.ordered(pending)) system.ruleFiring.fire(rule, subject)
+        val arrived = createdIds.toSet()
+        // an act with parts fires rules for several records at one commit, and two of them may reach one record
+        val asked = if (actCommit && arrived.size > 1) ChangesAsked(system, transaction) else null
+        for ((rule, subject) in system.ruleFiring.ordered(pending))
+            system.ruleFiring.fire(rule, subject, asked.takeIf { subject in arrived })
 
         // close of the commit: leaver captures retract (exit rules were their last readers)
         retractions.forEach { membership -> setCapture(membership, null, transaction) }

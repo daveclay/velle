@@ -98,6 +98,17 @@ internal class WorkingSet(private val system: VelleSystem) {
         return if (pendingDeleted.isEmpty()) ids.toList() else ids.filter { id -> id !in pendingDeleted }
     }
 
+    /** What [read] gives when each of [deleted] is read as the record it was before its delete. */
+    fun <T> readingAsBeforeDelete(deleted: Set<Long>, read: () -> T): T {
+        val hidden = deleted intersect pendingDeleted
+        pendingDeleted.removeAll(hidden)
+        try {
+            return read()
+        } finally {
+            pendingDeleted.addAll(hidden)
+        }
+    }
+
     /** The absorbing-reference read (OQ37-R10): a stored reference at a deleted
      *  instance reads as absent — `is none` true, `?.` propagates — with no
      *  write anywhere; a collection silently loses the member. Applied to

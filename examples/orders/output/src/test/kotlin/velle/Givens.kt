@@ -61,4 +61,28 @@ class Givens(private val sys: OrdersSystem) : RequiredGivens {
         ))
         return sys.orderLines().last()
     }
+
+    override fun reviseNotes() = commitRewrittenNote()
+
+    override fun rewrittenNote() = commitRewrittenNote()
+
+    /** An order with one customized line, and one act that rewrites the note on the line. */
+    private fun commitRewrittenNote() {
+        sys.commit(NewCustomer("Ada"))
+        sys.commit(NewProduct("SKU-N", unitPrice = 10))
+        sys.commit(NewOrder(
+            customer = sys.customers().last(),
+            placedOn = LocalDate.parse("2026-08-21"),
+            cardNumber = "4111111111111111", cardholder = "Ada Lovelace",
+            orderLines = listOf(NewOrderLine(
+                product = sys.products().last(), quantity = 1,
+                customizations = listOf(NewCustomization(note = "gift wrap")),
+            )),
+        ))
+        sys.commit(NewReviseNotes(
+            order = sys.orders().last(),
+            droppedNotes = emptyList(),
+            rewrittenNotes = listOf(NewRewrittenNote(customization = sys.customizations().last(), note = "plain paper")),
+        ))
+    }
 }

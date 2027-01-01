@@ -10,14 +10,15 @@ import velle.*
 
 internal sealed interface PossibleCommit {
     val byRule: RuleDecl?
-    data class Creates(val shape: String, val source: String, override val byRule: RuleDecl? = null) : PossibleCommit
+    /** [act] is the act whose commit this creation is part of; null for a rule's creation. */
+    data class Creates(val shape: String, val source: String, override val byRule: RuleDecl? = null, val act: String? = null) : PossibleCommit
     data class Assigns(val shape: String, val field: String, override val byRule: RuleDecl? = null) : PossibleCommit
     /** A rule's delete of an instance of [shape] (OQ37) — the third state change. */
     data class Deletes(val shape: String, override val byRule: RuleDecl? = null) : PossibleCommit
 }
 
 internal fun Validator.listPossibleCommits(): List<PossibleCommit> =
-    model.exposed.map { act -> PossibleCommit.Creates(act, source = "act $act") } +
+    model.exposed.map { act -> PossibleCommit.Creates(act, source = "act $act", act = act) } +
         model.closures.flatMap { (container, edges) -> edges.flatMap { edge -> closureCreations(container, edge) } } +
         model.rules.values.flatMap { rule -> commitsOfRule(rule) }
 
@@ -27,7 +28,7 @@ internal fun Validator.listPossibleCommits(): List<PossibleCommit> =
 private fun Validator.closureCreations(container: String, edge: ClosureEdge): List<PossibleCommit> =
     // a by-value edge creates one of its target's operands (OQ63 §6.1), and a part edge
     // over a shape several shapes take creates one of its takers (Reference §9)
-    model.basesOf(edge.partShape).map { PossibleCommit.Creates(it, source = "act $container with ${edge.prop}") } +
+    model.basesOf(edge.partShape).map { PossibleCommit.Creates(it, source = "act $container with ${edge.prop}", act = container) } +
         edge.children.flatMap { child -> closureCreations(container, child) }
 
 private fun Validator.commitsOfRule(rule: RuleDecl): List<PossibleCommit> {

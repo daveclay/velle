@@ -88,11 +88,48 @@ private fun Validator.checkSiblingReadWrite() {
 private fun Validator.checkOnCommitSiblings() {
     val commitRules = onCommitRules()
     for (writer in commitRules) for (reader in commitRules) {
-        if (writer === reader || !canInterfere(writer, reader)) continue
+        if (writer === reader || !canInterfereForOneRecord(writer, reader)) {
+            checkPartsReadWrite(writer, reader)
+            continue
+        }
         for (what in readConflicts(writer, bodyReads(reader)))
             diagnostics.add(Diagnostic("V15", "'${writer.name}' writes $what, which sibling '${reader.name}' reads in its body — " +
                 "outcome depends on unstated order; state the intent (OQ16)"))
     }
+}
+
+/**
+ * The same leg for two records of one act, the act and a part or two parts (Reference §6), where [writer] and
+ * [reader] may be one rule. Two things differ from two rules over one record. Writes that meet in one field, and a
+ * write that meets a delete, are refused by the running system ([ChangesAsked]), so a step on the field a statement
+ * writes is no conflict here. And a record that one of these firings deletes is still read by the others, so a
+ * delete is no conflict either.
+ */
+private fun Validator.checkPartsReadWrite(writer: RuleDecl, reader: RuleDecl) {
+    if (!canFireForTwoPartsOfOneAct(writer, reader)) return
+    val reads = readsOfAnotherPartsWrites(reader)
+    val who = if (writer === reader) "'${writer.name}' fires once for each part an act carries, and writes" else "'${writer.name}' writes"
+    val whose = if (writer === reader) "which its body reads for the other parts" else "which '${reader.name}' reads in its body, and one act can fire both"
+    for (what in writtenOrCreatedConflicts(writer, reads))
+        diagnostics.add(Diagnostic("V15", "$who $what, $whose. An act and its parts have no order, so the " +
+            "outcome depends on which runs first. Write both effects in one rule on the act, or read a value that no part's rule writes (Reference §6)"))
+}
+
+/** What [rule]'s body reads that a firing for another record of the act could have written: not a field a
+ *  statement reads only to write it, and not a field of its own record. */
+private fun Validator.readsOfAnotherPartsWrites(rule: RuleDecl): ReadSummary {
+    val reads = ReadSummary()
+    val scope = subjectScope(rule) ?: return reads
+    val aliases = ruleAliases(rule)
+    val writesOfRule = writes.filter { write -> write.rule === rule }
+    for (statement in rule.body.statements()) {
+        val ofStatement = ReadSummary().also { summary -> collectStatementBodyReads(statement, scope, summary, aliases) }
+        writesOfRule.filter { write -> statement is Assignment && write.target == statement.target && write.value == statement.value }
+            .forEach { write -> ofStatement.fields.remove(write.owner to write.member.name) }
+        reads.absorb(ofStatement)
+    }
+    writesOfRule.filter { write -> writesItsOwnSubject(write) }.forEach { write -> reads.fields.remove(write.owner to write.member.name) }
+    return reads
 }
 
 private fun Validator.checkAfterCommitFollowers() {

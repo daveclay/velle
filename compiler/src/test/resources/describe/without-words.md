@@ -57,7 +57,7 @@ Every part has words.
 
 - line 40, the operator `matches`: `shape ProductInFamily = Product where exists (SkuFamily where this.sku matches skuPattern)`
 - line 41, the operator `matches`: `shape ProductOfFamily = Product where exists (SkuFamily where this.sku matches "^${prefix}-${skuPattern}$")`
-- line 175, a `for each` block: `for each change in changes {`
+- line 211, a `for each` block: `for each change in changes {`
 
 ## examples/partition-drift/partition_drift.velle
 

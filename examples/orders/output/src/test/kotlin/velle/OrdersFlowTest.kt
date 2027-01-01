@@ -199,5 +199,39 @@ open class OrdersFlowTest {
         assertEquals(12, record.unitPrice)
         assertEquals("SKU-1", sys.read(record.product).sku)
     }
-}
 
+    @Test
+    fun `one act rewrites some notes and drops others, and is refused when it asks for two things of one note`() {
+        val sys = newSystem()
+        val ada = sys.read(accept(sys.commit(NewCustomer("Ada"))).ref)
+        val lamp = sys.read(accept(sys.commit(NewProduct("SKU-1", unitPrice = 10))).ref)
+        val order = sys.read(accept(sys.commit(NewOrder(
+            customer = ada,
+            placedOn = LocalDate.parse("2026-08-21"),
+            cardNumber = "4111111111111111", cardholder = "Ada Lovelace",
+            orderLines = listOf(NewOrderLine(
+                product = lamp, quantity = 1,
+                customizations = listOf(NewCustomization(note = "gift wrap"), NewCustomization(note = "red ribbon")),
+            )),
+        ))).ref)
+        fun noted(note: String) = sys.customizations().map { ref -> sys.read(ref) }.single { customization -> customization.note == note }
+        fun notes() = sys.customizations().map { ref -> sys.read(ref).note }.toSet()
+        val wrap = noted("gift wrap")
+        val ribbon = noted("red ribbon")
+
+        val rewrittenTwice = sys.commit(NewReviseNotes(order, droppedNotes = emptyList(),
+            rewrittenNotes = listOf(NewRewrittenNote(wrap, "plain paper"), NewRewrittenNote(wrap, "no paper"))))
+        assertIs<Commit.Refused<*, *>>(rewrittenTwice)
+        assertTrue("sets note to \"plain paper\"" in rewrittenTwice.reason, rewrittenTwice.reason)
+
+        val rewrittenAndDropped = sys.commit(NewReviseNotes(order, droppedNotes = listOf(wrap),
+            rewrittenNotes = listOf(NewRewrittenNote(wrap, "plain paper"))))
+        assertIs<Commit.Refused<*, *>>(rewrittenAndDropped)
+        assertEquals(setOf("gift wrap", "red ribbon"), notes())
+
+        accept(sys.commit(NewReviseNotes(order, droppedNotes = listOf(ribbon),
+            rewrittenNotes = listOf(NewRewrittenNote(wrap, "plain paper")))))
+        assertEquals(setOf("plain paper"), notes())
+        assertEquals(1, sys.noteRevisions().size)
+    }
+}

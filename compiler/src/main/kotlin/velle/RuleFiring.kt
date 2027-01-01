@@ -11,11 +11,14 @@ internal class RuleFiring(private val system: VelleSystem) {
     private val evaluator get() = system.evaluator
     private val workingSet get() = system.workingSet
 
-    fun fire(rule: RuleDecl, subject: Long) {
+    /** [asked] holds what the firings for the other records of the same act asked for, when the act carries parts. */
+    fun fire(rule: RuleDecl, subject: Long, asked: ChangesAsked? = null) {
         // a failure with no rule named is this firing's own, from its body or from a record it
         // creates; one raised by a rule its commit fired arrives already named
         try {
-            val mutations = mutationsOf(rule, subject)
+            val mutations =
+                if (asked == null) mutationsOf(rule, subject)
+                else asked.withoutRepeats(rule, subject, workingSet.readingAsBeforeDelete(asked.deleted) { mutationsOf(rule, subject) })
             if (mutations.isNotEmpty()) system.commitProcessor.apply(mutations)
         } catch (failure: FiringFailed) {
             if (failure.rule != null) throw failure
@@ -89,8 +92,9 @@ internal class RuleFiring(private val system: VelleSystem) {
         for (targetId in targetIds) {
             val shape = workingSet.instance(targetId)?.shape
             val declared = shape?.let { targetShape -> model.storedFieldTypeOf(targetShape, field) }
+            val step = shape?.let { targetShape -> model.fieldStepWhenRun(assignment, targetShape, field) } ?: FieldStep.Sets
             val coerced = declared?.let { declaredType -> system.commitProcessor.coerceCollection(value, declaredType) } ?: value
-            mutations.add(Mutation.Assign(targetId, field, coerced))
+            mutations.add(Mutation.Assign(targetId, field, coerced, step))
         }
     }
 

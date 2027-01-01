@@ -315,6 +315,66 @@ rule RecordPriceChange when PriceChange {
 - `rule RecordPriceChange when PriceChange` fires once per price change, at the update's commit, with that kind's own fields in view.
 - When the kinds are better kept apart, the act declares a view over one kind, `listings: many Listing = (Listing where catalogueUpdate == this)`, and names that as the edge instead; the view reads the act's own parts inside its commit, which is allowed for a view on the act or on one of its parts and for nothing durable ([checks.md, V17](checks#v17--transient-isolation), [V22](checks#v22--closure-edge-resolution)).
 
+## An act that asks for two things of one record
+
+An act can carry several parts that each name a stored record, so two of them can name the same one. Velle refuses an act that asks for two different things of one record. You write nothing for this.
+
+"The customer rewrites some of the notes on an order and drops others, in one act," from `examples/orders/orders.velle`:
+
+```
+transient act ReviseNotes {
+    order: one Order
+    droppedNotes: many Customization    -- notes already on the order, named and not described
+} with rewrittenNotes
+
+shape RewrittenNote {
+    reviseNotes: one ReviseNotes
+    customization: one Customization
+    note: text
+}
+
+rule RewriteNote when RewrittenNote {
+    customization.note = note
+}
+
+rule DropNotes when ReviseNotes {
+    delete droppedNotes
+}
+```
+
+- `droppedNotes: many Customization` names notes already on the order. Dropping a note needs nothing but the note, so the act points at each one.
+- `with rewrittenNotes` brings a list of changes. Each change carries the new words, so each is a part with fields of its own.
+- `rule RewriteNote when RewrittenNote` fires once for each rewritten note.
+- `rule DropNotes when ReviseNotes` fires once for the act and deletes every note the act points at.
+
+What happens when two parts, or the act and one of its parts, reach one record:
+
+| What the two ask for | What happens |
+|---|---|
+| Two different fields are written | Both are written |
+| One field is set to the same value twice | The act is accepted |
+| One field is set to two different values | The act is refused |
+| Both add to one field or take from it, `item.quantity = item.quantity + quantity` | Both count |
+| One sets a field and the other adds to it | The act is refused |
+| One deletes the record and the other writes any field of it | The act is refused |
+| Both delete the record | The record is deleted once |
+
+The refusal names the record and what each part asked for:
+
+```
+ReviseNotes refused: the act asks for two different things of Customization#7.
+  RewrittenNote#12 sets note to "plain paper", by rule RewriteNote
+  RewrittenNote#13 sets note to "no paper", by rule RewriteNote
+```
+
+This covers the rules that run in the act's own transaction. A rule `after commit` runs once the act has been accepted, so there is no act left to refuse.
+
+What the compiler checks:
+
+- The compiler rejects a rule on a part that computes a field of another record in a way that depends on which part comes first, `item.quantity = item.quantity * 2 + quantity`, unless the field is declared with `tolerates reordering` ([checks.md, V8](checks#v8--fold-obligations-and-tolerance-coverage)).
+- The compiler rejects a rule on the act or a part whose body reads what a rule on another part writes or creates ([checks.md, V15](checks#v15--confluence-coarse)). The same holds for one rule on a part that reads what it writes for the other parts, such as a count of the records it creates.
+- Two rules that fire for the same act, or for the same part, are compared when the spec is compiled, as any two rules are ([checks.md, V1](checks#v1--one-writer-disjointness) and [V23](checks#v23--delete-statement-legality-coarse)).
+
 ## A reference supplied by value (`with` naming a `one` field)
 
 A `one` field on an act is a reference, and the committer normally supplies it by naming a record already on the books. Naming the field in `with` lets the committer supply it by value instead: a new record, nested inside the act's input, created in the same commit. Use it when the record and the one it points at are one event in the business.

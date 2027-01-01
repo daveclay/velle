@@ -44,7 +44,7 @@ private fun Validator.actorRoots(rule: RuleDecl, visiting: Set<String> = emptySe
 private fun Validator.actorRootsOf(commit: PossibleCommit, visiting: Set<String>): Set<ActorRoot> {
     val firingRule = commit.byRule
     if (firingRule == null) {
-        val act = (commit as PossibleCommit.Creates).source.removePrefix("act ").substringBefore(" ")
+        val act = (commit as PossibleCommit.Creates).act!!
         val actor = model.actorOf(act)
         return setOf(if (actor != null) ActorRoot.ActWithActor(act, actor) else ActorRoot.ActWithoutActor(act))
     }

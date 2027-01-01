@@ -7,10 +7,11 @@ import velle.*
 internal fun Validator.checkFolds() {
     for (write in writes) {
         if (!readsItsOwnField(write)) continue
-        val facts = foldFacts(write.member.type, write.value)
-        if (facts?.idempotent == true) continue
         val toleration = (model.shapes[write.owner]?.members
             ?.filterIsInstance<StoredProp>()?.find { field -> field.name == write.member.name })?.tolerates
+        checkStepsOfParts(write, toleration)
+        val facts = foldFacts(write.member.type, write.value)
+        if (facts?.idempotent == true) continue
         checkFoldFiresOnce(write, toleration)
         checkFoldOrder(write, facts, toleration)
     }
@@ -35,16 +36,8 @@ private fun Validator.foldFacts(fieldType: VType, step: Expr): TypeRegistry.Fold
     is FunCall -> model.functionScope[step.name]?.let { function ->
         TypeRegistry.FoldFacts(commutes = function.foldStepsCommute, idempotent = function.foldIdempotent)
     }
-    is Binary -> extOf(fieldType)?.let { extensionType -> model.registry.foldFacts(extensionType.qualifiedName, step.op) }
-        ?: builtinOperatorFacts(fieldType, step.op)
+    is Binary -> model.operatorFoldFacts(fieldType, step.op)
     else -> null
-}
-
-private fun builtinOperatorFacts(fieldType: VType, op: String): TypeRegistry.FoldFacts? = when {
-    op !in setOf("+", "-") -> null
-    fieldType is VType.CollS && fieldType.ordered -> TypeRegistry.FoldFacts(commutes = false, idempotent = false)
-    fieldType is VType.CollS || fieldType is VType.Coll -> TypeRegistry.FoldFacts(commutes = true, idempotent = true)
-    else -> TypeRegistry.FoldFacts(commutes = true, idempotent = false)
 }
 
 /** A fold whose rule can fire twice for one record folds that record in twice, unless the field tolerates duplication. */
@@ -79,4 +72,33 @@ private fun Validator.checkFoldOrder(write: Write, facts: TypeRegistry.FoldFacts
             "so the result depends on which is folded in first; compute it from the records in order, " +
             "as 'streakAfter' does from its predecessor in Reference §19, or declare " +
             "'${write.member.name}' with 'tolerates reordering'"))
+}
+
+/**
+ * A rule on a part of an act fires once for each part, and the parts have no order. Where the rule
+ * writes a record that two parts can name, its steps must give one result in every order, unless the
+ * field tolerates reordering. The running system cannot see this case: the act produces one value.
+ */
+private fun Validator.checkStepsOfParts(write: Write, toleration: String?) {
+    if (toleration == "reordering" || writesItsOwnSubject(write) || !canFireForTwoPartsOfOneAct(write.rule, write.rule)) return
+    val step = model.fieldStepOf(Assignment(write.target, write.value), write.member.type)
+    if (step is FieldStep.Steps && step.operands.none { operand -> readsField(write, operand) }) return
+    val field = Printer.expr(write.target)
+    val part = model.basesOfExpr(write.rule.condition).sorted().joinToString(" or ")
+    diagnostics.add(Diagnostic("V8", "'${write.owner}.${write.member.name}' is computed from its own value by rule " +
+        "'${write.rule.name}', which fires once for each '$part' an act carries. The parts of one act have no order, " +
+        "so when two of them reach one '${write.owner}' the result depends on which is computed first; " +
+        "use one step that gives the same result in every order, as in '$field = $field + ...', or declare " +
+        "'${write.member.name}' with 'tolerates reordering' (Reference §19)"))
+}
+
+/** Whether [write] is to a field of the record its rule fires for. */
+internal fun writesItsOwnSubject(write: Write): Boolean =
+    write.target.segs.isEmpty() || (write.target.root == "this" && write.target.segs.size == 1)
+
+/** Whether [expression], in the body of [write]'s rule, reads the field [write] writes. */
+private fun Validator.readsField(write: Write, expression: Expr): Boolean {
+    val scope = subjectScope(write.rule) ?: return false
+    val reads = ReadSummary().also { summary -> model.collectExpr(expression, scope, summary, ruleAliases(write.rule)) }
+    return (write.owner to write.member.name) in reads.fields + reads.collFields
 }
