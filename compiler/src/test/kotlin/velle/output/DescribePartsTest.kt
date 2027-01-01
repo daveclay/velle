@@ -48,8 +48,8 @@ class DescribePartsTest {
 
         assertTrue(
             "- RecordCatalogue: when a CatalogueUpdate arrives, it does the following.\n" +
-                "  In the spec: $orders, line 174, `rule RecordCatalogue when CatalogueUpdate`\n" +
-                "  - There are no words for this part yet. The Velle, line 175:\n" +
+                "  In the spec: $orders, line 210, `rule RecordCatalogue when CatalogueUpdate`\n" +
+                "  - There are no words for this part yet. The Velle, line 211:\n" +
                 "    ```velle\n" +
                 "    for each change in changes {\n" in text,
             text,
