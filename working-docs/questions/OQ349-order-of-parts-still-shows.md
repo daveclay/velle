@@ -1,6 +1,6 @@
 # OQ349 — What happens in the two cases where the order of an act's parts still shows?
 
-**Status:** opened 2027-01-01 from the build of OQ345. Needs Dave's decision: D1 and D2 await him. Not built.
+**Status:** opened 2027-01-01 from the build of OQ345. Needs Dave's decision: D1 is decided, and D2 awaits him. Not built.
 
 **In plain terms:** one act can carry a list of changes, and the list has no order. In two cases the result still depends on which change the system handles first. An item can be reordered although the item never ends up low, and one of two conflicting corrections can be lost without a word.
 
@@ -21,7 +21,7 @@ In the first spec, each movement is stored before the next one is handled. The i
 
 ## 2. What to decide
 
-### D1. A rule that watches a record sees the record only once every part has been handled
+### D1. A rule that watches a record sees the record only once every part has been handled · Decided 2027-01-01
 
 When several parts of one act change one item, does a rule that watches the item see only the item's state after all of them? The recommendation is yes.
 
@@ -76,6 +76,8 @@ rule MoveStock when Movement {            -- fires once for each movement, and e
 - The running system applies the changes of every rule that the act and its parts set off, and then finds which rules those changes set off.
 - `wiki/Normative/evaluation.md`, "Processing one commit", says so.
 
+**Decided:** yes, 2027-01-01. A rule that watches a record waits until the rules on the act and on all of its child shapes have made their changes. Both rounds happen inside the act's one transaction. Rules marked `after commit` are not part of this, because they run later in transactions of their own.
+
 ### D2. The compiler refuses a rule on a part that runs `after commit` and sets a field of another record
 
 Does the compiler refuse a rule on a part that runs `after commit`, or on a schedule, and sets a field of a record that two parts can name? The recommendation is yes.
@@ -123,5 +125,6 @@ The author's way out is to drop `after commit, Hourly`. The rule then runs in th
 ## 3. Work items
 
 - [ ] Find out what D1 costs in `compiler/src/main/kotlin/velle/CommitProcessor.kt`, and which example results change.
-- [ ] Build D1 and D2, once decided.
+- [ ] Build D1.
+- [ ] Build D2, once decided.
 - [ ] Turn the two survey files and `OrderOfPartsProbeTest` into tests of the decided results.
