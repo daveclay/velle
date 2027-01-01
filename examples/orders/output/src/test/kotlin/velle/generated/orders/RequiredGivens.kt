@@ -20,6 +20,12 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'OrderLine'; return the subject. */
     fun orderLine(): OrderLine
 
+    /** Commit ONE new 'ReviseNotes' that enters 'ReviseNotes' at its commit. The act is transient — nothing to return. */
+    fun reviseNotes()
+
+    /** Commit ONE new 'RewrittenNote' that enters 'RewrittenNote' at its commit. The act is transient — nothing to return. */
+    fun rewrittenNote()
+
     /** Commit ONE new 'PriceRequest' that enters 'PriceRequest' at its commit. The act is transient — nothing to return. */
     fun priceRequest()
 

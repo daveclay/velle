@@ -33,6 +33,12 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
     fun commit(input: NewOrder): Commit<NewOrder, Ref<Order>> =
         boundary("Order", input).carrying(input)
 
+    /** Queue key: [reviseNotes.order].
+     *  Commits sharing a queue key are handled one at a time, in arrival
+     *  order (U3); commits whose keys are disjoint run in parallel. */
+    fun commit(input: NewReviseNotes): Commit<NewReviseNotes, Nothing?> =
+        boundary("ReviseNotes", input).carryingNoRecord(input)
+
     /** Queue keys: [priceRequest.customer] — plus system-wide width below.
      *  System-wide over QuoteLine — creates QuoteLine referencing an instance the derivation cannot key (unexamined (A5)).
      *  System-wide over Product — reads Product.unitPrice with no path back to any key (unexamined (A5)).
@@ -55,6 +61,7 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
     fun orderLines(): List<OrderLine> = all("OrderLine") { materializeOrderLine(it) }
     fun customizations(): List<Customization> = all("Customization") { materializeCustomization(it) }
     fun reservations(): List<Reservation> = all("Reservation") { materializeReservation(it) }
+    fun noteRevisions(): List<NoteRevision> = all("NoteRevision") { materializeNoteRevision(it) }
     fun quotes(): List<Quote> = all("Quote") { materializeQuote(it) }
     fun quoteLines(): List<QuoteLine> = all("QuoteLine") { materializeQuoteLine(it) }
     fun catalogueLines(): List<CatalogueLine> = all("CatalogueLine") { materializeCatalogueLine(it) }
@@ -107,6 +114,11 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         fun reservation(key: StoreKey): Reservation = byKey("Reservation", key)
         fun reservation(key: Long): Reservation = reservation(StoreKey(key))
 
+        val noteRevisions: NoteRevisionQuery get() = query("NoteRevision", NoteRevisionFields()) { materializeNoteRevision(it) }
+        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
+        fun noteRevision(key: StoreKey): NoteRevision = byKey("NoteRevision", key)
+        fun noteRevision(key: Long): NoteRevision = noteRevision(StoreKey(key))
+
         val quotes: QuoteQuery get() = query("Quote", QuoteFields()) { materializeQuote(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun quote(key: StoreKey): Quote = byKey("Quote", key)
@@ -146,6 +158,7 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         "OrderLine" -> materializeOrderLine(id)
         "Customization" -> materializeCustomization(id)
         "Reservation" -> materializeReservation(id)
+        "NoteRevision" -> materializeNoteRevision(id)
         "Quote" -> materializeQuote(id)
         "QuoteLine" -> materializeQuoteLine(id)
         "CatalogueLine" -> materializeCatalogueLine(id)
@@ -184,6 +197,7 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         total = (system.get(id, "total") as BigDecimal).intValueExact(),
         charges = (system.get(id, "charges") as List<*>).map { system.refFor(it as Long) },
         orderLines = (system.get(id, "orderLines") as List<*>).map { system.refFor(it as Long) },
+        noteRevisions = (system.get(id, "noteRevisions") as List<*>).map { system.refFor(it as Long) },
     )
 
     private fun materializeCharge(id: Long): Charge = Charge(
@@ -211,6 +225,12 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         key = system.refFor(id).key,
         line = system.refFor(system.get(id, "line") as Long),
         quantity = (system.get(id, "quantity") as BigDecimal).intValueExact(),
+    )
+
+    private fun materializeNoteRevision(id: Long): NoteRevision = NoteRevision(
+        key = system.refFor(id).key,
+        order = system.refFor(system.get(id, "order") as Long),
+        revisedOn = system.get(id, "revisedOn") as Instant,
     )
 
     private fun materializeQuote(id: Long): Quote = Quote(
@@ -356,6 +376,42 @@ rule ReserveStock when OrderLine {
 -- carrying a non-positive quantity is refused whole, nothing lands
 never (OrderLine where quantity <= 0)
 
+-- The customer rewrites some of the notes on an order and drops others, in one
+-- act. If the act rewrites one note twice with different words, or both
+-- rewrites and drops a note, the act is refused whole.
+-- velle: no `never` says so. Two parts of one act may not ask for different
+-- things of one record (Reference §6, "An act that asks for two things of one
+-- record"); two parts that ask for the same thing agree.
+transient act ReviseNotes {
+    order: one Order
+    droppedNotes: many Customization    -- notes already on the order, named and not described
+} with rewrittenNotes
+
+shape RewrittenNote {
+    reviseNotes: one ReviseNotes
+    customization: one Customization
+    note: text
+}
+
+shape NoteRevision {
+    order: one Order
+    revisedOn: timestamp on create
+}
+
+never (ReviseNotes where count(rewrittenNotes) == 0 and droppedNotes is empty)
+
+rule RecordRevision when ReviseNotes {
+    NoteRevision from { order: order }
+}
+
+rule RewriteNote when RewrittenNote {
+    customization.note = note
+}
+
+rule DropNotes when ReviseNotes {
+    delete droppedNotes
+}
+
 -- A request for prices: answered with a quote, and not kept. The requested
 -- items arrive as the request's parts and are removed with it when the
 -- transaction closes (Reference §6, "Inline part creation").
@@ -466,6 +522,7 @@ typealias ChargeQuery = TypedQuery<ChargeFields, Charge>
 typealias OrderLineQuery = TypedQuery<OrderLineFields, OrderLine>
 typealias CustomizationQuery = TypedQuery<CustomizationFields, Customization>
 typealias ReservationQuery = TypedQuery<ReservationFields, Reservation>
+typealias NoteRevisionQuery = TypedQuery<NoteRevisionFields, NoteRevision>
 typealias QuoteQuery = TypedQuery<QuoteFields, Quote>
 typealias QuoteLineQuery = TypedQuery<QuoteLineFields, QuoteLine>
 typealias CatalogueLineQuery = TypedQuery<CatalogueLineFields, CatalogueLine>
@@ -546,6 +603,24 @@ data class NewOrder(
     fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + parts(system, reg) + ("@shape" to "Order") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
 }
 
+data class NewReviseNotes(
+    val order: Ref<Order>,
+    val droppedNotes: List<Ref<Customization>>,
+    val rewrittenNotes: List<NewRewrittenNote> = emptyList(),
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("order", system.idOf(order))
+        put("droppedNotes", droppedNotes.map { system.idOf(it) })
+    }
+    override fun parts(system: VelleSystem, reg: NewRegistry): Map<String, List<Map<String, Any?>>> = buildMap {
+        put("rewrittenNotes", rewrittenNotes.map { it.asValue(system, reg) })
+    }
+    override fun register(reg: NewRegistry) {
+        rewrittenNotes.forEach { reg.add(it); it.register(reg) }
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + parts(system, reg) + ("@shape" to "ReviseNotes") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
 data class NewPriceRequest(
     val customer: Ref<Customer>,
     val requestedItems: List<NewRequestedItem> = emptyList(),
@@ -604,6 +679,19 @@ data class NewOrderLine(
         customizations.forEach { reg.add(it); it.register(reg) }
     }
     fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "OrderLine") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
+data class NewRewrittenNote(
+    val customization: Ref<Customization>,
+    val note: String,
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("customization", system.idOf(customization))
+        put("note", note)
+    }
+    override fun register(reg: NewRegistry) {
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "RewrittenNote") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
 }
 
 data class NewRequestedItem(
@@ -708,6 +796,7 @@ data class Order(
     val total: Int,
     val charges: List<Ref<Charge>>,
     val orderLines: List<Ref<OrderLine>>,
+    val noteRevisions: List<Ref<NoteRevision>>,
 ) : Ref<Order> {
     override val shape: String get() = "Order"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
@@ -753,6 +842,16 @@ data class Reservation(
     val quantity: Int,
 ) : Ref<Reservation> {
     override val shape: String get() = "Reservation"
+    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
+    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+}
+
+data class NoteRevision(
+    override val key: StoreKey,
+    val order: Ref<Order>,
+    val revisedOn: Instant,
+) : Ref<NoteRevision> {
+    override val shape: String get() = "NoteRevision"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
@@ -878,6 +977,11 @@ class ReservationFields(path: List<String> = emptyList()) : Fields(path) {
     val quantity: NumField get() = NumField(fieldPath + "quantity")
 }
 
+class NoteRevisionFields(path: List<String> = emptyList()) : Fields(path) {
+    val order: OrderFields get() = OrderFields(fieldPath + "order")
+    val revisedOn: DateTimeField get() = DateTimeField(fieldPath + "revisedOn")
+}
+
 class QuoteFields(path: List<String> = emptyList()) : Fields(path) {
     val customer: CustomerFields get() = CustomerFields(fieldPath + "customer")
     val quotedOn: DateTimeField get() = DateTimeField(fieldPath + "quotedOn")
@@ -918,7 +1022,7 @@ class ProductOfFamilyFields(path: List<String> = emptyList()) : Fields(path) {
 fun main() {
     val sys = OrdersSystem()
     println("Velle MockHarness — Orders")
-    println("Commits: commit(NewCustomer(...)), commit(NewProduct(...)), commit(NewSkuFamily(...)), commit(NewOrder(...)), commit(NewPriceRequest(...)), commit(NewCatalogueUpdate(...))")
+    println("Commits: commit(NewCustomer(...)), commit(NewProduct(...)), commit(NewSkuFamily(...)), commit(NewOrder(...)), commit(NewReviseNotes(...)), commit(NewPriceRequest(...)), commit(NewCatalogueUpdate(...))")
     println("Edit this main to drive the system; state prints below.")
 
     // <your scenario here>
@@ -931,6 +1035,7 @@ fun main() {
     println("OrderLine: " + sys.orderLines().size)
     println("Customization: " + sys.customizations().size)
     println("Reservation: " + sys.reservations().size)
+    println("NoteRevision: " + sys.noteRevisions().size)
     println("Quote: " + sys.quotes().size)
     println("QuoteLine: " + sys.quoteLines().size)
     println("CatalogueLine: " + sys.catalogueLines().size)

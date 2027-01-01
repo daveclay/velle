@@ -69,6 +69,13 @@ data class ReservationRow(
     val quantity: Int,
 )
 
+/** One stored NoteRevision row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
+data class NoteRevisionRow(
+    val key: StoreKey,
+    val order: Ref.Persisted,
+    val revisedOn: Instant,
+)
+
 /** One stored Quote row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class QuoteRow(
     val key: StoreKey,
@@ -125,6 +132,7 @@ interface OrdersStore {
     fun orderLines(keys: List<StoreKey>): List<OrderLineRow>
     fun customizations(keys: List<StoreKey>): List<CustomizationRow>
     fun reservations(keys: List<StoreKey>): List<ReservationRow>
+    fun noteRevisions(keys: List<StoreKey>): List<NoteRevisionRow>
     fun quotes(keys: List<StoreKey>): List<QuoteRow>
     fun quoteLines(keys: List<StoreKey>): List<QuoteLineRow>
     fun catalogueLines(keys: List<StoreKey>): List<CatalogueLineRow>
@@ -139,6 +147,7 @@ interface OrdersStore {
     fun allOrderLines(): List<OrderLineRow>
     fun allCustomizations(): List<CustomizationRow>
     fun allReservations(): List<ReservationRow>
+    fun allNoteRevisions(): List<NoteRevisionRow>
     fun allQuotes(): List<QuoteRow>
     fun allQuoteLines(): List<QuoteLineRow>
     fun allCatalogueLines(): List<CatalogueLineRow>
@@ -151,6 +160,7 @@ interface OrdersStore {
     fun orderLinesByProducts(targets: List<Ref.Persisted>): List<OrderLineRow>
     fun customizationsByLines(targets: List<Ref.Persisted>): List<CustomizationRow>
     fun reservationsByLines(targets: List<Ref.Persisted>): List<ReservationRow>
+    fun noteRevisionsByOrders(targets: List<Ref.Persisted>): List<NoteRevisionRow>
     fun quotesByCustomers(targets: List<Ref.Persisted>): List<QuoteRow>
     fun quoteLinesByQuotes(targets: List<Ref.Persisted>): List<QuoteLineRow>
     fun quoteLinesByProducts(targets: List<Ref.Persisted>): List<QuoteLineRow>
@@ -175,6 +185,7 @@ fun OrdersStore.charge(key: StoreKey): ChargeRow? = charges(listOf(key)).firstOr
 fun OrdersStore.orderLine(key: StoreKey): OrderLineRow? = orderLines(listOf(key)).firstOrNull()
 fun OrdersStore.customization(key: StoreKey): CustomizationRow? = customizations(listOf(key)).firstOrNull()
 fun OrdersStore.reservation(key: StoreKey): ReservationRow? = reservations(listOf(key)).firstOrNull()
+fun OrdersStore.noteRevision(key: StoreKey): NoteRevisionRow? = noteRevisions(listOf(key)).firstOrNull()
 fun OrdersStore.quote(key: StoreKey): QuoteRow? = quotes(listOf(key)).firstOrNull()
 fun OrdersStore.quoteLine(key: StoreKey): QuoteLineRow? = quoteLines(listOf(key)).firstOrNull()
 fun OrdersStore.catalogueLine(key: StoreKey): CatalogueLineRow? = catalogueLines(listOf(key)).firstOrNull()
@@ -191,6 +202,8 @@ fun OrdersStore.customizationsByLine(target: Ref.Persisted): List<CustomizationR
     customizationsByLines(listOf(target))
 fun OrdersStore.reservationsByLine(target: Ref.Persisted): List<ReservationRow> =
     reservationsByLines(listOf(target))
+fun OrdersStore.noteRevisionsByOrder(target: Ref.Persisted): List<NoteRevisionRow> =
+    noteRevisionsByOrders(listOf(target))
 fun OrdersStore.quotesByCustomer(target: Ref.Persisted): List<QuoteRow> =
     quotesByCustomers(listOf(target))
 fun OrdersStore.quoteLinesByQuote(target: Ref.Persisted): List<QuoteLineRow> =
@@ -226,6 +239,7 @@ open class OrdersStoreOverGeneric(
     override fun orderLines(keys: List<StoreKey>): List<OrderLineRow> = backend.fetchByKeys("OrderLine", keys).map { it.toOrderLineRow() }
     override fun customizations(keys: List<StoreKey>): List<CustomizationRow> = backend.fetchByKeys("Customization", keys).map { it.toCustomizationRow() }
     override fun reservations(keys: List<StoreKey>): List<ReservationRow> = backend.fetchByKeys("Reservation", keys).map { it.toReservationRow() }
+    override fun noteRevisions(keys: List<StoreKey>): List<NoteRevisionRow> = backend.fetchByKeys("NoteRevision", keys).map { it.toNoteRevisionRow() }
     override fun quotes(keys: List<StoreKey>): List<QuoteRow> = backend.fetchByKeys("Quote", keys).map { it.toQuoteRow() }
     override fun quoteLines(keys: List<StoreKey>): List<QuoteLineRow> = backend.fetchByKeys("QuoteLine", keys).map { it.toQuoteLineRow() }
     override fun catalogueLines(keys: List<StoreKey>): List<CatalogueLineRow> = backend.fetchByKeys("CatalogueLine", keys).map { it.toCatalogueLineRow() }
@@ -239,6 +253,7 @@ open class OrdersStoreOverGeneric(
     override fun allOrderLines(): List<OrderLineRow> = backend.fetchAll("OrderLine").map { it.toOrderLineRow() }
     override fun allCustomizations(): List<CustomizationRow> = backend.fetchAll("Customization").map { it.toCustomizationRow() }
     override fun allReservations(): List<ReservationRow> = backend.fetchAll("Reservation").map { it.toReservationRow() }
+    override fun allNoteRevisions(): List<NoteRevisionRow> = backend.fetchAll("NoteRevision").map { it.toNoteRevisionRow() }
     override fun allQuotes(): List<QuoteRow> = backend.fetchAll("Quote").map { it.toQuoteRow() }
     override fun allQuoteLines(): List<QuoteLineRow> = backend.fetchAll("QuoteLine").map { it.toQuoteLineRow() }
     override fun allCatalogueLines(): List<CatalogueLineRow> = backend.fetchAll("CatalogueLine").map { it.toCatalogueLineRow() }
@@ -256,6 +271,8 @@ open class OrdersStoreOverGeneric(
         backend.fetchReferencingAny("Customization", "line", targets).map { it.toCustomizationRow() }
     override fun reservationsByLines(targets: List<Ref.Persisted>): List<ReservationRow> =
         backend.fetchReferencingAny("Reservation", "line", targets).map { it.toReservationRow() }
+    override fun noteRevisionsByOrders(targets: List<Ref.Persisted>): List<NoteRevisionRow> =
+        backend.fetchReferencingAny("NoteRevision", "order", targets).map { it.toNoteRevisionRow() }
     override fun quotesByCustomers(targets: List<Ref.Persisted>): List<QuoteRow> =
         backend.fetchReferencingAny("Quote", "customer", targets).map { it.toQuoteRow() }
     override fun quoteLinesByQuotes(targets: List<Ref.Persisted>): List<QuoteLineRow> =
@@ -292,6 +309,7 @@ class OrdersStoreResolver(
         "OrderLine" -> store.orderLines(keys).map { it.toRow() }
         "Customization" -> store.customizations(keys).map { it.toRow() }
         "Reservation" -> store.reservations(keys).map { it.toRow() }
+        "NoteRevision" -> store.noteRevisions(keys).map { it.toRow() }
         "Quote" -> store.quotes(keys).map { it.toRow() }
         "QuoteLine" -> store.quoteLines(keys).map { it.toRow() }
         "CatalogueLine" -> store.catalogueLines(keys).map { it.toRow() }
@@ -308,6 +326,7 @@ class OrdersStoreResolver(
         "OrderLine" -> store.allOrderLines().map { it.toRow() }
         "Customization" -> store.allCustomizations().map { it.toRow() }
         "Reservation" -> store.allReservations().map { it.toRow() }
+        "NoteRevision" -> store.allNoteRevisions().map { it.toRow() }
         "Quote" -> store.allQuotes().map { it.toRow() }
         "QuoteLine" -> store.allQuoteLines().map { it.toRow() }
         "CatalogueLine" -> store.allCatalogueLines().map { it.toRow() }
@@ -322,6 +341,7 @@ class OrdersStoreResolver(
         shape == "OrderLine" && field == "product" -> store.orderLinesByProducts(targets).map { it.toRow() }
         shape == "Customization" && field == "line" -> store.customizationsByLines(targets).map { it.toRow() }
         shape == "Reservation" && field == "line" -> store.reservationsByLines(targets).map { it.toRow() }
+        shape == "NoteRevision" && field == "order" -> store.noteRevisionsByOrders(targets).map { it.toRow() }
         shape == "Quote" && field == "customer" -> store.quotesByCustomers(targets).map { it.toRow() }
         shape == "QuoteLine" && field == "quote" -> store.quoteLinesByQuotes(targets).map { it.toRow() }
         shape == "QuoteLine" && field == "product" -> store.quoteLinesByProducts(targets).map { it.toRow() }
@@ -430,6 +450,17 @@ fun Row.toReservationRow(): ReservationRow = ReservationRow(
 fun ReservationRow.toRow(): Row = Row("Reservation", key, buildMap {
     put("line", line)
     put("quantity", quantity)
+})
+
+fun Row.toNoteRevisionRow(): NoteRevisionRow = NoteRevisionRow(
+    key = key,
+    order = fields["order"] as Ref.Persisted,
+    revisedOn = fields["revisedOn"] as Instant,
+)
+
+fun NoteRevisionRow.toRow(): Row = Row("NoteRevision", key, buildMap {
+    put("order", order)
+    put("revisedOn", revisedOn)
 })
 
 fun Row.toQuoteRow(): QuoteRow = QuoteRow(

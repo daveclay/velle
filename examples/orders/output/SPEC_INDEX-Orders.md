@@ -11,6 +11,15 @@ each case below is an executable test.
 
 - ReserveStock - a new OrderLine produces a Reservation
 
+## ReviseNotesSpec.kt
+
+- RecordRevision - a new ReviseNotes produces a NoteRevision
+- DropNotes - a new ReviseNotes 
+
+## RewrittenNoteSpec.kt
+
+- RewriteNote - a new RewrittenNote sets customization.note
+
 ## PriceRequestSpec.kt
 
 - QuoteRequest - a new PriceRequest produces a Quote and a QuoteLine
@@ -27,5 +36,6 @@ each case below is an executable test.
 
 - never #1: complex comparison subject
 - never #2: shape is not an act
-- never #3: complex comparison subject
+- never #3: multi-conjunct predicate
 - never #4: complex comparison subject
+- never #5: complex comparison subject
