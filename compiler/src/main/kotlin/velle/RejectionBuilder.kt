@@ -54,14 +54,14 @@ internal class RejectionBuilder(
         )
     }
 
-    /** The rejection for an act that asks for two different things of the record [id], which are [first] and [second] (Reference §6). */
+    /** The rejection for an act that makes conflicting changes to the record [id], which are [first] and [second] (Reference §6). */
     fun buildForOpposingChanges(id: Long, first: AskedByARule, second: AskedByARule): Rejection {
         val record = recordOf(id)
         val opposing = OpposingChanges(record.takeIf { visible(id) }, changeAsked(id, first), changeAsked(id, second))
         return Rejection(
             never = 0,
-            constraint = "${record.shape} asked for two different things",
-            declaration = "one act may not ask for two different things of one ${record.shape}",
+            constraint = "${record.shape} changed in conflicting ways",
+            declaration = "one act may not make conflicting changes to one ${record.shape}",
             requirement = null,
             opposingChanges = opposing,
             targetShape = record.shape,

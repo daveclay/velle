@@ -10,8 +10,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * One act and its parts that reach one stored record (Reference §6, "An act that asks for two things of one
- * record"; checks.md V1, V8, V15, V23). The running system refuses an act that asks for two different things of one
+ * One act and its parts that reach one stored record (Reference §6, "When two parts of an act change the
+ * same record"; checks.md V1, V8, V15, V23). The running system refuses an act that makes conflicting changes to one
  * record, and the compiler refuses a rule whose result would depend on the order of the parts.
  */
 class PartsNamingOneRecordTest {
@@ -80,7 +80,7 @@ class PartsNamingOneRecordTest {
             val opposing = opposingIn(refused)
             assertEquals("OrderItem", opposing.record?.shape)
             assertEquals(listOf("ChangeItem", "ChangeItem"), listOf(opposing.first.rule, opposing.second.rule))
-            assertContains(refused.reason, "ReviseOrder refused: the act asks for two different things of OrderItem#")
+            assertContains(refused.reason, "ReviseOrder refused: the act makes conflicting changes to OrderItem#")
             assertContains(refused.reason, "sets quantity to 10, by rule ChangeItem")
             assertContains(refused.reason, "sets quantity to 11, by rule ChangeItem")
             assertEquals(listOf("1", "2", "3"), shop.quantities())

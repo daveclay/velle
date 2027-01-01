@@ -5,7 +5,7 @@ internal class AskedByARule(val rule: RuleDecl, val askedFor: Long, val change: 
 
 /**
  * What the rules fired by one act and its parts have asked of each record so far (Reference §6). The act and its
- * parts arrive in one commit and have no order, so two of them may not ask for different things of one record:
+ * parts arrive in one commit and have no order, so two of them may not make conflicting changes to one record:
  * the act is refused. Two that ask for the same thing agree, and the thing is done once. Two rules that fire for
  * one and the same record are the compiler's to keep apart (checks.md V1 and V23).
  */

@@ -92,9 +92,9 @@ never (OrderLine where quantity <= 0)
 -- The customer rewrites some of the notes on an order and drops others, in one
 -- act. If the act rewrites one note twice with different words, or both
 -- rewrites and drops a note, the act is refused whole.
--- velle: no `never` says so. Two parts of one act may not ask for different
--- things of one record (Reference §6, "An act that asks for two things of one
--- record"); two parts that ask for the same thing agree.
+-- velle: no `never` says so. One act may not make conflicting changes to one
+-- record (Reference §6, "When two parts of an act change the same record");
+-- two parts that make the same change agree.
 transient act ReviseNotes {
     order: one Order
     droppedNotes: many Customization    -- notes already on the order, named and not described
