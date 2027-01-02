@@ -106,6 +106,7 @@ class Validator(internal val model: Model, internal val conditions: ProverAnswer
         checkContention()             // A5 (advisory, OQ40)
         checkDeadOptionality()        // A2 (advisory: `? initially required` nothing can absent)
         checkInitiallyReadsOwnCollection() // A2 (advisory: an `initially` over the records that point at the record being created)
+        checkSentencesOverAnActAndAStoredShape() // V42 (one sentence over an act and a stored shape, whose two readings could differ)
         checkContradictingStatements() // V39 (a condition no record can meet), V40 (an act every record of which is forbidden)
         checkRulesAgainstConstraints() // V41 (a rule and a constraint that cannot both take effect, over an act's whole transaction)
         checkSentencesReadBeforeTheirRule() // A11 (advisory): a sentence about a stored record, written over an act and read before its rule

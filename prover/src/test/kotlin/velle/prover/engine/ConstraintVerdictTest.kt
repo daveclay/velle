@@ -49,7 +49,34 @@ class ConstraintVerdictTest {
 
     @Test
     fun `a write of a field that the constraint reads inside a collection is followed`() {
-        val model = specOf("../working-docs/examples/survey/73-after-handling-count-over-tool-workaround.velle")
+        val model = Model(Parser.parse("""
+            shape Tool as act {
+                name: text
+            }
+
+            act Borrow {
+                tool: one Tool
+            }
+
+            shape Loan {
+                tool: one Tool
+                returnedOn: Date?
+            }
+
+            rule LendTool when Borrow {
+                Loan from { tool: tool, returnedOn: none }
+            }
+
+            act ReturnTool {
+                loan: one Loan
+            }
+
+            rule TakeBackTool when ReturnTool {
+                loan.returnedOn = today
+            }
+
+            never (Tool where count(loans where returnedOn is none) > 1)
+        """.trimIndent()))
         // Returning a loan only takes the loan out of the tool's open loans, so the count of open loans cannot grow.
         assertEquals(ConstraintVerdict.Kept, verdictOf(model, "TakeBackTool"))
     }

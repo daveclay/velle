@@ -131,6 +131,7 @@ When an act that is not stored takes a shape, a rule over that shape fires insid
 
 ## What the compiler checks
 
+- **It rejects** one `never` over a shape that an act that is not stored and a stored shape both take, when a rule changes something the sentence reads. The act and the stored shape are read at different moments, so each needs a sentence of its own ([checks.md, V42](checks#v42--one-sentence-over-an-act-and-a-stored-shape-coarse)).
 - **It rejects** reading a field that is not shared across a union without narrowing first ([checks.md, V11](checks#v11--narrowing-analysis)). When each operand declares the field for itself, the message names the declarations and offers narrowing and `is` ([checks.md, F1](checks#f1--name-resolution-and-casing)).
 - **It rejects** a rule creating a union, which has no records of its own; the message names the operands ([checks.md, F1](checks#f1--name-resolution-and-casing)).
 - **It reasons over each operand** of a refinement over a union: a constraint's writers ([checks.md, V10](checks#v10--never-obligations-and-spend-tracking)), a singular reference's at-most-one proof ([checks.md, V12](checks#v12--singular-reference-proofs)), two rules flipping membership ([checks.md, V15](checks#v15--confluence-coarse)), and a required union-typed field stranded by a deletion ([checks.md, V24](checks#v24--referential-completeness)).

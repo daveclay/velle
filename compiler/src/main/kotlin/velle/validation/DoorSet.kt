@@ -45,13 +45,14 @@ private fun Validator.isCheckedAtTheActsOwnCommit(never: NeverDecl, changesByAny
     return readsNothingTheRulesChange(never, changesByAnyRule)
 }
 
-private fun Validator.readsNothingTheRulesChange(never: NeverDecl, ruleChanges: RuleChanges): Boolean {
-    val reads = model.summaryOfRefExpr(never.target)
+// a never over a union or a taken shape (Reference §9) consults each operand or taker,
+// so a rule creating a record of one keeps the never at the transaction end
+private fun Validator.readsNothingTheRulesChange(never: NeverDecl, ruleChanges: RuleChanges): Boolean =
+    readsNothingTheRulesChange(model.summaryOfRefExpr(never.target), model.basesOfExpr(never.target), ruleChanges)
+
+private fun Validator.readsNothingTheRulesChange(reads: ReadSummary, shapesNamed: Set<String>, ruleChanges: RuleChanges): Boolean {
     if (reads.opaque) return false
-    // a never over a union or a taken shape (Reference §9) consults each operand or taker,
-    // so a rule creating a record of one keeps the never at the transaction end
-    val consultedBases = (reads.touchedShapes() + model.basesOfExpr(never.target))
-        .flatMap { model.basesOf(it) }.toSet()
+    val consultedBases = (reads.touchedShapes() + shapesNamed).flatMap { shape -> model.basesOf(shape) }.toSet()
     // an `on update` timestamp advances at every write to its shape
     val updateStampReads = reads.collFields.filter { (shape, field) -> field in updateTimestamps(model.baseOf(shape) ?: shape) }
     return (reads.fields + reads.collFields).none { it in ruleChanges.writtenFields } &&
@@ -81,12 +82,21 @@ internal fun Validator.holdsWhenFiringInsideATransaction(constraint: NeverDecl, 
     if (model.nevers.indexOf(constraint) !in doorNevers) return false
     if (!model.isOverRequestsOnly(constraint)) return true
     val requests = model.basesOfExpr(constraint.target)
-    val othersInsideTheTransaction = model.rules.values.filter { other ->
-        other !== rule && firingMomentOf(other) == FiringMoment.ANY && !firesOnlyForAnotherRequest(other, requests)
-    }
+    val othersInsideTheTransaction = rulesThatCanRunInsideTheTransactionOf(requests).filter { other -> other !== rule }
     if (!readsNothingTheRulesChange(constraint, changesBy(othersInsideTheTransaction))) return false
     return firesOnlyAtARequestsOwnCommit(rule) || readsNothingTheRulesChange(constraint, changesBy(listOf(rule)))
 }
+
+/**
+ * Every rule that can run inside a transaction of one of [acts]. A rule over a stored shape is counted whether or
+ * not the act can set the rule off, so the answer names too many rules and never too few.
+ */
+private fun Validator.rulesThatCanRunInsideTheTransactionOf(acts: Set<String>): List<RuleDecl> =
+    model.rules.values.filter { rule -> firingMomentOf(rule) == FiringMoment.ANY && !firesOnlyForAnotherRequest(rule, acts) }
+
+/** Whether no rule that can run inside a transaction of one of [acts] changes anything in [reads]. */
+internal fun Validator.readsNothingChangedInsideTheTransactionOf(acts: Set<String>, reads: ReadSummary): Boolean =
+    readsNothingTheRulesChange(reads, emptySet(), changesBy(rulesThatCanRunInsideTheTransactionOf(acts)))
 
 /** A rule written over unstored acts only fires once for its act, at the act's own commit (Reference §4). */
 private fun Validator.firesOnlyAtARequestsOwnCommit(rule: RuleDecl): Boolean {

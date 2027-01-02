@@ -1,7 +1,6 @@
 package velle.constraints
 
 import velle.*
-import java.io.File
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,13 +8,259 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * OQ301: where a sentence about the books after an act is handled goes, now that a refusal is read when its
- * act arrives (Reference §21). Each test reads one survey spec under `working-docs/examples/survey/` and holds
- * what the compiler says of it and what the runtime does with it.
+ * Where a sentence about the books after an act is handled goes, given that a sentence over an act is read when the
+ * act arrives (Reference §21). Each test holds what the compiler says of one spec and what the runtime does with
+ * the spec.
  */
 class SentenceAboutTheBooksAfterARequestTest {
 
-    private fun surveySpec(name: String): String = File("../working-docs/examples/survey/73-after-handling-$name.velle").readText()
+    private val balanceSentenceOnTheAct = """
+        shape Account as act {
+            owner: text
+            balance: decimal
+        }
+
+        act Withdraw {
+            account: one Account
+            amount: decimal
+        }
+
+        never (Withdraw where amount <= 0)
+
+        never (Withdraw where account.balance < 0)
+
+        rule ApplyWithdrawal when Withdraw {
+            account.balance = account.balance - amount
+        }
+    """.trimIndent()
+
+    private val sentenceOnTheActBesideTheStoredBalance = """
+        shape Account as act {
+            owner: text
+            balance: decimal
+        }
+
+        act Withdraw {
+            account: one Account
+            amount: decimal
+        }
+
+        never (Withdraw where amount <= 0)
+
+        never (Withdraw where amount > account.balance)
+
+        never (Account where balance < 0)
+
+        rule ApplyWithdrawal when Withdraw {
+            account.balance = account.balance - amount
+        }
+    """.trimIndent()
+
+    private val balanceWorkedOutFromTheWithdrawals = """
+        shape Account as act {
+            owner: text
+            openingBalance: decimal
+            balance: decimal = openingBalance - sum(withdrawals, amount)
+        }
+
+        shape Withdrawal {
+            account: one Account
+            amount: decimal
+        }
+
+        act Withdraw {
+            account: one Account
+            amount: decimal
+        }
+
+        never (Withdraw where amount <= 0)
+
+        never (Account where balance < 0)
+
+        rule ApplyWithdrawal when Withdraw {
+            Withdrawal from { account: account, amount: amount }
+        }
+    """.trimIndent()
+
+    private val balanceAfterwardsNamedOnTheAct = """
+        shape Account as act {
+            owner: text
+            balance: decimal
+        }
+
+        act Withdraw {
+            account: one Account
+            amount: decimal
+            balanceAfterwards: decimal = account.balance - amount
+        }
+
+        never (Withdraw where amount <= 0)
+
+        never (Withdraw where balanceAfterwards < 0)
+
+        never (Account where balance < 0)
+
+        rule ApplyWithdrawal when Withdraw {
+            account.balance = balanceAfterwards
+        }
+    """.trimIndent()
+
+    private val fillsOfAPrescription = """
+        shape Prescription as act {
+            drugName: text
+            remaining: integer
+        }
+
+        act FillPrescription {
+            prescription: one Prescription
+            quantity: integer
+        }
+
+        never (FillPrescription where quantity > prescription.remaining)
+
+        never (Prescription where remaining < 0)
+
+        rule RecordFill when FillPrescription {
+            prescription.remaining = prescription.remaining - quantity
+        }
+    """.trimIndent()
+
+    private val fillsAndRenewalsOfAPrescription = """
+        shape Prescription as act {
+            drugName: text
+            remaining: integer
+        }
+
+        act FillPrescription {
+            prescription: one Prescription
+            quantity: integer
+        }
+
+        never (FillPrescription where quantity > prescription.remaining)
+
+        never (Prescription where remaining < 0)
+
+        rule RecordFill when FillPrescription {
+            prescription.remaining = prescription.remaining - quantity
+        }
+
+        act Renewal {
+            prescription: one Prescription
+        }
+
+        rule AddRenewal when Renewal {
+            prescription.remaining = prescription.remaining + 30
+        }
+    """.trimIndent()
+
+    private val fillsWithASentenceThatIsNeverMet = """
+        shape Prescription as act {
+            drugName: text
+            remaining: integer
+        }
+
+        act FillPrescription {
+            prescription: one Prescription
+            quantity: integer
+        }
+
+        never (FillPrescription where quantity > prescription.remaining)
+
+        never (FillPrescription where prescription.remaining < 0)
+
+        never (Prescription where remaining < 0)
+
+        rule RecordFill when FillPrescription {
+            prescription.remaining = prescription.remaining - quantity
+        }
+    """.trimIndent()
+
+    private val loansCountedOnTheAct = """
+        shape Tool as act {
+            name: text
+        }
+
+        act Borrow {
+            tool: one Tool
+        }
+
+        shape Loan {
+            tool: one Tool
+            returnedOn: Date?
+        }
+
+        rule LendTool when Borrow {
+            Loan from { tool: tool, returnedOn: none }
+        }
+
+        act ReturnTool {
+            loan: one Loan
+        }
+
+        rule TakeBackTool when ReturnTool {
+            loan.returnedOn = today
+        }
+
+        never (Borrow where count(tool.loans where returnedOn is none) > 1)
+    """.trimIndent()
+
+    private val loansFoundByTheAct = """
+        shape Tool as act {
+            name: text
+        }
+
+        act Borrow {
+            tool: one Tool
+        }
+
+        shape Loan {
+            tool: one Tool
+            returnedOn: Date?
+        }
+
+        rule LendTool when Borrow {
+            Loan from { tool: tool, returnedOn: none }
+        }
+
+        act ReturnTool {
+            loan: one Loan
+        }
+
+        rule TakeBackTool when ReturnTool {
+            loan.returnedOn = today
+        }
+
+        never (Borrow where exists (tool.loans where returnedOn is none))
+    """.trimIndent()
+
+    private val loansCountedOverTheTool = """
+        shape Tool as act {
+            name: text
+        }
+
+        act Borrow {
+            tool: one Tool
+        }
+
+        shape Loan {
+            tool: one Tool
+            returnedOn: Date?
+        }
+
+        rule LendTool when Borrow {
+            Loan from { tool: tool, returnedOn: none }
+        }
+
+        act ReturnTool {
+            loan: one Loan
+        }
+
+        rule TakeBackTool when ReturnTool {
+            loan.returnedOn = today
+        }
+
+        never (Tool where count(loans where returnedOn is none) > 1)
+    """.trimIndent()
 
     private fun messages(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> "[${diagnostic.code}] ${diagnostic.message}" }
 
@@ -50,7 +295,7 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `a sentence on the request about the balance the withdrawal leaves turns no overdrawing withdrawal away, and draws the advisory`() {
-        val system = validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(surveySpec("on-request-accepted"), "Withdraw where account.balance < 0")
+        val system = validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(balanceSentenceOnTheAct, "Withdraw where account.balance < 0")
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("10"))))
             idOfAccepted(withdraw(system, account, "50"))
@@ -63,7 +308,7 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `the sentence over the stored balance compiles beside a sentence on the request about the balance the request finds`() {
-        val system = validatedSilently(surveySpec("before-and-guarantee-workaround"))
+        val system = validatedSilently(sentenceOnTheActBesideTheStoredBalance)
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("10"))))
             val overdrawing = reasonOfRefused(withdraw(system, account, "50"))
@@ -77,7 +322,7 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `the sentence over a balance worked out from the withdrawals is read after the rule, and turns the overdrawing withdrawal away`() {
-        val system = validatedSilently(surveySpec("over-derived-balance-workaround"))
+        val system = validatedSilently(balanceWorkedOutFromTheWithdrawals)
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "openingBalance" to BigDecimal("10"))))
             val overdrawing = reasonOfRefused(withdraw(system, account, "50"))
@@ -91,7 +336,7 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `the balance afterwards named on the request is refused on and assigned by the rule, beside the sentence over the stored balance`() {
-        val system = validatedSilently(surveySpec("named-on-request-workaround"))
+        val system = validatedSilently(balanceAfterwardsNamedOnTheAct)
         system.scope {
             val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("10"))))
             val overdrawing = reasonOfRefused(withdraw(system, account, "50"))
@@ -107,17 +352,17 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `the prescription's constraint compiles beside the refusal alone`() {
-        assertEquals(emptyList(), messages(surveySpec("prescription-proven-workaround")))
+        assertEquals(emptyList(), messages(fillsOfAPrescription))
     }
 
     @Test
     fun `the same rule written over a request of its own compiles beside the prescription's constraint`() {
-        assertEquals(emptyList(), messages(surveySpec("other-rule-as-request-workaround")))
+        assertEquals(emptyList(), messages(fillsAndRenewalsOfAPrescription))
     }
 
     @Test
     fun `a refusal that can never turn a fill away, beside the sentence over the prescription, draws the advisory`() {
-        val system = validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(surveySpec("refusal-turns-nothing-away-accepted"), "FillPrescription where prescription.remaining < 0")
+        val system = validatedWithTheAdvisoryThatASentenceIsReadBeforeItsRule(fillsWithASentenceThatIsNeverMet, "FillPrescription where prescription.remaining < 0")
         system.scope {
             val prescription = idOfAccepted(system.commit("Prescription", mapOf("drugName" to "amoxicillin", "remaining" to 8)))
             val fillOfNine = reasonOfRefused(system.commit("FillPrescription", mapOf("prescription" to prescription, "quantity" to 9)))
@@ -127,8 +372,8 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `the prover gives the advisory for the withdrawal and for the prescription`() {
-        val advisories = listOf("on-request-accepted", "refusal-turns-nothing-away-accepted").map { name ->
-            Validator.advisories(surveySpec(name)).map { advisory -> advisory.code }
+        val advisories = listOf(balanceSentenceOnTheAct, fillsWithASentenceThatIsNeverMet).map { spec ->
+            Validator.advisories(spec).map { advisory -> advisory.code }
         }
         assertEquals(listOf(listOf("A11"), listOf("A11")), advisories)
     }
@@ -145,48 +390,23 @@ class SentenceAboutTheBooksAfterARequestTest {
 
     @Test
     fun `a count on the request that expects the request's own loan lends the tool twice`() {
-        val borrowings = borrowThreeTimes(validatedSilently(surveySpec("count-on-request-accepted")))
+        val borrowings = borrowThreeTimes(validatedSilently(loansCountedOnTheAct))
         assertEquals(listOf(true, true, false), wentThrough(borrowings))
     }
 
     @Test
     fun `a sentence on the request about the loans it finds lends the tool once`() {
-        val borrowings = borrowThreeTimes(validatedSilently(surveySpec("exists-on-request-workaround")))
+        val borrowings = borrowThreeTimes(validatedSilently(loansFoundByTheAct))
         assertEquals(listOf(true, false, false), wentThrough(borrowings))
     }
 
     @Test
     fun `the count over the stored tool holds the request's own loan and lends the tool once`() {
-        val system = validatedSilently(surveySpec("count-over-tool-workaround"))
+        val system = validatedSilently(loansCountedOverTheTool)
         val borrowings = borrowThreeTimes(system)
         assertEquals(listOf(true, false, false), wentThrough(borrowings))
         val secondBorrowing = reasonOfRefused(borrowings[1])
         assertTrue("Tool where count(loans where returnedOn is none) > 1" in secondBorrowing, secondBorrowing)
         assertEquals(1, system.scope { system.instancesOf("Loan").size })
     }
-
-    // ── one sentence over an act and a stored record together ──
-
-    private fun accountHoldingEight(system: VelleSystem): Long =
-        idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "openingBalance" to BigDecimal("8"))))
-
-    @Test
-    fun `a sentence over a request and a kept record together is read after the request's rule, and over the request alone before it`() {
-        val overBoth = surveySpec("request-and-record-together-accepted")
-        val together = validatedSilently(overBoth)
-        together.scope {
-            val withdrawalOfFive = reasonOfRefused(withdraw(together, accountHoldingEight(together), "5"))
-            assertTrue("Movement where amount > account.balance" in withdrawalOfFive, withdrawalOfFive)
-            assertEquals(0, together.instancesOf("Posting").size)
-        }
-
-        val overTheRequestAlone = overBoth.replace("never (Movement where amount > account.balance)", "never (Withdraw where amount > account.balance)")
-        check(overTheRequestAlone != overBoth)
-        val alone = validatedSilently(overTheRequestAlone)
-        alone.scope {
-            idOfAccepted(withdraw(alone, accountHoldingEight(alone), "5"))
-            assertEquals(1, alone.instancesOf("Posting").size)
-        }
-    }
-
 }
