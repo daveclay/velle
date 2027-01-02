@@ -1,33 +1,28 @@
-# OQ94 — `transient shape`: a shape that is never stored, and a transient act whose parts are stored
+# OQ94 — May an act that is not stored arrive with parts that are, and may an actor be a shape that is never stored?
 
-**Status:** opened 2026-11-11 as the build of the unstored actor that OQ33 designed; the file was written 2026-12-12, when two more uses for `transient shape` came up in the OQ72 discussion, and rewritten the same day to the current form of an OQ file. Not built. Needs Dave's decision: D1 is decided, and D2 and D3 await him.
+**Status:** opened 2026-11-11 as the build of the unstored actor that OQ33 designed. Brought up to date on 2027-01-02, after OQ60 built `transient shape` for the parts of an act. Needs Dave's decision: D2 awaits him. D1 is decided and not built, and OQ60 answered D3.
 
-**In plain terms:** some records arrive from outside, are read once, and are never kept: a person's identity from a sign-in service, the items of a price request, an outside system's answer. Velle should let an author say so on the shape, so that a reader can tell a kept shape from one that is never kept. And a request that is not kept should be able to arrive with items that are kept.
+**In plain terms:** an act such as a price request arrives, is handled, and is gone. Velle lets the act arrive with items that are also gone afterwards. This OQ asks whether the act may arrive with items that Velle keeps. The OQ also holds the build of an actor who comes from a sign-in service and is never stored.
 
-**See:** OQ33 in the settled table of `working-docs/QUESTIONS.md` (the actor; designed `transient shape` for the unstored actor) · Reference §22, "The actor" (names the unstored actor as the remaining slice) · Reference §4, "Transient acts" and "Transient fields of a kept act" · Reference §6, "A request that is not kept, with its parts" · `wiki/Normative/checks.md` V17 (nothing stored may point at a transient shape) · `examples/orders/orders.velle` (`PriceRequest` and `RequestedItem`; `CatalogueUpdate`) · `compiler/src/main/kotlin/velle/Model.kt` (`markTransientParts`, `transients`, the inferred inverses) · `apis/spring/src/main/kotlin/velle/api/spring/ActorResolver.kt` (the resolver returns a reference to a stored record) · OQ72 (an external's answer as a transient shape; OQ72 waits on this OQ) · OQ43 in the settled table (a transient act may carry a closure, and its parts are transient with it)
+**See:** Reference §6, "An act that is not stored, with its parts" · Reference §4, "Acts that are not stored" · Reference §22, "The actor" · `wiki/Normative/checks.md` V17 (an act that is not stored is isolated) and V22 (what may arrive with an act) · `examples/orders/orders.velle` (`PriceRequest` and `RequestedItem`) · `apis/spring/src/main/kotlin/velle/api/spring/ActorResolver.kt` · OQ60 in the settled table of `working-docs/QUESTIONS.md` (the three spellings) · OQ72 (an outside system's answer, which may also be a `transient shape`)
 
 ---
 
 ## 1. What runs today
 
-Checked against HEAD on 2026-12-12.
+Checked on 2027-01-02. OQ60 gave Velle three spellings:
 
-Velle has three transient things, and no `transient shape` declaration. Nothing in the compiler parses `transient` before `shape`.
+- **`act PriceRequest`** is never stored. The act exists only while the act is being handled.
+- **`shape Order as act`** is a stored record that somebody outside the system creates.
+- **`transient shape RequestedItem`** arrives with an act and is never stored.
 
-- **A transient act**, such as `transient act PriceRequest` in `examples/orders/orders.velle`. The act is an input to the state and not a member of the state: the act exists only within its own commit's transaction (Reference §4, "Transient acts").
-- **A transient field of a kept act**, a field marked `transient` that is in the act's input and never in the act's record (Reference §4, "Transient fields of a kept act").
-- **A part of a transient act's closure.** The part is declared with a plain `shape`, and the part is transient because a transient act carries the part in its `with` closure. `RequestedItem` in `examples/orders/orders.velle` is one, and the parts of `CatalogueUpdate` in the same file are the other in the examples. `Model.markTransientParts` marks every part of a transient act's closure as transient, with no exception, and every V17 error applies to the part by name.
+The compiler holds the parts of an act to this:
 
-A part declares a back-reference to its act, such as `request: one PriceRequest`, so a part belongs to exactly one act's closure. The plain `shape` keyword therefore declares a stored part when the act is kept, such as the lines of `Order` in `examples/orders/orders.velle`, and a transient part when the act is transient. A reader learns which by following the back-reference to the act.
+- A plain `shape` that arrives with an act that is not stored is refused by V22 (what may arrive with an act). The message says: "'Item' arrives with the act 'PriceRequest', which is never stored, and so is not stored either. Declare it 'transient shape Item'".
+- A `transient shape` that no act carries is refused by V17 (an act that is not stored is isolated).
+- No stored shape may point at an act that is not stored, or at a `transient shape`.
 
-What the compiler does with a transient shape, wherever the shape came from:
-
-- V17 refuses a stored field typed `one` or `many` of a transient shape, and refuses a rule that creates one with `from`.
-- `StoreGen.kt` makes no table for a shape in `model.transients`, and leaves every `transient` field out of a row, whatever shape the field is on.
-- `Codegen.kt` generates no reads for a shape in `model.transients`.
-- `Model.kt` infers no inverse collection from a transient shape onto a shape outside the transient shape's closure, so a stored `Product` gains no `requestedItems`.
-
-The actor: `ActorResolver.actor` in `apis/spring/src/main/kotlin/velle/api/spring/ActorResolver.kt` returns `Ref<*>?`, a reference to a stored record. An actor that is not stored cannot be returned.
+The actor: `ActorResolver.actor` in `apis/spring/src/main/kotlin/velle/api/spring/ActorResolver.kt` returns a reference to a stored record, so an actor who is not stored cannot be returned.
 
 ## 2. The uses
 
@@ -35,9 +30,9 @@ The actor: `ActorResolver.actor` in `apis/spring/src/main/kotlin/velle/api/sprin
 
 The use OQ33 designed, and the one OQ94 was opened to build. Reference §22, "The actor": "An actor built from an identity provider's claims rather than stored (`transient shape Staff`) is the remaining slice: designed (an unstored shape the resolver builds per call, correlated to stored records by a business key, V17 restated so nothing stored references it), built by nothing yet." D1 records the decision.
 
-### Use 2: a transient act whose parts are stored
+### Use 2: an act that is not stored, with parts that are
 
-From the OQ72 discussion with Dave on 2026-12-12. A request is not worth keeping, but the items the request arrives with are. Today the author cannot say so. Every part of a transient act's closure is transient (§1), and a stored part could not hold `request: one PriceRequest`, because V17 refuses a stored field that points at a transient act. The workaround is a rule that copies each item into a stored shape, as `QuoteRequest` copies each `RequestedItem` into a `QuoteLine` in `examples/orders/orders.velle`. D2 and D3 hold the question.
+From the OQ72 discussion with Dave on 2026-12-12. An act is not worth keeping, but the items that the act arrives with are. Today the author cannot say so. The workaround is a rule that copies each item into a stored shape, as `QuoteRequest` copies each `RequestedItem` into a `QuoteLine` in `examples/orders/orders.velle`. D2 holds the question.
 
 ### Use 3: the answer of an external
 
@@ -47,10 +42,10 @@ Records of a transient shape would come from three places, all outside the syste
 
 ### Use 4: a named state that exists only to be prohibited
 
-From Dave, 2026-12-19, while working on the new validator that replaces the SMT solver with a tableau (a method that proves a condition by breaking the condition into cases and closing every case). An author names a state so that a prohibition of that state reads plainly:
+From Dave, 2026-12-19, while working on Velle's own prover. An author names a state so that a prohibition of that state reads plainly:
 
 ```
-act Member {                                   -- a stored act
+shape Member as act {                          -- a stored record
     name: text
     referredBy: one Member?                    -- the member who referred this one, when there is one
 }
@@ -67,15 +62,9 @@ The same prohibition can already be written without a name, as `never (Member wh
 
 This use differs from Uses 1 to 3. A refinement is never stored even today, because the refinement's records are `Member` records. The question for Use 4 is not where records are kept. The question is how an author says that a named state exists only to be prohibited, so that neither a reader nor Velle takes the name for something that holds records. `transient` may be the wrong word for that (§5).
 
-## 3. Whether an author can tell a transient shape from a stored one
+## 3. Whether an author can tell what is stored
 
-Dave, 2026-12-12: the concern is not the runtime, since Velle already has transient shapes in all but name. The concern is whether an author reading a spec can tell whether a given shape is transient or stored.
-
-Today the reader cannot always tell from the declaration. `RequestedItem` and `QuoteLine` in `examples/orders/orders.velle` are both plain shapes, and one is never stored while the other is.
-
-If D2 and D3 are decided yes, the plain spelling means stored everywhere, and `transient` before a declaration means never stored: `transient act`, `transient shape`, and a `transient` field of a kept act. The one transient thing without the keyword is the closure back-reference of D2, whose type names a transient act on the same line. A refinement over a transient shape, such as `HighRisk = LoanRiskResult where risk == "high"`, names the transient base on the same line.
-
-The cost Dave raised, 2026-12-12: today an author writes `shape RequestedItem` and the part is transient, because the part could never be stored, and requiring `transient shape RequestedItem` would be a burden when the compiler could infer the answer. D2 changes that premise. Once a transient act may have stored parts, a part of a transient act can be either, and the keyword is what says which. That is D3.
+Dave, 2026-12-12: the concern is whether an author reading a spec can tell whether a given shape is stored. OQ60 settled that. The word in front of a declaration says so: `act` and `transient shape` are never stored, and `shape` always is.
 
 ## 4. Decisions
 
@@ -87,7 +76,7 @@ Recorded here from OQ33; the decision text and its reasoning are in OQ33's row o
 
 #### Proposed changes
 
-- `wiki/Normative/grammar.md` and the parser accept `transient` before `shape`.
+- `wiki/Normative/grammar.md` and the parser accept `transient` before `shape`. Built by OQ60.
 - `wiki/Normative/checks.md` V17 is restated so that nothing stored references a transient shape, while `actor` reads a transient actor.
 - Codegen generates a class for a transient actor that the resolver fills from claims, and `ActorResolver` may return one.
 - A durable act that cannot store its actor copies the key at arrival: `staffId: text = actor.externalId`.
@@ -95,106 +84,85 @@ Recorded here from OQ33; the decision text and its reasoning are in OQ33's row o
 
 **Decided:** yes, with Dave, 2026-10-15 (OQ33). Built by nothing yet.
 
-### D2. Whether a transient act may carry parts that are stored
+### D2. Whether an act that is not stored may arrive with parts that are
 
-May a `transient act` carry, in its `with` closure, a part declared with a plain `shape`, which is stored when the act arrives while the act is not?
-
-Recommendation: yes. The use is legitimate (Use 2), the spelling adds no word, and V17 keeps refusing every stored reference to a transient act except the one the closure needs.
-
-The spelling, from the discussion on 2026-12-12:
+May an `act` name a plain `shape` in its `with`, so that the part is stored when the act arrives and the act is not?
 
 ```
-shape Customer {                               -- a stored shape
+shape Customer as act {                        -- a stored record
     name: text
 }
 
-shape Product {                                -- a stored shape
+shape Product as act {                         -- a stored record
     unitPrice: integer
 }
 
-transient act PriceRequest {                   -- not kept: exists only within its own commit's transaction
+act PriceRequest {                             -- never stored
     customer: one Customer
-} with requestedItems                          -- the closure: the items arrive inline with the request
+} with requestedItems                          -- the items arrive with the act
 
-shape RequestedItem {                          -- a plain shape, so stored: each item is kept
-    request: one PriceRequest                  -- the closure back-reference: inferred transient, holds during the commit, never stored
+shape RequestedItem {                          -- a plain shape, so each item would be stored. Refused today by V22
+    request: one PriceRequest                  -- readable while the act is being handled, and never stored
     product: one Product
     quantity: integer
 }
 ```
 
-The back-reference needs no keyword. A field that points at a transient act, and that the act names as a closure edge, can only be transient. Dave, 2026-12-12: `transient request: one PriceRequest` would be redundant, since `one PriceRequest` already points at a transient act.
+The field `request` needs no extra word, because a field that points at an act that is not stored can never be stored (Dave, 2026-12-12).
 
-What stays refused: a stored field typed with a transient act that is not a closure back-reference. After the commit such a field would be empty on every record, although `one` declares the field required. Dave, 2026-12-12: that refusal stays.
+Any other stored field that points at such an act stays refused (Dave, 2026-12-12). After the act is handled, the field would be empty on every record, although `one` says the field is required:
 
 ```
-shape Quote {                                  -- a stored shape, created by the rule below
+shape Quote {                                  -- a stored shape, created by a rule
     customer: one Customer
-    request: one PriceRequest                  -- refused by V17: not a closure back-reference, and empty after every commit
-    quotedOn: timestamp on create
-}
-
-rule QuoteRequest when PriceRequest {          -- fires inside the request's commit
-    Quote from { customer: customer, request: this }
+    request: one PriceRequest                  -- refused by V17, and would stay refused
 }
 ```
 
+The recommendation is yes. The use is a real one, no new word is needed, and since OQ60 the plain `shape` already says "stored" everywhere else.
+
 **If we do it**
-- Pro: an author says "the request is not kept, the items are" directly, instead of a rule that copies each item into a second stored shape.
-- Pro: the reference from a stored record to a transient act stays refused everywhere but the closure back-reference, so no stored record can be left pointing at nothing.
-- Con: a stored record enters the store without the act that brought the record, and without a rule creating the record. Today a stored part enters only with a kept act.
-- Con: the inferred transient back-reference is a field whose storage is decided by the field's type, not by a keyword on the field. Leans on the design principle that a wrong state cannot be represented: the field cannot be stored, so no keyword is needed to say so.
+- Pro: an author says directly that the items are kept and the act is not, with no second shape and no copying rule.
+- Pro: no spec that compiles today changes meaning, because this spelling is refused today.
+- Con: a stored record would enter the system with no rule creating the record and no stored act behind the record. Nothing would show where the record came from.
+- Con: an author who forgets `transient` would store the items without a word from the compiler, where today the compiler asks.
+- Con: a stored record would have a declared field, `request`, that is empty on every later read. The compiler would have to refuse every read of `request` outside the handling of the act.
 
 **If we don't**
-- Pro: the parts of a transient act stay transient, and the plain `shape` on a part keeps its meaning.
-- Con: an author who wants the items kept writes a second shape and a copying rule, as `QuoteLine` and `QuoteRequest` do today.
+- Pro: what an act leaves behind is always something a rule recorded, which is one of Velle's design principles.
+- Con: an author who wants the items kept writes a second shape and a copying rule, as `QuoteLine` and `QuoteRequest` do in `examples/orders/orders.velle`.
 
 #### Proposed changes
 
-- `wiki/Normative/checks.md` V17 accepts the closure back-reference of a stored part, and the compiler treats the field as transient: present within the commit, never stored.
-- `Model.markTransientParts` marks a part of a transient act's closure transient only when the part is declared `transient shape` (D3).
-- Reference §4, "Transient acts", and Reference §6, "A request that is not kept, with its parts", say that a part declared with a plain `shape` is stored when the act arrives.
-- A new example: a transient act with stored parts.
+- `wiki/Normative/checks.md` V22 accepts a plain `shape` as a part of an act that is not stored, and V17 accepts the part's own field that points back at the act.
+- The compiler refuses a read of that field anywhere but while the act is being handled.
+- Reference §4 and §6 say that such a part is stored when the act arrives.
+- An example gains an act that is not stored with parts that are.
 
-### D3. Whether a plain `shape` in a transient act's closure becomes stored
+**Decided:**
 
-This is a change of meaning, and follows from D2. Today a plain `shape` in a transient act's closure is transient. If D2 is decided yes, does a plain `shape` there mean stored, so that a part of a transient act is transient only when the part is declared `transient shape`?
+### D3. Whether a plain `shape` that arrives with an act is stored · Decided 2027-01-01
 
-Recommendation: yes, if D2 is yes. Without the change, a transient act could not say which of its parts are kept, and the plain `shape` would mean "stored" in one place and "transient" in another.
+Does a plain `shape` always mean stored, so that a part that is not stored must be declared `transient shape`?
 
-What runs today and changes: every transient part in the examples, `RequestedItem` and the parts of `CatalogueUpdate` in `examples/orders/orders.velle`, is spelled with a plain `shape`. Under D3 each would be stored unless respelled `transient shape`. The compiler gives no error for the old spelling, because a stored part with a closure back-reference is valid under D2, so a spec written before the change would silently start storing its parts.
-
-**If we do it**
-- Pro: one rule for the reader. `transient` before a declaration means never stored, and a declaration without the word is stored (§3).
-- Con: an author writes `transient shape` on a part that today needs no keyword (Dave's cost in §3).
-- Con: an existing spec changes meaning without a compiler error. The examples in this repository are respelled in the same build; a spec outside the repository is not.
-
-**If we don't**
-- Pro: no existing spec changes meaning.
-- Con: D2 cannot be built, since the plain spelling on a part of a transient act already means transient.
-
-#### Proposed changes
-
-- `examples/orders/orders.velle` respells `RequestedItem` and the parts of `CatalogueUpdate` as `transient shape`.
-- Reference §6 and `wiki/Normative/checks.md` V17 say that a part of a transient act's closure is transient only when declared `transient shape`.
+**Decided:** yes, answered by OQ60. A part of an act that is not stored is declared `transient shape`, and the compiler refuses a plain `shape` there. D2 asks whether to lift that refusal.
 
 ## 5. Still to settle
 
 These came up while checking `transient shape` across Velle for OQ72, and are not yet decisions.
 
-- **A part without a back-reference.** Today a part reaches its act's closure through a back-reference and the back-reference's inferred inverse. A transient shape does not need one: OQ72's `ratings: many LoanRiskResult` holds the entries without `LoanRiskResult` naming the answer. If an act could do the same, a transient act could carry `items: many LineInput`, with `LineInput` a transient shape and no `request:` field. That is a second way to give an act its parts, beside `with`.
-- **A transient shape inside a kept act.** A kept act could carry a `transient` field typed with a transient shape, read at the commit and never stored. Today a transient field holds a plain value only.
-- **Rules over a transient shape.** A rule fires `when` a transient act, because the act is a commit. An external's answer is not a commit, so `rule ... when LoanRiskResult` has no moment to fire at and would be refused. A refinement over a transient shape, used as a filter inside the rule that holds the records, raises no new question.
-- **A `never` over a transient shape.** A `never` over a transient act is a refusal: the request is refused at the door. A `never` over an external's answer would refuse the outside system's answer, and the transaction would roll back (OQ72 D2). That is a new kind of prohibition beside a refusal and a constraint, or a refusal whose caller is the outside system. Neither is in the design principles yet.
+- **A part without a back-reference.** Today a part reaches its act's closure through a back-reference and the back-reference's inferred inverse. A transient shape does not need one: OQ72's `ratings: many LoanRiskResult` holds the entries without `LoanRiskResult` naming the answer. If an act could do the same, a transient act could carry `items: many LineInput`, with `LineInput` a transient shape and no field that points back at the act. That is a second way to give an act its parts, beside `with`.
+- **A transient shape inside a stored record.** A `shape Order as act` may carry a `transient` field, which is read when the record is created and never stored. Today such a field holds a plain value only, and could hold a `transient shape`.
+- **Rules over an outside system's answer.** A rule may be written over a `transient shape` that arrives with an act, because the act gives the rule its moment. An outside system's answer arrives in the middle of a rule, so a rule over the answer has no moment to fire at, and would be refused.
+- **A `never` over an outside system's answer.** A `never` over an act turns the act away when the act arrives. A `never` over an outside system's answer would refuse the answer, and everything the transaction did would be undone (OQ72 D2). The design principles name two kinds of constraint, and this is neither.
 - **A named state that only a `never` uses (Use 4).** One option is to have the compiler infer the answer: a refinement that only a `never` names, and that the `never` prohibits whole, holds no records while the system runs, so the compiler generates no reads for the refinement. Another option is a word on the declaration that says so. A third option is to tell authors to write the condition inside the `never`. Which of the three to choose, and which other parts of Velle (the validator, the diagrams, `velle describe`) take such a name for something that holds records, are not yet decisions.
 - **The inputs of an external.** The input block of OQ72's `external LoanRisk { member: one Member, loans: many Loan }` is a transient shape in all but name, and could be a named one.
 
 ## 6. Work items
 
-- [ ] Accept `transient` before `shape` in `wiki/Normative/grammar.md` and the parser (D1).
-- [ ] Restate V17 so that nothing stored references a transient shape while `actor` reads a transient actor (D1), and, if D2 is decided yes, except the closure back-reference of a stored part.
-- [ ] Generate a class for a transient actor that the resolver fills from claims, and let `ActorResolver` return one (D1).
-- [ ] Copy the key at arrival for a durable act that cannot store its actor, `staffId: text = actor.externalId` (D1).
-- [ ] Write an example spec whose tests resolve a caller from claims (D1).
-- [ ] If D2 and D3 are decided yes: mark a part of a transient act's closure transient only when declared `transient shape`, infer the closure back-reference of a stored part transient, respell the transient parts in `examples/orders/orders.velle`, and add an example of a transient act with stored parts.
-- [ ] When this OQ's build is merged, revisit OQ72: OQ72 §6 lists what OQ72 needs from `transient shape` for an external's answer, and OQ72 waits on this OQ.
+- [ ] Let a `transient shape` be an actor: V17 accepts one that an act names after `by`, while nothing stored may point at the actor (D1).
+- [ ] Generate a class for an actor who is not stored, which the resolver fills from the sign-in service, and let `ActorResolver` return one (D1).
+- [ ] Copy the actor's key when a stored record is created, `staffId: text = actor.externalId` (D1).
+- [ ] Write an example spec whose tests find the caller from a sign-in service (D1).
+- [ ] If D2 is decided yes: accept a plain `shape` as a part of an act that is not stored, and add an example.
+- [ ] When this OQ's build is merged, revisit OQ72 §6, which lists what OQ72 needs from `transient shape`.
