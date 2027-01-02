@@ -44,9 +44,8 @@ class Givens(private val sys: BillingSystem) : RequiredGivens {
         sys.commit(NewSubmitPayment(invoiceWithBalance(Money.of("100")), Money.of("40")))
     }
 
-    override fun correctEmail(): CorrectEmail {
+    override fun correctEmail() {
         sys.commit(NewCorrectEmail(customer(), "corrected@example.com"))
-        return sys.correctEmails().last()
     }
 
     override fun payment(): Payment {

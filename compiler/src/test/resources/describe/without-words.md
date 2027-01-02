@@ -65,7 +65,7 @@ Every part has words.
 
 ## examples/payments/payments.velle
 
-- line 363, `exists` over several collections: `shape RefundAfterFailure = Order where`
+- line 359, `exists` over several collections: `shape RefundAfterFailure = Order where`
 
 ## examples/peptides/peptides.velle
 

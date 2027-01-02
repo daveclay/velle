@@ -225,7 +225,7 @@ rule AdmitCustomer when SignUp {
     Customer from { name: name, email: email }
 }
 
-act CorrectEmail {
+transient act CorrectEmail {
     customer: one Customer
     corrected: text
 }

@@ -42,9 +42,8 @@ class Givens(private val sys: LoyaltySystem) : RequiredGivens {
         return sys.purchases().last()
     }
 
-    override fun enrollment(): Enrollment {
+    override fun enrollment() {
         sys.commit(NewEnrollment(member()))
-        return sys.enrollments().last()
     }
 
     override fun memberForIssueKeycard(): Member {

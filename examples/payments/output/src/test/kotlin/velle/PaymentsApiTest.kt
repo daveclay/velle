@@ -71,8 +71,10 @@ open class PaymentsApiTest {
         sys.commit(NewProcessorVerdict(sys.chargeAttempts().single(), Verdict.approved))
         sys.commit(NewChangeShippingAddress(order, "1 Too Late Rd"))
         assertEquals("9 Corrected St", sys.read(order).shippingAddress) // frozen: refused
-        assertEquals(1, sys.addressChangeRefusals().size)
-        assertEquals("order is ready to ship", sys.read(sys.addressChangeRefusals().single()).reason)
+        val refusal = sys.read(sys.addressChangeRefusals().single()) // the change applied earlier is not refused now
+        assertEquals("order is ready to ship", refusal.reason)
+        assertEquals("1 Too Late Rd", refusal.requestedAddress)
+        assertEquals("9 Corrected St", sys.read(sys.addressChangeApplications().single()).requestedAddress)
     }
 
     @Test
