@@ -16,7 +16,7 @@ The most pressing OQs, most pressing first in each list, as of 2027-01-02. Each 
 
 Waiting on Dave:
 
-1. **OQ350 D1** — does storing a part of an act answer the act, or must a rule still do so?
+1. **OQ350 D1** — may an act do nothing except bring in the parts that are stored, or must the author also write a rule?
 2. **OQ351 D1** — may a stored part of an act also arrive another way, such as on its own?
 3. **OQ282 D1** — should the compiler say so when the compiler cannot tell whether a condition contradicts itself? This is a quick one.
 4. **OQ335 D1** — which problems that the prover already finds should the compiler report?
