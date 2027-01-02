@@ -16,11 +16,12 @@ The most pressing OQs, most pressing first in each list, as of 2027-01-02. Each 
 
 Waiting on Dave:
 
-1. **OQ94 D2** — may an act that is not stored arrive with parts that are? OQ72 builds on the same kind of shape.
-2. **OQ282 D1** — should the compiler say so when the compiler cannot tell whether a condition contradicts itself? This is a quick one.
-3. **OQ335 D1** — which problems that the prover already finds should the compiler report?
-4. **OQ334 D1 to D5** — when a record comes back into a rule's condition, does the rule fire again? D4 covers a rule that sets itself off without end, which compiles today.
-5. **OQ72 D7** — which words spell a call to an outside system?
+1. **OQ350 D1** — does storing a part of an act answer the act, or must a rule still do so?
+2. **OQ351 D1** — may a stored part of an act also arrive another way, such as on its own?
+3. **OQ282 D1** — should the compiler say so when the compiler cannot tell whether a condition contradicts itself? This is a quick one.
+4. **OQ335 D1** — which problems that the prover already finds should the compiler report?
+5. **OQ334 D1 to D5** — when a record comes back into a rule's condition, does the rule fire again? D4 covers a rule that sets itself off without end, which compiles today.
+6. **OQ72 D7** — which words spell a call to an outside system?
 
 Ready to build, with no decision needed:
 
