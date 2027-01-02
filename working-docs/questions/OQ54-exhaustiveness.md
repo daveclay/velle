@@ -1,8 +1,8 @@
 # OQ54 — The exhaustiveness engine: V9, every act answered, `states of`
 
-**Status:** open (2026-10-14) — Reference §8 names refinement exhaustiveness as a compiler goal; nothing has built it, and three settled designs lean on it. D1 (opened 2026-11-17) awaits Dave.
-**In plain terms:** can the compiler prove that a set of refinements covers every instance of a shape in every reachable state? Three things wait on the answer: an act must provably get a response (V18 today proves only a complement pair); a declared state partition (`states of Invoice = Draft | Issued | Paid | Voided`, Reference §22) is that proof made into a declaration; and deletion's positive-exhaustive sentence ("deletable only in Draft") was ruled to ride the partition declaration.
-**See:** Reference §8 (the goal), §22 "State partition declaration" · `checks.md` V18 (the complement slice) · Reference §8 "Frozen fields" (`undeletable`; the gate is negative only) · `checks.md` V18 (the parts of an act owe no answer of their own)
+**Status:** opened 2026-10-14, brought up to date on 2027-01-02. Needs Dave's decision: D1, opened 2026-11-17, awaits him. The engine exists now: V18 (every act is answered) asks Velle's prover whether the answers cover every act. What is left is D1, the state partition declaration of §2, and the third work item.
+**In plain terms:** can the compiler prove that a set of refinements covers every instance of a shape in every reachable state? Three things depend on the answer: an act must provably get a response, which the compiler now proves; a declared state partition (`states of Invoice = Draft | Issued | Paid | Voided`, Reference §22) is that proof made into a declaration; and deletion's positive-exhaustive sentence ("deletable only in Draft") was ruled to ride the partition declaration.
+**See:** Reference §8 (the goal), §22 "State partition declaration" · `checks.md` V18 (every act is answered) · Reference §8 "Frozen fields" (`undeletable`; the gate is negative only) · `checks.md` V18 (the parts of an act owe no answer of their own)
 
 ---
 
@@ -55,11 +55,9 @@ error: a PlaceBid can arrive that no rule responds to.
   (for example RefuseBidClosed: `auction is ClosedAuction` → `auction is not OpenAuction`).
 ```
 
-What v0 has (`checks.md` V18): coverage is proven when some answer is the bare act shape, or two answers' predicates are syntactic complements; everything else, per-reason enumerations included, is rejected, and the prescribed idiom is one complement rule whose reason is a conditional value. The pharmacy pass lived inside that slice: a derived boolean on the act (`dispensable`) as the partition key, and a third answer chained off the refusal record instead of a third partition.
+Built. V18 asks the prover whether the answers together cover every act. On 2027-01-02 the compiler refused the spec above and described a bid on a paused auction: "an Auction with closed false and paused true ... can arrive that no rule or 'never' answers".
 
-A second instance, found 2026-11-27 while writing a gateway that answers each HTTP request with a status. The cases form a chain in which the first case that holds wins: no such caller, over its allowance, no such path, wrong method, served. Each refinement is defined as not the ones before it, so the five cover every `Request` by construction, and a product owner names one rule per case. `working-docs/examples/survey/64-answer-chain-refused.velle` writes the rules `Refuse401`, `Refuse429`, `Refuse404`, `Refuse405`, and `Serve` that way and V18 refuses it. `working-docs/examples/survey/64-answer-chain-workaround.velle` is what validates: the one rule `Respond` over the bare `Request`, with the five cases as branches of one `if`. Unlike the auction above, nothing here is uncovered; the engine has only to follow `Known` and `Admitted`, each written as the opposite of the case before it.
-
-**The item:** grow V18 beyond the complement slice once the engine exists. A closure's parts owe no coverage of their own; the act's answer covers what it carries (`checks.md` V18).
+A second spec, written while building a gateway, is covered too. `working-docs/examples/survey/64-answer-chain-refused.velle` answers an act with five rules, each written as "not the ones before it", and validates (`ComparingConditionsTest`, "V18 - five answers that each take the requests the ones before them leave cover every request").
 
 ### D1. Whether rules over every kind of an act's parts answer the act
 
@@ -94,7 +92,7 @@ Costs:
 
 - Nothing is removed; nothing is added to the compiler.
 - A product owner who thinks in rows, not batches, writes the rule over the batch. The wiki says why in one sentence beside V18: a batch with no rows is still an act.
-- If the answer is yes instead, V18 gains a case: the act is answered when every kind that takes its parts' shape has an answer and a prohibition forbids the empty closure. That is a slice of the engine this file waits on, and the fail-closed check it adds is the empty-closure prohibition.
+- If the answer is yes instead, V18 gains a case: the act is answered when every kind that takes its parts' shape has an answer and a prohibition forbids the empty closure. The compiler would have to check that the constraint on an empty batch is there.
 
 #### Proposed changes
 
@@ -128,5 +126,4 @@ Until it lands, richer-state "only if" sentences are N `undeletable` declaration
 ## 3. Work items
 
 - [ ] Decide D1.
-- [ ] Grow V18 beyond the complement slice once V9's exhaustiveness engine exists.
-- [ ] Check, once the engine exists, that a rule narrowing an element of a mixed collection with `is` (a `many` typed by a static union or a taken shape, or the inverse a taken shape's back-reference infers) names every shape the collection can hold, so a shape added later does not fall silently into an `else`; raised by OQ137 on 2026-11-16.
+- [ ] Check that a rule narrowing an element of a mixed collection with `is` (a `many` typed by a static union or a taken shape, or the inverse a taken shape's back-reference infers) names every shape the collection can hold, so a shape added later does not fall silently into an `else`; raised by OQ137 on 2026-11-16.
