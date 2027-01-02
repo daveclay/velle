@@ -4,7 +4,7 @@
 
 **In plain terms:** some checks refuse a spec that is right, and the author has to rewrite the business to get past the check. Each entry below names the check, the spelling it refuses, what an author writes today instead, and what the check would need to see. Fixing an entry only ever removes an error.
 
-**See:** `checks.md` V6, V24, V25, and V9 (what the solver works out) · the header of `compiler/src/main/kotlin/velle/Validator.kt` (which checks ask the solver, and what is not built) · OQ288 (the solver working out `count`, `exists`, and `sum`) · OQ289 in the settled table of `working-docs/QUESTIONS.md` (V10 takes a refusal over a transient act as given) · OQ16 (calibration against realistic specs)
+**See:** `checks.md` V6, V24, V25, and V9 (what the solver works out) · the header of `compiler/src/main/kotlin/velle/Validator.kt` (which checks ask the solver, and what is not built) · OQ288 (the solver working out `count`, `exists`, and `sum`) · OQ289 in the settled table of `working-docs/QUESTIONS.md` (V10 takes a refusal over an act that is not stored as given) · OQ16 (calibration against realistic specs)
 
 ---
 
@@ -17,7 +17,7 @@ The two passes that opened this OQ numbered their findings. S is a finding of th
 | S6 | A capture of the base shape's own derived property is refused by V6 | Entry 1, still refused |
 | S7 | A `never` over a field a rule assigns was refused by V10 | Proven since OQ257, under "What has left this file" |
 | P4 | A `never` over a balance that is a `sum`, beside a rule that can only raise the balance, is refused by V29 | Moved to OQ288 |
-| P5 | A `never` over a field a rule assigns, where the request bounds the value | Proven since OQ289, under "What has left this file" |
+| P5 | A `never` over a field a rule assigns, where the act bounds the value | Proven since OQ289, under "What has left this file" |
 | P6 | A delete whose condition rules out the holder of a reference is refused by V24 | Entry 4, still refused |
 | P7 | A guard written through a named refinement over `is not empty` was refused by V16 | Entry 2, accepted since OQ257 |
 
@@ -26,13 +26,13 @@ The two passes that opened this OQ numbered their findings. S is a finding of th
 Still refused. `working-docs/examples/survey/70-capture-own-derived-refused.velle` shows it:
 
 ```
-act Trial {
+shape Trial as act {
     name: text
     closed: boolean initially false
     meanScore: decimal = if count(scores) == 0 then 0.0 else sum(scores, value) / count(scores)   -- derived on the base shape
 }
 
-act Score {
+shape Score as act {
     trial: one Trial
     value: decimal
 }
@@ -51,12 +51,12 @@ shape ClosedTrial = Trial where closed {
 Accepted since OQ257. The guard proof now asks the solver whether the rule's body takes the record out of its condition (`GuardProofTest`, "a refinement over an inverse collection the body adds to is a guard"):
 
 ```
-act StockLot {
+shape StockLot as act {
     code: text
     recalled: boolean
 }
 
-act Quarantine {
+shape Quarantine as act {
     lot: one StockLot
     reason: text
 }
@@ -79,7 +79,7 @@ rule QuarantineRecalled when (RecalledLot where this is not QuarantinedLot) {
 Half of this entry is closed. OQ37 accepted that V25 refused the spec below, since telling a 90-day condition from a 3-day one needed arithmetic over dates that the check did not have. The solver has that arithmetic. V25 now accepts the spec when the 3-day test is a named refinement (`working-docs/examples/survey/72-reminder-window-prune-workaround.velle`), and still refuses it when the test is written inline (`working-docs/examples/survey/72-reminder-window-prune-refused.velle`):
 
 ```
-act Invoice {
+shape Invoice as act {
     code: text
     due: Date
 }
@@ -126,18 +126,18 @@ OQ37 also asked for a data point: whether realistic specs force the other rewrit
 Still refused. `working-docs/examples/survey/71-delete-condition-excludes-holder-refused.velle` shows it:
 
 ```
-act Prescription {
+shape Prescription as act {
     drug: text
 }
 
-act Fill {
+shape Fill as act {
     prescription: one Prescription   -- a required reference: a fill cannot outlive its prescription
     quantity: integer
 }
 
 shape FilledPrescription = Prescription where fills is not empty   -- a prescription some fill points at
 
-transient act RemoveEntry {
+act RemoveEntry {
     prescription: one Prescription
 }
 
@@ -167,7 +167,7 @@ Not checked since it was written, and no example exercises it. A derived propert
 ## What has left this file
 
 - **S7, a `never` over a field a rule assigns.** Proven rule by rule since OQ257 (`NeverProofTest`, "a rule that only adds a positive amount keeps a balance that never goes below zero").
-- **P5, the same where the request bounds the value.** Proven since OQ289: `never (Drug where reorderPoint < 0)` stands in `examples/pharmacy/pharmacy.velle` beside the refusal `never (SetReorderPoint where reorderPoint < 0)`, and V10's proof takes that refusal as holding before the rule that copies the value (`NeverProofTest`, "a request turned away below zero keeps the stored value its rule copies at zero or more").
+- **P5, the same where the act bounds the value.** Proven since OQ289: `never (Drug where reorderPoint < 0)` stands in `examples/pharmacy/pharmacy.velle` beside the refusal `never (SetReorderPoint where reorderPoint < 0)`, and V10's proof takes that refusal as holding before the rule that copies the value (`NeverProofTest`, "a request turned away below zero keeps the stored value its rule copies at zero or more").
 - **P4, a balance that is a `sum`.** The cut-down case is proven once every quantity is zero or more (`NeverProofTest`, "the return to stock with every quantity zero or more is proven"). Pharmacy's own spelling, where a return takes a fill out of the filter of the sum, is not (`NeverProofTest`, "a return to stock that takes a fill out of the consuming set is not proven, since a fill leaving a sum's filter is not followed"). OQ288 holds it, and weighs arguing from the direction of the change against working out the sum.
 - **The lookups by name of survey files 03 and 09, and the two teardown deletes of survey files 66.** Each is refused through an `exists`, a `count`, a `first`, or an `is held` that the solver does not work out. OQ288 holds them.
 
