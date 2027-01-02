@@ -12,7 +12,7 @@ The current milestone is calibrating v0 against realistic specs. Nothing here bl
 
 ## Calibration
 
-- **[OQ16](questions/OQ16-order-independence.md)** — can the compiler prove sibling firing order never matters? · calibration; completeness audit done 2026-08-20 (probes in `SiblingConfluenceAuditTest`; F1–F5 fixed, payments C1 resolved spec-side and held for ratification, Newman argument + residue); carries the V14 certificate-whitelist calibration (OQ15's residue) and the calibration record of the two realistic specs and the batches pass; nine work items
+- **[OQ16](questions/OQ16-order-independence.md)** — (being discussed since 2027-01-01) can the compiler prove sibling firing order never matters? · calibration; completeness audit done 2026-08-20 (probes in `SiblingConfluenceAuditTest`; F1–F5 fixed, payments C1 resolved spec-side and held for ratification, Newman argument + residue); carries the V14 certificate-whitelist calibration (OQ15's residue) and the calibration record of the two realistic specs and the batches pass; nine work items
 
 ## Prohibitions: refusals, constraints, guarantees (Reference §21)
 
