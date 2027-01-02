@@ -1,6 +1,6 @@
 # OQ58 — Runtime follow-ons: candidate narrowing, the production clock, timestamp ties
 
-**Status:** open (2026-10-14) — the runtime model is settled (Reference §22; `evaluation.md` "The universal transaction"); these are the items it left open, plus one the peptides pass found
+**Status:** open (2026-10-14), checked again 2027-01-02. The runtime model is settled (Reference §22; `evaluation.md` "The universal transaction"); these are the items it left open, plus one the peptides pass found
 **In plain terms:** the runtime still reads a watched shape's whole table once per transaction where the committed record names the one row that could have changed; the generated system's clock is harness-controlled where production wants real time; and two records committed in one clock instant tie on a `timestamp on create`, which breaks any ledger ordered by it.
 **See:** Reference §10, §12 (the ledger), §22 · `compiler/src/main/kotlin/velle/ConditionWatchers.kt`, `CommitProcessor.kt`, `WorkingSet.kt`, `Hydration.kt`, `Codegen.kt` (`clock()`)
 
@@ -41,13 +41,8 @@ fails loudly the moment two corrections to one observation land at the same cloc
 
 **To decide:** either Reference §10/§12 note the exposure and recommend an author-carried sequence datum beside the timestamp (the caller supplies `sequence: integer`, as it supplies the correlation key), or the harness clock advances by one unit per commit so the tie cannot happen in tests, which hides it rather than answering it.
 
-## 4. The sixteen compiler tests failing at HEAD
-
-`BillingFixtureTest`'s billing fixture inventory, `RuntimeTest` committing `Customer` directly (billing enters through `SignUp` now), and fixture drift in `RuleGraphGenTest`, `StateFlowGenTest`, `DiagramGenTest`, `QueryCompilerTest`. Verified present on a clean checkout before the store pass (2026-09-14); still the same sixteen on 2026-10-14.
-
-## 5. Work items
+## 4. Work items
 
 - [ ] Build reverse-path candidate narrowing (per-watcher read paths walked backward from the mutation); bare-shape entrant diffs and aggregate pre-filters ride with it.
 - [ ] Switch the generated `System` to real time by default, with the controllable clock as the test affordance.
 - [ ] Decide what a ledger ordered by `timestamp on create` does about ties within one clock instant: note it in Reference §10/§12 and recommend an author-carried sequence datum, or step the harness clock per commit (S4).
-- [ ] Fix the sixteen compiler tests failing at HEAD (`BillingFixtureTest`, `RuntimeTest`, and fixture drift in four generator tests; same sixteen on 2026-10-14).
