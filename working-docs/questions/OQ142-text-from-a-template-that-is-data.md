@@ -13,8 +13,8 @@
 `working-docs/examples/survey/19-template-that-is-data.velle` validates:
 
 ```
-act Setup { namingTemplate: text }               -- the pattern, held as data: "{parent}-{sequence}"
-act Item { setup: one Setup, parentKey: text, sequence: integer
+shape Setup as act { namingTemplate: text }      -- the pattern, held as data: "{parent}-{sequence}"
+shape Item as act { setup: one Setup, parentKey: text, sequence: integer
   fromLiteral: text = "${parentKey}-${sequence}" }
                                                  -- ACCEPTED: a text literal with pieces (Reference §5). The
                                                  -- pattern is fixed in the spec; `namingTemplate` is not read.
@@ -23,7 +23,7 @@ act Item { setup: one Setup, parentKey: text, sequence: integer
 `working-docs/examples/survey/19-plus-on-text-refused.velle`:
 
 ```
-act Item { key: text
+shape Item as act { key: text
   stem: text = key + "-" }                       -- REFUSED, F2: "'+' is not defined on a text; a text made from
                                                  -- other values is a text literal with pieces, "${key}-"" (OQ80)
 ```
