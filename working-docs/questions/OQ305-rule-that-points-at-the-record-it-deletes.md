@@ -102,5 +102,5 @@ For option A:
 
 ## 3. Work items
 
-- [ ] Build what D2 decides, from its "Proposed changes" list.
-- [ ] Close OQ164 when D2 is decided, since the two are one question.
+- [x] Build what D2 decides, from its "Proposed changes" list.
+- [x] Close OQ164 when D2 is decided, since the two are one question.
