@@ -1,6 +1,6 @@
 # OQ60 — Which acts should Velle store?
 
-**Status:** opened 2026-10-14, rewritten in plain words 2027-01-01. Needs no further decision: D1 and D2 are decided.
+**Status:** opened 2026-10-14, rewritten in plain words 2027-01-01. Needs no further decision: D1, D2, and D3 are decided.
 
 **In plain terms:** an act is something a person or another system does, such as correcting an email address. Velle stores every act unless the author writes `transient act`. Several examples store an act that nobody ever looks at again, because they were written before `transient` existed.
 
@@ -96,6 +96,43 @@ Today `act` stores the act, and `transient act` does not.
 
 **Decided:** yes, 2027-01-01. Dave: "an act that's also a stored shape needs to be explicit: `shape Foo as act {`". He confirmed that a plain `act` is never stored and that `transient act` is removed. This replaces the first proposal of D2, which was an advisory from the compiler.
 
+### D3. A child shape of an act is written `transient shape` · Decided 2027-01-01
+
+Does a shape that arrives with an act, and is not stored, say so with `transient shape`, and does the compiler refuse a plain `shape` there? The recommendation is yes.
+
+The spec, from `examples/orders/orders.velle`, shortened and in the new spelling:
+
+```
+act PriceRequest {                 -- submitted from outside, and not stored
+    customer: one Customer
+} with requestedItems
+
+transient shape RequestedItem {    -- arrives inside a PriceRequest, and is not stored
+    priceRequest: one PriceRequest
+    product: one Product
+    quantity: integer
+}
+```
+
+A child is not `as act`, because nobody submits a `RequestedItem` alone. The children of a stored shape stay plain, because the children are stored with their parent.
+
+**If we do it**
+- Pro: a plain `shape` always means stored, with no exception for the children of an act.
+- Pro: an author who forgets the word gets an error, and never stores a child by accident.
+- Con: the author writes one more word on each child of an act.
+
+**If we don't**
+- Pro: no extra word.
+- Con: a reader learns that `RequestedItem` is not stored only by finding the parent and seeing that the parent is an act.
+
+#### Proposed changes
+
+- The grammar accepts `transient shape Name { ... }`.
+- The compiler refuses a plain `shape` in the `with` of an `act`. The message says to write `transient shape`.
+- The compiler refuses a `transient shape` that no `act` carries. What else a `transient shape` may be is for OQ94 to decide.
+
+**Decided:** yes, 2027-01-01. Dave: "`transient shape` implies the same concept: a shape that isn't stored. I'm hesitant to call it `as act` because it's not an `act` itself." A plain `shape` under an act is refused for now. Whether such a child may be stored while the act is not stays with OQ94 D2.
+
 ## 3. The build
 
 About 320 files declare an act, in `examples/`, `wiki/`, `skills/`, `compiler/src/test/`, `prover/`, and `working-docs/`. A script rewrites them in one pass, from the old spelling to the new one, and the meaning of every spec stays the same. The generated Kotlin changes only where the generated text quotes the spec.
@@ -107,4 +144,4 @@ About 320 files declare an act, in `examples/`, `wiki/`, `skills/`, `compiler/sr
 - [ ] Rewrite every spec and every spec quoted in a test, with a script that leaves each spec's meaning the same.
 - [ ] Change the words of the compiler's messages, `velle describe`, and the diagrams where they name a transient act or a stored act.
 - [ ] Update the wiki, with Reference §3 and §4 first, and the design skill.
-- [ ] Pin with tests the new spellings, the message for `transient act`, and the refusal of an old stored act that nothing answers.
+- [ ] Pin with tests the new spellings, the message for `transient act`, the refusal of a plain `shape` under an act, and the refusal of an old stored act that nothing answers.
