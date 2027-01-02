@@ -622,7 +622,7 @@ Nothing in §8.1 to §8.7 knows Velle exists. Velle's part is to generate the mo
 | in a Velle spec | in the model description or the store configuration |
 |---|---|
 | a `shape` and its properties | a shape and its fields, with `stored`, `derived`, `inverse`, `captured`, `actor`, and `timestamp` folded into the field kinds in §8.1 |
-| an `act` | an act with the act's fields as fields; a kept act is also a shape |
+| an `act` or a `shape ... as act` | an act with the act's fields as fields; a `shape ... as act` is also a shape |
 | a readable `shape` | in the store configuration, the queries `all` (accepting `where`, `order by`, `page`) and `one(key)`, each reached by the serving layer's convention |
 | a refinement `X = Shape where ...` | a query `Shape.X` in the store configuration, accepting `order by` and `page`, and a yes/no field `isX` on the shape |
 | a `many` or inverse member | a collection field, which the store configuration says the serving layer returns with the record |
