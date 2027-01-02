@@ -1,6 +1,6 @@
 # OQ350 — May an act do nothing except bring in the parts that are stored?
 
-**Status:** opened 2027-01-02 from the build of OQ94 D2. Needs Dave's decision: D1 awaits him.
+**Status:** opened 2027-01-02 from the build of OQ94 D2. Needs no decision: D1 is decided, and the build is under way.
 
 **In plain terms:** the compiler reports an error unless every act has an effect at runtime: a rule runs because of the act, or a `never` rejects the act. Otherwise a person could send something that disappears without a trace. This question asks whether keeping the records that came with the act is enough of an effect, or whether the author must also write a rule.
 
@@ -14,7 +14,7 @@ The compiler reports an error when an act could arrive at runtime with no rule t
 
 ## 2. What to decide
 
-### D1. Whether an act needs a rule when its parts are stored
+### D1. Whether an act needs a rule when its parts are stored · Decided 2027-01-02
 
 Should a spec compile when an act has no rule, if every act that is accepted at runtime stores at least one part?
 
@@ -53,3 +53,11 @@ The recommendation is yes, and only when the compiler can prove, from the `never
 - The compiler no longer reports V18 (every act gets a response) for an act with no rule, when the compiler proves that every act accepted at runtime has at least one stored part.
 - Reference §6 loses its sentence saying that storing a part is not enough, and `wiki/Normative/checks.md` V18 gains the new case.
 - The test named in §1 changes to expect that the spec compiles, and a second test expects the compiler error when no `never` rejects an act with no parts.
+
+**Decided:** yes, 2027-01-02. An act that brings in shapes that are stored needs no other effect, because storing them is the whole effect, just like `shape Foo as act`. An act that could be accepted at runtime with no stored parts still has no effect, so the compiler still reports the error for that act.
+
+## 3. Work items
+
+- [ ] Change V18 (every act gets a response) in `compiler/src/main/kotlin/velle/validation/TransientActChecks.kt`, with the tests written first.
+- [ ] Update Reference §4 and §6, `checks.md` V18, and the design skill.
+- [ ] Show an act with stored parts and no rule in `examples/orders/orders.velle`.
