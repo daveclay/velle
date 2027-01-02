@@ -1,6 +1,6 @@
 # OQ94 — May an act that is not stored arrive with parts that are, and may an actor be a shape that is never stored?
 
-**Status:** opened 2026-11-11 as the build of the unstored actor that OQ33 designed. Brought up to date on 2027-01-02, after OQ60 built `transient shape` for the parts of an act. Needs Dave's decision: D2 awaits him. D1 is decided and not built, and OQ60 answered D3.
+**Status:** opened 2026-11-11 as the build of the unstored actor that OQ33 designed. Brought up to date on 2027-01-02, after OQ60 built `transient shape` for the parts of an act. Needs no decision: D1 and D2 are decided, and OQ60 answered D3. The build of D2 is under way, and D1 is not built.
 
 **In plain terms:** an act such as a price request arrives, is handled, and is gone. Velle lets the act arrive with items that are also gone afterwards. This OQ asks whether the act may arrive with items that Velle keeps. The OQ also holds the build of an actor who comes from a sign-in service and is never stored.
 
@@ -84,7 +84,7 @@ Recorded here from OQ33; the decision text and its reasoning are in OQ33's row o
 
 **Decided:** yes, with Dave, 2026-10-15 (OQ33). Built by nothing yet.
 
-### D2. Whether an act that is not stored may arrive with parts that are
+### D2. Whether an act that is not stored may arrive with parts that are · Decided 2027-01-02
 
 May an `act` name a plain `shape` in its `with`, so that the part is stored when the act arrives and the act is not?
 
@@ -139,7 +139,7 @@ The recommendation is yes. The use is a real one, no new word is needed, and sin
 - Reference §4 and §6 say that such a part is stored when the act arrives.
 - An example gains an act that is not stored with parts that are.
 
-**Decided:**
+**Decided:** Yes (Dave, 2027-01-02). A plain `shape` that arrives with an act that is not stored is stored.
 
 ### D3. Whether a plain `shape` that arrives with an act is stored · Decided 2027-01-01
 
@@ -164,5 +164,5 @@ These came up while checking `transient shape` across Velle for OQ72, and are no
 - [ ] Generate a class for an actor who is not stored, which the resolver fills from the sign-in service, and let `ActorResolver` return one (D1).
 - [ ] Copy the actor's key when a stored record is created, `staffId: text = actor.externalId` (D1).
 - [ ] Write an example spec whose tests find the caller from a sign-in service (D1).
-- [ ] If D2 is decided yes: accept a plain `shape` as a part of an act that is not stored, and add an example.
+- [ ] Accept a plain `shape` as a part of an act that is not stored, and add an example (D2).
 - [ ] When this OQ's build is merged, revisit OQ72 §6, which lists what OQ72 needs from `transient shape`.
