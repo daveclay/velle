@@ -20,11 +20,11 @@ class RuleGraphGenTest {
         assertTrue("qLineItem -->|\"passes\"| envLineItem[\"the LineItem envelope\"]" in graph)
     }
 
-    /** OQ157: the graph draws a transient act only through its partitions, so SubmitPayment,
+    /** OQ157: the graph draws an unstored act only through its partitions, so SubmitPayment,
      *  which has a refusal and a rule of its own and no partition, is drawn doing nothing.
      *  This pins what is drawn today; the fix turns each assertion around. */
     @Test
-    fun `a transient act with no partition is drawn with no refusal and no rule`() {
+    fun `an unstored act with no partition is drawn with no refusal and no rule`() {
         assertFalse("qSubmitPayment" in graph, "never (SubmitPayment where amount <= 0) has no diamond")
         assertFalse("commitSubmitPayment --" in graph, "rule RecordPayment when SubmitPayment has no edge")
         assertFalse("commitSignUp --" in graph, "rule AdmitCustomer when SignUp has no edge")
@@ -100,7 +100,7 @@ class RuleGraphGenTest {
     @Test
     fun `an edge from an act keeps the rule's guard when the condition is not known for a new record`() {
         val ruleGraph = ruleGraphOf("""
-            act Loan { title: text }
+            shape Loan as act { title: text }
 
             shape NotedLoan = Loan where title == "late"
 
@@ -113,7 +113,7 @@ class RuleGraphGenTest {
     @Test
     fun `an edge from an act has no guard when the condition is proven for every new record`() {
         val ruleGraph = ruleGraphOf("""
-            act Loan { title: text }
+            shape Loan as act { title: text }
 
             shape Fine { loan: one Loan }
 
@@ -127,7 +127,7 @@ class RuleGraphGenTest {
     @Test
     fun `an act has no edge to a rule whose condition is proven not to hold for a new record`() {
         val ruleGraph = ruleGraphOf("""
-            act Loan { title: text }
+            shape Loan as act { title: text }
 
             shape Fine { loan: one Loan }
 
@@ -142,7 +142,7 @@ class RuleGraphGenTest {
     @Test
     fun `an edge from an act keeps a guard written in the rule when it is not known for a new record`() {
         val ruleGraph = ruleGraphOf("""
-            act Loan { title: text }
+            shape Loan as act { title: text }
 
             shape Notice { loan: one Loan }
 
@@ -158,7 +158,7 @@ class RuleGraphGenTest {
     @Test
     fun `an edge from a rule keeps the guard when the value the rule gives is not known`() {
         val ruleGraph = ruleGraphOf("""
-            act Request { title: text }
+            shape Request as act { title: text }
 
             shape Loan {
                 request: one Request
@@ -180,7 +180,7 @@ class RuleGraphGenTest {
     @Test
     fun `an edge from an act to a rule over its part keeps the guard when the condition is not known for a new part`() {
         val ruleGraph = ruleGraphOf("""
-            act Member { name: text } with loans
+            shape Member as act { name: text } with loans
 
             shape Loan {
                 member: one Member
@@ -196,9 +196,9 @@ class RuleGraphGenTest {
 
     /** A Line of an Act that is not kept, whose surcharge is always 0. */
     private fun partsOfATransientAct(notedLine: String): String = """
-        transient act Request { name: text } with lines
+        act Request { name: text } with lines
 
-        shape Line {
+        transient shape Line {
             request: one Request
             sku: text
             surcharge: integer = 0
@@ -218,14 +218,14 @@ class RuleGraphGenTest {
     """.trimIndent()
 
     @Test
-    fun `an edge from a transient act to a rule over its part keeps the guard when the condition is not known`() {
+    fun `an edge from an unstored act to a rule over its part keeps the guard when the condition is not known`() {
         val ruleGraph = ruleGraphOf(partsOfATransientAct("sku == \"big\""))
 
         assertTrue("    commitRequest -->|\"when NotedLine\"| NoteLine\n" in ruleGraph, ruleGraph)
     }
 
     @Test
-    fun `an edge from a transient act to a rule over its part has no guard when the condition is proven`() {
+    fun `an edge from an unstored act to a rule over its part has no guard when the condition is proven`() {
         val ruleGraph = ruleGraphOf(partsOfATransientAct("surcharge == 0"))
 
         assertTrue("    commitRequest --> NoteLine\n" in ruleGraph, ruleGraph)
@@ -246,7 +246,7 @@ class RuleGraphGenTest {
     @Test
     fun `an act whose committer may replace a starting value is drawn as if every new record had it`() {
         val spec = """
-            act Order { name: text, priority: integer initially 0 }
+            shape Order as act { name: text, priority: integer initially 0 }
 
             shape Urgent = Order where priority > 0
 
@@ -273,7 +273,7 @@ class RuleGraphGenTest {
     @Test
     fun `an edge from a rule keeps the guard over a true-or-false field the rule leaves at its starting value`() {
         val ruleGraph = ruleGraphOf("""
-            act Request { title: text }
+            shape Request as act { title: text }
 
             shape Loan {
                 request: one Request

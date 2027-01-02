@@ -6,7 +6,7 @@ An engineer's transport code, whatever it is, maps a request onto one input obje
 
 ## The input class
 
-Every act gets a class named `New` followed by the act's name, with one constructor parameter per stored field the committer supplies, required fields first, then optional ones defaulting to `null`. A field typed by another shape takes a handle, `Ref<T>`, which any loaded model object is. For `act PeptideBatch` in `examples/batches/batches.velle`, the generated class in `examples/batches/output/src/main/kotlin/velle/generated/Batches.kt` begins:
+Every act gets a class named `New` followed by the act's name, with one constructor parameter per stored field the committer supplies, required fields first, then optional ones defaulting to `null`. A field typed by another shape takes a handle, `Ref<T>`, which any loaded model object is. For `shape PeptideBatch as act` in `examples/batches/batches.velle`, the generated class in `examples/batches/output/src/main/kotlin/velle/generated/Batches.kt` begins:
 
 ```kotlin
 data class NewPeptideBatch(
@@ -16,7 +16,7 @@ data class NewPeptideBatch(
 )
 ```
 
-The class carries no `id`, no timestamp fields, no derived properties, and no actor: those are Velle's to fill ([§5](Reference-05-Scalars), [§22](Reference-22-Open-unresolved)). A `transient` field ([§4, "Transient fields of a kept act"](Reference-04-State-and-commits#transient-fields-of-a-kept-act-transient)) is a constructor parameter like any stored field, and the model object has no such property: `NewOrder` in `examples/orders/output/src/main/kotlin/velle/generated/Orders.kt` takes `cardNumber` and `cardholder`, and `Order` carries neither.
+The class carries no `id`, no timestamp fields, no derived properties, and no actor: those are Velle's to fill ([§5](Reference-05-Scalars), [§22](Reference-22-Open-unresolved)). A `transient` field ([§4, "Transient fields of a stored act"](Reference-04-State-and-commits#transient-fields-of-a-stored-act-transient)) is a constructor parameter like any stored field, and the model object has no such property: `NewOrder` in `examples/orders/output/src/main/kotlin/velle/generated/Orders.kt` takes `cardNumber` and `cardholder`, and `Order` carries neither.
 
 A `uuid` field is a `java.util.UUID`, a `duration` field a `java.time.Duration`, a `time` field a `java.time.LocalTime`, and a `bytes` field a `ByteArray` on the input class and the model object ([§5](Reference-05-Scalars)).
 
@@ -113,7 +113,7 @@ Identity is what matters, not equality. Two separately built `NewCondition` obje
 
 ## The commit function
 
-Each act gets one overload of `commit`, taking the input and, for an act declared `by`, the actor ([Authorization](Authorization)). It returns a `Commit` value carrying the input: `Accepted` with a reference to the record the act became, or `Refused` with a reason, and with the `never` that refused it as data when there was one ([§21](Reference-21-never)). An `Accepted` also carries what the act's `after commit` rules came to ([§18](Reference-18-Run-once-guards)): `afterCommitRejections`, the firings a `never` refused, and `afterCommitFailures`, the firings that failed for any other reason, each naming the rule and the record it ran for. Both are usually empty; the act stands either way. For `act PeptideBatch` the overload is declared as `commit(input: NewPeptideBatch): Commit<NewPeptideBatch, Ref<PeptideBatch>>`.
+Each act gets one overload of `commit`, taking the input and, for an act declared `by`, the actor ([Authorization](Authorization)). It returns a `Commit` value carrying the input: `Accepted` with a reference to the record the act became, or `Refused` with a reason, and with the `never` that refused it as data when there was one ([§21](Reference-21-never)). An `Accepted` also carries what the act's `after commit` rules came to ([§18](Reference-18-Run-once-guards)): `afterCommitRejections`, the firings a `never` refused, and `afterCommitFailures`, the firings that failed for any other reason, each naming the rule and the record it ran for. Both are usually empty; the act stands either way. For `shape PeptideBatch as act` the overload is declared as `commit(input: NewPeptideBatch): Commit<NewPeptideBatch, Ref<PeptideBatch>>`.
 
 ```kotlin
 when (val r = sys.commit(batch)) {
@@ -122,7 +122,7 @@ when (val r = sys.commit(batch)) {
 }
 ```
 
-A transient act ([§4](Reference-04-State-and-commits), "Transient acts") leaves no record, so its overload returns `Commit<NewSignUp, Nothing?>` and `r.ref` is null. A transient act with parts takes them as a kept one does, and the parts leave no record either: `NewPriceRequest` in `examples/orders/output/src/main/kotlin/velle/generated/Orders.kt` takes its `requestedItems`, and the system has no `priceRequests()` or `requestedItems()` to read. What the act's rules made is found through the queries, as `sys.customers().last()` in `examples/billing/output/src/main/kotlin/velle/app/BillingApp.kt`.
+An act that is not stored ([§4](Reference-04-State-and-commits), "Acts that are not stored") leaves no record, so its overload returns `Commit<NewSignUp, Nothing?>` and `r.ref` is null. An act that is not stored with parts takes them as a kept one does, and the parts leave no record either: `NewPriceRequest` in `examples/orders/output/src/main/kotlin/velle/generated/Orders.kt` takes its `requestedItems`, and the system has no `priceRequests()` or `requestedItems()` to read. What the act's rules made is found through the queries, as `sys.customers().last()` in `examples/billing/output/src/main/kotlin/velle/app/BillingApp.kt`.
 
 Before the runtime is entered, the function walks the input once. Every value in a creating position, a part or a `with`-named field's `New`, gets a token by its identity, and every reference to a sibling is resolved to that token. Three things are refused here, as a `Refused` whose reason begins with `type:` and carries no `never`:
 

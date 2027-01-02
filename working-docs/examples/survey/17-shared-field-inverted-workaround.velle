@@ -19,7 +19,7 @@ shape Move {
 
 shape Change = Rename or Move
 
-act EntryChange {
+shape EntryChange as act {
     entry: one Entry
     change: one Change
 } with change

@@ -28,10 +28,10 @@ class PathResolutionDisagreementTest {
     // ── 1. narrowing kept under `this.target` by the validator, under `target` by the model ──
 
     private fun gallery(excerpt: String) = """
-        act Post { body: text }
-        act Photo { caption: text }
+        shape Post as act { body: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Comment {
+        shape Comment as act {
             target: one Content
             excerpt: text = $excerpt
         }
@@ -65,16 +65,16 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the polarity walk reads this inside a filter as the subject, as the read summary does`() {
         val spec = """
-            act Member {
+            shape Member as act {
                 name: text
                 flagged: boolean = count(warnings) > 0   -- Member's 'flagged' counts Warnings
             }
-            act Warning { member: one Member }
-            act Loan {
+            shape Warning as act { member: one Member }
+            shape Loan as act {
                 member: one Member
                 flagged: boolean = count(holds) > 0      -- Loan's 'flagged' counts Holds
             }
-            act Hold { loan: one Loan }
+            shape Hold as act { loan: one Loan }
             -- inside the filter over loans, 'this' is still the member (Reference §10)
             shape Watched = Member where exists (loans where this.flagged)
         """.trimIndent()
@@ -97,14 +97,14 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a bare collection inside a filter over another shape is typed on the element, as the model reads it, so the validator accepts the sum`() {
         val spec = """
-            act Customer {
+            shape Customer as act {
                 name: text
                 lines: many Remark                       -- the customer's own 'lines' hold Remarks
                 bigOrders: integer = count(orders where sum(lines, amount) > 100)
             }
-            act Remark { amount: text }
-            act Order { customer: one Customer }         -- an order's inferred 'lines' hold Lines
-            act Line { order: one Order, amount: decimal }
+            shape Remark as act { amount: text }
+            shape Order as act { customer: one Customer }         -- an order's inferred 'lines' hold Lines
+            shape Line as act { order: one Order, amount: decimal }
         """.trimIndent()
 
         // inside the filter over orders a bare 'lines' is the order's Lines, and 'amount' a decimal
@@ -119,8 +119,8 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a walk inside a filter over another shape is typed on the element by ExprTypes, as the model finds it`() {
         val spec = """
-            act Customer { name: text }
-            act Order { customer: one Customer, parent: one Order? }
+            shape Customer as act { name: text }
+            shape Order as act { customer: one Customer, parent: one Order? }
             shape Deep = Customer where exists (orders where (walk parent until parent is none) is some)
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))
@@ -134,9 +134,9 @@ class PathResolutionDisagreementTest {
     // ── 4. a filter over two collections: the first for the transient check, the last elsewhere ──
 
     private fun accounts(bindings: String) = """
-        act Account { name: text }
-        act Payment { account: one Account, amount: decimal }
-        act Charge { account: one Account, transient amount: decimal }   -- Charge's 'amount' is input only
+        shape Account as act { name: text }
+        shape Payment as act { account: one Account, amount: decimal }
+        shape Charge as act { account: one Account, transient amount: decimal }   -- Charge's 'amount' is input only
         shape Matched = Account where exists ($bindings where amount > 5)
     """.trimIndent()
 
@@ -161,9 +161,9 @@ class PathResolutionDisagreementTest {
     // ── 5. a write to a field taken with `is`: the taken shape for Domains, each taker for Model ──
 
     private fun reassignments(postDeclaration: String) = """
-        act Member { name: text, credits: integer initially 0 }
+        shape Member as act { name: text, credits: integer initially 0 }
         $postDeclaration
-        transient act Reassign { post: one Post, receiver: one Member }
+        act Reassign { post: one Post, receiver: one Member }
         rule Move when Reassign { post.author = receiver }
         -- wakes when a post's author changes, and writes the author's credits
         rule Credit when (Post where author.name == "Ada") on commit { author.credits = author.credits + 1 }
@@ -177,10 +177,10 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a read of a field declared on a taken shape widens over the taker read, not over every taker`() {
         val spec = """
-            act Peptide { name: text, noted: boolean initially false }
+            shape Peptide as act { name: text, noted: boolean initially false }
             shape Trial { peptide: one Peptide }         -- GreenhouseTrial and FieldTrial take 'peptide'
-            act GreenhouseTrial is Trial { bench: text }
-            act FieldTrial is Trial { site: text }
+            shape GreenhouseTrial is Trial as act { bench: text }
+            shape FieldTrial is Trial as act { site: text }
             -- reads 'peptide' on GreenhouseTrials only, with no key back to the act
             rule Note when (Peptide where not noted and exists (GreenhouseTrial where peptide.name == "p1")) on commit { noted = true }
         """.trimIndent()
@@ -193,8 +193,8 @@ class PathResolutionDisagreementTest {
 
     @Test
     fun `a write to a field declared on a taken shape wakes the rule it wakes when the field is declared on the act`() {
-        val declaredOnPost = reassignments("act Post { title: text, author: one Member }")
-        val takenFromContribution = reassignments("shape Contribution { author: one Member }\nact Post is Contribution { title: text }")
+        val declaredOnPost = reassignments("shape Post as act { title: text, author: one Member }")
+        val takenFromContribution = reassignments("shape Contribution { author: one Member }\nshape Post is Contribution as act { title: text }")
 
         // the write lands on Post's records either way (Model.recordsHolding), so Credit is woken
         // and the author it writes is keyed
@@ -205,8 +205,8 @@ class PathResolutionDisagreementTest {
     // ── 6. a refinement named inside a watcher's `where`: not followed for correlations ──
 
     private fun finedNotices(condition: String) = """
-        act Member { name: text }
-        act Fine { member: one Member }
+        shape Member as act { name: text }
+        shape Fine as act { member: one Member }
         shape Fined = Member where exists Fine for this
         shape FinedNotice { member: one Member }
         rule NoticeFined when $condition on commit { FinedNotice from { member: this } }
@@ -235,15 +235,15 @@ class PathResolutionDisagreementTest {
     // ── 7. a `for each` name as a path root: an unknown step for Domains' body routes ──
 
     private fun annotations(scan: String) = """
-        act Branch { name: text }
-        act Account {
+        shape Branch as act { name: text }
+        shape Account as act {
             branch: one Branch
             risky: boolean = exists (Transfer where source == this)   -- correlates Transfers on 'source'
         }
         -- two references to Account, so no inverse is inferred onto it
-        act Transfer { source: one Account, target: one Account, note: text initially "" }
+        shape Transfer as act { source: one Account, target: one Account, note: text initially "" }
         shape Report { account: one Account, risky: boolean }
-        transient act Annotate { transfer: one Transfer, note: text }
+        act Annotate { transfer: one Transfer, note: text }
         rule Note when Annotate { transfer.note = note }
         $scan
     """.trimIndent()
@@ -268,10 +268,10 @@ class PathResolutionDisagreementTest {
     // ── 8. a union-typed reference: no store pre-filter for Query, a match for the Evaluator ──
 
     private val comments = """
-        act Post { body: text }
-        act Photo { caption: text }
+        shape Post as act { body: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Comment { target: one Content }
+        shape Comment as act { target: one Content }
         shape Discussed = Post where exists Comment for this
         shape DiscussedByFilter = Post where exists (Comment where target == this)
     """.trimIndent()
@@ -305,10 +305,10 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a read of a union-typed reference is a read of a reference to its operand, for the read conflicts as for the possible commits`() {
         val spec = """
-            act Post { body: text }
-            act Photo { caption: text }
+            shape Post as act { body: text }
+            shape Photo as act { caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content, body: text }
+            shape Comment as act { target: one Content, body: text }
             shape Note { comment: one Comment }
             rule Noted when (Comment where target.id != none) { Note from { comment: this } }
         """.trimIndent()
@@ -329,10 +329,10 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the right side of an or is read where its left side failed, for the read analysis as for the validator`() {
         val spec = """
-            act Post { body: text }
-            act Photo { caption: text }
+            shape Post as act { body: text }
+            shape Photo as act { caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content }
+            shape Comment as act { target: one Content }
             shape PhotoOrEmptyPost = Comment where target is Photo or target.body == ""
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))
@@ -348,8 +348,8 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a filter that names a refinement reads that refinement's own properties, for the read analysis as for the validator`() {
         val spec = """
-            act Member { name: text }
-            act Loan {
+            shape Member as act { name: text }
+            shape Loan as act {
                 member: one Member
                 fee: integer
             }
@@ -369,8 +369,8 @@ class PathResolutionDisagreementTest {
     // ── 14. a walk's `until`: a name the filter around it binds resolves for the validator, not for the read analysis ──
 
     private val renewals = """
-        act Member { name: text }
-        act Loan {
+        shape Member as act { name: text }
+        shape Loan as act {
             member: one Member
             title: text
             renewedFrom: one Loan?
@@ -409,9 +409,9 @@ class PathResolutionDisagreementTest {
     // ── 16. the transient check: no narrowing, no `for each` name in a later source, another record of the act taken for the act ──
 
     private val charges = """
-        act Account { name: text }
-        act Refund { account: one Account, amount: decimal }
-        act Charge { account: one Account, transient amount: decimal }   -- Charge's 'amount' is input only
+        shape Account as act { name: text }
+        shape Refund as act { account: one Account, amount: decimal }
+        shape Charge as act { account: one Account, transient amount: decimal }   -- Charge's 'amount' is input only
         shape Movement = Refund or Charge
     """.trimIndent()
 
@@ -421,7 +421,7 @@ class PathResolutionDisagreementTest {
     fun `the transient check reads a path after an is test on the shape the test shows, as the validator resolves it`() {
         val spec = charges + """
 
-            act Dispute {
+            shape Dispute as act {
                 about: one Movement
                 large: boolean = if about is Charge then about.amount > 5 else false
             }
@@ -435,7 +435,7 @@ class PathResolutionDisagreementTest {
     fun `the transient check reads a for each source on the names before it`() {
         val spec = charges + """
 
-            act Review { account: one Account }
+            shape Review as act { account: one Account }
             shape Line { review: one Review, size: integer }
             rule Lines when Review {
                 for each charge in account.charges, size from 1 to charge.amount {
@@ -461,14 +461,14 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the polarity walk reads a path after an is test on the shape the test shows, as the read summary does`() {
         val spec = """
-            act Post {
+            shape Post as act {
                 body: text
                 answered: boolean = count(answers) > 0   -- reads Answers
             }
-            act Answer { post: one Post }
-            act Photo { caption: text }
+            shape Answer as act { post: one Post }
+            shape Photo as act { caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content }
+            shape Comment as act { target: one Content }
             shape OnAnsweredPost = Comment where target is Post and target.answered
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))
@@ -485,8 +485,8 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the serialization domain reads a filter that names a refinement on that refinement's own properties, as the validator does`() {
         val spec = """
-            act Member { name: text, flagged: boolean initially false }
-            act Loan { member: one Member, fee: integer }
+            shape Member as act { name: text, flagged: boolean initially false }
+            shape Loan as act { member: one Member, fee: integer }
             shape LateLoan = Loan where fee > 0 {
                 penalty: integer = fee * 2
             }
@@ -504,10 +504,10 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the serialization domain reads each source of a collection on the record the collection is written on, as the running system does`() {
         val spec = """
-            act Ingredient { name: text }
-            act Drug { name: text, ingredients: many Ingredient }
-            act Patient { name: text, allergies: many Ingredient }
-            act Prescription { drug: one Drug, patient: one Patient, flagged: boolean initially false }
+            shape Ingredient as act { name: text }
+            shape Drug as act { name: text, ingredients: many Ingredient }
+            shape Patient as act { name: text, allergies: many Ingredient }
+            shape Prescription as act { drug: one Drug, patient: one Patient, flagged: boolean initially false }
             rule Flag when (Prescription where not flagged and exists (drug.ingredients as ingredient, patient.allergies as allergy where ingredient == allergy)) on commit { flagged = true }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))
@@ -522,9 +522,9 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the serialization domain reads a field of this inside a filter on the subject`() {
         val spec = """
-            act Branch { name: text }
-            act Member { name: text, branch: one Branch, flagged: boolean initially false }
-            act Loan { member: one Member, branch: one Branch }
+            shape Branch as act { name: text }
+            shape Member as act { name: text, branch: one Branch, flagged: boolean initially false }
+            shape Loan as act { member: one Member, branch: one Branch }
             rule Flag when (Member where not flagged and exists (loans where branch == this.branch)) on commit { flagged = true }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))
@@ -536,10 +536,10 @@ class PathResolutionDisagreementTest {
     @Test
     fun `the serialization domain follows an is test on a reference into the refinement it names`() {
         val spec = """
-            act Member { name: text }
-            act Loan { member: one Member, fee: integer }
+            shape Member as act { name: text }
+            shape Loan as act { member: one Member, fee: integer }
             shape LateLoan = Loan where fee > 0
-            act Notice { loan: one Loan, sent: boolean initially false }
+            shape Notice as act { loan: one Loan, sent: boolean initially false }
             rule Send when (Notice where not sent and loan is LateLoan) on commit { sent = true }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(spec))
@@ -553,11 +553,11 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a test on the subject does not hold for a field of the same name on a filter's record`() {
         val shapes = """
-            act Post { body: text }
-            act Photo { caption: text }
+            shape Post as act { body: text }
+            shape Photo as act { caption: text }
             shape Content = Post or Photo
-            act Thread { target: one Content }
-            act Comment { target: one Content, thread: one Thread }
+            shape Thread as act { target: one Content }
+            shape Comment as act { target: one Content, thread: one Thread }
         """.trimIndent()
 
         // inside the filter `target` is the comment's field, which the test on the thread's did not narrow

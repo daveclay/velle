@@ -30,11 +30,11 @@ class UniqueKeyTest {
     @Test
     fun `a field suffix and a body line both declare a key`() {
         val decls = Parser.parse("""
-            act Kind {
+            shape Kind as act {
                 name: text unique
                 parent: one Kind?
             }
-            act Field {
+            shape Field as act {
                 kindName: text
                 name: text
                 unique (kindName, name)
@@ -54,7 +54,7 @@ class UniqueKeyTest {
     @Test
     fun `a second record sharing a two-field key is refused and the rejection quotes the declaration`() {
         val sys = system("""
-            act Field {
+            shape Field as act {
                 kindName: text
                 name: text
                 unique (kindName, name)
@@ -74,7 +74,7 @@ class UniqueKeyTest {
     @Test
     fun `a field suffix refuses the second record and quotes the field line`() {
         val sys = system("""
-            act Kind {
+            shape Kind as act {
                 name: text unique
             }
         """.trimIndent())
@@ -88,7 +88,7 @@ class UniqueKeyTest {
     @Test
     fun `absent values of an optional key do not collide`() {
         val sys = system("""
-            act Entry {
+            shape Entry as act {
                 key: text? unique
                 label: text
             }
@@ -105,10 +105,10 @@ class UniqueKeyTest {
     @Test
     fun `a key on a reference field keeps one record per target`() {
         val sys = system("""
-            act Origin {
+            shape Origin as act {
                 name: text
             }
-            act Batch {
+            shape Batch as act {
                 origin: one Origin unique
                 quantity: decimal
             }
@@ -125,7 +125,7 @@ class UniqueKeyTest {
     @Test
     fun `V35 - a key naming a derived, many, or undeclared field is refused`() {
         val derived = codes("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 label: text = name
                 unique (label)
@@ -133,13 +133,13 @@ class UniqueKeyTest {
         """.trimIndent())
         assertEquals(listOf("V35"), derived)
         val many = codes("""
-            act Kind {
+            shape Kind as act {
                 tags: many text unique
             }
         """.trimIndent())
         assertEquals(listOf("V35"), many)
         val unknown = messages("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 unique (name, kind)
             }
@@ -151,7 +151,7 @@ class UniqueKeyTest {
     // ── V36: a selection by a full key is one record ─────────────────────────
 
     private val entryAndSubmission = """
-        act Entry {
+        shape Entry as act {
             key: text unique
             initialLabel: text
             arrivals: many Arrival = (Arrival where entry == this)
@@ -166,7 +166,7 @@ class UniqueKeyTest {
     @Test
     fun `a filter naming the whole key is one record in a from block`() {
         val sys = system(entryAndSubmission + """
-            act Submission {
+            shape Submission as act {
                 entryKey: text
             }
             never (Submission where not exists (Entry where key == this.entryKey))
@@ -186,11 +186,11 @@ class UniqueKeyTest {
     @Test
     fun `a filter naming the whole key is one record in a derived property`() {
         val sys = system("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 label: text
             }
-            act Submission {
+            shape Submission as act {
                 entryKey: text
                 entry: one Entry? = (Entry where key == this.entryKey)
             }
@@ -207,12 +207,12 @@ class UniqueKeyTest {
     @Test
     fun `V36 - a filter naming part of a key is a set, and the diagnostic names the missing field`() {
         val diagnostics = Validator.validate("""
-            act Field {
+            shape Field as act {
                 kindName: text
                 name: text
                 unique (kindName, name)
             }
-            act Reading {
+            shape Reading as act {
                 kindName: text
                 field: one Field? = (Field where kindName == this.kindName)
             }
@@ -224,7 +224,7 @@ class UniqueKeyTest {
     @Test
     fun `V36 - a filter comparing a key with a value that may be absent is a set`() {
         val diagnostics = Validator.validate(entryAndSubmission + """
-            act Submission {
+            shape Submission as act {
                 entryKey: text?
             }
             rule RecordArrival when Unpaired {
@@ -238,11 +238,11 @@ class UniqueKeyTest {
     @Test
     fun `a refinement's is some makes the compared value present in the rule's body`() {
         val sys = system("""
-            act Entry {
+            shape Entry as act {
                 key: text? unique
                 initialLabel: text
             }
-            act Submission {
+            shape Submission as act {
                 entryKey: text?
             }
             shape Arrival {
@@ -269,11 +269,11 @@ class UniqueKeyTest {
     @Test
     fun `V36 - a filter in a one-typed position over a shape with no key is a set`() {
         val diagnostics = Validator.validate("""
-            act Entry {
+            shape Entry as act {
                 key: text
                 label: text
             }
-            act Submission {
+            shape Submission as act {
                 entryKey: text
                 entry: one Entry? = (Entry where key == this.entryKey)
             }
@@ -287,7 +287,7 @@ class UniqueKeyTest {
     @Test
     fun `a key never keys the commit on the value, not the whole shape`() {
         val analysis = DomainAnalysis(Model(Parser.parse("""
-            act Customer {
+            shape Customer as act {
                 email: text unique
             }
         """.trimIndent())))

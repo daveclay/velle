@@ -1,7 +1,7 @@
--- A transient act answered by two rules, one over a sum and one over a count, which the compiler does not work out.
-act Account { name: text }
-act Deposit { account: one Account, amount: decimal }
-transient act Withdraw { account: one Account, amount: decimal }
+-- An act that is not stored answered by two rules, one over a sum and one over a count, which the compiler does not work out.
+shape Account as act { name: text }
+shape Deposit as act { account: one Account, amount: decimal }
+act Withdraw { account: one Account, amount: decimal }
 shape Withdrawal { account: one Account, amount: decimal }
 shape Refusal { account: one Account }
 rule Pay when (Withdraw where sum(account.deposits, amount) >= amount) {

@@ -14,12 +14,12 @@
 -- The cost: "amount > account.balance" repeats the arithmetic of the rule,
 -- "account.balance - amount".
 
-act Account {
+shape Account as act {
     owner: text
     balance: decimal                  -- what the account holds; rule ApplyWithdrawal lowers it
 }
 
-transient act Withdraw {              -- the request to withdraw; it is not stored
+act Withdraw {              -- the request to withdraw; it is not stored
     account: one Account
     amount: decimal
 }

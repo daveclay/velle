@@ -1,7 +1,7 @@
 -- A nightly rule deletes a record a `never` reads, for a record the constraint forbids the delete for: `DropDisputed`
 -- deletes every disputed payment, and a shipped order always has a payment. An order is shipped only after it is paid,
 -- so a payment, a shipment, and a dispute lead to the forbidden delete.
-act Order {
+shape Order as act {
     shipped: boolean
 }
 
@@ -15,7 +15,7 @@ shape DisputedPayment = Payment where disputed
 
 never (Order where shipped and not exists Payment for this)
 
-transient act Pay {
+act Pay {
     order: one Order
     amount: decimal
 }
@@ -24,7 +24,7 @@ rule RecordPay when Pay {
     Payment from { order: order, amount: amount, disputed: false }
 }
 
-transient act Ship {
+act Ship {
     order: one Order
 }
 
@@ -32,7 +32,7 @@ rule ApplyShip when Ship {
     order.shipped = true
 }
 
-transient act Dispute {
+act Dispute {
     payment: one Payment
 }
 

@@ -58,7 +58,7 @@ Three more rules apply to a union of shapes:
 
 - Its body may declare derived properties only. For `captured`, write `initially` on each shape. `undeletable` goes on a refinement of each shape.
 - A rule whose condition combines two shapes inline must name the union first.
-- A `transient act` may not be in a union. Two transient acts answered by one rule take the fields they share from one shape with `is`, below, and the rule names that shape.
+- An act that is not stored may not be in a union. Two acts that are not stored answered by one rule take the fields they share from one shape with `is`, below, and the rule names that shape.
 
 ## Sharing a field across shapes (`is`)
 
@@ -71,11 +71,11 @@ shape Contribution {
     author: one Member
 }
 
-act Post is Contribution {
+shape Post is Contribution as act {
     body: text
 }
 
-act Photo is Contribution {
+shape Photo is Contribution as act {
     caption: text
 }
 
@@ -91,8 +91,8 @@ rule NotifyAuthor when Comment {
 ```
 
 - `shape Contribution { author: one Member }` declares `author` once. A contribution has no records of its own: every record of it is a post or a photo, and a rule cannot create one.
-- `act Post is Contribution` takes the declaration. A post has `author` as if the line were in its own body: a committed post supplies it like any field, and `post.author` reads it. A shape may take several shapes, `act SiteVisit is Dated, Sited { ... }`, and a shape that is taken may itself take another, so a taker takes everything along the chain. A shape that reaches one declaration by two paths takes it once.
-- `Contribution` is read as a union of its takers, `Post or Photo`, with the shared field on it. A rule `when Contribution` fires once per post and once per photo. `shape Prolific = Contribution where count(comments) > 10` is a refinement over every taker. `exists Contribution for this` on a member asks whether any post or photo names that member through `author`, the one field `for` finds on every taker ([§10](Reference-10-Predicate-expressions)). A field `one Contribution` holds a post or a photo. `is Post` narrows a contribution to a post's own fields, as it narrows a union, in a rule, a refinement, or a `never` over the taken shape alike: `never (EntryChange where this is RenameEntry and this.newName == "")` refuses an empty rename at its door, with `RenameEntry` a `transient act` that takes `EntryChange`.
+- `shape Post is Contribution as act` takes the declaration. A post has `author` as if the line were in its own body: a committed post supplies it like any field, and `post.author` reads it. A shape may take several shapes, `shape SiteVisit is Dated, Sited as act { ... }`, and a shape that is taken may itself take another, so a taker takes everything along the chain. A shape that reaches one declaration by two paths takes it once.
+- `Contribution` is read as a union of its takers, `Post or Photo`, with the shared field on it. A rule `when Contribution` fires once per post and once per photo. `shape Prolific = Contribution where count(comments) > 10` is a refinement over every taker. `exists Contribution for this` on a member asks whether any post or photo names that member through `author`, the one field `for` finds on every taker ([§10](Reference-10-Predicate-expressions)). A field `one Contribution` holds a post or a photo. `is Post` narrows a contribution to a post's own fields, as it narrows a union, in a rule, a refinement, or a `never` over the taken shape alike: `never (EntryChange where this is RenameEntry and this.newName == "")` refuses an empty rename at its door, with `RenameEntry` an `act` that takes `EntryChange`.
 - `Member.contributions` is the one collection `author` infers, named from the taken shape and holding posts and photos alike ([§6](Reference-06-Relationships)). A member's posts alone is a view: `posts: many Post = (Post where author == this)`.
 - `Content = Post or Photo` has `author`, because both shapes take it from one declaration. The rule reads `target.author` directly; `body` and `caption` are declared separately, so those are read after narrowing.
 
@@ -103,11 +103,11 @@ shape Dated {
     due: Date
 }
 
-act SiteVisit is Dated {
+shape SiteVisit is Dated as act {
     site: one Site
 }
 
-act PlotInspection is Dated {
+shape PlotInspection is Dated as act {
     site: one Site
     plot: text
 }
@@ -127,7 +127,7 @@ rule RemindOverdue when Overdue on Daily {
 - `shape Overdue = Dated where due < today` is one refinement over every dated shape, and `RemindOverdue` is one rule. A third dated shape joins by writing `is Dated`, and the refinement and the rule cover it with no change.
 - `about: one Dated` holds a site visit or a plot inspection. The engineer's read returns the record as whichever it is ([Read API](Read-API)).
 
-When a `transient act` takes a shape, a rule over that shape fires inside each act's own commit, so one rule answers several acts ([§4](Reference-04-State-and-commits)). Nothing durable may then be typed with the taken shape, since a record of the act is gone when its commit ends.
+When an act that is not stored takes a shape, a rule over that shape fires inside each act's own commit, so one rule answers several acts ([§4](Reference-04-State-and-commits)). Nothing durable may then be typed with the taken shape, since a record of the act is gone when its commit ends.
 
 ## What the compiler checks
 
@@ -138,8 +138,8 @@ When a `transient act` takes a shape, a rule over that shape fires inside each a
 - **It warns** when `and` joins refinements of two base shapes. A record has one base shape, so the composite is always empty ([checks.md, A2](checks#a2--dead-machinery)).
 - **For one-writer**, a union overlaps each of its shapes, and two base shapes never overlap ([checks.md, V1](checks#v1--one-writer-disjointness)). A taken shape overlaps each shape that takes it.
 - **It rejects** `is` naming a shape the spec does not declare, and a rule creating a taken shape, which has no records of its own ([checks.md, F1](checks#f1--name-resolution-and-casing)).
-- **It rejects** an `act` that other shapes take, two shapes taking each other, a shape taking one field name from two shapes, and a shape declaring a field it also takes ([checks.md, F3](checks#f3--position-rules)).
-- **It rejects** a field typed with a taken shape that a `transient act` takes ([checks.md, V17](checks#v17--transient-isolation)). An act's closure may name the collection a taken shape's back-reference infers; its parts are then of every shape that takes it, each saying which when it arrives ([§6, "An act that is not kept, with its parts"](Reference-06-Relationships#an-act-that-is-not-kept-with-its-parts); [checks.md, V22](checks#v22--closure-declaration-legality)).
+- **It rejects** an act that other shapes take, two shapes taking each other, a shape taking one field name from two shapes, and a shape declaring a field it also takes ([checks.md, F3](checks#f3--position-rules)).
+- **It rejects** a field typed with a taken shape that an act that is not stored takes ([checks.md, V17](checks#v17--transient-isolation)). An act's closure may name the collection a taken shape's back-reference infers; its parts are then of every shape that takes it, each saying which when it arrives ([§6, "An act that is not stored, with its parts"](Reference-06-Relationships#an-act-that-is-not-stored-with-its-parts); [checks.md, V22](checks#v22--closure-declaration-legality)).
 
 ## Related pages
 

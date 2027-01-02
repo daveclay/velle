@@ -9,7 +9,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A refusal, a `never` over a transient act, that reads a field a rule assigns (Reference §21). It is read when its
+ * A refusal, a `never` over an unstored act, that reads a field a rule assigns (Reference §21). It is read when its
  * act arrives, before any rule of the act runs, whichever act the rule belongs to. These tests hold what
  * the validator says of such a spec and what the runtime does with it: where the rule belongs to another act,
  * and where it is fired by the refusal's own act.
@@ -29,14 +29,14 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
 
     /** The pharmacy cut down: a fill is refused above the prescription's quantity, and a correction assigns it. */
     private val correctedPrescription = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             quantity: integer
         }
 
         never (Prescription where quantity <= 0)
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -52,7 +52,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
             Fill from { prescription: prescription, quantity: quantity }
         }
 
-        transient act CorrectEntry {
+        act CorrectEntry {
             prescription: one Prescription
             quantity: integer
         }
@@ -89,12 +89,12 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
 
     /** A refusal that reads a field the rule fired by its own act assigns: the rule lowers what is left. */
     private fun fillLowersWhatIsLeft(constraint: String) = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             remaining: integer
         }
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -130,12 +130,12 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
      * one, which is zero for a fill of one more than is left.
      */
     private fun fillWithARuleThatFailsOnAForbiddenRequest(refusal: String) = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             remaining: integer
         }
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -195,12 +195,12 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
 
     /** Fills numbered 1, 2, 3: the sentence on the act counts the fills before it, the one on the record counts the fill too. */
     private val numberedFills = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             fillsRecorded: integer = count(fills)
         }
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             fillNumber: integer
         }
@@ -237,12 +237,12 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
 
     /** The fill with what is left lowered by a rule that runs after the act's commit, in a transaction of its own. */
     private val fillCountedAfterItsCommit = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             remaining: integer
         }
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -289,7 +289,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
 
     /** The cut-down pharmacy, with the fills counted on the prescription and a constraint over the count. */
     private fun countingWhatWasDispensed(refusals: String) = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             quantity: integer
             dispensed: integer initially 0
@@ -298,7 +298,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
         never (Prescription where quantity <= 0)
         never (Prescription where dispensed < 0)
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -309,7 +309,7 @@ class RefusalReadsFieldAnotherRequestAssignsTest {
             prescription.dispensed = prescription.dispensed + quantity
         }
 
-        transient act CorrectEntry {
+        act CorrectEntry {
             prescription: one Prescription
             quantity: integer
         }

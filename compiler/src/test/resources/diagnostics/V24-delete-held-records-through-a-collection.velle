@@ -1,7 +1,7 @@
 -- A rule on a schedule deletes every line item of a closing order, and a Shipment
 -- must point at a line item. No act is there to be turned away, so the delete is
 -- refused, and the message advises a filter that names the line items no record points at.
-act Order { code: text, closing: boolean initially false }
-act LineItem { order: one Order? initially required, sku: text }
-act Shipment { item: one LineItem }
+shape Order as act { code: text, closing: boolean initially false }
+shape LineItem as act { order: one Order? initially required, sku: text }
+shape Shipment as act { item: one LineItem }
 rule SweepClosing when (Order where closing) on Nightly { delete lineItems }

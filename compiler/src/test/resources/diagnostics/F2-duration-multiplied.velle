@@ -1,5 +1,5 @@
 -- A late fee computed as the span between two dates multiplied by 2, `2 * (returnedOn - dueOn)`; a duration is not multiplied, and the number of days in it is `days(returnedOn - dueOn)`.
-act Return {
+shape Return as act {
     dueOn: Date
     returnedOn: Date
     lateFee: decimal = 2 * (returnedOn - dueOn)

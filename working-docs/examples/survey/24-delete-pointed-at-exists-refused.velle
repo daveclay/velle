@@ -2,16 +2,16 @@
 -- seller. It turns away the same requests as `seller is held`, and check V24
 -- does not read it: the compiler reads the `is held` test and nothing else.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

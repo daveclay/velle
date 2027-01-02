@@ -1,6 +1,6 @@
 # Constraints, refusals, and who may act
 
-Open this file when deciding how a "must not" is enforced, when an act may be refused and the refusal must be kept, when a transient act is refused for not being answered, and for role gates and visibility. The basics of `never`, `requires`, `unique`, `by`, and `visible to` are in [language.md](language.md), §13 and §14. Every example marked `velle` compiles on its own; one marked `velle refused` is refused with the messages quoted after it, and one marked `velle advisory` compiles with the advisory quoted after it ([language.md](language.md) says how the quotes are written).
+Open this file when deciding how a "must not" is enforced, when an act may be refused and the refusal must be kept, when an act that is not stored is refused for not being answered, and for role gates and visibility. The basics of `never`, `requires`, `unique`, `by`, and `visible to` are in [language.md](language.md), §13 and §14. Every example marked `velle` compiles on its own; one marked `velle refused` is refused with the messages quoted after it, and one marked `velle advisory` compiles with the advisory quoted after it ([language.md](language.md) says how the quotes are written).
 
 ## Contents
 
@@ -10,7 +10,7 @@ Open this file when deciding how a "must not" is enforced, when an act may be re
 4. [Keys: `unique`](#4-keys-unique)
 5. [What a constraint may not do](#5-what-a-constraint-may-not-do)
 6. [A refusal kept as a record](#6-a-refusal-kept-as-a-record)
-7. [Answering every transient act](#7-answering-every-transient-act)
+7. [Answering every act](#7-answering-every-act)
 8. [Who may commit an act](#8-who-may-commit-an-act)
 9. [Who may see a record](#9-who-may-see-a-record)
 
@@ -18,8 +18,8 @@ Open this file when deciding how a "must not" is enforced, when an act may be re
 
 A constraint is one of two kinds, decided by the shape it names. The author chooses by choosing which shape to name.
 
-- A **constraint on a transient act** binds the caller. The constraint names a transient act. The constraint is checked once, when the act arrives, and the act is refused if the constraint fails. That failure is a *refusal*. Nothing of the act is kept, and the record a rule creates from an accepted act carries no trace of the check.
-- A **constraint on stored records** binds the records. The constraint names a kept shape or a kept act. The constraint holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
+- A **constraint on an act that is not stored** binds the caller. The constraint names an act that is not stored. The constraint is checked once, when the act arrives, and the act is refused if the constraint fails. That failure is a *refusal*. Nothing of the act is kept, and the record a rule creates from an accepted act carries no trace of the check.
+- A **constraint on stored records** binds the records. The constraint names a kept shape or a stored act. The constraint holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
 
 A rule that an act sets off works within a constraint on stored records. When the rule would leave a record in the forbidden state, the act is turned away at the end of the transaction. The compiler asks no proof of the rule, and refuses only a rule that could never fire without leaving such a record (§5).
 
@@ -28,7 +28,7 @@ The same sentence changes meaning with its placement. "Nobody submits an invoice
 ```velle
 shape Customer { name: text }
 
-transient act BillCustomer { customer: one Customer, due: Date }
+act BillCustomer { customer: one Customer, due: Date }
 
 never (BillCustomer where due < today)
 
@@ -44,21 +44,21 @@ shape OverdueInvoice = Invoice where due < today
 - Over the act, the clock is read once, when the act arrives. The invoice may then age past its due date freely, which is the ordinary state `OverdueInvoice` names.
 - Over the record, `never (Invoice where due < today)` would forbid what every invoice becomes in time. It is refused (§5).
 
-A constraint names the record the sentence is about, whichever side arrives last. `never (Shipment where order is CancelledOrder)` rejects a shipment for a cancelled order and a cancellation of a shipped order alike. To turn away only an act, name a transient act in the constraint.
+A constraint names the record the sentence is about, whichever side arrives last. `never (Shipment where order is CancelledOrder)` rejects a shipment for a cancelled order and a cancellation of a shipped order alike. To turn away only an act, name an act that is not stored in the constraint.
 
 A rejection reaches the caller as data: the act, the records that would be in the forbidden state, and the constraint as written. A requirement is reported as unmet, a `never` as reached.
 
 ## 2. When a constraint is checked
 
-A constraint on a transient act is read when the act arrives, before any rule runs. A constraint on stored records holds over the state when the transaction settles, never at a step inside it, and a rule inside the transaction may briefly see the forbidden state.
+A constraint on an act that is not stored is read when the act arrives, before any rule runs. A constraint on stored records holds over the state when the transaction settles, never at a step inside it, and a rule inside the transaction may briefly see the forbidden state.
 
-- **At the door**, before any rule runs: every constraint on a transient act, over the act and the records as the act finds them. No rule runs on an act that such a constraint turns away. A constraint on stored records is checked here too when its condition reads nothing a rule writes, creates, or deletes, since the verdict cannot change.
+- **At the door**, before any rule runs: every constraint on an act that is not stored, over the act and the records as the act finds them. No rule runs on an act that such a constraint turns away. A constraint on stored records is checked here too when its condition reads nothing a rule writes, creates, or deletes, since the verdict cannot change.
 - **At the end of the transaction**, after the rules ran: every other constraint.
 
 ```velle
-act Prescription { drugName: text, remaining: integer }
+shape Prescription as act { drugName: text, remaining: integer }
 
-transient act FillPrescription { prescription: one Prescription, quantity: integer }
+act FillPrescription { prescription: one Prescription, quantity: integer }
 
 never (FillPrescription where quantity > prescription.remaining)
 
@@ -69,9 +69,9 @@ rule RecordFill when FillPrescription {
 never (Prescription where remaining < 0)
 ```
 
-- With 8 remaining, a fill of 5 goes through and leaves 3. The constraint on the transient act read the 8 the act found. A fill of 9 is turned away and `RecordFill` does not run.
-- The constraint on the transient act binds the act only. A later act that corrects `remaining` leaves the fills already accepted as they are.
-- A sentence about what the act leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and a fill that would leave less than nothing is turned away there. The sentence needs no constraint on the transient act beside it. Written over the act, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
+- With 8 remaining, a fill of 5 goes through and leaves 3. The constraint on the act read the 8 the act found. A fill of 9 is turned away and `RecordFill` does not run.
+- The constraint on the act binds the act only. A later act that corrects `remaining` leaves the fills already accepted as they are.
+- A sentence about what the act leaves behind belongs on the kept record: `never (Prescription where remaining < 0)` is read after the rule, and a fill that would leave less than nothing is turned away there. The sentence needs no constraint on the act beside it. Written over the act, `never (FillPrescription where prescription.remaining < 0)` reads the 8 and never turns a fill away.
 - "A fill's number is the next in its prescription's series" may be said either way: on the act, against the count of fills before it, or on `Fill`, against a count that includes the new fill.
 
 A required link is checked at the end of the transaction too: an act that would leave one pointing at a deleted record is turned away, with no `never` written for it ([relationships.md](relationships.md), "Deleting a record others point at").
@@ -85,11 +85,11 @@ Staff requires role == "pharmacist" or role == "technician"
 
 shape Pharmacist = Staff where role == "pharmacist"
 
-act Drug { name: text }
-act Lot { drug: one Drug, onHand: integer, expiresOn: Date }
-act Prescription { drug: one Drug, quantity: integer }
+shape Drug as act { name: text }
+shape Lot as act { drug: one Drug, onHand: integer, expiresOn: Date }
+shape Prescription as act { drug: one Drug, quantity: integer }
 
-transient act FillPrescription {
+act FillPrescription {
     prescription: one Prescription
     lot: one Lot
     quantity: integer
@@ -116,14 +116,14 @@ never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)
 ## 4. Keys: `unique`
 
 ```velle
-act Kind {
+shape Kind as act {
     name: text unique
     code: text? unique
 }
 
-act Assay { name: text }
+shape Assay as act { name: text }
 
-act AssayReading {
+shape AssayReading as act {
     assay: one Assay
     hoursElapsed: integer
     inhibitionPercent: decimal
@@ -141,8 +141,8 @@ act AssayReading {
 A rule may assign a key field. The key is a limit the rule works within, like any constraint over a field a rule assigns: a rename to a name another record already has would leave two records with one key, so that act is turned away at the end of the transaction, quoting the key.
 
 ```velle
-act Kind { name: text unique }
-act Rename { kind: one Kind, name: text }
+shape Kind as act { name: text unique }
+shape Rename as act { kind: one Kind, name: text }
 
 rule ApplyRename when Rename {
     kind.name = name
@@ -156,19 +156,19 @@ A constraint may not do three things. A record that arrived without an act, such
 **Read the clock.** A constraint over a kept shape that reads `today` or `now` is refused, because the records could age into it with no act to refuse. "An invoice is never unpaid past its due date" is not a constraint at all: it is the `OverdueInvoice` refinement and a scheduled rule.
 
 ```velle refused
-act Invoice { due: Date }
+shape Invoice as act { due: Date }
 never (Invoice where due < today)
 ```
 
-> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient act, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
+> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on an act that is not stored, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
 
 **Be broken by a rule that no act sets off.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. Its condition and the constraint are both the spec's own statements, so a record the rule applies to and the constraint forbids the rule's effect for is a case the spec leaves unanswered, and the firing would be refused at every tick. The compiler refuses the spec when the compiler finds steps from an empty system that lead to such a firing, and lists the steps. The answer is a condition under which the rule leaves such a record alone, or a constraint under which the record cannot exist. The compiler takes every other constraint over kept records as holding before the firing. Assigning a field or deleting a record that a `never` reads is checked the same way. When the compiler finds such records but no short sequence of steps that leads to them, or cannot tell whether such a record exists, the spec compiles and the compiler says so in a notice.
 
 ```velle refused
-act Order { total: decimal, paid: boolean }
+shape Order as act { total: decimal, paid: boolean }
 shape Cancellation { order: one Order }
 shape CancelledOrder = Order where exists Cancellation for this
-act Shipment { order: one Order }
+shape Shipment as act { order: one Order }
 
 never (Shipment where order is CancelledOrder)
 
@@ -184,8 +184,8 @@ rule CancelUnpaid when UnpaidOrder on Nightly {
 **Contradict a rule.** A rule that an act sets off works within a constraint on stored records. When the rule would leave a record in the forbidden state, the act is turned away at the end of the transaction, and the compiler asks no proof of the rule. A rule that can never fire without leaving such a record contradicts the constraint: every act that fires the rule would be turned away, so the spec is refused.
 
 ```velle refused
-act Account { balance: decimal, suspended: boolean }
-act Suspend { account: one Account }
+shape Account as act { balance: decimal, suspended: boolean }
+shape Suspend as act { account: one Account }
 
 rule ApplySuspend when Suspend {
     account.suspended = true
@@ -198,18 +198,18 @@ never (Account where suspended)
 
 ## 6. A refusal kept as a record
 
-A `never` turns an act away and keeps nothing. Sometimes the caller must read the refusal back, with a reason, as data. Split the transient act into the cases that apply and those that are refused, and let each side's rule record its outcome.
+A `never` turns an act away and keeps nothing. Sometimes the caller must read the refusal back, with a reason, as data. Split the act into the cases that apply and those that are refused, and let each side's rule record its outcome.
 
 ```velle
-act Invoice { due: Date }
+shape Invoice as act { due: Date }
 
-act Issuance { invoice: one Invoice }
+shape Issuance as act { invoice: one Invoice }
 
 shape IssuedInvoice = Invoice where exists Issuance for this {
     frozen due
 }
 
-transient act ChangeDueDate { invoice: one Invoice, newDue: Date, requestKey: text }
+act ChangeDueDate { invoice: one Invoice, newDue: Date, requestKey: text }
 
 shape DueChangeRefusal { invoice: one Invoice, requestedDue: Date, reason: text, requestKey: text }
 
@@ -227,20 +227,20 @@ rule RecordDueChangeRefusal when RefusedDueChange {
 
 - The two refinements are opposites, so every act is answered (§7).
 - `ApplyDueChange` writes `due` only on an invoice that is not issued, so the compiler can prove it never writes the frozen field.
-- The act is transient, so it is sorted once, at its own commit, and cannot drift to the other side as the invoice changes. The same split over a kept act, on state that rules change, draws an advisory: a kept act is re-sorted whenever that state changes, and may fire again on the other side.
+- The act is transient, so it is sorted once, at its own commit, and cannot drift to the other side as the invoice changes. The same split over a stored act, on state that rules change, draws an advisory: a stored act is re-sorted whenever that state changes, and may fire again on the other side.
 - `requestKey` is a value the caller mints per act and the outcome copies, so the caller can find what became of its act. To refuse a resubmission, guard with `not exists (DueChangeRefusal where requestKey == this.requestKey)`. Velle does not check the caller's keys are unique.
 
 Three answers to an act, which are not interchangeable:
 
 | The sentence is about | Write |
 |---|---|
-| data that is wrong on arrival and stays wrong | a constraint on a transient act: `never` or `requires` over the transient act |
+| data that is wrong on arrival and stays wrong | a constraint on an act that is not stored: `never` or `requires` over the act |
 | the situation, which the caller must read back with a reason | a refusal kept as a record, as above |
 | the records the act's handling produces | a constraint on the produced record (§2) |
 
-## 7. Answering every transient act
+## 7. Answering every act
 
-A transient act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the act, or a `never` over it. The compiler proves every act answered when no act can arrive that none of the answers' conditions holds for, however the conditions are written. For example:
+An act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the act, or a `never` over it. The compiler proves every act answered when no act can arrive that none of the answers' conditions holds for, however the conditions are written. For example:
 
 - a rule or a `never` names the bare act;
 - two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do, or `amount > 100` and `amount <= 100`;
@@ -251,9 +251,9 @@ The compiler does not work out a `sum`, a `count`, or whether a record `exists`,
 ```velle
 Verdict is one of "approved", "declined", "error"
 
-act Charge { amount: decimal }
+shape Charge as act { amount: decimal }
 
-transient act ProcessorVerdict { charge: one Charge, outcome: Verdict }
+act ProcessorVerdict { charge: one Charge, outcome: Verdict }
 
 shape Approval { charge: one Charge }
 shape Decline { charge: one Charge, outcome: Verdict }
@@ -272,8 +272,8 @@ Anything else is refused. To refuse for several reasons, write one rule on the o
 ```velle refused
 Outcome is one of "approved", "declined", "error"
 
-act Charge { amount: decimal }
-transient act Review { charge: one Charge, outcome: Outcome }
+shape Charge as act { amount: decimal }
+act Review { charge: one Charge, outcome: Outcome }
 shape Approval { charge: one Charge }
 shape Decline { charge: one Charge }
 
@@ -286,7 +286,7 @@ rule RecordDecline when (Review where outcome == "declined") {
 }
 ```
 
-> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
+> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 ## 8. Who may commit an act
 
@@ -300,7 +300,7 @@ shape Staff { name: text, role: text }
 shape Administrator = Staff where role == "admin"
 shape Pharmacist = Staff where role == "pharmacist"
 
-act Renewal by Administrator as admin { pharmacist: one Staff, expiresOn: Date }
+shape Renewal as act by Administrator as admin { pharmacist: one Staff, expiresOn: Date }
 
 Renewal requires pharmacist to be Pharmacist
 never (Renewal where pharmacist == admin)
@@ -309,8 +309,8 @@ shape LicensedPharmacist = Pharmacist where exists (Renewal where pharmacist == 
 
 shape Lot { number: text }
 
-act Recall by Staff { lot: one Lot, reference: text }
-act ExpireLot { lot: one Lot }
+shape Recall as act by Staff { lot: one Lot, reference: text }
+shape ExpireLot as act { lot: one Lot }
 
 shape Quarantine { lot: one Lot, reason: text, quarantinedBy: one Staff? }
 
@@ -333,7 +333,7 @@ rule LogQuarantine when Quarantine by Staff? {
 - `never (Renewal where pharmacist == admin)` is separation of duty: nobody renews their own licence.
 - `LicensedPharmacist` is a role no permission table could hold: it lapses by itself when the renewal expires.
 - A gate may read any data. A staff member changes a price only for an assigned vendor: `ChangePrice requires exists (VendorAssignment where staff == this.actor and vendor == this.product.vendor)`. Inside the nested `where`, the act's own fields are reached through `this`.
-- The actor is a fact of the commit: never in the committer's input, never assigned. A kept act stores it, so `renewal.admin` reads it later. A transient act's rules copy it into a field, as `quarantinedBy: actor` does.
+- The actor is a fact of the commit: never in the committer's input, never assigned. A stored act stores it, so `renewal.admin` reads it later. An unstored act's rules copy it into a field, as `quarantinedBy: actor` does.
 - `actor` is in scope in the act's own constraints, refinements, derived properties, and rules over the act. A rule over a record the transaction produced declares `by Staff` in its header. When some path to the rule starts at an act without `by`, a tick, or `after commit`, the actor may be absent and the clause is `by Staff?`. `ExpireLot` has no `by`, so `LogQuarantine` says `by Staff?`.
 - A rule behind `after commit` or on a schedule may not declare `by`; nobody is asking. It reads the stored actor, `this.actor` or `this.request.actor`.
 - There is no system identity. A job that commits a gated act is a record of the actor shape with a role of its own, provided by the engineer. "The user, or system" is `if actor is some then actor.name else "system"`.
@@ -344,7 +344,7 @@ rule LogQuarantine when Quarantine by Staff? {
 
 ```velle refused
 shape Staff { name: text }
-act Recall by Staff? { reference: text }
+shape Recall as act by Staff? { reference: text }
 ```
 
 > an act's actor is never absent: an act declared `by` takes one at every commit, and an act without `by` has none, found LIDENT('by')
@@ -353,7 +353,7 @@ A field named like the bound actor is refused until `as` names the actor:
 
 ```velle refused
 shape Staff { name: text, visible to anyone }
-act Recall by Staff {
+shape Recall as act by Staff {
     reference: text
     actor: text
     visible to anyone
@@ -397,7 +397,7 @@ shape Product {
 - `visible to anyone` makes a record or field public.
 - `visible to Staff` at the top is the default for every shape with no clause of its own. A shape's own clauses replace the default.
 - A derived property is calculated from every input, whoever asks. `margin` is computed from a cost the viewer may not see, which is why it carries its own clause.
-- The clause goes on a base shape. A refinement is seen by whoever sees its base. A transient act is never read and needs none.
+- The clause goes on a base shape. A refinement is seen by whoever sees its base. An act that is not stored is never read and needs none.
 - Visibility applies only when data is read: a query returns what the viewer may see, a fetch of a hidden record returns nothing, hidden fields come back absent. No rule, derived property, or constraint depends on who is reading; a `never` may read a field the actor cannot see.
 
 **Refused.** Once a spec has any `by` or `visible to`, a readable shape with no clause and no default:
@@ -409,7 +409,7 @@ shape Staff {
     visible to anyone
 }
 shape Manager = Staff where role == "manager"
-act Refund by Manager { amount: decimal }
+shape Refund as act by Manager { amount: decimal }
 ```
 
 > [V32] 'Refund' declares no visibility, and this spec has authorization — say who may see it: a `visible to <Shape> [where ...]` clause in its body, `visible to anyone` for a public one, or a spec-wide `visible to <Shape>` at the top of the spec

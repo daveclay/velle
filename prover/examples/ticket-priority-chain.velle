@@ -21,13 +21,13 @@
 --   refire is deeper than a fixed depth) is an honest answer from a checker with
 --   limits, but it is not the correct answer. ERROR would be a false alarm.
 
-act Ticket {
+shape Ticket as act {
     title: text
     parent: one Ticket?
     priority: integer
 }
 
-transient act Escalate {
+act Escalate {
     ticket: one Ticket
     priority: integer
 }

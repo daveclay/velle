@@ -3,13 +3,13 @@
 -- It is the case for the transaction run of this project: ApplyPayment leaves an invoice paid and not settled, that invoice enters PaidUnsettled
 -- at the same commit, and Settle fires inside the same transaction, so the constraint is read after both rules.
 
-act Invoice {
+shape Invoice as act {
     total: decimal                    -- what the invoice asks for
     paid: decimal initially 0         -- what has been paid so far
     settled: boolean initially false  -- set once the invoice is paid in full
 }
 
-act Payment {
+shape Payment as act {
     invoice: one Invoice              -- the invoice the payment is for
     amount: decimal                   -- what it pays
 }

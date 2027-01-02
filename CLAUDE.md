@@ -250,7 +250,7 @@ default and are not applied back over existing choices without his say.
 - A `never` or a `requires` declares a constraint. The system's state
   changes only through an act or a scheduled tick, and every constraint is
   checked inside the transaction that the act or the tick starts. The docs
-  name two kinds, a constraint on a transient act and a constraint on
+  name two kinds, a constraint on an act that is not stored and a constraint on
   stored records; use those words. In the compiler's code the constraint on
   stored records is `StoredRecordConstraint` where a name must tell the
   kinds apart, and the compiler's `Invariant` keeps its own meaning (Dave,

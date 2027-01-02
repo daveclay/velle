@@ -21,23 +21,23 @@
 
 -- A customer may keep a card on file, and the card may carry a billing
 -- contact. Support can put a new card on file at any time.
-act Contact {
+shape Contact as act {
     name: text
     email: text
 }
 
-act Card {
+shape Card as act {
     number: text
     expiresOn: Date
     billingContact: one Contact?
 }
 
-act Customer {
+shape Customer as act {
     name: text
     card: one Card?
 }
 
-transient act CardUpdate {
+act CardUpdate {
     customer: one Customer
     card: one Card
 }
@@ -56,7 +56,7 @@ rule ApplyCardUpdate when CardUpdate {
 -- there is no attempt to read.
 -- Placing the order is the input; the order record carries the commit-stamped
 -- `placedOn` on the rule-created side (V21).
-transient act PlaceOrder {
+act PlaceOrder {
     customer: one Customer
     amount: decimal
     dueBy: Date
@@ -117,7 +117,7 @@ shape ChargeAttempt {
 -- `respondedOn`.
 Verdict is one of "approved", "declined", "error"
 
-transient act ProcessorVerdict {
+act ProcessorVerdict {
     attempt: one ChargeAttempt
     outcome: Verdict
 }
@@ -278,10 +278,10 @@ rule ShipOrder when ReadyToShip on Nightly {
 -- The address on a ready order can't be edited — the request is refused with
 -- the reason on record. The act itself is not kept. What
 -- is kept is the outcome, which says which order and which address.
--- velle: rejection as data over a `transient` act (Reference §4). The two
+-- velle: rejection as data over an act that is not stored (Reference §4). The two
 -- conditions are read once, as the act arrives, so a change applied today is
 -- not refused tomorrow when the order becomes ready
-transient act ChangeShippingAddress {
+act ChangeShippingAddress {
     order: one Order
     newAddress: text
 }
@@ -318,7 +318,7 @@ rule RecordAddressRefusal when RefusedAddressChange {
 
 -- A refund is an act with consequences read off the numbers: it can push a
 -- settled order back out of settlement, and the reversal is worth noticing.
-transient act IssueRefund {
+act IssueRefund {
     order: one Order
     amount: decimal
 }
@@ -346,7 +346,7 @@ rule NoteSettlementReversal when leaving SettledOrder {
 
 -- Support can force a fresh charge — say, after refunding a mistaken order —
 -- which drives a second settlement episode end-to-end.
-transient act ManualCharge {
+act ManualCharge {
     order: one Order
 }
 
@@ -368,7 +368,7 @@ shape OverdueOrder = UnpaidOrder where dueBy < today
 -- stands.
 -- velle: duration addition (`today + 14 days`); the suppression artifact —
 -- one rule creates it, an unrelated rule's guard reads it negatively
-transient act ExtensionRequest {
+act ExtensionRequest {
     order: one Order
 }
 

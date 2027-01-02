@@ -4,10 +4,10 @@ A rule changes a stored value by assigning to it. The new value replaces the old
 
 ## Writing an assignment
 
-A customer sends in a corrected email address, and the business wants the customer record to show the new address from then on. From `examples/billing/billing.velle`, where `CorrectEmail` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act), which is not stored:
+A customer sends in a corrected email address, and the business wants the customer record to show the new address from then on. From `examples/billing/billing.velle`, where `CorrectEmail` is an [act](Reference-04-State-and-commits#acts-that-are-not-stored-act), which is not stored:
 
 ```
-transient act CorrectEmail {
+act CorrectEmail {
     customer: one Customer
     corrected: text
 }
@@ -38,16 +38,16 @@ To assign the same field on every member of a collection, see "Committing and as
 A library asks to flag every loan of a member that fell due before a date the act names. From `compiler/src/test/kotlin/velle/rules/FilteredAssignmentTest.kt`:
 
 ```
-act Member { name: text }
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     renewals: integer initially 0
     flagged: boolean initially false
 }
 
-transient act FlagLate {
+act FlagLate {
     member: one Member
     before: Date
 }
@@ -111,7 +111,7 @@ shape CorrectEmail {
 }
 ```
 
-Write the rule instead, as in the first example. Committing a record already stores it, so a rule is needed only when the commit has a further consequence, and the rule's name says what that is. A [transient act](Reference-04-State-and-commits#transient-acts-transient-act) is not stored, so it does nothing without a rule.
+Write the rule instead, as in the first example. Committing a record already stores it, so a rule is needed only when the commit has a further consequence, and the rule's name says what that is. An [act that is not stored](Reference-04-State-and-commits#acts-that-are-not-stored-act) does nothing without a rule.
 
 ## The ledger alternative
 
@@ -146,11 +146,11 @@ A rule body may contain three kinds of statement: an assignment, the creation of
 A marketplace lets a seller discard a draft listing. The listing is removed, and the business keeps a note of what was discarded and why. From `examples/moderation/moderation.velle`:
 
 ```
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required    -- required at creation; absent once the seller is deleted
     isDraft: boolean initially true
@@ -158,7 +158,7 @@ act Listing {
 
 shape Draft = Listing where isDraft
 
-transient act DiscardDraft {
+act DiscardDraft {
     listing: one Listing
     reason: text
 }
@@ -176,7 +176,7 @@ rule ApplyDiscard when (DiscardDraft where listing is Draft) {
 ```
 
 - `seller: one Seller? initially required` means a listing must name a seller when created, but the field becomes absent if that seller is later deleted. No rule writes the field; it goes absent on its own.
-- `DiscardDraft` is a transient act: the act itself is not stored.
+- `DiscardDraft` is an act that is not stored: the act itself is not stored.
 - `DiscardRecord` is what the business keeps. It copies the title, because the listing will not exist to point at.
 - `ApplyDiscard` fires only for a draft. It creates the record from the listing's title, then deletes the listing, in one commit.
 
@@ -195,17 +195,17 @@ Delete current-state records such as a `Customer` or a `Listing`. Records of som
 A delete whose path goes through a collection deletes every record of the collection, in the one commit. "When a seller closes, the seller's listings go too":
 
 ```
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     price: integer
     seller: one Seller? initially required    -- required at creation; absent once the seller is deleted
 }
 
-transient act CloseSeller {
+act CloseSeller {
     seller: one Seller
 }
 
@@ -226,12 +226,12 @@ When a user asks to delete a record that other records point at, there are two a
 "A seller who is still owed money cannot close their account." From `examples/moderation/moderation.velle`:
 
 ```
-act Payout {
+shape Payout as act {
     seller: one Seller
     amount: integer
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 
@@ -259,18 +259,18 @@ A rule that runs on a schedule has no act to turn away. Its condition must leave
 A rule on a schedule that deletes through a collection leaves the held records alone with its filter. A marketplace sweeps a retiring seller's drafts every night, but keeps a draft that a buyer has disputed. From `examples/moderation/moderation.velle`:
 
 ```
-act Seller {
+shape Seller as act {
     name: text
     retiring: boolean initially false
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required    -- gives each Seller the collection listings
     isDraft: boolean initially true
 }
 
-act Dispute {
+shape Dispute as act {
     listing: one Listing                      -- required, so a disputed listing is held
     reason: text
 }
@@ -291,7 +291,7 @@ rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
 An act may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
 
 ```
-transient act HandOverAndClose {
+act HandOverAndClose {
     payout: one Payout
     departing: one Seller
     successor: one Seller
@@ -316,7 +316,7 @@ rule ApplyHandOver when HandOverAndClose {
 - **Rejects** two assignments to the same field whose triggers could fire from one commit, unless it proves their conditions never hold for one record, however they are written: `amount > 100` and `amount < 101` never do. It names both rules, and either a record that fires both or the expression it does not work out ([checks.md, V1](checks#v1--one-writer-disjointness)). Two rules that one act fires for two different parts are not rejected. An act whose parts ask for different values is refused when it arrives ([§6](Reference-06-Relationships#when-two-parts-of-an-act-change-the-same-record)).
 - **Rejects** an assignment in a shape body.
 - **Rejects** assigning a value of another type than the field's, `note.locked = 5` on a `boolean`, and assigning a value that may be absent by declaration to a required field, naming the `is some` test to write or the `?` to declare ([checks.md, F2](checks#f2--type-checking)).
-- **Rejects** a `delete` whose target is a value or a transient act, a filter on a delete of one record, two deletes of one record in one rule body, and a body that both assigns a field of a record and deletes the record. Two rules that one commit sets off, one deleting records of a shape and the other writing or deleting records of the same shape, are rejected unless the compiler proves that the two never name one record. The exception is a rule on an act beside a rule on one of its parts, or rules on two parts, where the act is refused when it arrives ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
+- **Rejects** a `delete` whose target is a value or an act that is not stored, a filter on a delete of one record, two deletes of one record in one rule body, and a body that both assigns a field of a record and deletes the record. Two rules that one commit sets off, one deleting records of a shape and the other writing or deleting records of the same shape, are rejected unless the compiler proves that the two never name one record. The exception is a rule on an act beside a rule on one of its parts, or rules on two parts, where the act is refused when it arrives ([checks.md, V23](checks#v23--delete-statement-legality-coarse)).
 - **Rejects** a rule on a schedule, or behind `after commit`, that deletes a record a required `one` link can point at, unless the rule's own condition says `is not held`, the filter of a delete through a collection names a refinement of the records that are not held, or the rule deletes the pointing record as well. Links that let go need nothing. There is no cascade. It also rejects a rule that deletes the record a required link points at while keeping the record that holds the link, `delete payout.seller`, since every act that fires the rule would be turned away ([checks.md, V24](checks#v24--referential-completeness-coarse)).
 - **Rejects** a delete when a `not exists` guard or a singular `(Shape for ...)` read depends on the deleted shape, unless the deleting rule's condition provably excludes those records. When the compiler cannot tell, the delete is rejected ([checks.md, V25](checks#v25--existence-dependency-coarse)). A delete by a rule on a schedule, or behind `after commit`, is also rejected when a `never` forbids the delete for a record the rule applies to ([V26](checks#v26--deleters-join-never-induction)).
 - **Rejects** a delete that could reach a record in an `undeletable` refinement. The usual fix is to trigger the deleting rule on the deletable subset, as `ApplyDiscard` does with `Draft` ([checks.md, V27](checks#v27--the-deletion-gate)).

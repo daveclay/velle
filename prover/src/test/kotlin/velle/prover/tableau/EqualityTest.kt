@@ -190,7 +190,7 @@ class EqualityTest {
               email: text unique
               identityId: text unique
             }
-            transient act Hire { email: text
+            act Hire { email: text
                                  identityId: text }
             rule RecordHire when Hire { Staff from { email: email, identityId: identityId } }
             """,

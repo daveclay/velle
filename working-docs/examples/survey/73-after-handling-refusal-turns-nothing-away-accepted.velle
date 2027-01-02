@@ -11,12 +11,12 @@
 -- has what it needs to see that, and says nothing.
 -- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
-act Prescription {
+shape Prescription as act {
     drugName: text
     remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
 }
 
-transient act FillPrescription {      -- the request to fill; it is not stored
+act FillPrescription {      -- the request to fill; it is not stored
     prescription: one Prescription
     quantity: integer
 }

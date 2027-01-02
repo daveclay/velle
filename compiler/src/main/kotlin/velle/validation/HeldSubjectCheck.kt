@@ -5,7 +5,7 @@ import velle.*
 // ── F2: the subject of `is held` (Reference §10) ─────────────────────────
 //
 // `x is held` asks whether a required reference points at `x` (V24), so
-// `x` must be one record of a kept shape: a transient act is never held.
+// `x` must be one record of a kept shape: an act that is not stored is never held.
 
 /** `x is held` asks whether a required reference points at `x`, so `x` is one record of a kept shape (Reference §10). */
 internal fun Validator.checkHeldSubject(test: IsExpr, scope: String) {

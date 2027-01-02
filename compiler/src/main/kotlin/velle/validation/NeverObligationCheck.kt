@@ -10,7 +10,7 @@ import velle.*
 // constraint where the transaction closes and turns the act away. A rule
 // that fires without an act has no act to turn away, so the prover is
 // asked whether the rule applies to a record the constraint forbids its
-// assignment for (NeverProofs.kt). A refusal, over transient acts only, asks
+// assignment for (NeverProofs.kt). A refusal, over unstored acts only, asks
 // nothing of the rules: it binds its act when the act arrives.
 
 internal fun Validator.checkNevers() {

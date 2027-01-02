@@ -9,7 +9,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A refusal, a `never` or `requires` over transient acts only, is read when its act arrives, before any rule of
+ * A refusal, a `never` or `requires` over unstored acts only, is read when its act arrives, before any rule of
  * the act runs (Reference §21; `findDoorNevers`). No refusal is read where the transaction closes, one that reads
  * `is held` included. These tests list the refusals of the example specs by the moment each is read, and run a
  * hand-over written with `is held` and without.
@@ -53,11 +53,11 @@ class RefusalsReadWhereTheTransactionClosesTest {
     @Test
     fun `the rule graph's edges name no rule for a rule written over a request itself`() {
         val model = Model(Parser.parse("""
-            act Prescription { drugName: text, quantity: integer }
-            transient act FillPrescription { prescription: one Prescription, quantity: integer }
+            shape Prescription as act { drugName: text, quantity: integer }
+            act FillPrescription { prescription: one Prescription, quantity: integer }
             shape Fill { prescription: one Prescription, quantity: integer }
             rule RecordFill when FillPrescription { Fill from { prescription: prescription, quantity: quantity } }
-            transient act CorrectEntry { prescription: one Prescription, quantity: integer }
+            act CorrectEntry { prescription: one Prescription, quantity: integer }
             rule ApplyCorrection when CorrectEntry { prescription.quantity = quantity }
         """.trimIndent()))
         assertEquals(emptyList(), RuleGraphGen.mayFire(model, KindCatalog(model)))
@@ -70,12 +70,12 @@ class RefusalsReadWhereTheTransactionClosesTest {
     private fun idOfAccepted(result: CommitResult): Long = assertIs<CommitResult.Accepted>(result).id
 
     private fun fillingAPrescription(constraintsAndRule: String) = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             remaining: integer
         }
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -104,9 +104,9 @@ class RefusalsReadWhereTheTransactionClosesTest {
     // ── a hand-over written with `is held` ──
 
     private val handOverWithoutItsRule = """
-        act Employee { name: text }
-        act Shop { name: text, manager: one Employee }
-        transient act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
+        shape Employee as act { name: text }
+        shape Shop as act { name: text, manager: one Employee }
+        act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
         never (ReplaceManager where departing is held)
     """.trimIndent()
 
@@ -164,9 +164,9 @@ class RefusalsReadWhereTheTransactionClosesTest {
     @Test
     fun `with no is held sentence a rule that deletes a held record compiles, and the runtime turns away the request that would leave the shop pointing at a record that is gone`() {
         val deleteWithNothingAsked = """
-            act Employee { name: text }
-            act Shop { name: text, manager: one Employee }
-            transient act DismissManager { departing: one Employee }
+            shape Employee as act { name: text }
+            shape Shop as act { name: text, manager: one Employee }
+            act DismissManager { departing: one Employee }
             rule ApplyDismissal when DismissManager {
                 delete departing
             }

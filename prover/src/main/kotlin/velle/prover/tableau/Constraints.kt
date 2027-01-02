@@ -39,7 +39,7 @@ import velle.prover.conditions.unresolvedReasons
  * at that moment.
  *
  * Velle decides the conditions about a shape at the moment when every constraint about the shape holds: a constraint on
- * a transient act is checked once, when the act arrives, and a constraint on stored records, which is a constraint over a kept shape,
+ * an act that is not stored is checked once, when the act arrives, and a constraint on stored records, which is a constraint over a kept shape,
  * holds at the end of every transaction. The only weaker moment is between two commits inside one transaction, where a rule may have
  * changed what a constraint reads and the constraint may be broken for a while.
  */

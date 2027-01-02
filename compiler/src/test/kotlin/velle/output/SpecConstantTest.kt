@@ -11,7 +11,7 @@ class SpecConstantTest {
     @Test
     fun `a text literal with pieces survives the embedded spec text`() {
         val src = Codegen.generate("""
-            act SkuFamily {
+            shape SkuFamily as act {
                 prefix: text
                 skuPattern: Regex
             }

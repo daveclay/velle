@@ -1,5 +1,5 @@
 -- A rule creating a shape other shapes take, which has no records of its own.
-act Site {
+shape Site as act {
     name: text unique
 }
 
@@ -7,11 +7,11 @@ shape Dated {
     due: Date
 }
 
-act SiteVisit is Dated {
+shape SiteVisit is Dated as act {
     site: one Site
 }
 
-act PlotInspection is Dated {
+shape PlotInspection is Dated as act {
     site: one Site
 }
 

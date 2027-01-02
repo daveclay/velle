@@ -25,7 +25,7 @@ sealed interface Replayed {
 object Replay {
 
     fun of(model: Model, example: Example, conditions: List<Condition>): Replayed {
-        // a record of a transient act is gone once the commit that made it closes, and the conditions are read after
+        // a record of an act that is not stored is gone once the commit that made it closes, and the conditions are read after
         val system = VelleSystem(model.withEveryActKept, startTime = example.now ?: DEFAULT_MOMENT, zone = example.zone)
         return system.scope {
             val handles = madeRecords(system, example)

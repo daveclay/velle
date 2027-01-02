@@ -34,7 +34,7 @@ class PartialKeyPathProbeTest {
     private val spec = """
         shape Region { name: text  flagged: boolean }
         shape Account { region: one Region? }
-        act Charge { account: one Account }
+        shape Charge as act { account: one Account }
         shape Invoice { account: one Account  overdue: boolean }
         rule FlagOnCharge when (Charge where account.region is some) { this.account.region.flagged = true }
         rule FlagOverdue when (Invoice where overdue) on Nightly { this.account.region.flagged = true }

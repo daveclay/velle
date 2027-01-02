@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
 class MemoryStoreTest {
 
     private val spec = """
-        act Account { owner: text, balance: decimal initially 0 }
-        act Deposit { account: one Account, amount: decimal }
+        shape Account as act { owner: text, balance: decimal initially 0 }
+        shape Deposit as act { account: one Account, amount: decimal }
         rule ApplyDeposit when Deposit { account.balance = account.balance + amount }
     """.trimIndent()
 
@@ -77,7 +77,7 @@ class MemoryStoreTest {
     }
 
     private val bookings = """
-        act BookNow { slot: text }
+        shape BookNow as act { slot: text }
         shape Reservation { slot: text }
         never (Reservation where exists (Reservation as other where other.slot == this.slot and not (other == this)))
         rule ApplyBooking when BookNow { Reservation from { slot: slot } }
@@ -149,16 +149,16 @@ class MemoryStoreTest {
     }
 
     private val pointedAtSpec = """
-        act Seller { name: text }
-        act Post { title: text }
-        act Photo { caption: text }
+        shape Seller as act { name: text }
+        shape Post as act { title: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Listing { title: text, seller: one Seller? initially required }
-        act Bookmark { label: text, target: one Content? }
-        act Shelf { label: text, sellers: many Seller }
-        transient act CloseAccount { seller: one Seller }
+        shape Listing as act { title: text, seller: one Seller? initially required }
+        shape Bookmark as act { label: text, target: one Content? }
+        shape Shelf as act { label: text, sellers: many Seller }
+        act CloseAccount { seller: one Seller }
         rule ApplyClose when CloseAccount { delete seller }
-        transient act RemovePost { post: one Post }
+        act RemovePost { post: one Post }
         rule ApplyRemovePost when RemovePost { delete post }
     """.trimIndent()
 

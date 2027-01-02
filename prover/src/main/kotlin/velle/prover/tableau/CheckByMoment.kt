@@ -8,7 +8,7 @@ import velle.Model
  * A place where a condition is used, which decides the [Moment] at which the condition is looked at.
  *
  * Velle keeps a constraint on stored records true at the end of every transaction, and between two commits of one transaction
- * only the constraints that no rule can move stay true. A constraint on a transient act is checked once, when the act arrives.
+ * only the constraints that no rule can move stay true. A constraint on an act that is not stored is checked once, when the act arrives.
  * A question about a condition is therefore only meaningful together with the place where the condition is used.
  */
 enum class UseSite(val moment: Moment, val description: String) {
@@ -50,11 +50,11 @@ data class CheckedItem(
 /**
  * Whether the state that a rule fired on a commit reads is a settled state, because the input sets the rule off directly.
  * The rule is about an act or a part that arrives with the act, and no other rule can bring a record into the rule's condition later:
- * a refinement of a transient act is decided once, when the act arrives, and a refinement of a kept act counts only when no rule can move
+ * a refinement of an act that is not stored is decided once, when the act arrives, and a refinement of a kept act counts only when no rule can move
  * what the refinement reads. Every other rule that fires on a commit reads a state between commits.
  */
 internal fun commitReadsBooks(model: Model, movement: ConstraintMovement, bases: Set<String>, trigger: Condition): Boolean {
-    // A transient act, and a part that arrives with one, is never in the state, so a refinement of it is decided once, when the act arrives.
+    // An unstored act, and a part that arrives with one, is never in the state, so a refinement of it is decided once, when the act arrives.
     if (bases.all { it in model.transients }) return true
     val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
     if (bases.any { it !in arrivals }) return false

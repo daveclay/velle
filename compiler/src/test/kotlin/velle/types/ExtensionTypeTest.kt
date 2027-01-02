@@ -118,24 +118,24 @@ class ExtensionTypeTest {
 
     @Test
     fun `a registered type is in scope under its own name with nothing declared`() {
-        assertEquals(emptyList(), diags("act Note { label: Badge }"))
+        assertEquals(emptyList(), diags("shape Note as act { label: Badge }"))
     }
 
     @Test
     fun `a name two libraries register needs a uses line to pick one`() {
-        val m = messages("act Account { balance: Price }")
+        val m = messages("shape Account as act { balance: Price }")
         assertTrue("'Price' names 2 registered types ('velle.test.Price', 'velle.testalt.Price')" in m, m)
         assertTrue("add `uses <one of them>`" in m, m)
-        assertEquals(emptyList(), diags("uses velle.test.Price\nact Account { balance: Price }"))
-        assertEquals(emptyList(), diags("uses velle.testalt.Price\nact Account { balance: Price }"))
+        assertEquals(emptyList(), diags("uses velle.test.Price\nshape Account as act { balance: Price }"))
+        assertEquals(emptyList(), diags("uses velle.testalt.Price\nshape Account as act { balance: Price }"))
     }
 
     @Test
     fun `uses as renames the type and frees its name for a shape`() {
         val spec = """
             uses velle.test.Badge as Label
-            act Badge { note: text }
-            act Note { label: Label, tag: one Badge }
+            shape Badge as act { note: text }
+            shape Note as act { label: Label, tag: one Badge }
         """.trimIndent()
         assertEquals(emptyList(), diags(spec), messages(spec))
         val m = Model(Parser.parse(spec))
@@ -144,20 +144,20 @@ class ExtensionTypeTest {
 
     @Test
     fun `a shape sharing a registered type's name is E1 with the uses line to write`() {
-        val m = messages("act Badge { label: text }")
+        val m = messages("shape Badge as act { label: text }")
         assertTrue("'Badge' is both a shape in this spec and the registered type 'velle.test.Badge'" in m, m)
         assertTrue("add `uses velle.test.Badge as <Name>`" in m, m)
     }
 
     @Test
     fun `an unknown name in type position is F1, and a shape there is told to write one or many`() {
-        val m1 = messages("act Account { balance: Dollars }")
+        val m1 = messages("shape Account as act { balance: Dollars }")
         assertTrue("no builtin or registered type is named 'Dollars'" in m1, m1)
-        val m2 = messages("act Customer { name: text }\nact Account { owner: Customer }")
+        val m2 = messages("shape Customer as act { name: text }\nshape Account as act { owner: Customer }")
         assertTrue("'Customer' is a shape; a field holding a record is `one Customer` or `many Customer`" in m2, m2)
-        val m3 = messages("act Account { label: one Badge }")
+        val m3 = messages("shape Account as act { label: one Badge }")
         assertTrue("'Badge' is a registered type, not a shape; a field of it is `label: Badge`" in m3, m3)
-        val m4 = messages("uses velle.finance.Price\nact Account { balance: Price }")
+        val m4 = messages("uses velle.finance.Price\nshape Account as act { balance: Price }")
         assertTrue("`uses velle.finance.Price`: no registered type or function has that name; the registry has 'velle.test.Price', 'velle.testalt.Price'" in m4, m4)
     }
 
@@ -167,47 +167,47 @@ class ExtensionTypeTest {
 
     @Test
     fun `an ordering comparison, max, min, and a selector on an unordered type are E3 naming the Kotlin class`() {
-        val lt = messages("act Note { label: Badge }\nnever (Note where label < \"a\")")
+        val lt = messages("shape Note as act { label: Badge }\nnever (Note where label < \"a\")")
         assertTrue("'Badge' (velle.ext.TestBadge) declares no ordering, so '<' is not defined on it" in lt, lt)
-        val mx = messages("act Note { label: Badge, other: Badge, top: Badge initially \"x\" }\nrule Top when Note { top = max(label, other) }")
+        val mx = messages("shape Note as act { label: Badge, other: Badge, top: Badge initially \"x\" }\nrule Top when Note { top = max(label, other) }")
         assertTrue("declares no ordering, so 'max' is not defined on it" in mx, mx)
-        val by = messages("act Note { label: Badge }\nact Board { latestNote: one Note? }\nrule Pick when Board { latestNote = latest(Note by label) }")
+        val by = messages("shape Note as act { label: Badge }\nshape Board as act { latestNote: one Note? }\nrule Pick when Board { latestNote = latest(Note by label) }")
         assertTrue("'Badge' (velle.ext.TestBadge) declares no ordering, so 'Note.label' cannot order a selector" in by, by)
-        assertEquals(emptyList(), diags("act Note { label: Badge }\nnever (Note where label == \"spam\")"))
+        assertEquals(emptyList(), diags("shape Note as act { label: Badge }\nnever (Note where label == \"spam\")"))
     }
 
     @Test
     fun `arithmetic on a type with no such operator line is E3`() {
-        val m = messages("act Note { label: Badge, other: Badge, both: Badge initially \"x\" }\nrule Join when Note { both = label + other }")
+        val m = messages("shape Note as act { label: Badge, other: Badge, both: Badge initially \"x\" }\nrule Join when Note { both = label + other }")
         assertTrue("no type declares 'Badge + Badge'; 'Badge' (velle.ext.TestBadge) is where to declare it" in m, m)
-        val m2 = messages(money + "act Account { balance: Price initially 0 }\nact Fee { account: one Account }\nrule Halve when Fee { account.balance = account.balance / 2 }")
+        val m2 = messages(money + "shape Account as act { balance: Price initially 0 }\nshape Fee as act { account: one Account }\nrule Halve when Fee { account.balance = account.balance / 2 }")
         assertTrue("'Price' (velle.ext.TestMoney) declares no '/' taking a constant on the right" in m2, m2)
     }
 
     @Test
     fun `sum over a type with no sum is E3`() {
-        val m = messages("uses velle.testalt.Price\nact Bank { name: text }\nact Account { bank: one Bank, balance: Price }\nshape Busy = Bank where sum(accounts, balance) == 0")
+        val m = messages("uses velle.testalt.Price\nshape Bank as act { name: text }\nshape Account as act { bank: one Bank, balance: Price }\nshape Busy = Bank where sum(accounts, balance) == 0")
         assertTrue("'Price' (velle.ext.OtherMoney) declares no sum" in m, m)
     }
 
     @Test
     fun `a constant takes the type of the other operand and is read at compile time`() {
-        assertEquals(emptyList(), diags(money + "act Account { balance: Price initially 0 }\nnever (Account where balance < 0)"))
-        val m = messages(money + "act Account { balance: Price initially 0 }\nnever (Account where balance < 0.125)")
+        assertEquals(emptyList(), diags(money + "shape Account as act { balance: Price initially 0 }\nnever (Account where balance < 0)"))
+        val m = messages(money + "shape Account as act { balance: Price initially 0 }\nnever (Account where balance < 0.125)")
         assertTrue("'Price' (velle.ext.TestMoney) rejects this constant: 0.125 has more than two decimal places" in m, m)
-        val t = messages(money + "act Account { balance: Price initially 0 }\nnever (Account where balance == \"ten\")")
+        val t = messages(money + "shape Account as act { balance: Price initially 0 }\nnever (Account where balance == \"ten\")")
         assertTrue("reads no text constant" in t, t)
-        val init = messages(money + "act Account { balance: Price initially \"zero\" }")
+        val init = messages(money + "shape Account as act { balance: Price initially \"zero\" }")
         assertTrue("'Account.balance initially'" in init || "reads no text constant" in init, init)
     }
 
     @Test
     fun `the operator table types a constant, times a number stays a number, plus a constant reads as the type`() {
         val spec = money + """
-            act Account { balance: Price initially 0 }
-            act Bonus { account: one Account }
+            shape Account as act { balance: Price initially 0 }
+            shape Bonus as act { account: one Account }
             rule Double when Bonus { account.balance = account.balance * 2 }
-            act Tip { account: one Account }
+            shape Tip as act { account: one Account }
             rule AddTen when Tip { account.balance = account.balance + 10 }
         """.trimIndent()
         assertEquals(emptyList(), diags(spec), messages(spec))
@@ -215,37 +215,37 @@ class ExtensionTypeTest {
 
     @Test
     fun `two different types never meet, and a builtin never lands in an extension field`() {
-        val cmp = messages(money + "act Account { balance: Price, label: Badge }\nnever (Account where balance == label)")
+        val cmp = messages(money + "shape Account as act { balance: Price, label: Badge }\nnever (Account where balance == label)")
         assertTrue("compares a 'Price' (velle.ext.TestMoney) with a 'Badge' (velle.ext.TestBadge), two different types" in cmp, cmp)
-        val asg = messages(money + "act Account { balance: Price initially 0, count: integer }\nact Fix { account: one Account }\nrule Fix when Fix { account.balance = account.count }")
+        val asg = messages(money + "shape Account as act { balance: Price initially 0, count: integer }\nshape Fix as act { account: one Account }\nrule Fix when Fix { account.balance = account.count }")
         assertTrue("assigns 'account.count' to a field of 'Price' (velle.ext.TestMoney)" in asg, asg)
     }
 
     @Test
     fun `V8 reads the operator's fold facts`() {
         // `+` on Price commutes (declared) and is not idempotent: a scheduled fold passes the ordering leg
-        val commuting = messages(money + "act Account { balance: Price initially 0, fee: Price }\nrule Charge when Account on Nightly { balance = balance - fee }")
+        val commuting = messages(money + "shape Account as act { balance: Price initially 0, fee: Price }\nrule Charge when Account on Nightly { balance = balance - fee }")
         assertTrue("the records one run handles have no order" !in commuting, commuting)
         // `*` on Price declares neither: a scheduled fold is refused as order-dependent
-        val notCommuting = messages(money + "act Account { balance: Price initially 0 }\nrule Grow when Account on Nightly { balance = balance * 2 }")
+        val notCommuting = messages(money + "shape Account as act { balance: Price initially 0 }\nrule Grow when Account on Nightly { balance = balance * 2 }")
         assertTrue("the records one run handles have no order" in notCommuting, notCommuting)
     }
 
     // ── the worked Price (D6) in memory ──────────────────────────────────────
 
     private val bank = money + """
-        act Customer { name: text }
-        act Account {
+        shape Customer as act { name: text }
+        shape Account as act {
             owner: one Customer
             balance: Price initially 0
             tags: many Badge
         }
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             amount: Price
         }
         rule ApplyDeposit when Deposit { account.balance = account.balance + amount }
-        act Withdrawal {
+        shape Withdrawal as act {
             account: one Account
             amount: Price
         }
@@ -253,7 +253,7 @@ class ExtensionTypeTest {
         never (Deposit where amount <= 0)
         never (Withdrawal where amount <= 0)
         shape Overdrawn = Account where balance < 0
-        act Statement { customer: one Customer, total: Price initially 0, largest: Price initially 0 }
+        shape Statement as act { customer: one Customer, total: Price initially 0, largest: Price initially 0 }
         rule Total when Statement {
             total = sum(customer.accounts, balance)
             largest = max(sum(customer.accounts, balance), 1)

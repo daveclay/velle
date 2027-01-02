@@ -17,19 +17,22 @@ import kotlin.test.assertTrue
 class PartsNamingOneRecordTest {
 
     /** A shop whose orders are revised by one act; [act] opens the act, and [rest] holds its parts and the rules. */
-    private fun shop(act: String, rest: String, itemFields: String = "quantity: integer", actKind: String = "transient act") = """
-        act Order { customerName: text } with orderItems
+    private fun shop(act: String, rest: String, itemFields: String = "quantity: integer", stored: Boolean = false) = """
+        shape Order as act { customerName: text } with orderItems
         shape OrderItem {
             order: one Order
             $itemFields
         }
         shape OrderRevision { order: one Order }
         rule RecordRevision when ReviseOrder { OrderRevision from { order: order } }
-        $actKind ReviseOrder {
+        ${if (stored) "shape ReviseOrder as act" else "act ReviseOrder"} {
             order: one Order
             $act
-        $rest
+        ${if (stored) rest else rest.replace(partDeclaration, "transient shape $1 {")}
     """.trimIndent()
+
+    /** A shape that points back at the act, which arrives with the act and is stored only when the act is. */
+    private val partDeclaration get() = Regex("""(?<!transient )shape (\w+) \{(?=\s*reviseOrder: one ReviseOrder)""")
 
     private val changedItem = "shape ChangedItem { reviseOrder: one ReviseOrder, item: one OrderItem, quantity: integer }"
     private val removedItem = "shape RemovedItem { reviseOrder: one ReviseOrder, item: one OrderItem }"
@@ -197,7 +200,7 @@ class PartsNamingOneRecordTest {
 
     @Test
     fun `an act that is kept is refused the same way`() =
-        inBothOrders(shop("} with changedItems", "$changedItem\n$setQuantity", actKind = "act")) {
+        inBothOrders(shop("} with changedItems", "$changedItem\n$setQuantity", stored = true)) {
             opposingIn(revise(mapOf("changedItems" to listOf(change(0, 10), change(0, 11)))))
             assertEquals(emptyList(), system.instancesOf("ReviseOrder"))
             idOfAccepted(revise(mapOf("changedItems" to listOf(change(0, 10)))))
@@ -273,7 +276,7 @@ class PartsNamingOneRecordTest {
     @Test
     fun `a part's rule may compute its own field however it likes`() {
         val rule = "rule Halve when ChangedItem { this.quantity = this.quantity * 2 + 1 }"
-        assertEquals(emptyList(), messagesOf(shop("} with changedItems", "$changedItem\n$rule", actKind = "act"), "V8"))
+        assertEquals(emptyList(), messagesOf(shop("} with changedItems", "$changedItem\n$rule", stored = true), "V8"))
     }
 
     @Test
@@ -308,7 +311,7 @@ class PartsNamingOneRecordTest {
                 $body
                 this.applied = true
             }
-        """.trimIndent(), actKind = "act")
+        """.trimIndent(), stored = true)
 
     @Test
     fun `V15 refuses a rule on a part that sets another record after the act is accepted`() {

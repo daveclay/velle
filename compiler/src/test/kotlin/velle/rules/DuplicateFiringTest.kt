@@ -18,8 +18,8 @@ import kotlin.test.assertIs
 class DuplicateFiringTest {
 
     private val spec = """
-        act Customer { name: text }
-        act Invoice { customer: one Customer  due: Date }
+        shape Customer as act { name: text }
+        shape Invoice as act { customer: one Customer  due: Date }
         shape Reminder { invoice: one Invoice  sentOn: Date }
         shape Unreminded = Invoice where due < today and not exists (Reminder where invoice == this)
         rule Remind when Unreminded on Daily { Reminder from { invoice: this, sentOn: today } }

@@ -1,6 +1,6 @@
 -- A rule that runs before a rule that opens a flag and takes the account into the condition of a second rule that opens one,
 -- where a constraint limits an account to one open flag.
-act Account {
+shape Account as act {
     balance: decimal
 }
 

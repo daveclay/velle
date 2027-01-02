@@ -79,7 +79,7 @@ internal class ArrivingRecord(
         return shape in named || model.basesOf(shape).any { it in named }
     }
 
-    /** Every shape that a record can arrive as: the kept acts, the transient acts, and every part that arrives with one of them. */
+    /** Every shape that a record can arrive as: the stored acts, the unstored acts, and every part that arrives with one of them. */
     private val arrivals: Set<String> =
         (model.exposed + model.transients).flatMap { model.closureShapes(it) + it }.toSet()
 
@@ -104,7 +104,7 @@ internal class ArrivingRecord(
     /**
      * Whether the record that the rule fires for is certainly the record that arrives in the current transaction. That holds when:
      * - the rule runs inside the transaction (no `after commit`, no schedule) and does not fire on leaving or deletion;
-     * - the rule is about one kept act (the arriving act, or a refinement of it);
+     * - the rule is about one stored act (the arriving act, or a refinement of it);
      * - the only way for a record to enter the condition of the rule is the arrival of the record, or a write of a rule that is itself about the arriving
      *   record and writes only the record that the rule fires for, or creates a record that points at that record.
      * When the tableau cannot tell, the answer is false.

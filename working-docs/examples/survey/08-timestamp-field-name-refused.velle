@@ -1,4 +1,4 @@
-act Reading {
+shape Reading as act {
     fieldName: text
     value: text?
     timestamp: DateTime?

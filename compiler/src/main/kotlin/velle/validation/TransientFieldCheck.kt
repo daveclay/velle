@@ -6,12 +6,12 @@ import velle.spec.Scope
 import velle.spec.subExpressionsOf
 
 // ── V37: transient fields of a kept act (Reference §4, "Transient fields of a
-// kept act") ────────────────────────────────────────────────────────────────
+// stored act") ────────────────────────────────────────────────────────────────
 //
 // `transient name: type` on an act: the field is in the act's input and not
 // in its record. It is read by what runs at the act's commit, a `never` over
 // the act and a rule whose subject is the bare act, and by nothing else: a
-// refinement of a kept act persists and is re-evaluated as its data drifts,
+// refinement of a stored act persists and is re-evaluated as its data drifts,
 // a derived property is read later, and any other reader reads a record
 // that has no such field. Nothing assigns it.
 

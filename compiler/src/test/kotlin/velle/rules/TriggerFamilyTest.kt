@@ -51,7 +51,7 @@ class TriggerFamilyTest {
     fun `the four exit forms parse and print back`() {
         for (form in listOf("leaving", "deleted", "leaving or deleted", "leaving not deleted")) {
             val src = "rule R when $form Draft {\n    Note from { title: title }\n}"
-            val decl = Parser.parse("act Listing { title: text, isDraft: boolean initially true }\n" +
+            val decl = Parser.parse("shape Listing as act { title: text, isDraft: boolean initially true }\n" +
                 "shape Draft = Listing where isDraft\nshape Note { title: text }\n$src")
                 .filterIsInstance<RuleDecl>().single()
             assertTrue(Printer.print(decl).startsWith("rule R when $form Draft"), Printer.print(decl))
@@ -61,13 +61,13 @@ class TriggerFamilyTest {
     @Test
     fun `an inline condition is legal on every form`() {
         val src = """
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller?, isDraft: boolean initially true }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller?, isDraft: boolean initially true }
             shape Draft = Listing where isDraft
             shape SellerNotice { seller: one Seller, listingTitle: text }
-            transient act Publish { listing: one Listing }
+            act Publish { listing: one Listing }
             rule ApplyPublish when Publish { listing.isDraft = false }
-            transient act DiscardDraft { listing: one Listing }
+            act DiscardDraft { listing: one Listing }
             rule ApplyDiscard when (DiscardDraft where listing is Draft) { delete listing }
             rule RefuseDiscard when (DiscardDraft where listing is not Draft) { Refusal from { title: listing.title } }
             shape Refusal { title: text }
@@ -94,8 +94,8 @@ class TriggerFamilyTest {
     // ── the Reference's worked case ─────────────────────────────────────────────
 
     private val workedCase = """
-        act Seller { name: text }
-        act Listing { title: text, seller: one Seller, isDraft: boolean initially true }
+        shape Seller as act { name: text }
+        shape Listing as act { title: text, seller: one Seller, isDraft: boolean initially true }
         shape Draft = Listing where isDraft
         shape PublicationNotice { title: text }
         shape SellerNotice { seller: one Seller, listingTitle: text }
@@ -105,9 +105,9 @@ class TriggerFamilyTest {
         rule NoteDiscard when deleted Draft {
             SellerNotice from { seller: seller, listingTitle: title }
         }
-        transient act Publish { listing: one Listing }
+        act Publish { listing: one Listing }
         rule ApplyPublish when Publish { listing.isDraft = false }
-        transient act DiscardDraft { listing: one Listing }
+        act DiscardDraft { listing: one Listing }
         rule ApplyDiscard when (DiscardDraft where listing is Draft) { delete listing }
         rule RefuseDiscard when (DiscardDraft where listing is not Draft) { Refusal from { title: listing.title } }
         shape Refusal { title: text }
@@ -149,13 +149,13 @@ class TriggerFamilyTest {
     @Test
     fun `the combined form fires for either cause`() {
         val src = """
-            act Lead { company: text, won: boolean initially false }
+            shape Lead as act { company: text, won: boolean initially false }
             shape OpenLead = Lead where not won
             shape FollowUpStop { company: text }
             rule NoteFollowUpStop when leaving or deleted OpenLead { FollowUpStop from { company: company } }
-            transient act MarkWon { lead: one Lead }
+            act MarkWon { lead: one Lead }
             rule ApplyWon when MarkWon { lead.won = true }
-            transient act PurgeLead { lead: one Lead }
+            act PurgeLead { lead: one Lead }
             rule ApplyPurge when PurgeLead { delete lead }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(src))
@@ -173,8 +173,8 @@ class TriggerFamilyTest {
     @Test
     fun `a deletion-side rule reads the state's captures as their last reader`() {
         val src = """
-            act Account { owner: text, balance: decimal }
-            transient act Overdraw { account: one Account, amount: decimal }
+            shape Account as act { owner: text, balance: decimal }
+            act Overdraw { account: one Account, amount: decimal }
             rule ApplyOverdraw when Overdraw { account.balance = account.balance - amount }
             shape Delinquent = Account where balance < 0 {
                 captured balanceWhenDelinquent: decimal = balance
@@ -183,7 +183,7 @@ class TriggerFamilyTest {
             rule NoteClosure when deleted Delinquent {
                 ClosureNote from { owner: owner, owed: balanceWhenDelinquent }
             }
-            transient act Close { account: one Account }
+            act Close { account: one Account }
             rule ApplyClose when Close { delete account }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(src))
@@ -203,13 +203,13 @@ class TriggerFamilyTest {
         // the disjoint deleter draws no advisory (A6's discharge by partition),
         // and bare `when leaving` still fires for the transition it was written for
         val src = """
-            act Lead { company: text, won: boolean initially false }
+            shape Lead as act { company: text, won: boolean initially false }
             shape OpenLead = Lead where not won
             shape FollowUpStop { company: text }
             rule NoteFollowUpStop when leaving OpenLead { FollowUpStop from { company: company } }
-            transient act MarkWon { lead: one Lead }
+            act MarkWon { lead: one Lead }
             rule ApplyWon when MarkWon { lead.won = true }
-            transient act PurgeWon { lead: one Lead }
+            act PurgeWon { lead: one Lead }
             rule ApplyPurge when (PurgeWon where lead is not OpenLead) { delete lead }
             rule RefusePurge when (PurgeWon where lead is OpenLead) { Refusal from { company: lead.company } }
             shape Refusal { company: text }
@@ -231,13 +231,13 @@ class TriggerFamilyTest {
     @Test
     fun `leaving not deleted with an inline condition fires on the flip and not on the delete`() {
         val src = """
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller?, isDraft: boolean initially true }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller?, isDraft: boolean initially true }
             shape Draft = Listing where isDraft
             shape SellerNotice { seller: one Seller, listingTitle: text }
-            transient act Publish { listing: one Listing }
+            act Publish { listing: one Listing }
             rule ApplyPublish when Publish { listing.isDraft = false }
-            transient act DiscardDraft { listing: one Listing }
+            act DiscardDraft { listing: one Listing }
             rule ApplyDiscard when (DiscardDraft where listing is Draft) { delete listing }
             rule RefuseDiscard when (DiscardDraft where listing is not Draft) { Refusal from { title: listing.title } }
             shape Refusal { title: text }
@@ -267,10 +267,10 @@ class TriggerFamilyTest {
     @Test
     fun `V3 - a predicate-exit trigger over a bare shape can never fire`() {
         assertHas("V3", """
-            act Listing { title: text }
+            shape Listing as act { title: text }
             shape GoneNotice { title: text }
             rule NoteGone when leaving Listing { GoneNotice from { title: title } }
-            transient act Drop { listing: one Listing }
+            act Drop { listing: one Listing }
             rule ApplyDrop when Drop { delete listing }
         """.trimIndent(), contains = "when deleted Listing")
     }
@@ -278,7 +278,7 @@ class TriggerFamilyTest {
     @Test
     fun `V3 - a deletion trigger with no deleter can never fire`() {
         assertHas("V3", """
-            act Listing { title: text }
+            shape Listing as act { title: text }
             shape GoneNotice { title: text }
             rule NoteGone when deleted Listing { GoneNotice from { title: title } }
         """.trimIndent(), contains = "no rule deletes")
@@ -287,10 +287,10 @@ class TriggerFamilyTest {
     @Test
     fun `the combined form over a bare shape fires by deletion - not V3, but its leaving half is dead`() {
         val src = """
-            act Listing { title: text }
+            shape Listing as act { title: text }
             shape GoneNotice { title: text }
             rule NoteGone when leaving or deleted Listing { GoneNotice from { title: title } }
-            transient act Drop { listing: one Listing }
+            act Drop { listing: one Listing }
             rule ApplyDrop when Drop { delete listing }
         """.trimIndent()
         assertLacks("V3", src)
@@ -300,11 +300,11 @@ class TriggerFamilyTest {
     @Test
     fun `V24 - a deletion-side body may not keep a reference to its subject`() {
         assertHas("V24", """
-            act Order { total: decimal, settled: boolean initially false }
+            shape Order as act { total: decimal, settled: boolean initially false }
             shape SettledOrder = Order where settled
             shape Reversal { order: one Order }
             rule NoteReversal when deleted SettledOrder { Reversal from { order: this } }
-            transient act Scrap { order: one Order }
+            act Scrap { order: one Order }
             rule ApplyScrap when Scrap { delete order }
         """.trimIndent(), contains = "reference to its subject")
     }
@@ -312,9 +312,9 @@ class TriggerFamilyTest {
     @Test
     fun `V28 - a deletion-side rule is transaction-bound`() {
         assertHas("V28", """
-            act Task { name: text, done: boolean initially false }
+            shape Task as act { name: text, done: boolean initially false }
             shape OpenTask = Task where not done
-            transient act Drop { task: one Task }
+            act Drop { task: one Task }
             rule ApplyDrop when Drop { delete task }
             rule LogDrop when deleted OpenTask after commit { DropLog from { name: name } }
             shape DropLog { name: text }
@@ -324,13 +324,13 @@ class TriggerFamilyTest {
     @Test
     fun `A6 - a deleter reaching a bare leaving rule's state is advisory, discharged by stating the cause`() {
         fun spec(form: String) = """
-            act Lead { company: text, won: boolean initially false }
+            shape Lead as act { company: text, won: boolean initially false }
             shape OpenLead = Lead where not won
             shape FollowUpStop { company: text }
             rule NoteFollowUpStop when $form OpenLead { FollowUpStop from { company: company } }
-            transient act MarkWon { lead: one Lead }
+            act MarkWon { lead: one Lead }
             rule ApplyWon when MarkWon { lead.won = true }
-            transient act PurgeLead { lead: one Lead }
+            act PurgeLead { lead: one Lead }
             rule ApplyPurge when PurgeLead { delete lead }
         """.trimIndent()
         assertAdvisory("A6", spec("leaving"), contains = "NoteFollowUpStop")
@@ -342,13 +342,13 @@ class TriggerFamilyTest {
     @Test
     fun `A6 - a deleter provably disjoint from the state draws nothing`() {
         assertNoAdvisory("A6", """
-            act Lead { company: text, won: boolean initially false }
+            shape Lead as act { company: text, won: boolean initially false }
             shape OpenLead = Lead where not won
             shape FollowUpStop { company: text }
             rule NoteFollowUpStop when leaving OpenLead { FollowUpStop from { company: company } }
-            transient act MarkWon { lead: one Lead }
+            act MarkWon { lead: one Lead }
             rule ApplyWon when MarkWon { lead.won = true }
-            transient act PurgeWon { lead: one Lead }
+            act PurgeWon { lead: one Lead }
             rule ApplyPurge when (PurgeWon where lead is not OpenLead) { delete lead }
             rule RefusePurge when (PurgeWon where lead is OpenLead) { Refusal from { company: lead.company } }
             shape Refusal { company: text }
@@ -358,11 +358,11 @@ class TriggerFamilyTest {
     @Test
     fun `A2 - not deleted where no deleter can reach the state is dead machinery`() {
         assertAdvisory("A2", """
-            act Lead { company: text, won: boolean initially false }
+            shape Lead as act { company: text, won: boolean initially false }
             shape OpenLead = Lead where not won
             shape FollowUpStop { company: text }
             rule NoteFollowUpStop when leaving not deleted OpenLead { FollowUpStop from { company: company } }
-            transient act MarkWon { lead: one Lead }
+            act MarkWon { lead: one Lead }
             rule ApplyWon when MarkWon { lead.won = true }
         """.trimIndent(), contains = "refuses nothing")
     }

@@ -75,7 +75,8 @@ class Parser(private val tokens: List<Token>) {
             t.isKw("never") -> parseNever()
             t.type == TokType.UIDENT && peekAhead(1).isKw("requires") -> parseRequires()
             t.type == TokType.UIDENT && peekAhead(1).isKw("is") && peekAhead(2).isKw("one") -> parseEnum()
-            t.isKw("act") || t.isKw("transient") -> parseAct()
+            t.isKw("act") -> parseAct()
+            t.isKw("transient") -> parseTransientShape()
             t.isKw("uses") -> parseUses()
             // the spec-wide visibility default (Reference §22): `visible to Staff` / `visible to anyone`
             atVisible() -> {
@@ -140,6 +141,8 @@ class Parser(private val tokens: List<Token>) {
         val name = expect(TokType.UIDENT).text
         val takes = parseTakesClause()
         return when {
+            peek().isKw("as") -> parseStoredAct(name, takes)
+            atBy() -> fail("only an act has an actor: write 'shape $name as act by ...' when somebody outside the system creates a $name", peek())
             at(TokType.LBRACE) -> ShapeDecl(name, parseMemberBlock(refinementBody = false), takes = takes)
             takes.isNotEmpty() -> fail("expected '{' after 'is ${takes.joinToString(", ")}' — a shape that takes another's declarations has a body of its own", peek())
             at(TokType.ASSIGN) -> {
@@ -252,7 +255,7 @@ class Parser(private val tokens: List<Token>) {
             if (refinementBody) fail("a key is declared on the base shape, whose records it is over (Reference §21)", t)
             return parseUniqueKey()
         }
-        // `transient name: type` (Reference §4, "Transient fields of a kept act"): a stored
+        // `transient name: type` (Reference §4, "Transient fields of a stored act"): a stored
         // field of an act that is in the input and not in the record
         if (t.isKw("transient")) {
             next()
@@ -628,15 +631,35 @@ class Parser(private val tokens: List<Token>) {
     private var inRequirement = false
 
 
-    /** An act (Reference §22, "External input"): a base shape whose instances arrive
-     *  from outside, declared in exactly one place — `[transient] act Name { ... } [with ...]`. */
+    /** An act (Reference §4): a shape that arrives from outside and is never stored, `shape Name as act { ... } [with ...]`. */
     private fun parseAct(): Decl {
-        val transient = if (peek().isKw("transient")) { next(); true } else false
         expectKw("act")
         val name = expect(TokType.UIDENT).text
-        val takes = parseTakesClause()
+        return parseActFrom(name, parseTakesClause(), stored = false)
+    }
+
+    /** `shape Name as act { ... } [with ...]` (Reference §4): a stored shape that somebody outside the system creates. */
+    private fun parseStoredAct(name: String, takes: List<String>): Decl {
+        expectKw("as")
+        expectKw("act")
+        return parseActFrom(name, takes, stored = true)
+    }
+
+    /** `transient shape Name { ... }` (Reference §6): a shape that arrives with an act and, as the act, is never stored. */
+    private fun parseTransientShape(): Decl {
+        val first = peek()
+        expectKw("transient")
+        if (peek().isKw("act")) fail("an act is never stored, so 'transient' is not written before it: write 'act'. A stored shape that somebody outside the system creates is 'shape Name as act'", first)
+        val shape = parseShapeOrRefinement()
+        if (shape !is ShapeDecl) fail("'transient' says that a shape's records are not stored, and a refinement has no records of its own: leave the word out", first)
+        if (shape.exposed) fail("a shape that somebody outside the system creates and that is not stored is an act: write 'act ${shape.name}'", first)
+        return shape.copy(transient = true)
+    }
+
+    /** The rest of an act's declaration, from its actor on. */
+    private fun parseActFrom(name: String, takes: List<String>, stored: Boolean): Decl {
         // `by Shape [as name]` (Reference §22, "The actor"): who commits this act,
-        // bound in the act's scope and stored on a durable act. An act without
+        // bound in the act's scope and stored on a stored act. An act without
         // the clause has no actor — a processor verdict arrives from a machine
         var actor: ActorProp? = null
         if (atBy()) {
@@ -650,7 +673,7 @@ class Parser(private val tokens: List<Token>) {
         if (!at(TokType.LBRACE))
             fail("expected '{' after the act's name — an act is a base shape declared with its fields, never a refinement", peek())
         val members = parseMemberBlock(refinementBody = false)
-        return ShapeDecl(name, listOfNotNull(actor) + members, exposed = true, transient = transient, with = parseWithClause(), takes = takes)
+        return ShapeDecl(name, listOfNotNull(actor) + members, exposed = true, transient = !stored, with = parseWithClause(), takes = takes)
     }
 
     // ── the exposure closure (Reference §6, "Inline part creation") ─────────────

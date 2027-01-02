@@ -1,5 +1,5 @@
 -- `after commit` with a guard but no backup schedule.
-act Deposit {
+shape Deposit as act {
     amount: decimal
     applied: boolean initially false
 }

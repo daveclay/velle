@@ -47,7 +47,7 @@ class RefusedCasesTest {
     }
 
     private val many = """
-        transient act Make { a: integer
+        act Make { a: integer
                              b: integer
                              c: integer
                              d: integer

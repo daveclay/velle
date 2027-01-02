@@ -14,7 +14,7 @@ class AcceptedApparatusTest {
     @Test
     fun `a guard and a backup schedule on a rule that fires in the commit validate`() {
         val spec = """
-            act Receipt {
+            shape Receipt as act {
                 sentOn: DateTime
             }
 
@@ -36,11 +36,11 @@ class AcceptedApparatusTest {
     @Test
     fun `tolerates reordering on a field folded only in the commit validates`() {
         val spec = """
-            act Account {
+            shape Account as act {
                 balance: decimal tolerates reordering
             }
 
-            act Deposit {
+            shape Deposit as act {
                 account: one Account
                 amount: decimal
             }

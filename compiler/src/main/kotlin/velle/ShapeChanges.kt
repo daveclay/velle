@@ -17,6 +17,7 @@ object ShapeChanges {
     }
 
     private fun kindPhrase(shape: ShapeDecl): String = when {
+        shape.transient && !shape.exposed -> "a value that arrives with an act, not kept"
         shape.transient -> "an act someone makes, not kept"
         shape.exposed -> "an act someone makes, kept as a record"
         else -> "a record the system keeps"

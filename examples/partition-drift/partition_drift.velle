@@ -10,10 +10,10 @@
 -- (re-firing a stale write that can clobber newer data).
 --
 -- Three spellings are here, over one domain. `BareEdit` carries the defect.
--- `SafeEdit` is the handled-once fix for a *persistent* act — the partition
+-- `SafeEdit` is the handled-once fix for a *stored* act — the partition
 -- scoped to *unhandled* acts, each side anchored by the outcome evidence its
 -- own rule produces. `TransientEdit` is the language answer (Reference §4,
--- "Transient acts"): the act is an input to the state, not a member of it —
+-- "Acts that are not stored"): the act is an input to the state, not a member of it —
 -- its partition evaluates exactly once, at its only commit, and drift has
 -- nothing left to attach to.
 --
@@ -31,7 +31,7 @@
 -- The note's `locked` flag is system-maintained (the lock/unlock acts below
 -- write it), so it lives on the rule-created record (V21); creating a note is
 -- its own input act.
-transient act CreateNote {
+act CreateNote {
     title: text
     body: text
 }
@@ -46,11 +46,11 @@ rule MaterializeNote when CreateNote {
     Note from { title: title, body: body }
 }
 
-transient act LockNote {
+act LockNote {
     note: one Note
 }
 
-transient act UnlockNote {
+act UnlockNote {
     note: one Note
 }
 
@@ -67,7 +67,7 @@ shape LockedNote = Note where locked
 -- An admin rename deliberately ignores the lock — a second, lock-exempt
 -- writer of `body`, here so the demonstration can put a newer value on the
 -- note for the stale re-fire to clobber.
-transient act RenameText {
+act RenameText {
     note: one Note
     newText: text
 }
@@ -85,7 +85,7 @@ rule ApplyRename when RenameText {
 --            (a spurious refusal is recorded for each, per lock)
 --   unlock → every one of them re-enters ApplicableBareEdit
 --            (the rule re-fires, re-writing body text that was already superseded)
-act BareEdit {
+shape BareEdit as act {
     note: one Note
     newText: text
 }
@@ -119,7 +119,7 @@ rule RefuseBareEdit when RefusedBareEdit {
 -- that can drift BOTH families' acts into applicability, two writers at once.
 -- That diagnostic is the drift hazard leaking out sideways; with disjoint
 -- fields, the hazard is fully silent, which is what this exhibit shows.)
-act SafeEdit {
+shape SafeEdit as act {
     note: one Note
     newTitle: text
 }
@@ -155,12 +155,12 @@ rule RefuseSafeEdit when RefusedSafeEdit {
 -- The act is an input to the state, not a member of it: its partition is
 -- evaluated exactly once, at its only commit, so there is nothing for a later
 -- lock flip to re-partition — no anchor apparatus needed at all. The refusal
--- copies the payload it wants to report (a transient act cannot be
+-- copies the payload it wants to report (an act that is not stored cannot be
 -- referenced), and the complement pair of conditions is what proves every
 -- edit gets a response (V18).
 -- This family edits the note's `title`, like SafeEdit — compare the two:
 -- same behavior, and the transient spelling needs no Unhandled scaffolding.
-transient act TransientEdit {
+act TransientEdit {
     note: one Note
     newTitle: text
 }

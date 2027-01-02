@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 class SpanFunctionsTest {
 
     private val spec = """
-        act Span {
+        shape Span as act {
             span: duration
             notedSpan: duration?
             inDays: integer = days(span)
@@ -40,13 +40,13 @@ class SpanFunctionsTest {
             notedHoursBegun: integer? = hoursStarted(notedSpan)
             notedMinutesBegun: integer? = minutesStarted(notedSpan)
         }
-        act Return {
+        shape Return as act {
             dueOn: Date
             returnedOn: Date
             daysLate: integer = days(returnedOn - dueOn)
             lateFee: decimal = 2 * daysLate
         }
-        act Shift {
+        shape Shift as act {
             startedAt: DateTime
             endedAt: DateTime
             hoursWorked: integer = hours(endedAt - startedAt)
@@ -190,7 +190,7 @@ class SpanFunctionsTest {
     fun `a late fee is 2 for each day begun between the due moment and the return`() {
         val declarations = Parser.parse(
             """
-            act Return {
+            shape Return as act {
                 dueAt: DateTime
                 returnedAt: DateTime
                 daysLate: integer = daysStarted(returnedAt - dueAt)
@@ -227,7 +227,7 @@ class SpanFunctionsTest {
 
     private fun diagnosticsOf(property: String): List<Diagnostic> = Validator.validate(Parser.parse(
         """
-        act Return {
+        shape Return as act {
             dueOn: Date
             returnedOn: Date
             $property

@@ -219,7 +219,7 @@ class BodyQuestions(private val conditions: Conditions, private val witness: Wit
      * 3. [condition] is the rule's own condition: the same contradiction, [TakingInAnswer.ProvenCannot].
      * 4. The conditions share no base shape: a record has one shape, so [TakingInAnswer.ProvenCannot]. Velle's solver answers the same.
      * 5. The body deletes the rule's own record (`delete this`, outside every `for each` block): the record is gone, so [TakingInAnswer.ProvenCannot].
-     * 6. The base shape of the rule's record is a transient act (or a part that arrives with one): [TakingInAnswer.ProvenCannot]. Velle's runtime sorts a transient act into
+     * 6. The base shape of the rule's record is an unstored act (or a part that arrives with one): [TakingInAnswer.ProvenCannot]. Velle's runtime sorts an unstored act into
      *    the conditions of rules once, at the commit that creates the act, and never again at a later commit of the act, so a write of the body cannot bring the act into
      *    another condition. The check runs for each base on its own: a transient base is proven, and a durable base of the same rule is still asked in the next step.
      * 7. The tableau is asked. A contradiction is [TakingInAnswer.ProvenCannot]. A possible answer is [TakingInAnswer.CanTakeIn] only when a concrete run of the rule

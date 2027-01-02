@@ -66,4 +66,4 @@ rule SnapshotControlled when Controlled on Monthly {
 ## What the compiler checks
 
 - **It rejects** a rule whose condition reads `today` but has no schedule in `on`, because the rule could never fire ([checks.md, V3](checks#v3--unfireable-rule)).
-- **It rejects** a schedule trigger, or `after commit`, on a rule whose subject is a `transient act`, which is gone when the schedule runs ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act); [checks.md, V17](checks#v17--transient-isolation)).
+- **It rejects** a schedule trigger, or `after commit`, on a rule whose subject is an act that is not stored, which is gone when the schedule runs ([§4, "Acts that are not stored"](Reference-04-State-and-commits#acts-that-are-not-stored-act); [checks.md, V17](checks#v17--transient-isolation)).

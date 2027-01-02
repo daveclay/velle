@@ -13,7 +13,7 @@ The billing team wants amounts to be exact to the cent and to add up without any
 From `examples/billing/billing.velle`:
 
 ```
-act LineItem {
+shape LineItem as act {
     invoice: one Invoice
     description: text
     price: Money

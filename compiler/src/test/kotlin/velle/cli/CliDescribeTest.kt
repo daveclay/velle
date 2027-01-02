@@ -44,7 +44,7 @@ class CliDescribeTest {
                 "  - Its receivedOn is the time it was created.\n" in text,
             text,
         )
-        assertTrue("- SignUp is an act someone makes, not kept.\n" + pointer(21, "transient act SignUp") in text, text)
+        assertTrue("- SignUp is an act someone makes, not kept.\n" + pointer(21, "act SignUp") in text, text)
         assertTrue(
             "- RecordPayment: when a SubmitPayment arrives, it creates a Payment with invoice set to its invoice, amount set to its amount.\n" +
                 pointer(106, "rule RecordPayment when SubmitPayment") in text,

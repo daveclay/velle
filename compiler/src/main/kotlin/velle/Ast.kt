@@ -7,12 +7,12 @@ sealed interface Decl
 /** A declaration with the line of the spec it starts on, for a reader pointed back at the source. */
 data class LocatedDecl(val decl: Decl, val line: Int)
 
-/** Base shape. `exposed` is set by the `act` declaration (Reference §22, "External input"). */
+/** Base shape. `exposed` is set by `shape Name as act` and by `shape Name as act` (Reference §4): somebody outside the system creates one. */
 data class ShapeDecl(
     val name: String,
     val members: List<Member>,
     val exposed: Boolean = false,
-    /** `transient act` — an input to the state, not a member of it (Reference §4). */
+    /** Never stored: `shape Name as act`, an input to the state and not a member of it (Reference §4), and `transient shape Name`, which arrives with one (Reference §6). */
     val transient: Boolean = false,
     /** the act's closure — `act ... with` (Reference §6, "Inline part creation") */
     val with: List<WithEntry> = emptyList(),
@@ -177,7 +177,7 @@ data class StoredProp(
     /** The taken shape this field was declared on, when the owning shape took it with `is`
      *  (Reference §9, "Sharing a field across shapes"); null for a field of the shape's own. */
     val declaredOn: String? = null,
-    /** `transient name: text` (Reference §4, "Transient fields of a kept act"): in the act's
+    /** `transient name: text` (Reference §4, "Transient fields of a stored act"): in the act's
      *  input and not in its record; read by what runs at the act's commit, never stored. */
     val transient: Boolean = false,
 ) : Member
@@ -222,7 +222,7 @@ data class TimestampProp(
 /**
  * The actor an act is committed by (Reference §22, "The actor"): the act's
  * `by Shape [as name]` clause, carried as a language-populated member — never
- * in the committer's input, never assignable, stored on a durable act like a
+ * in the committer's input, never assignable, stored on a stored act like a
  * timestamp. [name] is `actor` unless the author chose one with `as` ([named]).
  * [shape] is a shape, a static union, or a refinement; a refinement is the role
  * gate in the header, desugared to `Act requires <name> to be Refinement`.

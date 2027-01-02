@@ -5,7 +5,7 @@ import velle.proof.FiringMoment
 
 // ── the door set: constraints checked at the act's own commit (Reference §21) ──
 //
-// A refusal, a constraint over transient acts only, is a statement about a
+// A refusal, a constraint over unstored acts only, is a statement about a
 // act and the records it arrives at. The runtime reads it once, at the
 // act's own commit before any rule runs, and not again where the
 // transaction closes. So no rule ever runs on an act a refusal forbids.
@@ -88,7 +88,7 @@ internal fun Validator.holdsWhenFiringInsideATransaction(constraint: NeverDecl, 
     return firesOnlyAtARequestsOwnCommit(rule) || readsNothingTheRulesChange(constraint, changesBy(listOf(rule)))
 }
 
-/** A rule written over transient acts only fires once for its act, at the act's own commit (Reference §4). */
+/** A rule written over unstored acts only fires once for its act, at the act's own commit (Reference §4). */
 private fun Validator.firesOnlyAtARequestsOwnCommit(rule: RuleDecl): Boolean {
     val bases = model.basesOfExpr(rule.condition)
     return bases.isNotEmpty() && bases.all { base -> base in model.transients }

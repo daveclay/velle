@@ -22,7 +22,7 @@ shape IssuedInvoice = Invoice where isIssued {
     frozen total
 }
 
-transient act Draw {
+act Draw {
     total: integer
 }
 
@@ -30,7 +30,7 @@ rule ApplyDraw when Draw {
     Invoice from { total: total }
 }
 
-transient act Issue {
+act Issue {
     invoice: one Invoice
 }
 
@@ -40,7 +40,7 @@ rule ApplyIssue when Issue {
     invoice.isIssued = true
 }
 
-transient act Void {
+act Void {
     invoice: one Invoice
 }
 

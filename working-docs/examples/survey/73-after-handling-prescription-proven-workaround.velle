@@ -14,12 +14,12 @@
 -- over a stored field the request's rule assigns is a guarantee, and the
 -- refusal read when the request arrives proves it")
 
-act Prescription {
+shape Prescription as act {
     drugName: text
     remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
 }
 
-transient act FillPrescription {      -- the request to fill; it is not stored
+act FillPrescription {      -- the request to fill; it is not stored
     prescription: one Prescription
     quantity: integer
 }

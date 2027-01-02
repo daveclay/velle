@@ -1,9 +1,9 @@
 -- A streak folded from its own value by a guarded rule on a schedule: the records one run handles have no order.
-act Account {
+shape Account as act {
     streak: integer initially 0
 }
 
-act Payment {
+shape Payment as act {
     account: one Account
     onTime: boolean
     handled: boolean initially false

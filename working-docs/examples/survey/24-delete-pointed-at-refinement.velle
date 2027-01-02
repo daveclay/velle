@@ -3,18 +3,18 @@
 -- reads `seller is not HeldSeller` as `seller is not held`, because HeldSeller
 -- is declared exactly `Seller where this is held`.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
 shape HeldSeller = Seller where this is held
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

@@ -7,7 +7,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A transient act with a closure (Reference §4 "Transient acts", §6 "Inline
+ * An unstored act with a closure (Reference §4 "Acts that are not stored", §6 "Inline
  * part creation"): the parts arrive as values in the act's commit, are read by
  * what runs at that commit, and are removed with the act when the transaction
  * closes. A part is a transient shape in every sense V17 has; V18 proves
@@ -18,11 +18,11 @@ import kotlin.test.assertTrue
 class TransientClosureTest {
 
     private val submission = """
-        transient act Submission {
+        act Submission {
             kindName: text
         } with readings
 
-        shape Reading {
+        transient shape Reading {
             submission: one Submission
             fieldName: text
             value: text
@@ -61,7 +61,7 @@ class TransientClosureTest {
     // ── D1: the combination is declarable ─────────────────────────────────────
 
     @Test
-    fun `a transient act with a closure validates clean`() {
+    fun `an unstored act with a closure validates clean`() {
         assertEquals(emptyList(), Validator.validate(submission))
     }
 
@@ -113,7 +113,7 @@ class TransientClosureTest {
     fun `V17 - a rule may not create a part of a transient closure`() {
         val spec = submission + """
 
-            act Nudge { kindName: text }
+            shape Nudge as act { kindName: text }
             rule Fake when Nudge {
                 Submission from { kindName: kindName }
             }
@@ -173,9 +173,9 @@ class TransientClosureTest {
     // row point at the shared shape, so one value shape serves both kinds.
 
     private val batch = """
-        act Item { key: text unique }
+        shape Item as act { key: text unique }
 
-        transient act Batch {
+        act Batch {
             note: text
         } with { createRows with { rowValues }, updateRows with { rowValues } }
 
@@ -183,17 +183,17 @@ class TransientClosureTest {
             identifier: text
         }
 
-        shape CreateRow is Row {
+        transient shape CreateRow is Row {
             batch: one Batch
             newKey: text
         }
 
-        shape UpdateRow is Row {
+        transient shape UpdateRow is Row {
             batch: one Batch
             key: text
         }
 
-        shape RowValue {
+        transient shape RowValue {
             row: one Row
             name: text
         }
@@ -218,7 +218,7 @@ class TransientClosureTest {
             shape Flag { row: one Row }
         """
         assertEquals(listOf("V17", "V17"), codes(spec), messages(spec))
-        assertTrue("transient part 'CreateRow' is Row" in messages(spec), messages(spec))
+        assertTrue("transient shape 'CreateRow' is Row" in messages(spec), messages(spec))
     }
 
     @Test
@@ -276,7 +276,7 @@ class TransientClosureTest {
     // act's own parts inside its commit, as the inferred inverse does.
 
     private val batchReadThroughRow = """
-        transient act Batch {
+        act Batch {
             note: text
             createRows: many CreateRow = (CreateRow where batch == this)
             updateRows: many UpdateRow = (UpdateRow where batch == this)
@@ -288,10 +288,10 @@ class TransientClosureTest {
             note: text = batch.note
         }
 
-        shape CreateRow is Row { newKey: text }
-        shape UpdateRow is Row { key: text }
+        transient shape CreateRow is Row { newKey: text }
+        transient shape UpdateRow is Row { key: text }
 
-        shape RowValue {
+        transient shape RowValue {
             row: one Row
             name: text
             note: text = row.note
@@ -379,7 +379,7 @@ class TransientClosureTest {
     // it is; the committer sends one list.
 
     private val mixedBatch = """
-        transient act Batch {
+        act Batch {
             note: text
         } with { rows with { rowValues } }
 
@@ -389,10 +389,10 @@ class TransientClosureTest {
             note: text = batch.note
         }
 
-        shape CreateRow is Row { newKey: text }
-        shape UpdateRow is Row { key: text }
+        transient shape CreateRow is Row { newKey: text }
+        transient shape UpdateRow is Row { key: text }
 
-        shape RowValue {
+        transient shape RowValue {
             row: one Row
             name: text
             note: text = row.note

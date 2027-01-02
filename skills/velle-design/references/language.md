@@ -8,7 +8,7 @@ Every example compiles on its own. A block marked `velle refused` is a spelling 
 
 1. [A whole spec at a glance](#1-a-whole-spec-at-a-glance)
 2. [Reading a spec](#2-reading-a-spec)
-3. [`shape`, `act`, and `transient act`](#3-shape-act-and-transient-act)
+3. [`shape`, `shape ... as act`, and `act`](#3-shape-shape--as-act-and-act)
 4. [Field types](#4-field-types)
 5. [Values the system fills in](#5-values-the-system-fills-in)
 6. [Relationships: `one` and `many`](#6-relationships-one-and-many)
@@ -27,16 +27,16 @@ Further files in this folder:
 - [expressions.md](expressions.md): open when a condition or formula goes beyond a plain comparison: every operator, `is`, `exists`, `latest` and `first`, finding a record by a key, `as`, absent values and `?.`, dates and durations, the built-in functions.
 - [relationships.md](relationships.md): open for parts that arrive with an act (`with`), a field several shapes share (`is`), a field holding either of two shapes (`or`), walks along a chain, changing a collection, and deleting a record others point at.
 - [time-and-repetition.md](time-and-repetition.md): open for anything on a schedule or behind `after commit`: sweeps, run-once guards, running totals and `tolerates`, commits that must take turns, and choosing between a computed status, a stored flag, and a record per event.
-- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on a transient act or a constraint on stored records, when each is checked, a refusal kept as a record, answering every transient act, and role gates and visibility in full.
+- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on an act that is not stored or a constraint on stored records, when each is checked, a refusal kept as a record, answering every act, and role gates and visibility in full.
 
 ## 1. A whole spec at a glance
 
 A small invoicing system. Each later section explains what is used here.
 
 ```velle
-act Customer { name: text, email: text }
+shape Customer as act { name: text, email: text }
 
-transient act BillCustomer { customer: one Customer, due: Date }
+act BillCustomer { customer: one Customer, due: Date }
 
 shape Invoice {
     customer: one Customer
@@ -49,7 +49,7 @@ rule OpenInvoice when BillCustomer {
     Invoice from { customer: customer, due: due }
 }
 
-act LineItem {
+shape LineItem as act {
     invoice: one Invoice
     price: decimal
     quantity: integer
@@ -57,7 +57,7 @@ act LineItem {
 }
 
 never (LineItem where quantity <= 0)
-transient act SubmitPayment { invoice: one Invoice, amount: decimal }
+act SubmitPayment { invoice: one Invoice, amount: decimal }
 never (SubmitPayment where amount <= 0)
 shape Payment { invoice: one Invoice, amount: decimal, receivedOn: timestamp on create }
 
@@ -75,7 +75,7 @@ rule RemindOverdue
 }
 ```
 
-- `Customer` and `LineItem` are acts: submitted from outside and kept. `BillCustomer` and `SubmitPayment` are transient acts: acts that are not kept, whose rules create the `Invoice` and the `Payment`.
+- `Customer` and `LineItem` are acts: submitted from outside and kept. `BillCustomer` and `SubmitPayment` are acts that are not stored: acts that are not kept, whose rules create the `Invoice` and the `Payment`.
 - `customer: one Customer` links an invoice to its customer and gives every customer an `invoices` collection with no declaration. Invoices likewise get `lineItems` and `payments`. `total` and `balance` are formulas, recomputed at every read.
 - The `never` lines turn away a line item with no quantity and a payment of zero or less. `OverdueInvoice` names a condition, and `RemindOverdue` runs at each tick of the `Weekly` schedule, once per overdue invoice with no reminder in the last seven days.
 
@@ -86,7 +86,9 @@ rule RemindOverdue
 | Starts with | Declares |
 |---|---|
 | `shape Name { ... }` | a kind of record the system keeps (§3) |
-| `act Name { ... }`, `transient act Name { ... }` | an act from outside (§3) |
+| `act Name { ... }` | an act from outside, never stored (§3) |
+| `shape Name as act { ... }` | a stored record that somebody outside creates (§3) |
+| `transient shape Name { ... }` | a part that arrives with an `act`, never stored (§6) |
 | `Name is one of "a", "b"` | a type whose values are a few fixed words (§4) |
 | `shape Name = Other where ...` | a refinement: a named condition (§8) |
 | `rule Name when ... { ... }` | what follows when a condition becomes true (§10) |
@@ -102,9 +104,9 @@ rule RemindOverdue
 
 **Reserved words** include `shape act rule never requires transient uses when leaving deleted on after commit where and or not is exists for from then if else as this none some empty one many initially captured frozen tolerates delete undeletable timestamp create update true false now today` and the type names. `on: Date` does not parse; write `sentOn: Date`. A field may not be named `id` (§5).
 
-## 3. `shape`, `act`, and `transient act`
+## 3. `shape`, `shape ... as act`, and `act`
 
-A `shape` is one kind of record the business keeps: a customer, an invoice, a reminder. Its records are created only by rules. An `act` is an act from outside: a payment, a correction, a sign-up. The acts are everything the outside world can do, and committing one stores it as a record. A `transient act` is an act that is not kept: it is read at its own commit, its rules record what the business keeps, and then it is gone.
+A `shape` is one kind of record the business keeps: a customer, an invoice, a reminder. Its records are always stored, and a plain `shape` is created only by rules. Everything the outside world can do is an act. An `act` is never stored: it is read at its own commit, its rules record what the business keeps, and then it is gone. A record the business keeps that somebody outside creates is a `shape ... as act`. The words `transient act` do not exist.
 
 ```velle
 shape Customer {
@@ -113,19 +115,19 @@ shape Customer {
     phone: text?
 }
 
-transient act SignUp { name: text, email: text }
+act SignUp { name: text, email: text }
 
 rule AdmitCustomer when SignUp {
     Customer from { name: name, email: email, phone: none }
 }
 
-transient act CorrectEmail { customer: one Customer, corrected: text }
+act CorrectEmail { customer: one Customer, corrected: text }
 
 rule ApplyEmailCorrection when CorrectEmail {
     customer.email = corrected
 }
 
-act Order {
+shape Order as act {
     customer: one Customer
     transient cardNumber: text
 }
@@ -135,16 +137,16 @@ never (Order where length(cardNumber) < 12)
 
 - Each body line is a field: a name, a colon, a type. `phone: text?` may be absent; without `?` a field is required.
 - `AdmitCustomer` creates the customer. A `from` block gives every field, `none` for an absent one.
-- `CorrectEmail` is not kept: once the customer's email is corrected, nothing needs the act. `Order` is kept, because the order is the record the business keeps. Choose `act` only when the act is itself such a record, or when a condition reads the act later, as `not exists Cancellation for this` does. Otherwise write `transient act`.
-- `transient cardNumber: text` on a kept act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
+- `CorrectEmail` is not kept: once the customer's email is corrected, nothing needs the act. `Order` is kept, because the order is the record the business keeps. Choose `shape ... as act` only for such a record, or when a condition reads the record later, as `not exists Cancellation for this` does. Otherwise write `act`.
+- `transient cardNumber: text` on a stored act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
 
-**Every transient act gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
+**Every `act` gets an answer.** An act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
 
-**Refused.** A transient act answered only in part:
+**Refused.** An act that is not stored answered only in part:
 
 ```velle refused
-act Invoice { total: decimal }
-transient act SubmitPayment { invoice: one Invoice, amount: decimal }
+shape Invoice as act { total: decimal }
+act SubmitPayment { invoice: one Invoice, amount: decimal }
 shape Payment { invoice: one Invoice, amount: decimal }
 
 rule RecordPayment when (SubmitPayment where amount > 0) {
@@ -152,7 +154,7 @@ rule RecordPayment when (SubmitPayment where amount > 0) {
 }
 ```
 
-> [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
+> [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [constraints.md](constraints.md).
 
@@ -169,14 +171,14 @@ rule Remind when Invoice {
 
 > [V3] rule 'Remind' can never fire — no act declaration, rule effect, or tick in the spec can affect its condition
 
-Make it an `act`, or write the rule that creates it.
+Make it a `shape Invoice as act`, or write the rule that creates it.
 
 An assignment in a shape or act body does not parse. Assignments belong in rules.
 
 ```velle refused
 shape Customer { email: text }
 
-act CorrectEmail {
+shape CorrectEmail as act {
     customer: one Customer
     corrected: text
     customer.email = corrected
@@ -205,7 +207,7 @@ act CorrectEmail {
 ```velle
 Status is one of "open", "paid", "void"
 
-act Invoice {
+shape Invoice as act {
     number: integer
     status: Status
     tags: many text
@@ -224,7 +226,7 @@ act Invoice {
 **Refused.** `+` between texts. Write `"${first} ${last}"`.
 
 ```velle refused
-act Person {
+shape Person as act {
     first: text
     last: text
     full: text = first + " " + last
@@ -237,7 +239,7 @@ A word the type does not have:
 
 ```velle refused
 Status is one of "open", "paid", "void"
-act Invoice { status: Status }
+shape Invoice as act { status: Status }
 shape Settled = Invoice where status == "payed"
 ```
 
@@ -247,7 +249,7 @@ An order between words. Write `priority in ["normal", "high"]`, or derive a numb
 
 ```velle refused
 Priority is one of "low", "normal", "high"
-act Ticket { priority: Priority }
+shape Ticket as act { priority: Priority }
 shape Pressing = Ticket where priority >= "normal"
 ```
 
@@ -256,8 +258,8 @@ shape Pressing = Ticket where priority >= "normal"
 A shape's name as a field's type:
 
 ```velle refused
-act Customer { name: text }
-act Invoice { customer: Customer }
+shape Customer as act { name: text }
+shape Invoice as act { customer: Customer }
 ```
 
 > [F1] 'Invoice.customer': 'Customer' is a shape; a field holding a record is `one Customer` or `many Customer`
@@ -268,7 +270,7 @@ act Invoice { customer: Customer }
 
 ```velle
 shape Customer { name: text }
-transient act BillCustomer { customer: one Customer, due: Date }
+act BillCustomer { customer: one Customer, due: Date }
 
 shape Invoice {
     customer: one Customer
@@ -293,8 +295,8 @@ rule OpenInvoice when BillCustomer {
 **Refused.** Assigning a timestamp:
 
 ```velle refused
-act Profile { name: text, updatedAt: timestamp on update }
-act Touch { profile: one Profile }
+shape Profile as act { name: text, updatedAt: timestamp on update }
+shape Touch as act { profile: one Profile }
 
 rule ApplyTouch when Touch {
     profile.updatedAt = now
@@ -306,7 +308,7 @@ rule ApplyTouch when Touch {
 A field named `id`:
 
 ```velle refused
-act Customer { id: text, name: text }
+shape Customer as act { id: text, name: text }
 ```
 
 > [F3] 'Customer.id' — 'id' is reserved
@@ -316,18 +318,18 @@ act Customer { id: text, name: text }
 A relationship links records: an invoice has a customer, a student takes courses. Declare it once, on the side that stores the link. The other side appears by itself.
 
 ```velle
-act Customer {
+shape Customer as act {
     name: text
     outgoing: many Transfer = (Transfer where source == this)
     incoming: many Transfer = (Transfer where target == this)
 }
 
-act Invoice { customer: one Customer, due: Date }
-act Transfer { source: one Customer, target: one Customer, amount: decimal }
-act Advisor { name: text }
-act Course { title: text }
+shape Invoice as act { customer: one Customer, due: Date }
+shape Transfer as act { source: one Customer, target: one Customer, amount: decimal }
+shape Advisor as act { name: text }
+shape Course as act { title: text }
 
-act Student {
+shape Student as act {
     name: text
     advisor: one Advisor?
     courses: many Course
@@ -343,8 +345,8 @@ act Student {
 **Refused.** Both sides of one relationship declared:
 
 ```velle refused
-act Customer { name: text, invoices: many Invoice }
-act Invoice { customer: one Customer }
+shape Customer as act { name: text, invoices: many Invoice }
+shape Invoice as act { customer: one Customer }
 ```
 
 > [V19] 'Customer.invoices: many Invoice' and 'Invoice.customer: one Customer' declare both sides — two owners of one edge set, or two distinct relationships; drop one side (the inverse is inferred), or make the collection a derived view (`invoices: many Invoice = (...)`)
@@ -352,9 +354,9 @@ act Invoice { customer: one Customer }
 A link to a refinement:
 
 ```velle refused
-act Invoice { balance: decimal }
+shape Invoice as act { balance: decimal }
 shape OpenInvoice = Invoice where balance > 0
-act Reminder { invoice: one OpenInvoice }
+shape Reminder as act { invoice: one OpenInvoice }
 ```
 
 > [F2] 'Reminder.invoice' — relationships target base shapes, not refinements: a field type is fixed at the write, a membership drifts after it. State the condition on the act that creates 'Reminder': 'Reminder requires invoice to be OpenInvoice', or a gate refinement
@@ -364,13 +366,13 @@ act Reminder { invoice: one OpenInvoice }
 A derived property is a value nobody enters: a balance, a total, whether a payment was on time. It is a formula, recomputed at every read, never stored, never assigned.
 
 ```velle
-act Customer {
+shape Customer as act {
     name: text
     nickname: text?
     greeting: text = if nickname is some then "Hi ${nickname}" else "Hi ${name}"
 }
 
-act Invoice {
+shape Invoice as act {
     customer: one Customer
     total: decimal
     dueBy: Date
@@ -378,7 +380,7 @@ act Invoice {
     settled = balance <= 0
 }
 
-act Payment {
+shape Payment as act {
     invoice: one Invoice
     amount: decimal
     paidOn: Date
@@ -394,8 +396,8 @@ act Payment {
 **Refused.** Assigning a derived property. Commit the record the formula reads, such as a write-off payment.
 
 ```velle refused
-act Invoice { total: decimal, balance: decimal = total }
-act WriteOff { invoice: one Invoice }
+shape Invoice as act { total: decimal, balance: decimal = total }
+shape WriteOff as act { invoice: one Invoice }
 
 rule ApplyWriteOff when WriteOff {
     invoice.balance = 0
@@ -407,7 +409,7 @@ rule ApplyWriteOff when WriteOff {
 An `if` without `else`:
 
 ```velle refused
-act Invoice {
+shape Invoice as act {
     balance: decimal
     label: text = if balance > 0 then "owing"
 }
@@ -418,8 +420,8 @@ act Invoice {
 A required property from a value that may be absent:
 
 ```velle refused
-act Customer { nickname: text? }
-act Invoice {
+shape Customer as act { nickname: text? }
+shape Invoice as act {
     customer: one Customer
     label: text = customer.nickname
 }
@@ -432,10 +434,10 @@ act Invoice {
 A refinement names the records of a shape that satisfy a condition: overdue invoices, issued invoices, licensed pharmacists. A record is a member whenever the condition is true of it. Rules fire when records enter or leave refinements, constraints name them, and the data and locks that belong to one state are declared on it.
 
 ```velle
-act Invoice { due: Date, balance: decimal }
-act Issuance { invoice: one Invoice }
-act ArchiveRequest { invoice: one Invoice }
-act UnarchiveRequest { invoice: one Invoice }
+shape Invoice as act { due: Date, balance: decimal }
+shape Issuance as act { invoice: one Invoice }
+shape ArchiveRequest as act { invoice: one Invoice }
+shape UnarchiveRequest as act { invoice: one Invoice }
 shape OverdueInvoice = Invoice where balance > 0 and due < today
 
 shape IssuedInvoice = Invoice where exists Issuance for this {
@@ -460,7 +462,7 @@ shape ActionableOverdue = OverdueInvoice and not ArchivedInvoice
 **Refused.** `=` in a condition. Write `Invoice where paid`.
 
 ```velle refused
-act Invoice { paid: boolean }
+shape Invoice as act { paid: boolean }
 shape PaidInvoice = Invoice where paid = true
 ```
 
@@ -469,14 +471,14 @@ shape PaidInvoice = Invoice where paid = true
 A rule writing a frozen field while the record may be a member. Split the act into the changes that may apply and those that are refused, as in [constraints.md](constraints.md), "A refusal kept as a record".
 
 ```velle refused
-act Invoice { due: Date }
-act Issuance { invoice: one Invoice }
+shape Invoice as act { due: Date }
+shape Issuance as act { invoice: one Invoice }
 
 shape IssuedInvoice = Invoice where exists Issuance for this {
     frozen due
 }
 
-transient act ChangeDueDate { invoice: one Invoice, newDue: Date }
+act ChangeDueDate { invoice: one Invoice, newDue: Date }
 
 rule ApplyDueChange when ChangeDueDate {
     invoice.due = newDue
@@ -512,11 +514,11 @@ A condition is a yes-or-no question about one record, written after `where`, ins
 **Refused.** A selection with no order:
 
 ```velle refused
-act Invoice {
+shape Invoice as act {
     total: decimal
     lastAmount: decimal? = latest(payments).amount
 }
-act Payment { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
+shape Payment as act { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
 ```
 
 > latest(...) requires 'by <property>' — the ordering datum is the author's statement, never implicit, found RPAREN(')')
@@ -524,8 +526,8 @@ act Payment { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
 A plain `.` through a value that may be absent:
 
 ```velle refused
-act Customer { name: text }
-act Invoice {
+shape Customer as act { name: text }
+shape Invoice as act {
     customer: one Customer?
     customerName: text = customer.name
 }
@@ -536,8 +538,8 @@ act Invoice {
 A value after `for`, where a record belongs:
 
 ```velle refused
-act Customer { email: text unique }
-act Order {
+shape Customer as act { email: text unique }
+shape Order as act {
     customerEmail: text
     customer: one Customer? = (Customer for customerEmail)
 }
@@ -550,8 +552,8 @@ act Order {
 A rule says "when this becomes true, do that". After `when` comes a shape, an act, a refinement, or an inline refinement in parentheses. The rule fires once for each record that newly satisfies it, and `this` is that record. Rules never call each other; one rule's effects are a commit that may fire others. A body holds creations, assignments, deletions, and `for each` blocks, and is one commit: every effect lands, or none does.
 
 ```velle
-act Customer { name: text, tier: text }
-act Invoice { customer: one Customer, total: decimal }
+shape Customer as act { name: text, tier: text }
+shape Invoice as act { customer: one Customer, total: decimal }
 shape Receipt { invoice: one Invoice, sentOn: DateTime }
 shape AuditEntry { receipt: one Receipt, note: text }
 shape PaidInvoice = Invoice where total > 0
@@ -562,14 +564,14 @@ rule SendReceipt when PaidInvoice {
     customer.tier = "paying"
 }
 
-transient act CloseCustomer { customer: one Customer }
+act CloseCustomer { customer: one Customer }
 never (CloseCustomer where customer is held)
 
 rule ApplyClose when CloseCustomer {
     delete customer
 }
 
-act PrintCopies { invoice: one Invoice, copies: integer }
+shape PrintCopies as act { invoice: one Invoice, copies: integer }
 shape Copy { invoice: one Invoice, number: integer }
 
 rule MakeCopies when PrintCopies {
@@ -589,7 +591,7 @@ rule MakeCopies when PrintCopies {
 **Refused.** A creation that leaves a field without a value:
 
 ```velle refused
-act Invoice { total: decimal }
+shape Invoice as act { total: decimal }
 shape Reminder { invoice: one Invoice, sentOn: Date }
 
 rule Remind when Invoice {
@@ -602,8 +604,8 @@ rule Remind when Invoice {
 Two rules assigning one field. Write one assignment with the whole intent, `customer.email = lowercase(corrected)`.
 
 ```velle refused
-act Customer { email: text }
-act CorrectEmail { customer: one Customer, corrected: text }
+shape Customer as act { email: text }
+shape CorrectEmail as act { customer: one Customer, corrected: text }
 
 rule ApplyEmailCorrection when CorrectEmail {
     customer.email = corrected
@@ -619,9 +621,9 @@ rule NormalizeEmail when CorrectEmail {
 A filter on a delete of one record. A filter picks the records of a collection to delete, `delete (invoice.lineItems where amount == 0)`; the test for one record belongs in the rule's condition, `when (Wipe where invoice.total == 0)`.
 
 ```velle refused
-act Invoice { total: decimal }
-act LineItem { invoice: one Invoice, amount: decimal }
-transient act Wipe { invoice: one Invoice }
+shape Invoice as act { total: decimal }
+shape LineItem as act { invoice: one Invoice, amount: decimal }
+act Wipe { invoice: one Invoice }
 
 rule ApplyWipe when Wipe {
     delete (invoice where total == 0)
@@ -633,8 +635,8 @@ rule ApplyWipe when Wipe {
 A scheduled rule deleting a record others hold, with nothing said of a held one:
 
 ```velle refused
-act Customer { name: text, closed: boolean }
-act Invoice { customer: one Customer, total: decimal }
+shape Customer as act { name: text, closed: boolean }
+shape Invoice as act { customer: one Customer, total: decimal }
 
 rule SweepClosed when (Customer where closed) on Nightly {
     delete this
@@ -648,7 +650,7 @@ rule SweepClosed when (Customer where closed) on Nightly {
 By default a rule fires `on commit`: at the commit where a record enters its condition, inside that commit's transaction. If anything in the transaction fails, all of it is undone, the act included.
 
 ```velle
-act Invoice { due: Date, balance: decimal }
+shape Invoice as act { due: Date, balance: decimal }
 shape OverdueInvoice = Invoice where balance > 0 and due < today
 shape Reminder { invoice: one Invoice, sentOn: Date }
 
@@ -676,7 +678,7 @@ rule EmailReceipt when UnemailedInvoice after commit, Hourly {
 **Refused.** A condition that reads the clock, with no schedule:
 
 ```velle refused
-act Invoice { due: Date, balance: decimal }
+shape Invoice as act { due: Date, balance: decimal }
 shape OverdueInvoice = Invoice where balance > 0 and due < today
 shape Reminder { invoice: one Invoice, sentOn: Date }
 
@@ -690,7 +692,7 @@ rule RemindOverdue when OverdueInvoice {
 `after commit` with no guard and no backup schedule:
 
 ```velle refused
-act Invoice { total: decimal }
+shape Invoice as act { total: decimal }
 shape Receipt { invoice: one Invoice, sentOn: DateTime }
 
 rule SendReceipt when Invoice after commit {
@@ -705,9 +707,9 @@ rule SendReceipt when Invoice after commit {
 `when leaving R` fires at the commit where a record stops being a member of `R` because its condition became false. `when deleted R` fires at the commit that deletes a member. `when leaving or deleted R` fires for either.
 
 ```velle
-act Invoice { due: Date }
-act ArchiveRequest { invoice: one Invoice }
-act UnarchiveRequest { invoice: one Invoice }
+shape Invoice as act { due: Date }
+shape ArchiveRequest as act { invoice: one Invoice }
+shape UnarchiveRequest as act { invoice: one Invoice }
 
 shape ArchivedInvoice = Invoice where exists ArchiveRequest for this and not exists UnarchiveRequest for this {
     captured archivedOn: Date = today
@@ -728,7 +730,7 @@ rule NoteUnarchival when leaving ArchivedInvoice {
 **Refused.** `when leaving` over a bare shape:
 
 ```velle refused
-act Invoice { due: Date }
+shape Invoice as act { due: Date }
 shape Farewell { noticedOn: DateTime }
 
 rule Gone when leaving Invoice {
@@ -746,12 +748,12 @@ A constraint says what must never be: a zero quantity, a customer referring them
 shape Staff { name: text, role: text }
 shape Manager = Staff where role == "manager"
 
-act Customer {
+shape Customer as act {
     email: text unique
     referrer: one Customer?
 }
 
-act Invoice {
+shape Invoice as act {
     customer: one Customer
     number: integer
     year: integer
@@ -766,23 +768,23 @@ Invoice requires approver to be Manager
 - `never (Shape where condition)`: no record may satisfy it. `never Name` takes a named refinement.
 - `Subject requires condition`: every record must satisfy it, the same as `never (Subject where not condition)`. Inside a `requires`, and only there, membership may be written `approver to be Manager`.
 - `email: text unique`: no two customers share an email. `unique (number, year)` is one key over two fields together.
-- Over a transient act it is a **constraint on a transient act**: the act is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that an act sets off works within a constraint on stored records: the act that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
+- Over an act that is not stored it is a **constraint on an act that is not stored**: the act is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that an act sets off works within a constraint on stored records: the act that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
 - It holds at the end of each transaction, not at every step inside one.
 
 **Refused.** A constraint on stored records that reads the clock. Write it over the act, `never (BillCustomer where due < today)`.
 
 ```velle refused
-act Invoice { due: Date }
+shape Invoice as act { due: Date }
 never (Invoice where due < today)
 ```
 
-> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient act, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
+> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on an act that is not stored, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
 
 A rule that can never fire without leaving a record a `never` forbids:
 
 ```velle refused
-act Account { balance: decimal, suspended: boolean }
-act Suspend { account: one Account }
+shape Account as act { balance: decimal, suspended: boolean }
+shape Suspend as act { account: one Account }
 
 rule ApplySuspend when Suspend {
     account.suspended = true
@@ -798,7 +800,7 @@ never (Account where suspended)
 ```velle refused
 shape Staff { name: text, role: text }
 shape Manager = Staff where role == "manager"
-act Approve by Staff { note: text }
+shape Approve as act by Staff { note: text }
 never (Approve where actor to be Manager)
 ```
 
@@ -813,7 +815,7 @@ visible to Staff
 
 shape Staff { name: text, role: text }
 shape Manager = Staff where role == "manager"
-transient act HireStaff by Manager { name: text, role: text }
+act HireStaff by Manager { name: text, role: text }
 
 rule ApplyHire when HireStaff {
     Staff from { name: name, role: role }
@@ -827,18 +829,18 @@ shape Product {
 ```
 
 - `by Manager` is a role gate: a committer who is not a `Manager` is refused. A gate with a condition is `by Staff` in the header and a `requires` over `actor`, such as `Refund requires actor to be Manager or amount < 100`.
-- The committer is `actor` in the act's scope, or the name given by `by Staff as filledBy`. Nobody supplies or assigns it. A kept act stores it.
+- The committer is `actor` in the act's scope, or the name given by `by Staff as filledBy`. Nobody supplies or assigns it. A stored act stores it.
 - The shape after `by` is a `shape` or a refinement of one, never an act.
 - `visible to Staff` at the top is the default. `visible to anyone` in a body makes records public. `cost: decimal visible to Manager` hides one field from everyone else.
-- **The first `by` costs more than its own line.** Once a spec has any `by` or `visible to`, every shape and kept act must say who sees it, itself or through the default. Adding one `by` to a spec that had none draws the refusal below for each of them, and who may see what is a decision for the people in the session, not yours. Visibility applies only to reads; no rule or constraint depends on the reader.
+- **The first `by` costs more than its own line.** Once a spec has any `by` or `visible to`, every shape and stored act must say who sees it, itself or through the default. Adding one `by` to a spec that had none draws the refusal below for each of them, and who may see what is a decision for the people in the session, not yours. Visibility applies only to reads; no rule or constraint depends on the reader.
 - The first manager, where hiring needs one, is created by the engineer outside the spec.
 
 **Refused.** An actor that is an act. The same spec draws the visibility message below for `Staff` and `Refund` too.
 
 ```velle refused
-act Staff { name: text, role: text }
+shape Staff as act { name: text, role: text }
 shape Manager = Staff where role == "manager"
-act Refund by Manager { amount: decimal }
+shape Refund as act by Manager { amount: decimal }
 ```
 
 > [F2] 'Refund by Manager' — the actor's shape is a `shape`, never an act: an act is an input, and the person who commits one is a record; declare 'Staff' as a shape and create its records with a rule
@@ -847,7 +849,7 @@ act Refund by Manager { amount: decimal }
 
 > [V32] 'Refund' declares no visibility, and this spec has authorization — say who may see it: a `visible to <Shape> [where ...]` clause in its body, `visible to anyone` for a public one, or a spec-wide `visible to <Shape>` at the top of the spec
 
-A kept act with no visibility, in a spec with authorization:
+A stored act with no visibility, in a spec with authorization:
 
 ```velle refused
 shape Staff {
@@ -856,7 +858,7 @@ shape Staff {
     visible to anyone
 }
 shape Manager = Staff where role == "manager"
-act Refund by Manager { amount: decimal }
+shape Refund as act by Manager { amount: decimal }
 ```
 
 > [V32] 'Refund' declares no visibility, and this spec has authorization — say who may see it: a `visible to <Shape> [where ...]` clause in its body, `visible to anyone` for a public one, or a spec-wide `visible to <Shape>` at the top of the spec
@@ -867,8 +869,8 @@ Rules that read the actor, and gates that read the data, are in [constraints.md]
 
 | The product owner says | Write |
 |---|---|
-| "A customer can correct their email address." | `transient act CorrectEmail { ... }` and a rule that assigns |
-| "They ask us to change the due date; we do it or say no." | `transient act ChangeDueDate { ... }`, a rule per answer |
+| "A customer can correct their email address." | `act CorrectEmail { ... }` and a rule that assigns |
+| "They ask us to change the due date; we do it or say no." | `act ChangeDueDate { ... }`, a rule per answer |
 | "An order is overdue when it's unpaid past its due date." | `shape OverdueOrder = Order where balance > 0 and due < today` |
 | "The balance is the total less what's been paid." | `balance: decimal = total - sum(payments, amount)` |
 | "When an invoice is paid, send a receipt." | `rule SendReceipt when PaidInvoice { Receipt from { ... } }` |
@@ -876,7 +878,7 @@ Rules that read the actor, and gates that read the data, are in [constraints.md]
 | "Remind them, but at most once a week." | a scheduled rule on `not exists (Reminder where invoice == this and sentOn > today - 7 days)` |
 | "A payment is never zero or negative." | `never (SubmitPayment where amount <= 0)` over the act |
 | "No two customers share an email." | `email: text unique` |
-| "Only a manager may approve a refund." | `act ApproveRefund by Manager { ... }`. The first `by` in a spec also makes the compiler ask who may see every kind of record (§14), so ask the engineer before adding it. |
+| "Only a manager may approve a refund." | `shape ApproveRefund as act by Manager { ... }`. The first `by` in a spec also makes the compiler ask who may see every kind of record (§14), so ask the engineer before adding it. |
 | "A fill must come from a lot of the same drug." | `FillPrescription requires lot.drug == prescription.drug` |
 | "Once issued, the due date can't change." | `frozen due` on `IssuedInvoice`, and the change act split |
 | "When a member is no longer delinquent, restore service." | `rule RestoreService when leaving Delinquent { ... }` |

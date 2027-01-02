@@ -107,7 +107,7 @@ class QueryCompilerTest {
     fun `never target over a decimal column still compiles - encoding is the renderer's concern`() {
         val model = inline(
             """
-            act Deposit {
+            shape Deposit as act {
                 amount: decimal
             }
             never (Deposit where amount <= 0)
@@ -131,7 +131,7 @@ class QueryCompilerTest {
     fun `a quoted text against a time or uuid column compiles as the type, an unreadable one not at all`() {
         val m = inline(
             """
-            act Course {
+            shape Course as act {
                 startsAt: time?
                 code: uuid
             }

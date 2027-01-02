@@ -7,8 +7,8 @@
 -- The compiler makes Method a type whose only values are these three words.
 Method is one of "GET", "POST", "DELETE"
 
--- A kept act: an operator publishes a route, and the route is a record.
-act Route {
+-- A stored act: an operator publishes a route, and the route is a record.
+shape Route as act {
     path: text                -- the exact path served, such as "/orders"
     method: Method            -- a word outside the three is refused when the route arrives
 }
@@ -16,14 +16,14 @@ act Route {
 -- A constraint on the books: the compiler checks it in every commit that adds a Route.
 never (Route where count(Route where path == this.path and method == this.method) > 1)
 
--- A kept act: an operator registers a caller and its allowance.
-act Caller {
+-- A stored act: an operator registers a caller and its allowance.
+shape Caller as act {
     token: text unique        -- a key: a second Caller with the same token is refused
     perMinute: integer        -- how many requests this caller may make in one minute
 }
 
--- A transient act: decided inside its own commit and never stored.
-transient act Request {
+-- An act that is not stored: decided inside its own commit and never stored.
+act Request {
     method: Method            -- the generated input type takes only the three words
     path: text                -- compared with Route.path below
     token: text               -- compared with Caller.token below

@@ -1,10 +1,10 @@
 -- The loans for one of a member's tags, a text, counted as a collection source, where the subject after 'for' must be a record.
-act Member {
+shape Member as act {
     name: text
     tags: many text
 }
 
-act Loan {
+shape Loan as act {
     member: one Member
     label: text
 }

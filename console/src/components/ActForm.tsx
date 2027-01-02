@@ -38,8 +38,8 @@ interface TypedInputProps {
 
 function actSubtitle(act: ActDescription): string {
   const effect = act.transient
-    ? 'A transient act: it leaves no record of its own.'
-    : `A durable act: the commit becomes a ${act.name} record.`;
+    ? 'This act is not stored: it leaves no record of its own.'
+    : `This act is stored: the commit becomes a ${act.name} record.`;
   const actor = act.actor ? ` Committed by a ${act.actor.shape}, resolved from the request.` : '';
   return effect + actor;
 }
@@ -122,7 +122,7 @@ function verdictOf(outcome: CommitOutcome): Verdict {
     // a refusal is data: the rule that refused, or the reason
     return { accepted: false, text: 'Refused: ' + (outcome.rejection ? outcome.rejection.message : outcome.reason) };
   }
-  if (!outcome.ref) return { accepted: true, text: 'Accepted (no record: a transient act)' };
+  if (!outcome.ref) return { accepted: true, text: 'Accepted (no record: the act is not stored)' };
   return { accepted: true, text: `Accepted: ${outcome.ref.shape}#${outcome.ref.key}`, reference: outcome.ref };
 }
 

@@ -32,7 +32,7 @@ class RuntimeWitnessTest {
     private val gadgets = """
         shape Gadget { weight: integer }
         never (Gadget where weight < 0)
-        transient act Use { gadget: one Gadget }
+        act Use { gadget: one Gadget }
         rule Apply when Use { gadget.weight = gadget.weight - 1 }
     """.trimIndent()
 
@@ -97,7 +97,7 @@ class RuntimeWitnessTest {
     fun `the search reaches a firing of a rule in the exit form on a schedule, and the runtime confirms the tick from the schedule's previous tick`() {
         // the runtime fires `when leaving Active on Daily` for an order that was active at the schedule's previous tick and is not now (TickRunner.subjectsOf)
         val model = Model(Parser.parse("""
-            act Order { dueOn: Date  paid: boolean  expired: boolean initially false }
+            shape Order as act { dueOn: Date  paid: boolean  expired: boolean initially false }
             shape Active = Order where dueOn >= today
             rule Expire when leaving Active on Daily { expired = true }
             never (Order where expired and paid)
@@ -111,9 +111,9 @@ class RuntimeWitnessTest {
     @Test
     fun `the search runs a rule that adds a record to a field of many records, and the runtime confirms the field step by step`() {
         val model = Model(Parser.parse("""
-            act Ingredient { name: text }
-            act Patient { name: text  allergies: many Ingredient }
-            transient act AddAllergy { patient: one Patient  ingredient: one Ingredient }
+            shape Ingredient as act { name: text }
+            shape Patient as act { name: text  allergies: many Ingredient }
+            act AddAllergy { patient: one Patient  ingredient: one Ingredient }
             rule ApplyAllergy when AddAllergy { this.patient.allergies = this.patient.allergies + this.ingredient }
             never (Patient where count(allergies) > 1)
         """.trimIndent()))

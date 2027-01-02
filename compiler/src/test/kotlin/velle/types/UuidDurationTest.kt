@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class UuidDurationTest {
 
     private val spec = """
-        act Ticket {
+        shape Ticket as act {
             title: text
             reference: uuid initially randomUUID
             externalId: uuid?
@@ -119,7 +119,7 @@ class UuidDurationTest {
     @Test
     fun `durations add and subtract, and two moments or two dates differ by a duration`() {
         val src = """
-            act Job {
+            shape Job as act {
                 started: DateTime
                 finished: DateTime
                 planned: Date
@@ -145,7 +145,7 @@ class UuidDurationTest {
 
     @Test
     fun `F2 - the text functions take one text argument, and uuid is not ordered`() {
-        fun f2(body: String) = Validator.validate("act T { name: text, n: integer, u: uuid }\nshape S = T where $body").filter { it.code == "F2" }
+        fun f2(body: String) = Validator.validate("shape T as act { name: text, n: integer, u: uuid }\nshape S = T where $body").filter { it.code == "F2" }
         assertTrue(f2("length(n) > 1").isNotEmpty(), "length of a number")
         assertTrue(f2("uppercase(name, name) == \"A\"").isNotEmpty(), "arity")
         assertTrue(f2("trim(name) == \"A\"").isEmpty(), f2("trim(name) == \"A\"").toString())

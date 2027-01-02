@@ -6,7 +6,7 @@ import velle.*
 //
 // A constraint holds after every commit only if every kind of
 // state change keeps it. V26 adds the deleters (OQ37); V29 adds the
-// firings with no caller. A refusal, a constraint over a transient act
+// firings with no caller. A refusal, a constraint over an unstored act
 // (Reference §21), binds the caller at the act and nothing afterwards:
 // no act instance exists at a tick or behind the after-commit boundary for
 // the firing to leave in the forbidden state, so neither check reads it.
@@ -14,7 +14,7 @@ import velle.*
 /** The base shape [never] forbids records of, null when it has none. */
 private fun Validator.forbiddenBase(never: NeverDecl): String? = model.baseOfExpr(never.target)
 
-/** Whether [never] is a refusal: a constraint over a transient act. */
+/** Whether [never] is a refusal: a constraint over an unstored act. */
 internal fun Validator.isRefusal(never: NeverDecl): Boolean =
     forbiddenBase(never)?.let { base -> base in model.transients } == true
 

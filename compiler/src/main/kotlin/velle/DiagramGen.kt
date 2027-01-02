@@ -83,7 +83,7 @@ object DiagramGen {
             renderEnvelope("the $act envelope", deferred, noteIfQuiet = true) {
                 sb.appendLine("        S->>S: insert $act")
                 if (act in model.transients)
-                    sb.appendLine("        Note over S: transient act — its partitions are decided once, at this commit, and the instance is removed at the envelope's close (only consequences persist)")
+                    sb.appendLine("        Note over S: an act is not stored — its partitions are decided once, at this commit, and the instance is removed at the envelope's close (only consequences persist)")
                 val newRecords = catalog.recordsArrivingWith(act)
                 for (part in newRecords.filter { newRecord -> newRecord.shape != act })
                     sb.appendLine("        S->>S: insert each ${part.shape} that arrives with the $act")

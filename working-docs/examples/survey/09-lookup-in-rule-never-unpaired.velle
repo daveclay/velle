@@ -1,12 +1,12 @@
 -- The lookup with the business outcome stated as a prohibition, `never (Unpaired)`,
 -- and the rule unguarded. Validates; at runtime a key no entry has fails the firing
 -- before the transaction ends, so the `never` does not speak (LookupProbeTest).
-act Entry {
+shape Entry as act {
     key: text
     initialLabel: text
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
     newLabel: text?
 }

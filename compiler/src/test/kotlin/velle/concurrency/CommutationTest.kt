@@ -80,11 +80,11 @@ class CommutationTest {
     // ── deposits: disjoint account keys commute ──────────────────────────────
 
     private val deposits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             amount: decimal
         }
@@ -120,7 +120,7 @@ class CommutationTest {
     // ── transfers: disjoint {source,target} sets commute ─────────────────────
 
     private val transfers = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
@@ -129,7 +129,7 @@ class CommutationTest {
             amount: decimal
         }
 
-        act Transfer {
+        shape Transfer as act {
             source: one Account
             target: one Account
             amount: decimal
@@ -158,11 +158,11 @@ class CommutationTest {
     // ── branch caps: approvals at different branches commute ─────────────────
 
     private val branchCap = """
-        act Branch {
+        shape Branch as act {
             lendingCap: decimal
         }
 
-        act Loan {
+        shape Loan as act {
             branch: one Branch
             amount: decimal
             approved: boolean initially false
@@ -170,7 +170,7 @@ class CommutationTest {
 
         shape ApprovedLoan = Loan where approved == true
 
-        act ApproveLoan {
+        shape ApproveLoan as act {
             loan: one Loan
         }
 
@@ -201,7 +201,7 @@ class CommutationTest {
     // ── the negative control: a conflicting pair that visibly cannot commute ─
 
     private val uniqueness = """
-        act Customer {
+        shape Customer as act {
             email: text
             name: text
         }
@@ -239,17 +239,17 @@ class CommutationTest {
     // ── body-side correlation: the audit and the transfer meet on the account ─
 
     private val audits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Transfer {
+        shape Transfer as act {
             source: one Account
             target: one Account
             amount: decimal
         }
 
-        act AuditRequest {
+        shape AuditRequest as act {
             account: one Account
         }
 

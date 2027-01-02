@@ -6,16 +6,16 @@
 -- where the transaction closes, and V40 reads only the prohibitions checked
 -- when the request arrives.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 
@@ -27,7 +27,7 @@ rule ApplyClose when CloseAccount {
     delete seller
 }
 
-transient act MoveListing {
+act MoveListing {
     listing: one Listing
     newSeller: one Seller
 }

@@ -1,4 +1,4 @@
-act Kind {
+shape Kind as act {
     name: text
     seen: Date = now
 }

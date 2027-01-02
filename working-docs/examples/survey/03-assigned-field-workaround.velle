@@ -1,5 +1,5 @@
 -- The label is not assigned; it is read from the latest handled relabel.
-act Entry {
+shape Entry as act {
     key: text
     initialLabel: text
 
@@ -9,7 +9,7 @@ act Entry {
         else initialLabel
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
     newLabel: text?
     parentLabel: text?

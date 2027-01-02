@@ -19,7 +19,7 @@ shape Invoice {
     billingAddress: text
 }
 
-act Issuance {
+shape Issuance as act {
     invoice: one Invoice
 }
 

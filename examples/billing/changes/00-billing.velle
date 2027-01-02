@@ -21,7 +21,7 @@
 -- maintained fields — an act carries only committer fields (V21).
 -- Support can fix a mistyped email on their behalf — the correction is an act
 -- of its own, so there is always a record that it happened and who asked for it.
-transient act SignUp {
+act SignUp {
     name: text
     email: text
 }
@@ -37,7 +37,7 @@ rule AdmitCustomer when SignUp {
     Customer from { name: name, email: email }
 }
 
-transient act CorrectEmail {
+act CorrectEmail {
     customer: one Customer
     corrected: text
 }
@@ -54,7 +54,7 @@ rule ApplyEmailCorrection when CorrectEmail {
 -- velle: derived properties over inferred inverse collections; `initially
 -- randomUUID` mints the outward-facing reference at the record's creation —
 -- on the rule-created record, where no committer exists to supply it
-transient act BillCustomer {
+act BillCustomer {
     customer: one Customer
     due: Date
 }
@@ -75,7 +75,7 @@ rule OpenInvoice when BillCustomer {
     Invoice from { customer: customer, due: due }
 }
 
-act LineItem {
+shape LineItem as act {
     invoice: one Invoice
     description: text
     price: Money
@@ -93,7 +93,7 @@ never (LineItem where price < 0)
 
 -- Payments land against an invoice; zero and negative amounts are refused at
 -- the door, before anything is kept.
-transient act SubmitPayment {
+act SubmitPayment {
     invoice: one Invoice
     amount: Money
 }
@@ -172,10 +172,10 @@ rule RemindOverdue
 -- and the refusal is a record the requester can read back, with the reason.
 -- The request itself is a message, not a record: it is decided at its own
 -- commit and not kept — the refusal copies what it needs.
--- velle: `frozen` write-gate; rejection as data over a `transient` act — the
+-- velle: `frozen` write-gate; rejection as data over an act that is not stored — the
 -- partition evaluates exactly once, at the act's commit (Reference §4); the
 -- complement pair (P / not P) is what proves every request gets a response (V18)
-act Issuance {
+shape Issuance as act {
     invoice: one Invoice
 }
 
@@ -183,7 +183,7 @@ shape IssuedInvoice = Invoice where exists Issuance for this {
     frozen due
 }
 
-transient act ChangeDueDate {
+act ChangeDueDate {
     invoice: one Invoice
     newDue: Date
 }
@@ -212,11 +212,11 @@ rule RecordDueChangeRefusal when RefusedDueChange {
 -- later. Unarchiving produces a notice that records when the invoice had been
 -- archived — useful when someone asks why it disappeared from reports.
 -- velle: capture at entry (`archivedOn`), read at exit by its last reader
-act ArchiveRequest {
+shape ArchiveRequest as act {
     invoice: one Invoice
 }
 
-act UnarchiveRequest {
+shape UnarchiveRequest as act {
     invoice: one Invoice
 }
 

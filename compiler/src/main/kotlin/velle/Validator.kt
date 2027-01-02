@@ -81,7 +81,7 @@ class Validator(internal val model: Model, internal val conditions: ProverAnswer
         checkCaptures()           // V6
         checkFolds()              // V8
         checkNevers()             // V10
-        checkTransientFields()    // V37 (Reference §4, "Transient fields of a kept act")
+        checkTransientFields()    // V37 (Reference §4, "Transient fields of a stored act")
         checkWellFoundedness()    // V14 (stratify, then certify)
         checkStartingValueCycles() // V14 (two `initially` values that read each other)
         checkTransitionInterference() // V15 (third leg)

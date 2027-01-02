@@ -7,7 +7,7 @@
 --   ### Member
 --
 --   - Member is a request someone makes, kept as a record.
---     In the spec: 41-act-called-request-accepted.velle, line 18, `act Member`
+--     In the spec: 41-act-called-request-accepted.velle, line 18, `shape Member as act`
 --     - Its name is a text.
 --     - Its email is a text, and no two Member records have the same one.
 --
@@ -15,7 +15,7 @@
 -- makes, kept as a record, with name (a text), email (a text, no two the same)." A member is a
 -- person, not a request. A reader would expect words for a record someone enters, such as
 -- "Member is a record someone enters, and the system keeps it."
-act Member {
+shape Member as act {
     name: text
     email: text unique
 }

@@ -1,5 +1,5 @@
 -- A rule on a part numbers each new line by counting the lines that exist, and the parts of one act have no order.
-act Order {
+shape Order as act {
     customerName: text
 }
 
@@ -12,11 +12,11 @@ shape LinesAdded {
     order: one Order
 }
 
-transient act AddLines {
+act AddLines {
     order: one Order
 } with addedLines
 
-shape AddedLine {
+transient shape AddedLine {
     addLines: one AddLines
 }
 

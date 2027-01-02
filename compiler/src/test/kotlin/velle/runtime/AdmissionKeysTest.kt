@@ -49,12 +49,12 @@ class AdmissionKeysTest {
         assertIs<CommitResult.Accepted>(r, "refused: $r").ref ?: error("transient")
 
     private val bookings = """
-        act BookNow { slot: text }
+        shape BookNow as act { slot: text }
         shape Reservation { slot: text }
         never (Reservation where exists (Reservation as other where other.slot == this.slot and not (other == this)))
         rule ApplyBooking when BookNow { Reservation from { slot: slot } }
 
-        act Waitlist { slot: text }
+        shape Waitlist as act { slot: text }
         shape Unserved = Waitlist where not exists (Reservation where slot == this.slot)
         shape Nagged { waitlist: one Waitlist }
         rule NagWaitlist when (Unserved where not exists (Nagged where waitlist == this)) on Hourly { Nagged from { waitlist: this } }
@@ -63,7 +63,7 @@ class AdmissionKeysTest {
     @Test
     fun `an act carrying the unique field itself keys the value it commits`() {
         val (sys, store) = system("""
-            act Customer { email: text }
+            shape Customer as act { email: text }
             never (Customer where exists (Customer as other where other.email == this.email and not (other == this)))
         """.trimIndent())
         sys.scope { accepted(sys.commit("Customer", mapOf("email" to "ada@example.com"))) }
@@ -80,8 +80,8 @@ class AdmissionKeysTest {
     @Test
     fun `a value the rule reads through one of the act's references is read at admission the same way`() {
         val (sys, store) = system("""
-            act Account { code: text }
-            act Register { account: one Account }
+            shape Account as act { code: text }
+            shape Register as act { account: one Account }
             shape Tag { code: text }
             never (Tag where exists (Tag as other where other.code == this.code and not (other == this)))
             rule MakeTag when Register { Tag from { code: account.code } }
@@ -98,7 +98,7 @@ class AdmissionKeysTest {
     @Test
     fun `a value the rule computes keeps the shape's width`() {
         val (sys, store) = system("""
-            act Register { name: text }
+            shape Register as act { name: text }
             shape Tag { code: text }
             never (Tag where exists (Tag as other where other.code == this.code and not (other == this)))
             rule MakeTag when Register { Tag from { code: "fixed" } }

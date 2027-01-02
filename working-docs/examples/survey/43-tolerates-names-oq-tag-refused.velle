@@ -5,7 +5,7 @@
 -- The message ends its rule with "(OQ40)", a settled question in `working-docs/QUESTIONS.md`
 -- that means nothing to the author, and names the token as "LIDENT", a word of the parser.
 -- The text is written in `compiler/src/main/kotlin/velle/Parser.kt`, `parseToleratesContention`.
-act Member {
+shape Member as act {
     name: text
     balance: decimal
 }

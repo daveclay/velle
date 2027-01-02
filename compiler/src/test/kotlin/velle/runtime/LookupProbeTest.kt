@@ -16,13 +16,13 @@ import kotlin.test.assertTrue
 class LookupProbeTest {
 
     private val entryAndSubmission = """
-        act Entry {
+        shape Entry as act {
             key: text
             initialLabel: text
             arrivals: many Arrival = (Arrival where entry == this)
         }
 
-        act Submission {
+        shape Submission as act {
             entryKey: text
             newLabel: text?
         }
@@ -232,11 +232,11 @@ class LookupProbeTest {
     @Test
     fun `a never on Unpaired with a guarded rule over a unique key`() {
         val sys = system("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 initialLabel: text
             }
-            act Submission {
+            shape Submission as act {
                 entryKey: text
                 newLabel: text?
             }

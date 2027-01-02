@@ -40,7 +40,7 @@ class TakesOwnRecordIntoTest {
         assertTrue(mentions in answer.reason, answer.reason)
     }
 
-    private val plainAccount = "act Account { balance: decimal }"
+    private val plainAccount = "shape Account as act { balance: decimal }"
 
     private val flags = """
         shape DelinquencyFlag { account: one Account, note: text }
@@ -56,7 +56,7 @@ class TakesOwnRecordIntoTest {
 
     private val pairSpec = """
         $plainAccount
-        act BalanceReport { account: one Account, reported: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         shape Owing = Account where balance > -5
         rule RecordBalance when BalanceReport { account.balance = reported }
         rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
@@ -134,7 +134,7 @@ class TakesOwnRecordIntoTest {
     // ── Tests 12 and 18: a chain, where the commit of one rule sets off another ──
 
     private val rechargeSpec = """
-        act Account { balance: decimal, recharged: boolean initially false }
+        shape Account as act { balance: decimal, recharged: boolean initially false }
         shape Zeroed = Account where balance == 0
         rule Forgive when Delinquent { balance = 0 }
         rule Recharge when (Zeroed where not recharged) {
@@ -157,7 +157,7 @@ class TakesOwnRecordIntoTest {
 
     private val reportSpec = """
         $plainAccount
-        act BalanceReport { account: one Account, reported: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         rule RecordBalance when BalanceReport { account.balance = reported }
         $flags
     """
@@ -170,7 +170,7 @@ class TakesOwnRecordIntoTest {
     // ── Tests 13 and 14: a write to another record, and a for each ──
 
     private val partnerSpec = """
-        act Account { balance: decimal, partner: one Account? }
+        shape Account as act { balance: decimal, partner: one Account? }
         rule DebitPartner when Delinquent { partner.balance = -1 }
         $flags
     """
@@ -250,8 +250,8 @@ class TakesOwnRecordIntoTest {
     @Test
     fun `a for each that runs no times leaves the rest of the body to decide, so the record can be taken in`() {
         val spec = """
-            act Account { balance: decimal }
-            act Note { account: one Account }
+            shape Account as act { balance: decimal }
+            shape Note as act { account: one Account }
             shape Delinquent = Account where balance < 0
             shape Zeroed = Account where balance == 0
             rule Forgive when Delinquent {
@@ -270,8 +270,8 @@ class TakesOwnRecordIntoTest {
     @Test
     fun `a for each that writes nothing the entered condition reads leaves the rest of the body to decide, even when the block runs`() {
         val spec = """
-            act Account { balance: decimal, tag: text }
-            act Note { account: one Account }
+            shape Account as act { balance: decimal, tag: text }
+            shape Note as act { account: one Account }
             shape Delinquent = Account where balance < 0
             shape Zeroed = Account where balance == 0
             rule Mark when Delinquent {
@@ -289,12 +289,12 @@ class TakesOwnRecordIntoTest {
 
     // ── A transient act is sorted into rule conditions once, at the commit that creates the act ──
 
-    private fun countSpec(kind: String) = """
-        act Lot {
+    private fun countSpec(countLot: String) = """
+        shape Lot as act {
             received: integer
             onHand: integer = received + sum(stockAdjustments, delta)
         }
-        $kind CountLot {
+        $countLot {
             lot: one Lot
             counted: integer
         }
@@ -311,13 +311,13 @@ class TakesOwnRecordIntoTest {
     """
 
     @Test
-    fun `a rule over a transient act cannot take the act into another condition, since the runtime sorts the act only once`() {
-        assertCannot(countSpec("transient act"), "AdjustCount", "ConfirmCount")
+    fun `a rule over an unstored act cannot take the act into another condition, since the runtime sorts the act only once`() {
+        assertCannot(countSpec("act CountLot"), "AdjustCount", "ConfirmCount")
     }
 
     @Test
-    fun `the same count as a durable act can be taken into the other condition, so the transient check changes the answer`() {
-        canTake(countSpec("act"), "AdjustCount", "ConfirmCount")
+    fun `the same count as a stored act can be taken into the other condition, so the transient check changes the answer`() {
+        canTake(countSpec("shape CountLot as act"), "AdjustCount", "ConfirmCount")
     }
 
     @Test

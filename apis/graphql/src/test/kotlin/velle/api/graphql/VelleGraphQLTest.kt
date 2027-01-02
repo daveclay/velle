@@ -85,7 +85,7 @@ class VelleGraphQLTest {
         assertTrue("tick(schedule: String!): TickOutcome!" in sdl, sdl)
         assertTrue("ticks: [LatestTick!]!" in sdl, sdl)
         assertTrue("scalar Money" in sdl, sdl)
-        assertTrue("type SignUp {" !in sdl && "type SignUpPage" !in sdl, "a transient act is not readable")
+        assertTrue("type SignUp {" !in sdl && "type SignUpPage" !in sdl, "an act that is not stored is not readable")
         assertTrue("record: LineItem" in sdl, sdl)
     }
 
@@ -330,7 +330,7 @@ class VelleGraphQLTest {
     @Test
     fun `a member named key or shape is served as key_ or shape_`() {
         val sys = system("""
-            act Entry {
+            shape Entry as act {
                 key: text
                 label: text
             }
@@ -365,7 +365,7 @@ class VelleGraphQLTest {
 
     @Test
     fun `a spec whose own shape wants the field ticks is told so when the schema is built`() {
-        val spec = "act Tick { label: text }\nshape Stale = Tick where label == \"old\"\nshape Notice { tick: one Tick }\nrule Flag when Stale on Nightly { Notice from { tick: this } }\n"
+        val spec = "shape Tick as act { label: text }\nshape Stale = Tick where label == \"old\"\nshape Notice { tick: one Tick }\nrule Flag when Stale on Nightly { Notice from { tick: this } }\n"
         val model = Model(Parser.parse(spec))
         check(model.diagnostics.isEmpty()) { model.diagnostics.toString() }
         val refusal = assertFailsWith<IllegalStateException> { VelleGraphQL.schema(VelleApi(VelleSystem(model), null)) }
@@ -382,7 +382,7 @@ class VelleGraphQLTest {
 
     @Test
     fun `a span with a part of a second is refused as data naming the field`() {
-        // examples/enrollment/enrollment.velle: act Course { title: text, capacity: integer, term: duration, ... }
+        // examples/enrollment/enrollment.velle: shape Course as act { title: text, capacity: integer, term: duration, ... }
         val e = engine("enrollment")
         val refused = e.run("""mutation { course(input: {title: "Algebra", capacity: 30, term: "PT1.5S"}) { accepted reason } }""")
         assertEquals(false, refused.at("course", "accepted"))

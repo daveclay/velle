@@ -1,9 +1,9 @@
 -- The loans for a loan, counted as a collection source, where no field of Loan takes a Loan.
-act Member {
+shape Member as act {
     name: text
 }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
 }

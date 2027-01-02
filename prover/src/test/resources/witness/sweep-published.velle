@@ -2,11 +2,11 @@
 -- listings alike. The listing is published first, so the sweep fires for a published orphan, which is the state that `undeletable` is meant to protect.
 -- The sequence that reaches the firing is: create a seller, create a listing for the seller, publish the listing, close the seller.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required
     isDraft: boolean initially true
@@ -16,7 +16,7 @@ shape PublishedListing = Listing where not isDraft {
     undeletable
 }
 
-transient act Publish {
+act Publish {
     listing: one Listing
 }
 
@@ -24,7 +24,7 @@ rule ApplyPublish when Publish {
     listing.isDraft = false
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

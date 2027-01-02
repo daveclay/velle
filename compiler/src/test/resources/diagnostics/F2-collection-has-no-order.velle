@@ -1,5 +1,5 @@
 -- A collection under an ordered comparison, `inheritedBy < this`; a collection has no order.
-act S {
+shape S as act {
     name: text
     inheritedBy: many S = (S where name == this.name)
     below: many S = (S where inheritedBy < this)

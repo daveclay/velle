@@ -17,12 +17,12 @@ class PresenceThroughPathTest {
     private fun diagnostics(spec: String): List<String> = Validator.validate(Parser.parse(spec.trimIndent())).map { it.toString() }
 
     private val entryWithSite = """
-        act Entry {
+        shape Entry as act {
             key: text unique
             site: one Site?
             NAME
         }
-        act Site {
+        shape Site as act {
             name: text?
             code: text?
         }
@@ -51,15 +51,15 @@ class PresenceThroughPathTest {
     @Test
     fun `V11 - a plain dot through an untested optional is refused, naming the step and both spellings`() {
         val diags = diagnostics("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 site: one Site?
                 inNorth: boolean = site.region.name == "north"
             }
-            act Site {
+            shape Site as act {
                 region: one Region?
             }
-            act Region {
+            shape Region as act {
                 name: text
             }
         """)
@@ -71,15 +71,15 @@ class PresenceThroughPathTest {
     fun `V11 - a question-dot through the optional step reads absent and needs no test`() {
         assertEquals(emptyList(), diagnostics(withName("""siteName: text? = site?.name""")))
         assertEquals(emptyList(), diagnostics("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 site: one Site?
                 regionName: text? = site?.region?.name
             }
-            act Site {
+            shape Site as act {
                 region: one Region?
             }
-            act Region {
+            shape Region as act {
                 name: text
             }
         """))
@@ -88,12 +88,12 @@ class PresenceThroughPathTest {
     @Test
     fun `V11 - a conjunction, a refinement's where, and a rule's inline where each license the dots that follow`() {
         assertEquals(emptyList(), diagnostics("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 site: one Site?
                 named: boolean = site is some and site.name is some and site.name == "x"
             }
-            act Site {
+            shape Site as act {
                 name: text?
             }
             shape Sited = Entry where site?.name is some
@@ -111,14 +111,14 @@ class PresenceThroughPathTest {
     @Test
     fun `V11 - a path from an as-alias is checked and licensed under the alias`() {
         val spec = """
-            act Reading {
+            shape Reading as act {
                 site: one Site?
                 value: text
             }
-            act Site {
+            shape Site as act {
                 name: text?
             }
-            act Report {
+            shape Report as act {
                 key: text unique
                 readings: many Reading
                 named: integer = count(readings as r where r.site?.name is some and r.site.name == "x")
@@ -133,15 +133,15 @@ class PresenceThroughPathTest {
     @Test
     fun `a test three steps deep shows all three present`() {
         assertEquals(emptyList(), diagnostics("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 site: one Site?
                 regionName: text = if site?.region?.name is some then site.region.name else "none"
             }
-            act Site {
+            shape Site as act {
                 region: one Region?
             }
-            act Region {
+            shape Region as act {
                 name: text?
             }
         """))
@@ -157,13 +157,13 @@ class PresenceThroughPathTest {
     @Test
     fun `a refinement's test through a path makes the compared key value present in the rule's body`() {
         assertEquals(emptyList(), diagnostics("""
-            act Plot {
+            shape Plot as act {
                 code: text unique
             }
-            act Site {
+            shape Site as act {
                 code: text?
             }
-            act Submission {
+            shape Submission as act {
                 site: one Site?
             }
             shape Placement {
@@ -181,13 +181,13 @@ class PresenceThroughPathTest {
     // ── a comparison that holds, and the right side of an `or` (Reference §10) ───────────────
 
     private val valueWithAttr = """
-        act Attr {
+        shape Attr as act {
             kind: text?
             weight: integer?
             relations: many text
             hasUnits: boolean
         }
-        act Value {
+        shape Value as act {
             attr: one Attr?
             x: text
             units: text?
@@ -253,11 +253,11 @@ class PresenceThroughPathTest {
     @Test
     fun `the right side of an or after a union test reads the other operand`() {
         assertEquals(emptyList(), diagnostics("""
-            act Member { name: text }
-            act Post { author: one Member, body: text }
-            act Photo { author: one Member, caption: text }
+            shape Member as act { name: text }
+            shape Post as act { author: one Member, body: text }
+            shape Photo as act { author: one Member, caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content, body: text }
+            shape Comment as act { target: one Content, body: text }
             shape Captioned = Comment where target is Post or target.caption != ""
         """))
     }

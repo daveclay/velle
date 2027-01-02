@@ -1,16 +1,16 @@
--- A rule creating a transient act, 'RenewLoan from { loan: loan }' inside 'for each'; a transient act arrives from outside, so a rule never creates one.
-act Member { name: text }
+-- A rule creating an act that is not stored, 'RenewLoan from { loan: loan }' inside 'for each'; an act that is not stored arrives from outside, so a rule never creates one.
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     renewals: integer initially 0
     flagged: boolean initially false
 }
 
-transient act Renew { member: one Member }
+act Renew { member: one Member }
 
-transient act RenewLoan { loan: one Loan }
+act RenewLoan { loan: one Loan }
 
 rule Spread when Renew {
     for each loan in (member.loans where dueOn < today) {

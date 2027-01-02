@@ -40,7 +40,7 @@ class TickAnswerMomentTest {
     }
 
     private val nightlyClosing = """
-        act Visit {
+        shape Visit as act {
             name: text
             closedAt: DateTime?                      -- written by CloseTheVisit, which moves the clock as it writes
         }

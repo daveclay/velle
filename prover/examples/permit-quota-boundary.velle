@@ -27,18 +27,18 @@
 --   only fires under quota).
 --   The entry refusal `never (Entry where permit.suspended)` is a door refusal.
 
-act Permit {
+shape Permit as act {
     holder: text
     quota: integer
     used: integer initially 0
     suspended: boolean initially false
 }
 
-act Entry {
+shape Entry as act {
     permit: one Permit
 }
 
-act Reset {
+shape Reset as act {
     permit: one Permit
 }
 

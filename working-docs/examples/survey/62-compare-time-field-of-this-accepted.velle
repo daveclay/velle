@@ -11,14 +11,14 @@
 -- time passing moves no loan and no member to another branch. The same condition with the
 -- filter comparing a field with `this` itself, `exists (Loan where member == this and dueOn <
 -- today)`, does not draw the line.
-act Branch { name: text }
+shape Branch as act { name: text }
 
-act Member {
+shape Member as act {
     name: text
     branch: one Branch
 }
 
-act Loan {
+shape Loan as act {
     branch: one Branch
     dueOn: Date
 }

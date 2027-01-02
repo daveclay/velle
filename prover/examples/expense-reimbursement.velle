@@ -19,12 +19,12 @@
 --   consequences may report ERROR for Approve as well, which is correct. Not
 --   listing Approve is acceptable. SAFE for Approve would be wrong.
 
-act Claim {
+shape Claim as act {
     employee: text
     amount: integer
 }
 
-act Receipt {
+shape Receipt as act {
     claim: one Claim
 }
 

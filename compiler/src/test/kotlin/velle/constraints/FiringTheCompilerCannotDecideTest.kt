@@ -14,15 +14,15 @@ class FiringTheCompilerCannotDecideTest {
 
     /** Closing a zone takes every shelf in the zone out of the count, through shelves the rule does not name. */
     private val closingIdleZonesNightly = """
-        act Warehouse {
+        shape Warehouse as act {
             name: text
         }
 
-        act Zone {
+        shape Zone as act {
             lastUsedOn: Date
         }
 
-        act Shelf {
+        shape Shelf as act {
             zone: one Zone
             label: text
         }
@@ -49,15 +49,15 @@ class FiringTheCompilerCannotDecideTest {
 
     /** Each nightly firing adds a shelf to every idle zone, so nine shelves take more ticks and acts than the short search tries. */
     private val addingShelvesNightly = """
-        act Warehouse {
+        shape Warehouse as act {
             name: text
         }
 
-        act Zone {
+        shape Zone as act {
             idle: boolean
         }
 
-        act Shelf {
+        shape Shelf as act {
             zone: one Zone
             label: text
         }

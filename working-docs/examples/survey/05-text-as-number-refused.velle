@@ -4,7 +4,7 @@
 --   [F2] 'value < field.min' — compares the text 'value' with a decimal; a text is
 --   not compared as a decimal. Write number(value), which is absent when the text
 --   is not a number, or declare 'value' as a decimal on a shape of its own
-act Field {
+shape Field as act {
     name: text
     type: text
     min: decimal?

@@ -3,16 +3,16 @@
 -- holds its seller. The `never` turns away every CloseAccount whose seller is
 -- held, and check V24 reads it: ApplyClose only deletes a seller nothing holds.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

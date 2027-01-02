@@ -2,7 +2,7 @@
 -- (item 3 of notes/z3-parity-choices.md). Odd has two cases. Whole has five, each closed for a different reason:
 -- the sign of a product, two texts, two bounds, two dates, and a sum. AbsOdd has no `or` that the spec wrote,
 -- so its verdict has no list.
-act Order {
+shape Order as act {
     quantity: integer
     price: decimal
     discount: decimal

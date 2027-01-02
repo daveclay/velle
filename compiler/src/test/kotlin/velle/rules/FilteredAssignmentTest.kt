@@ -17,16 +17,16 @@ import kotlin.test.assertTrue
 class FilteredAssignmentTest {
 
     private val LIBRARY = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
             renewals: integer initially 0
             flagged: boolean initially false
         }
 
-        transient act FlagLate {
+        act FlagLate {
             member: one Member
             before: Date
         }
@@ -72,7 +72,7 @@ class FilteredAssignmentTest {
 
     @Test
     fun `a parenthesis on the right of an assignment is still a value`() {
-        val spec = LIBRARY + "\n\nact Tally { member: one Member, late: integer initially 0 }\n\n" +
+        val spec = LIBRARY + "\n\nshape Tally as act { member: one Member, late: integer initially 0 }\n\n" +
             "rule Count when Tally {\n    late = count(member.loans where dueOn < today)\n    late = (late + 1)\n}"
         val assignments = Parser.parse(spec).filterIsInstance<RuleDecl>().single().body.map { item -> assertIs<Assignment>(item) }
         assertEquals(listOf(null, null), assignments.map { assignment -> assignment.filter })
@@ -148,8 +148,8 @@ class FilteredAssignmentTest {
 
     @Test
     fun `a filtered write through a derived collection writes only what both choose`() {
-        val spec = LIBRARY.replace("act Member { name: text }",
-            "act Member {\n    name: text\n    overdue: many Loan = (loans where dueOn < today)\n}") + """
+        val spec = LIBRARY.replace("shape Member as act { name: text }",
+            "shape Member as act {\n    name: text\n    overdue: many Loan = (loans where dueOn < today)\n}") + """
 
             rule Flag when FlagLate {
                 (member.overdue where dueOn < this.before).flagged = true
@@ -200,7 +200,7 @@ class FilteredAssignmentTest {
     fun `a condition over the written field is read again after the filtered write`() {
         val spec = FLAG_BEFORE + """
 
-            act Notice { loan: one Loan }
+            shape Notice as act { loan: one Loan }
 
             rule NoticeFlagged when (Loan where flagged) {
                 Notice from { loan: this }
@@ -262,7 +262,7 @@ class FilteredAssignmentTest {
 
     @Test
     fun `a filtered path through a collection and onward is refused as any path is`() {
-        val spec = LIBRARY.replace("act Member { name: text }", "act Member { name: text, tier: text }") + """
+        val spec = LIBRARY.replace("shape Member as act { name: text }", "shape Member as act { name: text, tier: text }") + """
 
             rule Promote when FlagLate {
                 (member.loans.member where dueOn < this.before).tier = "gold"
@@ -274,8 +274,8 @@ class FilteredAssignmentTest {
 
     @Test
     fun `an assignment a block cannot hold is advised the filtered form`() {
-        val spec = LIBRARY.replace("transient act FlagLate {\n    member: one Member\n    before: Date\n}",
-            "transient act FlagLate {\n    member: one Member\n    before: Date\n    times: integer\n}") + """
+        val spec = LIBRARY.replace("act FlagLate {\n    member: one Member\n    before: Date\n}",
+            "act FlagLate {\n    member: one Member\n    before: Date\n    times: integer\n}") + """
 
             rule Flag when FlagLate {
                 for each loan in (member.loans where dueOn < this.before), step from 1 to times {

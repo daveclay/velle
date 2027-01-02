@@ -38,16 +38,16 @@ The last one is a role no table could hold. Membership depends on the calendar a
 **An act names its actor in the header with `by`.** The shape after `by` is a shape, a static union of shapes ([§9](Reference-09-Composing-refinements)), or a refinement of one. It is never an act, because an act is an input and the person who commits one is a record.
 
 ```
-transient act CountLot by Staff { ... }
-act LicenceRenewal by Administrator { ... }
-transient act FillPrescription by Staff as filledBy { ... }
+act CountLot by Staff { ... }
+shape LicenceRenewal as act by Administrator { ... }
+act FillPrescription by Staff as filledBy { ... }
 ```
 
 An act without the clause has no actor. A payment processor's verdict or an insurer's adjudication arrives from a machine and says nothing about who sent it.
 
 **The bound name is `actor` unless `as` chooses another.** `as filledBy` above binds the committer as `filledBy` everywhere the act is in scope. Nothing is reserved. `actor` is an ordinary identifier wherever no clause binds it, and a scope that declares a field under the bound name gets an error telling it to pick another name ([checks.md, F3](checks#f3--position-rules)). The grammar is `byClause` in [grammar.md](grammar).
 
-**The actor is a fact of the commit, like `id` and `timestamp`.** It is never in the generated input value, never claimed by the committer, and never assigned by a rule. On a durable act it is stored under the bound name with nothing declared, and can be read through any reference to the act for as long as the record exists. The pharmacy's `LicenceRenewal` is durable, so `renewal.actor` is the administrator who recorded it. The pharmacy's `FillPrescription` is transient, so the fill it produces copies the committer into a declared field, `filledBy: filledBy` in its `Fill from { ... }` block, and later acts read it from there.
+**The actor is a fact of the commit, like `id` and `timestamp`.** It is never in the generated input value, never claimed by the committer, and never assigned by a rule. On a stored act it is stored under the bound name with nothing declared, and can be read through any reference to the act for as long as the record exists. The pharmacy's `LicenceRenewal` is durable, so `renewal.actor` is the administrator who recorded it. The pharmacy's `FillPrescription` is transient, so the fill it produces copies the committer into a declared field, `filledBy: filledBy` in its `Fill from { ... }` block, and later acts read it from there.
 
 **There is no system identity.** A spec that wants a job to commit a gated act models the job's actor as business data, such as a staff member with a system role, and the engineer's code provides it exactly as it provides a person. A scheduled tick has no actor. "The user if there was one, or system" is written `if actor is some then actor.name else "system"`, with nothing reserved for the second word.
 
@@ -60,8 +60,8 @@ A role gate is a constraint on who may commit an act ([GLOSSARY](GLOSSARY), "rol
 **In the header**, a refinement after `by`:
 
 ```
-transient act HireStaff by Administrator { ... }
-transient act VerifyFill by LicensedPharmacist { ... }
+act HireStaff by Administrator { ... }
+act VerifyFill by LicensedPharmacist { ... }
 ```
 
 This means the same as `HireStaff requires actor to be Administrator`. A committer outside the refinement is refused when the act arrives, with their own record among the records the refusal reports ([Reference §21](Reference-21-never)).
@@ -69,7 +69,7 @@ This means the same as `HireStaff requires actor to be Administrator`. A committ
 **In the body**, a requirement over the actor. The header then names the shape every committer belongs to, and the body narrows it:
 
 ```
-transient act SetReorderPoint by Staff { ... }
+act SetReorderPoint by Staff { ... }
 
 SetReorderPoint requires actor to be Administrator or actor to be Pharmacist
 ```
@@ -86,7 +86,7 @@ shape VendorAssignment {
     vendor: one Vendor
 }
 
-transient act ChangePrice by Staff {
+act ChangePrice by Staff {
     product: one Product
     price: decimal
 }
@@ -113,7 +113,7 @@ never (VerifyFill where actor == fill.filledBy and fill.lot.drug is Controlled)
 
 - **In the act's own scope.** Its constraints, refinements, and derived properties, and any rule whose subject is the act or a refinement of it, whatever its trigger.
 - **In a rule over something the transaction produced.** Such a rule declares what it reads in its header: `rule LogQuarantine when Quarantine by Staff? { ... }`, from `compiler/src/test/kotlin/velle/shapes/ActorTest.kt`. The compiler types the clause by following every path from an act to the trigger ([checks.md, V31](checks#v31--a-rules-actor-typed-by-reachability)). When every path starts at an act declared `by`, the clause is `by Staff` and the actor is always present. When some path starts at a tick, an `after commit` firing, or an act without `by`, the clause must say `by Staff?`, and the body narrows with `actor is some` as it narrows any optional. The grammar is `ruleByClause` in [grammar.md](grammar); `as` renames here too.
-- **Not in an `after commit` or scheduled rule.** Such a rule fires outside any act's transaction, where nobody is asking, so it cannot declare `by`. What it wants is the stored actor of a durable act, read through the data. That is why a durable act stores its actor ([Reference §17](Reference-17-Schedule-triggers)).
+- **Not in an `after commit` or scheduled rule.** Such a rule fires outside any act's transaction, where nobody is asking, so it cannot declare `by`. What it wants is the stored actor of a stored act, read through the data. That is why a stored act stores its actor ([Reference §17](Reference-17-Schedule-triggers)).
 
 ## Visibility
 
@@ -143,7 +143,7 @@ Line by line:
 
 **The spec-wide default** is one clause at the top of the file, `visible to Staff`. Every readable shape without a clause of its own takes it. A shape's own clauses replace the default rather than add to it. The pharmacy's `Claim` declares `visible to Pharmacist` and `visible to Administrator`, so a technician who sees everything else does not see claims.
 
-**Once a spec has any authorization, every readable shape must say who sees it.** Any `by` or any `visible to` anywhere, and every shape and durable act must have a record-level clause or the spec-wide default. A transient act is never read, so it needs none. A shape with neither is an error ([checks.md, V32](checks#v32--every-readable-shape-declares-its-visibility)). There is no default of visible or hidden; the clause must be written.
+**Once a spec has any authorization, every readable shape must say who sees it.** Any `by` or any `visible to` anywhere, and every shape and stored act must have a record-level clause or the spec-wide default. An act that is not stored is never read, so it needs none. A shape with neither is an error ([checks.md, V32](checks#v32--every-readable-shape-declares-its-visibility)). There is no default of visible or hidden; the clause must be written.
 
 **Visibility is applied only when data is read out.** No rule, derivation, or constraint ever depends on who is reading. The clauses filter what a viewer's query returns, make a fetch of an invisible record come back absent, and leave hidden fields absent from a returned object. A read with no viewer is the engineer's own view of their store and is never filtered ([GLOSSARY](GLOSSARY), "the engineer's view").
 

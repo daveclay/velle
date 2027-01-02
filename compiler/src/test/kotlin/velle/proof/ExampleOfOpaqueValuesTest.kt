@@ -21,7 +21,7 @@ class ExampleOfOpaqueValuesTest {
     @Test
     fun `a record whose uuid equals a constant of the spec is an example the runtime confirms`() {
         val answer = canHold("""
-            act Shop { code: uuid }
+            shape Shop as act { code: uuid }
             shape Known = Shop where code == "123e4567-e89b-12d3-a456-426614174000"
         """, "Shop", "Known")
         assertIs<ConditionAnswer.ShownWrong>(answer, answer.toString())
@@ -30,7 +30,7 @@ class ExampleOfOpaqueValuesTest {
     @Test
     fun `a record whose uuid differs from a constant of the spec is an example the runtime confirms`() {
         val answer = canHold("""
-            act Shop { code: uuid }
+            shape Shop as act { code: uuid }
             shape Unknown = Shop where code != "00000000-0000-0000-0000-000000000000"
         """, "Shop", "Unknown")
         assertIs<ConditionAnswer.ShownWrong>(answer, answer.toString())
@@ -40,7 +40,7 @@ class ExampleOfOpaqueValuesTest {
     fun `a record whose word is the one its type's reading function reads from a text is an example the runtime confirms`() {
         val answer = canHold("""
             Role is one of "pharmacist", "technician", "admin"
-            act Staff {
+            shape Staff as act {
                 role: Role
                 wanted: text
             }

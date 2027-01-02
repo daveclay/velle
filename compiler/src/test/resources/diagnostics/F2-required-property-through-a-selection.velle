@@ -1,13 +1,13 @@
 -- A property declared required and computed through a selection, `first(upload.rows by key).key`, with no test showing the upload has a row; the selection matches nothing on an upload with none.
-act Upload {
+shape Upload as act {
     note: text?
     rows: many Row = (Row where upload == this)
 }
-act Row {
+shape Row as act {
     upload: one Upload
     key: text
 }
-act Other {
+shape Other as act {
     upload: one Upload
     keyFromFirst: text = first(upload.rows by key).key
 }

@@ -361,7 +361,7 @@ object SpecGen {
             // (`memberForRestoreService()`)
             val bare = (rule.condition as? RefName)?.takeIf { it.where == null }
             val viewType = "${base ?: "Unknown"}"
-            // a transient act is not kept after its commit (Reference §4): the given
+            // an act that is not stored is not kept after its commit (Reference §4): the given
             // performs the commit and returns nothing; the spec asserts only the
             // durable outcomes — there is no subject to hold, test, or read
             val transientSubject = base != null && base in model.transients
@@ -423,8 +423,8 @@ object SpecGen {
                     if (bare != null) bare.name.replaceFirstChar { it.lowercase() }
                     else "${subject}For${rule.name}"
                 demandGiven(givenName, "Commit ONE new '$base' that enters '${condName ?: base}' at its commit. " +
-                    "The act is transient — nothing to return.", "")
-                body.line(2, "// given: a '$base' committed entering '${condName ?: base}' — transient: the act is not kept")
+                    "The act is not stored — nothing to return.", "")
+                body.line(2, "// given: a '$base' committed entering '${condName ?: base}' — the act is not stored")
                 body.line(2, "givens.$givenName()")
             } else {
                 val givenName =
@@ -996,7 +996,7 @@ object SpecGen {
                 appendLine()
                 appendLine("    /** ${given.doc} */")
                 when {
-                    given.viewType.isEmpty() -> appendLine("    fun $name()") // transient act: nothing to return
+                    given.viewType.isEmpty() -> appendLine("    fun $name()") // unstored act: nothing to return
                     given.takesSubject -> {
                         val param = given.viewType.replaceFirstChar { it.lowercase() }
                         appendLine("    fun $name($param: ${given.viewType})")

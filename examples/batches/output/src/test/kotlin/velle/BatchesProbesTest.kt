@@ -31,18 +31,18 @@ class BatchesProbesTest {
 
     /** The spelling the example settled on, minus what each probe varies. */
     private val inverted = """
-        act Peptide { code: text }
-        act Strain { name: text }
-        act Fermentation { strain: one Strain }
-        act ExternalOrder { orderItem: text }
-        act Composition { mixedOn: Date } with components
+        shape Peptide as act { code: text }
+        shape Strain as act { name: text }
+        shape Fermentation as act { strain: one Strain }
+        shape ExternalOrder as act { orderItem: text }
+        shape Composition as act { mixedOn: Date } with components
         shape Component {
             composition: one Composition
             source: one PeptideBatch
             amountMg: decimal
         }
         shape Origin = Fermentation or ExternalOrder or Composition
-        act PeptideBatch {
+        shape PeptideBatch as act {
             peptide: one Peptide
             quantityMg: decimal
             origin: one Origin
@@ -52,10 +52,10 @@ class BatchesProbesTest {
     // ── B1: the direct translation — a field declared three times is not shared by the union ──
 
     private val direct = """
-        act Peptide { code: text }
-        act Fermented { peptide: one Peptide, quantityMg: decimal, strain: text }
-        act Ordered   { peptide: one Peptide, quantityMg: decimal, vendor: text }
-        act Composite { peptide: one Peptide, quantityMg: decimal }
+        shape Peptide as act { code: text }
+        shape Fermented as act { peptide: one Peptide, quantityMg: decimal, strain: text }
+        shape Ordered as act   { peptide: one Peptide, quantityMg: decimal, vendor: text }
+        shape Composite as act { peptide: one Peptide, quantityMg: decimal }
         shape PeptideBatch = Fermented or Ordered or Composite
     """.trimIndent()
 
@@ -96,7 +96,7 @@ class BatchesProbesTest {
         // created in the batch's commit, the door sees both, and the books rule
         // holds (Reference §6, "A reference supplied by value").
         val src = inverted
-            .replace("act PeptideBatch {", "never (Fermentation where peptideBatchs is empty)\n\nact PeptideBatch {")
+            .replace("shape PeptideBatch as act {", "never (Fermentation where peptideBatchs is empty)\n\nshape PeptideBatch as act {")
             .replace("origin: one Origin\n}", "origin: one Origin\n} with origin")
         assertEquals(emptyList(), codes(src), messages(src))
         val sys = system(src)
@@ -180,7 +180,7 @@ class BatchesProbesTest {
         // analysis follows `kids.descendants` through the `many`, so the
         // self-read is in V14's definition graph and fails closed.
         val src = """
-            act Node {
+            shape Node as act {
                 name: text
                 kids: many Node
                 descendants: many Node = kids + kids.descendants

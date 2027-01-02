@@ -1,8 +1,8 @@
 -- A rule and a constraint that cannot both take effect: every order is approved and then shipped at its own
 -- commit, and no order is shipped unpaid, but no Payment can name an Order before the Order is committed.
-act Order { total: decimal }
+shape Order as act { total: decimal }
 
-act Payment {
+shape Payment as act {
     order: one Order
     amount: decimal
 }

@@ -32,7 +32,7 @@ internal class ActCommitter(private val system: VelleSystem) {
         }
         // the envelope and its after-commit firings are over: what they built in
         // memory goes, so any read from here on starts from the store. A transient
-        // act goes with it, which is its removal (Reference §4 "Transient acts";
+        // act goes with it, which is its removal (Reference §4 "Acts that are not stored";
         // evaluation.md): V17 bans every read of the act from anything that runs
         // later, so removing it here is observably the same as at its close.
         system.workingSet.beginSnapshot()

@@ -3,7 +3,7 @@
 -- and V25 asks the solver whether a reminder older than 90 days can be a
 -- RecentReminder. It cannot, so the delete is accepted.
 
-act Invoice {
+shape Invoice as act {
     code: text
     due: Date
 }

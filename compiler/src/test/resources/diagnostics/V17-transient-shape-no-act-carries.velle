@@ -1,0 +1,8 @@
+-- A transient shape that no act carries.
+shape Item as act {
+    sku: text
+}
+
+transient shape Count {
+    item: one Item
+}

@@ -32,7 +32,7 @@ class Describe(private val model: Model) {
         "shapes" to readable().map { shape(it) },
     )
 
-    /** The shapes and refinements a caller may read: everything but a transient act and its refinements. */
+    /** The shapes and refinements a caller may read: everything but an unstored act and its refinements. */
     fun readable(): List<String> =
         model.shapes.keys.filter { it !in model.transients } +
             model.refinements.keys.filter { r -> model.basesOf(r).none { it in model.transients } }

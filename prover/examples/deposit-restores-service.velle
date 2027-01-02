@@ -8,7 +8,7 @@ shape Account {
     suspended: boolean
 }
 
-act Deposit {
+shape Deposit as act {
     account: one Account
     amount: decimal
 }

@@ -15,7 +15,7 @@
 
 -- ── Sellers and listings ─────────────────────────────────────────────────────
 
-act Seller {
+shape Seller as act {
     name: text
     retiring: boolean initially false
 }
@@ -27,7 +27,7 @@ act Seller {
 -- velle: `? initially required` — read-side optionality and creation-side
 -- requiredness as orthogonal declarations (OQ37-R10); reads ride the existing
 -- narrowing machinery (`is none`, `is some`, `?.`)
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required
     isDraft: boolean initially true
@@ -48,7 +48,7 @@ shape PublishedListing = Listing where not isDraft {
     undeletable
 }
 
-transient act Publish {
+act Publish {
     listing: one Listing
 }
 
@@ -118,7 +118,7 @@ rule RecordDraftClosure when leaving or deleted Draft {
 -- velle: absorbing reference plus per-field copy — the crux's resolution
 -- (OQ37-R3); the copy is the author declaring, field by field, which slice of
 -- the target was history all along
-act ListingReport {
+shape ListingReport as act {
     listing: one Listing? initially required
     listingTitle: text
     reason: text
@@ -148,9 +148,9 @@ rule NotifyReporter when (OrphanReport where not exists ReporterNotice for this)
 -- The request is transient — its durable trace is what was done, not the
 -- asking. The outcome record is the explicitly modeled deletion record: what
 -- a deletion leaves behind is the author's call, never minted for free.
--- velle: `delete` as an ordinary rule effect; the transient-acts copy idiom
+-- velle: `delete` as an ordinary rule effect; the copy idiom of an act that is not stored
 -- as the deletion record (OQ37-R6: no built-in tombstone)
-transient act DiscardDraft {
+act DiscardDraft {
     listing: one Listing
     reason: text
 }
@@ -187,7 +187,7 @@ rule RefuseDiscard when (DiscardDraft where listing is not Draft) {
 -- may not be deleted, is never reached.
 -- velle: a delete through a collection with a filter (Reference §12,
 -- "Deleting the records of a collection"); the filter discharges the V27 gate
-transient act ClearDrafts {
+act ClearDrafts {
     seller: one Seller
 }
 
@@ -199,7 +199,7 @@ rule ApplyClearDrafts when ClearDrafts {
 -- listing, so a disputed listing is held, and no rule may delete the listing
 -- while the dispute stands. A ListingReport, above, lets go of its listing instead.
 -- velle: a required reference holds its target (Reference §6)
-act Dispute {
+shape Dispute as act {
     listing: one Listing
     reason: text
 }
@@ -209,7 +209,7 @@ act Dispute {
 -- velle: a delete through a collection on a schedule, filtered to the records
 -- that are not held (Reference §12, checks.md V24); `this` in the refinement
 -- is each listing
-transient act RetireSeller {
+act RetireSeller {
     seller: one Seller
 }
 
@@ -231,13 +231,13 @@ rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
 -- is the other choice: it lets go, and the listing lives on without one.
 -- velle: a required reference holds its target (Reference §6); a seller is
 -- held while a payout points at it
-act Payout {
+shape Payout as act {
     seller: one Seller
     amount: integer
 }
 
 -- Paying it out removes the payout and keeps what was paid, by copy.
-transient act SettlePayout {
+act SettlePayout {
     payout: one Payout
 }
 
@@ -252,7 +252,7 @@ rule ApplySettle when SettlePayout {
     delete payout
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 
@@ -276,7 +276,7 @@ rule ApplyClose when CloseAccount {
 -- that would leave a payout pointing at a deleted seller is turned away at
 -- the end of the commit, and the refusal names the payout (Reference §12).
 -- No `never` is written for it
-transient act HandOverAndClose {
+act HandOverAndClose {
     payout: one Payout
     departing: one Seller
     successor: one Seller

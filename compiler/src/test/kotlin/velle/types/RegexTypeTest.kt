@@ -30,12 +30,12 @@ class RegexTypeTest {
     private fun accepted(result: CommitResult): Long = (result as? CommitResult.Accepted)?.id ?: error((result as CommitResult.Refused).reason)
 
     private val fields = """
-        act Field {
+        shape Field as act {
             name: text
             suffix: text
             valuePattern: Regex
         }
-        act Reading {
+        shape Reading as act {
             field: one Field
             value: text?
         }
@@ -52,7 +52,7 @@ class RegexTypeTest {
     fun `a malformed pattern cannot be constructed, and regex of a text is absent when it does not compile`() {
         assertFailsWith<velle.ext.LiteralRejected> { RegexValue("(") }
         val spec = """
-            act Rule {
+            shape Rule as act {
                 source: text
                 pattern: Regex? = regex(source)
             }
@@ -92,12 +92,12 @@ class RegexTypeTest {
     @Test
     fun `a pattern built in a Regex property keeps a text piece as characters, and one built in a text does not`() {
         val spec = """
-            act Field {
+            shape Field as act {
                 name: text
                 built: text = "^${'$'}{name}-\\d+$"
                 kept: Regex = "^${'$'}{name}-\\d+$"
             }
-            act Reading {
+            shape Reading as act {
                 field: one Field
                 value: text
             }
@@ -129,7 +129,7 @@ class RegexTypeTest {
     @Test
     fun `matches takes a quoted pattern, a literal with pieces, or a Regex, and checks the fixed runs ahead`() {
         val spec = """
-            act Field {
+            shape Field as act {
                 name: text
                 n: integer
             }

@@ -26,7 +26,7 @@ Each line declares one relationship from the shape that stores it:
 `many` declares a set of links owned by the declaring shape:
 
 ```
-act Student {
+shape Student as act {
     name: text
     advisor: one Advisor?
     tags: many text
@@ -47,13 +47,13 @@ How a `one` link is declared says what happens when someone asks to delete the r
 From `examples/moderation/moderation.velle`:
 
 ```
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required
     isDraft: boolean initially true
 }
 
-act Payout {
+shape Payout as act {
     seller: one Seller
     amount: integer
 }
@@ -83,7 +83,7 @@ A rule changes a collection in one of three ways. The rule in every case is that
 **Replace the whole set.** A declared `many` is stored, so a rule can assign it. The set becomes exactly the right-hand side:
 
 ```
-transient act SetEnrollment {
+act SetEnrollment {
     student: one Student
     courses: many Course
 }
@@ -112,7 +112,7 @@ Adding a course the student already has, or removing one they do not have, chang
 **Write one field on every member.** The collection side of a one-to-many is inferred, so a rule cannot assign it. To move several invoices to a new customer, write the stored field through the collection:
 
 ```
-transient act ReassignInvoices {
+act ReassignInvoices {
     customer: one Customer
     invoices: many Invoice       -- a selector: which children get this parent
 }
@@ -169,7 +169,7 @@ A derived collection of scalars uses the same form. Like any [derived property](
 Sometimes a record arrives together with its parts: an order and its line items are placed in one act. The lines do not exist yet, so the act cannot refer to them. Instead the act declares, after its body, which parts arrive with it:
 
 ```
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
 } with orderLines
@@ -191,15 +191,15 @@ The order and its lines land as one commit. A rule `when Order` fires once. A ru
 Parts can have their own parts, and an act can declare several part collections. Use a flat list for several collections, and braces when a part has parts of its own:
 
 ```
-act Order { customer: one Customer, placedOn: Date } with orderLines, shipments
+shape Order as act { customer: one Customer, placedOn: Date } with orderLines, shipments
 
-act Order { customer: one Customer, placedOn: Date } with {
+shape Order as act { customer: one Customer, placedOn: Date } with {
     orderLines with { customizations }
     shipments
 }
 ```
 
-Each nested `with` is read against the part's shape the same way. Where no inverse was inferred, as with `Transfer` above, `with` names the declared view, and the view's formula tells the compiler which field is the back-reference: `act Account { ... } with outgoing` fills in `source`.
+Each nested `with` is read against the part's shape the same way. Where no inverse was inferred, as with `Transfer` above, `with` names the declared view, and the view's formula tells the compiler which field is the back-reference: `shape Account as act { ... } with outgoing` fills in `source`.
 
 ### Rules the compiler enforces for parts
 
@@ -209,20 +209,20 @@ Each nested `with` is read against the part's shape the same way. Where no inver
 - `with` creates records. It never updates existing ones. To change a record that exists, commit a reference to it and let a rule assign the field ([§12](Reference-12-Assignment)).
 - A rule on a part may not write a field of the record it arrived under. Several lines writing one field of one order is a write conflict, and the compiler rejects it ([checks.md, V1](checks#v1--one-writer-disjointness)). Derive the aggregate on the order instead, as `examples/orders/orders.velle` does with `total: integer = sum(orderLines, quantity)`, or write a rule on the order.
 - Once committed, the order and its lines are ordinary records. They are updated, frozen, exited, and referenced like any other.
-- A `transient act` may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the act when the transaction closes (see "An act that is not kept, with its parts", below).
+- An act that is not stored may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the act when the transaction closes (see "An act that is not stored, with its parts", below).
 
 To require at least one line, write a `never` or a gate refinement over the committed order ([§21](Reference-21-never)). An empty part list is allowed and means no parts. What the generated Kotlin carries for an act, its parts, and the references below is on the [Act API](Act-API) page.
 
-## An act that is not kept, with its parts
+## An act that is not stored, with its parts
 
-An act for prices arrives with the items to price. The shop answers with a quote, and the act itself is not worth keeping ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). From `examples/orders/orders.velle`:
+An act for prices arrives with the items to price. The shop answers with a quote, and the act itself is not worth keeping ([§4, "Acts that are not stored"](Reference-04-State-and-commits#acts-that-are-not-stored-act)). From `examples/orders/orders.velle`:
 
 ```
-transient act PriceRequest {
+act PriceRequest {
     customer: one Customer
 } with requestedItems
 
-shape RequestedItem {
+transient shape RequestedItem {
     request: one PriceRequest
     product: one Product
     quantity: integer
@@ -250,22 +250,23 @@ rule QuoteRequest when PriceRequest {
 }
 ```
 
-- `transient act PriceRequest ... with requestedItems` says the act is not kept, and that its items arrive with it as values. The items are not kept either.
+- `act PriceRequest ... with requestedItems` says that the items arrive with the act. An act is never stored.
+- `transient shape RequestedItem` says that the items are not stored either. The compiler rejects a plain `shape` here, and rejects a `transient shape` that no act carries ([checks.md, V22](checks#v22--closure-declaration-legality)).
 - `RequestedItem.request: one PriceRequest` points back at the act. It is allowed because the item arrives with the act, and it gives the act its `requestedItems` collection.
 - `never (PriceRequest where count(requestedItems) == 0)` reads the items at the door. An empty act is refused whole.
 - `rule QuoteRequest when PriceRequest` fires once, at the commit, and runs over the items with `for each` ([§14](Reference-14-for)). Each quote line copies the product, the quantity, and the product's price at that moment. A later price change does not move a quote, which is why the copy exists.
 - When the transaction closes, the act and its items are gone. The quote and its lines remain.
 
-A part that arrives with a transient act is not kept, so everything [§4](Reference-04-State-and-commits#transient-acts-transient-act) says a transient act may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any transient act does. Its parts owe none.
+A part that arrives with an act that is not stored is not kept, so everything [§4](Reference-04-State-and-commits#acts-that-are-not-stored-act) says an act that is not stored may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any act that is not stored does. Its parts owe none.
 
 The parts of one act may come in several shapes. A catalogue update arrives as one list of changes, some listing a product the catalogue did not have and some changing the price of one it has. The two kinds share the SKU, the price, and the reference back to the update through one shape they take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), and the update names the collection that back-reference infers as its one closure edge. From `examples/orders/orders.velle`:
 
 ```
-transient act CatalogueUpdate {
+act CatalogueUpdate {
     source: text
 } with changes
 
-shape Change {
+transient shape Change {
     catalogueUpdate: one CatalogueUpdate
     sku: text
     unitPrice: integer
@@ -322,12 +323,12 @@ An act can carry several parts that each name a stored record, so two of them ca
 "The customer rewrites some of the notes on an order and drops others, in one act," from `examples/orders/orders.velle`:
 
 ```
-transient act ReviseNotes {
+act ReviseNotes {
     order: one Order
     droppedNotes: many Customization    -- notes already on the order, named and not described
 } with rewrittenNotes
 
-shape RewrittenNote {
+transient shape RewrittenNote {
     reviseNotes: one ReviseNotes
     customization: one Customization
     note: text
@@ -399,7 +400,7 @@ shape Origin = Fermentation or ExternalOrder or Composition {
     peptideBatches: many PeptideBatch = (PeptideBatch where origin == this)
 }
 
-act PeptideBatch {
+shape PeptideBatch as act {
     peptide: one Peptide
     quantityMg: decimal
     origin: one Origin
@@ -414,7 +415,7 @@ act PeptideBatch {
 
 What the compiler checks:
 
-- The compiler rejects a `with` entry naming a `one` field whose target is a transient act, or is not a shape or a static union of shapes ([checks.md, V22](checks#v22--closure-declaration-legality)).
+- The compiler rejects a `with` entry naming a `one` field whose target is an act that is not stored, or is not a shape or a static union of shapes ([checks.md, V22](checks#v22--closure-declaration-legality)).
 - The compiler rejects a commit that supplies the field both as a reference and as a value, or supplies more than one value, or a value of a shape outside the field's type. These are type-level refusals at the boundary ([Act API](Act-API)).
 
 ## A reference to a record arriving elsewhere in the same commit
@@ -424,7 +425,7 @@ A part's `one` field may point at another new record in the same commit, in anot
 "A plate design arrives with its conditions and its containers of wells, and every well names its condition," from the plate-layout spec in `compiler/src/test/kotlin/velle/shapes/ClosureTest.kt`:
 
 ```
-act ExperimentDesign {
+shape ExperimentDesign as act {
     containerType: one ContainerType
     containerCount: integer
     replicates: integer

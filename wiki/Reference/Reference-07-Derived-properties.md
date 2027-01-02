@@ -86,11 +86,11 @@ shape Member {
 A walk may follow a relationship typed with a union of shapes ([§9](Reference-09-Composing-refinements)). An escalation points at what it escalates, an alert or an earlier escalation. This example is not in the example files:
 
 ```
-act Alert {
+shape Alert as act {
     title: text
 }
 
-act Escalation {
+shape Escalation as act {
     source: one Trail
     reason: text
 }
@@ -131,7 +131,7 @@ A formula may read the same property on one related record of the same shape, on
 The step is a stored `one` that may be absent, and a constraint says a record is never its own step:
 
 ```
-act Kind {
+shape Kind as act {
     name: text unique
     parent: one Kind?
     hasLocation: boolean

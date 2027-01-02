@@ -4,16 +4,16 @@
 -- that shape. At run time a second listing of the same seller is left stored,
 -- and its required `seller` reads as absent. Nothing turns the request away.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
     listing: one Listing
 }

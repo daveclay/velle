@@ -7,10 +7,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * A record stored before a `never` over its shape or kept act was added can already break it.
+ * A record stored before a `never` over its shape or stored act was added can already break it.
  * The constraint is read over every record of its shape, and every commit that adds a record of
  * that shape or act checks it, so each new record is refused, not only the next one, and the
- * refusal names the stored record as the one in the forbidden state. A kept act is caught exactly
+ * refusal names the stored record as the one in the forbidden state. A stored act is caught exactly
  * as a shape is. This is what `velle compare` means by "A Visit stored before this change is now
  * forbidden when its minutes is above 600. While such a Visit is stored, every new Visit is
  * refused, and the refusal names the stored one." A seeded record stands for one stored under the
@@ -19,14 +19,14 @@ import kotlin.test.assertIs
 class StoredBeforeConstraintRuntimeTest {
 
     private val spec = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Visit {
+        shape Visit as act {
             member: one Member
             minutes: integer
         }
 
-        transient act MakeDeposit {
+        act MakeDeposit {
             member: one Member
             amount: decimal
         }
@@ -63,7 +63,7 @@ class StoredBeforeConstraintRuntimeTest {
     }
 
     @Test
-    fun `a kept act stored before its constraint and above the limit refuses every new one committed`() {
+    fun `a stored act stored before its constraint and above the limit refuses every new one committed`() {
         val sys = system()
         sys.scope {
             val member = accepted(sys.commit("Member", mapOf("name" to "Ada")))

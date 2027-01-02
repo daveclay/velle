@@ -1,5 +1,5 @@
 -- Two properties computed from each other: `label = path` and `path` reads `parent.label`.
-act Kind {
+shape Kind as act {
     name: text unique
     parent: one Kind?
 

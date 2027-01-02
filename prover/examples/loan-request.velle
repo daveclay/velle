@@ -8,7 +8,7 @@
 -- transaction ends. The door check and the constraint cover different values.
 -- The report shows this case by default, with the condition and the range.
 
-transient act RequestLoan {
+act RequestLoan {
     applicant: text
     amount: integer
 }

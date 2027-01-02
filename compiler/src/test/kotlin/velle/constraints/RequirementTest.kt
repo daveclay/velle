@@ -109,10 +109,10 @@ class RequirementTest {
     }
 
     private val pharmacy = """
-        act Staff { name: text  role: text }
+        shape Staff as act { name: text  role: text }
         shape Pharmacist = Staff where role == "pharmacist"
-        act Fill { quantity: integer }
-        transient act VerifyFill { fill: one Fill  pharmacist: one Staff }
+        shape Fill as act { quantity: integer }
+        act VerifyFill { fill: one Fill  pharmacist: one Staff }
         VerifyFill requires pharmacist is Pharmacist
         shape Verification { fill: one Fill  pharmacist: one Staff }
         rule RecordVerification when VerifyFill {
@@ -165,10 +165,10 @@ class RequirementTest {
     @Test
     fun `V29 quotes the requirement`() {
         val src = """
-            act Order { placedOn: Date }
+            shape Order as act { placedOn: Date }
             shape Cancellation { order: one Order  requestedOn: Date }
             shape CancelledOrder = Order where exists (cancellations)
-            act Shipment { order: one Order }
+            shape Shipment as act { order: one Order }
             Shipment requires order is not CancelledOrder
             rule CancelOld when (Order where placedOn < today - 7 days and not exists (cancellations)) on Nightly {
                 Cancellation from { order: this, requestedOn: today }

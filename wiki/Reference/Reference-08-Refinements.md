@@ -95,14 +95,14 @@ shape IssuedInvoice = Invoice where exists Issuance for this {
 
 **The compiler checks every freeze against every writer.** Every write in Velle is an [assignment](Reference-12-Assignment) in a rule, so the compiler knows every rule that writes each field. The compiler rejects the spec when a sequence of acts from an empty system leads to a firing of a rule that writes a frozen field while the record is a member, and the message names the rule, the freeze, and the steps ([checks.md, V5](checks#v5--freeze-disjointness)). A rule whose condition rules out membership in every set of records the acts and the rules can produce passes. When the compiler finds records for which the rule writes a member, but no sequence it tried leads to them, the spec compiles with a notice that shows the records and names `velle validate --search-longer`, which tries longer sequences.
 
-The fix is to make the edit an act sorted before it is applied. Declare it as a `transient act` ([§4](Reference-04-State-and-commits)) and split it into the edits that may apply and the edits that are refused. From `examples/billing/billing.velle`:
+The fix is to make the edit an act sorted before it is applied. Declare it as an act that is not stored ([§4](Reference-04-State-and-commits)) and split it into the edits that may apply and the edits that are refused. From `examples/billing/billing.velle`:
 
 ```
 shape ApplicableDueChange = ChangeDueDate where invoice is not IssuedInvoice
 shape RefusedDueChange    = ChangeDueDate where invoice is IssuedInvoice
 ```
 
-The writing rule triggers on `ApplicableDueChange`, which the compiler can prove never coincides with the freeze. A second rule triggers on `RefusedDueChange` and records the refusal, so the caller reads it back as data. No commit is ever rolled back. A transient act is sorted once, at its own commit, so the sort cannot change as the invoice's state moves ([checks.md, A4](checks#a4--drift-exposed-act-partition)). If the act must be kept as a durable record, scope the two refinements to acts not yet handled; see [patterns.md, "Validation rejection is data"](patterns#validation-rejection-is-data).
+The writing rule triggers on `ApplicableDueChange`, which the compiler can prove never coincides with the freeze. A second rule triggers on `RefusedDueChange` and records the refusal, so the caller reads it back as data. No commit is ever rolled back. An act that is not stored is sorted once, at its own commit, so the sort cannot change as the invoice's state moves ([checks.md, A4](checks#a4--drift-exposed-act-partition)). If the act must be kept as a durable record, scope the two refinements to acts not yet handled; see [patterns.md, "Validation rejection is data"](patterns#validation-rejection-is-data).
 
 The compiler warns when a freeze could never be violated, because no rule writes the listed fields while the record could be a member ([checks.md, A2](checks#a2--dead-machinery)).
 

@@ -21,7 +21,7 @@ class InventoryTest {
         // Together the three rows have a solution over fractions and none over whole numbers.
         val found = details(
             """
-            act Amounts {
+            shape Amounts as act {
               x: integer
               y: integer
             }
@@ -37,7 +37,7 @@ class InventoryTest {
     fun `more not-equal comparisons than the reasoning checks are a limitation of their own`() {
         val found = details(
             """
-            act Amounts {
+            shape Amounts as act {
               a: decimal
               b: decimal
             }

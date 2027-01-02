@@ -217,14 +217,14 @@ class SpecComparisonTest {
     // ── which records were stored before a constraint was added ─────────────────
 
     private val visits = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Visit {
+        shape Visit as act {
             member: one Member
             minutes: integer
         }
 
-        transient act MakeDeposit {
+        act MakeDeposit {
             member: one Member
             amount: decimal
         }
@@ -261,7 +261,7 @@ class SpecComparisonTest {
     }
 
     @Test
-    fun `a constraint added over a kept act already in the spec says a record stored before it refuses every new one while it is stored`() {
+    fun `a constraint added over a stored act already in the spec says a record stored before it refuses every new one while it is stored`() {
         val report = reportBetween(visits, visits + visitConstraints)
 
         assertTrue(
@@ -275,16 +275,16 @@ class SpecComparisonTest {
     }
 
     @Test
-    fun `a constraint added over a transient act says nothing of records stored before the change`() {
+    fun `a constraint added over an unstored act says nothing of records stored before the change`() {
         val report = reportBetween(visits, visits + visitConstraints)
 
         assertTrue("- A MakeDeposit is now refused when its amount is above 1000." in report, report)
-        assertTrue("A MakeDeposit stored before" !in report, "nothing of a transient act is stored: $report")
+        assertTrue("A MakeDeposit stored before" !in report, "nothing of an act that is not stored is stored: $report")
     }
 
     @Test
-    fun `a kept act and its constraint both new say nothing of records stored before the change`() {
-        val withoutVisit = visits.replace("act Visit {\n    member: one Member\n    minutes: integer\n}\n", "")
+    fun `a stored act and its constraint both new say nothing of records stored before the change`() {
+        val withoutVisit = visits.replace("shape Visit as act {\n    member: one Member\n    minutes: integer\n}\n", "")
         assertTrue("Visit" !in withoutVisit, "the earlier spec still declares Visit: $withoutVisit")
 
         val report = reportBetween(withoutVisit, visits + visitConstraints)

@@ -27,13 +27,13 @@ class RuleFiresAgainTest {
         assertIs<CommitResult.Accepted>(commit(shape, fields.toMap()), "refused").id
 
     private val delinquency = """
-        act Member {
+        shape Member as act {
             name: text
             balance: decimal initially 0
             flaggedOn: DateTime?
         }
 
-        act Entry {
+        shape Entry as act {
             member: one Member
             amount: decimal
         }
@@ -79,7 +79,7 @@ class RuleFiresAgainTest {
     }
 
     private val billing = """
-        act Order {
+        shape Order as act {
             total: decimal
         }
 
@@ -111,7 +111,7 @@ class RuleFiresAgainTest {
     }
 
     private val reminders = """
-        act Invoice {
+        shape Invoice as act {
             due: Date
         }
 
@@ -140,7 +140,7 @@ class RuleFiresAgainTest {
     @Test
     fun `a scheduled rule with no guard fires at every tick for every record in its condition`() {
         val spec = """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
 
@@ -166,7 +166,7 @@ class RuleFiresAgainTest {
     @Test
     fun `a scheduled rule with a guard its body never makes false is refused`() {
         val spec = """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
 
@@ -191,7 +191,7 @@ class RuleFiresAgainTest {
     @Test
     fun `a rule whose body creates a record that meets its own condition is refused`() {
         val spec = """
-            act Ticket {
+            shape Ticket as act {
                 title: text
             }
 
@@ -205,7 +205,7 @@ class RuleFiresAgainTest {
     @Test
     fun `two rules that each create the other's trigger are refused even when the data would end the loop`() {
         val spec = """
-            act Ping {
+            shape Ping as act {
                 note: text
                 fromReply: boolean initially false
             }
@@ -230,7 +230,7 @@ class RuleFiresAgainTest {
     @Test
     fun `a loop that keeps creating new records is stopped and nothing it wrote is kept`() {
         val spec = """
-            act Task {
+            shape Task as act {
                 title: text
                 previous: one Task?
             }

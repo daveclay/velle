@@ -2,7 +2,7 @@
 -- no kind at the top of the tree, the chain of parents has no end, so the
 -- compiler refuses it (checks.md V14). Declaring `parent: one Kind?` is the
 -- spelling that passes.
-act Kind {
+shape Kind as act {
     name: text unique
     parent: one Kind
     hasLocation: boolean

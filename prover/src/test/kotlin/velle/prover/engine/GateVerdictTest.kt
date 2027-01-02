@@ -67,9 +67,9 @@ class GateVerdictTest {
         shape Closed = Ticket where bumps >= 7 {
             frozen note
         }
-        transient act Open { title: text }
+        act Open { title: text }
         rule ApplyOpen when Open { Ticket from { } }
-        transient act Bump { ticket: one Ticket }
+        act Bump { ticket: one Ticket }
         rule ApplyBump when Bump { ticket.bumps = ticket.bumps + 1 }
         rule Overwrite when (Ticket where bumps >= 7) { note = "late" }
     """.trimIndent()

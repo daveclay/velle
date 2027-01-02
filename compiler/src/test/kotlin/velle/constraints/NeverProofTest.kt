@@ -29,11 +29,11 @@ class NeverProofTest {
     // ── V10: a rule that assigns a field the constraint reads ───────────────
 
     private val deposits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             amount: decimal
         }
@@ -62,12 +62,12 @@ class NeverProofTest {
     )
 
     private val reorderPoints = """
-        act Drug {
+        shape Drug as act {
             name: text
             reorderPoint: integer
         }
 
-        transient act SetReorderPoint {
+        act SetReorderPoint {
             drug: one Drug
             newPoint: integer
         }
@@ -91,17 +91,17 @@ class NeverProofTest {
     @Test
     fun `a refusal that reads records its own rule creates is read when the request arrives, so it is taken to hold before the rule`() = assertValidates(
         """
-            act Drug {
+            shape Drug as act {
                 name: text
                 reorderPoint: integer
             }
 
-            act ReorderPointChange {
+            shape ReorderPointChange as act {
                 drug: one Drug
                 setTo: integer
             }
 
-            transient act SetReorderPoint {
+            act SetReorderPoint {
                 drug: one Drug
                 newPoint: integer
             }
@@ -119,13 +119,13 @@ class NeverProofTest {
 
     @Test
     fun `two rules of one request that each change what a constraint over a stored record reads compile`() = assertValidates("""
-        act Budget {
+        shape Budget as act {
             name: text
             spent: integer
             limit: integer
         }
 
-        transient act Spend {
+        act Spend {
             budget: one Budget
             amount: integer
         }
@@ -146,15 +146,15 @@ class NeverProofTest {
     @Test
     fun `a rule that assigns a field a constraint reads, beside a refusal that reads is held, compiles whichever sentence holds the bound`() {
         val source = """
-            act Employee { name: text }
+            shape Employee as act { name: text }
 
-            act Shop {
+            shape Shop as act {
                 name: text
                 manager: one Employee
                 handOvers: integer initially 0
             }
 
-            transient act ReplaceManager {
+            act ReplaceManager {
                 shop: one Shop
                 departing: one Employee
                 successor: one Employee
@@ -185,11 +185,11 @@ class NeverProofTest {
     @Test
     fun `a rule that always sets the flag a constraint forbids cannot take effect beside the constraint, and the spec is refused`() {
         val refused = refusals("V41", """
-            act Account {
+            shape Account as act {
                 suspended: boolean initially false
             }
 
-            act Suspend {
+            shape Suspend as act {
                 account: one Account
             }
 
@@ -208,17 +208,17 @@ class NeverProofTest {
         // a nightly rule starts from a stored state, which keeps every constraint, so the bound on the amount shows
         // that adding the amount keeps the balance; a rule a commit sets off works within the constraint at run time
         val source = """
-            act Account {
+            shape Account as act {
                 balance: decimal initially 0
             }
 
-            act Deposit {
+            shape Deposit as act {
                 account: one Account
                 amount: decimal
                 applied: boolean initially false
             }
 
-            transient act Pay {
+            act Pay {
                 account: one Account
                 amount: decimal
             }
@@ -256,18 +256,18 @@ class NeverProofTest {
      * uncollected fill to stock, cut down from pharmacy's return to stock (OQ53, P4).
      */
     private val returnToStock = """
-        act StockLot {
+        shape StockLot as act {
             received: integer
             onHand: integer = received - sum(fills, quantity) + sum(returns, quantity)
         }
 
-        act Fill {
+        shape Fill as act {
             lot: one StockLot
             quantity: integer
             collected: boolean initially false
         }
 
-        act Return {
+        shape Return as act {
             lot: one StockLot
             fill: one Fill
             quantity: integer
@@ -299,12 +299,12 @@ class NeverProofTest {
     @Test
     fun `a scheduled cancellation is refused for the order that has a shipment, which its condition does not rule out`() {
         val refused = refusals("V29", """
-            act Order { reference: text  placedOn: Date }
-            act Payment { order: one Order  paidOn: Date }
+            shape Order as act { reference: text  placedOn: Date }
+            shape Payment as act { order: one Order  paidOn: Date }
             shape UnpaidOrder = Order where not exists (payments)
-            act Cancellation { order: one Order  requestedOn: Date }
+            shape Cancellation as act { order: one Order  requestedOn: Date }
             shape CancelledOrder = Order where exists (cancellations)
-            act Shipment { order: one Order  shippedOn: Date }
+            shape Shipment as act { order: one Order  shippedOn: Date }
             never (Shipment where order is CancelledOrder)
 
             rule CancelUnpaid
@@ -321,12 +321,12 @@ class NeverProofTest {
     @Test
     fun `the same cancellation compiles once its condition leaves a shipped order alone, or once no unpaid order can ship`() {
         val cancellations = """
-            act Order { reference: text  placedOn: Date }
-            act Payment { order: one Order  paidOn: Date }
+            shape Order as act { reference: text  placedOn: Date }
+            shape Payment as act { order: one Order  paidOn: Date }
             shape UnpaidOrder = Order where not exists (payments)
-            act Cancellation { order: one Order  requestedOn: Date }
+            shape Cancellation as act { order: one Order  requestedOn: Date }
             shape CancelledOrder = Order where exists (cancellations)
-            act Shipment { order: one Order  shippedOn: Date }
+            shape Shipment as act { order: one Order  shippedOn: Date }
             never (Shipment where order is CancelledOrder)
 
             rule CancelUnpaid
@@ -341,7 +341,7 @@ class NeverProofTest {
 
     @Test
     fun `a nightly rule creating a record the constraint forbids only of another kind keeps it`() = assertValidates("""
-        act Order {
+        shape Order as act {
             amount: decimal
         }
 
@@ -363,7 +363,7 @@ class NeverProofTest {
 
     @Test
     fun `releasing a hold can only take a hold away, so it keeps a shipped order free of holds`() = assertValidates("""
-        act Order {
+        shape Order as act {
             shipped: boolean
         }
 
@@ -374,7 +374,7 @@ class NeverProofTest {
 
         never (Order where shipped and exists Hold for this)
 
-        transient act PlaceHold {
+        act PlaceHold {
             order: one Order
             reason: text
         }
@@ -383,7 +383,7 @@ class NeverProofTest {
             Hold from { order: order, reason: reason }
         }
 
-        transient act Release {
+        act Release {
             hold: one Hold
         }
 
@@ -394,37 +394,37 @@ class NeverProofTest {
 
     @Test
     fun `a delete a request sets off that could empty an order a constraint requires to hold items compiles`() = assertValidates("""
-        act Order { code: text }
+        shape Order as act { code: text }
         shape LineItem { order: one Order? initially required, sku: text }
         never (Order where count(lineItems) == 0)
-        transient act Remove { item: one LineItem }
+        act Remove { item: one LineItem }
         rule ApplyRemove when Remove { delete item }
     """.trimIndent())
 
     @Test
     fun `a delete a request sets off that could leave an order with the one line item a constraint forbids compiles`() = assertValidates("""
-        act Order { code: text }
+        shape Order as act { code: text }
         shape LineItem { order: one Order? initially required, sku: text }
         never (Order where count(lineItems) == 1)
-        transient act Remove { item: one LineItem }
+        act Remove { item: one LineItem }
         rule ApplyRemove when Remove { delete item }
     """.trimIndent())
 
     @Test
     fun `a delete that can only lower a count the constraint caps is proven`() {
         assertEquals(emptyList(), refusals("V26", """
-            act Order { code: text }
+            shape Order as act { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems where sku == "bolt") > 3)
-            transient act Remove { item: one LineItem }
+            act Remove { item: one LineItem }
             rule ApplyRemove when Remove { delete item }
         """.trimIndent()))
     }
 
     @Test
     fun `a rename a request sets off to a name another record may have compiles`() = assertValidates("""
-        act Field { kindName: text, name: text }
-        act RenameField { field: one Field, newName: text }
+        shape Field as act { kindName: text, name: text }
+        shape RenameField as act { field: one Field, newName: text }
         never (Field where count(Field where kindName == this.kindName and name == this.name) > 1)
         rule ApplyRename when RenameField { field.name = newName }
     """.trimIndent())
@@ -434,23 +434,23 @@ class NeverProofTest {
      * standing readings, beside a rule that assigns the name the lookups read.
      */
     private val fieldsLookedUpInline = """
-            act Field {
+            shape Field as act {
                 kindName: text
                 name: text
                 options: many text
             }
 
-            act Submission {
+            shape Submission as act {
                 kindName: text
             }
 
-            act Reading {
+            shape Reading as act {
                 submission: one Submission
                 fieldName: text
                 value: text?
             }
 
-            act RenameField {
+            shape RenameField as act {
                 field: one Field
                 newName: text
             }
@@ -472,11 +472,11 @@ class NeverProofTest {
 
     @Test
     fun `a delete a request sets off beside a count the compiler does not work out compiles`() = assertValidates("""
-        act Warehouse { name: text }
-        act Zone { active: boolean }
-        act Shelf { zone: one Zone?, label: text }
+        shape Warehouse as act { name: text }
+        shape Zone as act { active: boolean }
+        shape Shelf as act { zone: one Zone?, label: text }
         never (Warehouse where count(Shelf where zone?.active) > 5)
-        transient act CloseZone { zone: one Zone }
+        act CloseZone { zone: one Zone }
         rule ApplyClose when CloseZone { delete zone }
     """.trimIndent())
 
@@ -484,11 +484,11 @@ class NeverProofTest {
     fun `a reference to a deleted record reads as absent afterwards`() {
         // the body deletes the shelf the note points at, so the note has no shelf afterwards and leaves the condition
         val model = Model(Parser.parse("""
-            act Shelf {
+            shape Shelf as act {
                 label: text
             }
 
-            act Note {
+            shape Note as act {
                 shelf: one Shelf?
                 words: text
             }
@@ -505,12 +505,12 @@ class NeverProofTest {
 
     /** The shape of pharmacy's balance: a return to stock makes its fill leave `ConsumingFill`, the filter of the sum. [fillBound] says what holds of a fill's quantity. */
     private fun returnThatTakesAFillOutOfTheSum(fillBound: String) = """
-        act StockLot {
+        shape StockLot as act {
             received: integer
             onHand: integer = received - sum(fills where ConsumingFill, quantity)
         }
 
-        act Fill {
+        shape Fill as act {
             lot: one StockLot
             quantity: integer
             collected: boolean initially false
@@ -550,17 +550,17 @@ class NeverProofTest {
     fun `a return of a fill that waited at the counter is refused, and the steps name the fill, the lot, and the verification`() {
         // the rule's condition reads a captured value and an `exists` over a filtered collection, as `rule ReturnUncollected` of examples/pharmacy/pharmacy.velle does
         val refused = refusals("V29", """
-            act StockLot {
+            shape StockLot as act {
                 received: integer
                 onHand: integer = received - sum(fills where ConsumingFill, quantity)
             }
 
-            act Fill {
+            shape Fill as act {
                 lot: one StockLot
                 quantity: integer
             }
 
-            act Verification {
+            shape Verification as act {
                 fill: one Fill unique
                 approved: boolean
             }
@@ -624,13 +624,13 @@ class NeverProofTest {
 
     @Test
     fun `a constraint over a walk beside a rule a request sets off that assigns the relationship compiles`() = assertValidates("""
-        act Kind {
+        shape Kind as act {
             name: text
             parent: one Kind?
             ancestors: many Kind = walk parent
         }
 
-        transient act Reparent {
+        act Reparent {
             kind: one Kind
             newParent: one Kind
         }
@@ -644,18 +644,18 @@ class NeverProofTest {
 
     /** Preview environments torn down after seven days, with [policy] the constraint that reads across them. */
     private fun teardown(policy: String) = """
-        act Environment {
+        shape Environment as act {
             name: text unique
             holdsCustomerData: boolean initially false
             createdOn: timestamp on create
         }
 
-        act Server {
+        shape Server as act {
             environment: one Environment
             isPublic: boolean initially false
         }
 
-        act Database {
+        shape Database as act {
             environment: one Environment
             backedUp: boolean initially false
         }
@@ -697,12 +697,12 @@ class NeverProofTest {
 
     /** Orders shipped nightly once they have a line, with [saidOfEveryLine] a constraint over the lines. */
     private fun shippedOnceItHasALine(saidOfEveryLine: String) = """
-        act Order {
+        shape Order as act {
             onHold: boolean initially false
             shipped: boolean initially false
         }
 
-        act Line {
+        shape Line as act {
             order: one Order
             quantity: integer
         }
@@ -730,15 +730,15 @@ class NeverProofTest {
 
     /** Pairs of flags marked nightly as flags of one account, with [limit] what is said of how many flags an account has. */
     private fun pairsOfFlagsOnOneAccount(limit: String) = """
-        act Account {
+        shape Account as act {
             name: text
         }
 
-        act Flag {
+        shape Flag as act {
             account: one Account
         }
 
-        act Pair {
+        shape Pair as act {
             first: one Flag
             second: one Flag
             onOneAccount: boolean initially false

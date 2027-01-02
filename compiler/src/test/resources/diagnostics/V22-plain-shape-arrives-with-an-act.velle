@@ -1,0 +1,17 @@
+-- A plain shape arrives with an act, and the act is never stored.
+act Count {
+    note: text
+} with countedItems
+
+shape CountedItem {
+    count: one Count
+    sku: text
+}
+
+shape CountLog {
+    note: text
+}
+
+rule RecordCount when Count {
+    CountLog from { note: note }
+}

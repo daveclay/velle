@@ -4,9 +4,9 @@ import velle.*
 import velle.proof.Condition
 import velle.proof.ProverVerdict
 
-// ── V17/V18: transient acts (Reference §4, "Transient acts") ────────────────
+// ── V17/V18: transient acts (Reference §4, "Acts that are not stored") ────────────────
 //
-// A transient act exists only within its own commit's transaction — an
+// An unstored act exists only within its own commit's transaction — an
 // input to the state, not a member of it. V17 (isolation): nothing durable
 // or later may depend on it. V18 (totality): every act gets a response
 // — an act no rule answers would be ignored with no record it ever
@@ -15,11 +15,25 @@ import velle.proof.ProverVerdict
 
 internal fun Validator.checkTransients() {
     if (model.transients.isEmpty()) return
+    checkEveryTransientShapeArrivesWithAnAct()
     checkNoFieldTypedTransient()
     checkNoExpressionReadsTransient()
     checkNoRuleCreatesTransient()
     for (rule in model.rules.values) checkRuleOverTransientFiresAtCommit(rule)
     checkEveryRequestAnswered()
+}
+
+// ── V17: a transient shape arrives with an act ───────────────────────────
+
+/** Nothing else brings a record of a transient shape, so one that no act carries never has a record. */
+private fun Validator.checkEveryTransientShapeArrivesWithAnAct() {
+    for (shape in model.shapes.values) {
+        if (!shape.transient || shape.exposed) continue
+        val withItsTakers = model.basesOf(shape.name) + shape.name
+        if (model.exposed.any { act -> model.closureShapes(act).any { arriving -> arriving in withItsTakers } }) continue
+        diagnostics.add(Diagnostic("V17", "no act carries '${shape.name}', and a transient shape arrives only with an act, named in its 'with' (Reference §6). " +
+            "Name it in the 'with' of an act, or declare it 'shape ${shape.name}' when its records are stored"))
+    }
 }
 
 // ── V17: no property anywhere may be typed to a transient shape ──────────
@@ -36,15 +50,15 @@ private fun Validator.checkFieldNotTypedTransient(owner: String, member: Member)
         else -> return
     }
     val relation = type as? RelType ?: return
-    // a field typed with a taken shape that a transient act takes would reference
+    // a field typed with a taken shape that an unstored act takes would reference
     // the act's record (Reference §9, "Sharing a field across shapes"), unless the
     // field's owner is a part of that taker's own closure (Reference §6)
     if (relation.shape in model.sharedShapes) return checkTakenShapeField(owner, fieldName, relation.shape)
     if (relation.shape !in model.transients) return
-    // a part of a transient act's closure points at its container, and two
+    // a part of an unstored act's closure points at its container, and two
     // shapes of one closure may point at each other (Reference §6)
     if (model.sameTransientClosure(owner, relation.shape)) return
-    diagnostics.add(Diagnostic("V17", "'$owner.$fieldName' references transient ${model.transientKind(relation.shape)} '${relation.shape}' — " +
+    diagnostics.add(Diagnostic("V17", "'$owner.$fieldName' references ${model.transientKind(relation.shape)} '${relation.shape}' — " +
         "it exists only within its own commit's transaction, so nothing durable " +
         "may point at it; copy the fields the outcome needs instead"))
 }
@@ -53,7 +67,7 @@ private fun Validator.checkTakenShapeField(owner: String, fieldName: String, tak
     model.basesOf(takenShape)
         .filter { taker -> taker in model.transients && !model.sameTransientClosure(owner, taker) }
         .forEach { taker ->
-            diagnostics.add(Diagnostic("V17", "'$owner.$fieldName' is typed with '$takenShape', and transient ${model.transientKind(taker)} '$taker' is $takenShape — " +
+            diagnostics.add(Diagnostic("V17", "'$owner.$fieldName' is typed with '$takenShape', and ${model.transientKind(taker)} '$taker' is $takenShape — " +
                 "a record of it exists only within its own commit's transaction, so nothing durable " +
                 "may point at it; copy the fields the outcome needs instead"))
         }
@@ -62,7 +76,7 @@ private fun Validator.checkTakenShapeField(owner: String, fieldName: String, tak
 // ── V17: the transient shape's name may appear in no expression ──────────
 //
 // Even from its own refinement family, that is a read across acts. Two
-// exceptions: a rule or refinement over a shape a transient act takes with
+// exceptions: a rule or refinement over a shape an unstored act takes with
 // `is` runs inside that act's own commit, so narrowing to the act there
 // reads the record at hand (Reference §9, "Sharing a field across shapes"),
 // and a rule over the act narrows a part of its own closure the same way;
@@ -78,13 +92,13 @@ private fun Validator.checkNoExpressionReadsTransient() {
         val mentioned = transientMentionedBy(expr, transientSubjectsBySite[site].orEmpty()) ?: return@forEachSpecExpr
         val readingShape = transientShapeBySite[site]
         if (readingShape != null && model.sameTransientClosure(readingShape, mentioned)) return@forEachSpecExpr
-        diagnostics.add(Diagnostic("V17", "$site reads transient ${model.transientKind(mentioned)} '$mentioned' — " +
+        diagnostics.add(Diagnostic("V17", "$site reads ${model.transientKind(mentioned)} '$mentioned' — " +
             "it is not kept after its commit, so no expression may query it; " +
             "read the durable outcomes its rules produced instead"))
     }
 }
 
-/** The transient act [expr] names, or null; [siteSubjects] are the transient acts its site's subject spans. */
+/** The unstored act [expr] names, or null; [siteSubjects] are the unstored acts its site's subject spans. */
 private fun Validator.transientMentionedBy(expr: Expr, siteSubjects: Set<String>): String? {
     fun transientOrNull(shape: String?) = shape?.takeIf { name -> name in model.transients }
     return when (expr) {
@@ -110,7 +124,7 @@ private fun Validator.transientNarrowedTo(narrowing: IsExpr, siteSubjects: Set<S
     return refinement
 }
 
-/** The transient acts each rule's, refinement's, and `never`'s subject spans, by the site name
+/** The unstored acts each rule's, refinement's, and `never`'s subject spans, by the site name
  *  [forEachSpecExpr] reports: non-empty only for a subject that is a shape such an act
  *  takes with `is`, or a refinement of one. */
 private fun Validator.transientSubjectsBySite(): Map<String, Set<String>> {
@@ -126,27 +140,27 @@ private fun Validator.transientSubjectsBySite(): Map<String, Set<String>> {
     return bySite
 }
 
-// ── V17: only the boundary commits a transient act ───────────────────────
+// ── V17: only the boundary commits an unstored act ───────────────────────
 
 /** A rule-created instance would persist, contradicting the marker. */
 private fun Validator.checkNoRuleCreatesTransient() {
     for (rule in model.rules.values) {
         rule.body.statements().filterIsInstance<Creation>().filter { creation -> creation.shape in model.transients }.forEach { creation ->
-            diagnostics.add(Diagnostic("V17", "rule '${rule.name}' creates transient ${model.transientKind(creation.shape)} '${creation.shape}' — " +
+            diagnostics.add(Diagnostic("V17", "rule '${rule.name}' creates ${model.transientKind(creation.shape)} '${creation.shape}' — " +
                 "a transient shape arrives as input at the boundary, never as a rule's effect"))
         }
     }
 }
 
-/** V17: rules over a transient act fire only at its one commit. */
+/** V17: rules over an unstored act fire only at its one commit. */
 private fun Validator.checkRuleOverTransientFiresAtCommit(rule: RuleDecl) {
     val subject = subjectScope(rule) ?: return
     val act = model.basesOf(subject).firstOrNull { base -> base in model.transients } ?: return
     if (rule.leaving)
-        diagnostics.add(Diagnostic("V17", "rule '${rule.name}' — 'when ${rule.trigger.keyword.trim()}' over transient ${model.transientKind(act)} '$act' " +
+        diagnostics.add(Diagnostic("V17", "rule '${rule.name}' — 'when ${rule.trigger.keyword.trim()}' over ${model.transientKind(act)} '$act' " +
             "is meaningless: its refinements are evaluated exactly once, at the commit; there are no exits"))
     if (rule.preposition == "after" || rule.triggers.any { trigger -> trigger != "commit" })
-        diagnostics.add(Diagnostic("V17", "rule '${rule.name}' — transient ${model.transientKind(act)} '$act' is gone before any " +
+        diagnostics.add(Diagnostic("V17", "rule '${rule.name}' — ${model.transientKind(act)} '$act' is gone before any " +
             "'after commit' firing or tick runs; handle it at its commit, and hang asynchronous work " +
             "off a durable intent the handling rule creates"))
 }
@@ -174,11 +188,11 @@ private fun Validator.checkRequestAnswered(act: String) {
     if (verdict.checkAddsNothing) return
     if (verdict.couldNotTell) {
         diagnostics.add(Diagnostic.notice("V18", "the compiler could not tell whether a rule or a 'never' answers every '$act', " +
-            "because ${verdict.notProvenInWords}. '$act' is transient, so an act that nothing answers would be ignored with no " +
+            "because ${verdict.notProvenInWords}. '$act' is not stored, so an act that nothing answers would be ignored with no " +
             "record that it arrived (Reference §4)"))
         return
     }
-    diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and it is transient, so an unanswered one " +
+    diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and an act is not stored, so an unanswered one " +
         "would be ignored with no record that it arrived. Add a rule over '$act' with no condition, refuse the rest " +
         "with 'never ($act where not P)' beside a rule on 'P', or write one rule whose reason is a conditional " +
         "value (Reference §4)"))

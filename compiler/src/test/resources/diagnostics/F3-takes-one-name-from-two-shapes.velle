@@ -7,6 +7,6 @@ shape Deadlined {
     due: Date
 }
 
-act SiteVisit is Dated, Deadlined {
+shape SiteVisit is Dated, Deadlined as act {
     visitor: text
 }

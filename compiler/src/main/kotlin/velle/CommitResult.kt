@@ -1,7 +1,7 @@
 package velle
 
 sealed interface CommitResult {
-    /** [ref] names the record the act became, null for a transient act, which
+    /** [ref] names the record the act became, null for an unstored act, which
      *  leaves none. [id] is the runtime's handle for it: in memory, with no
      *  store, that is the identity the raw surface works in; over a store it
      *  is dead once the commit returns (see [VelleSystem.scope]), so hold [ref]. */
@@ -37,8 +37,8 @@ sealed interface CheckResult {
  * value with the verdict, so a refusal holds what was refused as the
  * engineer's own type — never a map — and an acceptance holds what was
  * accepted beside the reference to the record it made. [R] is that
- * reference's type: `Ref<Shape>` for a durable act, `Nothing?` for a
- * transient act (Reference §4), which leaves no record to refer to. The
+ * reference's type: `Ref<Shape>` for a stored act, `Nothing?` for a
+ * unstored act (Reference §4), which leaves no record to refer to. The
  * runtime's session handle never appears here: the engineer holds a
  * reference (Hydration.kt, Ref), which is the store's identity, and reads
  * it back with `read(ref)`. The runtime stays generic in [I]: it never
@@ -47,7 +47,7 @@ sealed interface CheckResult {
 sealed interface Commit<out I, out R> {
     /** The input value the caller committed, exactly as it was handed in. */
     val input: I
-    /** [ref] names the record the act became: a `Ref<Shape>` for a durable act, null for a transient one.
+    /** [ref] names the record the act became: a `Ref<Shape>` for a stored act, null for a transient one.
      *  [afterCommitRejections] and [afterCommitFailures] are what the act's `after commit` firings came to:
      *  refused by a `never`, or failed for another reason; the act stands either way (Reference §21; `evaluation.md`). */
     data class Accepted<out I, out R>(
@@ -63,11 +63,11 @@ sealed interface Commit<out I, out R> {
 
 /** Attach the typed input to the runtime's untyped verdict, with the reference to the durable record it made. */
 fun <I, T> CommitResult.carrying(input: I): Commit<I, Ref<T>> = when (this) {
-    is CommitResult.Accepted -> Commit.Accepted(input, ref ?: throw VelleRuntimeError("a durable act's acceptance carries no reference"), afterCommitRejections, afterCommitFailures)
+    is CommitResult.Accepted -> Commit.Accepted(input, ref ?: throw VelleRuntimeError("a stored act's acceptance carries no reference"), afterCommitRejections, afterCommitFailures)
     is CommitResult.Refused -> Commit.Refused(input, reason, rejection)
 }
 
-/** Attach the typed input to the runtime's untyped verdict for a transient act, which leaves no record to refer to. */
+/** Attach the typed input to the runtime's untyped verdict for an unstored act, which leaves no record to refer to. */
 fun <I> CommitResult.carryingNoRecord(input: I): Commit<I, Nothing?> = when (this) {
     is CommitResult.Accepted -> Commit.Accepted(input, null, afterCommitRejections, afterCommitFailures)
     is CommitResult.Refused -> Commit.Refused(input, reason, rejection)

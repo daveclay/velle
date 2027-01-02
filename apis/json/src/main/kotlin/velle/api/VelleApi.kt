@@ -78,7 +78,7 @@ class VelleApi(val system: VelleSystem, private val clock: Clock? = Clock.system
 
     /**
      * Commit [act] with the fields in [body] for [actor]. The answer is
-     * `{"accepted": true, "ref": {...}}` (`ref` null for a transient act) or
+     * `{"accepted": true, "ref": {...}}` (`ref` null for an unstored act) or
      * `{"accepted": false, "reason": ..., "rejection": {...}}`, the rejection as
      * data when a `never` refused it ([Reference §21]) and null for a malformed input.
      */
@@ -223,7 +223,7 @@ class VelleApi(val system: VelleSystem, private val clock: Clock? = Clock.system
     private fun checkRoot(root: String) {
         if (root !in model.shapes && root !in model.refinements) throw ApiException.notFound("no shape or refinement '$root'")
         if (root in model.transients || model.basesOf(root).any { it in model.transients })
-            throw ApiException.badRequest("'$root' is a transient act: an input to the state, never readable (Reference §4)")
+            throw ApiException.badRequest("'$root' is never stored, so it cannot be read (Reference §4)")
     }
 
     /** The viewer's handle for this scope; refused when the spec has authorization and no viewer was resolved. */

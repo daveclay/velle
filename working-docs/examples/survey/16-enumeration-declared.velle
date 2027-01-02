@@ -4,7 +4,7 @@
 -- (Reference §5, "A field that takes one of a few words").
 FieldType is one of "number", "date", "text"
 
-act Field {
+shape Field as act {
     name: text unique
     type: FieldType
 }

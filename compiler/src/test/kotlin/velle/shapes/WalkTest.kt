@@ -47,7 +47,7 @@ class WalkTest {
     @Test
     fun `the three forms parse`() {
         val src = """
-            act Kind {
+            shape Kind as act {
                 name: text
                 parent: one Kind?
                 kids: many Kind
@@ -69,7 +69,7 @@ class WalkTest {
     @Test
     fun `walk, until, and steps stay ordinary identifiers elsewhere`() {
         assertClean("""
-            act Route {
+            shape Route as act {
                 walk: text
                 until: text
                 steps: integer
@@ -89,21 +89,21 @@ class WalkTest {
     @Test
     fun `the relationship must exist, be a relationship, and point back at the shape`() {
         assertHas("F1", """
-            act Profile { name: text, network: many Profile = walk pals }
+            shape Profile as act { name: text, network: many Profile = walk pals }
         """)
         assertHas("F2", """
-            act Profile { name: text, network: many Profile = walk name }
+            shape Profile as act { name: text, network: many Profile = walk name }
         """)
         assertHas("F2", """
-            act Company { name: text }
-            act Profile { name: text, employer: one Company?, network: many Profile = walk employer }
+            shape Company as act { name: text }
+            shape Profile as act { name: text, employer: one Company?, network: many Profile = walk employer }
         """)
     }
 
     @Test
     fun `until walks a one`() {
         assertHas("F2", """
-            act Profile {
+            shape Profile as act {
                 name: text
                 verified: boolean
                 friends: many Profile
@@ -115,10 +115,10 @@ class WalkTest {
     @Test
     fun `the depth is a number that does something`() {
         assertHas("F2", """
-            act Profile { friends: many Profile, nearby: many Profile = walk friends for 0 steps }
+            shape Profile as act { friends: many Profile, nearby: many Profile = walk friends for 0 steps }
         """)
         val advisories = Validator.advisories("""
-            act Profile { friends: many Profile, nearby: many Profile = walk friends for 1 steps }
+            shape Profile as act { friends: many Profile, nearby: many Profile = walk friends for 1 steps }
         """.trimIndent())
         assertTrue(advisories.any { it.code == "A2" }, "expected an A2, got: $advisories")
     }
@@ -126,27 +126,27 @@ class WalkTest {
     @Test
     fun `a walk property declares the type the walk has`() {
         assertHas("F2", """
-            act Profile { friends: many Profile, network: one Profile? = walk friends }
+            shape Profile as act { friends: many Profile, network: one Profile? = walk friends }
         """)
         assertHas("F2", """
-            act Kind { parent: one Kind?, hasLocation: boolean, holder: many Kind = walk parent until hasLocation }
+            shape Kind as act { parent: one Kind?, hasLocation: boolean, holder: many Kind = walk parent until hasLocation }
         """)
         assertHas("F2", """
-            act Kind { parent: one Kind?, hasLocation: boolean, holder: one Kind = walk parent until hasLocation }
+            shape Kind as act { parent: one Kind?, hasLocation: boolean, holder: one Kind = walk parent until hasLocation }
         """)
         assertHas("F2", """
-            act Profile { friends: many Profile, network: text = walk friends }
+            shape Profile as act { friends: many Profile, network: text = walk friends }
         """)
     }
 
     @Test
     fun `a record may be tested for membership in a walk, a value may not`() {
         assertClean("""
-            act Kind { name: text, parent: one Kind?, ancestors: many Kind = walk parent }
+            shape Kind as act { name: text, parent: one Kind?, ancestors: many Kind = walk parent }
             never (Kind where this in ancestors)
         """)
         assertHas("F2", """
-            act Kind { name: text, parent: one Kind?, ancestors: many Kind = walk parent }
+            shape Kind as act { name: text, parent: one Kind?, ancestors: many Kind = walk parent }
             never (Kind where name in ancestors)
         """)
     }
@@ -154,7 +154,7 @@ class WalkTest {
     @Test
     fun `a walk is not a definition cycle`() {
         assertClean("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 parent: one Kind?
                 hasLocation: boolean
@@ -167,13 +167,13 @@ class WalkTest {
     // ── the runtime ─────────────────────────────────────────────────────────
 
     private val ring = """
-        act Profile {
+        shape Profile as act {
             name: text
             friends: many Profile
             network: many Profile = walk friends
             nearby: many Profile = walk friends for 2 steps
         }
-        transient act Befriend {
+        act Befriend {
             who: one Profile
             friend: one Profile
         }
@@ -214,13 +214,13 @@ class WalkTest {
     fun `a walk holds its start when a step reaches it, so this in a walk is true on a ring`() {
         // the loop constraint `never (S where this in W)` reads exactly this
         val sys = system("""
-            act Profile {
+            shape Profile as act {
                 name: text
                 friends: many Profile
                 network: many Profile = walk friends
                 reachesItself: boolean = if this in network then true else false
             }
-            transient act Befriend {
+            act Befriend {
                 who: one Profile
                 friend: one Profile
             }
@@ -240,7 +240,7 @@ class WalkTest {
     }
 
     private val kinds = """
-        act Kind {
+        shape Kind as act {
             name: text
             parent: one Kind?
             hasLocation: boolean
@@ -280,12 +280,12 @@ class WalkTest {
     @Test
     fun `the loop constraint over a relationship a rule a request sets off writes compiles, and the request that would close a ring is turned away`() {
         val reparenting = """
-            act Kind {
+            shape Kind as act {
                 name: text
                 parent: one Kind?
                 ancestors: many Kind = walk parent
             }
-            transient act Reparent {
+            act Reparent {
                 kind: one Kind
                 newParent: one Kind
             }
@@ -312,7 +312,7 @@ class WalkTest {
     @Test
     fun `a criterion lives in a derived relationship, and a walk follows it`() {
         val sys = system("""
-            act Person {
+            shape Person as act {
                 name: text
                 mother: one Person?
                 father: one Person?
@@ -337,7 +337,7 @@ class WalkTest {
     @Test
     fun `a walk may be filtered and walked over in a rule`() {
         val sys = system("""
-            act Profile {
+            shape Profile as act {
                 name: text
                 verified: boolean
                 friends: many Profile
@@ -361,7 +361,7 @@ class WalkTest {
     // ── a walk written in place as a function's collection ──────────────────
 
     private val referrals = """
-        act Member {
+        shape Member as act {
             name: text
             gold: boolean
             points: integer
@@ -425,7 +425,7 @@ class WalkTest {
     fun `a walk with until is one record, so a function's collection refuses it`() {
         val error = kotlin.test.assertFailsWith<VelleSyntaxError> {
             Parser.parse("""
-                act Member {
+                shape Member as act {
                     gold: boolean
                     referrer: one Member?
                     above: integer = count(walk referrer until gold)
@@ -438,7 +438,7 @@ class WalkTest {
     @Test
     fun `a walk written in place is checked like a named one`() {
         assertHas("F1", """
-            act Member {
+            shape Member as act {
                 referrer: one Member?
                 below: integer = count(walk recruits)
             }
@@ -448,7 +448,7 @@ class WalkTest {
     @Test
     fun `a walk written in place may be named with as, and read inside another filter`() {
         assertClean("""
-            act Member {
+            shape Member as act {
                 gold: boolean
                 points: integer
                 referrer: one Member?
@@ -462,7 +462,7 @@ class WalkTest {
     }
 
     private val noNamesake = """
-        act Member {
+        shape Member as act {
             name: text
             referrer: one Member?
         }

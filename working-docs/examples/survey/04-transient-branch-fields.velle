@@ -1,13 +1,13 @@
 -- An order is kept with its lines; the card it is paid with arrives as transient fields of the order and is never stored.
-act Customer {
+shape Customer as act {
     name: text
 }
 
-act Product {
+shape Product as act {
     sku: text
 }
 
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
     transient cardNumber: text

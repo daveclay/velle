@@ -104,11 +104,11 @@ A record leaves a state for two different business reasons. Either a field chang
 In every form the condition is an ordinary one: a state name, or an inline refinement such as `when deleted (Draft where seller is some)`. A fuller version of the example below, with the combined form beside the other two, is in `examples/moderation/moderation.velle`.
 
 ```
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
     isDraft: boolean initially true
@@ -139,7 +139,7 @@ rule NoteDiscard when deleted Draft {
     SellerNotice from { seller: seller, listingTitle: title }
 }
 
-transient act DiscardDraft {
+act DiscardDraft {
     listing: one Listing
 }
 
@@ -153,7 +153,7 @@ Line by line:
 - `Draft` is a listing whose `isDraft` flag is set. Publishing clears the flag, so the listing leaves `Draft` by its condition becoming false.
 - `AnnouncePublication` reacts only to that. If it were written as bare `when leaving Draft` it would mean the same thing, but the compiler would warn, because `ApplyDiscard` below can also make a listing leave `Draft`.
 - `NoteDiscard` reacts only to deletion. Its body reads the listing's `title` and `seller` one last time and copies them into the notice.
-- `ApplyDiscard` is the rule that deletes. `DiscardDraft` is a transient act, an act that is not stored ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)).
+- `ApplyDiscard` is the rule that deletes. `DiscardDraft` is an act that is not stored, an act that is not stored ([§4, "Acts that are not stored"](Reference-04-State-and-commits#acts-that-are-not-stored-act)).
 
 **What a deletion-side body may read.** The same as any exit body: the record's values as of the triggering commit, plus the captures of the named state as their last reader. Deletion ends the membership, so the capture is removed at the close of the deleting commit. Two differences follow from the record not existing afterwards, and both are compile errors rather than quiet changes of behavior:
 

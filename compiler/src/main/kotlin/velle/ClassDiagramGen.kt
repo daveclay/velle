@@ -49,7 +49,7 @@ internal object ClassDiagramGen {
         for ((name, shape) in model.shapes) {
             appendLine("    class $name {")
             if (name in model.exposed)
-                appendLine("        <<${if (name in model.transients) "transient act" else "act"}>>")
+                appendLine("        <<${if (name in model.transients) "act" else "stored act"}>>")
             shape.takes.forEach { taken -> edges.add("$taken <|.. $name : is") }
             for (m in shape.members) {
                 if (m.declaredOn != null) continue

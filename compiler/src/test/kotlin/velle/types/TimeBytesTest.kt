@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 class TimeBytesTest {
 
     private val spec = """
-        act Shift {
+        shape Shift as act {
             name: text
             opens: time
             closes: time
@@ -71,8 +71,8 @@ class TimeBytesTest {
     @Test
     fun `bytes compare by content and order byte by byte`() {
         val src = """
-            act Blob { data: bytes }
-            act Pair { a: one Blob, b: one Blob }
+            shape Blob as act { data: bytes }
+            shape Pair as act { a: one Blob, b: one Blob }
             shape Same = Pair where a.data == b.data
             shape Less = Pair where a.data < b.data
         """

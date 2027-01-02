@@ -2,15 +2,15 @@
 -- the spec. guardOf answers Guarded for both rules, but takesOwnRecordInto answers CanTakeIn for AutoApprove into
 -- Checked and for Recheck into AutoApprovable, so the two rules form a cycle through the record itself. A run of a
 -- request of 500 fires AutoApprove, Recheck, AutoApprove, Recheck, and stops at level 3 because the data runs out.
-act Approver {
+shape Approver as act {
     name: text
     limit: decimal
 }
-act Level {
+shape Level as act {
     rank: integer
     approver: one Approver
 }
-act PurchaseRequest {
+shape PurchaseRequest as act {
     amount: decimal
     level: integer initially 1
     checked: boolean initially false

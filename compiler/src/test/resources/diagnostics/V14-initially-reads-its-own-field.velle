@@ -1,8 +1,8 @@
 -- A stored field whose `initially` reads the field itself, `total: integer initially total + 1`; the field has no value until it has started.
-act Patient {
+shape Patient as act {
     name: text
 }
-act OpenChart {
+shape OpenChart as act {
     patient: one Patient
 }
 shape Chart {

@@ -8,7 +8,7 @@ shape Entry {
 
 Outcome is one of "approved", "declined", "error"
 
-transient act Review {
+act Review {
     entry: one Entry
     outcome: Outcome
 }

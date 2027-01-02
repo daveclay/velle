@@ -10,7 +10,7 @@ The state is every instance of every [shape](Reference-03-shape), with its store
 
 Nothing happens on its own. Every change traces to one of three kinds of commit:
 
-- **An act arrives.** Something outside the system submits a new instance of a shape declared `act`. The instance lands as the first commit of a new [transaction](#one-commit-one-transaction). When that transaction closes, the store saves everything the transaction changed. There is no separate save step to write ([§12, "A shape body cannot assign"](Reference-12-Assignment#a-shape-body-cannot-assign)).
+- **An act arrives.** Something outside the system submits an `act`, or a new record of a `shape ... as act`. The instance lands as the first commit of a new [transaction](#one-commit-one-transaction). When that transaction closes, the store saves everything the transaction changed. There is no separate save step to write ([§12, "A shape body cannot assign"](Reference-12-Assignment#a-shape-body-cannot-assign)).
 - **A schedule ticks.** A [scheduled rule](Reference-17-Schedule-triggers) runs because the date changed. The tick is a commit whose changed value is `today`.
 - **A rule fires.** A [rule](Reference-11-rule-when-on) whose condition holds at a commit runs its body. The body is exactly one commit.
 
@@ -33,32 +33,40 @@ By default, an act's commit and every commit its rules produce stand or fall tog
 
 An act's commit carries one instance, or the act plus the parts its declaration says arrive with it ([§6, "Inline part creation"](Reference-06-Relationships#inline-part-creation-with)). Which parts belong is fixed by the declaration, never by the data. When several things arrive together, make the thing that contains them the act and the parts related shapes.
 
-## Transient acts (`transient act`)
+## Acts that are not stored (`act`)
 
-Committing an act normally stores it: a `Payment` or an `EmailChange` is both an act and a durable business fact. Some acts should not be kept. Their meaning is decided when they arrive, and the durable record should be what the system did about them, not the act itself. Declare such an act `transient`. From `examples/billing/billing.velle`:
+An `act` is an input to the state and is never stored. Its meaning is decided when it arrives, and what lasts is what the rules record about it. From `examples/billing/billing.velle`:
 
 ```
-transient act ChangeDueDate {
+act ChangeDueDate {
     invoice: one Invoice
     newDue: Date
 }
 ```
 
-A transient act's instance exists only inside its own commit's transaction. Its refinements are evaluated once, at that commit. Its rules fire, and what they create or change is stored. When the transaction closes, the instance is gone ([`evaluation.md`, "Transient acts"](evaluation#transient-acts-transient-act)).
+The act exists only inside its own commit's transaction. Its refinements are evaluated once, at that commit. Its rules fire, and what they create or change is stored. When the transaction closes, the instance is gone ([`evaluation.md`, "Acts that are not stored"](evaluation#acts-that-are-not-stored-act)).
 
-**When to keep an act.** Keep an act when the act is itself the record the business keeps, such as an order, or when a condition reads the act later, as `not exists ReopenTicket for this` does in `examples/membership/membership.velle`. Otherwise declare the act `transient`.
+**When to store one.** Some things that arrive from outside are themselves the record the business keeps. A customer who is entered is a customer from then on. Such a record is a shape, and `as act` says that somebody outside the system creates one. From `examples/orders/orders.velle`:
 
-**What goes wrong with a kept act.** An ordinary act stays in the state, so a refinement over it such as "refused" is re-evaluated whenever the data it reads changes. An act applied long ago can drift into the refused side when its invoice is later issued, and a rule on that side would fire again. The compiler warns about that ([checks.md, A4](checks#a4--drift-exposed-act-partition); worked example: `examples/partition-drift/partition_drift.velle`). A transient act is evaluated once and is then gone, so it cannot drift.
+```
+shape Customer as act {
+    name: text
+}
+```
 
-**What a transient act may not do.** Nothing durable or later may depend on it:
+Write `shape ... as act` when the record is one the business keeps, or when a condition reads the record later, as `not exists ReopenTicket for this` does in `examples/membership/membership.velle`. Otherwise write `act`. This page calls a `shape ... as act` a *stored act*.
+
+**What goes wrong with a stored act.** A stored act stays in the state, so a refinement over it such as "refused" is re-evaluated whenever the data it reads changes. An act applied long ago can drift into the refused side when its invoice is later issued, and a rule on that side would fire again. The compiler warns about that ([checks.md, A4](checks#a4--drift-exposed-act-partition); worked example: `examples/partition-drift/partition_drift.velle`). An act that is not stored is evaluated once and is then gone, so it cannot drift.
+
+**What an act that is not stored may not do.** Nothing durable or later may depend on it:
 
 - No shape may hold a relationship to it. A record that needs some of the act's values copies them into its own fields. Choosing which fields to copy is choosing which parts of the act are durable.
 - Its name may not appear in any expression.
 - Its rules fire only `on commit`: no `after commit`, no schedule, no `when leaving`. Work that must happen later hangs off a durable record a rule creates from the act ([§11, "Transactions and `after commit`"](Reference-11-rule-when-on#transactions-and-after-commit)).
 
-A transient act may arrive with parts ([§6, "An act that is not kept, with its parts"](Reference-06-Relationships#an-act-that-is-not-kept-with-its-parts)). They are values in its commit, read by its rules there, and gone with it. Everything above holds for a part as it holds for the act. The one relationship allowed is inside the request: a part points at the act it arrived with, and the act reads its parts through the collection that pointer gives it. `PriceRequest` in `examples/orders/orders.velle` arrives with its `requestedItems`; the rule copies each item's product, quantity, and current price into a `QuoteLine`, and the act is gone.
+An act that is not stored may arrive with parts ([§6, "An act that is not stored, with its parts"](Reference-06-Relationships#an-act-that-is-not-stored-with-its-parts)). They are values in its commit, read by its rules there, and gone with it. Everything above holds for a part as it holds for the act. The one relationship allowed is inside the request: a part points at the act it arrived with, and the act reads its parts through the collection that pointer gives it. `PriceRequest` in `examples/orders/orders.velle` arrives with its `requestedItems`; the rule copies each item's product, quantity, and current price into a `QuoteLine`, and the act is gone.
 
-**Every act gets a response.** A transient act that no rule answers in some situation would be ignored, with no record that it arrived. The compiler therefore requires that every instance is answered in every reachable state. Otherwise the spec is rejected with a message naming the act and the unanswered situation.
+**Every act gets a response.** An act that no rule answers in some situation would be ignored, with no record that it arrived. The compiler therefore requires that every instance is answered in every reachable state. Otherwise the spec is rejected with a message naming the act and the unanswered situation.
 
 An answer is a rule whose condition covers the instance, or a [`never`](Reference-21-never) over the act. A `never` refuses the act at the door and keeps nothing. A rule can instead create a refusal record, making the refusal a business fact. Which to use is a product decision, made per act. `AssignTicket` in `examples/membership/membership.velle` is refused by a `never`; `ChangeDueDate` in `examples/billing/billing.velle` creates a `DueChangeRefusal`.
 
@@ -66,12 +74,12 @@ The compiler rejects the spec when an act can arrive that no answer holds for ([
 
 **Matching a response to its act.** The instance is gone when the transaction closes, so there is no system-assigned id a caller can refer to afterwards. When a caller must find an act's outcome, or may submit it twice, give the act a caller-supplied field such as `requestKey: text`, and copy it into every outcome record. The caller mints one key per act, so a resubmission carries the same key, and a rule can refuse the duplicate with a guard such as `not exists (BidRecord where requestKey == this.requestKey)`. Velle does not check that keys are unique; that is the caller's job. Two copies arriving at once run as two transactions, one after the other, and the second meets the guard. `RequestGreenhouseTrial` in `examples/peptides/peptides.velle` copies the key into its approval and refusal records.
 
-## Transient fields of a kept act (`transient`)
+## Transient fields of a stored act (`transient`)
 
 Sometimes an act is a business fact worth keeping, but one value it carries must not be. An order is kept with its lines. The card it is paid with is read when the order arrives, and must never be stored. Mark the field `transient`. From `examples/orders/orders.velle`:
 
 ```
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
     transient cardNumber: text
@@ -109,14 +117,15 @@ The members of an act, by what the committer supplies and what the record keeps:
 | an `initially` field ([§5](Reference-05-Scalars)) | no | yes, calculated once | at any time |
 | a `transient` field | yes | no | at the act's commit only |
 
-A value with several parts that must not be kept, such as a card's number and holder, is written as several transient fields. An act that is not kept at all, parts included, is a transient act with parts (above). A kept act has no parts that are not kept: what must not be stored arrives on the act's fields, or on a transient act of its own that names the kept record.
+A value with several parts that must not be kept, such as a card's number and holder, is written as several transient fields. An act that is not kept at all, parts included, is an act that is not stored with parts (above). A stored act has no parts that are not kept: what must not be stored arrives on the act's fields, or on an act that is not stored of its own that names the kept record.
 
 ## What the compiler checks
 
-- **Rejects** anything that would depend on a transient act after its commit, as listed above, and the same for a part that arrives with it ([checks.md, V17](checks#v17--transient-isolation)).
-- **Rejects** a transient act that is not provably answered in every state ([checks.md, V18](checks#v18--transient-totality-every-act-gets-a-response-coarse)).
-- **Rejects** `transient` on a field of a `shape`, a read of a transient field anywhere but a `never` over the act or a rule on the bare act, and an assignment to it ([checks.md, V37](checks#v37--transient-fields-of-a-kept-act)).
-- **Warns** about a rule on a refinement of an ordinary act that could fire again when the data drifts ([checks.md, A4](checks#a4--drift-exposed-act-partition)).
+- **Rejects** `transient act`, since an act is never stored, and says to write `act`.
+- **Rejects** anything that would depend on an act that is not stored after its commit, as listed above, and the same for a part that arrives with it ([checks.md, V17](checks#v17--transient-isolation)).
+- **Rejects** an `act` that is not provably answered in every state ([checks.md, V18](checks#v18--transient-totality-every-act-gets-a-response-coarse)).
+- **Rejects** `transient` on a field of a `shape`, a read of a transient field anywhere but a `never` over the act or a rule on the bare act, and an assignment to it ([checks.md, V37](checks#v37--transient-fields-of-a-stored-act)).
+- **Warns** about a rule on a refinement of a stored act that could fire again when the data drifts ([checks.md, A4](checks#a4--drift-exposed-act-partition)).
 
 ## Related pages
 

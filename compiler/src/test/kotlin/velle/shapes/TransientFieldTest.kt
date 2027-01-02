@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * A transient field of a kept act (Reference §4, "Transient fields of a kept act"):
+ * A transient field of a kept act (Reference §4, "Transient fields of a stored act"):
  * `transient inviteCode: text` is in the act's input and not in its record. It is
  * read by what runs at the act's commit, a `never` over the act and a rule on the
  * bare act, and by nothing else (checks V37). The store never sees it, and the
@@ -18,11 +18,11 @@ import kotlin.test.assertTrue
 class TransientFieldTest {
 
     private val signUp = """
-        act Invite {
+        shape Invite as act {
             code: text unique
         }
 
-        act SignUp {
+        shape SignUp as act {
             email: text
             transient inviteCode: text
         }
@@ -40,10 +40,10 @@ class TransientFieldTest {
     """.trimIndent()
 
     private val order = """
-        act Customer { name: text }
-        act Product { sku: text }
+        shape Customer as act { name: text }
+        shape Product as act { sku: text }
 
-        act Order {
+        shape Order as act {
             customer: one Customer
             placedOn: Date
             transient cardNumber: text
@@ -79,12 +79,12 @@ class TransientFieldTest {
     // ── the field form and the case with parts validate ──────────────────────
 
     @Test
-    fun `a kept act with a transient field validates clean`() {
+    fun `a stored act with a transient field validates clean`() {
         assertEquals(emptyList(), Validator.validate(signUp))
     }
 
     @Test
-    fun `a kept act with transient fields beside its parts validates clean`() {
+    fun `a stored act with transient fields beside its parts validates clean`() {
         assertEquals(emptyList(), Validator.validate(order))
     }
 
@@ -128,7 +128,7 @@ class TransientFieldTest {
 
     @Test
     fun `V37 - the field cannot be assigned`() {
-        val spec = signUp + "\n\nact Nudge { signUp: one SignUp }\nrule Clear when Nudge { signUp.inviteCode = \"\" }\n"
+        val spec = signUp + "\n\nshape Nudge as act { signUp: one SignUp }\nrule Clear when Nudge { signUp.inviteCode = \"\" }\n"
         assertTrue("V37" in codes(spec), messages(spec))
     }
 

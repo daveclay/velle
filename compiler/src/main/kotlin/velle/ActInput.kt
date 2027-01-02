@@ -54,7 +54,7 @@ internal class ActInput(private val system: VelleSystem) {
     /** [fields] for a record of [shape] seeded outside the trust boundary ([VelleSystem.seed]). Throws [VelleRuntimeError]. */
     fun prepareSeed(shape: String, fields: Map<String, Any?>): Map<String, Value> {
         val decl = model.shapes[shape] ?: throw VelleRuntimeError("seed: unknown shape '$shape'")
-        if (shape in model.transients) throw VelleRuntimeError("seed: '$shape' is a transient act, not a record")
+        if (shape in model.transients) throw VelleRuntimeError("seed: '$shape' is not stored, so it has no records to seed")
         duplicateRefusal(decl, fields)?.let { reason -> throw VelleRuntimeError("seed: $reason") }
         return convertFields(decl, fields) ?: throw VelleRuntimeError("seed: " + typeFailure(decl, fields))
     }

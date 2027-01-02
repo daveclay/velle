@@ -8,7 +8,7 @@
 -- refused only when the transaction ends. The door could decide the answer from
 -- the request alone, so the report shows this case by default.
 
-transient act ReserveStudio {
+act ReserveStudio {
     guest: text
     firstDay: integer
     lastDay: integer

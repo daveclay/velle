@@ -19,12 +19,12 @@
 --   A report of ERROR or REFUSED_AT_END for ApplyWithdrawal would be wrong; a
 --   COULD_NOT_TELL would mean the checker did not follow two levels.
 
-act Account {
+shape Account as act {
     owner: text
     balance: integer initially 0
 }
 
-act Withdrawal {
+shape Withdrawal as act {
     account: one Account
     amount: integer
 }

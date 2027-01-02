@@ -94,7 +94,7 @@ abstract class SqlStoreConformance {
     // ── a spec touching every column kind and every store path ──────────────
 
     protected val spec = """
-        act Customer {
+        shape Customer as act {
             name: text
             email: text?
             tier: integer
@@ -112,7 +112,7 @@ abstract class SqlStoreConformance {
             notes: many text tolerates duplication
             joinedOn: timestamp on create
         }
-        act Order {
+        shape Order as act {
             customer: one Customer? initially required
             total: decimal
         }
@@ -137,7 +137,7 @@ abstract class SqlStoreConformance {
         shape NoEmail = Customer where email is empty
         shape Vip = Customer where tags contains "vip"
 
-        transient act SetTier {
+        act SetTier {
             customer: one Customer
             tier: integer
         }
@@ -156,15 +156,15 @@ abstract class SqlStoreConformance {
             UnflagNotice from { customer: this, wasFlaggedOn: flaggedOn, tierThen: flaggedTier }
         }
 
-        transient act Remove {
+        act Remove {
             customer: one Customer
         }
         rule ApplyRemove when Remove { delete customer }
 
-        act Post { title: text }
-        act Photo { caption: text }
+        shape Post as act { title: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Comment {
+        shape Comment as act {
             target: one Content
             body: text
         }
@@ -206,7 +206,7 @@ abstract class SqlStoreConformance {
 
     /** The record a commit made. A handle dies with the commit that minted it, so tests hold the reference and mint a handle per use. */
     protected fun accepted(r: CommitResult): Ref.Persisted? = when (r) {
-        is CommitResult.Accepted -> r.ref // null for a transient act, which leaves no record
+        is CommitResult.Accepted -> r.ref // null for an unstored act, which leaves no record
         is CommitResult.Refused -> error(r.reason)
     }
 
@@ -270,12 +270,12 @@ abstract class SqlStoreConformance {
     @Test
     fun `a key is kept by the database as a unique constraint, absent values left out`() {
         val keyed = """
-            act Field {
+            shape Field as act {
                 kindName: text
                 name: text
                 unique (kindName, name)
             }
-            act Entry {
+            shape Entry as act {
                 key: text? unique
                 label: text
             }
@@ -377,7 +377,7 @@ abstract class SqlStoreConformance {
     // ── a registered function's call, through its binding ────────────────────
 
     private val functionSpec = """
-        act Thing {
+        shape Thing as act {
             name: text
             n: integer
             m: integer?
@@ -756,7 +756,7 @@ abstract class SqlStoreConformance {
     @Test
     fun `the moment a schedule last ran survives the process, one per schedule, replaced by its next tick`() {
         val permitSpec = """
-            act Permit { site: text  expiresOn: Date }
+            shape Permit as act { site: text  expiresOn: Date }
             shape Valid = Permit where expiresOn >= today
             shape Lapse { permit: one Permit  noticedOn: Date }
             rule NoticeLapse when leaving Valid on Nightly { Lapse from { permit: this, noticedOn: today } }
@@ -815,31 +815,31 @@ abstract class SqlStoreConformance {
     }
 
     protected val pointedAtSpec = """
-        act Seller { name: text }
-        act Post { title: text }
-        act Photo { caption: text }
+        shape Seller as act { name: text }
+        shape Post as act { title: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Listing {
+        shape Listing as act {
             title: text
             seller: one Seller? initially required
         }
-        act Bookmark {
+        shape Bookmark as act {
             label: text
             target: one Content?
         }
-        act Shelf {
+        shape Shelf as act {
             label: text
             sellers: many Seller
             items: many Content
         }
 
-        transient act CloseAccount { seller: one Seller }
+        act CloseAccount { seller: one Seller }
         rule ApplyClose when CloseAccount { delete seller }
 
-        transient act RemovePost { post: one Post }
+        act RemovePost { post: one Post }
         rule ApplyRemovePost when RemovePost { delete post }
 
-        transient act CloseAndRetitle {
+        act CloseAndRetitle {
             seller: one Seller
             listing: one Listing
             title: text
@@ -849,7 +849,7 @@ abstract class SqlStoreConformance {
             delete seller
         }
 
-        transient act Retitle {
+        act Retitle {
             listing: one Listing
             title: text
         }
@@ -926,8 +926,8 @@ abstract class SqlStoreConformance {
     @Test
     fun `deleting a row empties a reference a refinement remembered`() {
         val escalationSpec = """
-            act Agent { name: text }
-            act Ticket {
+            shape Agent as act { name: text }
+            shape Ticket as act {
                 subject: text
                 agent: one Agent? initially required
                 urgent: boolean
@@ -935,7 +935,7 @@ abstract class SqlStoreConformance {
             shape Escalated = Ticket where urgent {
                 captured escalatedWith: one Agent? = agent
             }
-            transient act Dismiss { agent: one Agent }
+            act Dismiss { agent: one Agent }
             rule ApplyDismiss when Dismiss { delete agent }
         """.trimIndent()
         val a = attach(spec = escalationSpec)
@@ -951,8 +951,8 @@ abstract class SqlStoreConformance {
     @Test
     fun `a remembered reference reads back as its record, and survives the deletion of another shape's record with the same key`() {
         val escalationSpec = """
-            act Agent { name: text }
-            act Ticket {
+            shape Agent as act { name: text }
+            shape Ticket as act {
                 subject: text
                 agent: one Agent? initially required
                 urgent: boolean
@@ -960,7 +960,7 @@ abstract class SqlStoreConformance {
             shape Escalated = Ticket where urgent {
                 captured escalatedWith: one Agent? = agent
             }
-            transient act Close { ticket: one Ticket }
+            act Close { ticket: one Ticket }
             rule ApplyClose when Close { delete ticket }
         """.trimIndent()
         val a = attach(spec = escalationSpec)
@@ -1040,11 +1040,11 @@ abstract class SqlStoreConformance {
     @Test
     fun `two records pointing at each other are accepted by the foreign key`() {
         val partnerSpec = """
-            act Dancer {
+            shape Dancer as act {
                 name: text
                 partner: one Dancer?
             }
-            transient act Pair {
+            act Pair {
                 dancer: one Dancer
                 partner: one Dancer
             }
@@ -1113,8 +1113,8 @@ abstract class SqlStoreConformance {
     @Test
     fun `the store refuses to start when two shapes give one table name`() {
         val message = refusalOfNames("""
-            act HTTPServer { hostName: text }
-            act HttpServer { port: integer }
+            shape HTTPServer as act { hostName: text }
+            shape HttpServer as act { port: integer }
         """.trimIndent())
         assertTrue("shape 'HTTPServer'" in message && "shape 'HttpServer'" in message && "'http_server'" in message, message)
     }
@@ -1122,7 +1122,7 @@ abstract class SqlStoreConformance {
     @Test
     fun `the store refuses to start when two fields of one shape give one column name`() {
         val message = refusalOfNames("""
-            act Page {
+            shape Page as act {
                 pathURL: text
                 pathUrl: text
             }
@@ -1133,7 +1133,7 @@ abstract class SqlStoreConformance {
     @Test
     fun `the store refuses to start when a shape's table would be one of the store's own`() {
         val message = refusalOfNames("""
-            act Velle { tick: many text }
+            shape Velle as act { tick: many text }
         """.trimIndent())
         assertTrue("field 'Velle.tick'" in message && "'velle__tick'" in message, message)
     }
@@ -1141,8 +1141,8 @@ abstract class SqlStoreConformance {
     // ── E4: an extension type's binding, checked at start-up through the dialect's column ──
 
     protected val moneySpec = """
-        act Account { balance: Money initially 0 }
-        act Deposit {
+        shape Account as act { balance: Money initially 0 }
+        shape Deposit as act {
             account: one Account
             amount: Money
         }

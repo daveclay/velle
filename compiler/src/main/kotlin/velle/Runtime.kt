@@ -190,7 +190,7 @@ class VelleSystem(
      * the shape the act's `by` clause names, required exactly when the act declares
      * `by` and refused otherwise. It is never a supplied field — a fact about the
      * commit the committer may not claim (Reference §5) — and it lands on the act's
-     * instance under the bound name, stored on a durable act like a timestamp. A
+     * instance under the bound name, stored on a stored act like a timestamp. A
      * record outside the base shape is a type-level refusal here; one outside the
      * refinement the clause names is the desugared requirement's refusal (Model).
      */
@@ -223,7 +223,7 @@ class VelleSystem(
      * does; with a store connected, it is written through the commit callback.
      * The first administrator of a system whose hiring act is gated on an
      * administrator arrives this way. Any shape, exposed or not; never a
-     * transient act, which is not a record.
+     * unstored act, which is not a record.
      */
     fun seed(shape: String, fields: Map<String, Any?>): Ref.Persisted = scope { refFor(actCommitter.seed(shape, fields)) }
 

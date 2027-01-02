@@ -8,14 +8,14 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * `expose transient` (Reference §4, "Transient acts"): the act is an input to the
+ * `expose transient` (Reference §4, "Acts that are not stored"): the act is an input to the
  * state, not a member of it — V17 isolates it, V18 demands every act get a
  * response, and the runtime removes the instance at its transaction's close.
  */
 class TransientActTest {
 
     private val spec = """
-        act Account {
+        shape Account as act {
             openingBalance: decimal
             balance: decimal = openingBalance - sum(withdrawals, amount)
         }
@@ -27,7 +27,7 @@ class TransientActTest {
 
         shape OverdrawnAccount = Account where balance < 0
 
-        transient act WithdrawRequest {
+        act WithdrawRequest {
             account: one Account
             amount: decimal
         }
@@ -52,7 +52,7 @@ class TransientActTest {
     // ── validation ────────────────────────────────────────────────────────────
 
     @Test
-    fun `a complement-partitioned transient act validates clean`() {
+    fun `a complement-partitioned unstored act validates clean`() {
         assertEquals(emptyList(), Validator.validate(spec))
     }
 

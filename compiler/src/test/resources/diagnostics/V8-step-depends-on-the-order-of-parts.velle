@@ -1,13 +1,13 @@
 -- A rule on a part doubles a stored item's quantity and then adds, and two parts of one act can name one item.
-act Item {
+shape Item as act {
     quantity: integer
 }
 
-transient act Restock {
+act Restock {
     reason: text
 } with crates
 
-shape Crate {
+transient shape Crate {
     restock: one Restock
     item: one Item
     amount: integer

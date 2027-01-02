@@ -1,5 +1,5 @@
 -- A refinement whose condition no record can meet, with a rule over it.
-act Deposit {
+shape Deposit as act {
     amount: decimal
     flagged: boolean initially false
 }

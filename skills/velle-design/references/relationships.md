@@ -8,7 +8,7 @@ Open this file for collections a rule changes, deleting a record others point at
 2. [Changing a collection](#2-changing-a-collection)
 3. [Deleting a record others point at](#3-deleting-a-record-others-point-at)
 4. [Parts that arrive with an act: `with`](#4-parts-that-arrive-with-an-act-with)
-5. [An act that is not kept, with its parts](#5-an-act-that-is-not-kept-with-its-parts)
+5. [An act that is not stored, with its parts](#5-an-act-that-is-not-stored-with-its-parts)
 6. [One field for either of two shapes: `or`](#6-one-field-for-either-of-two-shapes-or)
 7. [A field several shapes share: `is`](#7-a-field-several-shapes-share-is)
 8. [Walks: values along a chain](#8-walks-values-along-a-chain)
@@ -24,18 +24,18 @@ Open this file for collections a rule changes, deleting a record others point at
 ## 2. Changing a collection
 
 ```velle
-act Course { title: text }
+shape Course as act { title: text }
 
-act Student {
+shape Student as act {
     name: text
     courses: many Course
     tags: many text
 }
 
-transient act SetEnrollment { student: one Student, courses: many Course }
-transient act Enroll { student: one Student, course: one Course }
-transient act Drop { student: one Student, course: one Course }
-transient act Retag { student: one Student, tags: many text }
+act SetEnrollment { student: one Student, courses: many Course }
+act Enroll { student: one Student, course: one Course }
+act Drop { student: one Student, course: one Course }
+act Retag { student: one Student, tags: many text }
 
 rule ApplyEnrollmentSet when SetEnrollment {
     student.courses = courses
@@ -63,9 +63,9 @@ rule ApplyRetag when Retag {
 **Writing one field on every member.** The collection side of a one-to-many is inferred, so it cannot be assigned. Write the stored field through the collection instead:
 
 ```velle
-act Customer { name: text }
-act Invoice { customer: one Customer, due: Date }
-transient act ReassignInvoices { customer: one Customer, invoices: many Invoice }
+shape Customer as act { name: text }
+shape Invoice as act { customer: one Customer, due: Date }
+act ReassignInvoices { customer: one Customer, invoices: many Invoice }
 
 rule ApplyReassignment when ReassignInvoices {
     invoices.customer = customer
@@ -78,15 +78,15 @@ rule ApplyReassignment when ReassignInvoices {
 - To write only the members a filter chooses, put the filter on the collection in parentheses. Inside the filter a bare name is the member's field, and `this.before` is the act's:
 
 ```velle
-act Member { name: text }
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     flagged: boolean initially false
 }
 
-transient act FlagLate {
+act FlagLate {
     member: one Member
     before: Date
 }
@@ -100,15 +100,15 @@ rule Flag when FlagLate {
 - The value is worked out once, for every member. To give each member its own value, assign through the name of a `for each` block:
 
 ```velle
-act Member { name: text }
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     renewals: integer initially 0
 }
 
-transient act Renew { member: one Member }
+act Renew { member: one Member }
 
 rule Extend when Renew {
     for each loan in (member.loans where dueOn < today) {
@@ -121,9 +121,9 @@ rule Extend when Renew {
 - The assignment writes one field of the block's own name. The block has one name and runs over records; a block inside another runs over the records that point at the outer name through a `one` field, as `shelf.books` for `Book { shelf: one Shelf }`. Otherwise one record could be written twice, and the compiler refuses it:
 
 ```velle refused
-act Member { name: text }
-act Loan { member: one Member, flagged: boolean initially false }
-transient act Renew { member: one Member, times: integer }
+shape Member as act { name: text }
+shape Loan as act { member: one Member, flagged: boolean initially false }
+act Renew { member: one Member, times: integer }
 
 rule Extend when Renew {
     for each loan in member.loans, step from 1 to times {
@@ -139,16 +139,16 @@ rule Extend when Renew {
 How a `one` link is declared says what happens when someone asks to delete the record it points at. The product owner picks one answer per link.
 
 ```velle
-act Seller { name: text }
+shape Seller as act { name: text }
 
-act Payout { seller: one Seller, amount: integer }
+shape Payout as act { seller: one Seller, amount: integer }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required
 }
 
-transient act CloseAccount { seller: one Seller }
+act CloseAccount { seller: one Seller }
 
 never (CloseAccount where seller is held)
 
@@ -156,7 +156,7 @@ rule ApplyClose when CloseAccount {
     delete seller
 }
 
-transient act HandOverAndClose { payout: one Payout, departing: one Seller, successor: one Seller }
+act HandOverAndClose { payout: one Payout, departing: one Seller, successor: one Seller }
 
 rule ApplyHandOver when HandOverAndClose {
     payout.seller = successor
@@ -189,8 +189,8 @@ Other rules for `delete`:
 **Refused.** A scheduled rule that deletes a record a required link can point at, with nothing said of a held one:
 
 ```velle refused
-act Employee { name: text, left: boolean }
-act Shop { manager: one Employee }
+shape Employee as act { name: text, left: boolean }
+shape Shop as act { manager: one Employee }
 
 rule SweepLeavers when (Employee where left) on Nightly {
     delete this
@@ -202,9 +202,9 @@ rule SweepLeavers when (Employee where left) on Nightly {
 A rule that deletes the record a required link of a record it keeps points at:
 
 ```velle refused
-act Employee { name: text }
-act Shop { manager: one Employee }
-transient act DismissManagerOf { shop: one Shop }
+shape Employee as act { name: text }
+shape Shop as act { manager: one Employee }
+act DismissManagerOf { shop: one Shop }
 
 rule ApplyDismissal when DismissManagerOf {
     delete shop.manager
@@ -218,10 +218,10 @@ rule ApplyDismissal when DismissManagerOf {
 An order and its lines are placed in one act. The lines do not exist yet, so the act cannot refer to them. The act declares, after its body, which parts arrive with it.
 
 ```velle
-act Customer { name: text }
-act Product { name: text, unitPrice: integer }
+shape Customer as act { name: text }
+shape Product as act { name: text, unitPrice: integer }
 
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
     total: integer = sum(orderLines, quantity)
@@ -249,17 +249,17 @@ rule ReserveStock when OrderLine {
 - A rule on a part may not write a field of the record it arrived under: several lines writing one field of one order is a write conflict. Derive the total on the order, as above.
 - An empty part list is allowed. `never (Order where count(orderLines) == 0)` requires at least one.
 
-A `one` field may also be named in `with`. The committer may then supply that record by value, created in the same commit, or name an existing one: `act PeptideBatch { origin: one Origin, ... } with { origin }`.
+A `one` field may also be named in `with`. The committer may then supply that record by value, created in the same commit, or name an existing one: `shape PeptideBatch as act { origin: one Origin, ... } with { origin }`.
 
-## 5. An act that is not kept, with its parts
+## 5. An act that is not stored, with its parts
 
 ```velle
-act Customer { name: text }
-act Product { name: text, unitPrice: integer }
+shape Customer as act { name: text }
+shape Product as act { name: text, unitPrice: integer }
 
-transient act PriceRequest { customer: one Customer } with requestedItems
+act PriceRequest { customer: one Customer } with requestedItems
 
-shape RequestedItem { request: one PriceRequest, product: one Product, quantity: integer }
+transient shape RequestedItem { request: one PriceRequest, product: one Product, quantity: integer }
 shape Quote { customer: one Customer, quotedOn: timestamp on create }
 shape QuoteLine { quote: one Quote, product: one Product, quantity: integer, unitPrice: integer }
 
@@ -274,7 +274,7 @@ rule QuoteRequest when PriceRequest {
 ```
 
 - The act and its items are gone when the transaction closes. The quote and its lines remain.
-- `RequestedItem.request` points at the transient act. That is the one place a pointer to a transient act is allowed: from a part that arrives with it.
+- `RequestedItem.request` points at the act. That is the one place a pointer to an act that is not stored is allowed: from a part that arrives with it.
 - Each quote line copies the price at that moment, so a later price change does not move the quote.
 
 ## 6. One field for either of two shapes: `or`
@@ -282,15 +282,15 @@ rule QuoteRequest when PriceRequest {
 A refinement that is only `or` over base shapes, with no `where`, is a union. It may be a field's type.
 
 ```velle
-act Member { name: text }
-act Post { author: one Member, body: text }
-act Photo { author: one Member, caption: text }
+shape Member as act { name: text }
+shape Post as act { author: one Member, body: text }
+shape Photo as act { author: one Member, caption: text }
 
 shape Content = Post or Photo {
     commentCount: integer = count(comments)
 }
 
-act Comment { target: one Content, author: one Member, body: text }
+shape Comment as act { target: one Content, author: one Member, body: text }
 
 shape CommentNotice { recipient: one Member, comment: one Comment, excerpt: text }
 
@@ -314,8 +314,8 @@ rule NotifyAuthor when Comment {
 **Refused.** Reading a field each shape declares for itself without narrowing:
 
 ```velle refused
-act Post { body: text, views: integer }
-act Photo { caption: text, views: integer }
+shape Post as act { body: text, views: integer }
+shape Photo as act { caption: text, views: integer }
 
 shape Content = Post or Photo {
     seen: integer = views
@@ -327,10 +327,10 @@ shape Content = Post or Photo {
 Creating a union:
 
 ```velle refused
-act Post { body: text }
-act Photo { caption: text }
+shape Post as act { body: text }
+shape Photo as act { caption: text }
 shape Content = Post or Photo
-act Ping { note: text }
+shape Ping as act { note: text }
 
 rule Make when Ping {
     Content from { }
@@ -342,18 +342,18 @@ rule Make when Ping {
 ## 7. A field several shapes share: `is`
 
 ```velle
-act Member { name: text }
+shape Member as act { name: text }
 
 shape Contribution {
     author: one Member
 }
 
-act Post is Contribution { body: text }
-act Photo is Contribution { caption: text }
+shape Post is Contribution as act { body: text }
+shape Photo is Contribution as act { caption: text }
 
 shape Content = Post or Photo
 
-act Comment { target: one Content, body: text }
+shape Comment as act { target: one Content, body: text }
 
 shape CommentNotice { recipient: one Member, excerpt: text }
 
@@ -364,7 +364,7 @@ rule NotifyAuthor when Comment {
 shape Prolific = Contribution where count(author.contributions) > 10
 ```
 
-- `author` is declared once on `Contribution`. `act Post is Contribution` takes it as if it were in its own body. A shape may take several: `act SiteVisit is Dated, Sited { ... }`.
+- `author` is declared once on `Contribution`. `shape Post is Contribution as act` takes it as if it were in its own body. A shape may take several: `shape SiteVisit is Dated, Sited as act { ... }`.
 - `Contribution` has no records of its own. It reads as the union of its takers, so a rule or refinement over it covers posts and photos, and a field `one Contribution` holds either.
 - `author` gives `Member` one collection, `contributions`, holding posts and photos alike.
 - `Content = Post or Photo` now shares `author`, so `target.author` reads without narrowing.
@@ -374,7 +374,7 @@ shape Prolific = Contribution where count(author.contributions) > 10
 
 ```velle refused
 shape Dated { due: Date }
-act SiteVisit is Dated { due: Date, note: text }
+shape SiteVisit is Dated as act { due: Date, note: text }
 ```
 
 > [F3] 'SiteVisit' declares 'due' and takes it from 'Dated'; keep one of the two
@@ -382,8 +382,8 @@ act SiteVisit is Dated { due: Date, note: text }
 A taken shape declared as an act:
 
 ```velle refused
-act Dated { due: Date }
-act SiteVisit is Dated { note: text }
+shape Dated as act { due: Date }
+shape SiteVisit is Dated as act { note: text }
 ```
 
 > [F3] 'Dated' is declared an act, and 'SiteVisit' is Dated. A shape other shapes take has no records of its own, so it cannot be committed; declare it 'shape Dated'
@@ -395,7 +395,7 @@ Some values lie along a chain of records of the same kind: everyone above a memb
 ```velle
 Tier is one of "basic", "gold"
 
-act Member {
+shape Member as act {
     name: text
     referrer: one Member?
     tier: Tier
@@ -421,7 +421,7 @@ never (Member where this in upline) tolerates contention
 ```velle refused
 Tier is one of "basic", "gold"
 
-act Member {
+shape Member as act {
     referrer: one Member?
     tier: Tier
     gold: boolean = tier == "gold"

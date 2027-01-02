@@ -18,11 +18,11 @@ import velle.Parser
 
 class ReadingComparisonTest {
     private val tickets = """
-        act Staff {
+        shape Staff as act {
           name: text
           onLeave: boolean
         }
-        act Ticket {
+        shape Ticket as act {
           title: text
           assignee: one Staff?
         }
@@ -71,7 +71,7 @@ class ReadingComparisonTest {
     @Test
     fun `a member with no mentor differs between the readings`() {
         val spec = """
-            act Member {
+            shape Member as act {
               name: text
               mentor: one Member?
             }
@@ -87,15 +87,15 @@ class ReadingComparisonTest {
     @Test
     fun `a membership test inside a collection is listed as not checked`() {
         val spec = """
-            act Staff {
+            shape Staff as act {
               name: text
             }
             shape Named = Staff where name == "x"
-            act Ticket {
+            shape Ticket as act {
               title: text
               assignee: one Staff?
             }
-            act Comment {
+            shape Comment as act {
               ticket: one Ticket
             }
             shape Busy = Ticket where count(comments where ticket.assignee is Named) > 0
@@ -109,7 +109,7 @@ class ReadingComparisonTest {
     @Test
     fun `a negated definition of a required boolean uses the canonical form`() {
         val spec = """
-            act Staff {
+            shape Staff as act {
               name: text
               onLeave: boolean
             }

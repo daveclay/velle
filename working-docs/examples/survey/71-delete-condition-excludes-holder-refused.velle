@@ -2,18 +2,18 @@
 -- to the deleted one (pharmacy P6). The rule deletes a prescription only when
 -- it has no fill, and V24 still names `Fill` as a holder of the prescription.
 
-act Prescription {
+shape Prescription as act {
     drug: text
 }
 
-act Fill {
+shape Fill as act {
     prescription: one Prescription   -- a required reference: a fill cannot outlive its prescription
     quantity: integer
 }
 
 shape FilledPrescription = Prescription where fills is not empty   -- a prescription some fill points at
 
-transient act RemoveEntry {
+act RemoveEntry {
     prescription: one Prescription
 }
 

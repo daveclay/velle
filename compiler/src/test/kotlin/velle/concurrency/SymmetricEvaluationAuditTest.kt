@@ -32,7 +32,7 @@ class SymmetricEvaluationAuditTest {
     @Test
     fun `an uncorrelated same-base scan widens every commit of that shape`() {
         val a = analysis("""
-            act Stat {
+            shape Stat as act {
                 value: decimal
             }
             never (Stat where count(Stat) > 10)
@@ -47,11 +47,11 @@ class SymmetricEvaluationAuditTest {
     // subject evaluating the same watcher.
 
     private val valueCorr = """
-        act Customer {
+        shape Customer as act {
             email: text
         }
 
-        act Order {
+        shape Order as act {
             customer: one Customer
             contactEmail: text
         }
@@ -86,11 +86,11 @@ class SymmetricEvaluationAuditTest {
     @Test
     fun `a value-correlated watcher with no route back to the writer widens the writer`() {
         val a = analysis("""
-            act Customer {
+            shape Customer as act {
                 email: text
             }
 
-            act Order {
+            shape Order as act {
                 contactEmail: text
             }
 
@@ -116,15 +116,15 @@ class SymmetricEvaluationAuditTest {
     @Test
     fun `a two-hop reverse route keys the middle row and widens for the rest`() {
         val a = analysis("""
-            act Order {
+            shape Order as act {
                 total: decimal
             }
 
-            act Attempt {
+            shape Attempt as act {
                 order: one Order
             }
 
-            act Result {
+            shape Result as act {
                 attempt: one Attempt
             }
 
@@ -149,16 +149,16 @@ class SymmetricEvaluationAuditTest {
     // act's own `cardUpdate.card`). Mirrors the payments contract's derived
     // keys for ApplyCardUpdate.
 
-    private fun cardSpec(transient: String) = """
-        act Card {
+    private fun cardSpec(cardUpdate: String) = """
+        shape Card as act {
             label: text
         }
 
-        act Customer {
+        shape Customer as act {
             card: one Card?
         }
 
-        $transient act CardUpdate {
+        $cardUpdate {
             customer: one Customer
             card: one Card
         }
@@ -180,7 +180,7 @@ class SymmetricEvaluationAuditTest {
 
     @Test
     fun `a reassignment keys the old row through the pre-state path and the new row through the act`() {
-        val a = analysis(cardSpec(""))
+        val a = analysis(cardSpec("shape CardUpdate as act"))
         val d = a.actDomains.getValue("CardUpdate")
         assertTrue(QueueKey.Path(listOf("card")) in d.paths, "new card: ${d.paths}")
         assertTrue(QueueKey.Path(listOf("customer", "card")) in d.paths, "old card: ${d.paths}")
@@ -188,11 +188,11 @@ class SymmetricEvaluationAuditTest {
     }
 
     @Test
-    fun `a transient act's reassignment still keys both rows`() {
-        // a transient act infers no inverse collections, so the keys must come
+    fun `an unstored act's reassignment still keys both rows`() {
+        // an unstored act infers no inverse collections, so the keys must come
         // from the walk itself: the body's read of `card`, the write to
         // `customer.card`, and the written row's correlatable references
-        val a = analysis(cardSpec("transient"))
+        val a = analysis(cardSpec("act CardUpdate"))
         val d = a.actDomains.getValue("CardUpdate")
         assertTrue(QueueKey.Path(listOf("card")) in d.paths, "new card: ${d.paths} ${d.widenings}")
         assertTrue(QueueKey.Path(listOf("customer", "card")) in d.paths, "old card: ${d.paths} ${d.widenings}")
@@ -201,11 +201,11 @@ class SymmetricEvaluationAuditTest {
     // ── case: forward correlation — creates are precise, assigns key the row ─
 
     private val wallets = """
-        act Card {
+        shape Card as act {
             expiresOn: Date
         }
 
-        act Wallet {
+        shape Wallet as act {
             card: one Card
             owner: text
         }
@@ -218,7 +218,7 @@ class SymmetricEvaluationAuditTest {
             Alert from { wallet: this }
         }
 
-        act Extend {
+        shape Extend as act {
             card: one Card
         }
 
@@ -260,18 +260,18 @@ class SymmetricEvaluationAuditTest {
     @Test
     fun `a correlated read hidden behind an is-refinement atom still keys or widens the writer`() {
         val a = analysis("""
-            act Account {
+            shape Account as act {
                 balance: decimal initially 0
             }
 
-            act Transfer {
+            shape Transfer as act {
                 source: one Account
                 target: one Account
             }
 
             shape Drained = Account where exists (Transfer where source == this)
 
-            act Review {
+            shape Review as act {
                 account: one Account
             }
 
@@ -295,16 +295,16 @@ class SymmetricEvaluationAuditTest {
     @Test
     fun `sibling-join collections key both acts at the shared owner`() {
         val a = analysis("""
-            act Member {
+            shape Member as act {
                 name: text
             }
 
-            act Ticket {
+            shape Ticket as act {
                 member: one Member
                 subject: text
             }
 
-            act Charge {
+            shape Charge as act {
                 member: one Member
                 reference: text
             }

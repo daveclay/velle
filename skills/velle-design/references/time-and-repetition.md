@@ -18,7 +18,7 @@ Open this file for rules on a schedule or behind `after commit`, for making a ru
 Velle has no loop. To act on every record that meets a condition, write one rule with that condition. On a schedule it runs once per matching record, each firing in its own transaction.
 
 ```velle
-act Member { name: text, balance: decimal, suspended: boolean }
+shape Member as act { name: text, balance: decimal, suspended: boolean }
 
 shape Delinquent = Member where balance < 0
 
@@ -37,12 +37,12 @@ rule RestoreService when (Member where suspended and balance >= 0) on Nightly {
 - If one member's firing fails, the others still land. The failed member still matches, so the next tick picks it up.
 - A rule `on commit` fires for each record whose membership changed at that commit. With `on commit, Nightly` it does both.
 - A commit-triggered rule reacts to every change; a scheduled rule reacts to what is still true when it runs. A balance that dips below zero at 09:00 and recovers at 17:00 is never seen by the nightly rule. Which is right is a business choice.
-- A rule whose subject is a transient act may not run on a schedule or `after commit`.
+- A rule whose subject is an act that is not stored may not run on a schedule or `after commit`.
 
-**Refused.** A transient act's rule on a schedule:
+**Refused.** An unstored act's rule on a schedule:
 
 ```velle refused
-transient act Ping { note: text }
+act Ping { note: text }
 shape Pong { note: text }
 
 rule P when Ping on Daily {
@@ -50,16 +50,16 @@ rule P when Ping on Daily {
 }
 ```
 
-> [V17] rule 'P' — transient act 'Ping' is gone before any 'after commit' firing or tick runs; handle it at its commit, and hang asynchronous work off a durable intent the handling rule creates
+> [V17] rule 'P' — act 'Ping' is gone before any 'after commit' firing or tick runs; handle it at its commit, and hang asynchronous work off a durable intent the handling rule creates
 
 ## 2. Run-once guards
 
 A rule `on commit` runs inside the triggering transaction. It fires exactly once and needs no protection. A rule behind `after commit` must have a **guard**: a condition in `when` that its own body makes false. A rule on a schedule sees the same record at every tick, so it needs one too unless running twice is harmless, as setting a flag to a constant is. The record or field that makes the guard false is the evidence the work was done.
 
 ```velle
-act Invoice { total: decimal }
+shape Invoice as act { total: decimal }
 
-act Receipt { invoice: one Invoice, sentOn: DateTime }
+shape Receipt as act { invoice: one Invoice, sentOn: DateTime }
 
 shape ReceiptEmail { receipt: one Receipt, queuedOn: DateTime }
 
@@ -69,9 +69,9 @@ rule EmailReceipt when UnemailedReceipt after commit, Hourly {
     ReceiptEmail from { receipt: this, queuedOn: now }
 }
 
-act Account { balance: decimal }
+shape Account as act { balance: decimal }
 
-act Deposit {
+shape Deposit as act {
     account: one Account
     amount: decimal
     applied: boolean initially false
@@ -99,9 +99,9 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 **Refused.** A guarded rule whose body does not make its guard false:
 
 ```velle refused
-act Account { balance: decimal }
+shape Account as act { balance: decimal }
 
-act Deposit {
+shape Deposit as act {
     account: one Account
     amount: decimal
     applied: boolean initially false
@@ -124,7 +124,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
 Calling the outside world, such as charging a card, cannot be made atomic with the records. Record the intent first, then act on it:
 
 ```velle
-act Order { total: decimal }
+shape Order as act { total: decimal }
 
 shape ChargeIntent { order: one Order, requestedOn: DateTime }
 shape ChargeResolution { intent: one ChargeIntent, resolvedOn: DateTime }
@@ -145,12 +145,12 @@ rule ResolveCharge when UnresolvedCharge after commit, Hourly {
 - The engineer's code makes the call and records what it learned. `UnresolvedCharge` is honest state: the charge may have gone out and its result is unknown. The hourly run revisits it.
 - A retry budget is data too: a record per attempt, and a guard such as `count(ResolutionAttempt for this) < 3`.
 - A rule whose effect the business does not mind losing, such as an analytics ping, declares `tolerates loss` in its header: `rule PingAnalytics when Visit tolerates loss { ... }`.
-- A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a kept act stored, `this.actor` ([constraints.md](constraints.md), §8).
+- A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a stored act stored, `this.actor` ([constraints.md](constraints.md), §8).
 
 **Refused.** `after commit` with no guard:
 
 ```velle refused
-act Order { total: decimal }
+shape Order as act { total: decimal }
 shape Confirmation { order: one Order, sentOn: DateTime }
 
 rule Confirm when Order after commit {
@@ -163,9 +163,9 @@ rule Confirm when Order after commit {
 A guard but no backup:
 
 ```velle refused
-act Account { balance: decimal }
+shape Account as act { balance: decimal }
 
-act Deposit {
+shape Deposit as act {
     account: one Account
     amount: decimal
     applied: boolean initially false
@@ -200,7 +200,7 @@ When a rule is exposed to a hazard its form is not safe under, the compiler refu
 4. Declare that the business accepts it, on the field: `visitCount: long initially 0 tolerates duplication`, or `tolerates reordering`.
 
 ```velle
-act Member { name: text }
+shape Member as act { name: text }
 
 shape Counter {
     member: one Member
@@ -212,7 +212,7 @@ rule OpenCounter when Member {
     Counter from { member: this }
 }
 
-act Visit { counter: one Counter, minutes: integer }
+shape Visit as act { counter: one Counter, minutes: integer }
 
 rule CountVisit when Visit on commit, Hourly {
     counter.visits = counter.visits + 1
@@ -227,8 +227,8 @@ rule CountVisit when Visit on commit, Hourly {
 **Refused.** A running total folded by a rule with a backup schedule, unguarded:
 
 ```velle refused
-act Account { balance: decimal }
-act Deposit { account: one Account, amount: decimal }
+shape Account as act { balance: decimal }
+shape Deposit as act { account: one Account, amount: decimal }
 
 rule ApplyDeposit when Deposit on commit, Hourly {
     account.balance = account.balance + amount
@@ -242,9 +242,9 @@ rule ApplyDeposit when Deposit on commit, Hourly {
 A streak kept by a nightly sweep depends on order, and a tick's firings have none. Put the order in the data: each record finds its predecessor by a field and derives its running value from the predecessor's.
 
 ```velle
-act Account { name: text }
+shape Account as act { name: text }
 
-act Payment {
+shape Payment as act {
     account: one Account
     onTime: boolean
     paidOn: Date
@@ -264,9 +264,9 @@ shape Standing = Account where exists Payment for this {
 **Refused.** `<=` in `previous`:
 
 ```velle refused
-act Account { name: text }
+shape Account as act { name: text }
 
-act Payment {
+shape Payment as act {
     account: one Account
     onTime: boolean
     paidOn: Date
@@ -282,11 +282,11 @@ act Payment {
 Commits normally run at the same time, and wait for each other only when they touch the same record or value. A read over a whole shape, such as `count(Waitlist)`, is about every record, so every commit on that shape must wait its turn behind it. The compiler warns, because it cannot tell whether the wait is wanted.
 
 ```velle
-act Waitlist { slot: DateTime, name: text }
+shape Waitlist as act { slot: DateTime, name: text }
 
 never (Waitlist where count(Waitlist) > 20) tolerates contention
 
-act Booking { slot: DateTime, name: text }
+shape Booking as act { slot: DateTime, name: text }
 
 never (Booking where count(Booking where slot == this.slot) > 4)
 ```
@@ -296,7 +296,7 @@ never (Booking where count(Booking where slot == this.slot) > 4)
 - Without the clause the compiler advises, and goes on to name the ways out: tie the read to the commit, move the rule to a schedule, or declare `tolerates contention`.
 
 ```velle advisory
-act Waitlist { slot: DateTime, name: text }
+shape Waitlist as act { slot: DateTime, name: text }
 
 never (Waitlist where count(Waitlist) > 20)
 ```
@@ -318,9 +318,9 @@ never (Waitlist where count(Waitlist) > 20)
 A record per event:
 
 ```velle
-act Member { name: text, balance: decimal }
+shape Member as act { name: text, balance: decimal }
 
-transient act Charge { member: one Member, amount: decimal }
+act Charge { member: one Member, amount: decimal }
 
 rule ApplyCharge when Charge {
     member.balance = member.balance - amount

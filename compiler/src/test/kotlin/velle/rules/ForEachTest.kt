@@ -16,12 +16,12 @@ import kotlin.test.assertTrue
 class ForEachTest {
 
     private val PLATES = """
-        act ContainerType {
+        shape ContainerType as act {
             name: text
             wellsPerContainer: integer
         }
 
-        act ExperimentDesign {
+        shape ExperimentDesign as act {
             containerType: one ContainerType
             containerCount: integer
             replicates: integer
@@ -96,7 +96,7 @@ class ForEachTest {
     @Test
     fun `each and in stay ordinary identifiers elsewhere`() {
         val spec = """
-            act A { each: integer, in: text }
+            shape A as act { each: integer, in: text }
             shape B { a: one A, n: integer }
             rule R when A { B from { a: this, n: each } }
         """.trimIndent()
@@ -146,7 +146,7 @@ class ForEachTest {
             assertEquals(0, sys.instancesOf("Well").size)
 
             val chained = system("""
-                act Order { lines: integer }
+                shape Order as act { lines: integer }
                 shape Line { order: one Order, n: integer, copy: integer }
                 rule R when Order {
                     for each n from 1 to lines, copy from 1 to n {
@@ -178,9 +178,9 @@ class ForEachTest {
     @Test
     fun `a block runs over a part collection and over a bare shape`() {
         val sys = system("""
-            act Design { name: text } with items
+            shape Design as act { name: text } with items
             shape Item { design: one Design, position: integer }
-            act Plate { design: one Design }
+            shape Plate as act { design: one Design }
             shape Well { plate: one Plate, position: integer }
             rule Fill when Plate {
                 for each item in design.items {
@@ -206,7 +206,7 @@ class ForEachTest {
     // ── V34 ──────────────────────────────────────────────────────────────────
 
     private val BASE = """
-        act Design { n: integer, label: text } with items
+        shape Design as act { n: integer, label: text } with items
         shape Item { design: one Design, k: integer }
         shape Slot { design: one Design, i: integer }
     """.trimIndent()
@@ -240,8 +240,8 @@ class ForEachTest {
     }
 
     private val assignmentThroughLoopName = """
-        act Item { label: text, n: integer }
-        act Batch { items: many Item, n: integer }
+        shape Item as act { label: text, n: integer }
+        shape Batch as act { items: many Item, n: integer }
 
         rule Tag when Batch {
             for each item in items {
@@ -260,8 +260,8 @@ class ForEachTest {
     }
 
     private val assignmentThroughCollection = """
-        act Item { label: text, n: integer }
-        act Batch { items: many Item, n: integer }
+        shape Item as act { label: text, n: integer }
+        shape Batch as act { items: many Item, n: integer }
 
         rule Tag when Batch {
             items.n = 1
@@ -304,7 +304,7 @@ class ForEachTest {
     @Test
     fun `V34 - a walk until names one record and is no collection`() {
         val spec = """
-            act Kind {
+            shape Kind as act {
                 name: text
                 parent: one Kind?
                 hasLocation: boolean
@@ -322,7 +322,7 @@ class ForEachTest {
 
     /** A rule introducing each profile to everyone its friends reach, naming each by [friendField]. */
     private fun introductionsOverWalkReading(friendField: String) = """
-        act Profile {
+        shape Profile as act {
             name: text
             friends: many Profile
         }
@@ -349,7 +349,7 @@ class ForEachTest {
 
     /** A rule creating an introduction per element of [source], reading each friend's score, beside a sibling that resets the score. */
     private fun introductionsBesideReset(source: String) = """
-        act Profile {
+        shape Profile as act {
             name: text
             score: integer
             friends: many Profile
@@ -385,8 +385,8 @@ class ForEachTest {
     // ── the filter shows its name present (Reference §10, §14) ──────────────
 
     private val UPLOAD = """
-        transient act Upload { note: text? } with rows
-        shape Row { upload: one Upload, newKey: text?, site: one Site?, note: text? }
+        act Upload { note: text? } with rows
+        transient shape Row { upload: one Upload, newKey: text?, site: one Site?, note: text? }
         shape Site { name: text }
         shape Made { key: text }
     """.trimIndent()

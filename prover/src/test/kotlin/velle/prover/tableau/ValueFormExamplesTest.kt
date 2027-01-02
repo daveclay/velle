@@ -16,13 +16,13 @@ import velle.Parser
  */
 class ValueFormExamplesTest {
     private val base = """
-        act Coupon {
+        shape Coupon as act {
           code: text
           label: text
           prefix: text
           note: text?
         }
-        act Line {
+        shape Line as act {
           quantity: decimal
           price: decimal
         }

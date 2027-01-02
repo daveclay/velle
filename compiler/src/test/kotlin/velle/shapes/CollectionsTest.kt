@@ -142,7 +142,7 @@ class CollectionsTest {
     @Test
     fun `a many tolerating duplication removes every occurrence on minus`() {
         val source = File("../examples/enrollment/enrollment.velle").readText() + """
-            transient act Strike {
+            act Strike {
                 student: one Student
                 note: text
             }
@@ -165,8 +165,8 @@ class CollectionsTest {
     @Test
     fun `count and derived views over a many of values`() {
         val source = """
-            act Student { name: text, tags: many text, notes: many text tolerates duplication }
-            act Enrollment {
+            shape Student as act { name: text, tags: many text, notes: many text tolerates duplication }
+            shape Enrollment as act {
                 student: one Student
                 tagsSeen: many text = student.tags
                 notesSeen: many text = student.notes
@@ -197,17 +197,17 @@ class CollectionsTest {
             assertTrue(!sys.isMember(s, "Honors"))
             sys.mustCommit("Tag", "student" to s, "tag" to "honors")
             assertTrue(sys.isMember(s, "Honors"))
-            val diags = Validator.validate("act S { scores: many integer }\nshape X = S where scores contains \"a\"")
+            val diags = Validator.validate("shape S as act { scores: many integer }\nshape X = S where scores contains \"a\"")
             assertTrue(diags.any { it.code == "F2" }, diags.toString())
-            assertTrue(Validator.validate("act S { scores: many integer, n: integer }\nshape X = S where scores contains n").none { it.code == "F2" })
+            assertTrue(Validator.validate("shape S as act { scores: many integer, n: integer }\nshape X = S where scores contains n").none { it.code == "F2" })
         }
     }
 
     @Test
     fun `F2 - a collection of values cannot be filtered, summed, or ordered`() {
         fun diags(body: String) = Validator.validate("""
-            act Student { name: text, scores: many integer tolerates duplication }
-            act Report { student: one Student, x: integer = $body }
+            shape Student as act { name: text, scores: many integer tolerates duplication }
+            shape Report as act { student: one Student, x: integer = $body }
         """).filter { it.code == "F2" }
         assertTrue(diags("count(student.scores where this > 1)").isNotEmpty())
         assertTrue(diags("sum(student.scores, value)").isNotEmpty())
@@ -217,8 +217,8 @@ class CollectionsTest {
     @Test
     fun `V8 - a fold on a many tolerating duplication is order-dependent on a tick, a set fold is not`() {
         fun spec(clause: String) = """
-            act Log { entries: many text $clause }
-            transient act Append { log: one Log, entry: text }
+            shape Log as act { entries: many text $clause }
+            act Append { log: one Log, entry: text }
             rule Keep when Append {
                 this.log.entries = this.log.entries + this.entry
             }
@@ -232,11 +232,11 @@ class CollectionsTest {
 
     @Test
     fun `tolerates duplication on a many of values sets the ordered flag, on a many of records is F3`() {
-        val decl = Parser.parse("act Student { tags: many text\n notes: many text tolerates duplication }").single() as ShapeDecl
+        val decl = Parser.parse("shape Student as act { tags: many text\n notes: many text tolerates duplication }").single() as ShapeDecl
         val props = decl.members.filterIsInstance<StoredProp>()
         assertEquals(ScalarType("text", optional = false, many = true), props[0].type)
         assertEquals(ScalarType("text", optional = false, many = true, ordered = true), props[1].type)
-        val diags = Validator.validate("act Course { title: text }\n act Student { courses: many Course tolerates duplication }")
+        val diags = Validator.validate("shape Course as act { title: text }\n shape Student as act { courses: many Course tolerates duplication }")
         assertTrue(diags.any { it.code == "F3" && "cannot tolerate duplication" in it.message }, diags.toString())
     }
 
@@ -276,8 +276,8 @@ class CollectionsTest {
     fun `V19 - declaring both sides of one relationship is refused`() {
         val diags = Validator.validate(
             """
-            act Student { name: text, courses: many Course }
-            act Course { title: text, owner: one Student }
+            shape Student as act { name: text, courses: many Course }
+            shape Course as act { title: text, owner: one Student }
             """.trimIndent()
         )
         assertTrue(diags.any { it.code == "V19" }, diags.toString())
@@ -287,10 +287,10 @@ class CollectionsTest {
     fun `V20 - a collection path writes a field of the members, never through them`() {
         val diags = Validator.validate(
             """
-            act Tier { label: text }
-            act Customer { name: text, tier: one Tier }
-            act Invoice { customer: one Customer }
-            transient act Retier { customer: one Customer, tier: one Tier }
+            shape Tier as act { label: text }
+            shape Customer as act { name: text, tier: one Tier }
+            shape Invoice as act { customer: one Customer }
+            act Retier { customer: one Customer, tier: one Tier }
             rule ApplyRetier when Retier {
                 this.customer.invoices.customer.tier = this.tier
             }
@@ -303,9 +303,9 @@ class CollectionsTest {
     fun `V20 - an inferred inverse is a view, never an assignment target`() {
         val diags = Validator.validate(
             """
-            act Customer { name: text }
-            act Invoice { customer: one Customer }
-            transient act Claim { customer: one Customer, invoices: many Invoice }
+            shape Customer as act { name: text }
+            shape Invoice as act { customer: one Customer }
+            act Claim { customer: one Customer, invoices: many Invoice }
             rule ApplyClaim when Claim {
                 this.customer.invoices = this.invoices
             }

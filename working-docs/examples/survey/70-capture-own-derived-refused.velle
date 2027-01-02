@@ -3,13 +3,13 @@
 -- at every moment. V6 looks through it to the scores it reads and refuses the
 -- capture, because `closed` says nothing about `Score`.
 
-act Trial {
+shape Trial as act {
     name: text
     closed: boolean initially false
     meanScore: decimal = if count(scores) == 0 then 0.0 else sum(scores, value) / count(scores)   -- derived on the base shape
 }
 
-act Score {
+shape Score as act {
     trial: one Trial
     value: decimal
 }
@@ -18,7 +18,7 @@ shape ClosedTrial = Trial where closed {
     captured meanScoreAtClose: decimal = meanScore   -- [V6]: reads Score.trial and Score.value beyond the base shape
 }
 
-transient act CloseTrial {
+act CloseTrial {
     trial: one Trial
 }
 

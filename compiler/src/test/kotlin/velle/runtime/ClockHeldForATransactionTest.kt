@@ -44,7 +44,7 @@ class ClockHeldForATransactionTest {
     }
 
     private val visits = """
-        act Visit {
+        shape Visit as act {
             name: text
             arrivedAt: DateTime initially now        -- filled from the clock when the act is committed
             clockMovedAt: DateTime?                  -- written by MoveTheClock, which moves the clock as it writes
@@ -96,7 +96,7 @@ class ClockHeldForATransactionTest {
     }
 
     private val nightlyClosing = """
-        act Visit {
+        shape Visit as act {
             name: text
             closedAt: DateTime?                      -- written by CloseTheVisit, which moves the clock as it writes
         }

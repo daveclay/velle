@@ -53,7 +53,7 @@ The name carries what its collection's filter shows about each element, as a ref
 "When a design is submitted, lay out every container and every well," from `examples/platelayout/platelayout.velle`. A design names a container type with a fixed number of wells, how many containers, how many replicates, and the conditions to test. Each condition takes a block of wells on every container.
 
 ```
-act ExperimentDesign {
+shape ExperimentDesign as act {
     containerType: one ContainerType
     containerCount: integer
     replicates: integer
@@ -108,16 +108,16 @@ Inside a `for each` block, an assignment through the block's own name writes one
 "Each time a member asks to renew, count one more renewal on each of their late loans, and flag it," from `compiler/src/test/kotlin/velle/rules/ForEachAssignmentTest.kt`:
 
 ```
-act Member { name: text }
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     renewals: integer initially 0
     flagged: boolean initially false
 }
 
-transient act Renew { member: one Member }
+act Renew { member: one Member }
 
 rule Extend when Renew {
     for each loan in (member.loans where dueOn < today) {
@@ -136,10 +136,10 @@ rule Extend when Renew {
 A block inside another block may assign too, when each inner record belongs to one outer record. "Label every book with the name of its shelf," from `compiler/src/test/kotlin/velle/rules/ForEachAssignmentTest.kt`:
 
 ```
-act Library { name: text }
-act Shelf { library: one Library, name: text }
-act Book { shelf: one Shelf, label: text initially "" }
-transient act Relabel { library: one Library }
+shape Library as act { name: text }
+shape Shelf as act { library: one Library, name: text }
+shape Book as act { shelf: one Shelf, label: text initially "" }
+act Relabel { library: one Library }
 
 rule LabelBooks when Relabel {
     for each shelf in library.shelfs {

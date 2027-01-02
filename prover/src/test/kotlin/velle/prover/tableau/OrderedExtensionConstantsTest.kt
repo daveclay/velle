@@ -11,7 +11,7 @@ class OrderedExtensionConstantsTest {
     private fun verdict(predicate: String): Verdict {
         val spec = """
             uses conditiontest.Price
-            act Order {
+            shape Order as act {
                 amount: Price
                 limit: Price
                 label: text?

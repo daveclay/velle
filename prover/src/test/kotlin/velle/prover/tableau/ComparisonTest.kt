@@ -13,15 +13,15 @@ import velle.Parser
 
 class ComparisonTest {
     private val spec = """
-        act Invoice {
+        shape Invoice as act {
           total: decimal
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
           status: text
         }
-        act Account {
+        shape Account as act {
           bonus: decimal?
           due: Date
           a: integer

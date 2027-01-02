@@ -24,7 +24,7 @@ class ErrorsShownOverTextFormsTest {
     fun `V1 - two rules that assign one field over the length of a text are refused with a code that sets off both`() {
         // V1 (two changes meet at one commit): a code of four letters is longer than three and shorter than five, so both rules fire.
         val spec = """
-            act Product {
+            shape Product as act {
                 code: text
                 label: text?
             }
@@ -45,7 +45,7 @@ class ErrorsShownOverTextFormsTest {
     fun `V2 - a guard over the length of a text is refused with a short code that keeps the record in the condition`() {
         // V2 (a rule fires too often, too late, or never): the short code can itself be longer than three letters, so the rule fires again.
         val spec = """
-            act Product {
+            shape Product as act {
                 code: text
                 shortCode: text
             }
@@ -64,8 +64,8 @@ class ErrorsShownOverTextFormsTest {
     fun `V18 - answers over the length of a text are refused with a code that no rule answers`() {
         // V18 (acts and their acts): a code of exactly three letters is neither accepted nor refused.
         val spec = """
-            act Product { code: text }
-            transient act Register { code: text }
+            shape Product as act { code: text }
+            act Register { code: text }
             shape Registration { code: text }
             shape Rejection { code: text }
             rule Accept when (Register where length(code) > 3) {

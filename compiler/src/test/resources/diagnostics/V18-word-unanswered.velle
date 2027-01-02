@@ -1,11 +1,11 @@
--- A transient act carrying a field of a type declared by its words, with one of the words answered by no rule or `never`.
+-- An act that is not stored carrying a field of a type declared by its words, with one of the words answered by no rule or `never`.
 Outcome is one of "approved", "declined", "error"
 
 shape Entry {
     name: text unique
 }
 
-transient act Review {
+act Review {
     entry: one Entry
     outcome: Outcome
 }

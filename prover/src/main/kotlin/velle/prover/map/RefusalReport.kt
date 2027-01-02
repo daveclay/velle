@@ -411,7 +411,7 @@ object RefusalReport {
             "A constraint on stored records is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of a transaction. " +
                 "A required reference that points at a record also holds that record in place. A rule can write a state that a constraint refuses, " +
                 "and Velle then rolls the whole transaction back, including the act that started the transaction, and keeps no record of the refusal. " +
-                "A constraint over a transient act is different: Velle checks the constraint once, when the act arrives, so no rule can break the constraint. " +
+                "A constraint over an act that is not stored is different: Velle checks the constraint once, when the act arrives, so no rule can break the constraint. " +
                 "For each rule and each constraint that the rule moves, the tableau asked two questions, starting from a state that the rule can read with the trigger of the rule holding. " +
                 "The first question is whether the state that the rule writes can meet the forbidden configuration. " +
                 "When the answer is yes, the second question is whether the rule can also write a state outside the forbidden configuration. " +

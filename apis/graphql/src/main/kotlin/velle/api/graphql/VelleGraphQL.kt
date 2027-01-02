@@ -431,7 +431,7 @@ private class SchemaBuilder(private val api: VelleApi, private val ticks: Boolea
     private fun outcomeType(act: String): GraphQLObjectType {
         val b = GraphQLObjectType.newObject().name("${act}Outcome").description("The commit's verdict: accepted with the record it became, or refused with the reason and the rejection as data.")
             .field { it.name("accepted").type(GraphQLNonNull.nonNull(Scalars.GraphQLBoolean)) }
-            .field { it.name("ref").type(GraphQLTypeReference.typeRef("Reference")).description("The record the act became; null for a transient act, a refusal, and a dry run.") }
+            .field { it.name("ref").type(GraphQLTypeReference.typeRef("Reference")).description("The record the act became; null for an act that is not stored, a refusal, and a dry run.") }
             .field { it.name("reason").type(Scalars.GraphQLString) }
             .field { it.name("rejection").type(GraphQLTypeReference.typeRef("Rejection")) }
         if (act !in model.transients) {

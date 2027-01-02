@@ -28,7 +28,7 @@ class NoticeRecordsReplayTest {
     private val requestedGadgets = Model(Parser.parse("""
         shape Gadget { weight: integer }
         never (Gadget where weight < 0)
-        transient act Use { gadget: one Gadget }
+        act Use { gadget: one Gadget }
         rule Apply when Use { gadget.weight = gadget.weight - 1 }
     """.trimIndent()))
 
@@ -78,12 +78,12 @@ class NoticeRecordsReplayTest {
 
     /**
      * A rule after the commit of an act, with no schedule: the act arrives through `commit`, and the firing behind the boundary runs after it. The
-     * books keep the act, since a transient act is gone before a firing behind the boundary could read it.
+     * books keep the act, since an act that is not stored is gone before a firing behind the boundary could read it.
      */
     private val afterTheRequest = Model(Parser.parse("""
         shape Gadget { weight: integer }
         never (Gadget where weight < 0)
-        act Use { gadget: one Gadget }
+        shape Use as act { gadget: one Gadget }
         rule Apply when Use after commit { gadget.weight = gadget.weight - 1 }
     """.trimIndent()))
 
@@ -103,7 +103,7 @@ class NoticeRecordsReplayTest {
 
     /** A rule that a write sets off, over a record that an act makes: the act that makes the record moves it into the condition. */
     private val madeByARequest = Model(Parser.parse("""
-        act Crate { load: integer }
+        shape Crate as act { load: integer }
         never (Crate where load > 10)
         rule Overfill when (Crate where load >= 5) { load = load + 6 }
     """.trimIndent()))
@@ -174,9 +174,9 @@ class NoticeAfterTheRuntimesCheckTest {
         shape Closed = Ticket where bumps >= 7 {
             frozen note
         }
-        transient act Open { title: text }
+        act Open { title: text }
         rule ApplyOpen when Open { Ticket from { } }
-        transient act Bump { ticket: one Ticket }
+        act Bump { ticket: one Ticket }
         rule ApplyBump when Bump { ticket.bumps = ticket.bumps + 1 }
         rule Late when (Ticket where bumps >= 7) { note = "late" }
     """.trimIndent()))

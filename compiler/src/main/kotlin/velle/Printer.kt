@@ -8,11 +8,19 @@ object Printer {
         if (it.children.isEmpty()) it.name else "${it.name} with { ${withClause(it.children)} }"
     }
 
+    /** What a shape's declaration opens with; a stored shape that is an act says so after its name. */
+    private fun openingWords(shape: ShapeDecl): String = when {
+        shape.exposed && shape.transient -> "act "
+        shape.transient -> "transient shape "
+        else -> "shape "
+    }
+
     fun print(d: Decl): String = when (d) {
         is ShapeDecl -> buildString {
-            append(if (d.exposed) (if (d.transient) "transient act " else "act ") else "shape ")
+            append(openingWords(d))
             append(d.name)
             if (d.takes.isNotEmpty()) append(" is ${d.takes.joinToString(", ")}")
+            if (d.exposed && !d.transient) append(" as act")
             d.actor?.let { append(" by ${it.shape}"); if (it.named) append(" as ${it.name}") }
             append(" {\n")
             d.members.filterNot { it is ActorProp || it.declaredOn != null }.forEach { append("    ${member(it)}\n") }

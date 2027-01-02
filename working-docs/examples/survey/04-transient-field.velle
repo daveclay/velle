@@ -1,9 +1,9 @@
 -- A sign-up is kept; the invite code it carries is checked at the door, used to find the invite, and not kept: a transient field.
-act Invite {
+shape Invite as act {
     code: text unique
 }
 
-act SignUp {
+shape SignUp as act {
     email: text
     transient inviteCode: text
 }

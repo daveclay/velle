@@ -24,14 +24,14 @@ class SingularProofCreationGuardTest {
         shape Delinquent = Account where balance < 0
         shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
         shape Letter { body: text? }
-        act Reminder { account: one Account }
+        shape Reminder as act { account: one Account }
         rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
     """.trimIndent()
 
     /** Two rules that each open a flag: one for an account below zero, one for an account in [owing]. */
     private fun pairSpec(owing: String = "balance < 10") = """
-        act Account { balance: decimal }
-        act BalanceReport { account: one Account, reported: decimal }
+        shape Account as act { balance: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         shape Owing = Account where $owing
         rule RecordBalance when BalanceReport { account.balance = reported }
         rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
@@ -44,7 +44,7 @@ class SingularProofCreationGuardTest {
 
     /** Two rules whose conditions never hold together, beside `Forgive`, which moves an account from one into the other. */
     private val clearedSpec = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         shape Cleared = Account where balance >= 0
         rule Forgive when Delinquent { balance = 0 }
         rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) {
@@ -57,7 +57,7 @@ class SingularProofCreationGuardTest {
 
     /** One rule opens a flag, beside `Forgive` and `Recharge`, which take an account out of its condition and back in. */
     private val rechargeSpec = """
-        act Account { balance: decimal, recharged: boolean initially false }
+        shape Account as act { balance: decimal, recharged: boolean initially false }
         shape Zeroed = Account where balance == 0
         rule Forgive when Delinquent { balance = 0 }
         rule Recharge when (Zeroed where not recharged) {
@@ -134,7 +134,7 @@ class SingularProofCreationGuardTest {
     }
 
     private val behindTheCommit = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         rule OpenDelinquencyEpisode when (Delinquent where not exists OpenDelinquencyFlag for this) after commit, Hourly {
             DelinquencyFlag from { account: this, note: "opened" }
         }
@@ -260,15 +260,15 @@ class SingularProofCreationGuardTest {
     @Test
     fun `V12 - of two reads by different fields each needs the limit that counts by its own field`() {
         val spec = """
-            act Account { balance: decimal }
-            act Member { score: decimal }
+            shape Account as act { balance: decimal }
+            shape Member as act { score: decimal }
             shape DelinquencyFlag { account: one Account, reviewer: one Member, note: text }
             shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
             shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
             shape Letter { body: text? }
-            act Reminder { account: one Account }
+            shape Reminder as act { account: one Account }
             rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
-            act Review { member: one Member }
+            shape Review as act { member: one Member }
             rule Summarize when Review { Letter from { body: (OpenDelinquencyFlag for member)?.note } }
         """.trimIndent()
         val byReviewer = "never (Member where count(OpenDelinquencyFlag where reviewer == this) > 1)"
@@ -283,14 +283,14 @@ class SingularProofCreationGuardTest {
     @Test
     fun `V12 - a read by a field typed with a union is earned by the limit over the union`() {
         val spec = """
-            act Person { name: text }
-            act Club { name: text }
+            shape Person as act { name: text }
+            shape Club as act { name: text }
             shape Holder = Person or Club
             shape DelinquencyFlag { holder: one Holder, note: text }
             shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
             shape OpenDelinquencyFlag = DelinquencyFlag where not exists DelinquencyResolution for this
             shape Letter { body: text? }
-            act Reminder { person: one Person }
+            shape Reminder as act { person: one Person }
             rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for person)?.note } }
         """.trimIndent()
 

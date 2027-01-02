@@ -536,7 +536,7 @@ class DomainAnalysis(private val model: Model) {
             }
             if (!seenEvents.add(ek)) continue
             for (w in watchers) {
-                // a transient act's partitions are decided exactly once, at its
+                // an unstored act's partitions are decided exactly once, at its
                 // creation commit (Reference §4); no other event can fire them
                 if (w.base in model.transients && !(e is Event.Create && e.shape == w.base)) continue
                 if (!relevant(w, e)) continue

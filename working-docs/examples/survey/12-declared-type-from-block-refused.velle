@@ -1,4 +1,4 @@
-act Reading {
+shape Reading as act {
     efficacy: decimal
 }
 shape Verdict {

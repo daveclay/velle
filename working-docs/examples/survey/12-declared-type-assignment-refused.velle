@@ -1,7 +1,7 @@
-act Note {
+shape Note as act {
     locked: boolean initially false
 }
-act Lock {
+shape Lock as act {
     note: one Note
 }
 rule ApplyLock when Lock {

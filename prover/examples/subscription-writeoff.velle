@@ -16,13 +16,13 @@
 --   be a failure to follow the consequence.
 --   rule WriteOffShortfall: SAFE (the balance lands exactly on the limit).
 
-act Account {
+shape Account as act {
     owner: text
     balance: integer initially 0
     creditLimit: integer initially 0
 }
 
-act Subscription {
+shape Subscription as act {
     account: one Account
     price: integer
     paidThrough: Date

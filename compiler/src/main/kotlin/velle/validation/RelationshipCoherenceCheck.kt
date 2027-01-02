@@ -79,7 +79,7 @@ private fun Validator.checkCrossBaseUnion(name: String, refinement: RefinementDe
     // the refusal below waits for (Reference §9, "Sharing a field across shapes")
     if (name in model.sharedShapes) return
     bases.filter { base -> base in model.transients }.forEach { transientAct ->
-        diagnostics.add(Diagnostic("V17", "'$name' composes transient act '$transientAct' with unrelated shapes — " +
+        diagnostics.add(Diagnostic("V17", "'$name' composes the act '$transientAct' with unrelated shapes — " +
             "a union with a transient operand is refused, since every read over it would be a branch per act; " +
             "declare the field the acts share on a shape they take with 'is' and write the rule over that shape " +
             "(Reference §9), or write one rule per act"))

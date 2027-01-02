@@ -15,7 +15,7 @@ import velle.Parser
 /** `today` is the calendar day of `now`, and a transaction has one reading of each. */
 class ClockTest {
     private val spec = """
-        act Visit {
+        shape Visit as act {
           d: Date
           t: DateTime
         }

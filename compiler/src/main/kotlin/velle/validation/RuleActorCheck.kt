@@ -12,7 +12,7 @@ import velle.*
 // `after commit` firing, or an act without `by` → the actor may be absent,
 // and the clause must say `?`. Outside any act's transaction there is no
 // actor to read: an `after commit` or scheduled rule reads the stored
-// actor of a durable act through the data instead.
+// actor of a stored act through the data instead.
 
 /** Where a path to a rule's trigger starts: an act, with or without an actor, or a firing outside any act's transaction. */
 private sealed interface ActorRoot {
@@ -89,7 +89,7 @@ private fun Validator.actorPlacementProblem(rule: RuleDecl, actor: RuleActor, sc
     if (firesOutsideAnyAct(rule))
         return Diagnostic("V31", "rule '${rule.name}' declares 'by ${actor.shape}', but the rule fires outside any " +
             "act's transaction (${if (rule.preposition == "after") "after commit" else "on a schedule"}), " +
-            "where no act supplies an actor. The actor is a fact of the act: read the actor off a durable act's " +
+            "where no act supplies an actor. The actor is a fact of the act: read the actor off a stored act's " +
             "record through the data, or copy it when materializing (Reference §22, \"The actor\")")
     val subjectActor = model.baseOf(scope)?.let { base -> model.actorOf(base) }
     if (subjectActor != null)

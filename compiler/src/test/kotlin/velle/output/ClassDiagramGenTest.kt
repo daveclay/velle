@@ -14,8 +14,8 @@ class ClassDiagramGenTest {
     @Test
     fun `shapes render as classes with expose annotations`() {
         assertTrue("class Invoice {" in diagram)
-        assertTrue("<<act>>" in diagram)
-        assertTrue("class ChangeDueDate {\n        <<transient act>>" in diagram)
+        assertTrue("<<stored act>>" in diagram)
+        assertTrue("class ChangeDueDate {\n        <<act>>" in diagram)
         assertFalse("class Receipt {\n        <<act>>" in diagram, "Receipt is not an act")
     }
 
@@ -29,7 +29,7 @@ class ClassDiagramGenTest {
     @Test
     fun `relationships are edges labeled with field and inferred inverse`() {
         assertTrue("LineItem \"*\" --> \"1\" Invoice : invoice (inverse lineItems)" in diagram)
-        // a transient act's relationship gets no inverse — the instances are not kept
+        // an unstored act's relationship gets no inverse — the instances are not kept
         assertTrue("ChangeDueDate \"*\" --> \"1\" Invoice : invoice\n" in diagram)
         assertFalse("changeDueDates" in diagram)
     }

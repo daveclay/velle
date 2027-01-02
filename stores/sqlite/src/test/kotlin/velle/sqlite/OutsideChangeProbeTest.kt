@@ -30,8 +30,8 @@ class OutsideChangeProbeTest {
     fun close() = connection.close()
 
     private val drugsAndInteractions = """
-        act Drug { name: text, strength: integer }
-        act Interaction {
+        shape Drug as act { name: text, strength: integer }
+        shape Interaction as act {
             drug: one Drug
             note: text
             drugName: text = drug.name

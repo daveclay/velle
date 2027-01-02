@@ -7,7 +7,7 @@
 -- seats that the books already hold. No door check on the input alone can decide
 -- the answer, so the report lists the case only with `--all-inputs`.
 
-transient act ClaimSeat {
+act ClaimSeat {
     guest: text
     seat: integer
 }

@@ -26,10 +26,10 @@ class ActorTest {
         shape Pharmacist = Staff where role == "pharmacist"
         shape Administrator = Staff where role == "admin"
 
-        transient act HireStaff by Administrator { name: text  role: text }
+        act HireStaff by Administrator { name: text  role: text }
         rule RecordHire when HireStaff { Staff from { name: name, role: role } }
 
-        act Renewal by Administrator as admin { pharmacist: one Staff  expiresOn: Date }
+        shape Renewal as act by Administrator as admin { pharmacist: one Staff  expiresOn: Date }
         Renewal requires pharmacist to be Pharmacist
         never (Renewal where pharmacist == admin)
 
@@ -39,8 +39,8 @@ class ActorTest {
         }
 
         shape Lot { number: text }
-        act Recall by Staff { lot: one Lot  reference: text }
-        act ExpireLot { lot: one Lot }
+        shape Recall as act by Staff { lot: one Lot  reference: text }
+        shape ExpireLot as act { lot: one Lot }
         shape Quarantine { lot: one Lot  reason: text  quarantinedBy: one Staff? }
         rule QuarantineRecalled when Recall { Quarantine from { lot: lot, reason: "recalled", quarantinedBy: actor } }
         rule QuarantineExpired when ExpireLot { Quarantine from { lot: lot, reason: "expired", quarantinedBy: none } }
@@ -75,14 +75,14 @@ class ActorTest {
         val log = decls.filterIsInstance<RuleDecl>().single { it.name == "LogQuarantine" }
         assertEquals(RuleActor("Staff", optional = true, name = "actor"), log.by)
         assertNull(decls.filterIsInstance<ShapeDecl>().single { it.name == "ExpireLot" }.actor)
-        assertTrue(Printer.print(renewal).startsWith("act Renewal by Administrator as admin {"))
+        assertTrue(Printer.print(renewal).startsWith("shape Renewal as act by Administrator as admin {"))
         assertTrue(Printer.print(log).startsWith("rule LogQuarantine when Quarantine by Staff? {"))
         assertEquals(Parser.parse(Printer.print(renewal)).single(), renewal)
     }
 
     @Test
     fun `an act's actor is never optional`() {
-        assertFailsWith<VelleSyntaxError> { Parser.parse("shape Staff { name: text }\nact Recall by Staff? { reference: text }") }
+        assertFailsWith<VelleSyntaxError> { Parser.parse("shape Staff { name: text }\nshape Recall as act by Staff? { reference: text }") }
     }
 
     // ── validation ───────────────────────────────────────────────────────────
@@ -98,16 +98,16 @@ class ActorTest {
 
     @Test
     fun `the actor's shape is never an act`() {
-        val src = "visible to anyone\nact Staff { name: text }\nact Recall by Staff { reference: text }"
+        val src = "visible to anyone\nshape Staff as act { name: text }\nshape Recall as act by Staff { reference: text }"
         assertTrue(diags(src).any { it.code == "F2" && "never an act" in it.message }, diags(src).toString())
     }
 
     @Test
     fun `a field under the bound name demands as`() {
-        val src = "visible to anyone\nshape Staff { name: text }\nact Recall by Staff { actor: text }"
+        val src = "visible to anyone\nshape Staff { name: text }\nshape Recall as act by Staff { actor: text }"
         val d = diags(src).single { it.code == "F3" }
         assertTrue("name the actor" in d.message && "as <name>" in d.message, d.message)
-        assertTrue(diags("visible to anyone\nshape Staff { name: text }\nact Recall by Staff as who { reference: text }").isEmpty())
+        assertTrue(diags("visible to anyone\nshape Staff { name: text }\nshape Recall as act by Staff as who { reference: text }").isEmpty())
     }
 
     @Test
@@ -123,7 +123,7 @@ class ActorTest {
     fun `V31 - a tick path makes the actor optional too`() {
         val src = spec.replace("rule QuarantineExpired when ExpireLot {", "shape StaleLot = Lot where not exists (Quarantine where lot == this)\nrule QuarantineExpired when StaleLot on Nightly {")
             .replace("lot: lot, reason: \"expired\"", "lot: this, reason: \"expired\"")
-            .replace("act ExpireLot { lot: one Lot }\n", "")
+            .replace("shape ExpireLot as act { lot: one Lot }\n", "")
             .replace("when Quarantine by Staff? {", "when Quarantine by Staff {")
         val d = diags(src).filter { it.code == "V31" }
         assertEquals(1, d.size, diags(src).toString())
@@ -148,7 +148,7 @@ class ActorTest {
 
     @Test
     fun `V31 - a rule nothing with an actor can fire declares none`() {
-        val src = spec.replace("act Recall by Staff {", "act Recall {").replace("quarantinedBy: actor }", "quarantinedBy: none }")
+        val src = spec.replace("shape Recall as act by Staff {", "shape Recall as act {").replace("quarantinedBy: actor }", "quarantinedBy: none }")
         val d = diags(src).filter { it.code == "V31" }
         assertEquals(1, d.size, diags(src).toString())
         assertTrue("no path to its trigger starts at an act declared `by`" in d.single().message, d.single().message)
@@ -222,7 +222,7 @@ class ActorTest {
     }
 
     @Test
-    fun `a durable act stores its actor under the bound name, read by a constraint and a scheduled rule`() {
+    fun `a stored act stores its actor under the bound name, read by a constraint and a scheduled rule`() {
         val sys = newSystem()
         sys.scope {
             val ada = sys.admin()

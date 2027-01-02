@@ -10,17 +10,17 @@ import velle.Parser
 
 class SumTest {
     private val base = """
-        act Invoice {
+        shape Invoice as act {
           customer: text
           total: decimal = sum(items, price)
           paid: decimal = sum(payments, amount)
           balance: decimal = total - paid
         }
-        act Item {
+        shape Item as act {
           invoice: one Invoice
           price: decimal
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
         }
@@ -133,8 +133,8 @@ class SumTest {
     @Test
     fun `an absent field adds nothing to a sum`() {
         val optional = """
-            act Invoice { customer: text }
-            act Payment { invoice: one Invoice
+            shape Invoice as act { customer: text }
+            shape Payment as act { invoice: one Invoice
                           amount: decimal? }
             never (Payment where amount <= 0)
             shape Probe = Invoice where
@@ -152,9 +152,9 @@ class SumTest {
     @Test
     fun `a side question that reads another sum gives up on that sum and ends`() {
         val spec = """
-            act Refund { payment: one Payment
+            shape Refund as act { payment: one Payment
                          amount: decimal }
-            act Payment { invoice: one Invoice
+            shape Payment as act { invoice: one Invoice
                           amount: decimal }
             never (Refund where amount <= 0)
             never (Payment where amount < sum(refunds, amount))

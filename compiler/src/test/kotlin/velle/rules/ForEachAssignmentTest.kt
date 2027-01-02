@@ -17,16 +17,16 @@ import kotlin.test.assertTrue
 class ForEachAssignmentTest {
 
     private val LIBRARY = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
             renewals: integer initially 0
             flagged: boolean initially false
         }
 
-        transient act Renew { member: one Member }
+        act Renew { member: one Member }
     """.trimIndent()
 
     private val RENEW_LATE_LOANS = LIBRARY + """
@@ -99,10 +99,10 @@ class ForEachAssignmentTest {
     }
 
     private val SHELVES = """
-        act Library { name: text }
-        act Shelf { library: one Library, name: text }
-        act Book { shelf: one Shelf, label: text initially "" }
-        transient act Relabel { library: one Library }
+        shape Library as act { name: text }
+        shape Shelf as act { library: one Library, name: text }
+        shape Book as act { shelf: one Shelf, label: text initially "" }
+        act Relabel { library: one Library }
     """.trimIndent()
 
     @Test
@@ -133,7 +133,7 @@ class ForEachAssignmentTest {
     fun `a block that only creates is unchanged`() {
         val spec = LIBRARY + """
 
-            act RenewalOfLoan { loan: one Loan }
+            shape RenewalOfLoan as act { loan: one Loan }
 
             rule Spread when Renew {
                 for each loan in (member.loans where dueOn < today) {
@@ -160,18 +160,18 @@ class ForEachAssignmentTest {
     @Test
     fun `a write through a derived collection writes only the records it holds`() {
         val spec = """
-            act Member {
+            shape Member as act {
                 name: text
                 overdue: many Loan = (loans where dueOn < today)
             }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 dueOn: Date
                 flagged: boolean initially false
             }
 
-            transient act FlagLate { member: one Member }
+            act FlagLate { member: one Member }
 
             rule Flag when FlagLate {
                 member.overdue.flagged = true
@@ -189,7 +189,7 @@ class ForEachAssignmentTest {
 
     @Test
     fun `a rule over the loan itself fires when the loan comes to match, not at every request`() {
-        val spec = LIBRARY.replace("transient act Renew { member: one Member }", "act Renewal { member: one Member }") + """
+        val spec = LIBRARY.replace("act Renew { member: one Member }", "shape Renewal as act { member: one Member }") + """
 
             rule Extend when (Loan where exists (Renewal where member == this.member)) {
                 renewals = renewals + 1
@@ -252,7 +252,7 @@ class ForEachAssignmentTest {
     fun `a condition over the written field is read again after the block writes it`() {
         val spec = RENEW_LATE_LOANS + """
 
-            act Notice { loan: one Loan }
+            shape Notice as act { loan: one Loan }
 
             rule NoticeFlagged when (Loan where flagged) {
                 Notice from { loan: this }
@@ -295,14 +295,14 @@ class ForEachAssignmentTest {
     @Test
     fun `a block's running total draws the same check as a plain one`() {
         val plain = """
-            act Loan { renewals: integer initially 0 }
+            shape Loan as act { renewals: integer initially 0 }
             rule Extend when Loan on commit, Nightly {
                 renewals = renewals + 1
             }
         """.trimIndent()
         val inBlock = """
-            act Member { name: text }
-            act Loan { member: one Member, renewals: integer initially 0 }
+            shape Member as act { name: text }
+            shape Loan as act { member: one Member, renewals: integer initially 0 }
             rule Extend when Member on commit, Nightly {
                 for each loan in loans {
                     loan.renewals = loan.renewals + 1
@@ -320,7 +320,7 @@ class ForEachAssignmentTest {
 
     @Test
     fun `an assignment through an outer block's name is refused`() {
-        val spec = SHELVES.replace("act Shelf { library: one Library, name: text }", "act Shelf { library: one Library, name: text, label: text initially \"\" }") + """
+        val spec = SHELVES.replace("shape Shelf as act { library: one Library, name: text }", "shape Shelf as act { library: one Library, name: text, label: text initially \"\" }") + """
 
             rule LabelShelves when Relabel {
                 for each shelf in library.shelfs {
@@ -337,7 +337,7 @@ class ForEachAssignmentTest {
 
     @Test
     fun `an assignment through a name that is not the block's is refused`() {
-        val spec = LIBRARY.replace("act Member { name: text }", "act Member { name: text, lastRenewed: Date? }") + """
+        val spec = LIBRARY.replace("shape Member as act { name: text }", "shape Member as act { name: text, lastRenewed: Date? }") + """
 
             rule Extend when Renew {
                 for each loan in member.loans {
@@ -353,7 +353,7 @@ class ForEachAssignmentTest {
 
     @Test
     fun `an assignment through a record the block's name reaches is refused`() {
-        val spec = LIBRARY.replace("act Member { name: text }", "act Member { name: text, lastRenewed: Date? }") + """
+        val spec = LIBRARY.replace("shape Member as act { name: text }", "shape Member as act { name: text, lastRenewed: Date? }") + """
 
             rule Extend when Renew {
                 for each loan in member.loans {
@@ -369,7 +369,7 @@ class ForEachAssignmentTest {
 
     @Test
     fun `an assignment in a block with two names is refused, with the spelling through the collection`() {
-        val spec = LIBRARY.replace("transient act Renew { member: one Member }", "transient act Renew { member: one Member, times: integer }") + """
+        val spec = LIBRARY.replace("act Renew { member: one Member }", "act Renew { member: one Member, times: integer }") + """
 
             rule Extend when Renew {
                 for each loan in member.loans, step from 1 to times {
@@ -386,7 +386,7 @@ class ForEachAssignmentTest {
 
     @Test
     fun `an assignment within a block over numbers is refused`() {
-        val spec = LIBRARY.replace("transient act Renew { member: one Member }", "transient act Renew { member: one Member, times: integer }") + """
+        val spec = LIBRARY.replace("act Renew { member: one Member }", "act Renew { member: one Member, times: integer }") + """
 
             rule Extend when Renew {
                 for each step from 1 to times {
@@ -403,10 +403,10 @@ class ForEachAssignmentTest {
     }
 
     private val TAGGED_SHELVES = """
-        act Library { name: text }
-        act Shelf { library: one Library, name: text, books: many Book }
-        act Book { label: text initially "" }
-        transient act Relabel { library: one Library }
+        shape Library as act { name: text }
+        shape Shelf as act { library: one Library, name: text, books: many Book }
+        shape Book as act { label: text initially "" }
+        act Relabel { library: one Library }
     """.trimIndent()
 
     @Test
@@ -429,8 +429,8 @@ class ForEachAssignmentTest {
 
     @Test
     fun `a nested block over a derived collection is refused`() {
-        val spec = SHELVES.replace("act Shelf { library: one Library, name: text }",
-            "act Shelf { library: one Library, name: text, unlabelled: many Book = (books where label == \"\") }") + """
+        val spec = SHELVES.replace("shape Shelf as act { library: one Library, name: text }",
+            "shape Shelf as act { library: one Library, name: text, unlabelled: many Book = (books where label == \"\") }") + """
 
             rule LabelBooks when Relabel {
                 for each shelf in library.shelfs {

@@ -1,5 +1,5 @@
 -- The constraint is written, but a rule assigns `parent`, so the compiler cannot rely on it.
-act Kind {
+shape Kind as act {
     name: text unique
     hasLocation: boolean
     parent: one Kind?
@@ -9,7 +9,7 @@ act Kind {
         else parent?.locationHolder
 }
 
-act Reparent {
+shape Reparent as act {
     kind: one Kind
     newParent: one Kind?
 }

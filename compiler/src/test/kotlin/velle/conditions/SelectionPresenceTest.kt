@@ -19,12 +19,12 @@ class SelectionPresenceTest {
         shape Parent {
             name: text
         }
-        act Upload {
+        shape Upload as act {
             note: text?
             rows: many Row = (Row where upload == this)
             scores: many integer
         }
-        act Row {
+        shape Row as act {
             upload: one Upload
             key: text
             newKey: text?
@@ -50,7 +50,7 @@ class SelectionPresenceTest {
     @Test
     fun `a required derived property computed through a selection is refused`() {
         assertRefused("F2", "'Other.keyFromFirst' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = first(upload.rows by key).key
             }
@@ -60,7 +60,7 @@ class SelectionPresenceTest {
     @Test
     fun `a required derived property that is the selected record is refused`() {
         assertRefused("F2", "'Other.firstRow' is declared a Row and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 firstRow: one Row = first(upload.rows by key)
             }
@@ -70,7 +70,7 @@ class SelectionPresenceTest {
     @Test
     fun `a required derived property computed through the one related record is refused`() {
         assertRefused("F2", "'Other.keptLabel' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keptLabel: text = (Kept for this).label
             }
@@ -80,7 +80,7 @@ class SelectionPresenceTest {
     @Test
     fun `an optional derived property computed through a selection is accepted`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyOrNone: text? = first(upload.rows by key).key
             }
@@ -91,11 +91,11 @@ class SelectionPresenceTest {
     fun `a required property of a type declared by its words is checked as any other`() {
         val verdicts = """
             Verdict is one of "approved", "declined"
-            act Attempt {
+            shape Attempt as act {
                 note: text?
                 responses: many Response = (Response where attempt == this)
             }
-            act Response {
+            shape Response as act {
                 attempt: one Attempt
                 outcome: Verdict
                 earlier: Verdict?
@@ -103,7 +103,7 @@ class SelectionPresenceTest {
             }
         """
         assertRefused("F2", "'Review.required' is declared a Verdict and may be absent", Validator.validate(verdicts + """
-            act Review {
+            shape Review as act {
                 response: one Response
                 required: Verdict = response.earlier
             }
@@ -125,7 +125,7 @@ class SelectionPresenceTest {
     @Test
     fun `the else branch of is empty shows a selection over the same collection present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = if upload.rows is empty then "none" else first(upload.rows by key).key
             }
@@ -135,7 +135,7 @@ class SelectionPresenceTest {
     @Test
     fun `is not empty shows a selection over the same collection present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = if upload.rows is not empty then latest(upload.rows by key).key else "none"
             }
@@ -145,7 +145,7 @@ class SelectionPresenceTest {
     @Test
     fun `exists in an if shows a selection over the same collection present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keptLabel: text = if exists Kept for this then (Kept for this).label else "none"
                 latestLabel: text = if not exists Kept for this then "none" else latest(Kept for this by label).label
@@ -157,7 +157,7 @@ class SelectionPresenceTest {
     @Test
     fun `a refinement's where shows a selection in its body present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
             }
             shape KeptOther = Other where exists Kept for this {
@@ -169,7 +169,7 @@ class SelectionPresenceTest {
     @Test
     fun `a test of another collection shows nothing`() {
         assertRefused("F2", "'Other.keyFromFirst' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = if exists Kept for this then first(upload.rows by key).key else "none"
             }
@@ -179,7 +179,7 @@ class SelectionPresenceTest {
     @Test
     fun `the branch where the collection is empty shows nothing`() {
         assertRefused("F2", "'Other.keyFromFirst' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = if upload.rows is empty then first(upload.rows by key).key else "none"
             }
@@ -189,7 +189,7 @@ class SelectionPresenceTest {
     @Test
     fun `a test of the unfiltered collection shows nothing about a filtered selection`() {
         assertRefused("F2", "'Other.keyFromFirst' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = if upload.rows is empty then "none" else first(upload.rows where newKey is some by key).key
             }
@@ -199,7 +199,7 @@ class SelectionPresenceTest {
     @Test
     fun `max over a collection shown not empty is present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 best: integer = if upload.scores is empty then 0 else max(upload.scores)
                 least: integer = if upload.scores is not empty then min(upload.scores) else 0
@@ -210,7 +210,7 @@ class SelectionPresenceTest {
     @Test
     fun `max over a collection not shown not empty is refused`() {
         assertRefused("F2", "'Other.best' is declared an integer and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 best: integer = max(upload.scores)
             }
@@ -220,7 +220,7 @@ class SelectionPresenceTest {
     @Test
     fun `a property that states no type takes a required type from a selection shown present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst = if upload.rows is empty then "none" else first(upload.rows by key).key
                 keyAgain: text = keyFromFirst
@@ -233,7 +233,7 @@ class SelectionPresenceTest {
     @Test
     fun `a from block takes a selection into a required field`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
             }
             shape FirstRow {
@@ -250,7 +250,7 @@ class SelectionPresenceTest {
     @Test
     fun `a question mark directly after a selection reads as the plain dot`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyOrNone: text? = first(upload.rows by key)?.key
             }
@@ -265,7 +265,7 @@ class SelectionPresenceTest {
     @Test
     fun `a from block refuses a field declared optional read off a selected record`() {
         assertRefused("F2", "declared a text, given a value that may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
             }
             rule Keep when Other {
@@ -277,7 +277,7 @@ class SelectionPresenceTest {
     @Test
     fun `a selection shown present still refuses a field declared optional`() {
         assertRefused("F2", "'Other.newKeyFromFirst' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 newKeyFromFirst: text = if upload.rows is empty then "none" else first(upload.rows by key).newKey
             }
@@ -288,7 +288,7 @@ class SelectionPresenceTest {
     fun `a plain dot through an optional step after a selection is refused`() {
         assertRefused("V11", "'first(upload.rows by key).parent.name' reads through 'first(upload.rows by key).parent', which may be absent; " +
             "test 'first(upload.rows by key).parent is some' first, or write 'first(upload.rows by key).parent?.name'", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 parentName: text? = first(upload.rows by key).parent.name
             }
@@ -298,13 +298,13 @@ class SelectionPresenceTest {
     @Test
     fun `a question mark after an optional step after a selection reads absent`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 parentName: text? = first(upload.rows by key).parent?.name
             }
         """))
         assertRefused("F2", "'Other.parentName' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 parentName: text = if upload.rows is empty then "none" else first(upload.rows by key).parent?.name
             }
@@ -314,7 +314,7 @@ class SelectionPresenceTest {
     @Test
     fun `an is some test on a read through a selection shows the same read present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 newKeyFromFirst: text = if first(upload.rows by key).newKey is some then first(upload.rows by key).newKey else "none"
                 parentName: text = if first(upload.rows by key).parent is some then first(upload.rows by key).parent.name else "none"
@@ -328,7 +328,7 @@ class SelectionPresenceTest {
     @Test
     fun `an is some test on one selection shows nothing about another`() {
         assertRefused("F2", "declared a text, given a value that may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
             }
             rule Keep when (Other where first(upload.rows by key).newKey is some) {
@@ -340,7 +340,7 @@ class SelectionPresenceTest {
     @Test
     fun `an is some test on a selection shows it present`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyFromFirst: text = if first(upload.rows by key) is some then first(upload.rows by key).key else "none"
                 keptLabel: text = if (Kept for this) is none then "none" else (Kept for this).label
@@ -351,7 +351,7 @@ class SelectionPresenceTest {
     @Test
     fun `a selection over a filtered collection carries what the filter shows`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
             }
             rule Keep when Other {
@@ -363,7 +363,7 @@ class SelectionPresenceTest {
     // ── the advisories ───────────────────────────────────────────────────────
 
     private val afterCommitLookup = """
-        act Other {
+        shape Other as act {
             upload: one Upload
         }
         shape Unkept = Other where not exists Kept for this
@@ -427,7 +427,7 @@ class SelectionPresenceTest {
     @Test
     fun `a filter inside another shape's filter keeps its own relationship apart from the subject's`() {
         assertRefused("F2", "'Other.keyFromFirst' is declared a text and may be absent", diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 rows: many Row = (Row where upload == this.upload)
                 keyFromFirst: text = if exists (Upload where rows is not empty) then first(rows by key).key else "none"
@@ -448,7 +448,7 @@ class SelectionPresenceTest {
     @Test
     fun `a question mark directly after a selection draws A10`() {
         val advisories = advisoriesOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyOrNone: text? = first(upload.rows by key)?.key
             }
@@ -459,7 +459,7 @@ class SelectionPresenceTest {
     @Test
     fun `a question mark after an optional step draws no A10`() {
         val advisories = advisoriesOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
                 keyOrNone: text? = first(upload.rows by key).key
                 parentName: text? = first(upload.rows by key).parent?.name
@@ -471,7 +471,7 @@ class SelectionPresenceTest {
     // ── a required stored field started by `initially` ───────────────────────
 
     private val summaryOfAnUpload = """
-        act Other {
+        shape Other as act {
             upload: one Upload
         }
         rule Summarize when Other {
@@ -515,7 +515,7 @@ class SelectionPresenceTest {
     @Test
     fun `the selection written in the from block of the creating rule is accepted`() {
         assertAccepted(diagnosticsOf("""
-            act Other {
+            shape Other as act {
                 upload: one Upload
             }
             shape Summary {

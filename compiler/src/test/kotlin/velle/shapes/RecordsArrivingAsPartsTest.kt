@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class RecordsArrivingAsPartsTest {
 
     private val loansArrivingWithTheirMember = """
-        act Member { name: text } with loans
+        shape Member as act { name: text } with loans
 
         shape Loan {
             member: one Member
@@ -33,9 +33,9 @@ class RecordsArrivingAsPartsTest {
     """.trimIndent()
 
     private val loansAtABranchArrivingWithTheirMember = """
-        act Branch { name: text }
+        shape Branch as act { name: text }
 
-        act Member { name: text } with loans
+        shape Member as act { name: text } with loans
 
         shape Loan {
             member: one Member
@@ -53,7 +53,7 @@ class RecordsArrivingAsPartsTest {
     """.trimIndent()
 
     private val allocationsArrivingWithTheLinesOfAnOrder = """
-        act Order { name: text } with { lines with { allocations } }
+        shape Order as act { name: text } with { lines with { allocations } }
 
         shape Line {
             order: one Order
@@ -75,9 +75,9 @@ class RecordsArrivingAsPartsTest {
     """.trimIndent()
 
     private val loansThatMoveNothing = """
-        act Branch { name: text }
+        shape Branch as act { name: text }
 
-        act Member { name: text } with loans
+        shape Member as act { name: text } with loans
 
         shape Loan {
             member: one Member
@@ -96,7 +96,7 @@ class RecordsArrivingAsPartsTest {
     """.trimIndent()
 
     private val membersCountedByTheirLoans = """
-        act Member { name: text } with loans
+        shape Member as act { name: text } with loans
 
         shape Loan {
             member: one Member
@@ -113,9 +113,9 @@ class RecordsArrivingAsPartsTest {
     """.trimIndent()
 
     private val linesOfARequestThatIsNotKept = """
-        transient act Request { name: text } with lines
+        act Request { name: text } with lines
 
-        shape Line {
+        transient shape Line {
             request: one Request
             sku: text
         }
@@ -305,8 +305,8 @@ class RecordsArrivingAsPartsTest {
 
     @Test
     fun `the state-flow diagram still says a new member is born without loans when loans arrive on their own`() {
-        val loansOnTheirOwn = membersCountedByTheirLoans.replace("act Member { name: text } with loans", "act Member { name: text }")
-            .replace("shape Loan {", "act Loan {")
+        val loansOnTheirOwn = membersCountedByTheirLoans.replace("shape Member as act { name: text } with loans", "shape Member as act { name: text }")
+            .replace("shape Loan {", "shape Loan as act {")
         assertEquals(emptyList(), Validator.validate(loansOnTheirOwn), "the spec validates")
 
         assertTrue("a new Member is born a member" in stateFlowOf(loansOnTheirOwn), stateFlowOf(loansOnTheirOwn))

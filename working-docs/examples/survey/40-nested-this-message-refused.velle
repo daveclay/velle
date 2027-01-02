@@ -9,10 +9,10 @@
 -- type Tool", and the spelling that works, `40-nested-this-message-workaround.velle`:
 -- `shape OpenLoan = Loan where not exists Return for this` and
 -- `shape ToolOut = Tool where exists (loans where OpenLoan)`.
-act Tool { name: text }
+shape Tool as act { name: text }
 
-act Loan { tool: one Tool }
+shape Loan as act { tool: one Tool }
 
-act Return { loan: one Loan }
+shape Return as act { loan: one Loan }
 
 shape ToolOut = Tool where exists (loans where not exists Return for this)

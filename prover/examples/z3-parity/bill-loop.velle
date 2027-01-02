@@ -4,12 +4,12 @@
 -- takesOwnRecordInto does not see the loop, because the invoice is pushed back by a rule that fires for another record.
 -- Running one invoice committed with status "open" through `velle try` on 2026-12-18 did not finish: the runtime threw
 -- "cascade depth exceeded 500 — quiescence backstop [S3]" from inside the Bill and Apply firings.
-act Invoice {
+shape Invoice as act {
     total: decimal
     status: text
 }
 shape OpenInvoice = Invoice where status == "open"
-act Payment {
+shape Payment as act {
     invoice: one Invoice
     applied: boolean initially false
 }

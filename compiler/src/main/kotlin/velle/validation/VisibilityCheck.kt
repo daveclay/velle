@@ -24,7 +24,7 @@ private fun Validator.checkShapeVisibility(name: String, shape: ShapeDecl) {
     val recordClauses = shape.members.filterIsInstance<VisibleClause>()
     val fieldClauses = fieldClausesWithNames(shape.members)
     if (name in model.transients && (recordClauses.isNotEmpty() || fieldClauses.isNotEmpty()))
-        diagnostics.add(Diagnostic("F3", "'$name' is a transient act, never read, and declares visibility"))
+        diagnostics.add(Diagnostic("F3", "'$name' is never stored and never read, and declares visibility"))
     recordClauses.forEach { clause -> checkVisibleClause(clause, name, "'$name'") }
     fieldClauses.forEach { (fieldName, clause) -> checkVisibleClause(clause, name, "'$name.$fieldName'") }
 }

@@ -25,7 +25,7 @@ class VisibilityTest {
         shape Administrator = Staff where role == "admin"
         shape VendorAssignment { staff: one Staff  vendor: one Vendor }
 
-        transient act AssignVendor by Administrator { staff: one Staff  vendor: one Vendor }
+        act AssignVendor by Administrator { staff: one Staff  vendor: one Vendor }
         rule RecordAssignment when AssignVendor { VendorAssignment from { staff: staff, vendor: vendor } }
 
         shape Product {
@@ -38,7 +38,7 @@ class VisibilityTest {
         }
         shape ThinMargin = Product where margin < 1.00
 
-        transient act ChangePrice by Staff { product: one Product  price: decimal }
+        act ChangePrice by Staff { product: one Product  price: decimal }
         ChangePrice requires exists (VendorAssignment where staff == this.actor and vendor == this.product.vendor)
         never (ChangePrice where price < product.cost)
         rule ApplyPrice when ChangePrice { product.price = price }
@@ -94,18 +94,18 @@ class VisibilityTest {
         assertEquals(setOf("Staff", "VendorAssignment", "MarginAlert"), d.map { it.message.substringAfter("'").substringBefore("'") }.toSet(), diags(src).toString())
         assertTrue("visible to anyone" in d.first().message)
         // a spec with no `by` and no clause is untouched
-        assertTrue(diags("shape Thing { name: text }\nact MakeThing { name: text }").none { it.code == "V32" })
+        assertTrue(diags("shape Thing { name: text }\nshape MakeThing as act { name: text }").none { it.code == "V32" })
     }
 
     @Test
     fun `a viewer's shape is never an act, and a field under the bound name demands as`() {
-        val act = spec.replace("shape Staff { name: text  role: text }", "act Staff { name: text  role: text }")
+        val act = spec.replace("shape Staff { name: text  role: text }", "shape Staff as act { name: text  role: text }")
         assertTrue(diags(act).any { it.code == "F2" && "never an act" in it.message }, diags(act).toString())
         val clash = spec.replace("shape Product {\n    vendor: one Vendor", "shape Product {\n    actor: text\n    vendor: one Vendor")
         assertTrue(diags(clash).any { it.code == "F3" && "name the viewer" in it.message }, diags(clash).toString())
-        val transient = spec.replace("transient act ChangePrice by Staff { product: one Product  price: decimal }",
-            "transient act ChangePrice by Staff { product: one Product  price: decimal  visible to Staff }")
-        assertTrue(diags(transient).any { it.code == "F3" && "transient act" in it.message }, diags(transient).toString())
+        val transient = spec.replace("act ChangePrice by Staff { product: one Product  price: decimal }",
+            "act ChangePrice by Staff { product: one Product  price: decimal  visible to Staff }")
+        assertTrue(diags(transient).any { it.code == "F3" && "never stored and never read" in it.message }, diags(transient).toString())
     }
 
     @Test

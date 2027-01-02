@@ -14,7 +14,7 @@
 -- Compare 73-after-handling-over-stored-field-refused.velle: the same sentence
 -- over a balance that a rule assigns does not validate.
 
-act Account {
+shape Account as act {
     owner: text
     openingBalance: decimal
     balance: decimal = openingBalance - sum(withdrawals, amount)    -- worked out, never stored
@@ -25,7 +25,7 @@ shape Withdrawal {                    -- the record a withdrawal leaves
     amount: decimal
 }
 
-transient act Withdraw {              -- the request to withdraw; it is not stored
+act Withdraw {              -- the request to withdraw; it is not stored
     account: one Account
     amount: decimal
 }

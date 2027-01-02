@@ -17,16 +17,16 @@ import kotlin.test.assertTrue
 class HeldRefusalMomentTest {
 
     private val closingASeller = """
-        act Seller { name: text }
-        act Listing { title: text, seller: one Seller }
-        transient act CloseAccount { seller: one Seller }
+        shape Seller as act { name: text }
+        shape Listing as act { title: text, seller: one Seller }
+        act CloseAccount { seller: one Seller }
         never (CloseAccount where seller is held)
         rule ApplyClose when CloseAccount { delete seller }
     """.trimIndent()
 
     /** A rule of another act that changes which seller a listing points at. `CloseAccount` cannot set it off. */
     private val movingAListing = """
-        transient act MoveListing { listing: one Listing, newSeller: one Seller }
+        act MoveListing { listing: one Listing, newSeller: one Seller }
         rule ApplyMove when MoveListing { listing.seller = newSeller }
     """.trimIndent()
 
@@ -96,9 +96,9 @@ class HeldRefusalMomentTest {
     // ── a rule of the act that changes what holds the record ──
 
     private val closingASellerWithItsListing = """
-        act Seller { name: text }
-        act Listing { title: text, seller: one Seller }
-        transient act CloseAccount { seller: one Seller, listing: one Listing }
+        shape Seller as act { name: text }
+        shape Listing as act { title: text, seller: one Seller }
+        act CloseAccount { seller: one Seller, listing: one Listing }
         never (CloseAccount where seller is held)
         rule ApplyClose when CloseAccount {
             delete listing

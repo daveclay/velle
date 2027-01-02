@@ -1,7 +1,7 @@
 -- The settled spelling for a value that is text by the business's design: the
 -- text is read where the spec says so, by `number`, which is absent when the
 -- text is not a number (Reference §5, "The built-in functions").
-act Field {
+shape Field as act {
     name: text
     type: text
     min: decimal?

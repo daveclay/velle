@@ -1,8 +1,8 @@
 -- A shape other shapes take with `is`, declared as an act.
-act Dated {
+shape Dated as act {
     due: Date
 }
 
-act SiteVisit is Dated {
+shape SiteVisit is Dated as act {
     visitor: text
 }

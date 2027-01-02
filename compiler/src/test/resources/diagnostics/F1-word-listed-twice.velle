@@ -1,7 +1,7 @@
 -- A declaration that lists one of its words twice.
 Role is one of "pharmacist", "admin", "pharmacist"
 
-act Staff {
+shape Staff as act {
     name: text
     role: Role
 }

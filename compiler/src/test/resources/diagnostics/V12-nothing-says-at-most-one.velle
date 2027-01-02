@@ -1,9 +1,9 @@
 -- `(OpenDelinquencyFlag for account)` read as one record, where nothing in the spec says an account has at most one open flag.
-act Account {
+shape Account as act {
     balance: decimal
 }
 
-act BalanceReport {
+shape BalanceReport as act {
     account: one Account
     reported: decimal
 }
@@ -40,7 +40,7 @@ shape Letter {
     body: text?
 }
 
-act Reminder {
+shape Reminder as act {
     account: one Account
 }
 

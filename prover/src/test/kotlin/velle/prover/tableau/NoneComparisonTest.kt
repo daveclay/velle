@@ -13,7 +13,7 @@ import velle.Parser
  */
 class NoneComparisonTest {
     private val spec = """
-        act Task {
+        shape Task as act {
           note: text?
         }
     """.trimIndent()

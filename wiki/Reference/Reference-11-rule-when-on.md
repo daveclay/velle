@@ -56,13 +56,13 @@ The short answer: a rule's body never makes the rule fire again for the record t
 ### Allowed: the body changes its own record, and the record stays in the condition
 
 ```
-act Member {
+shape Member as act {
     name: text
     balance: decimal initially 0
     flaggedOn: DateTime?
 }
 
-act Entry {
+shape Entry as act {
     member: one Member
     amount: decimal
 }
@@ -94,7 +94,7 @@ Take the same spec. Ada's balance goes to -50, then an `Entry` of 80 brings the 
 ### Allowed: a chain of rules over different conditions
 
 ```
-act Order {
+shape Order as act {
     total: decimal
 }
 
@@ -120,7 +120,7 @@ An `Order` fires `Bill`, which creates an `Invoice`. The new `Invoice` fires `Se
 ### Allowed: a scheduled rule with no guard fires at every tick
 
 ```
-act Invoice {
+shape Invoice as act {
     due: Date
 }
 
@@ -141,7 +141,7 @@ A schedule does not wait for a record to enter the condition. At each tick of `D
 ### Allowed: a scheduled rule whose body takes its record out of the condition
 
 ```
-act Invoice {
+shape Invoice as act {
     due: Date
 }
 
@@ -162,7 +162,7 @@ This is the spec to write when each overdue invoice should get one reminder. The
 ### Refused: a guard that the body never makes false
 
 ```
-act Invoice {
+shape Invoice as act {
     due: Date
 }
 
@@ -193,7 +193,7 @@ The compiler asks this of every rule that runs on a schedule or `after commit` a
 ### Refused: the body creates a record that meets the rule's own condition
 
 ```
-act Ticket {
+shape Ticket as act {
     title: text
 }
 
@@ -211,7 +211,7 @@ Each `Ticket` fires `Copy`, which creates a new `Ticket`, which fires `Copy` aga
 ### Refused: two rules that each create the other's trigger
 
 ```
-act Ping {
+shape Ping as act {
     note: text
     fromReply: boolean initially false
 }
@@ -242,8 +242,8 @@ The data in this spec would actually stop the loop after one round, because `ReR
 ### Refused: a delete that makes a guarded rule fire again
 
 ```
-act Account { owner: text, balance: decimal initially 0 }
-act Deposit { account: one Account, amount: decimal }
+shape Account as act { owner: text, balance: decimal initially 0 }
+shape Deposit as act { account: one Account, amount: decimal }
 shape DepositApplication { deposit: one Deposit? initially required, note: text }
 shape UnappliedDeposit = Deposit where not exists DepositApplication for this
 
@@ -252,7 +252,7 @@ rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
     DepositApplication from { deposit: this, note: "applied" }
 }
 
-transient act PurgeApplication { application: one DepositApplication }
+act PurgeApplication { application: one DepositApplication }
 rule ApplyPurge when PurgeApplication { delete application }
 ```
 
@@ -265,7 +265,7 @@ One rule's commit can set off a second rule that takes a record out of a third r
 ### A loop that keeps making new records is stopped while the system runs
 
 ```
-act Task {
+shape Task as act {
     title: text
     previous: one Task?
 }
@@ -319,7 +319,7 @@ rule LogQuarantine when Quarantine by Staff? { ... }
 
 The compiler types the clause by which commits can reach the rule ([checks.md, V31](checks#v31--a-rules-actor-typed-by-reachability)). If some path to the trigger starts at a tick, an `after commit` rule, or an act without a `by` clause, no actor is present on that path, and the clause must be optional (`by Staff?`).
 
-An `after commit` or scheduled rule may not declare `by`, because it fires when nobody is asking. It reads the actor a durable act stored instead, as `this.actor` when the act is its subject or `this.request.actor` through a reference. That value is the same whether the prompt firing or the backup firing ran.
+An `after commit` or scheduled rule may not declare `by`, because it fires when nobody is asking. It reads the actor a stored act stored instead, as `this.actor` when the act is its subject or `this.request.actor` through a reference. That value is the same whether the prompt firing or the backup firing ran.
 
 ## Calling out to the world: commit the intent first
 

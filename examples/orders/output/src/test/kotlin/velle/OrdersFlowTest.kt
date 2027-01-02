@@ -150,7 +150,7 @@ open class OrdersFlowTest {
                 NewRequestedItem(product = prod, quantity = 1),
             ),
         ))
-        // a transient act leaves no record: the acceptance carries no reference
+        // an act that is not stored leaves no record: the acceptance carries no reference
         assertEquals(null, accept(r).ref)
         val quote = sys.read(sys.quotes().single())
         assertEquals(ada, quote.customer)

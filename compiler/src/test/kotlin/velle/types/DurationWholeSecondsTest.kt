@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 class DurationWholeSecondsTest {
 
     private val spec = """
-        act Shift {
+        shape Shift as act {
             worker: text
             breakTaken: duration
             laps: many duration
@@ -114,7 +114,7 @@ class DurationWholeSecondsTest {
     @Test
     fun `the span between two moments with parts of a second drops the part toward zero`() {
         val sys = system("""
-            act Lap {
+            shape Lap as act {
                 startedAt: DateTime
                 endedAt: DateTime
                 took: duration = endedAt - startedAt
@@ -145,7 +145,7 @@ class DurationWholeSecondsTest {
     fun `a registered function that returns a part of a second fails the read, saying so`() {
         val sys = system(
             """
-                act Shift {
+                shape Shift as act {
                     breakTaken: duration
                     padded: duration = addHalfASecond(breakTaken)
                 }

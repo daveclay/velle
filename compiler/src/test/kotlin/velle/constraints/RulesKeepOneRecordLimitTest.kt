@@ -29,7 +29,7 @@ class RulesKeepOneRecordLimitTest {
         }
     """.trimIndent()
 
-    private val plainAccount = "act Account { balance: decimal }"
+    private val plainAccount = "shape Account as act { balance: decimal }"
 
     private fun everyMessage(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }
 
@@ -43,7 +43,7 @@ class RulesKeepOneRecordLimitTest {
 
     private fun pairSpec(owing: String, ownTest: String = "where not exists OpenDelinquencyFlag for this") = """
         $plainAccount
-        act BalanceReport { account: one Account, reported: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         shape Owing = Account where $owing
         rule RecordBalance when BalanceReport { account.balance = reported }
         rule OpenOwingEpisode when (Owing $ownTest) {
@@ -119,7 +119,7 @@ class RulesKeepOneRecordLimitTest {
     }
 
     private val partnerFlagSpec = """
-        act Account { balance: decimal, partner: one Account? }
+        shape Account as act { balance: decimal, partner: one Account? }
         rule FlagThePartner when Delinquent {
             DelinquencyFlag from { account: partner, note: "partner" }
         }
@@ -202,7 +202,7 @@ class RulesKeepOneRecordLimitTest {
     }
 
     private val rechargeSpec = """
-        act Account { balance: decimal, recharged: boolean initially false }
+        shape Account as act { balance: decimal, recharged: boolean initially false }
         shape Zeroed = Account where balance == 0
         rule Forgive when Delinquent { balance = 0 }
         rule Recharge when (Zeroed where not recharged) {
@@ -228,7 +228,7 @@ class RulesKeepOneRecordLimitTest {
     // ── a rule that changes another record, or that the solver does not follow, draws nothing ──
 
     private val partnerSpec = """
-        act Account { balance: decimal, partner: one Account? }
+        shape Account as act { balance: decimal, partner: one Account? }
         rule DebitPartner when Delinquent { partner.balance = -1 }
         $flags
     """.trimIndent()
@@ -297,7 +297,7 @@ class RulesKeepOneRecordLimitTest {
 
     private val reportSpec = """
         $plainAccount
-        act BalanceReport { account: one Account, reported: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         rule RecordBalance when BalanceReport { account.balance = reported }
         $flags
     """.trimIndent()

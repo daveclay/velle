@@ -28,9 +28,9 @@ class NewRecordReachedThroughAReferenceTest {
     /** A library whose shape `Watched` is [condition], with a rule that marks each record that becomes one,
      *  or that stops being one when [markedWhen] says `when leaving Watched`. */
     private fun library(condition: String, extra: String = "", markedWhen: String = "when Watched") = listOf(
-        "act Member { name: text }",
-        "act Branch { name: text }",
-        "act Loan {",
+        "shape Member as act { name: text }",
+        "shape Branch as act { name: text }",
+        "shape Loan as act {",
         "    member: one Member",
         "    branch: one Branch",
         "    takenOn: Date",
@@ -166,7 +166,7 @@ class NewRecordReachedThroughAReferenceTest {
 
     private val readThroughTheRecordsForAnother = library(
         "Loan where exists (Notice for member where member.name == \"late\")",
-        "act Notice { member: one Member }",
+        "shape Notice as act { member: one Member }",
     )
 
     @Test
@@ -193,7 +193,7 @@ class NewRecordReachedThroughAReferenceTest {
 
     private val readThroughTheOneRecordForTheSubject = library(
         "Member where (Card for this).branch.name == \"late\"",
-        "act Card {\n    member: one Member unique\n    branch: one Branch\n}",
+        "shape Card as act {\n    member: one Member unique\n    branch: one Branch\n}",
     )
 
     @Test
@@ -382,13 +382,13 @@ class NewRecordReachedThroughAReferenceTest {
     // ── a reference typed with a union, and with a shape others take with `is` ──
 
     private val commentsOnLatePosts = """
-        act Post { title: text }
+        shape Post as act { title: text }
 
-        act Photo { caption: text }
+        shape Photo as act { caption: text }
 
         shape Content = Post or Photo
 
-        act Comment { target: one Content }
+        shape Comment as act { target: one Content }
 
         shape CommentOnLatePost = Comment where target is Post and target.title == "late"
 
@@ -425,15 +425,15 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     private val finesOfLateMembers = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
         shape Borrowing { member: one Member }
 
-        act Loan is Borrowing { title: text }
+        shape Loan is Borrowing as act { title: text }
 
-        act Rental is Borrowing { item: text }
+        shape Rental is Borrowing as act { item: text }
 
-        act Fine { borrowing: one Borrowing }
+        shape Fine as act { borrowing: one Borrowing }
 
         shape FineOfLateMember = Fine where borrowing.member.name == "late"
 
@@ -474,7 +474,7 @@ class NewRecordReachedThroughAReferenceTest {
     // ── a new record of the condition's own subject ──────────────────────────
 
     private fun loansThatOrderTheNext(rankOfTheNext: String) = """
-        act Loan {
+        shape Loan as act {
             rank: integer
             nextRank: integer
             done: boolean initially false
@@ -512,9 +512,9 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     private val loansLeavingOpen = """
-        act Loan { title: text }
+        shape Loan as act { title: text }
 
-        transient act Close { loan: one Loan }
+        act Close { loan: one Loan }
 
         rule CloseLoan when Close {
             loan.title = "closed"
@@ -602,9 +602,9 @@ class NewRecordReachedThroughAReferenceTest {
     // ── a filter and a union beside an act that arrives with its parts ──────────────
 
     private val loansAtABranchArrivingWithTheirMember = """
-        act Branch { name: text }
+        shape Branch as act { name: text }
 
-        act Member { name: text } with loans
+        shape Member as act { name: text } with loans
 
         shape Loan {
             member: one Member
@@ -621,9 +621,9 @@ class NewRecordReachedThroughAReferenceTest {
     """.trimIndent()
 
     private val commentsArrivingWithTheirPost = """
-        act Post { title: text } with comments
+        shape Post as act { title: text } with comments
 
-        act Photo { caption: text }
+        shape Photo as act { caption: text }
 
         shape Content = Post or Photo
 
@@ -724,9 +724,9 @@ class NewRecordReachedThroughAReferenceTest {
     // ── the constraints the sequence diagram lists ──────────────────────────
 
     private val loansOfBannedMembers = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             title: text
         }
@@ -777,14 +777,14 @@ class NewRecordReachedThroughAReferenceTest {
     }
 
     private val borrowingRefusedAfterTwoLoans = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Gift {
+        shape Gift as act {
             member: one Member
             title: text
         }
 
-        transient act Borrow {
+        act Borrow {
             member: one Member
             title: text
         }
@@ -831,7 +831,7 @@ class NewRecordReachedThroughAReferenceTest {
     @Test
     fun `a banned member arriving with a loan is refused, and the sequence diagram shows the check`() {
         val spec = """
-            act Member { name: text } with loans
+            shape Member as act { name: text } with loans
 
             shape Loan {
                 member: one Member

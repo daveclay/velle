@@ -1,5 +1,5 @@
 -- A guarded rule over a shape two shapes take with `is`, whose body produces neither taker: `Sweep` fires for a pending attempt and records nothing that names it.
-act ChargeAttempt {
+shape ChargeAttempt as act {
     amount: integer
 }
 
