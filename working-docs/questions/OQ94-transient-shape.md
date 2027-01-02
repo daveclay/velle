@@ -1,6 +1,6 @@
 # OQ94 — May an act that is not stored arrive with parts that are, and may an actor be a shape that is never stored?
 
-**Status:** opened 2026-11-11 as the build of the unstored actor that OQ33 designed. Brought up to date on 2027-01-02, after OQ60 built `transient shape` for the parts of an act. Needs no decision: D1 and D2 are decided, and OQ60 answered D3. The build of D2 is under way, and D1 is not built.
+**Status:** opened 2026-11-11 as the build of the unstored actor that OQ33 designed. Brought up to date on 2027-01-02, after OQ60 built `transient shape` for the parts of an act. Needs no decision: D1 and D2 are decided, and OQ60 answered D3. D2 is built (`compiler/src/test/kotlin/velle/shapes/StoredPartsOfAnActTest.kt`, and `StockDelivery` in `examples/orders/orders.velle`), and D1 is not.
 
 **In plain terms:** an act such as a price request arrives, is handled, and is gone. Velle lets the act arrive with items that are also gone afterwards. This OQ asks whether the act may arrive with items that Velle keeps. The OQ also holds the build of an actor who comes from a sign-in service and is never stored.
 
@@ -164,5 +164,5 @@ These came up while checking `transient shape` across Velle for OQ72, and are no
 - [ ] Generate a class for an actor who is not stored, which the resolver fills from the sign-in service, and let `ActorResolver` return one (D1).
 - [ ] Copy the actor's key when a stored record is created, `staffId: text = actor.externalId` (D1).
 - [ ] Write an example spec whose tests find the caller from a sign-in service (D1).
-- [ ] Accept a plain `shape` as a part of an act that is not stored, and add an example (D2).
+- [x] Accept a plain `shape` as a part of an act that is not stored, and add an example (D2).
 - [ ] When this OQ's build is merged, revisit OQ72 §6, which lists what OQ72 needs from `transient shape`.
