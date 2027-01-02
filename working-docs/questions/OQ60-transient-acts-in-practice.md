@@ -140,8 +140,8 @@ About 320 files declare an act, in `examples/`, `wiki/`, `skills/`, `compiler/sr
 ## 4. Work items
 
 - [x] Make the nine acts of D1 transient, as the task `transient-example-acts`.
-- [ ] Change the grammar, the parser, and the printer, and give `transient act` a message that says what to write.
-- [ ] Rewrite every spec and every spec quoted in a test, with a script that leaves each spec's meaning the same.
-- [ ] Change the words of the compiler's messages, `velle describe`, and the diagrams where they name a transient act or a stored act.
-- [ ] Update the wiki, with Reference §3 and §4 first, and the design skill.
-- [ ] Pin with tests the new spellings, the message for `transient act`, the refusal of a plain `shape` under an act, and the refusal of an old stored act that nothing answers.
+- [x] Change the grammar, the parser, and the printer, and give `transient act` a message that says what to write.
+- [x] Rewrite every spec and every spec quoted in a test, with a script that leaves each spec's meaning the same.
+- [x] Change the words of the compiler's messages, `velle describe`, and the diagrams where they name a transient act or a stored act.
+- [x] Update the wiki, with Reference §3 and §4 first, and the design skill.
+- [x] Pin with tests the new spellings, the message for `transient act`, the refusal of a plain `shape` under an act, and the refusal of an old stored act that nothing answers.
