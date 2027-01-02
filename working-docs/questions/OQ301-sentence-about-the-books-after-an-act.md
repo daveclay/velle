@@ -214,6 +214,6 @@ Only D4 needs anything built. In order:
 
 ## 4. Work items
 
-- [ ] Add the check that refuses the sentence, with its tests, and turn round the two tests named in D4.
-- [ ] Write the check's entry in `checks.md`, its diagnostics spec, Reference §21, and Reference §9.
-- [ ] In the settling commit, delete the eleven survey files numbered 73 and their README rows with `tools/work`, and rewrite `SentenceAboutTheBooksAfterARequestTest.kt` to hold its specs itself.
+- [x] Add the check that refuses the sentence, with its tests, and turn round the two tests named in D4.
+- [x] Write the check's entry in `checks.md`, its diagnostics spec, Reference §21, and Reference §9.
+- [x] In the settling commit, delete the eleven survey files numbered 73 and their README rows with `tools/work`, and rewrite `SentenceAboutTheBooksAfterARequestTest.kt` to hold its specs itself.
