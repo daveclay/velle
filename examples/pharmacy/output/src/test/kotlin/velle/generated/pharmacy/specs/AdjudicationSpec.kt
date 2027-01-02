@@ -19,7 +19,7 @@ class AdjudicationSpec : SpecSupport() {
     @Test
     fun `RecordAdjudication - a new Adjudication produces a ClaimResponse`() {
         val beforeClaimResponse = count("ClaimResponse")
-        // given: a 'Adjudication' committed entering 'Adjudication' — transient: the act is not kept
+        // given: a 'Adjudication' committed entering 'Adjudication' — the act is not stored
         givens.adjudication()
         assertEquals(beforeClaimResponse + 1, count("ClaimResponse"), "rule RecordAdjudication: one 'ClaimResponse' per firing")
     }

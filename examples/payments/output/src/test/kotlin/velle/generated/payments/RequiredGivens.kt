@@ -14,10 +14,10 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'CardUpdate' that enters 'CardUpdate' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CardUpdate' that enters 'CardUpdate' at its commit. The act is not stored — nothing to return. */
     fun cardUpdate()
 
-    /** Commit ONE new 'PlaceOrder' that enters 'PlaceOrder' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'PlaceOrder' that enters 'PlaceOrder' at its commit. The act is not stored — nothing to return. */
     fun placeOrder()
 
     /** Perform the commit(s) that make ONE new subject enter 'ChargeableOrder'; return the subject. */
@@ -38,10 +38,10 @@ interface RequiredGivens {
     /** Bring ONE subject into 'ReadyToShip' without ticking 'Nightly'; return the subject. */
     fun readyToShip(): Order
 
-    /** Commit ONE new 'ChangeShippingAddress' that enters 'ApplicableAddressChange' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ChangeShippingAddress' that enters 'ApplicableAddressChange' at its commit. The act is not stored — nothing to return. */
     fun applicableAddressChange()
 
-    /** Commit ONE new 'ChangeShippingAddress' that enters 'RefusedAddressChange' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ChangeShippingAddress' that enters 'RefusedAddressChange' at its commit. The act is not stored — nothing to return. */
     fun refusedAddressChange()
 
     /** Bring ONE subject into 'SettledOrder'; return it. */
@@ -62,21 +62,21 @@ interface RequiredGivens {
     /** Provide any committed 'Customer'; return it. */
     fun someCustomer(): Customer
 
-    /** Commit ONE new 'ProcessorVerdict' that enters 'ProcessorVerdict' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ProcessorVerdict' that enters 'ProcessorVerdict' at its commit. The act is not stored — nothing to return. */
     fun processorVerdict()
 
     /** Perform the commit(s) that make ONE new subject enter 'Order'; return the subject. */
     fun orderForReserveStock(): Order
 
-    /** Commit ONE new 'IssueRefund' that enters 'IssueRefund' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'IssueRefund' that enters 'IssueRefund' at its commit. The act is not stored — nothing to return. */
     fun issueRefund()
 
     /** Provide any committed 'Order'; return it. */
     fun someOrder(): Order
 
-    /** Commit ONE new 'ManualCharge' that enters 'ManualCharge' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ManualCharge' that enters 'ManualCharge' at its commit. The act is not stored — nothing to return. */
     fun manualCharge()
 
-    /** Commit ONE new 'ExtensionRequest' that enters 'ExtensionRequest' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ExtensionRequest' that enters 'ExtensionRequest' at its commit. The act is not stored — nothing to return. */
     fun extensionRequest()
 }

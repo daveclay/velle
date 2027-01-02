@@ -25,7 +25,7 @@ class HireStaffSpec : SpecSupport() {
     @Test
     fun `RecordHire - a new HireStaff produces a Staff`() {
         val beforeStaff = count("Staff")
-        // given: a 'HireStaff' committed entering 'HireStaff' — transient: the act is not kept
+        // given: a 'HireStaff' committed entering 'HireStaff' — the act is not stored
         givens.hireStaff()
         assertEquals(beforeStaff + 1, count("Staff"), "rule RecordHire: one 'Staff' per firing")
     }

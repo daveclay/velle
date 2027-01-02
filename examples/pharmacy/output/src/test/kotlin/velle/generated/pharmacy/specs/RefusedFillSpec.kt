@@ -21,7 +21,7 @@ class RefusedFillSpec : SpecSupport() {
     @Test
     fun `RefuseFill - a new RefusedFill produces a FillRefusal`() {
         val beforeFillRefusal = count("FillRefusal")
-        // given: a 'FillPrescription' committed entering 'RefusedFill' — transient: the act is not kept
+        // given: a 'FillPrescription' committed entering 'RefusedFill' — the act is not stored
         givens.refusedFill()
         assertEquals(beforeFillRefusal + 1, count("FillRefusal"), "rule RefuseFill: one 'FillRefusal' per firing")
     }

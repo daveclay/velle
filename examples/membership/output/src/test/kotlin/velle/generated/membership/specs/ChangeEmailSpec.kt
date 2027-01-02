@@ -17,7 +17,7 @@ class ChangeEmailSpec : SpecSupport() {
     @Test
     fun `RecordEmailChange - a new ChangeEmail produces an EmailChange`() {
         val beforeEmailChange = count("EmailChange")
-        // given: a 'ChangeEmail' committed entering 'ChangeEmail' — transient: the act is not kept
+        // given: a 'ChangeEmail' committed entering 'ChangeEmail' — the act is not stored
         givens.changeEmail()
         assertEquals(beforeEmailChange + 1, count("EmailChange"), "rule RecordEmailChange: one 'EmailChange' per firing")
     }

@@ -16,7 +16,7 @@ class AssignAdvisorSpec : SpecSupport() {
 
     @Test
     fun `ApplyAdvisor - a new AssignAdvisor sets students advisor`() {
-        // given: a 'AssignAdvisor' committed entering 'AssignAdvisor' — transient: the act is not kept
+        // given: a 'AssignAdvisor' committed entering 'AssignAdvisor' — the act is not stored
         givens.assignAdvisor()
     }
 }

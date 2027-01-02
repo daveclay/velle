@@ -21,7 +21,7 @@ class VerifyFillSpec : SpecSupport() {
     @Test
     fun `RecordVerification - a new VerifyFill produces a Verification`() {
         val beforeVerification = count("Verification")
-        // given: a 'VerifyFill' committed entering 'VerifyFill' — transient: the act is not kept
+        // given: a 'VerifyFill' committed entering 'VerifyFill' — the act is not stored
         givens.verifyFill()
         assertEquals(beforeVerification + 1, count("Verification"), "rule RecordVerification: one 'Verification' per firing")
     }

@@ -21,7 +21,7 @@ class RefusedGreenhouseRequestSpec : SpecSupport() {
     @Test
     fun `RefuseGreenhouseTrial - a new RefusedGreenhouseRequest produces a GreenhouseRefusal`() {
         val beforeGreenhouseRefusal = count("GreenhouseRefusal")
-        // given: a 'RequestGreenhouseTrial' committed entering 'RefusedGreenhouseRequest' — transient: the act is not kept
+        // given: a 'RequestGreenhouseTrial' committed entering 'RefusedGreenhouseRequest' — the act is not stored
         givens.refusedGreenhouseRequest()
         assertEquals(beforeGreenhouseRefusal + 1, count("GreenhouseRefusal"), "rule RefuseGreenhouseTrial: one 'GreenhouseRefusal' per firing")
     }

@@ -39,7 +39,7 @@ class RaiseTicketSpec : SpecSupport() {
     @Test
     fun `FileTicket - a new RaiseTicket produces a Ticket`() {
         val beforeTicket = count("Ticket")
-        // given: a 'RaiseTicket' committed entering 'RaiseTicket' — transient: the act is not kept
+        // given: a 'RaiseTicket' committed entering 'RaiseTicket' — the act is not stored
         givens.raiseTicket()
         assertEquals(beforeTicket + 1, count("Ticket"), "rule FileTicket: one 'Ticket' per firing")
     }
@@ -60,7 +60,7 @@ class RaiseTicketSpec : SpecSupport() {
 
     @Test
     fun `ApplyAssignment - a new ApplicableAssignment sets ticket assignee`() {
-        // given: a 'AssignTicket' committed entering 'ApplicableAssignment' — transient: the act is not kept
+        // given: a 'AssignTicket' committed entering 'ApplicableAssignment' — the act is not stored
         givens.applicableAssignment()
     }
 

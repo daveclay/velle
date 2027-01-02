@@ -17,7 +17,7 @@ class HandOverAndCloseSpec : SpecSupport() {
 
     @Test
     fun `ApplyHandOver - a new HandOverAndClose sets payout seller`() {
-        // given: a 'HandOverAndClose' committed entering 'HandOverAndClose' — transient: the act is not kept
+        // given: a 'HandOverAndClose' committed entering 'HandOverAndClose' — the act is not stored
         givens.handOverAndClose()
     }
 }

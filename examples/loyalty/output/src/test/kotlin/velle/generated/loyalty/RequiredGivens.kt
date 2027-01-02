@@ -14,7 +14,7 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'Join' that enters 'Join' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Join' that enters 'Join' at its commit. The act is not stored — nothing to return. */
     fun join()
 
     /** Perform the commit(s) that make ONE new subject enter 'CertifiedMember'; return the subject. */
@@ -29,7 +29,7 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'VipPurchase'; return the subject. */
     fun purchaseForThankVip(): Purchase
 
-    /** Commit ONE new 'Enrollment' that enters 'Enrollment' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Enrollment' that enters 'Enrollment' at its commit. The act is not stored — nothing to return. */
     fun enrollment()
 
     /** Provide any committed 'Member'; return it. */

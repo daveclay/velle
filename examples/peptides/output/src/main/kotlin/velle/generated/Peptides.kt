@@ -1781,12 +1781,12 @@ class PeptidesSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 
 -- ── Reference data: crops, pathogens, peptides ───────────────────────────────
 
-act Crop {
+shape Crop as act {
     name: text
 }
 
 -- A pathogen is tracked against the crop it attacks.
-act Pathogen {
+shape Pathogen as act {
     name: text
     host: one Crop
 }
@@ -1797,7 +1797,7 @@ act Pathogen {
 -- memberships (`this is FieldValidated`) — classification, not state
 Stage is one of "candidate", "lab-validated", "greenhouse-validated", "field-validated"
 
-act Peptide {
+shape Peptide as act {
     code: text
     sequence: text
     greenhouseTrials: many GreenhouseTrial = (GreenhouseTrial where peptide == this)   -- one kind of trial; `trials`, inferred from Trial.peptide, holds both
@@ -1814,7 +1814,7 @@ never (Peptide where sequence == "")
 
 -- A protocol says how long an assay runs, how many replicate plates an
 -- experiment needs, and what inhibition counts as a hit.
-act AssayProtocol {
+shape AssayProtocol as act {
     name: text
     durationHours: integer
     replicates: integer
@@ -1825,7 +1825,7 @@ act AssayProtocol {
 -- numbers are read off its completed replicates: nothing is totalled by hand.
 -- velle: `sum` over a *derived* field of a refinement-filtered inferred
 -- inverse; the mean is `sum` / `count` guarded against the empty case
-act LabExperiment {
+shape LabExperiment as act {
     peptide: one Peptide
     pathogen: one Pathogen
     protocol: one AssayProtocol
@@ -1837,7 +1837,7 @@ act LabExperiment {
 -- Each replicate is one assay plate the lab reads at hour marks.
 -- velle: the plate's peak is the last point's running peak — a selector read
 -- over the series ordered by the hour mark, never by arrival
-act Assay {
+shape Assay as act {
     experiment: one LabExperiment
     replicate: integer
     peakInhibition: decimal = if assayReadings is empty then 0.0
@@ -1852,7 +1852,7 @@ act Assay {
 -- velle: the predecessor recurrence (Reference §19): a derived `previous` by
 -- `latest ... by` a creation-fixed datum plus one self-referential hop, the
 -- form V14 accepts; `max` as the duplication- and order-safe fold
-act AssayReading {
+shape AssayReading as act {
     assay: one Assay
     hoursElapsed: integer
     inhibitionPercent: decimal
@@ -1913,13 +1913,13 @@ shape LabValidated = Peptide where exists (labExperiments where HitExperiment)
 
 -- A greenhouse keeps a temperature band its trials depend on, and logs its
 -- climate around the clock.
-act Greenhouse {
+shape Greenhouse as act {
     name: text
     minTemperature: decimal
     maxTemperature: decimal
 }
 
-act ClimateReading {
+shape ClimateReading as act {
     greenhouse: one Greenhouse
     recordedAt: DateTime
     temperature: decimal
@@ -1928,7 +1928,7 @@ act ClimateReading {
 
 -- A greenhouse protocol: how many plots per arm, which day the trial ends on,
 -- and the efficacy that counts as a success.
-act GreenhouseProtocol {
+shape GreenhouseProtocol as act {
     name: text
     plotsPerArm: integer
     finalDay: integer
@@ -1939,9 +1939,9 @@ act GreenhouseProtocol {
 -- request is answered at its commit: approved into a trial record if the
 -- peptide has a standing lab hit against that pathogen, refused as data
 -- otherwise. The request key lets the requester find the answer.
--- velle: a transient act partitioned on evidence two shapes away; the
+-- velle: an act that is not stored partitioned on evidence two shapes away; the
 -- complement pair satisfies V18; the correlation-key idiom (Reference §4)
-transient act RequestGreenhouseTrial {
+act RequestGreenhouseTrial {
     requestKey: text
     peptide: one Peptide
     pathogen: one Pathogen
@@ -2012,7 +2012,7 @@ rule RefuseGreenhouseTrial when RefusedGreenhouseRequest {
 -- Plots are laid out on benches, each in the peptide arm or the control arm.
 Arm is one of "peptide", "control"
 
-act GreenhousePlot {
+shape GreenhousePlot as act {
     trial: one GreenhouseTrial
     bench: text
     treatment: Arm
@@ -2027,7 +2027,7 @@ act GreenhousePlot {
 -- velle: an act rather than an assignment into the trial, so the
 -- constraints that read the treatment stay door-checked (Reference §21);
 -- "treated once" is the key on `trial` (Reference §21, "Keys")
-act Treatment {
+shape Treatment as act {
     trial: one GreenhouseTrial unique
     treatedAt: DateTime
 }
@@ -2043,7 +2043,7 @@ shape TreatedTrial = GreenhouseTrial where treatments is not empty
 -- velle: the ledger pattern (Reference §12) for the current score; the
 -- recurrence again, over the day mark; mixed decimal and integer arithmetic
 -- in the trapezoid
-act PlotObservation {
+shape PlotObservation as act {
     plot: one GreenhousePlot
     dayAfterTreatment: integer
     recordedSeverity: decimal
@@ -2130,7 +2130,7 @@ shape LockedObservation = PlotObservation where plot.trial is EvaluatedTrial {
 -- velle: rejection as data partitioned on the locked state; the transient
 -- request makes drift structurally impossible; the record reads the score in
 -- force before it lands — a body reads the commit's pre-state
-transient act CorrectObservation {
+act CorrectObservation {
     observation: one PlotObservation
     correctedSeverity: decimal
     reason: text
@@ -2170,7 +2170,7 @@ rule RefuseCorrection when RefusedCorrection {
 -- a record of what was removed — unless the trial is locked.
 -- velle: `delete` against a series point; the recurrence over the survivors
 -- re-derives; the correction record's reference absorbs the deletion
-transient act VoidObservation {
+act VoidObservation {
     observation: one PlotObservation
     reason: text
 }
@@ -2213,7 +2213,7 @@ shape TreatedPlot = GreenhousePlot where trial is TreatedTrial {
     frozen bench
 }
 
-transient act MovePlot {
+act MovePlot {
     plot: one GreenhousePlot
     bench: text
 }
@@ -2309,13 +2309,13 @@ rule RaiseSensorAlert
 
 -- ── Field: permitted sites, planting, scouting, weather, harvest ─────────────
 
-act FieldSite {
+shape FieldSite as act {
     name: text
     region: text
 }
 
 -- Regulators permit a crop at a site for a period.
-act Permit {
+shape Permit as act {
     site: one FieldSite
     crop: one Crop
     issuedOn: Date
@@ -2323,7 +2323,7 @@ act Permit {
 }
 
 -- Weather at a site, one row per day.
-act WeatherObservation {
+shape WeatherObservation as act {
     site: one FieldSite
     observedOn: Date
     rainfallMm: decimal
@@ -2334,7 +2334,7 @@ act WeatherObservation {
 -- A field protocol: what yield gain counts as success. When the plots are
 -- scouted is not protocol data — it is scheduled per trial, as collection
 -- tasks (below).
-act FieldProtocol {
+shape FieldProtocol as act {
     name: text
     yieldGainThreshold: decimal
 }
@@ -2344,7 +2344,7 @@ act FieldProtocol {
 -- against this pathogen approves it.
 -- velle: the gate reads the *record* (`GreenhouseResult where effective`),
 -- which cannot drift, where the greenhouse gate read live lab membership
-transient act RequestFieldTrial {
+act RequestFieldTrial {
     requestKey: text
     peptide: one Peptide
     pathogen: one Pathogen
@@ -2403,10 +2403,10 @@ shape PermittedTrial = FieldTrial where
 -- it would be a statement about history — the day the permit expired, the
 -- planting on file would violate it, and every later commit in the system
 -- would be refused.
--- velle: a refusal over a transient act reading
+-- velle: a refusal over an act that is not stored reading
 -- refinement membership through a relationship, paired with the bare-shape
 -- rule that answers every request (checks.md V18)
-transient act PlantTrial {
+act PlantTrial {
     trial: one FieldTrial
     plantedOn: Date
     seedLot: text
@@ -2428,7 +2428,7 @@ rule RecordPlanting when PlantTrial {
 shape PlantedTrial = FieldTrial where plantings is not empty
 
 -- Field plots are blocked replicates; each block has one plot per arm.
-act FieldPlot {
+shape FieldPlot as act {
     trial: one FieldTrial
     block: integer
     treatment: Arm
@@ -2443,7 +2443,7 @@ act FieldPlot {
 -- washed-off application.
 -- velle: two series correlated through Date arithmetic — the application
 -- date against the site's weather rows; the reminder is the guard witness
-transient act ApplyTreatment {
+act ApplyTreatment {
     trial: one FieldTrial
     appliedOn: Date
     rateGramsPerHa: decimal
@@ -2474,7 +2474,7 @@ rule NoticeWashOff when (WashedOffApplication where not exists ReapplicationNoti
 
 -- Scouting: disease incidence and severity per plot at a day mark after
 -- planting, with the same running curve as the greenhouse.
-act Scouting {
+shape Scouting as act {
     plot: one FieldPlot
     daysAfterPlanting: integer
     scoutedOn: Date
@@ -2497,7 +2497,7 @@ shape NeverScouted = PlantedTrial where
     exists (fieldPlots as plot where plot.scoutings is empty)
 
 -- Harvest: yield per plot. The trial's yield gain is treated over control.
-act Harvest {
+shape Harvest as act {
     plot: one FieldPlot
     harvestedOn: Date
     yieldKgPerHa: decimal
@@ -2518,7 +2518,7 @@ shape FieldValidated = Peptide where exists (fieldTrials where SuccessfulFieldTr
 -- further application request may land, and the sponsor is told once.
 -- velle: nested `exists` two relationships down; a boundary `never` over the
 -- transient application request reading the halted state
-act PhytotoxicityReport {
+shape PhytotoxicityReport as act {
     plot: one FieldPlot
     observedOn: Date
     severity: integer
@@ -2560,7 +2560,7 @@ rule NoticeHalt when (HaltedTrial where not exists HaltNotice for this) {
 -- `if trial is GreenhouseTrial then count(trial.greenhousePlots where ...)`,
 -- says the same in two branches.
 -- The task's day mark is read through `this.` two filters deep.
-act CollectionTask {
+shape CollectionTask as act {
     trial: one Trial
     dayMark: integer
     dueOn: Date
@@ -2597,7 +2597,7 @@ rule RemindTask
 
 -- The admin can move a task's due date until the task is done; on a done
 -- task the change is refused as data.
-transient act RescheduleTask {
+act RescheduleTask {
     task: one CollectionTask
     dueOn: Date
 }
@@ -2622,7 +2622,7 @@ rule RefuseReschedule when RefusedReschedule {
 -- velle: `delete` against a shape with a union-typed reference; the
 -- cancellation copies what must survive, since the task will not exist to
 -- reference; the reminders' and refusals' references absorb the deletion
-transient act CancelTask {
+act CancelTask {
     task: one CollectionTask
     reason: text
 }

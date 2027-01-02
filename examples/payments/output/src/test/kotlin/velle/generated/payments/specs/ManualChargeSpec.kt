@@ -16,7 +16,7 @@ class ManualChargeSpec : SpecSupport() {
 
     @Test
     fun `ApplyManualCharge - a new ManualCharge produces a ChargeAttempt`() {
-        // given: a 'ManualCharge' committed entering 'ManualCharge' — transient: the act is not kept
+        // given: a 'ManualCharge' committed entering 'ManualCharge' — the act is not stored
         givens.manualCharge()
     }
 }

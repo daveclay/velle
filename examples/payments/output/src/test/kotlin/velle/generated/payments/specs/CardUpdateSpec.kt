@@ -16,7 +16,7 @@ class CardUpdateSpec : SpecSupport() {
 
     @Test
     fun `ApplyCardUpdate - a new CardUpdate sets customer card`() {
-        // given: a 'CardUpdate' committed entering 'CardUpdate' — transient: the act is not kept
+        // given: a 'CardUpdate' committed entering 'CardUpdate' — the act is not stored
         givens.cardUpdate()
     }
 }

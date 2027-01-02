@@ -21,7 +21,7 @@ class EnrollmentSpec : SpecSupport() {
     @Test
     fun `FileWaiver - a new Enrollment produces a SafetyWaiver`() {
         val beforeSafetyWaiver = count("SafetyWaiver")
-        // given: a 'Enrollment' committed entering 'Enrollment' — transient: the act is not kept
+        // given: a 'Enrollment' committed entering 'Enrollment' — the act is not stored
         givens.enrollment()
         assertEquals(beforeSafetyWaiver + 1, count("SafetyWaiver"), "rule FileWaiver: one 'SafetyWaiver' per firing")
     }
@@ -29,7 +29,7 @@ class EnrollmentSpec : SpecSupport() {
     @Test
     fun `BookOrientation - a new Enrollment produces an OrientationRecord`() {
         val beforeOrientationRecord = count("OrientationRecord")
-        // given: a 'Enrollment' committed entering 'Enrollment' — transient: the act is not kept
+        // given: a 'Enrollment' committed entering 'Enrollment' — the act is not stored
         givens.enrollment()
         assertEquals(beforeOrientationRecord + 1, count("OrientationRecord"), "rule BookOrientation: one 'OrientationRecord' per firing")
     }

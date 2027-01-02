@@ -25,7 +25,7 @@ class ApplyTreatmentSpec : SpecSupport() {
     @Test
     fun `RecordApplication - a new ApplyTreatment produces a TreatmentApplication`() {
         val beforeTreatmentApplication = count("TreatmentApplication")
-        // given: a 'ApplyTreatment' committed entering 'ApplyTreatment' — transient: the act is not kept
+        // given: a 'ApplyTreatment' committed entering 'ApplyTreatment' — the act is not stored
         givens.applyTreatment()
         assertEquals(beforeTreatmentApplication + 1, count("TreatmentApplication"), "rule RecordApplication: one 'TreatmentApplication' per firing")
     }

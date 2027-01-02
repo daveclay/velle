@@ -293,7 +293,7 @@ class GallerySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
 -- field across shapes"): a post and a photo are each a contribution, and
 -- `author` is declared once on the contribution.
 
-act Member {
+shape Member as act {
     name: text
 }
 
@@ -314,15 +314,15 @@ shape Contribution {
 }
 
 -- a wire service or a studio a contribution may be credited to
-act Source {
+shape Source as act {
     name: text
 }
 
-act Post is Contribution {
+shape Post is Contribution as act {
     body: text
 }
 
-act Photo is Contribution {
+shape Photo is Contribution as act {
     caption: text
 }
 
@@ -336,7 +336,7 @@ shape Content = Post or Photo {
 }
 
 -- the polymorphic association: one role, filled by an instance of either shape
-act Comment {
+shape Comment as act {
     target: one Content
     author: one Member
     body: text

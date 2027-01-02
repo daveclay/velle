@@ -20,18 +20,18 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'OrderLine'; return the subject. */
     fun orderLine(): OrderLine
 
-    /** Commit ONE new 'ReviseNotes' that enters 'ReviseNotes' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ReviseNotes' that enters 'ReviseNotes' at its commit. The act is not stored — nothing to return. */
     fun reviseNotes()
 
-    /** Commit ONE new 'RewrittenNote' that enters 'RewrittenNote' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RewrittenNote' that enters 'RewrittenNote' at its commit. The act is not stored — nothing to return. */
     fun rewrittenNote()
 
-    /** Commit ONE new 'PriceRequest' that enters 'PriceRequest' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'PriceRequest' that enters 'PriceRequest' at its commit. The act is not stored — nothing to return. */
     fun priceRequest()
 
-    /** Commit ONE new 'CatalogueUpdate' that enters 'CatalogueUpdate' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CatalogueUpdate' that enters 'CatalogueUpdate' at its commit. The act is not stored — nothing to return. */
     fun catalogueUpdate()
 
-    /** Commit ONE new 'PriceChange' that enters 'PriceChange' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'PriceChange' that enters 'PriceChange' at its commit. The act is not stored — nothing to return. */
     fun priceChange()
 }

@@ -42,14 +42,14 @@ class DoneTaskSpec : SpecSupport() {
 
     @Test
     fun `ApplyReschedule - a new ApplicableReschedule sets task dueOn`() {
-        // given: a 'RescheduleTask' committed entering 'ApplicableReschedule' — transient: the act is not kept
+        // given: a 'RescheduleTask' committed entering 'ApplicableReschedule' — the act is not stored
         givens.applicableReschedule()
     }
 
     @Test
     fun `RefuseReschedule - a new RefusedReschedule produces a RescheduleRefusal`() {
         val beforeRescheduleRefusal = count("RescheduleRefusal")
-        // given: a 'RescheduleTask' committed entering 'RefusedReschedule' — transient: the act is not kept
+        // given: a 'RescheduleTask' committed entering 'RefusedReschedule' — the act is not stored
         givens.refusedReschedule()
         assertEquals(beforeRescheduleRefusal + 1, count("RescheduleRefusal"), "rule RefuseReschedule: one 'RescheduleRefusal' per firing")
     }
@@ -57,7 +57,7 @@ class DoneTaskSpec : SpecSupport() {
     @Test
     fun `ApplyCancel - a new ApplicableCancel produces a TaskCancellation`() {
         val beforeTaskCancellation = count("TaskCancellation")
-        // given: a 'CancelTask' committed entering 'ApplicableCancel' — transient: the act is not kept
+        // given: a 'CancelTask' committed entering 'ApplicableCancel' — the act is not stored
         givens.applicableCancel()
         assertEquals(beforeTaskCancellation + 1, count("TaskCancellation"), "rule ApplyCancel: one 'TaskCancellation' per firing")
     }
@@ -65,7 +65,7 @@ class DoneTaskSpec : SpecSupport() {
     @Test
     fun `RefuseCancel - a new RefusedCancel produces a CancelRefusal`() {
         val beforeCancelRefusal = count("CancelRefusal")
-        // given: a 'CancelTask' committed entering 'RefusedCancel' — transient: the act is not kept
+        // given: a 'CancelTask' committed entering 'RefusedCancel' — the act is not stored
         givens.refusedCancel()
         assertEquals(beforeCancelRefusal + 1, count("CancelRefusal"), "rule RefuseCancel: one 'CancelRefusal' per firing")
     }

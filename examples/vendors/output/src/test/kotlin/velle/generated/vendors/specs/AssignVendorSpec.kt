@@ -19,7 +19,7 @@ class AssignVendorSpec : SpecSupport() {
     @Test
     fun `RecordAssignment - a new AssignVendor produces a VendorAssignment`() {
         val beforeVendorAssignment = count("VendorAssignment")
-        // given: a 'AssignVendor' committed entering 'AssignVendor' — transient: the act is not kept
+        // given: a 'AssignVendor' committed entering 'AssignVendor' — the act is not stored
         givens.assignVendor()
         assertEquals(beforeVendorAssignment + 1, count("VendorAssignment"), "rule RecordAssignment: one 'VendorAssignment' per firing")
     }

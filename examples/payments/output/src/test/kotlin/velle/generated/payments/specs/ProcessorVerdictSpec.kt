@@ -17,7 +17,7 @@ class ProcessorVerdictSpec : SpecSupport() {
     @Test
     fun `RecordVerdict - a new ProcessorVerdict produces a ChargeResponse`() {
         val beforeChargeResponse = count("ChargeResponse")
-        // given: a 'ProcessorVerdict' committed entering 'ProcessorVerdict' — transient: the act is not kept
+        // given: a 'ProcessorVerdict' committed entering 'ProcessorVerdict' — the act is not stored
         givens.processorVerdict()
         assertEquals(beforeChargeResponse + 1, count("ChargeResponse"), "rule RecordVerdict: one 'ChargeResponse' per firing")
     }

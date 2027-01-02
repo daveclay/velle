@@ -16,7 +16,7 @@ class LockNoteSpec : SpecSupport() {
 
     @Test
     fun `ApplyLock - a new LockNote sets note locked`() {
-        // given: a 'LockNote' committed entering 'LockNote' — transient: the act is not kept
+        // given: a 'LockNote' committed entering 'LockNote' — the act is not stored
         givens.lockNote()
     }
 }

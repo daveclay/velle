@@ -54,7 +54,7 @@ class CreateNoteSpec : SpecSupport() {
     @Test
     fun `MaterializeNote - a new CreateNote produces a Note`() {
         val beforeNote = count("Note")
-        // given: a 'CreateNote' committed entering 'CreateNote' — transient: the act is not kept
+        // given: a 'CreateNote' committed entering 'CreateNote' — the act is not stored
         givens.createNote()
         assertEquals(beforeNote + 1, count("Note"), "rule MaterializeNote: one 'Note' per firing")
     }
@@ -105,14 +105,14 @@ class CreateNoteSpec : SpecSupport() {
 
     @Test
     fun `ApplyTransientEdit - a new ApplicableTransientEdit sets note title`() {
-        // given: a 'TransientEdit' committed entering 'ApplicableTransientEdit' — transient: the act is not kept
+        // given: a 'TransientEdit' committed entering 'ApplicableTransientEdit' — the act is not stored
         givens.applicableTransientEdit()
     }
 
     @Test
     fun `RefuseTransientEdit - a new RefusedTransientEdit produces a TransientEditRefusal`() {
         val beforeTransientEditRefusal = count("TransientEditRefusal")
-        // given: a 'TransientEdit' committed entering 'RefusedTransientEdit' — transient: the act is not kept
+        // given: a 'TransientEdit' committed entering 'RefusedTransientEdit' — the act is not stored
         givens.refusedTransientEdit()
         assertEquals(beforeTransientEditRefusal + 1, count("TransientEditRefusal"), "rule RefuseTransientEdit: one 'TransientEditRefusal' per firing")
     }

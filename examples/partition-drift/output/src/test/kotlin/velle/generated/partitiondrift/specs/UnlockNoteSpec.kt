@@ -16,7 +16,7 @@ class UnlockNoteSpec : SpecSupport() {
 
     @Test
     fun `ApplyUnlock - a new UnlockNote sets note locked`() {
-        // given: a 'UnlockNote' committed entering 'UnlockNote' — transient: the act is not kept
+        // given: a 'UnlockNote' committed entering 'UnlockNote' — the act is not stored
         givens.unlockNote()
     }
 }

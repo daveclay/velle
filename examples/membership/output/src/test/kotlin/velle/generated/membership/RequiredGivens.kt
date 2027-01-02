@@ -14,7 +14,7 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'SignUp' that enters 'SignUp' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SignUp' that enters 'SignUp' at its commit. The act is not stored — nothing to return. */
     fun signUp()
 
     /** Bring ONE subject into 'ActiveMember' without ticking 'Monthly'; return the subject. */
@@ -44,7 +44,7 @@ interface RequiredGivens {
     /** Bring ONE subject into 'Member' without ticking 'Nightly'; return the subject. */
     fun memberForRestoreService(): Member
 
-    /** Commit ONE new 'ChangeEmail' that enters 'ChangeEmail' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ChangeEmail' that enters 'ChangeEmail' at its commit. The act is not stored — nothing to return. */
     fun changeEmail()
 
     /** Perform the commit(s) that make ONE new subject enter 'Visit'; return the subject. */
@@ -53,24 +53,24 @@ interface RequiredGivens {
     /** Provide any committed 'Member'; return it. */
     fun someMember(): Member
 
-    /** Commit ONE new 'MakeDeposit' that enters 'MakeDeposit' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'MakeDeposit' that enters 'MakeDeposit' at its commit. The act is not stored — nothing to return. */
     fun makeDeposit()
 
     /** Perform the commit(s) that make ONE new subject enter 'UnappliedDeposit' (the rule under test fires after that transaction); return the trigger subject. */
     fun unappliedDeposit(): Deposit
 
-    /** Commit ONE new 'RaiseTicket' that enters 'RaiseTicket' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RaiseTicket' that enters 'RaiseTicket' at its commit. The act is not stored — nothing to return. */
     fun raiseTicket()
 
     /** Bring ONE subject into 'ClosedTicket'; return it. */
     fun closedTicket(): Ticket
 
-    /** Commit ONE new 'AssignTicket' that enters 'ApplicableAssignment' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'AssignTicket' that enters 'ApplicableAssignment' at its commit. The act is not stored — nothing to return. */
     fun applicableAssignment()
 
     /** Bring ONE subject into 'UrgentQueue' without ticking 'Daily'; return the subject. */
     fun ticketForEscalateUrgent(): Ticket
 
-    /** Commit ONE new 'CloseTicket' that enters 'CloseTicket' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CloseTicket' that enters 'CloseTicket' at its commit. The act is not stored — nothing to return. */
     fun closeTicket()
 }

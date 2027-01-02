@@ -16,7 +16,7 @@ class CorrectEmailSpec : SpecSupport() {
 
     @Test
     fun `ApplyEmailCorrection - a new CorrectEmail sets customer email`() {
-        // given: a 'CorrectEmail' committed entering 'CorrectEmail' — transient: the act is not kept
+        // given: a 'CorrectEmail' committed entering 'CorrectEmail' — the act is not stored
         givens.correctEmail()
     }
 }

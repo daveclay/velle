@@ -18,7 +18,7 @@ class CloseAccountSpec : SpecSupport() {
 
     @Test
     fun `ApplyClose - a new CloseAccount`() {
-        // given: a 'CloseAccount' committed entering 'CloseAccount' — transient: the act is not kept
+        // given: a 'CloseAccount' committed entering 'CloseAccount' — the act is not stored
         givens.closeAccount()
     }
 }

@@ -14,13 +14,13 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'SignUp' that enters 'SignUp' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SignUp' that enters 'SignUp' at its commit. The act is not stored — nothing to return. */
     fun signUp()
 
-    /** Commit ONE new 'CorrectEmail' that enters 'CorrectEmail' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CorrectEmail' that enters 'CorrectEmail' at its commit. The act is not stored — nothing to return. */
     fun correctEmail()
 
-    /** Commit ONE new 'BillCustomer' that enters 'BillCustomer' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'BillCustomer' that enters 'BillCustomer' at its commit. The act is not stored — nothing to return. */
     fun billCustomer()
 
     /** Perform the commit(s) that make ONE new subject enter 'PaidInvoice'; return the subject. */
@@ -32,16 +32,16 @@ interface RequiredGivens {
     /** Bring ONE subject into 'ActionableOverdue' without ticking 'Weekly'; return the subject. */
     fun invoiceForRemindOverdue(): Invoice
 
-    /** Commit ONE new 'ChangeDueDate' that enters 'ApplicableDueChange' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ChangeDueDate' that enters 'ApplicableDueChange' at its commit. The act is not stored — nothing to return. */
     fun applicableDueChange()
 
-    /** Commit ONE new 'ChangeDueDate' that enters 'RefusedDueChange' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ChangeDueDate' that enters 'RefusedDueChange' at its commit. The act is not stored — nothing to return. */
     fun refusedDueChange()
 
     /** Bring ONE subject into 'ArchivedInvoice'; return it. */
     fun archivedInvoice(): Invoice
 
-    /** Commit ONE new 'SubmitPayment' that enters 'SubmitPayment' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SubmitPayment' that enters 'SubmitPayment' at its commit. The act is not stored — nothing to return. */
     fun submitPayment()
 
     /** Provide any committed 'Invoice'; return it. */

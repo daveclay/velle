@@ -31,7 +31,7 @@ class EffectivePriceSpec : SpecSupport() {
     @Test
     fun `ApplyWithdrawal - a new ApplicableWithdrawal produces a PriceWithdrawal`() {
         val beforePriceWithdrawal = count("PriceWithdrawal")
-        // given: a 'WithdrawPriceChange' committed entering 'ApplicableWithdrawal' — transient: the act is not kept
+        // given: a 'WithdrawPriceChange' committed entering 'ApplicableWithdrawal' — the act is not stored
         givens.applicableWithdrawal()
         assertEquals(beforePriceWithdrawal + 1, count("PriceWithdrawal"), "rule ApplyWithdrawal: one 'PriceWithdrawal' per firing")
     }
@@ -39,7 +39,7 @@ class EffectivePriceSpec : SpecSupport() {
     @Test
     fun `RefuseWithdrawal - a new RefusedWithdrawal produces a PriceWithdrawalRefusal`() {
         val beforePriceWithdrawalRefusal = count("PriceWithdrawalRefusal")
-        // given: a 'WithdrawPriceChange' committed entering 'RefusedWithdrawal' — transient: the act is not kept
+        // given: a 'WithdrawPriceChange' committed entering 'RefusedWithdrawal' — the act is not stored
         givens.refusedWithdrawal()
         assertEquals(beforePriceWithdrawalRefusal + 1, count("PriceWithdrawalRefusal"), "rule RefuseWithdrawal: one 'PriceWithdrawalRefusal' per firing")
     }

@@ -17,7 +17,7 @@ class ExtensionRequestSpec : SpecSupport() {
     @Test
     fun `GrantGracePeriod - a new ExtensionRequest produces a PaymentExtension`() {
         val beforePaymentExtension = count("PaymentExtension")
-        // given: a 'ExtensionRequest' committed entering 'ExtensionRequest' — transient: the act is not kept
+        // given: a 'ExtensionRequest' committed entering 'ExtensionRequest' — the act is not stored
         givens.extensionRequest()
         assertEquals(beforePaymentExtension + 1, count("PaymentExtension"), "rule GrantGracePeriod: one 'PaymentExtension' per firing")
     }

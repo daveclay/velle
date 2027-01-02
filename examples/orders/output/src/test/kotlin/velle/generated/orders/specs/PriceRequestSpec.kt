@@ -22,7 +22,7 @@ class PriceRequestSpec : SpecSupport() {
     @Test
     fun `QuoteRequest - a new PriceRequest produces a Quote and a QuoteLine`() {
         val beforeQuote = count("Quote")
-        // given: a 'PriceRequest' committed entering 'PriceRequest' — transient: the act is not kept
+        // given: a 'PriceRequest' committed entering 'PriceRequest' — the act is not stored
         givens.priceRequest()
         assertEquals(beforeQuote + 1, count("Quote"), "rule QuoteRequest: one 'Quote' per firing")
     }

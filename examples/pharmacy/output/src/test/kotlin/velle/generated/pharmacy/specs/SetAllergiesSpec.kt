@@ -16,7 +16,7 @@ class SetAllergiesSpec : SpecSupport() {
 
     @Test
     fun `ApplyAllergies - a new SetAllergies sets patient allergies`() {
-        // given: a 'SetAllergies' committed entering 'SetAllergies' — transient: the act is not kept
+        // given: a 'SetAllergies' committed entering 'SetAllergies' — the act is not stored
         givens.setAllergies()
     }
 }

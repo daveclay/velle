@@ -298,17 +298,17 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
 --   · the card an order is paid with arrives on the order, is read once at
 --     the commit, and is never stored: `transient` on the two fields puts
 --     them in the act's input and not in its record ("Transient fields of
---     a kept act"); the rule records a charge with the cardholder's name
+--     a stored act"); the rule records a charge with the cardholder's name
 --   · a request for prices is answered with a quote and not kept: a
---     `transient act` with parts, the requested items read at the commit
+--     `act` with parts, the requested items read at the commit
 --     and gone with the request; the quote's lines copy the price at
 --     quoting time, which is the business reason the copy exists
 
-act Customer {
+shape Customer as act {
     name: text
 }
 
-act Product {
+shape Product as act {
     sku: text
     unitPrice: integer
 }
@@ -319,7 +319,7 @@ act Product {
 -- velle: a `Regex` field, never malformed; `matches` with a stored pattern on
 -- the right; a pattern with pieces, where a text piece is characters and a
 -- `Regex` piece is pattern (Reference §5, §10)
-act SkuFamily {
+shape SkuFamily as act {
     prefix: text
     skuPattern: Regex
 }
@@ -327,7 +327,7 @@ act SkuFamily {
 shape ProductInFamily = Product where exists (SkuFamily where this.sku matches skuPattern)
 shape ProductOfFamily = Product where exists (SkuFamily where this.sku matches "^${'$'}{prefix}-${'$'}{skuPattern}${'$'}")
 
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
     transient cardNumber: text    -- in the input, not in the record: read once, at this commit, never stored
@@ -382,12 +382,12 @@ never (OrderLine where quantity <= 0)
 -- velle: no `never` says so. One act may not make conflicting changes to one
 -- record (Reference §6, "When two parts of an act change the same record");
 -- two parts that make the same change agree.
-transient act ReviseNotes {
+act ReviseNotes {
     order: one Order
     droppedNotes: many Customization    -- notes already on the order, named and not described
 } with rewrittenNotes
 
-shape RewrittenNote {
+transient shape RewrittenNote {
     reviseNotes: one ReviseNotes
     customization: one Customization
     note: text
@@ -415,11 +415,11 @@ rule DropNotes when ReviseNotes {
 -- A request for prices: answered with a quote, and not kept. The requested
 -- items arrive as the request's parts and are removed with it when the
 -- transaction closes (Reference §6, "Inline part creation").
-transient act PriceRequest {
+act PriceRequest {
     customer: one Customer
 } with requestedItems
 
-shape RequestedItem {
+transient shape RequestedItem {
     request: one PriceRequest     -- the back-reference, filled in by Velle; legal because the item is a part of the request's closure
     product: one Product
     quantity: integer
@@ -453,24 +453,24 @@ rule QuoteRequest when PriceRequest {
 -- (Reference §9, "Sharing a field across shapes"), so the update's one closure
 -- edge is the collection that back-reference infers, holding changes of both
 -- kinds, and each change says which kind it is when it arrives (Reference §6,
--- "A request that is not kept, with its parts").
-transient act CatalogueUpdate {
+-- "An act that is not stored, with its parts").
+act CatalogueUpdate {
     source: text
 } with changes
 
-shape Change {
+transient shape Change {
     catalogueUpdate: one CatalogueUpdate   -- the back-reference, declared once for both kinds; it infers `changes` on the update
     sku: text
     unitPrice: integer
 }
 
 -- a product the catalogue did not have: its name arrives with it
-shape Listing is Change {
+transient shape Listing is Change {
     name: text
 }
 
 -- a product already listed: the change names it
-shape PriceChange is Change {
+transient shape PriceChange is Change {
     product: one Product
 }
 

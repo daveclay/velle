@@ -26,7 +26,7 @@ class MakeDepositSpec : SpecSupport() {
     @Test
     fun `RecordDeposit - a new MakeDeposit produces a Deposit`() {
         val beforeDeposit = count("Deposit")
-        // given: a 'MakeDeposit' committed entering 'MakeDeposit' — transient: the act is not kept
+        // given: a 'MakeDeposit' committed entering 'MakeDeposit' — the act is not stored
         givens.makeDeposit()
         assertEquals(beforeDeposit + 1, count("Deposit"), "rule RecordDeposit: one 'Deposit' per firing")
     }

@@ -17,7 +17,7 @@ class PriceChangeSpec : SpecSupport() {
     @Test
     fun `RecordPriceChange - a new PriceChange produces a PriceRecord`() {
         val beforePriceRecord = count("PriceRecord")
-        // given: a 'PriceChange' committed entering 'PriceChange' — transient: the act is not kept
+        // given: a 'PriceChange' committed entering 'PriceChange' — the act is not stored
         givens.priceChange()
         assertEquals(beforePriceRecord + 1, count("PriceRecord"), "rule RecordPriceChange: one 'PriceRecord' per firing")
     }

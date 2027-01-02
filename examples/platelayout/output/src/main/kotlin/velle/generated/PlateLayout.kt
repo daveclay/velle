@@ -145,7 +145,7 @@ class PlateLayoutSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z
 -- ── Reference data ───────────────────────────────────────────────────────────
 
 -- A kind of plate: how many wells it carries.
-act ContainerType {
+shape ContainerType as act {
     name: text
     wellsPerContainer: integer
 }
@@ -156,7 +156,7 @@ act ContainerType {
 -- what the spec lays out from it.
 -- velle: `with conditions` — the conditions are parts of the design's closure,
 -- so the design and its conditions land as one commit (Reference §6)
-act ExperimentDesign {
+shape ExperimentDesign as act {
     containerType: one ContainerType
     containerCount: integer
     replicates: integer

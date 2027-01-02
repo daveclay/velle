@@ -95,7 +95,7 @@ class PlaceOrderSpec : SpecSupport() {
     @Test
     fun `AcceptOrder - a new PlaceOrder produces an Order`() {
         val beforeOrder = count("Order")
-        // given: a 'PlaceOrder' committed entering 'PlaceOrder' — transient: the act is not kept
+        // given: a 'PlaceOrder' committed entering 'PlaceOrder' — the act is not stored
         givens.placeOrder()
         assertEquals(beforeOrder + 1, count("Order"), "rule AcceptOrder: one 'Order' per firing")
     }
@@ -171,7 +171,7 @@ class PlaceOrderSpec : SpecSupport() {
     @Test
     fun `ApplyAddressChange - a new ApplicableAddressChange produces an AddressChangeApplication and sets order shippingAddress`() {
         val beforeAddressChangeApplication = count("AddressChangeApplication")
-        // given: a 'ChangeShippingAddress' committed entering 'ApplicableAddressChange' — transient: the act is not kept
+        // given: a 'ChangeShippingAddress' committed entering 'ApplicableAddressChange' — the act is not stored
         givens.applicableAddressChange()
         assertEquals(beforeAddressChangeApplication + 1, count("AddressChangeApplication"), "rule ApplyAddressChange: one 'AddressChangeApplication' per firing")
     }
@@ -179,7 +179,7 @@ class PlaceOrderSpec : SpecSupport() {
     @Test
     fun `RecordAddressRefusal - a new RefusedAddressChange produces an AddressChangeRefusal`() {
         val beforeAddressChangeRefusal = count("AddressChangeRefusal")
-        // given: a 'ChangeShippingAddress' committed entering 'RefusedAddressChange' — transient: the act is not kept
+        // given: a 'ChangeShippingAddress' committed entering 'RefusedAddressChange' — the act is not stored
         givens.refusedAddressChange()
         assertEquals(beforeAddressChangeRefusal + 1, count("AddressChangeRefusal"), "rule RecordAddressRefusal: one 'AddressChangeRefusal' per firing")
     }

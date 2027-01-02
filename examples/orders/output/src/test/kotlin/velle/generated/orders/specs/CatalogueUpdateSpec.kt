@@ -20,7 +20,7 @@ class CatalogueUpdateSpec : SpecSupport() {
 
     @Test
     fun `RecordCatalogue - a new CatalogueUpdate produces a CatalogueLine`() {
-        // given: a 'CatalogueUpdate' committed entering 'CatalogueUpdate' — transient: the act is not kept
+        // given: a 'CatalogueUpdate' committed entering 'CatalogueUpdate' — the act is not stored
         givens.catalogueUpdate()
     }
 }

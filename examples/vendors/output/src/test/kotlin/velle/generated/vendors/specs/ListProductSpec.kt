@@ -25,7 +25,7 @@ class ListProductSpec : SpecSupport() {
     @Test
     fun `RecordProduct - a new ListProduct produces a Product`() {
         val beforeProduct = count("Product")
-        // given: a 'ListProduct' committed entering 'ListProduct' — transient: the act is not kept
+        // given: a 'ListProduct' committed entering 'ListProduct' — the act is not stored
         givens.listProduct()
         assertEquals(beforeProduct + 1, count("Product"), "rule RecordProduct: one 'Product' per firing")
     }

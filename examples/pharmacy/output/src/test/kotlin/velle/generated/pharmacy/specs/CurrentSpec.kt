@@ -44,14 +44,14 @@ class CurrentSpec : SpecSupport() {
 
     @Test
     fun `QueueRefill - a new ApplicableRefill produces a RefillTask`() {
-        // given: a 'RequestRefill' committed entering 'ApplicableRefill' — transient: the act is not kept
+        // given: a 'RequestRefill' committed entering 'ApplicableRefill' — the act is not stored
         givens.applicableRefill()
     }
 
     @Test
     fun `RefuseRefill - a new RefusedRefill produces a RefillRefusal`() {
         val beforeRefillRefusal = count("RefillRefusal")
-        // given: a 'RequestRefill' committed entering 'RefusedRefill' — transient: the act is not kept
+        // given: a 'RequestRefill' committed entering 'RefusedRefill' — the act is not stored
         givens.refusedRefill()
         assertEquals(beforeRefillRefusal + 1, count("RefillRefusal"), "rule RefuseRefill: one 'RefillRefusal' per firing")
     }

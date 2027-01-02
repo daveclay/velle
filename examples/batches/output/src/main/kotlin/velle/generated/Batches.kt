@@ -356,22 +356,22 @@ class BatchesSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
 
 -- ── Reference data ───────────────────────────────────────────────────────────
 
-act Peptide {
+shape Peptide as act {
     code: text
 }
 
-act BacteriaStrain {
+shape BacteriaStrain as act {
     name: text
 }
 
 -- The fermenter process the lab runs; a batch fermented from a strain comes
 -- out of one of these.
-act FermenterRun {
+shape FermenterRun as act {
     vessel: text
     startedOn: Date
 }
 
-act Vendor {
+shape Vendor as act {
     name: text
 }
 
@@ -437,7 +437,7 @@ shape Origin = Fermentation or ExternalOrder or Composition {
 -- the three kinds of batch, by their words (Reference §5)
 Kind is one of "fermented", "ordered", "composite"
 
-act PeptideBatch {
+shape PeptideBatch as act {
     peptide: one Peptide
     quantityMg: decimal
     origin: one Origin unique

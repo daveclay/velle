@@ -14,7 +14,7 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'Publish' that enters 'Publish' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Publish' that enters 'Publish' at its commit. The act is not stored — nothing to return. */
     fun publish()
 
     /** Bring ONE subject into 'Draft'; return it. */
@@ -32,28 +32,28 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'OrphanReport'; return the subject. */
     fun listingReportForNotifyReporter(): ListingReport
 
-    /** Commit ONE new 'DiscardDraft' that enters 'DiscardDraft' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'DiscardDraft' that enters 'DiscardDraft' at its commit. The act is not stored — nothing to return. */
     fun discardDraftForApplyDiscard()
 
-    /** Commit ONE new 'DiscardDraft' that enters 'DiscardDraft' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'DiscardDraft' that enters 'DiscardDraft' at its commit. The act is not stored — nothing to return. */
     fun discardDraftForRefuseDiscard()
 
-    /** Commit ONE new 'ClearDrafts' that enters 'ClearDrafts' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ClearDrafts' that enters 'ClearDrafts' at its commit. The act is not stored — nothing to return. */
     fun clearDrafts()
 
-    /** Commit ONE new 'RetireSeller' that enters 'RetireSeller' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RetireSeller' that enters 'RetireSeller' at its commit. The act is not stored — nothing to return. */
     fun retireSeller()
 
     /** Bring ONE subject into 'Seller' without ticking 'Nightly'; return the subject. */
     fun sellerForSweepRetiringDrafts(): Seller
 
-    /** Commit ONE new 'SettlePayout' that enters 'SettlePayout' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SettlePayout' that enters 'SettlePayout' at its commit. The act is not stored — nothing to return. */
     fun settlePayout()
 
-    /** Commit ONE new 'CloseAccount' that enters 'CloseAccount' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CloseAccount' that enters 'CloseAccount' at its commit. The act is not stored — nothing to return. */
     fun closeAccount()
 
-    /** Commit ONE new 'HandOverAndClose' that enters 'HandOverAndClose' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'HandOverAndClose' that enters 'HandOverAndClose' at its commit. The act is not stored — nothing to return. */
     fun handOverAndClose()
 
     /** Perform the commit(s) that make ONE new subject enter 'OrphanedListing'; return the subject. */

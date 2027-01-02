@@ -64,7 +64,7 @@ class ApprovedGreenhouseRequestSpec : SpecSupport() {
     @Test
     fun `ApproveGreenhouseTrial - a new ApprovedGreenhouseRequest produces a GreenhouseTrial`() {
         val beforeGreenhouseTrial = count("GreenhouseTrial")
-        // given: a 'RequestGreenhouseTrial' committed entering 'ApprovedGreenhouseRequest' — transient: the act is not kept
+        // given: a 'RequestGreenhouseTrial' committed entering 'ApprovedGreenhouseRequest' — the act is not stored
         givens.approvedGreenhouseRequest()
         assertEquals(beforeGreenhouseTrial + 1, count("GreenhouseTrial"), "rule ApproveGreenhouseTrial: one 'GreenhouseTrial' per firing")
     }
@@ -83,7 +83,7 @@ class ApprovedGreenhouseRequestSpec : SpecSupport() {
     @Test
     fun `ApplyCorrection - a new ApplicableCorrection produces an ObservationCorrection`() {
         val beforeObservationCorrection = count("ObservationCorrection")
-        // given: a 'CorrectObservation' committed entering 'ApplicableCorrection' — transient: the act is not kept
+        // given: a 'CorrectObservation' committed entering 'ApplicableCorrection' — the act is not stored
         givens.applicableCorrection()
         assertEquals(beforeObservationCorrection + 1, count("ObservationCorrection"), "rule ApplyCorrection: one 'ObservationCorrection' per firing")
     }
@@ -91,7 +91,7 @@ class ApprovedGreenhouseRequestSpec : SpecSupport() {
     @Test
     fun `RefuseCorrection - a new RefusedCorrection produces a CorrectionRefusal`() {
         val beforeCorrectionRefusal = count("CorrectionRefusal")
-        // given: a 'CorrectObservation' committed entering 'RefusedCorrection' — transient: the act is not kept
+        // given: a 'CorrectObservation' committed entering 'RefusedCorrection' — the act is not stored
         givens.refusedCorrection()
         assertEquals(beforeCorrectionRefusal + 1, count("CorrectionRefusal"), "rule RefuseCorrection: one 'CorrectionRefusal' per firing")
     }
@@ -99,7 +99,7 @@ class ApprovedGreenhouseRequestSpec : SpecSupport() {
     @Test
     fun `ApplyVoid - a new ApplicableVoid produces a VoidRecord`() {
         val beforeVoidRecord = count("VoidRecord")
-        // given: a 'VoidObservation' committed entering 'ApplicableVoid' — transient: the act is not kept
+        // given: a 'VoidObservation' committed entering 'ApplicableVoid' — the act is not stored
         givens.applicableVoid()
         assertEquals(beforeVoidRecord + 1, count("VoidRecord"), "rule ApplyVoid: one 'VoidRecord' per firing")
     }
@@ -107,21 +107,21 @@ class ApprovedGreenhouseRequestSpec : SpecSupport() {
     @Test
     fun `RefuseVoid - a new RefusedVoid produces a VoidRefusal`() {
         val beforeVoidRefusal = count("VoidRefusal")
-        // given: a 'VoidObservation' committed entering 'RefusedVoid' — transient: the act is not kept
+        // given: a 'VoidObservation' committed entering 'RefusedVoid' — the act is not stored
         givens.refusedVoid()
         assertEquals(beforeVoidRefusal + 1, count("VoidRefusal"), "rule RefuseVoid: one 'VoidRefusal' per firing")
     }
 
     @Test
     fun `ApplyMove - a new ApplicableMove sets plot bench`() {
-        // given: a 'MovePlot' committed entering 'ApplicableMove' — transient: the act is not kept
+        // given: a 'MovePlot' committed entering 'ApplicableMove' — the act is not stored
         givens.applicableMove()
     }
 
     @Test
     fun `RefuseMove - a new RefusedMove produces a MoveRefusal`() {
         val beforeMoveRefusal = count("MoveRefusal")
-        // given: a 'MovePlot' committed entering 'RefusedMove' — transient: the act is not kept
+        // given: a 'MovePlot' committed entering 'RefusedMove' — the act is not stored
         givens.refusedMove()
         assertEquals(beforeMoveRefusal + 1, count("MoveRefusal"), "rule RefuseMove: one 'MoveRefusal' per firing")
     }

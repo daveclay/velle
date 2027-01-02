@@ -23,31 +23,31 @@ interface RequiredGivens {
     /** Perform the commit that takes [labExperiment] out of 'HitExperiment'. */
     fun exitHitExperiment(labExperiment: LabExperiment)
 
-    /** Commit ONE new 'RequestGreenhouseTrial' that enters 'ApprovedGreenhouseRequest' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RequestGreenhouseTrial' that enters 'ApprovedGreenhouseRequest' at its commit. The act is not stored — nothing to return. */
     fun approvedGreenhouseRequest()
 
     /** Perform the commit(s) that make ONE new subject enter 'CompleteTrial'; return the subject. */
     fun greenhouseTrialForRecordGreenhouseResult(): GreenhouseTrial
 
-    /** Commit ONE new 'CorrectObservation' that enters 'ApplicableCorrection' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CorrectObservation' that enters 'ApplicableCorrection' at its commit. The act is not stored — nothing to return. */
     fun applicableCorrection()
 
-    /** Commit ONE new 'CorrectObservation' that enters 'RefusedCorrection' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CorrectObservation' that enters 'RefusedCorrection' at its commit. The act is not stored — nothing to return. */
     fun refusedCorrection()
 
-    /** Commit ONE new 'VoidObservation' that enters 'ApplicableVoid' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'VoidObservation' that enters 'ApplicableVoid' at its commit. The act is not stored — nothing to return. */
     fun applicableVoid()
 
-    /** Commit ONE new 'VoidObservation' that enters 'RefusedVoid' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'VoidObservation' that enters 'RefusedVoid' at its commit. The act is not stored — nothing to return. */
     fun refusedVoid()
 
-    /** Commit ONE new 'MovePlot' that enters 'ApplicableMove' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'MovePlot' that enters 'ApplicableMove' at its commit. The act is not stored — nothing to return. */
     fun applicableMove()
 
-    /** Commit ONE new 'MovePlot' that enters 'RefusedMove' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'MovePlot' that enters 'RefusedMove' at its commit. The act is not stored — nothing to return. */
     fun refusedMove()
 
-    /** Commit ONE new 'RequestGreenhouseTrial' that enters 'RefusedGreenhouseRequest' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RequestGreenhouseTrial' that enters 'RefusedGreenhouseRequest' at its commit. The act is not stored — nothing to return. */
     fun refusedGreenhouseRequest()
 
     /** Perform the commit(s) that make ONE new subject enter 'OutOfBand'; return the subject. */
@@ -59,19 +59,19 @@ interface RequiredGivens {
     /** Bring ONE subject into 'SilentGreenhouse' without ticking 'Hourly'; return the subject. */
     fun greenhouseForRaiseSensorAlert(): Greenhouse
 
-    /** Commit ONE new 'RequestFieldTrial' that enters 'ApprovedFieldRequest' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RequestFieldTrial' that enters 'ApprovedFieldRequest' at its commit. The act is not stored — nothing to return. */
     fun approvedFieldRequest()
 
     /** Perform the commit(s) that make ONE new subject enter 'HaltedTrial'; return the subject. */
     fun fieldTrialForNoticeHalt(): FieldTrial
 
-    /** Commit ONE new 'RequestFieldTrial' that enters 'RefusedFieldRequest' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RequestFieldTrial' that enters 'RefusedFieldRequest' at its commit. The act is not stored — nothing to return. */
     fun refusedFieldRequest()
 
-    /** Commit ONE new 'PlantTrial' that enters 'PlantTrial' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'PlantTrial' that enters 'PlantTrial' at its commit. The act is not stored — nothing to return. */
     fun plantTrial()
 
-    /** Commit ONE new 'ApplyTreatment' that enters 'ApplyTreatment' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ApplyTreatment' that enters 'ApplyTreatment' at its commit. The act is not stored — nothing to return. */
     fun applyTreatment()
 
     /** Perform the commit(s) that make ONE new subject enter 'WashedOffApplication'; return the subject. */
@@ -80,16 +80,16 @@ interface RequiredGivens {
     /** Bring ONE subject into 'OverdueTask' without ticking 'Daily'; return the subject. */
     fun collectionTaskForRemindTask(): CollectionTask
 
-    /** Commit ONE new 'RescheduleTask' that enters 'ApplicableReschedule' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RescheduleTask' that enters 'ApplicableReschedule' at its commit. The act is not stored — nothing to return. */
     fun applicableReschedule()
 
-    /** Commit ONE new 'RescheduleTask' that enters 'RefusedReschedule' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RescheduleTask' that enters 'RefusedReschedule' at its commit. The act is not stored — nothing to return. */
     fun refusedReschedule()
 
-    /** Commit ONE new 'CancelTask' that enters 'ApplicableCancel' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CancelTask' that enters 'ApplicableCancel' at its commit. The act is not stored — nothing to return. */
     fun applicableCancel()
 
-    /** Commit ONE new 'CancelTask' that enters 'RefusedCancel' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CancelTask' that enters 'RefusedCancel' at its commit. The act is not stored — nothing to return. */
     fun refusedCancel()
 
     /** Provide any committed 'Assay'; return it. */

@@ -14,7 +14,7 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'CreateNote' that enters 'CreateNote' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CreateNote' that enters 'CreateNote' at its commit. The act is not stored — nothing to return. */
     fun createNote()
 
     /** Perform the commit(s) that make ONE new subject enter 'ApplicableBareEdit'; return the subject. */
@@ -29,18 +29,18 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'RefusedSafeEdit'; return the subject. */
     fun refusedSafeEdit(): SafeEdit
 
-    /** Commit ONE new 'TransientEdit' that enters 'ApplicableTransientEdit' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'TransientEdit' that enters 'ApplicableTransientEdit' at its commit. The act is not stored — nothing to return. */
     fun applicableTransientEdit()
 
-    /** Commit ONE new 'TransientEdit' that enters 'RefusedTransientEdit' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'TransientEdit' that enters 'RefusedTransientEdit' at its commit. The act is not stored — nothing to return. */
     fun refusedTransientEdit()
 
-    /** Commit ONE new 'LockNote' that enters 'LockNote' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'LockNote' that enters 'LockNote' at its commit. The act is not stored — nothing to return. */
     fun lockNote()
 
-    /** Commit ONE new 'UnlockNote' that enters 'UnlockNote' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'UnlockNote' that enters 'UnlockNote' at its commit. The act is not stored — nothing to return. */
     fun unlockNote()
 
-    /** Commit ONE new 'RenameText' that enters 'RenameText' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RenameText' that enters 'RenameText' at its commit. The act is not stored — nothing to return. */
     fun renameText()
 }

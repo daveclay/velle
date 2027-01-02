@@ -2971,7 +2971,7 @@ class PharmacySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 --     refinement, and a nested `exists` over the drug's interaction view
 --   · who may do what — the actor an act is committed by, declared in its
 --     header (`by LicensedPharmacist`, `by Staff as filledBy`), the role gate
---     the header states, and constraints on the transient act reading the actor:
+--     the header states, and constraints on the act reading the actor:
 --     only a licensed pharmacist verifies, nobody verifies their own
 --     controlled fill, nobody fills from an expired or quarantined lot;
 --     who may see what — a spec-wide `visible to Staff`, and the claims
@@ -3032,7 +3032,7 @@ shape Staff {
     role: Role
 }
 
-transient act HireStaff by Administrator {
+act HireStaff by Administrator {
     name: text
     email: text
     identityId: text
@@ -3052,8 +3052,8 @@ shape Administrator = Staff where role == "admin"
 -- velle: a time-dependent refinement (`today`) consulted by a boundary
 -- refusal and by a daily reminder sweep; two people on one act — the
 -- pharmacist is a field the administrator names, the administrator is the
--- actor, stored on this durable act as `actor` with no field declared
-act LicenceRenewal by Administrator {
+-- actor, stored on this stored act as `actor` with no field declared
+shape LicenceRenewal as act by Administrator {
     pharmacist: one Staff
     licenceNumber: text
     expiresOn: Date
@@ -3081,7 +3081,7 @@ rule RemindLicence
 
 -- ── Drugs, ingredients, interactions, prices ─────────────────────────────────
 
-act Ingredient {
+shape Ingredient as act {
     name: text
 }
 
@@ -3091,7 +3091,7 @@ act Ingredient {
 -- velle: a declared `many` edge set (ingredients); stock on hand and the
 -- unit price are derivations, below; the reorder point is the one field an
 -- administrator's or a pharmacist's act changes in place
-act Drug {
+shape Drug as act {
     name: text
     strength: text
     form: text
@@ -3119,7 +3119,7 @@ shape LowStock    = Drug where onHand < reorderPoint
 -- formula so the fact is found from either side
 Severity is one of "major", "moderate"
 
-act Interaction {
+shape Interaction as act {
     drugA: one Drug
     drugB: one Drug
     severity: Severity
@@ -3133,7 +3133,7 @@ never (Interaction where drugA == drugB)
 -- velle: the ledger pattern (Reference §12) ordered by a business date rather
 -- than a commit timestamp, read through `today`; the date is a key per drug,
 -- `unique (drug, effectiveOn)` (Reference §21, "Keys"), so the selector discriminates
-act PriceChange {
+shape PriceChange as act {
     drug: one Drug
     effectiveOn: Date
     unitPrice: decimal
@@ -3150,7 +3150,7 @@ shape EffectivePrice = PriceChange where effectiveOn <= today {
     undeletable
 }
 
-transient act WithdrawPriceChange by Administrator {
+act WithdrawPriceChange by Administrator {
     priceChange: one PriceChange
     reason: text
 }
@@ -3199,7 +3199,7 @@ rule RefuseWithdrawal when RefusedWithdrawal {
 -- the rule, at the end of the commit (checks V10)
 -- velle: a two-role gate stays a body requirement over the actor; the
 -- header names the shape every committer belongs to
-transient act SetReorderPoint by Staff {
+act SetReorderPoint by Staff {
     drug: one Drug
     reorderPoint: integer
 }
@@ -3220,7 +3220,7 @@ rule ApplyReorderPoint when SetReorderPoint {
 -- velle: a derivation over a refinement-filtered inverse (`fills where
 -- ConsumingFill`) and a plain inverse; the purchase order reference is
 -- optional, so a cancelled order's lots are never a problem
-act StockLot {
+shape StockLot as act {
     drug: one Drug
     lotNumber: text
     expiresOn: Date
@@ -3248,10 +3248,10 @@ shape UsableLot      = StockLot where expiresOn >= today and onHand > 0 and
 
 -- A technician counts a lot. If the count matches, the match is on record;
 -- if not, the difference is an adjustment the lot's balance reads.
--- velle: a transient act partitioned on a comparison against a derived
+-- velle: an act that is not stored partitioned on a comparison against a derived
 -- value, with the complement spelled `not (...)` for V18; the body reads the
 -- balance as it stood before the adjustment landed
-transient act CountLot by Staff {
+act CountLot by Staff {
     lot: one StockLot
     counted: integer
 }
@@ -3303,7 +3303,7 @@ rule QuarantineExpired when (ExpiredLot where onHand > 0 and not exists Quaranti
     Quarantine from { lot: this, reason: "expired" }
 }
 
-act Recall {
+shape Recall as act {
     lot: one StockLot
     reference: text
     issuedOn: Date
@@ -3351,7 +3351,7 @@ rule Reorder when (LowStock where not exists OpenPurchaseOrder for this) on Nigh
 
 -- ── Patients, prescribers, insurance ─────────────────────────────────────────
 
-act InsurancePlan {
+shape InsurancePlan as act {
     name: text
     coversControlled: boolean
 }
@@ -3360,7 +3360,7 @@ act InsurancePlan {
 -- velle: a declared `many` edge set that two acts below replace or extend;
 -- `prescriptions` is a derived view two hops long, since a prescription
 -- reaches its patient through the prescriber's order
-act Patient {
+shape Patient as act {
     name: text
     birthDate: Date
     phone: text
@@ -3369,7 +3369,7 @@ act Patient {
     prescriptions: many Prescription = (Prescription where order.patient == this)
 }
 
-act Prescriber {
+shape Prescriber as act {
     name: text
     deaNumber: text
     fax: text
@@ -3378,7 +3378,7 @@ act Prescriber {
 -- A patient reports their allergies afresh, or adds one.
 -- velle: whole-set replacement and `+` union on a declared `many`; two
 -- writers of one field whose triggers never coincide (checks V1)
-transient act SetAllergies {
+act SetAllergies {
     patient: one Patient
     allergies: many Ingredient
 }
@@ -3387,7 +3387,7 @@ rule ApplyAllergies when SetAllergies {
     this.patient.allergies = this.allergies
 }
 
-transient act AddAllergy {
+act AddAllergy {
     patient: one Patient
     ingredient: one Ingredient
 }
@@ -3417,17 +3417,17 @@ shape Notice {
 -- the whole order away, and the prescriber is told to resend.
 -- velle: the exposure closure (`act ... with`); the part's back-reference
 -- is language-populated; a refusal rolls back container and parts together
-act PrescriberOrder by Staff as enteredBy {
+shape PrescriberOrder as act by Staff as enteredBy {
     prescriber: one Prescriber
     patient: one Patient
     writtenOn: Date
 } with prescriptions
 
 -- velle: "an order is never written in the future" is not written here. On
--- this persistent act it would be a constraint reading the clock, which
+-- this stored act it would be a constraint reading the clock, which
 -- checks.md V30 refuses: the books could age into a constraint with no act
--- to refuse. The spelling that reads the clock once, at the request, is a
--- transient request answered by a record, and this order is its own record,
+-- to refuse. The spelling that reads the clock once, when the act arrives, is an
+-- act answered by a record, and this order is its own record,
 -- carrying its closure; the sentence belongs to the system that sends it.
 
 -- A prescription: a drug, a quantity, how many refills the prescriber
@@ -3461,7 +3461,7 @@ never (Prescription where drug is Controlled and refillsAuthorized > 5)
 
 -- The prescriber who wrote a prescription may discontinue it.
 -- velle: identity inequality between two paths in a constraint
-act Discontinuation {
+shape Discontinuation as act {
     prescription: one Prescription
     prescriber: one Prescriber
     reason: text
@@ -3491,7 +3491,7 @@ shape FilledPrescription = Prescription where fills is not empty {
 -- velle: the writer partitioned on the freeze's syntactic complement (checks V5);
 -- the constraint on the transient correction act is what proves the corrected quantity keeps
 -- `never (Prescription where quantity <= 0)` (checks V10)
-transient act CorrectEntry by Staff {
+act CorrectEntry by Staff {
     prescription: one Prescription
     directions: text
     quantity: integer
@@ -3521,7 +3521,7 @@ rule RefuseCorrection when RefusedCorrection {
 -- velle: reversal as data (Reference §22, "Reversal") where a `delete` would
 -- have to resolve every required reference (checks V24); the void is
 -- refused on record once the prescription has been filled
-transient act VoidEntry by Pharmacist {
+act VoidEntry by Pharmacist {
     prescription: one Prescription
     reason: text
 }
@@ -3570,7 +3570,7 @@ shape InteractionConflict = Prescription where
             exists (this.drug.interactions where drugA == other.drug or drugB == other.drug))
 
 -- A pharmacist may override a conflict with a justification on record.
-act ConflictOverride by Pharmacist {
+shape ConflictOverride as act by Pharmacist {
     prescription: one Prescription
     justification: text
 }
@@ -3634,13 +3634,13 @@ shape MultiplePrescribers = Patient where
 -- the shelf as it stands — and answered on record. The lot's own
 -- constraint, `never (StockLot where onHand < 0)`, is what the partition
 -- keeps.
--- velle: constraints on a transient act (`requires` and `never` over the transient act) beside a constraint on the
+-- velle: constraints on an act that is not stored (`requires` and `never` over the act) beside a constraint on the
 -- record it produces, beside a rejection-as-data partition on one act whose
 -- two sides are a derived boolean and its negation (checks V18's complement
 -- slice); the correlation key lets the counter find the answer
 -- velle: `as filledBy` gives the actor the business name the fill record
 -- and its constraints read it by
-transient act FillPrescription by Staff as filledBy {
+act FillPrescription by Staff as filledBy {
     requestKey: text
     prescription: one Prescription
     lot: one StockLot
@@ -3661,8 +3661,8 @@ Fill requires fillNumber == count(prescription.fills where fillNumber <= this.fi
 
 -- A controlled fill needs a clear monitoring-programme check by a pharmacist
 -- within the last day.
--- velle: a windowed `exists` over `now` inside a constraint on a transient act
-act MonitoringCheck by Pharmacist {
+-- velle: a windowed `exists` over `now` inside a constraint on an act that is not stored
+shape MonitoringCheck as act by Pharmacist {
     prescription: one Prescription
     checkedAt: DateTime
     cleared: boolean
@@ -3749,7 +3749,7 @@ rule LogControlled when (Fill where lot.drug is Controlled) {
 -- an identity comparison between the actor and the fill's field
 Verdict is one of "approved", "rejected"
 
-transient act VerifyFill by LicensedPharmacist {
+act VerifyFill by LicensedPharmacist {
     fill: one Fill
     outcome: Verdict
     note: text
@@ -3783,7 +3783,7 @@ shape ConsumingFill = Fill where this is not RejectedFill and not exists ReturnT
 
 -- A first fill, or any fill of a drug that needs it, is counselled by a
 -- pharmacist before it is handed over.
-act Counselling by Pharmacist {
+shape Counselling as act by Pharmacist {
     fill: one Fill
     notes: text
 }
@@ -3838,7 +3838,7 @@ rule RecordCounterExit when leaving ReadyForPickup {
 -- pickup itself ends that membership, so the constraint would read its own
 -- consequence at the settled transaction. Its stable parts are spelled out,
 -- and "collected once" is a key on the pickup record (Reference §21, "Keys").
-transient act PickUp {
+act PickUp {
     fill: one Fill
     collectedBy: text
     amountPaid: decimal
@@ -3876,7 +3876,7 @@ rule AlertCounter when (ReadyForPickup where prescription is AllergyConflict and
 
 -- A patient asks for a refill. An active prescription queues work for the
 -- technicians; anything else is refused on record, with the reason.
-transient act RequestRefill {
+act RequestRefill {
     requestKey: text
     prescription: one Prescription
 }
@@ -3952,11 +3952,11 @@ rule NagRefillTask
 -- old and no refill work is open.
 -- velle: enrolment as paired records (simple unordered pairing, Reference §22);
 -- `is some` narrowing licensing `.`-free comparison on an optional date
-act AutoRefillEnrolment {
+shape AutoRefillEnrolment as act {
     prescription: one Prescription
 }
 
-act AutoRefillCancellation {
+shape AutoRefillCancellation as act {
     prescription: one Prescription
 }
 
@@ -4010,7 +4010,7 @@ rule SubmitClaim when (InsuredFill where not exists Claim for this) {
 
 ClaimOutcome is one of "paid", "rejected"
 
-transient act Adjudication {
+act Adjudication {
     claim: one Claim
     outcome: ClaimOutcome
     paidAmount: decimal

@@ -41,14 +41,14 @@ class FilledPrescriptionSpec : SpecSupport() {
 
     @Test
     fun `ApplyCorrection - a new ApplicableCorrection sets prescription directions and prescription quantity`() {
-        // given: a 'CorrectEntry' committed entering 'ApplicableCorrection' — transient: the act is not kept
+        // given: a 'CorrectEntry' committed entering 'ApplicableCorrection' — the act is not stored
         givens.applicableCorrection()
     }
 
     @Test
     fun `RefuseCorrection - a new RefusedCorrection produces a CorrectionRefusal`() {
         val beforeCorrectionRefusal = count("CorrectionRefusal")
-        // given: a 'CorrectEntry' committed entering 'RefusedCorrection' — transient: the act is not kept
+        // given: a 'CorrectEntry' committed entering 'RefusedCorrection' — the act is not stored
         givens.refusedCorrection()
         assertEquals(beforeCorrectionRefusal + 1, count("CorrectionRefusal"), "rule RefuseCorrection: one 'CorrectionRefusal' per firing")
     }
@@ -56,7 +56,7 @@ class FilledPrescriptionSpec : SpecSupport() {
     @Test
     fun `ApplyVoid - a new ApplicableVoid produces an EntryVoid`() {
         val beforeEntryVoid = count("EntryVoid")
-        // given: a 'VoidEntry' committed entering 'ApplicableVoid' — transient: the act is not kept
+        // given: a 'VoidEntry' committed entering 'ApplicableVoid' — the act is not stored
         givens.applicableVoid()
         assertEquals(beforeEntryVoid + 1, count("EntryVoid"), "rule ApplyVoid: one 'EntryVoid' per firing")
     }
@@ -64,7 +64,7 @@ class FilledPrescriptionSpec : SpecSupport() {
     @Test
     fun `RefuseVoid - a new RefusedVoid produces a VoidRefusal`() {
         val beforeVoidRefusal = count("VoidRefusal")
-        // given: a 'VoidEntry' committed entering 'RefusedVoid' — transient: the act is not kept
+        // given: a 'VoidEntry' committed entering 'RefusedVoid' — the act is not stored
         givens.refusedVoid()
         assertEquals(beforeVoidRefusal + 1, count("VoidRefusal"), "rule RefuseVoid: one 'VoidRefusal' per firing")
     }

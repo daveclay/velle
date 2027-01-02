@@ -17,7 +17,7 @@ class BookNowSpec : SpecSupport() {
     @Test
     fun `Book - a new BookNow produces a Booking`() {
         val beforeBooking = count("Booking")
-        // given: a 'BookNow' committed entering 'BookNow' — transient: the act is not kept
+        // given: a 'BookNow' committed entering 'BookNow' — the act is not stored
         givens.bookNow()
         assertEquals(beforeBooking + 1, count("Booking"), "rule Book: one 'Booking' per firing")
     }

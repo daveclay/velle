@@ -16,7 +16,7 @@ class NoteSpec : SpecSupport() {
 
     @Test
     fun `ApplyNote - a new Note sets student notes`() {
-        // given: a 'Note' committed entering 'Note' — transient: the act is not kept
+        // given: a 'Note' committed entering 'Note' — the act is not stored
         givens.note()
     }
 }

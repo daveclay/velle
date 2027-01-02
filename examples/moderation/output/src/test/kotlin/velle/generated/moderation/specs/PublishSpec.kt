@@ -16,7 +16,7 @@ class PublishSpec : SpecSupport() {
 
     @Test
     fun `ApplyPublish - a new Publish sets listing isDraft`() {
-        // given: a 'Publish' committed entering 'Publish' — transient: the act is not kept
+        // given: a 'Publish' committed entering 'Publish' — the act is not stored
         givens.publish()
     }
 }

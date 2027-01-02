@@ -19,7 +19,7 @@ class PlantTrialSpec : SpecSupport() {
     @Test
     fun `RecordPlanting - a new PlantTrial produces a Planting`() {
         val beforePlanting = count("Planting")
-        // given: a 'PlantTrial' committed entering 'PlantTrial' — transient: the act is not kept
+        // given: a 'PlantTrial' committed entering 'PlantTrial' — the act is not stored
         givens.plantTrial()
         assertEquals(beforePlanting + 1, count("Planting"), "rule RecordPlanting: one 'Planting' per firing")
     }

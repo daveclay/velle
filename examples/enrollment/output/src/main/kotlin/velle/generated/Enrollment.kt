@@ -223,13 +223,13 @@ class EnrollmentSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
 -- assignment through a one-to-many, derived collection views (the renamed inverse),
 -- and the boundary's duplicate refusal.
 
-act Advisor {
+shape Advisor as act {
     name: text
     -- the renamed-inverse spelling: a derived collection view over the declared side
     advisees: many Student = (Student where advisor == this)
 }
 
-act Course {
+shape Course as act {
     title: text
     capacity: integer
     term: duration                    -- how long the course runs (§5, `duration`)
@@ -238,7 +238,7 @@ act Course {
     syllabus: bytes?                  -- a document the system stores and hands back (§5, `bytes`)
 }
 
-act Student {
+shape Student as act {
     name: text
     advisor: one Advisor?             -- declared side of a one-to-many (child pointer)
     tags: many text                   -- owned collection of values; the committer
@@ -257,7 +257,7 @@ shape ShortCourse = Course where term < 4 weeks
 shape EarlyCourse = Course where startsAt < "09:00"
 
 -- whole-set replacement: the edge set becomes exactly the committed reference set
-transient act SetEnrollment {
+act SetEnrollment {
     student: one Student
     courses: many Course
 }
@@ -267,7 +267,7 @@ rule ApplyEnrollmentSet when SetEnrollment {
 }
 
 -- incremental edits: `+` union and `-` removal (set semantics: quiet edge cases)
-transient act Enroll {
+act Enroll {
     student: one Student
     course: one Course
 }
@@ -276,7 +276,7 @@ rule ApplyEnroll when Enroll {
     this.student.courses = this.student.courses + this.course
 }
 
-transient act Drop {
+act Drop {
     student: one Student
     course: one Course
 }
@@ -285,7 +285,7 @@ rule ApplyDrop when Drop {
     this.student.courses = this.student.courses - this.course
 }
 
-transient act Tag {
+act Tag {
     student: one Student
     tag: text
 }
@@ -295,7 +295,7 @@ rule ApplyTag when Tag {
 }
 
 -- a `many` that tolerates duplication appends on `+`: the same note twice is two notes
-transient act Note {
+act Note {
     student: one Student
     note: text
 }
@@ -306,7 +306,7 @@ rule ApplyNote when Note {
 
 -- fan-out assignment: the act's collection selects the children; one write per
 -- member of the stored pointer (`this.students.advisor`), one hop only
-transient act AssignAdvisor {
+act AssignAdvisor {
     advisor: one Advisor
     students: many Student
 }

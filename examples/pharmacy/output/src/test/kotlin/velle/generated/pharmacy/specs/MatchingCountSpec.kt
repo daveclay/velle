@@ -21,7 +21,7 @@ class MatchingCountSpec : SpecSupport() {
     @Test
     fun `ConfirmCount - a new MatchingCount produces a CountConfirmation`() {
         val beforeCountConfirmation = count("CountConfirmation")
-        // given: a 'CountLot' committed entering 'MatchingCount' — transient: the act is not kept
+        // given: a 'CountLot' committed entering 'MatchingCount' — the act is not stored
         givens.matchingCount()
         assertEquals(beforeCountConfirmation + 1, count("CountConfirmation"), "rule ConfirmCount: one 'CountConfirmation' per firing")
     }

@@ -14,21 +14,21 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'SetEnrollment' that enters 'SetEnrollment' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SetEnrollment' that enters 'SetEnrollment' at its commit. The act is not stored — nothing to return. */
     fun setEnrollment()
 
-    /** Commit ONE new 'Enroll' that enters 'Enroll' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Enroll' that enters 'Enroll' at its commit. The act is not stored — nothing to return. */
     fun enroll()
 
-    /** Commit ONE new 'Drop' that enters 'Drop' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Drop' that enters 'Drop' at its commit. The act is not stored — nothing to return. */
     fun drop()
 
-    /** Commit ONE new 'Tag' that enters 'Tag' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Tag' that enters 'Tag' at its commit. The act is not stored — nothing to return. */
     fun tag()
 
-    /** Commit ONE new 'Note' that enters 'Note' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Note' that enters 'Note' at its commit. The act is not stored — nothing to return. */
     fun note()
 
-    /** Commit ONE new 'AssignAdvisor' that enters 'AssignAdvisor' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'AssignAdvisor' that enters 'AssignAdvisor' at its commit. The act is not stored — nothing to return. */
     fun assignAdvisor()
 }

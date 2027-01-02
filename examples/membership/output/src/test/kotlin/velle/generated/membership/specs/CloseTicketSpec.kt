@@ -17,7 +17,7 @@ class CloseTicketSpec : SpecSupport() {
     @Test
     fun `RecordTicketClosure - a new CloseTicket produces a TicketClosure`() {
         val beforeTicketClosure = count("TicketClosure")
-        // given: a 'CloseTicket' committed entering 'CloseTicket' — transient: the act is not kept
+        // given: a 'CloseTicket' committed entering 'CloseTicket' — the act is not stored
         givens.closeTicket()
         assertEquals(beforeTicketClosure + 1, count("TicketClosure"), "rule RecordTicketClosure: one 'TicketClosure' per firing")
     }

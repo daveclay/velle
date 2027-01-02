@@ -27,7 +27,7 @@ class ApprovedFieldRequestSpec : SpecSupport() {
     @Test
     fun `ApproveFieldTrial - a new ApprovedFieldRequest produces a FieldTrial`() {
         val beforeFieldTrial = count("FieldTrial")
-        // given: a 'RequestFieldTrial' committed entering 'ApprovedFieldRequest' — transient: the act is not kept
+        // given: a 'RequestFieldTrial' committed entering 'ApprovedFieldRequest' — the act is not stored
         givens.approvedFieldRequest()
         assertEquals(beforeFieldTrial + 1, count("FieldTrial"), "rule ApproveFieldTrial: one 'FieldTrial' per firing")
     }

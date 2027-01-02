@@ -14,15 +14,15 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'AssignVendor' that enters 'AssignVendor' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'AssignVendor' that enters 'AssignVendor' at its commit. The act is not stored — nothing to return. */
     fun assignVendor()
 
-    /** Commit ONE new 'ListProduct' that enters 'ListProduct' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ListProduct' that enters 'ListProduct' at its commit. The act is not stored — nothing to return. */
     fun listProduct()
 
     /** Perform the commit(s) that make ONE new subject enter 'ThinMargin'; return the subject. */
     fun productForFlagThinMargin(): Product
 
-    /** Commit ONE new 'ChangePrice' that enters 'ChangePrice' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'ChangePrice' that enters 'ChangePrice' at its commit. The act is not stored — nothing to return. */
     fun changePrice()
 }

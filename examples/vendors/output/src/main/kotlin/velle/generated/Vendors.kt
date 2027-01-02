@@ -273,7 +273,7 @@ shape VendorAssignment {
     vendor: one Vendor
 }
 
-transient act AssignVendor by Administrator {
+act AssignVendor by Administrator {
     staff: one Staff
     vendor: one Vendor
 }
@@ -308,7 +308,7 @@ shape Product {
 
 shape ThinMargin = Product where margin < 1.00
 
-transient act ListProduct by Administrator {
+act ListProduct by Administrator {
     vendor: one Vendor
     name: text
     price: decimal
@@ -324,7 +324,7 @@ rule RecordProduct when ListProduct {
 -- velle: the gate reads the actor through the data graph (`this.actor` inside
 -- the nested `where`, where bare names resolve against the assignment); the
 -- constraint reads a cost the staff member may not see, and refuses all the same
-transient act ChangePrice by Staff {
+act ChangePrice by Staff {
     product: one Product
     price: decimal
 }

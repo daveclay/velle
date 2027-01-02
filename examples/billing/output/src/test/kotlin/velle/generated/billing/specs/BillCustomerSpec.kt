@@ -55,7 +55,7 @@ class BillCustomerSpec : SpecSupport() {
     @Test
     fun `OpenInvoice - a new BillCustomer produces an Invoice`() {
         val beforeInvoice = count("Invoice")
-        // given: a 'BillCustomer' committed entering 'BillCustomer' — transient: the act is not kept
+        // given: a 'BillCustomer' committed entering 'BillCustomer' — the act is not stored
         givens.billCustomer()
         assertEquals(beforeInvoice + 1, count("Invoice"), "rule OpenInvoice: one 'Invoice' per firing")
     }
@@ -103,14 +103,14 @@ class BillCustomerSpec : SpecSupport() {
 
     @Test
     fun `ApplyDueChange - a new ApplicableDueChange sets invoice due`() {
-        // given: a 'ChangeDueDate' committed entering 'ApplicableDueChange' — transient: the act is not kept
+        // given: a 'ChangeDueDate' committed entering 'ApplicableDueChange' — the act is not stored
         givens.applicableDueChange()
     }
 
     @Test
     fun `RecordDueChangeRefusal - a new RefusedDueChange produces a DueChangeRefusal`() {
         val beforeDueChangeRefusal = count("DueChangeRefusal")
-        // given: a 'ChangeDueDate' committed entering 'RefusedDueChange' — transient: the act is not kept
+        // given: a 'ChangeDueDate' committed entering 'RefusedDueChange' — the act is not stored
         givens.refusedDueChange()
         assertEquals(beforeDueChangeRefusal + 1, count("DueChangeRefusal"), "rule RecordDueChangeRefusal: one 'DueChangeRefusal' per firing")
     }

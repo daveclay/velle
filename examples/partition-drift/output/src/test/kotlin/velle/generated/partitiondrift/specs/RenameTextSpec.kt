@@ -16,7 +16,7 @@ class RenameTextSpec : SpecSupport() {
 
     @Test
     fun `ApplyRename - a new RenameText sets note body`() {
-        // given: a 'RenameText' committed entering 'RenameText' — transient: the act is not kept
+        // given: a 'RenameText' committed entering 'RenameText' — the act is not stored
         givens.renameText()
     }
 }

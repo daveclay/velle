@@ -57,7 +57,7 @@ class ApplicableFillSpec : SpecSupport() {
     @Test
     fun `RecordFill - a new ApplicableFill produces a Fill`() {
         val beforeFill = count("Fill")
-        // given: a 'FillPrescription' committed entering 'ApplicableFill' — transient: the act is not kept
+        // given: a 'FillPrescription' committed entering 'ApplicableFill' — the act is not stored
         givens.applicableFill()
         assertEquals(beforeFill + 1, count("Fill"), "rule RecordFill: one 'Fill' per firing")
     }

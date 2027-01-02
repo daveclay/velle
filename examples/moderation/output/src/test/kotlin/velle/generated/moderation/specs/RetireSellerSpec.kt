@@ -16,7 +16,7 @@ class RetireSellerSpec : SpecSupport() {
 
     @Test
     fun `ApplyRetire - a new RetireSeller sets seller retiring`() {
-        // given: a 'RetireSeller' committed entering 'RetireSeller' — transient: the act is not kept
+        // given: a 'RetireSeller' committed entering 'RetireSeller' — the act is not stored
         givens.retireSeller()
     }
 }

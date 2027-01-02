@@ -20,7 +20,7 @@ class SetReorderPointSpec : SpecSupport() {
 
     @Test
     fun `ApplyReorderPoint - a new SetReorderPoint sets drug reorderPoint`() {
-        // given: a 'SetReorderPoint' committed entering 'SetReorderPoint' — transient: the act is not kept
+        // given: a 'SetReorderPoint' committed entering 'SetReorderPoint' — the act is not stored
         givens.setReorderPoint()
     }
 

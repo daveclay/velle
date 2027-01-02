@@ -16,7 +16,7 @@ class RewrittenNoteSpec : SpecSupport() {
 
     @Test
     fun `RewriteNote - a new RewrittenNote sets customization note`() {
-        // given: a 'RewrittenNote' committed entering 'RewrittenNote' — transient: the act is not kept
+        // given: a 'RewrittenNote' committed entering 'RewrittenNote' — the act is not stored
         givens.rewrittenNote()
     }
 }

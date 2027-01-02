@@ -14,19 +14,19 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'HireStaff' that enters 'HireStaff' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'HireStaff' that enters 'HireStaff' at its commit. The act is not stored — nothing to return. */
     fun hireStaff()
 
     /** Bring ONE subject into 'LicenceExpiringSoon' without ticking 'Daily'; return the subject. */
     fun staffForRemindLicence(): Staff
 
-    /** Commit ONE new 'WithdrawPriceChange' that enters 'ApplicableWithdrawal' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'WithdrawPriceChange' that enters 'ApplicableWithdrawal' at its commit. The act is not stored — nothing to return. */
     fun applicableWithdrawal()
 
-    /** Commit ONE new 'WithdrawPriceChange' that enters 'RefusedWithdrawal' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'WithdrawPriceChange' that enters 'RefusedWithdrawal' at its commit. The act is not stored — nothing to return. */
     fun refusedWithdrawal()
 
-    /** Commit ONE new 'SetReorderPoint' that enters 'SetReorderPoint' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SetReorderPoint' that enters 'SetReorderPoint' at its commit. The act is not stored — nothing to return. */
     fun setReorderPoint()
 
     /** Provide any committed 'Staff' to commit 'SetReorderPoint' as; return it. */
@@ -35,10 +35,10 @@ interface RequiredGivens {
     /** Provide any committed 'Drug'; return it. */
     fun someDrug(): Drug
 
-    /** Commit ONE new 'CountLot' that enters 'MatchingCount' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CountLot' that enters 'MatchingCount' at its commit. The act is not stored — nothing to return. */
     fun matchingCount()
 
-    /** Commit ONE new 'CountLot' that enters 'DiscrepantCount' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CountLot' that enters 'DiscrepantCount' at its commit. The act is not stored — nothing to return. */
     fun discrepantCount()
 
     /** Bring ONE subject into 'ExpiredLot' without ticking 'Nightly'; return the subject. */
@@ -56,22 +56,22 @@ interface RequiredGivens {
     /** Bring ONE subject into 'LowStock' without ticking 'Nightly'; return the subject. */
     fun drugForReorder(): Drug
 
-    /** Commit ONE new 'SetAllergies' that enters 'SetAllergies' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'SetAllergies' that enters 'SetAllergies' at its commit. The act is not stored — nothing to return. */
     fun setAllergies()
 
-    /** Commit ONE new 'AddAllergy' that enters 'AddAllergy' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'AddAllergy' that enters 'AddAllergy' at its commit. The act is not stored — nothing to return. */
     fun addAllergy()
 
-    /** Commit ONE new 'CorrectEntry' that enters 'ApplicableCorrection' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CorrectEntry' that enters 'ApplicableCorrection' at its commit. The act is not stored — nothing to return. */
     fun applicableCorrection()
 
-    /** Commit ONE new 'CorrectEntry' that enters 'RefusedCorrection' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'CorrectEntry' that enters 'RefusedCorrection' at its commit. The act is not stored — nothing to return. */
     fun refusedCorrection()
 
-    /** Commit ONE new 'VoidEntry' that enters 'ApplicableVoid' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'VoidEntry' that enters 'ApplicableVoid' at its commit. The act is not stored — nothing to return. */
     fun applicableVoid()
 
-    /** Commit ONE new 'VoidEntry' that enters 'RefusedVoid' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'VoidEntry' that enters 'RefusedVoid' at its commit. The act is not stored — nothing to return. */
     fun refusedVoid()
 
     /** Perform the commit(s) that make ONE new subject enter 'AllergyConflict'; return the subject. */
@@ -80,7 +80,7 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'InteractionConflict'; return the subject. */
     fun prescriptionForAlertInteraction(): Prescription
 
-    /** Commit ONE new 'FillPrescription' that enters 'ApplicableFill' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'FillPrescription' that enters 'ApplicableFill' at its commit. The act is not stored — nothing to return. */
     fun applicableFill()
 
     /** Perform the commit(s) that make ONE new subject enter 'ReadyForPickup'; return the subject. */
@@ -101,19 +101,19 @@ interface RequiredGivens {
     /** Bring ONE subject into 'StaleClaim' without ticking 'Hourly'; return the subject. */
     fun claimForFollowUpClaim(): Claim
 
-    /** Commit ONE new 'FillPrescription' that enters 'RefusedFill' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'FillPrescription' that enters 'RefusedFill' at its commit. The act is not stored — nothing to return. */
     fun refusedFill()
 
-    /** Commit ONE new 'VerifyFill' that enters 'VerifyFill' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'VerifyFill' that enters 'VerifyFill' at its commit. The act is not stored — nothing to return. */
     fun verifyFill()
 
-    /** Commit ONE new 'PickUp' that enters 'PickUp' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'PickUp' that enters 'PickUp' at its commit. The act is not stored — nothing to return. */
     fun pickUp()
 
-    /** Commit ONE new 'RequestRefill' that enters 'ApplicableRefill' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RequestRefill' that enters 'ApplicableRefill' at its commit. The act is not stored — nothing to return. */
     fun applicableRefill()
 
-    /** Commit ONE new 'RequestRefill' that enters 'RefusedRefill' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'RequestRefill' that enters 'RefusedRefill' at its commit. The act is not stored — nothing to return. */
     fun refusedRefill()
 
     /** Bring ONE subject into 'OverdueRefillTask' without ticking 'Daily'; return the subject. */
@@ -131,7 +131,7 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'RefillRefusal'; return the subject. */
     fun refillRefusalForAskPrescriber(): RefillRefusal
 
-    /** Commit ONE new 'Adjudication' that enters 'Adjudication' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Adjudication' that enters 'Adjudication' at its commit. The act is not stored — nothing to return. */
     fun adjudication()
 
     /** Bring ONE subject into 'Controlled' without ticking 'Monthly'; return the subject. */

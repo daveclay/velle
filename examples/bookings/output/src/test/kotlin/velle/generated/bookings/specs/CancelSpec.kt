@@ -17,7 +17,7 @@ class CancelSpec : SpecSupport() {
     @Test
     fun `ApplyCancel - a new Cancel produces a Cancellation`() {
         val beforeCancellation = count("Cancellation")
-        // given: a 'Cancel' committed entering 'Cancel' — transient: the act is not kept
+        // given: a 'Cancel' committed entering 'Cancel' — the act is not stored
         givens.cancel()
         assertEquals(beforeCancellation + 1, count("Cancellation"), "rule ApplyCancel: one 'Cancellation' per firing")
     }

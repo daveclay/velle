@@ -938,12 +938,12 @@ class MembershipSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"
 -- reading the email-change ledger below. The sign-up is the input; the member
 -- record is what the service keeps, its bookkeeping fields system-maintained
 -- on the rule-created record (V21).
-act Plan {
+shape Plan as act {
     name: text
     price: decimal
 }
 
-transient act SignUp {
+act SignUp {
     name: text
     signupEmail: text
     plan: one Plan
@@ -997,7 +997,7 @@ rule SendWelcome when Member {
 -- velle: the ledger pattern — ordered by the ledger shape's sole creation
 -- timestamp, derived `email` above selects the latest; the change request is
 -- the input, the ledger entry the durable trace
-transient act ChangeEmail {
+act ChangeEmail {
     member: one Member
     newEmail: text
 }
@@ -1016,7 +1016,7 @@ rule RecordEmailChange when ChangeEmail {
 
 -- Every visit bumps the member's visit counter. The counter feeds
 -- recommendations, so a rare double-count is a shrug, not an incident.
-act Visit {
+shape Visit as act {
     member: one Member
     minutes: integer
 }
@@ -1049,7 +1049,7 @@ rule PingAnalytics when Visit tolerates loss {
 -- balance exactly once — promptly, and even if the system crashes mid-way.
 -- velle: the flag-witness guard, `after commit` with an hourly backstop; the
 -- `applied` flag is system-maintained, so it lives on the rule-created record
-transient act MakeDeposit {
+act MakeDeposit {
     member: one Member
     amount: decimal
 }
@@ -1217,14 +1217,14 @@ rule ScoreEngagement when Member on Nightly {
 -- unassigned; its contact address falls back to the shared desk until an
 -- agent picks it up. Priority is one of low, normal, high.
 -- velle: optional to-one narrowing — `?.` propagation and `is some`-licensed `.`
-act Agent {
+shape Agent as act {
     name: text
     email: text
 }
 
 Priority is one of "low", "normal", "high"
 
-transient act RaiseTicket {
+act RaiseTicket {
     member: one Member
     subject: text
     due: Date
@@ -1255,7 +1255,7 @@ rule FileTicket when RaiseTicket {
 -- velle: bare `frozen`, act-sourced captures, and the capture's last reader
 -- at `when leaving`. The close request is the input; the closure is the
 -- durable trace, carrying the commit-stamped `closedOn`.
-transient act CloseTicket {
+act CloseTicket {
     ticket: one Ticket
     closedBy: one Agent
 }
@@ -1270,7 +1270,7 @@ rule RecordTicketClosure when CloseTicket {
     TicketClosure from { ticket: ticket, closedBy: closedBy }
 }
 
-act ReopenTicket {
+shape ReopenTicket as act {
     ticket: one Ticket
 }
 
@@ -1295,11 +1295,11 @@ rule NoticeReopen when leaving ClosedTicket {
 -- told, and nothing is kept — not the request, and no refusal record either.
 -- Pure validation. (Contrast billing's due-date change, where the refusal IS
 -- a business record: which to keep is a product decision, made per act.)
--- velle: a `never` over a `transient` act — the boundary refusal is the
+-- velle: a `never` over an act that is not stored — the boundary refusal is the
 -- response, and it counts as an answer for V18's every-request-gets-a-response
 -- proof: the rule takes `ticket is not ClosedTicket`, the `never` takes its
 -- complement
-transient act AssignTicket {
+act AssignTicket {
     ticket: one Ticket
     agent: one Agent
 }

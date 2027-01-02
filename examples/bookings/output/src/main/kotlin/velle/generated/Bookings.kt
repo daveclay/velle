@@ -174,7 +174,7 @@ class BookingsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 
 -- A walk-in asks for a slot. The request is decided at its own commit and not
 -- kept: the booking is the record.
-transient act BookNow {
+act BookNow {
     slot: DateTime
     bookedFor: text
 }
@@ -209,7 +209,7 @@ rule Book when BookNow {
 -- ── Cancelling ───────────────────────────────────────────────────────────────
 
 -- The holder gives the slot back. The booking stays, marked cancelled.
-transient act Cancel {
+act Cancel {
     booking: one Booking
 }
 
@@ -228,7 +228,7 @@ rule ApplyCancel when Cancel {
 
 -- Someone who wanted a taken slot leaves a name. The entry is a record the
 -- hourly sweep reads.
-act Waitlist {
+shape Waitlist as act {
     slot: DateTime
     name: text
 }

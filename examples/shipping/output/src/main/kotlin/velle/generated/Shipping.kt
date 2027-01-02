@@ -141,7 +141,7 @@ class ShippingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 
 -- ── Orders ───────────────────────────────────────────────────────────────────
 
-act Order {
+shape Order as act {
     reference: text
 }
 
@@ -152,7 +152,7 @@ act Order {
 -- velle: the inferred inverse `cancellations` on Order (Reference §6); a named
 -- refinement over its existence, so the rejection can speak in the author's
 -- name for the state rather than in the predicate
-act Cancellation {
+shape Cancellation as act {
     order: one Order
     requestedOn: Date
 }
@@ -161,7 +161,7 @@ shape CancelledOrder = Order where exists (cancellations)
 
 -- ── Shipping ─────────────────────────────────────────────────────────────────
 
-act Shipment {
+shape Shipment as act {
     order: one Order
     shippedOn: Date
 }
@@ -173,8 +173,8 @@ shape ShippedOrder = Order where exists (shipments)
 -- ── The constraint ──────────────────────────────────────────────────────────
 
 -- A shipment is never on the books for a cancelled order.
--- velle: a `never` over a persistent act whose predicate reads
--- through `order` into another shape's records — a constraint on stored records, not a constraint on a transient act
+-- velle: a `never` over a stored act whose predicate reads
+-- through `order` into another shape's records — a constraint on stored records, not a constraint on an act that is not stored
 -- (Reference §21). It binds every transaction that would leave a Shipment in
 -- this state, whichever record the transaction touched.
 never (Shipment where order is CancelledOrder)

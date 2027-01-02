@@ -21,7 +21,7 @@ class DiscrepantCountSpec : SpecSupport() {
     @Test
     fun `AdjustCount - a new DiscrepantCount produces a StockAdjustment`() {
         val beforeStockAdjustment = count("StockAdjustment")
-        // given: a 'CountLot' committed entering 'DiscrepantCount' — transient: the act is not kept
+        // given: a 'CountLot' committed entering 'DiscrepantCount' — the act is not stored
         givens.discrepantCount()
         assertEquals(beforeStockAdjustment + 1, count("StockAdjustment"), "rule AdjustCount: one 'StockAdjustment' per firing")
     }

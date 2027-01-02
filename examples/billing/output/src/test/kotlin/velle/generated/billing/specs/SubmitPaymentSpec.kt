@@ -19,7 +19,7 @@ class SubmitPaymentSpec : SpecSupport() {
     @Test
     fun `RecordPayment - a new SubmitPayment produces a Payment`() {
         val beforePayment = count("Payment")
-        // given: a 'SubmitPayment' committed entering 'SubmitPayment' — transient: the act is not kept
+        // given: a 'SubmitPayment' committed entering 'SubmitPayment' — the act is not stored
         givens.submitPayment()
         assertEquals(beforePayment + 1, count("Payment"), "rule RecordPayment: one 'Payment' per firing")
     }

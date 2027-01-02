@@ -22,7 +22,7 @@ class DiscardDraftSpec : SpecSupport() {
     @Test
     fun `ApplyDiscard - a new DiscardDraft produces a DiscardRecord`() {
         val beforeDiscardRecord = count("DiscardRecord")
-        // given: a 'DiscardDraft' committed entering 'DiscardDraft' — transient: the act is not kept
+        // given: a 'DiscardDraft' committed entering 'DiscardDraft' — the act is not stored
         givens.discardDraftForApplyDiscard()
         assertEquals(beforeDiscardRecord + 1, count("DiscardRecord"), "rule ApplyDiscard: one 'DiscardRecord' per firing")
     }
@@ -30,7 +30,7 @@ class DiscardDraftSpec : SpecSupport() {
     @Test
     fun `RefuseDiscard - a new DiscardDraft produces a DiscardRefusal`() {
         val beforeDiscardRefusal = count("DiscardRefusal")
-        // given: a 'DiscardDraft' committed entering 'DiscardDraft' — transient: the act is not kept
+        // given: a 'DiscardDraft' committed entering 'DiscardDraft' — the act is not stored
         givens.discardDraftForRefuseDiscard()
         assertEquals(beforeDiscardRefusal + 1, count("DiscardRefusal"), "rule RefuseDiscard: one 'DiscardRefusal' per firing")
     }

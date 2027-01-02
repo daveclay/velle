@@ -20,7 +20,7 @@ class ChangePriceSpec : SpecSupport() {
 
     @Test
     fun `ApplyPrice - a new ChangePrice sets product price`() {
-        // given: a 'ChangePrice' committed entering 'ChangePrice' — transient: the act is not kept
+        // given: a 'ChangePrice' committed entering 'ChangePrice' — the act is not stored
         givens.changePrice()
     }
 }

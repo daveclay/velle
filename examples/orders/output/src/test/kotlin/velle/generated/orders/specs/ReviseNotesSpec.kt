@@ -23,14 +23,14 @@ class ReviseNotesSpec : SpecSupport() {
     @Test
     fun `RecordRevision - a new ReviseNotes produces a NoteRevision`() {
         val beforeNoteRevision = count("NoteRevision")
-        // given: a 'ReviseNotes' committed entering 'ReviseNotes' — transient: the act is not kept
+        // given: a 'ReviseNotes' committed entering 'ReviseNotes' — the act is not stored
         givens.reviseNotes()
         assertEquals(beforeNoteRevision + 1, count("NoteRevision"), "rule RecordRevision: one 'NoteRevision' per firing")
     }
 
     @Test
     fun `DropNotes - a new ReviseNotes`() {
-        // given: a 'ReviseNotes' committed entering 'ReviseNotes' — transient: the act is not kept
+        // given: a 'ReviseNotes' committed entering 'ReviseNotes' — the act is not stored
         givens.reviseNotes()
     }
 }

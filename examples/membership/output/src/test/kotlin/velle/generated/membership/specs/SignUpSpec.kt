@@ -55,7 +55,7 @@ class SignUpSpec : SpecSupport() {
     @Test
     fun `AdmitMember - a new SignUp produces a Member`() {
         val beforeMember = count("Member")
-        // given: a 'SignUp' committed entering 'SignUp' — transient: the act is not kept
+        // given: a 'SignUp' committed entering 'SignUp' — the act is not stored
         givens.signUp()
         assertEquals(beforeMember + 1, count("Member"), "rule AdmitMember: one 'Member' per firing")
     }

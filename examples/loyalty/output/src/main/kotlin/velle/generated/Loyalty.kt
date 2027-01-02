@@ -230,7 +230,7 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
 -- once, as a fact about the data, and the compiler spends that fact below:
 -- it is what proves the two promotion rules write two different people (the
 -- tier rules).
-transient act Join {
+act Join {
     name: text
     referrer: one Member?
 }
@@ -289,7 +289,7 @@ never (Member where referrer == this)
 -- the chain ends (checks.md V14); `streakAfter` as readable history; the
 -- current value as a selector read; `days(paidOn - dueBy)` reads the span
 -- between two dates as a whole number of days
-act DuesPayment {
+shape DuesPayment as act {
     member: one Member
     coveredMonth: text
     dueBy: Date
@@ -315,7 +315,7 @@ act DuesPayment {
 -- velle: the instance-aliasing discharge — two writers of one field whose
 -- target routes differ by a to-one self-hop, discharged by a spent `never`
 -- (checks.md V1/V15; OQ16's PromoteBuyer/PromoteReferrer case)
-act Purchase {
+shape Purchase as act {
     member: one Member
     amount: decimal
 }
@@ -364,7 +364,7 @@ rule ThankVip when (VipPurchase where not exists ThankYouNote for this) {
 -- effects are the hazard, same-direction effects are not).
 -- velle: same-direction sibling creations under a watched conjunctive
 -- refinement — accepted by the polarity analysis
-transient act Enrollment {
+act Enrollment {
     member: one Member
 }
 

@@ -19,7 +19,7 @@ class IssueRefundSpec : SpecSupport() {
     @Test
     fun `RecordRefund - a new IssueRefund produces a Refund`() {
         val beforeRefund = count("Refund")
-        // given: a 'IssueRefund' committed entering 'IssueRefund' — transient: the act is not kept
+        // given: a 'IssueRefund' committed entering 'IssueRefund' — the act is not stored
         givens.issueRefund()
         assertEquals(beforeRefund + 1, count("Refund"), "rule RecordRefund: one 'Refund' per firing")
     }

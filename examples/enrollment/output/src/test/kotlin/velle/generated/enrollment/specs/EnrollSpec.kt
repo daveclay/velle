@@ -16,7 +16,7 @@ class EnrollSpec : SpecSupport() {
 
     @Test
     fun `ApplyEnroll - a new Enroll sets student courses`() {
-        // given: a 'Enroll' committed entering 'Enroll' — transient: the act is not kept
+        // given: a 'Enroll' committed entering 'Enroll' — the act is not stored
         givens.enroll()
     }
 }

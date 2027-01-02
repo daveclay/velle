@@ -16,7 +16,7 @@ class DropSpec : SpecSupport() {
 
     @Test
     fun `ApplyDrop - a new Drop sets student courses`() {
-        // given: a 'Drop' committed entering 'Drop' — transient: the act is not kept
+        // given: a 'Drop' committed entering 'Drop' — the act is not stored
         givens.drop()
     }
 }

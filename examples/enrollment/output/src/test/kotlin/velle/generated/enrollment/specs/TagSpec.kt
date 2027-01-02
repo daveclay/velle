@@ -16,7 +16,7 @@ class TagSpec : SpecSupport() {
 
     @Test
     fun `ApplyTag - a new Tag sets student tags`() {
-        // given: a 'Tag' committed entering 'Tag' — transient: the act is not kept
+        // given: a 'Tag' committed entering 'Tag' — the act is not stored
         givens.tag()
     }
 }

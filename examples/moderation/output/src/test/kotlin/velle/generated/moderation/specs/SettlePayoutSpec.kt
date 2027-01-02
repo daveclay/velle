@@ -18,7 +18,7 @@ class SettlePayoutSpec : SpecSupport() {
     @Test
     fun `ApplySettle - a new SettlePayout produces a Settlement`() {
         val beforeSettlement = count("Settlement")
-        // given: a 'SettlePayout' committed entering 'SettlePayout' — transient: the act is not kept
+        // given: a 'SettlePayout' committed entering 'SettlePayout' — the act is not stored
         givens.settlePayout()
         assertEquals(beforeSettlement + 1, count("Settlement"), "rule ApplySettle: one 'Settlement' per firing")
     }

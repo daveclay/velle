@@ -16,7 +16,7 @@ class ClearDraftsSpec : SpecSupport() {
 
     @Test
     fun `ApplyClearDrafts - a new ClearDrafts`() {
-        // given: a 'ClearDrafts' committed entering 'ClearDrafts' — transient: the act is not kept
+        // given: a 'ClearDrafts' committed entering 'ClearDrafts' — the act is not stored
         givens.clearDrafts()
     }
 }

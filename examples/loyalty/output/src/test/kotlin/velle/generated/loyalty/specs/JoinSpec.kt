@@ -23,7 +23,7 @@ class JoinSpec : SpecSupport() {
     @Test
     fun `AdmitMember - a new Join produces a Member`() {
         val beforeMember = count("Member")
-        // given: a 'Join' committed entering 'Join' — transient: the act is not kept
+        // given: a 'Join' committed entering 'Join' — the act is not stored
         givens.join()
         assertEquals(beforeMember + 1, count("Member"), "rule AdmitMember: one 'Member' per firing")
     }

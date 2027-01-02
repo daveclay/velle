@@ -14,10 +14,10 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Commit ONE new 'BookNow' that enters 'BookNow' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'BookNow' that enters 'BookNow' at its commit. The act is not stored — nothing to return. */
     fun bookNow()
 
-    /** Commit ONE new 'Cancel' that enters 'Cancel' at its commit. The act is transient — nothing to return. */
+    /** Commit ONE new 'Cancel' that enters 'Cancel' at its commit. The act is not stored — nothing to return. */
     fun cancel()
 
     /** Bring ONE subject into 'Untold' without ticking 'Hourly'; return the subject. */

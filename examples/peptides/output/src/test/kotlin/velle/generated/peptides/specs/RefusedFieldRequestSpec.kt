@@ -21,7 +21,7 @@ class RefusedFieldRequestSpec : SpecSupport() {
     @Test
     fun `RefuseFieldTrial - a new RefusedFieldRequest produces a FieldRefusal`() {
         val beforeFieldRefusal = count("FieldRefusal")
-        // given: a 'RequestFieldTrial' committed entering 'RefusedFieldRequest' — transient: the act is not kept
+        // given: a 'RequestFieldTrial' committed entering 'RefusedFieldRequest' — the act is not stored
         givens.refusedFieldRequest()
         assertEquals(beforeFieldRefusal + 1, count("FieldRefusal"), "rule RefuseFieldTrial: one 'FieldRefusal' per firing")
     }
