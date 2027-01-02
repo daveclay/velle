@@ -1,27 +1,95 @@
-# OQ60 — Transient acts in practice: the specs still spelled durable, and whether transient should be the default
+# OQ60 — Which acts should Velle store?
 
-**Status:** open (2026-10-14) — two threads left over from the transient-acts decision (2026-08-10), carried in the investigation's "still open" list until it was retired; not being worked
-**In plain terms:** when the language decided that a request can be a message to the state rather than a member of it (`transient act`, Reference §4), two things were left for practice to answer. First, two example specs were written before the decision and still handle their requests the old way, by keeping the request as a record and anchoring its handling so it cannot drift; should they be rewritten as transient requests, and what does the rewrite cost? Second, the decision took "transient is opt-in, persistence is the default" as its position and said to revisit it once real specs had been written; two have, and both lean transient.
-**See:** Reference §4 "Transient acts" (the decision, C0 pinning, the correlation-key idiom) · `checks.md` V17 (isolation), V18 (totality), A4 (drift-exposed partition) · `GLOSSARY.md` (drift, handled-once act partition, anchor) · `examples/partition-drift/`, `examples/payments/payments.velle` (the anchored spelling, live) · `examples/pharmacy/pharmacy.velle`, `examples/peptides/peptides.velle` (the transient spelling, throughout) · Reference §6 "A request that is not kept, with its parts" (a transient act with parts) · OQ127 (the provenance residue)
+**Status:** opened 2026-10-14, rewritten in plain words 2027-01-01. Needs Dave's decision: D1 is decided, and D2 awaits him.
+
+**In plain terms:** an act is something a person or another system does, such as correcting an email address. Velle stores every act unless the author writes `transient act`. Several examples store an act that nobody ever looks at again, because they were written before `transient` existed.
+
+**See:** Reference §4, "Transient acts" (what `transient` does) · `wiki/Normative/checks.md` A4 (the warning about a rule on a stored act that can fire again when other data changes)
 
 ---
 
-## 1. The two specs still spelled durable
+## 1. What the examples do today
 
-`examples/partition-drift/` is the exhibit of the hazard the decision removed: a persistent act partitioned over mutable state is re-evaluated at every later change to that state, so an act handled long ago drifts between partition sides forever (a spurious refusal per flip, a stale re-fired write per flip back). `examples/payments/payments.velle` handles `ChangeShippingAddress` the pre-decision way on purpose: the request persists, and the **handled-once act partition** scopes each side to *unhandled* requests, anchored by the rule's own outcome evidence (`... where not exists AddressChangeApplication for this`). `AdvisorySweepTest` asserts that payments carries no A4 advisory under that spelling, and the glossary points at payments as where the idiom lives.
+Leaving out the edited copies of billing in `examples/billing/changes/`, the specs under `examples/` declare 91 stored acts and 59 transient ones. A stored act earns its place in one of two ways:
 
-The investigation's plan was to respell both under the transient design, expecting a ceremony win (no anchor conjuncts, no outcome evidence kept only to pin the partition) and wanting to measure the cost: every outcome record copies the payload it needs from the vanished request. Billing's `ChangeDueDate` and membership's `AssignTicket` were migrated at the time; these two were not, and payments was kept as the live exhibit of the anchored idiom.
+- **The act is the record the business keeps**, such as `Customer`, `Order`, `Shipment`, or `Scouting`.
+- **A condition reads the act later.** `Issuance` in `examples/billing/billing.velle` is what makes an invoice an `IssuedInvoice`. `ReopenTicket` in `examples/membership/membership.velle` is what makes a ticket stop being a `ClosedTicket`.
 
-**To decide:** whether the anchored spelling should stay in the corpus as a documented idiom with a live exhibit (then payments stays as it is, and the exhibit's only job is to show the idiom and keep A4 honest), or whether every example should use the transient spelling (then payments is respelled, the copied-field cost is recorded, and the handled-once idiom survives only in the glossary and Reference §4 as the choice an author makes when the request itself must be a durable record). The partition-drift exhibit is separate: it exists to be broken, and `PartitionDriftSpecTest` asserts its deliberately bare family drifts.
+Nine stored acts do neither. A rule handles each one when the act arrives, and nothing needs the act afterwards:
 
-## 2. Is transient the default?
+| File | Act | What the rule does with the act |
+|---|---|---|
+| `examples/billing/billing.velle` | `CorrectEmail` | sets the customer's email |
+| `examples/loyalty/loyalty.velle` | `Enrollment` | creates a `SafetyWaiver` and an `OrientationRecord` |
+| `examples/payments/payments.velle` | `CardUpdate` | sets the customer's card |
+| `examples/payments/payments.velle` | `ManualCharge` | creates a `ChargeAttempt` |
+| `examples/payments/payments.velle` | `ExtensionRequest` | creates a `PaymentExtension` |
+| `examples/payments/payments.velle` | `ChangeShippingAddress` | sets the order's address, or records a refusal |
+| `examples/partition-drift/partition_drift.velle` | `LockNote`, `UnlockNote` | set the note's `locked` flag |
+| `examples/partition-drift/partition_drift.velle` | `RenameText` | sets the note's text |
 
-The decision's own philosophy taken to its limit says every incoming mutation is a message, and durable "acts" (`Payment`, `EmailChange`) are messages whose handlers record facts, expressible today by a handler copying into a durable record shape. What blocked message-as-default was ergonomics the language leans on: "committing a shape instance *is* persisting the record" (Reference §12, "No act-level sugar"), so the common submission case needs no rule at all, and a message default would demand a recording rule per submission, ceremony where there was none. The position taken: transient is opt-in, persistence stays the default, revisit only if practice suggests otherwise.
+`ChangeShippingAddress` is the one that costs the author something. Because the act is stored, the spec needs an extra condition to keep an act that was handled last week from being handled again when the order changes.
 
-Practice so far:
+Two more stored acts stay as they are. `BareEdit` and `SafeEdit` in `examples/partition-drift/partition_drift.velle` exist to show what goes wrong with a stored act, and how an author who must store the act avoids the problem.
 
-- **Pharmacy** makes every request transient and answers each with a record or a refusal; its author's note is that a refusal over a request may read only what the request's handling leaves alone (OQ52 §2).
-- **Peptides** spells its stage gates as transient requests answered by records, after the persistent spelling turned out to be a constraint on the books rather than the refusal the sentence sounded like (OQ52 §3).
-- **Billing, membership, enrollment, orders, gallery, loyalty, moderation, shipping** keep most acts persistent, and nothing in them drifts because nothing partitions those acts over mutable state.
+## 2. What to decide
 
-**To decide:** whether the default stands, or whether the data points are enough to flip it (every act transient unless declared otherwise, with a recording rule as the ordinary spelling), or whether the right answer is neither default but a check: an advisory when a persistent act is never read after its commit, which is the case where transient costs nothing and persistence keeps a record nobody consults.
+### D1. The nine acts become transient · Decided 2027-01-01
+
+Should an example store an act only when the act is a record the business keeps, or when a condition reads the act later?
+
+#### Proposed changes
+
+- The nine acts in the table above are declared `transient act`, in their specs and in the copies of billing under `examples/billing/changes/`.
+- In `examples/payments/payments.velle`, the two outcome records of an address change hold the order and the new address, in place of a reference to the act. The shape `UnhandledAddressChange` is deleted.
+- `wiki/Normative/GLOSSARY.md` points at `SafeEdit` in `examples/partition-drift/partition_drift.velle` for the way to handle a stored act once.
+
+**Decided:** yes, 2027-01-01. Dave: "Business (and therefore the examples) typically only store an `act` if it's the same as a model, or exists to fulfill an intentional guard." The stored acts were not a design choice. They were written before an act could be transient.
+
+### D2. Velle keeps storing an act by default, and the compiler advises when nothing reads a stored act
+
+When an author writes `act` and only a rule ever reads the act, as the act arrives, does the compiler advise the author to write `transient act`? The recommendation is yes, and that the default stays as it is.
+
+The spec, from `examples/billing/billing.velle` as it stood before D1:
+
+```
+shape Customer {
+    name: text
+    email: text
+}
+
+act CorrectEmail {                        -- stored, because the author did not write `transient`
+    customer: one Customer
+    corrected: text
+}
+
+rule ApplyEmailCorrection when CorrectEmail {   -- the only thing that reads the act
+    customer.email = corrected
+}
+```
+
+The advisory would say that `CorrectEmail` is stored and that nothing in the spec reads the act after `ApplyEmailCorrection` has run.
+
+**If the default stays and the compiler advises**
+- Pro: eight of the nine acts in §1 would have been caught. The ninth, `ChangeShippingAddress`, is pointed at by its outcome records.
+- Pro: a plain record that somebody enters, such as a `Customer`, still needs no rule.
+- Con: an author may store an act only so that a person can look the act up. The advisory would be wrong for that author, and Velle has no spelling today that says "stored on purpose".
+
+**If acts become transient by default**
+- Pro: an author never stores an act by accident.
+- Con: an author must write a word for each of the 82 acts in the examples that are records, or write a rule that copies each one into a shape.
+- Con: every existing spec changes its meaning.
+
+**If nothing changes**
+- Pro: no work.
+- Con: the next author who does not know about `transient` stores the act, as these examples did.
+
+#### Proposed changes
+
+- `wiki/Normative/checks.md` gains the advisory, and the compiler reports the act and the rule by name.
+- Velle gains a spelling that says an act is stored on purpose, which silences the advisory. The spelling is not designed.
+
+## 3. Work items
+
+- [ ] Make the nine acts of D1 transient. This is built as the task `transient-example-acts`.
+- [ ] Build D2, once decided.
