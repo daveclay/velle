@@ -8,9 +8,11 @@ import velle.spec.partsJoinedByOr
 // A required reference holds the record it points at (Reference §6, §12),
 // and the runtime turns away a transaction that leaves one pointing at a
 // deleted record. A rule that an act sets off deletes within that limit,
-// and the compiler asks nothing of the rule, with one exception: a rule that
-// deletes the record a required reference of a record it keeps points at
-// could never fire without its act being turned away.
+// and the compiler asks nothing of the rule, with two exceptions, each a rule
+// that could never fire without its act being turned away: a rule that
+// deletes the record a required reference of a record it keeps points at, and
+// a rule that points a required reference at the record it deletes
+// (RuleThatPointsAtTheRecordItDeletesCheck.kt).
 //
 // A rule that fires without an act has no act to turn away. Its
 // delete is accepted when the rule's own condition leaves a held record
@@ -24,6 +26,7 @@ import velle.spec.partsJoinedByOr
 
 internal fun Validator.checkReferentialCompleteness() {
     for (site in model.deleteSites) {
+        if (reportReferencePointedAtTheDeletedRecord(site)) continue
         if (firesWithoutARequest(site.rule)) reportHeldRecordDeletedWithoutARequest(site)
         else reportDeleteThroughAReferenceTheRuleKeeps(site)
     }
@@ -41,7 +44,7 @@ private fun Validator.unresolvedHoldingFields(site: DeleteSite): List<HoldingFie
     return model.holdingFields(site.shape).filter { holding -> holding.shape !in shapesDeletedByTheRule }
 }
 
-private fun Validator.shapesDeletedBy(rule: RuleDecl): Set<String> =
+internal fun Validator.shapesDeletedBy(rule: RuleDecl): Set<String> =
     model.deleteSites.filter { other -> other.rule === rule }.map { other -> other.shape }.toSet()
 
 /** `<target> is held`, or `<target> is R` where R is exactly the held records of its base. */
