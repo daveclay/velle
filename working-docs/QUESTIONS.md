@@ -146,7 +146,7 @@ A frontend framework grown from the console: given the model description and not
 
 ## Runtime and clock
 
-- **[OQ58](questions/OQ58-runtime-follow-ons.md)** — candidate narrowing, the production clock, timestamp ties · the runtime's leftovers plus peptides S4; four work items, among them the sixteen compiler tests failing at HEAD
+- **[OQ58](questions/OQ58-runtime-follow-ons.md)** — (being discussed since 2027-01-01) candidate narrowing, the production clock, timestamp ties · the runtime's leftovers plus peptides S4; four work items, among them the sixteen compiler tests failing at HEAD
 
 ## Deletion, erasure, retention
 
