@@ -1,8 +1,8 @@
 # OQ301 — Where a sentence about the books after an act is handled goes
 
-**Status:** opened 2026-12-04 from the costs of OQ295's decision D3, kept at Dave's request. Needs Dave's decision: D1 and D4 await him. OQ311 answered D2 and D3 on 2026-12-06. Checked again and cut down on 2027-01-01.
+**Status:** opened 2026-12-04 from the costs of OQ295's decision D3, kept at Dave's request. Needs Dave's decision: D4 awaits him. D1, D2, and D3 are decided. Checked again and cut down on 2027-01-01.
 
-**In plain terms:** A sentence written on an act is read when the act arrives, before anything is done about the act. A product owner who says "turn the withdrawal away if it would leave the account below zero" is talking about the account after the withdrawal. Two things are left to decide: whether such a sentence can be written on the act, and when Velle reads one sentence that covers an act and a stored record together.
+**In plain terms:** A sentence written on an act is read when the act arrives, before anything is done about the act. A product owner who says "turn the withdrawal away if it would leave the account below zero" is talking about the account after the withdrawal. One thing is left to decide: when Velle reads one sentence that covers an act and a stored record together.
 
 **See:** Reference §21, "When a constraint is checked" and "Two kinds of constraint, by the shape it names" (the two moments) · `evaluation.md`, "The door's moment" (the same two moments in detail) · `checks.md` A11 (the advisory about a sentence written in the wrong place) · `patterns.md`, "Three answers to one act" (the advice an author gets today) · `compiler/src/test/kotlin/velle/constraints/SentenceAboutTheBooksAfterARequestTest.kt` (runs every survey file of this OQ) · OQ295 and OQ311 in the settled table of `working-docs/QUESTIONS.md`
 
@@ -40,7 +40,7 @@ The sentence over the stored record also works alone when a rule assigns the val
 | D4 | When one `never` over an act and a stored shape together is read |
 | Option A, B, C | The options of one decision, defined under that decision's heading and used only there |
 
-### D1. Whether an act gets a spelling that says "after this act is handled"
+### D1. Whether an act gets a spelling that says "after this act is handled" · Decided 2027-01-01
 
 Does Velle add a spelling on an act that means "turn the act away if, once the act is handled, the books would be so"?
 
@@ -116,7 +116,7 @@ For option A:
 
 For option B: a trailing clause on `never` and `requires` in the grammar and `wiki/Normative/grammar.md`. `DoorSet.kt` reads the clause. Reference §21, `evaluation.md`, and `checks.md` V40 and A11 say which sentences on an act are read where the transaction closes.
 
-**Decided:**
+**Decided:** No, there is no new spelling (Dave, 2027-01-01). `never (Account where balance < 0)` does the job alone. A limit on one act only, such as a withdrawal that may not overdraw an account while a bank fee may, is written on that act about the books the act finds: `never (Withdraw where amount > account.balance)`. The two documentation changes proposed for option A are dropped, since `patterns.md`, "Three answers to one act", already sends such a sentence to the stored record.
 
 ### D2. What the compiler does when a sentence over a stored field cannot be proven · Decided 2026-12-06
 
@@ -206,9 +206,9 @@ For option A:
 
 ## 3. The build, once decided
 
-Not written until D1 and D4 are decided.
+Not written until D4 is decided. D1 needs nothing built.
 
 ## 4. Work items
 
-- [ ] After Dave answers D1 and D4, write section 3 from the lists of the options chosen, and mirror the list here.
+- [ ] After Dave answers D4, write section 3 from the list of the option chosen, and mirror the list here.
 - [ ] In the settling commit, delete the eleven survey files numbered 73 and their README rows with `tools/work`, and rewrite `SentenceAboutTheBooksAfterARequestTest.kt` to hold its specs itself.
