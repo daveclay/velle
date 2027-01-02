@@ -132,6 +132,12 @@ class TransientFieldTest {
         assertTrue("V37" in codes(spec), messages(spec))
     }
 
+    @Test
+    fun `V37 - a rule that runs after the commit may not read the field`() {
+        val spec = signUp + "\n\nshape Note { body: text }\nrule Echo when SignUp after commit { Note from { body: inviteCode } }\n"
+        assertTrue("V37" in codes(spec), messages(spec))
+    }
+
     // ── the runtime: read at the commit, never stored ─────────────────────────
 
     @Test

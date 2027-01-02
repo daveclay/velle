@@ -1,0 +1,9 @@
+-- A transient shape arrives with a stored act.
+shape Count as act {
+    note: text
+} with countedItems
+
+transient shape CountedItem {
+    count: one Count
+    sku: text
+}

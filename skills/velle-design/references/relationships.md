@@ -279,6 +279,27 @@ rule QuoteRequest when PriceRequest {
 - `RequestedItem.request` points at the act. That is the one place a pointer to an act that is not stored is allowed: from a part that arrives with it.
 - Each quote line copies the price at that moment, so a later price change does not move the quote.
 
+A part declared with a plain `shape` is stored, though the act is not. A supplier's delivery brings lots of stock, and only the lots are kept:
+
+```velle
+shape Product as act { name: text }
+
+act StockDelivery { supplier: text } with stockLots
+
+shape StockLot { delivery: one StockDelivery, product: one Product, quantity: integer }
+shape GoodsInEntry { supplier: text, lotCount: integer }
+
+never (StockDelivery where count(stockLots) == 0)
+
+rule BookStockIn when StockDelivery {
+    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
+}
+```
+
+- `StockLot.delivery` is filled in when the delivery arrives and is never stored. Only a rule on the bare `StockLot`, at the commit, may read the field. Copy what is needed later.
+- The act still needs an answer: a rule or a `never`. Storing a part is not an answer.
+- A `StockLot` arrives only with a `StockDelivery`, so `StockLot` may not be an act, and no second act may name it in `with`.
+
 ## 6. One field for either of two shapes: `or`
 
 A refinement that is only `or` over base shapes, with no `where`, is a union. It may be a field's type.

@@ -1,0 +1,17 @@
+-- A stored part of an act is itself an act, and its field points at an act that is not stored.
+act Count {
+    note: text
+} with countedItems
+
+shape CountedItem as act {
+    count: one Count
+    sku: text
+}
+
+shape CountLog {
+    note: text
+}
+
+rule RecordCount when Count {
+    CountLog from { note: note }
+}

@@ -117,14 +117,21 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     val exposed = linkedSetOf<String>()
 
     /** The shapes that are never stored: every `act`, an input to the state and not a member
-     *  of it (Reference §4), and every `transient shape`, a part of such an act's closure, which arrives with
-     *  the act and is removed with it (Reference §6, "Inline part creation"). */
+     *  of it (Reference §4), and every `transient shape`, which arrives with such an
+     *  act and is removed with it. A plain `shape` that arrives with one is stored (Reference §6). */
     val transients = mutableSetOf<String>()
 
     /** For each transient shape, the unstored act whose closure it belongs to: the act
      *  itself for an act, the act for a part. Two shapes of one closure may reference
      *  each other; nothing outside the closure may reference either. */
     val transientClosureOf = mutableMapOf<String, String>()
+
+    /** The fields of stored parts that point at the act, or the part of an act, that the part arrived with and
+     *  that is not stored (Reference §6). Each is a transient field: filled when the act arrives, never stored. */
+    val fieldsPointingAtUnstored = linkedSetOf<StoredPartField>()
+
+    /** Whether [property] of [scope] is the view `(Part where field == this)` over a part that arrives with [scope]. */
+    fun isViewOverItsParts(scope: String, property: DerivedProp): Boolean = recognizedInverse(scope, property) != null
 
     /** How a diagnostic names a shape that is never stored: "act" for the act, "transient shape" for a part of its closure. */
     fun transientKind(shape: String): String = if (transientClosureOf[shape] == shape) "act" else "transient shape"
@@ -669,7 +676,9 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
                     // over a taken shape, a taker's own member is never shared, even with one taker
                     if (scope in sharedShapes && first.inverse == null && first.owner !in sharedShapes) continue
                     if (scope in sharedShapes && first.inverse != null && !inverseCovers(first.inverse, scope)) continue
-                    out[n] = if (first.inverse != null) first.copy(owner = scope) else first
+                    val shownOnce = if (first.inverse != null) first.copy(owner = scope) else first
+                    // stored on one taker and not on another: no later read may count on the field
+                    out[n] = shownOnce.copy(transient = infos.any { info -> info.transient })
                 }
                 out["id"] = MemberInfo("id", scope, VType.Id, stored = false)
             } else {
@@ -796,31 +805,53 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
      *  of an unstored act's closure as transient shapes. */
     init { closures }
 
-    /** The parts of an unstored act's closure are transient with it (Reference §6): they
-     *  join [transients] under the act, and the members computed before the marking
+    /** Each part of an unstored act's closure is stored or not as its own declaration says (Reference §6).
+     *  A `transient shape` joins [transients] under the act. A plain `shape` is stored, and its field that
+     *  points at a record that is not becomes a transient field. The members computed before the marking
      *  are recomputed against it. */
     private fun markTransientParts(resolved: Map<String, List<ClosureEdge>>) {
-        fun partsOf(edge: ClosureEdge): List<String> = basesOf(edge.partShape).toList() + edge.children.flatMap(::partsOf)
-        for ((act, edges) in resolved) {
-            val parts = edges.flatMap(::partsOf).distinct()
-            parts.forEach { part -> checkPartStoredAsItsAct(act, part) }
-            if (act !in transients) continue
-            for (part in parts) {
-                transients.add(part)
-                transientClosureOf[part] = act
-            }
-        }
+        for ((act, edges) in resolved) edges.forEach { edge -> markPartsOf(edge, act, container = act) }
         transients.addAll(shapes.values.filter { shape -> shape.transient }.map { shape -> shape.name })
         memberCache.clear()
+        checkStoredPartsArriveOneWay(resolved)
     }
 
-    /** A part is stored when its act is, and the part's declaration says which (Reference §6). */
-    private fun checkPartStoredAsItsAct(act: String, part: String) {
-        val partIsStored = shapes[part]?.transient == false
-        if (act in transients && partIsStored)
-            error("V22", "'$part' arrives with the act '$act', which is never stored, and so is not stored either. Declare it 'transient shape $part'")
-        if (act !in transients && !partIsStored)
-            error("V22", "'$part' arrives with '$act', which is stored, and so is stored too. Declare it 'shape $part'")
+    private fun markPartsOf(edge: ClosureEdge, act: String, container: String) {
+        for (part in basesOf(edge.partShape)) {
+            val partIsStored = shapes[part]?.transient == false
+            if (shapes.getValue(container).transient) markPartOfUnstored(edge, act, part, partIsStored)
+            else if (!partIsStored)
+                error("V22", "'$part' arrives with '$container', which is stored, and so is stored too. Declare it 'shape $part'")
+            edge.childrenFor(part).forEach { child -> markPartsOf(child, act, container = part) }
+        }
+    }
+
+    private fun markPartOfUnstored(edge: ClosureEdge, act: String, part: String, partIsStored: Boolean) {
+        if (!partIsStored) {
+            transients.add(part)
+            transientClosureOf[part] = act
+        } else if (!edge.byValue) {
+            shapes[part] = withTransientField(shapes.getValue(part), edge.backRef)
+            fieldsPointingAtUnstored.add(StoredPartField(part, edge.backRef))
+        }
+    }
+
+    private fun withTransientField(shape: ShapeDecl, field: String): ShapeDecl =
+        shape.copy(members = shape.members.map { member -> if (member is StoredProp && member.name == field) member.copy(transient = true) else member })
+
+    /** A stored part whose field points at an act that is not stored can arrive only where the compiler
+     *  fills that field, since nobody can supply a reference to an act that is gone (Reference §6). */
+    private fun checkStoredPartsArriveOneWay(resolved: Map<String, List<ClosureEdge>>) {
+        fun withNested(edge: ClosureEdge): List<ClosureEdge> = listOf(edge) + edge.children.flatMap(::withNested)
+        val everyEdge = resolved.values.flatten().flatMap(::withNested)
+        for ((part, field) in fieldsPointingAtUnstored) {
+            val arrivesElsewhere = everyEdge.any { edge -> part in basesOf(edge.partShape) && edge.backRef != field }
+            if (part !in exposed && !arrivesElsewhere) continue
+            val container = everyEdge.first { edge -> part in basesOf(edge.partShape) && edge.backRef == field }.owner
+            error("V22", "'$part' arrives with the ${transientKind(container)} '$container', which is not stored, and '$part.$field' points at '$container'. " +
+                "A '$part' that arrives any other way would have nothing to put in '$field', so '$part' may not be an act or arrive with anything else. " +
+                "Declare a shape of its own for what arrives with '$container'")
+        }
     }
 
     /** Whether [shape] is an act that is never stored, which cannot arrive inside another. */
@@ -1371,6 +1402,9 @@ data class InverseInfo(val shape: String, val field: String, val many: Boolean)
 
 /** One `delete` statement, resolved: [rule] deletes an instance of [shape] via [stmt]. */
 data class DeleteSite(val rule: RuleDecl, val stmt: DeleteStmt, val shape: String)
+
+/** A field of a stored part that points at the unstored record the part arrived with. */
+data class StoredPartField(val part: String, val field: String)
 
 /** One resolved closure edge (Reference §6, "Inline part creation"): the act
  *  commit takes [prop] as inline [partShape] values; [backRef] is the part's

@@ -209,7 +209,7 @@ Each nested `with` is read against the part's shape the same way. Where no inver
 - `with` creates records. It never updates existing ones. To change a record that exists, commit a reference to it and let a rule assign the field ([§12](Reference-12-Assignment)).
 - A rule on a part may not write a field of the record it arrived under. Several lines writing one field of one order is a write conflict, and the compiler rejects it ([checks.md, V1](checks#v1--one-writer-disjointness)). Derive the aggregate on the order instead, as `examples/orders/orders.velle` does with `total: integer = sum(orderLines, quantity)`, or write a rule on the order.
 - Once committed, the order and its lines are ordinary records. They are updated, frozen, exited, and referenced like any other.
-- An act that is not stored may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the act when the transaction closes (see "An act that is not stored, with its parts", below).
+- An act that is not stored may have a `with` clause. Each part's declaration says whether the part is stored (see "An act that is not stored, with its parts" and "Parts that are stored when the act is not", below). Everything that arrives with a stored act is stored.
 
 To require at least one line, write a `never` or a gate refinement over the committed order ([§21](Reference-21-never)). An empty part list is allowed and means no parts. What the generated Kotlin carries for an act, its parts, and the references below is on the [Act API](Act-API) page.
 
@@ -251,13 +251,13 @@ rule QuoteRequest when PriceRequest {
 ```
 
 - `act PriceRequest ... with requestedItems` says that the items arrive with the act. An act is never stored.
-- `transient shape RequestedItem` says that the items are not stored either. The compiler rejects a plain `shape` here, and rejects a `transient shape` that no act carries ([checks.md, V22](checks#v22--closure-declaration-legality)).
+- `transient shape RequestedItem` says that the items are not stored either. A plain `shape` here would store them (see the next section). The compiler rejects a `transient shape` that no act carries ([checks.md, V17](checks#v17--transient-isolation)).
 - `RequestedItem.request: one PriceRequest` points back at the act. It is allowed because the item arrives with the act, and it gives the act its `requestedItems` collection.
 - `never (PriceRequest where count(requestedItems) == 0)` reads the items at the door. An empty act is refused whole.
 - `rule QuoteRequest when PriceRequest` fires once, at the commit, and runs over the items with `for each` ([§14](Reference-14-for)). Each quote line copies the product, the quantity, and the product's price at that moment. A later price change does not move a quote, which is why the copy exists.
 - When the transaction closes, the act and its items are gone. The quote and its lines remain.
 
-A part that arrives with an act that is not stored is not kept, so everything [§4](Reference-04-State-and-commits#acts-that-are-not-stored-act) says an act that is not stored may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any act that is not stored does. Its parts owe none.
+A `transient shape` that arrives with an act is not kept, so everything [§4](Reference-04-State-and-commits#acts-that-are-not-stored-act) says an act that is not stored may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any act that is not stored does. Its parts owe none.
 
 The parts of one act may come in several shapes. A catalogue update arrives as one list of changes, some listing a product the catalogue did not have and some changing the price of one it has. The two kinds share the SKU, the price, and the reference back to the update through one shape they take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), and the update names the collection that back-reference infers as its one closure edge. From `examples/orders/orders.velle`:
 
@@ -272,11 +272,11 @@ transient shape Change {
     unitPrice: integer
 }
 
-shape Listing is Change {
+transient shape Listing is Change {
     name: text
 }
 
-shape PriceChange is Change {
+transient shape PriceChange is Change {
     product: one Product
 }
 
@@ -315,6 +315,54 @@ rule RecordPriceChange when PriceChange {
 - `rule RecordCatalogue when CatalogueUpdate` walks every change through `changes`, reads `change.sku` and `change.unitPrice` without asking which kind the change is, and narrows with `is` where the kind matters.
 - `rule RecordPriceChange when PriceChange` fires once per price change, at the update's commit, with that kind's own fields in view.
 - When the kinds are better kept apart, the act declares a view over one kind, `listings: many Listing = (Listing where catalogueUpdate == this)`, and names that as the edge instead; the view reads the act's own parts inside its commit, which is allowed for a view on the act or on one of its parts and for nothing durable ([checks.md, V17](checks#v17--transient-isolation), [V22](checks#v22--closure-edge-resolution)).
+
+## Parts that are stored when the act is not
+
+"A supplier's delivery brings lots of stock. We keep the lots. We do not keep the delivery." Declare the part with a plain `shape`, and the part is stored when the act arrives. From `examples/orders/orders.velle`:
+
+```
+act StockDelivery {
+    supplier: text
+} with stockLots
+
+shape StockLot {
+    delivery: one StockDelivery
+    product: one Product
+    quantity: integer
+    receivedOn: timestamp on create
+}
+
+shape GoodsInEntry {
+    supplier: text
+    lotCount: integer
+}
+
+shape LotSource {
+    lot: one StockLot
+    supplier: text
+}
+
+never (StockDelivery where count(stockLots) == 0)
+
+rule BookStockIn when StockDelivery {
+    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
+}
+
+rule NoteLotSource when StockLot {
+    LotSource from { lot: this, supplier: delivery.supplier }
+}
+```
+
+- `act StockDelivery ... with stockLots` says that the lots arrive with the delivery. The delivery is never stored.
+- `shape StockLot` has no `transient` in front of it, so each lot is stored. A refused delivery stores no lot.
+- `StockLot.delivery: one StockDelivery` points back at the act. Velle fills the field in. The field is never stored, because the delivery is gone once it has been handled.
+- `never (StockDelivery where count(stockLots) == 0)` refuses a delivery that brings nothing.
+- `rule BookStockIn when StockDelivery` answers the act, as some rule or `never` must for every act ([§4](Reference-04-State-and-commits#acts-that-are-not-stored-act)). Storing a part is not an answer.
+- `rule NoteLotSource when StockLot` fires once for each lot, while the delivery is being handled, so `delivery.supplier` can be read there. Copy what you need later, as this rule does.
+
+The compiler rejects a read of `delivery` anywhere else: in a refinement or a `never` over `StockLot`, in a rule that runs `after commit` or when a lot is deleted, or through a reference from another record ([checks.md, V37](checks#v37--transient-fields-of-a-stored-act)). To refuse a delivery for what one of its lots says, write the `never` over the act, as in `never (StockDelivery where exists (stockLots where quantity <= 0))`.
+
+A `StockLot` arrives only with a `StockDelivery`. The compiler rejects `shape StockLot as act`, and rejects a second act that names `StockLot` in its `with`, because nothing could fill `delivery` there ([checks.md, V22](checks#v22--closure-declaration-legality)). A rule may create one when the field is declared optional, `delivery: one StockDelivery?`, and the rule gives it `none`.
 
 ## When two parts of an act change the same record
 

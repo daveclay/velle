@@ -12,7 +12,8 @@ import velle.generated.OrdersSystem
  * price request is answered with a quote and not kept (Reference §4). A
  * catalogue update arrives as one list of changes of two kinds, each change
  * its own class, and is not kept either (Reference §6, "A request that is
- * not kept, with its parts").
+ * not kept, with its parts"). A stock delivery is not kept, and the lots that
+ * arrive with it are.
  */
 class Givens(private val sys: OrdersSystem) : RequiredGivens {
 
@@ -48,6 +49,19 @@ class Givens(private val sys: OrdersSystem) : RequiredGivens {
             source = "feed",
             changes = listOf(NewPriceChange(sku = "SKU-P", unitPrice = 12, product = sys.products().last())),
         ))
+    }
+
+    override fun stockDelivery() {
+        sys.commit(NewProduct("SKU-D", unitPrice = 10))
+        sys.commit(NewStockDelivery(
+            supplier = "Acme",
+            stockLots = listOf(NewStockLot(product = sys.products().last(), quantity = 40)),
+        ))
+    }
+
+    override fun stockLot(): StockLot {
+        stockDelivery()
+        return sys.stockLots().last()
     }
 
     override fun orderLine(): OrderLine {

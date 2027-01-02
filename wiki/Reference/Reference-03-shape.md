@@ -15,7 +15,7 @@ Four spellings say who creates a record and whether the record is stored:
 
 | Spelling | Who creates one | Stored |
 |---|---|---|
-| `shape Receipt { ... }` | a [rule](Reference-11-rule-when-on) | yes |
+| `shape Receipt { ... }` | a [rule](Reference-11-rule-when-on), or somebody outside the system as part of an act ([§6](Reference-06-Relationships#inline-part-creation-with)) | yes |
 | `shape Customer as act { ... }` | somebody outside the system | yes |
 | `act CorrectEmail { ... }` | somebody outside the system | no ([§4](Reference-04-State-and-commits#acts-that-are-not-stored-act)) |
 | `transient shape RequestedItem { ... }` | nobody alone; one arrives with an `act` | no ([§6](Reference-06-Relationships#an-act-that-is-not-stored-with-its-parts)) |

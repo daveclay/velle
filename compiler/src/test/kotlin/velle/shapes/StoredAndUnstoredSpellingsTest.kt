@@ -81,10 +81,9 @@ class StoredAndUnstoredSpellingsTest {
     }
 
     @Test
-    fun `a part says whether it is stored, and is stored when its act is`() {
+    fun `a part says whether it is stored, and is always stored when its act is`() {
         assertEquals(emptyList(), messages(quotes("act", "transient shape")))
-        assertEquals(listOf("[V22] 'QuoteLine' arrives with the act 'QuoteHeader', which is never stored, and so is not stored either. Declare it 'transient shape QuoteLine'"),
-            messages(quotes("act", "shape")))
+        assertEquals(emptyList(), messages(quotes("act", "shape")))
         val stored = customer + "shape Order as act { customer: one Customer } with orderLines\n"
         assertEquals(emptyList(), messages(stored + "shape OrderLine { order: one Order }"))
         assertContains(messages(stored + "transient shape OrderLine { order: one Order }").toString(), "Declare it 'shape OrderLine'")

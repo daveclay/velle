@@ -50,6 +50,8 @@ private fun Validator.checkFieldNotTypedTransient(owner: String, member: Member)
         else -> return
     }
     val relation = type as? RelType ?: return
+    // a stored part's own field that points at what the part arrived with is never stored (Reference §6)
+    if (StoredPartField(owner, fieldName) in model.fieldsPointingAtUnstored) return
     // a field typed with a taken shape that an unstored act takes would reference
     // the act's record (Reference §9, "Sharing a field across shapes"), unless the
     // field's owner is a part of that taker's own closure (Reference §6)
