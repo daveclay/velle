@@ -23,12 +23,12 @@ class CleanupFindingsTest {
         assertTrue("  - the delete reaches a member when this is PublishedListing" in gate, gate)
         assertTrue("refused when" !in gate.substringAfter("## Writes that an undeletable").substringBefore("## Required fields"), gate)
         val spec = """
-            act Account { owner: text }
-            act Reading { account: one Account
+            shape Account as act { owner: text }
+            shape Reading as act { account: one Account
                           value: integer }
             shape Summary { account: one Account
                             lastValue: integer }
-            transient act Close { account: one Account }
+            act Close { account: one Account }
             rule Summarize when Close {
                 Summary from { account: account, lastValue: latest(Reading where account == this.account by value).value }
             }

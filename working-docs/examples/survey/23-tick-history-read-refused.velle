@@ -2,7 +2,7 @@
 -- and declares no shape for it (Reference §17), so `Tick` here is a name nothing declares.
 -- A spec that wants a record of every run writes a rule on the schedule that creates one.
 
-act Permit { site: text  expiresOn: Date
+shape Permit as act { site: text  expiresOn: Date
   nightlyRuns: integer = count(NightlyRun)
   lastNightlyRun: DateTime? = latest(NightlyRun by at)?.at }
 

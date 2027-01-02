@@ -2,12 +2,12 @@
 -- number of such entries may exist; no two printed keys are equal. A submission may name no entry. The lookup
 -- `(Entry where key == this.entryKey)` is one record only where `entryKey` is present, which the refinement `Keyed`
 -- says with `entryKey is some`; a rule declared `when Keyed` reads that in its body (checks V36).
-act Entry {
+shape Entry as act {
     key: text? unique
     initialLabel: text
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text?
 }
 

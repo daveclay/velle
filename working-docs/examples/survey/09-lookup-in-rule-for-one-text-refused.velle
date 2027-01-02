@@ -1,10 +1,10 @@
 -- Refused: `(Entry for this.entryKey)` where Entry has exactly one text field.
-act Entry {
+shape Entry as act {
     key: text
     size: integer
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
 }
 

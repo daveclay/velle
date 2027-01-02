@@ -14,7 +14,7 @@ import velle.Parser
  */
 class LatestOfNewRecordTest {
     private fun spec(extra: String) = """
-        act Order {
+        shape Order as act {
             name: text
         }
         shape Attempt {
@@ -69,7 +69,7 @@ class LatestOfNewRecordTest {
     @Test
     fun `the guard question finds that a new attempt without a response leaves the order waiting`() {
         val text = """
-            act Order {
+            shape Order as act {
                 name: text
             }
             shape Attempt {
@@ -93,7 +93,7 @@ class LatestOfNewRecordTest {
     @Test
     fun `a selection from a collection that the rule adds to still stops the question with its own reason`() {
         val text = """
-            act Order {
+            shape Order as act {
                 name: text
             }
             shape Attempt {

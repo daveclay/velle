@@ -1,5 +1,5 @@
 -- Two rules that each create the other's trigger, with no guard: `Reply` creates a `Pong`, `ReReply` creates a `Ping`.
-act Ping {
+shape Ping as act {
     note: text
 }
 

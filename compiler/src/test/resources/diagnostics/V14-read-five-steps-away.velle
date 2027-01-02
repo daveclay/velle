@@ -1,5 +1,5 @@
 -- A property that reads itself five steps away, `parent?.parent?.parent?.parent?.parent?.locationHolder`; the count of steps is a word.
-act Kind {
+shape Kind as act {
     name: text unique
     hasLocation: boolean
     parent: one Kind?

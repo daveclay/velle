@@ -2,7 +2,7 @@
 -- REFUSED today: "The compiler cannot read it: expected '{' after 'is Ask' — a shape that
 -- takes another's declarations has a body of its own". `shape Build is Ask {}` validates,
 -- as in 65-ask-answer-silence-taken-three-times.velle.
-act Part {
+shape Part as act {
     name: text
 }
 

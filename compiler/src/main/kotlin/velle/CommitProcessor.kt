@@ -163,7 +163,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
             val watcher = watchers.ofRule(rule) ?: continue
             if (watcher !in active) continue // this commit provably cannot flip its condition
             var subjects = subjectsOf(rule, change, watcher, deletedNow)
-            // a transient act's partitions are decided exactly once, at its
+            // an unstored act's partitions are decided exactly once, at its
             // creation commit — consequence commits within the transaction
             // never re-partition it (Reference §4, "Transient acts")
             if (watcher.bases.any { base -> base in model.transients }) subjects = subjects intersect createdIds.toSet()
@@ -301,7 +301,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
     private fun applyDelete(deletion: Mutation.Delete, transaction: Transaction) {
         val instance = workingSet.instance(deletion.id) ?: throw VelleRuntimeError("delete of missing instance ${deletion.id}")
         if (instance.shape in model.transients)
-            throw VelleRuntimeError("delete of transient act '${instance.shape}' — validator gap (V23)")
+            throw VelleRuntimeError("delete of unstored act '${instance.shape}' — validator gap (V23)")
         checkDeletable(deletion, instance)
         if (workingSet.pendingDeleted.add(deletion.id)) transaction.deleted.add(deletion.id)
     }

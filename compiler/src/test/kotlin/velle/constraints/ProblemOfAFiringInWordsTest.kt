@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class ProblemOfAFiringInWordsTest {
 
     private val closingDormantAccounts = """
-        act Account {
+        shape Account as act {
             owner: text
             balance: integer
             dormant: boolean initially false
@@ -28,7 +28,7 @@ class ProblemOfAFiringInWordsTest {
 
         never (Account where closed and balance > 0)
 
-        transient act MarkDormant {
+        act MarkDormant {
             account: one Account
         }
 
@@ -42,7 +42,7 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val billingEachMonth = """
-        act Account {
+        shape Account as act {
             used: integer
             fee: integer
             creditLimit: integer
@@ -61,7 +61,7 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val closingSmallAccounts = """
-        act Account {
+        shape Account as act {
             balance: integer
             closed: boolean initially false
         }
@@ -74,7 +74,7 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val expiringOldVouchers = """
-        act Voucher {
+        shape Voucher as act {
             issuedOn: Date
             paid: boolean
             used: boolean initially false
@@ -92,7 +92,7 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val archivingIdleProjects = """
-        act Project {
+        shape Project as act {
             idle: boolean
             archived: boolean initially false
             openTasks: integer
@@ -107,12 +107,12 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val applyingThePlanLimit = """
-        act Plan {
+        shape Plan as act {
             name: text
             limit: integer
         }
 
-        act Member {
+        shape Member as act {
             plan: one Plan
             limit: integer
             borrowed: integer
@@ -126,17 +126,17 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val suspendingLateCustomers = """
-        act Customer {
+        shape Customer as act {
             name: text
             suspended: boolean initially false
         }
 
-        act Invoice {
+        shape Invoice as act {
             customer: one Customer
             overdue: boolean
         }
 
-        act Order {
+        shape Order as act {
             customer: one Customer
             open: boolean
         }
@@ -149,7 +149,7 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val droppingDisputedPayments = """
-        act Order {
+        shape Order as act {
             shipped: boolean
         }
 
@@ -163,7 +163,7 @@ class ProblemOfAFiringInWordsTest {
 
         never (Order where shipped and not exists Payment for this)
 
-        transient act Pay {
+        act Pay {
             order: one Order
             amount: decimal
         }
@@ -172,7 +172,7 @@ class ProblemOfAFiringInWordsTest {
             Payment from { order: order, amount: amount, disputed: false }
         }
 
-        transient act Ship {
+        act Ship {
             order: one Order
         }
 
@@ -180,7 +180,7 @@ class ProblemOfAFiringInWordsTest {
             order.shipped = true
         }
 
-        transient act Dispute {
+        act Dispute {
             payment: one Payment
         }
 
@@ -194,12 +194,12 @@ class ProblemOfAFiringInWordsTest {
     """.trimIndent()
 
     private val cancellingUnpaidOrders = """
-        act Order { reference: text  placedOn: Date }
-        act Payment { order: one Order  paidOn: Date }
+        shape Order as act { reference: text  placedOn: Date }
+        shape Payment as act { order: one Order  paidOn: Date }
         shape UnpaidOrder = Order where not exists (payments)
-        act Cancellation { order: one Order  requestedOn: Date }
+        shape Cancellation as act { order: one Order  requestedOn: Date }
         shape CancelledOrder = Order where exists (cancellations)
-        act Shipment { order: one Order  shippedOn: Date }
+        shape Shipment as act { order: one Order  shippedOn: Date }
         never (Shipment where order is CancelledOrder)
 
         rule CancelUnpaid

@@ -2,16 +2,16 @@
 -- only a seller nothing holds, and RefuseClose records the request that was
 -- turned away. Check V24 reads the condition `seller is not held`.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

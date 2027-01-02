@@ -202,7 +202,7 @@ class VelleMcpTest {
 
     @Test
     fun `a span with a part of a second is a refusal whose text names the field`() {
-        // examples/enrollment/enrollment.velle: act Course { title: text, capacity: integer, term: duration, ... }
+        // examples/enrollment/enrollment.velle: shape Course as act { title: text, capacity: integer, term: duration, ... }
         val client = Client(example("enrollment"))
 
         val refused = client.call("Course", mapOf("title" to "Algebra", "capacity" to 30, "term" to "PT1.5S"))

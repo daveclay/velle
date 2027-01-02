@@ -73,7 +73,7 @@ class VelleApiTest {
         assertEquals(setOf("invoice", "description", "price", "quantity"), fields.keys) // `amount` is derived: never supplied
         val shapes = (d["shapes"] as List<Map<String, Any?>>).associateBy { it["name"] }
         assertTrue("SignUp" !in shapes, "a transient act is not readable")
-        assertTrue("LineItem" in shapes, "a durable act is a readable shape")
+        assertTrue("LineItem" in shapes, "a stored act is a readable shape")
         assertTrue("Tick" !in shapes && "Tick" !in acts, "a tick is neither a shape nor an act")
         val invoice = shapes.getValue("Invoice")
         assertEquals(listOf("isPaidInvoice", "isOverdueInvoice", "isActionableOverdue", "isIssuedInvoice", "isArchivedInvoice"), invoice["flags"])
@@ -102,7 +102,7 @@ class VelleApiTest {
     // ── billing: commit, read, query ────────────────────────────────────────────
 
     private fun billingFlow(api: VelleApi) {
-        // a transient act leaves no record: `ref` is null, and the record its rule made is found by a query
+        // an unstored act leaves no record: `ref` is null, and the record its rule made is found by a query
         val signUp = accepted(api.commit("SignUp", mapOf("name" to "Ada", "email" to "ada@example.com"), actor = null))
         assertNull(signUp["ref"])
         val customers = api.query("Customer", null, listOf("name"), null, null, null).items()
@@ -290,7 +290,7 @@ class VelleApiTest {
         val product = pivots.single { it["shape"] == "Product" }
         assertTrue("cost" !in (product["fields"] as Map<String, Any?>), product.toString())
 
-        // the actor of a durable act is stored and read back as a reference; the viewer-less read is refused
+        // the actor of a stored act is stored and read back as a reference; the viewer-less read is refused
         assertEquals(ApiException.Kind.UNAUTHORIZED, assertFailsWith<ApiException> { api.query("Product", null, listOf("name"), null, null, null) }.kind)
     }
 
@@ -383,9 +383,9 @@ class VelleApiTest {
     }
 
     private val PLATE = """
-        act ContainerType { name: text, wellsPerContainer: integer }
+        shape ContainerType as act { name: text, wellsPerContainer: integer }
 
-        act ExperimentDesign {
+        shape ExperimentDesign as act {
             containerType: one ContainerType
             containerCount: integer
             replicates: integer
@@ -421,7 +421,7 @@ class VelleApiTest {
 
     @Test
     fun `a span with a part of a second is refused as data naming the field, and nothing is written`() {
-        // examples/enrollment/enrollment.velle: act Course { title: text, capacity: integer, term: duration, ... }
+        // examples/enrollment/enrollment.velle: shape Course as act { title: text, capacity: integer, term: duration, ... }
         val api = VelleApi(system(example("enrollment")), clock)
         val forward = api.commit("Course", mapOf("title" to "Algebra", "capacity" to 30, "term" to "PT1.5S"), null)
         assertEquals(false, forward["accepted"])

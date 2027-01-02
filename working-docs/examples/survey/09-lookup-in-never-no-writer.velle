@@ -1,17 +1,17 @@
 -- Probe for the lookup pattern (wiki/Normative/patterns.md, "An act that names a record by its values"): the same never over readings with nothing assigning Field.name.
 -- A field is named by its kind and its own name together: the key `unique (kindName, name)` (Reference §21, "Keys").
-act Field {
+shape Field as act {
     kindName: text
     name: text
     options: many text
     unique (kindName, name)
 }
 
-act Submission {
+shape Submission as act {
     kindName: text
 }
 
-act Reading {
+shape Reading as act {
     submission: one Submission
     fieldName: text
     value: text?

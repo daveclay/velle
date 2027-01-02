@@ -6,7 +6,7 @@
 -- no records of their own; `Entry.entryChanges` is the one inverse `entry`
 -- infers, holding renames and moves alike (Reference §9, "Sharing a field
 -- across shapes").
-act Entry {
+shape Entry as act {
     name: text unique
     changeCount: integer = count(entryChanges)
 }
@@ -15,11 +15,11 @@ shape EntryChange {
     entry: one Entry
 }
 
-act RenameEntry is EntryChange {
+shape RenameEntry is EntryChange as act {
     newName: text
 }
 
-act MoveEntry is EntryChange {
+shape MoveEntry is EntryChange as act {
     newSite: text
 }
 
@@ -32,7 +32,7 @@ rule TouchEntry when EntryChange {
     Touch from { entry: this.entry }
 }
 
-act Site {
+shape Site as act {
     name: text unique
 }
 
@@ -40,11 +40,11 @@ shape Dated {
     due: Date
 }
 
-act SiteVisit is Dated {
+shape SiteVisit is Dated as act {
     site: one Site
 }
 
-act PlotInspection is Dated {
+shape PlotInspection is Dated as act {
     site: one Site
     plot: text
 }

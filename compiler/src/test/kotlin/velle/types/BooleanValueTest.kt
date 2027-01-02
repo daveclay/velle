@@ -26,7 +26,7 @@ class BooleanValueTest {
     fun `a boolean derived property is written as its condition`() {
         val sys = system(
             """
-            act Kind {
+            shape Kind as act {
                 name: text
                 parentName: text?
                 isRoot: boolean = parentName is none or parentName == "survey"
@@ -46,7 +46,7 @@ class BooleanValueTest {
     fun `a boolean field in a from block and a boolean assignment are written as their condition`() {
         val sys = system(
             """
-            act Reading {
+            shape Reading as act {
                 efficacy: decimal
                 threshold: decimal
             }
@@ -59,10 +59,10 @@ class BooleanValueTest {
             }
             shape EffectiveVerdict = Verdict where effective
 
-            act Note {
+            shape Note as act {
                 locked: boolean initially false
             }
-            act Lock {
+            shape Lock as act {
                 note: one Note
                 force: boolean
                 weight: integer

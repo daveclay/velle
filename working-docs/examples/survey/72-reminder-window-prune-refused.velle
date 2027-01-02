@@ -4,7 +4,7 @@
 -- reminder that old is never one the 3-day test reads, and V25 refuses the
 -- delete all the same.
 
-act Invoice {
+shape Invoice as act {
     code: text
     due: Date
 }

@@ -18,11 +18,11 @@ import kotlin.test.assertTrue
 class TransientFieldTest {
 
     private val signUp = """
-        act Invite {
+        shape Invite as act {
             code: text unique
         }
 
-        act SignUp {
+        shape SignUp as act {
             email: text
             transient inviteCode: text
         }
@@ -40,10 +40,10 @@ class TransientFieldTest {
     """.trimIndent()
 
     private val order = """
-        act Customer { name: text }
-        act Product { sku: text }
+        shape Customer as act { name: text }
+        shape Product as act { sku: text }
 
-        act Order {
+        shape Order as act {
             customer: one Customer
             placedOn: Date
             transient cardNumber: text
@@ -79,12 +79,12 @@ class TransientFieldTest {
     // ── the field form and the case with parts validate ──────────────────────
 
     @Test
-    fun `a kept act with a transient field validates clean`() {
+    fun `a stored act with a transient field validates clean`() {
         assertEquals(emptyList(), Validator.validate(signUp))
     }
 
     @Test
-    fun `a kept act with transient fields beside its parts validates clean`() {
+    fun `a stored act with transient fields beside its parts validates clean`() {
         assertEquals(emptyList(), Validator.validate(order))
     }
 

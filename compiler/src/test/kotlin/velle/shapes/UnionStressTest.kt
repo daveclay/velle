@@ -34,9 +34,9 @@ class UnionStressTest {
     }
 
     private val content = """
-        act Member { name: text unique }
-        act Post { author: one Member, body: text }
-        act Photo { author: one Member, caption: text }
+        shape Member as act { name: text unique }
+        shape Post as act { author: one Member, body: text }
+        shape Photo as act { author: one Member, caption: text }
         shape Content = Post or Photo
     """.trimIndent()
 
@@ -61,11 +61,11 @@ class UnionStressTest {
     @Test
     fun `a closure over the inverse of a union-typed field fills the part's reference with the new operand`() {
         val sys = system("""
-            act Member { name: text unique }
-            act Post { author: one Member, body: text } with comments
-            act Photo { author: one Member, caption: text }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text } with comments
+            shape Photo as act { author: one Member, caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content, note: text }
+            shape Comment as act { target: one Content, note: text }
         """.trimIndent())
         sys.scope {
             val ada = sys.mustCommit("Member", mapOf("name" to "Ada"))
@@ -82,9 +82,9 @@ class UnionStressTest {
         // nested level the inverse of `Reaction.comment`; a reaction also names a
         // photo already on the books through `about: one Content`
         val sys = system("""
-            act Member { name: text unique }
-            act Post { author: one Member, body: text } with { comments with { reactions } }
-            act Photo { author: one Member, caption: text }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text } with { comments with { reactions } }
+            shape Photo as act { author: one Member, caption: text }
             shape Content = Post or Photo
             shape Comment { target: one Content, note: text }
             shape Reaction { comment: one Comment, by: one Member, about: one Content }
@@ -117,7 +117,7 @@ class UnionStressTest {
         // OQ133: `reactions` on a comment is the inverse of `Reaction.subject: one Reactable`,
         // a union of the comment and the post; the nested level fills `subject` with the comment
         val sys = system("""
-            act Post { body: text } with { comments with { reactions } }
+            shape Post as act { body: text } with { comments with { reactions } }
             shape Comment { post: one Post, note: text }
             shape Reactable = Comment or Post
             shape Reaction { subject: one Reactable, emoji: text }
@@ -141,8 +141,8 @@ class UnionStressTest {
     fun `deleting an operand record absorbs through a union-typed reference and fires when deleted over the union`() {
         val sys = system(content + """
 
-            act Comment { target: one Content? initially required, note: text }
-            act RemovePost { post: one Post? initially required }
+            shape Comment as act { target: one Content? initially required, note: text }
+            shape RemovePost as act { post: one Post? initially required }
             rule Remove when RemovePost { delete post }
             shape Tombstone { note: text }
             rule Mark when deleted Content { Tombstone from { note: "gone" } }
@@ -165,8 +165,8 @@ class UnionStressTest {
     @Test
     fun `a walk through a union-typed reference ends at a record without the relationship, and until reads the record reached`() {
         val sys = system("""
-            act Alert { title: text }
-            act Escalation { source: one Trail, reason: text }
+            shape Alert as act { title: text }
+            shape Escalation as act { source: one Trail, reason: text }
             shape Trail = Alert or Escalation
             shape Chain = Escalation {
                 above: many Trail = walk source
@@ -181,8 +181,8 @@ class UnionStressTest {
             assertEquals(alert, sys.getAs(second, "Chain", "root"))
         }
         val readsAnOperandsField = """
-            act Alert { title: text }
-            act Escalation { source: one Trail, reason: text }
+            shape Alert as act { title: text }
+            shape Escalation as act { source: one Trail, reason: text }
             shape Trail = Alert or Escalation
             shape Chain = Escalation { root: one Trail? = walk source until source is Alert }
         """.trimIndent()
@@ -196,7 +196,7 @@ class UnionStressTest {
     fun `a singular reference beside a union-typed and an operand-typed field is refused as ambiguous`() {
         val src = content + """
 
-            act Comment { target: one Content, post: one Post, note: text }
+            shape Comment as act { target: one Content, post: one Post, note: text }
             shape Summary = Post { latest: one Comment? = (Comment for this) }
         """.trimIndent()
         val v13 = diags(src).filter { it.code == "V13" }
@@ -210,12 +210,12 @@ class UnionStressTest {
         // consults every operand, so a rule creating one keeps it at the transaction end
         // (checks.md V10) rather than the door, where the created record is not yet there
         val reposting = """
-            act Member { name: text unique }
+            shape Member as act { name: text unique }
             shape Viewed { views: integer }
-            act Post is Viewed { author: one Member, body: text }
-            act Photo is Viewed { author: one Member, caption: text }
+            shape Post is Viewed as act { author: one Member, body: text }
+            shape Photo is Viewed as act { author: one Member, caption: text }
             shape Content = Post or Photo
-            act Repost { original: one Post }
+            shape Repost as act { original: one Post }
             rule Copy when Repost { Post from { author: original.author, body: original.body, views: original.views - 10 } }
         """.trimIndent()
         for (constraint in listOf("never (Content where views < 0)", "never (Viewed where views < 0)")) {
@@ -232,18 +232,18 @@ class UnionStressTest {
     }
 
     private val borrowers = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Library { name: text }
+        shape Library as act { name: text }
 
         shape Borrower = Member or Library
 
-        act Loan {
+        shape Loan as act {
             member: one Borrower
             dueOn: Date
         }
 
-        act Hold { holder: one Borrower }
+        shape Hold as act { holder: one Borrower }
 
         shape HoldWithLoan = Hold where exists Loan for holder
 
@@ -273,19 +273,19 @@ class UnionStressTest {
     @Test
     fun `V12 accepts a read of one record of a refinement over a union by the constraint that counts it`() {
         val overBase = """
-            act Member { name: text unique }
-            act Post { author: one Member, body: text }
-            act Comment { target: one Post, note: text }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text }
+            shape Comment as act { target: one Post, note: text }
             shape Popular = Post where count(comments) > 3
             shape Spotlight = Member { featured: one Post? = (Popular for this) }
         """.trimIndent()
         val overUnion = """
-            act Member { name: text unique }
+            shape Member as act { name: text unique }
             shape Contribution { author: one Member }
-            act Post is Contribution { body: text }
-            act Photo is Contribution { caption: text }
+            shape Post is Contribution as act { body: text }
+            shape Photo is Contribution as act { caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content, note: text }
+            shape Comment as act { target: one Content, note: text }
             shape Popular = Content where count(comments) > 3
             shape Spotlight = Member { featured: one Content? = (Popular for this) }
         """.trimIndent()
@@ -309,24 +309,24 @@ class UnionStressTest {
     @Test
     fun `V10 sees a nightly rule writing on an operand what a never over a union reads`() {
         val overBase = """
-            act Member { name: text unique }
-            act Post { author: one Member, body: text, views: integer initially 0 }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text, views: integer initially 0 }
             never (Post where views < 0)
             rule Drop when (Post where views > 100) on Nightly { views = -1 }
         """.trimIndent()
         assertTrue("V10" in codes(overBase), diags(overBase).toString())
         val overUnion = """
-            act Member { name: text unique }
+            shape Member as act { name: text unique }
             shape Viewed { views: integer initially 0 }
-            act Post is Viewed { author: one Member, body: text }
-            act Photo is Viewed { author: one Member, caption: text }
+            shape Post is Viewed as act { author: one Member, body: text }
+            shape Photo is Viewed as act { author: one Member, caption: text }
             shape Content = Post or Photo
             never (Content where views < 0)
             rule Drop when (Post where views > 100) on Nightly { views = -1 }
         """.trimIndent()
         assertTrue(diags(overUnion).any { it.code == "V10" && "rule 'Drop' assigns" in it.message }, diags(overUnion).toString())
         // the same write by a rule an act sets off is asked nothing: the act is turned away where the transaction closes
-        val setOffByARequest = overUnion.replace("rule Drop when (Post where views > 100) on Nightly { views = -1 }", "act Unview { post: one Post }\nrule Drop when Unview { post.views = post.views - 1 }")
+        val setOffByARequest = overUnion.replace("rule Drop when (Post where views > 100) on Nightly { views = -1 }", "shape Unview as act { post: one Post }\nrule Drop when Unview { post.views = post.views - 1 }")
         assertTrue("V10" !in codes(setOffByARequest), diags(setOffByARequest).toString())
     }
 
@@ -334,9 +334,9 @@ class UnionStressTest {
     fun `the predicate of a refinement or never over a union is name-checked, naming separate declarations`() {
         assertTrue(diags(content + "\nshape Odd = Content where bogus is empty").any { it.code == "F1" && "'bogus'" in it.message })
         val perOperand = """
-            act Member { name: text unique }
-            act Post { author: one Member, body: text, views: integer }
-            act Photo { author: one Member, caption: text, views: integer }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text, views: integer }
+            shape Photo as act { author: one Member, caption: text, views: integer }
             shape Content = Post or Photo
             never (Content where views < 0)
         """.trimIndent()
@@ -352,20 +352,20 @@ class UnionStressTest {
             "shape Excerpt = Comment { label: text = if target is not Post then target.caption else target.body }"
         assertEquals(emptyList(), diags(isNot))
         val residual = """
-            act Member { name: text unique }
-            act Post { author: one Member, body: text }
-            act Photo { author: one Member, caption: text }
-            act Clip { author: one Member, title: text }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text }
+            shape Photo as act { author: one Member, caption: text }
+            shape Clip as act { author: one Member, title: text }
             shape Content = Post or Photo or Clip
-            act Comment { target: one Content, note: text }
+            shape Comment as act { target: one Content, note: text }
             shape Excerpt = Comment { label: text = if target is Post then target.body else if target is Photo then target.caption else target.title }
         """.trimIndent()
         assertEquals(emptyList(), diags(residual))
         val nested = content + """
 
-            act Video { author: one Member, title: text }
+            shape Video as act { author: one Member, title: text }
             shape Media = Content or Video
-            act Reaction { about: one Media, kind: text }
+            shape Reaction as act { about: one Media, kind: text }
             shape Labelled = Reaction { label: text = if about is Content then "c" else about.title }
         """.trimIndent()
         assertEquals(emptyList(), diags(nested))
@@ -380,11 +380,11 @@ class UnionStressTest {
             "shape Busy = Member { longComments: integer = count(Comment where target is Post and target.body != \"\") }"
         assertEquals(emptyList(), diags(inFilter))
         val sourcePath = """
-            act Member { name: text unique }
-            act Post { author: one Member, body: text, tags: many text }
-            act Photo { author: one Member, caption: text }
+            shape Member as act { name: text unique }
+            shape Post as act { author: one Member, body: text, tags: many text }
+            shape Photo as act { author: one Member, caption: text }
             shape Content = Post or Photo
-            act Comment { target: one Content, note: text }
+            shape Comment as act { target: one Content, note: text }
             shape Tagged = Comment { tagCount: integer = if target is Post then length(target.body) else 0 }
         """.trimIndent()
         assertEquals(emptyList(), diags(sourcePath))
@@ -435,8 +435,8 @@ class UnionStressTest {
     @Test
     fun `the element of a refinement-filtered collection is the refinement, so its body properties can be summed`() {
         val sys = system("""
-            act Member { name: text unique }
-            act Claim { member: one Member, amount: integer, paid: boolean }
+            shape Member as act { name: text unique }
+            shape Claim as act { member: one Member, amount: integer, paid: boolean }
             shape PaidClaim = Claim where paid { patientPays: integer = amount / 2 }
             shape Account = Member { owed: integer = sum(claims where PaidClaim, patientPays) }
         """.trimIndent())
@@ -473,12 +473,12 @@ class UnionStressTest {
         // OQ134: `target.body` under `target is Post` reads Post.body at the comment's
         // target, a queue key; a scalar read ends the path without being unresolved (A5)
         val source = """
-            act Member { name: text unique }
+            shape Member as act { name: text unique }
             shape Authored { author: one Member }
-            act Post is Authored { body: text }
-            act Photo is Authored { caption: text }
+            shape Post is Authored as act { body: text }
+            shape Photo is Authored as act { caption: text }
             shape Content = Post or Photo
-            act Comment { author: one Member, target: one Content }
+            shape Comment as act { author: one Member, target: one Content }
             shape CommentNotice { recipient: one Member, comment: one Comment, excerpt: text }
             rule NotifyAuthor when Comment {
                 CommentNotice from {
@@ -499,10 +499,10 @@ class UnionStressTest {
         // OQ140: the constraint is enforced on every operand (OQ134), so V11 spends it in a
         // scope over any of them; a rule assigning the step on either operand unspends it
         val credited = """
-            act Member { name: text unique }
+            shape Member as act { name: text unique }
             shape Attributed { source: one Member?, sourceLabel: text? }
-            act Post is Attributed { body: text, credit: text = if sourceLabel is some then source.name else "" }
-            act Photo is Attributed { caption: text }
+            shape Post is Attributed as act { body: text, credit: text = if sourceLabel is some then source.name else "" }
+            shape Photo is Attributed as act { caption: text }
             shape Content = Post or Photo
         """.trimIndent()
         fun refusesTheRead(rest: String) =
@@ -514,7 +514,7 @@ class UnionStressTest {
             "a constraint over a refinement of the union licenses nothing in the bare operand's scope")
         assertTrue(refusesTheRead("""
             never (Content where sourceLabel is some and source is none)
-            act Disown { photo: one Photo }
+            shape Disown as act { photo: one Photo }
             rule Forget when Disown { photo.source = none }
         """.trimIndent()), "a rule assigning the step on the other operand unspends the constraint")
     }

@@ -137,7 +137,7 @@ The business asks for it when a limit is over everything at once. A waitlist hol
 From `examples/bookings/bookings.velle`:
 
 ```
-act Waitlist {
+shape Waitlist as act {
     slot: DateTime
     name: text
 }

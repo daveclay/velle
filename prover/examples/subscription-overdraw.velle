@@ -17,13 +17,13 @@
 --   The other constraints (positive price, non-negative limit) are not moved by
 --   Renew and should be SAFE or not listed.
 
-act Account {
+shape Account as act {
     owner: text
     balance: integer initially 0
     creditLimit: integer initially 0
 }
 
-act Subscription {
+shape Subscription as act {
     account: one Account
     price: integer
     paidThrough: Date

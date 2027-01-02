@@ -14,7 +14,7 @@
 -- withdrawal goes through.
 -- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
-act Account {
+shape Account as act {
     owner: text
     openingBalance: decimal
     balance: decimal = openingBalance - sum(postings, amount)    -- worked out, never stored
@@ -30,10 +30,10 @@ shape Movement {                      -- what a withdrawal and a fee have in com
     amount: decimal
 }
 
-transient act Withdraw is Movement {  -- the request to withdraw; it is not stored
+act Withdraw is Movement {  -- the request to withdraw; it is not stored
 }
 
-act Fee is Movement {                 -- a fee; it is kept as a record
+shape Fee is Movement as act {                 -- a fee; it is kept as a record
 }
 
 -- one sentence over the request and the stored record together

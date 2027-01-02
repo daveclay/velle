@@ -21,18 +21,18 @@ class InInsideExistsTest {
         }
 
     private val spec = """
-        act Field {
+        shape Field as act {
             kindName: text
             name: text
             options: many text
         }
 
-        act Submission {
+        shape Submission as act {
             kindName: text
             readings: many Reading = (Reading where submission == this)
         }
 
-        act Reading {
+        shape Reading as act {
             submission: one Submission
             fieldName: text
             value: text?
@@ -86,7 +86,7 @@ class InInsideExistsTest {
     @Test
     fun `a count over the values that pass an alias filter reads the values`() {
         val counting = """
-            act Field {
+            shape Field as act {
                 name: text
                 options: many text
                 shortOptions: many text = (options as o where o starts with "b")
@@ -105,7 +105,7 @@ class InInsideExistsTest {
     @Test
     fun `a sum over the values that pass a filter stays refused`() {
         val diags = Validator.validate(Parser.parse("""
-            act Order {
+            shape Order as act {
                 amounts: many decimal
                 large = sum(amounts as a where a > 10)
             }
@@ -117,7 +117,7 @@ class InInsideExistsTest {
     @Test
     fun `a where over a many of values with no alias stays refused`() {
         val diags = Validator.validate(Parser.parse("""
-            act Field {
+            shape Field as act {
                 name: text
                 options: many text
                 named = count(options where name == "x")
@@ -131,14 +131,14 @@ class InInsideExistsTest {
     fun `an as name ends with its collection even when the collection is refused`() {
         val strayRead = "stray = other.name"
         val withoutCollection = Validator.validate(Parser.parse("""
-            act Field {
+            shape Field as act {
                 name: text
                 others: many Field
                 $strayRead
             }
         """.trimIndent())).map { diagnostic -> diagnostic.toString() }
         val afterRefusedCollection = Validator.validate(Parser.parse("""
-            act Field {
+            shape Field as act {
                 name: text
                 options: many text
                 others: many Field
@@ -156,7 +156,7 @@ class InInsideExistsTest {
     // ── a value filter reading a bare field of the enclosing record (Reference §10) ──
 
     private val bareFieldSpec = """
-        act Item { kind: text, relations: many text }
+        shape Item as act { kind: text, relations: many text }
         never (Item where exists (relations as r where r == kind))
     """.trimIndent()
 
@@ -168,10 +168,10 @@ class InInsideExistsTest {
     @Test
     fun `the same inside a filter over another shape, reached through an outer as name, validates`() {
         val spec = """
-            act Item { kind: text }
-            act Attr { relations: many text }
-            act Request { note: text }
-            act Value { request: one Request, attr: one Attr? }
+            shape Item as act { kind: text }
+            shape Attr as act { relations: many text }
+            shape Request as act { note: text }
+            shape Value as act { request: one Request, attr: one Attr? }
             never (Request where exists (values as v where v.attr is some
                 and not exists (Item where exists (v.attr.relations as r where r == kind))))
         """.trimIndent()

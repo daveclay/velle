@@ -1,5 +1,5 @@
 -- A property that reads itself on `parent: one Kind`, a required field, so no kind ends the chain.
-act Kind {
+shape Kind as act {
     name: text unique
     hasLocation: boolean
     parent: one Kind

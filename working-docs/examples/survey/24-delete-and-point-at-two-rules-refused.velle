@@ -2,16 +2,16 @@
 -- LeaveFarewell creates a listing for it. Check V15 refuses the pair, because
 -- LeaveFarewell reads a seller ApplyClose deletes and the order is unstated.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

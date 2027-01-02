@@ -1,6 +1,6 @@
 -- A small spec for one question: which record does `for this` find when `this` is a union
 -- of the shapes that take `Ask`, and `Notice.about` is typed with `Ask` itself?
-act Part {
+shape Part as act {
     name: text
 }
 
@@ -19,7 +19,7 @@ rule AskForBuild when Part {
 }
 
 -- A transient act: a request to remove a part.
-transient act Remove {
+act Remove {
     part: one Part
 }
 

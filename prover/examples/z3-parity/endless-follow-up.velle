@@ -3,7 +3,7 @@
 -- in guardOf here. But each firing creates a new task that is open, and the new task fires the rule
 -- again. On 2026-12-18, Velle's validator accepted the spec, `--refusals` here found nothing, and a
 -- transaction run from one arriving task was cut short at the cascade bound.
-act Task {
+shape Task as act {
     title: text
     done: boolean initially false
     previous: one Task?

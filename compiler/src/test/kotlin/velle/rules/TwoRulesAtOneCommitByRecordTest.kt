@@ -16,8 +16,8 @@ class TwoRulesAtOneCommitByRecordTest {
         Validator.validate(source).filter { diagnostic -> diagnostic.code == "V23" }
 
     private val merge = """
-        act Account { owner: text, balance: decimal initially 0 }
-        transient act Merge { survivor: one Account, duplicate: one Account }
+        shape Account as act { owner: text, balance: decimal initially 0 }
+        act Merge { survivor: one Account, duplicate: one Account }
         rule KeepTotal when Merge {
             survivor.balance = survivor.balance + duplicate.balance
         }
@@ -39,8 +39,8 @@ class TwoRulesAtOneCommitByRecordTest {
     }
 
     private val twoDeleters = """
-        act Task { name: text }
-        transient act Drop { task: one Task, other: one Task }
+        shape Task as act { name: text }
+        act Drop { task: one Task, other: one Task }
         rule DropFirst when Drop { delete task }
         rule DropSecond when Drop { delete other }
     """.trimIndent()

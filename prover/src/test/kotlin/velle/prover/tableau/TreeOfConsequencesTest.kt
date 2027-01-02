@@ -89,9 +89,9 @@ class TreeOfConsequencesTest {
     // ── A two-level fix ──
 
     private val overdraft = """
-        act Account { owner: text
+        shape Account as act { owner: text
                       balance: integer initially 0 }
-        act Withdrawal { account: one Account
+        shape Withdrawal as act { account: one Account
                          amount: integer }
         shape OverdraftLoan { account: one Account
                               principal: integer }
@@ -117,7 +117,7 @@ class TreeOfConsequencesTest {
     // ── A created record that a consequence fires for ──
 
     private val hold = """
-        transient act Reserve { slot: integer }
+        act Reserve { slot: integer }
         shape Hold { slot: integer }
         never (Hold where slot < 0)
         shape Negative = Hold where slot < 0
@@ -137,7 +137,7 @@ class TreeOfConsequencesTest {
     // ── Siblings of one commit ──
 
     private val siblings = """
-        transient act Charge { account: one Account }
+        act Charge { account: one Account }
         shape Account { balance: integer
                         flagged: boolean
                         noted: boolean }
@@ -164,7 +164,7 @@ class TreeOfConsequencesTest {
     // ── A second firing of the same rule ──
 
     private val bounce = """
-        transient act Poke { target: one Target }
+        act Poke { target: one Target }
         shape Target { x: boolean
                        y: boolean
                        w: boolean
@@ -193,7 +193,7 @@ class TreeOfConsequencesTest {
     // ── The depth bound and the path cap ──
 
     private val loop = """
-        transient act Poke { target: one Target }
+        act Poke { target: one Target }
         shape Target { x: boolean
                        y: boolean
                        z: boolean }
@@ -214,7 +214,7 @@ class TreeOfConsequencesTest {
     }
 
     private val chain = """
-        transient act Poke { target: one Target }
+        act Poke { target: one Target }
         shape Target { a1: boolean
                        a2: boolean
                        a3: boolean
@@ -277,7 +277,7 @@ class TreeOfConsequencesTest {
     @Test
     fun `more paths than the cap are cut`() {
         val spec = """
-            transient act Hit { account: one Account }
+            act Hit { account: one Account }
             shape Account { balance: integer
 %s }
             never (Account where %s)

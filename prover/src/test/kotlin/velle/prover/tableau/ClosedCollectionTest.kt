@@ -18,17 +18,17 @@ import velle.Parser
  */
 class ClosedCollectionTest {
     private val base = """
-        act Invoice {
+        shape Invoice as act {
           customer: text
           total: decimal = sum(items, price)
           paid: decimal = sum(payments, amount)
           balance: decimal = total - paid
         }
-        act Item {
+        shape Item as act {
           invoice: one Invoice
           price: decimal
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
           code: integer
@@ -165,14 +165,14 @@ class ClosedCollectionTest {
     @Test
     fun `a count in a nested collection is closed the same way`() {
         val spec = """
-            act Order {
+            shape Order as act {
               customer: text
             }
-            act Shipment {
+            shape Shipment as act {
               order: one Order
               weight: decimal
             }
-            act Parcel {
+            shape Parcel as act {
               shipment: one Shipment
               weight: decimal
             }

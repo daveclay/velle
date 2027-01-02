@@ -162,11 +162,11 @@ internal class QueryEngine(private val system: VelleSystem) {
         val out = mutableListOf<Diagnostic>()
         when {
             root in model.transients ->
-                out.add(Diagnostic("F1", "'$root' is a transient act: an input to the state, never readable (Reference §4)"))
+                out.add(Diagnostic("F1", "'$root' is never stored, so it cannot be read (Reference §4)"))
             root in model.shapes -> {}
             root in model.refinements -> {
                 if (model.basesOf(root).any { it in model.transients })
-                    out.add(Diagnostic("F1", "'$root' refines a transient act: never readable (Reference §4)"))
+                    out.add(Diagnostic("F1", "'$root' refines a shape that is never stored, so it cannot be read (Reference §4)"))
             }
             else -> out.add(Diagnostic("F1", "unknown shape or refinement '$root'"))
         }

@@ -10,7 +10,7 @@ import velle.Parser
 
 class LinearTest {
     private val spec = """
-        act Invoice {
+        shape Invoice as act {
           total: decimal
           paid: decimal
           balance: decimal = total - paid
@@ -21,13 +21,13 @@ class LinearTest {
           m: decimal
           price: decimal
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
         }
         shape Settled = Invoice where paid >= total
         shape OwesMoney = Invoice where balance > 0
-        act Amounts {
+        shape Amounts as act {
           a: decimal
           b: decimal
           c: decimal

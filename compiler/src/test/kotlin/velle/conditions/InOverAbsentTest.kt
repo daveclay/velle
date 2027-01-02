@@ -14,12 +14,12 @@ import kotlin.test.assertTrue
 class InOverAbsentTest {
 
     private val spec = """
-        act Field {
+        shape Field as act {
             name: text
             options: many text
         }
 
-        act Reading {
+        shape Reading as act {
             fieldName: text
             value: text?
             allowed: boolean = value in first(Field where name == this.fieldName by name).options

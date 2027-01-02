@@ -1,10 +1,10 @@
 -- A nightly rule creates a `Cancellation`, which `never (Shipment where order is CancelledOrder)` reads: the cancelled order may already have a shipment, so the firing breaks the constraint.
-act Order { reference: text  placedOn: Date }
-act Payment { order: one Order  paidOn: Date }
+shape Order as act { reference: text  placedOn: Date }
+shape Payment as act { order: one Order  paidOn: Date }
 shape UnpaidOrder = Order where not exists (payments)
-act Cancellation { order: one Order  requestedOn: Date }
+shape Cancellation as act { order: one Order  requestedOn: Date }
 shape CancelledOrder = Order where exists (cancellations)
-act Shipment { order: one Order  shippedOn: Date }
+shape Shipment as act { order: one Order  shippedOn: Date }
 never (Shipment where order is CancelledOrder)
 
 rule CancelUnpaid

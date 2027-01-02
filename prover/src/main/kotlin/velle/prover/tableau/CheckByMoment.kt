@@ -54,7 +54,7 @@ data class CheckedItem(
  * what the refinement reads. Every other rule that fires on a commit reads a state between commits.
  */
 internal fun commitReadsBooks(model: Model, movement: ConstraintMovement, bases: Set<String>, trigger: Condition): Boolean {
-    // A transient act, and a part that arrives with one, is never in the state, so a refinement of it is decided once, when the act arrives.
+    // An unstored act, and a part that arrives with one, is never in the state, so a refinement of it is decided once, when the act arrives.
     if (bases.all { it in model.transients }) return true
     val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
     if (bases.any { it !in arrivals }) return false

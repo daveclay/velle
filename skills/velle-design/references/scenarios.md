@@ -12,12 +12,12 @@ Every example on this page runs on this spec, `lending.velle`:
 
 ```velle
 -- A tool library: members borrow tools, and a loan not back within 7 days is late.
-act Member {
+shape Member as act {
     name: text
     email: text
 }
 
-act Tool {
+shape Tool as act {
     name: text
     replacementCost: decimal
 }
@@ -26,7 +26,7 @@ act Tool {
 never (Tool where replacementCost <= 0)
 
 -- Borrowing is an act; the loan is what the library keeps.
-transient act Borrow {
+act Borrow {
     member: one Member
     tool: one Tool
 }

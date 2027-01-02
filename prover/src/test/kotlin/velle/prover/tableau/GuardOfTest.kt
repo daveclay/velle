@@ -43,10 +43,10 @@ class GuardOfTest {
     fun `1 a flag the body sets to true is a guard`() {
         assertGuarded(
             """
-            act Account {
+            shape Account as act {
                 note: text
             }
-            act Deposit {
+            shape Deposit as act {
                 account: one Account
                 applied: boolean initially false
             }
@@ -64,7 +64,7 @@ class GuardOfTest {
     fun `2 a record the body creates for this is a guard`() {
         assertGuarded(
             """
-            act Receipt {
+            shape Receipt as act {
                 total: decimal
             }
             shape ReceiptEmail {
@@ -83,7 +83,7 @@ class GuardOfTest {
     fun `3 deleting the record is a guard`() {
         assertGuarded(
             """
-            act Draft {
+            shape Draft as act {
                 body: text
                 abandoned: boolean
             }
@@ -100,7 +100,7 @@ class GuardOfTest {
     fun `3b deleting the record together with another statement is a guard`() {
         assertGuarded(
             """
-            act Draft {
+            shape Draft as act {
                 body: text
                 abandoned: boolean
                 swept: boolean
@@ -119,10 +119,10 @@ class GuardOfTest {
     fun `3c deleting another record that the condition does not read leaves the record in the condition, so the rule is not guarded`() {
         notGuarded(
             """
-            act Note {
+            shape Note as act {
                 words: text
             }
-            act Draft {
+            shape Draft as act {
                 note: one Note
                 abandoned: boolean
             }
@@ -139,10 +139,10 @@ class GuardOfTest {
     fun `3e deleting the record that an optional link leads to leaves the link absent, which is a guard`() {
         assertGuarded(
             """
-            act Shelf {
+            shape Shelf as act {
                 label: text
             }
-            act Note {
+            shape Note as act {
                 shelf: one Shelf?
                 words: text
             }
@@ -158,10 +158,10 @@ class GuardOfTest {
     fun `3f deleting a record of the shape that the condition counts is not followed`() {
         couldNotTell(
             """
-            act Shelf {
+            shape Shelf as act {
                 label: text
             }
-            act Note {
+            shape Note as act {
                 shelf: one Shelf?
                 words: text
             }
@@ -178,7 +178,7 @@ class GuardOfTest {
     fun `3d a delete inside a for each block is not certain, so the record is not shown to be guarded`() {
         val answer = guard(
             """
-            act Draft {
+            shape Draft as act {
                 abandoned: boolean
             }
             shape AbandonedDraft = Draft where abandoned
@@ -197,10 +197,10 @@ class GuardOfTest {
     fun `4 a field absent until the body sets it is a guard`() {
         assertGuarded(
             """
-            act Account {
+            shape Account as act {
                 note: text
             }
-            act Deposit {
+            shape Deposit as act {
                 account: one Account
                 appliedOn: DateTime?
             }
@@ -218,11 +218,11 @@ class GuardOfTest {
     fun `5 a refinement over an inverse collection the body adds to is a guard`() {
         assertGuarded(
             """
-            act StockLot {
+            shape StockLot as act {
                 code: text
                 recalled: boolean
             }
-            act Quarantine {
+            shape Quarantine as act {
                 lot: one StockLot
                 reason: text
             }
@@ -240,7 +240,7 @@ class GuardOfTest {
     fun `6 a time window the created record falls in is a guard`() {
         assertGuarded(
             """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
             shape Reminder {
@@ -269,7 +269,7 @@ class GuardOfTest {
             about: one Ask?
         }
         shape Unnoticed = Ask where not exists (Notice where about == this)
-        act Report {
+        shape Report as act {
             build: one Build
         }
         rule TellOwner when Unnoticed on Hourly {
@@ -298,7 +298,7 @@ class GuardOfTest {
     }
 
     private fun remind(doneValue: String) = """
-        act Task {
+        shape Task as act {
             title: text
             urgent: boolean
             done: boolean initially false
@@ -356,7 +356,7 @@ class GuardOfTest {
     fun `14 a body that creates a record its guard does not wait for is refused`() {
         notGuarded(
             """
-            act Deposit {
+            shape Deposit as act {
                 amount: decimal
                 applied: boolean initially false
             }
@@ -377,10 +377,10 @@ class GuardOfTest {
     fun `15 a creation inside a for each is refused with an order the loop runs no times for`() {
         val answer = notGuarded(
             """
-            act Order {
+            shape Order as act {
                 total: decimal
             }
-            act Line {
+            shape Line as act {
                 order: one Order
                 sku: text
             }
@@ -401,11 +401,11 @@ class GuardOfTest {
     }
 
     private val flagged = """
-        act Draft {
+        shape Draft as act {
             published: boolean initially false
             reviewed: boolean initially false
         }
-        act Comment {
+        shape Comment as act {
             draft: one Draft
             seen: boolean initially false
         }
@@ -447,11 +447,11 @@ class GuardOfTest {
     fun `15d a block that may run and writes a field the condition reads could not be told, even when the rest of the body guards`() {
         val answer = guard(
             """
-            act Draft {
+            shape Draft as act {
                 published: boolean initially false
                 pending: boolean initially true
             }
-            act Comment {
+            shape Comment as act {
                 draft: one Draft
             }
             shape Waiting = Draft where pending and not published
@@ -472,10 +472,10 @@ class GuardOfTest {
     fun `15e a block that writes what the condition reads is not shown to be a guard`() {
         val answer = guard(
             """
-            act Draft {
+            shape Draft as act {
                 published: boolean initially false
             }
-            act Comment {
+            shape Comment as act {
                 draft: one Draft
             }
             shape UnpublishedDraft = Draft where not published
@@ -495,10 +495,10 @@ class GuardOfTest {
     fun `15f a block over a range that runs no times is read by the run`() {
         val answer = guard(
             """
-            act Draft {
+            shape Draft as act {
                 published: boolean initially false
             }
-            act Note {
+            shape Note as act {
                 draft: one Draft
             }
             shape UnpublishedDraft = Draft where not published
@@ -516,7 +516,7 @@ class GuardOfTest {
     // ── A creation that the body names with `as` ──
 
     private val named = """
-        act Member {
+        shape Member as act {
             name: text
         }
         shape AccountReview {
@@ -578,7 +578,7 @@ class GuardOfTest {
     fun `16e a created field that the checker cannot read is harmless when the condition does not read the field`() {
         assertGuarded(
             """
-            act Member {
+            shape Member as act {
                 name: text
             }
             shape AccountReview {
@@ -672,7 +672,7 @@ class GuardOfTest {
         // V16's RuleFiresAgainTest: the cascade of Copy never ends, so the run that confirms follows only the rule's own commit.
         notGuarded(
             """
-            act Ticket {
+            shape Ticket as act {
                 title: text
             }
 

@@ -88,10 +88,10 @@ class TextInterpolationTest {
     // ── the validator ────────────────────────────────────────────────────────
 
     private val invoice = """
-        act Customer {
+        shape Customer as act {
             name: text
         }
-        act Invoice {
+        shape Invoice as act {
             customer: one Customer
             number: integer
             poNumber: text?
@@ -121,10 +121,10 @@ class TextInterpolationTest {
     @Test
     fun `a piece that is a record or a collection is refused, naming the piece`() {
         val spec = """
-            act Customer {
+            shape Customer as act {
                 name: text
             }
-            act Invoice {
+            shape Invoice as act {
                 customer: one Customer
                 label: text = "for ${'$'}{customer}"
             }
@@ -137,7 +137,7 @@ class TextInterpolationTest {
     @Test
     fun `a literal with an optional piece is declared optional`() {
         val spec = """
-            act Invoice {
+            shape Invoice as act {
                 poNumber: text?
                 purchaseOrder: text = "PO ${'$'}{poNumber}"
             }
@@ -149,7 +149,7 @@ class TextInterpolationTest {
 
     @Test
     fun `plus between texts names the literal with pieces as the spelling`() {
-        val messages = f2("act Field {\n name: text\n unitName: text = name + \"_unit\"\n}")
+        val messages = f2("shape Field as act {\n name: text\n unitName: text = name + \"_unit\"\n}")
         assertEquals(1, messages.size, messages.toString())
         assertEquals("'name + \"_unit\"' — '+' is not defined on a text; a text made from other values is a text literal with pieces, \"\${name}_unit\"", messages.single())
     }
@@ -160,7 +160,7 @@ class TextInterpolationTest {
     fun `pieces render as their type's canonical text, and an absent piece makes the text absent`() {
         val spec = """
             $invoice
-            act Measure {
+            shape Measure as act {
                 amount: decimal
                 paid: boolean
                 at: DateTime
@@ -188,7 +188,7 @@ class TextInterpolationTest {
     @Test
     fun `the canonical text of a number, a date, and a moment reads back as the value`() {
         val spec = """
-            act Sample {
+            shape Sample as act {
                 amount: decimal
                 day: Date
                 at: DateTime
@@ -210,7 +210,7 @@ class TextInterpolationTest {
     @Test
     fun `a piece in a like pattern is characters, never a wildcard`() {
         val spec = """
-            act Note {
+            shape Note as act {
                 tag: text
                 body: text
             }
@@ -230,7 +230,7 @@ class TextInterpolationTest {
     @Test
     fun `a literal whose pieces all fold is one text constant in the filter, and a column piece degrades`() {
         val spec = """
-            act Note {
+            shape Note as act {
                 tag: text
                 day: Date
             }

@@ -29,17 +29,17 @@ import kotlin.test.assertTrue
 class MoneyOverSqliteTest {
 
     private val spec = """
-        act Customer { name: text }
-        act Account {
+        shape Customer as act { name: text }
+        shape Account as act {
             owner: one Customer
             balance: Money initially 0
         }
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             amount: Money
         }
         rule ApplyDeposit when Deposit { account.balance = account.balance + amount }
-        act Withdrawal {
+        shape Withdrawal as act {
             account: one Account
             amount: Money
         }

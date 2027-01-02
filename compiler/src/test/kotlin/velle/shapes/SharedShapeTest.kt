@@ -19,21 +19,21 @@ class SharedShapeTest {
     private fun messages(source: String): List<String> = diags(source).map { it.message }
 
     private val dated = """
-        act Site { name: text unique }
+        shape Site as act { name: text unique }
         shape Dated { due: Date }
-        act SiteVisit is Dated { site: one Site, visitor: text }
-        act PlotInspection is Dated { site: one Site, plot: text }
+        shape SiteVisit is Dated as act { site: one Site, visitor: text }
+        shape PlotInspection is Dated as act { site: one Site, plot: text }
         shape Overdue = Dated where due < today
         shape Reminder { about: one Dated, sentOn: Date }
         rule RemindOverdue when Overdue on Daily { Reminder from { about: this, sentOn: today } }
     """.trimIndent()
 
     private val entryChanges = """
-        act Entry { name: text unique, changeCount: integer = count(entryChanges) }
+        shape Entry as act { name: text unique, changeCount: integer = count(entryChanges) }
         shape EntryChange { entry: one Entry }
-        act RenameEntry is EntryChange { newName: text }
-        act MoveEntry is EntryChange { newSite: text }
-        act MergeEntry is EntryChange { into: one Entry }
+        shape RenameEntry is EntryChange as act { newName: text }
+        shape MoveEntry is EntryChange as act { newSite: text }
+        shape MergeEntry is EntryChange as act { into: one Entry }
         shape Touch { entry: one Entry, touchedOn: DateTime }
         rule TouchEntry when EntryChange { Touch from { entry: this.entry, touchedOn: now } }
     """.trimIndent()
@@ -68,7 +68,7 @@ class SharedShapeTest {
         val src = """
             shape Dated { due: Date }
             shape Scheduled is Dated { slot: text }
-            act SiteVisit is Scheduled, Dated { visitor: text }
+            shape SiteVisit is Scheduled, Dated as act { visitor: text }
             shape Overdue = Dated where due < today
             shape Late = Scheduled where due < today
         """.trimIndent()
@@ -96,8 +96,8 @@ class SharedShapeTest {
         val created = dated + "\nact Ping { site: one Site }\nrule Mint when Ping { Dated from { due: today } }\n"
         assertTrue(messages(created).any { "'Dated'" in it && "SiteVisit" in it }, "got: ${diags(created)}")
         val asAct = """
-            act Dated { due: Date }
-            act SiteVisit is Dated { visitor: text }
+            shape Dated as act { due: Date }
+            shape SiteVisit is Dated as act { visitor: text }
         """.trimIndent()
         assertTrue(messages(asAct).any { "'Dated'" in it && "SiteVisit" in it }, "got: ${diags(asAct)}")
     }
@@ -106,30 +106,30 @@ class SharedShapeTest {
     fun `a taker redeclaring a shared field, or taking two shapes that declare one name, is refused`() {
         val redeclared = """
             shape Dated { due: Date }
-            act SiteVisit is Dated { due: Date, visitor: text }
+            shape SiteVisit is Dated as act { due: Date, visitor: text }
         """.trimIndent()
         assertTrue(messages(redeclared).any { "'due'" in it && "Dated" in it }, "got: ${diags(redeclared)}")
         val twice = """
             shape Dated { due: Date }
             shape Deadlined { due: Date }
-            act SiteVisit is Dated, Deadlined { visitor: text }
+            shape SiteVisit is Dated, Deadlined as act { visitor: text }
         """.trimIndent()
         assertTrue(messages(twice).any { "'due'" in it && "Dated" in it && "Deadlined" in it }, "got: ${diags(twice)}")
     }
 
     @Test
-    fun `a field typed with a taken shape that a transient act takes is refused, and a closure over its inverse carries every taker`() {
+    fun `a field typed with a taken shape that an unstored act takes is refused, and a closure over its inverse carries every taker`() {
         val typed = """
-            act Entry { name: text unique }
+            shape Entry as act { name: text unique }
             shape EntryChange { entry: one Entry }
-            transient act RenameEntry is EntryChange { newName: text }
+            act RenameEntry is EntryChange { newName: text }
             shape Touch { change: one EntryChange }
             rule TouchEntry when EntryChange { Touch from { change: this } }
         """.trimIndent()
         assertTrue("V17" in codes(typed), "got: ${diags(typed)}")
         assertTrue(messages(typed).any { "'Touch.change'" in it && "RenameEntry" in it }, "got: ${diags(typed)}")
         val closure = """
-            act Entry { name: text unique } with entryChanges
+            shape Entry as act { name: text unique } with entryChanges
             shape EntryChange { entry: one Entry }
             shape RenameEntry is EntryChange { newName: text }
             shape MoveEntry is EntryChange { newSite: text }
@@ -143,12 +143,12 @@ class SharedShapeTest {
     }
 
     @Test
-    fun `a rule over a taken shape answers each transient act that takes it`() {
+    fun `a rule over a taken shape answers each unstored act that takes it`() {
         val src = """
-            act Entry { name: text unique }
+            shape Entry as act { name: text unique }
             shape EntryChange { entry: one Entry }
-            transient act RenameEntry is EntryChange { newName: text }
-            transient act MoveEntry is EntryChange { newSite: text }
+            act RenameEntry is EntryChange { newName: text }
+            act MoveEntry is EntryChange { newSite: text }
             shape Touch { entry: one Entry, touchedOn: DateTime }
             rule TouchEntry when EntryChange { Touch from { entry: this.entry, touchedOn: now } }
         """.trimIndent()
@@ -205,10 +205,10 @@ class SharedShapeTest {
     @Test
     fun `a never over a taken shape narrows to a transient taker and refuses at that taker's door`() {
         val src = """
-            act Entry { name: text unique }
+            shape Entry as act { name: text unique }
             shape EntryChange { entry: one Entry }
-            transient act RenameEntry is EntryChange { newName: text }
-            transient act MoveEntry is EntryChange { newSite: text }
+            act RenameEntry is EntryChange { newName: text }
+            act MoveEntry is EntryChange { newSite: text }
             never (EntryChange where (this is RenameEntry and this.newName == "") or (this is MoveEntry and this.newSite == ""))
             shape Touch { entry: one Entry, touchedOn: DateTime }
             rule TouchEntry when EntryChange { Touch from { entry: this.entry, touchedOn: now } }
@@ -231,10 +231,10 @@ class SharedShapeTest {
     @Test
     fun `a rule over a taken shape fires inside a transient taker's own commit, and narrows to the taker's own fields`() {
         val src = """
-            act Entry { name: text unique }
+            shape Entry as act { name: text unique }
             shape EntryChange { entry: one Entry }
-            transient act RenameEntry is EntryChange { newName: text }
-            transient act MoveEntry is EntryChange { newSite: text }
+            act RenameEntry is EntryChange { newName: text }
+            act MoveEntry is EntryChange { newSite: text }
             shape Touch { entry: one Entry, note: text, touchedOn: DateTime }
             rule TouchEntry when EntryChange {
                 Touch from { entry: this.entry, note: if this is RenameEntry then this.newName else this.newSite, touchedOn: now }
@@ -254,10 +254,10 @@ class SharedShapeTest {
     // ── `for` over a taken shape (Reference §10, "Testing for related records with exists") ──
 
     private val attemptOutcomes = """
-        act ChargeAttempt { amount: integer }
+        shape ChargeAttempt as act { amount: integer }
         shape AttemptOutcome { attempt: one ChargeAttempt }
-        act ChargeResponse is AttemptOutcome { approved: boolean }
-        act AttemptTimeout is AttemptOutcome { noticedOn: DateTime }
+        shape ChargeResponse is AttemptOutcome as act { approved: boolean }
+        shape AttemptTimeout is AttemptOutcome as act { noticedOn: DateTime }
         shape PendingAttempt = ChargeAttempt where not exists AttemptOutcome for this
         shape StillPending = ChargeAttempt where not exists (AttemptOutcome where attempt == this)
     """.trimIndent()
@@ -273,7 +273,7 @@ class SharedShapeTest {
     @Test
     fun `'for' over a taken shape matches no field two takers each declare for themselves`() {
         val separate = """
-            act ChargeAttempt { amount: integer }
+            shape ChargeAttempt as act { amount: integer }
             shape AttemptOutcome { recordedOn: DateTime }
             shape ChargeResponse is AttemptOutcome { attempt: one ChargeAttempt, approved: boolean }
             shape AttemptTimeout is AttemptOutcome { attempt: one ChargeAttempt }
@@ -285,7 +285,7 @@ class SharedShapeTest {
     @Test
     fun `'for' over a taken shape that declares two fields of the subject's type is refused naming both`() {
         val two = """
-            act Customer { name: text }
+            shape Customer as act { name: text }
             shape Referral { referrer: one Customer, referee: one Customer }
             shape EmailReferral is Referral { address: text }
             shape CardReferral is Referral { code: text }
@@ -314,7 +314,7 @@ class SharedShapeTest {
     @Test
     fun `a rule guarded by 'not exists' over a taken shape is disarmed by producing either taker`() {
         val sweep = """
-            act ChargeAttempt { amount: integer }
+            shape ChargeAttempt as act { amount: integer }
             shape AttemptOutcome { attempt: one ChargeAttempt }
             shape ChargeResponse is AttemptOutcome { approved: boolean }
             shape AttemptTimeout is AttemptOutcome { noticedOn: DateTime }

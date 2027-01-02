@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 class RefinementMapTest {
     private val itemSpec = """
-        act Item {
+        shape Item as act {
           amount: decimal
           flagged: boolean
           n: integer
@@ -104,7 +104,7 @@ class RefinementMapTest {
     @Test
     fun `the hierarchy has no direct edge that a longer chain already gives`() {
         val spec = """
-            act Item { amount: decimal }
+            shape Item as act { amount: decimal }
             shape A = Item where amount > 1000
             shape B = Item where amount > 100
             shape C = Item where amount > 10

@@ -2,13 +2,13 @@
 -- `key: text unique` is the key (Reference §21, "Keys"), so `(Entry where key == this.entryKey)` is one entry or absent and
 -- needs no `by`; the existence never keeps the absent case out at the door. `first(Entry where key == this.entryKey by key)`
 -- is the spelling for a shape without a key.
-act Entry {
+shape Entry as act {
     key: text unique
     initialLabel: text
     arrivals: many Arrival = (Arrival where entry == this)
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
     newLabel: text?
 }

@@ -31,7 +31,7 @@ class RefusalsTest {
     fun `a rule that copies a field the act does not bound refuses some inputs when the transaction ends`() {
         val f = only(
             """
-            transient act Reserve { slot: integer }
+            act Reserve { slot: integer }
             shape Hold { slot: integer }
             never (Hold where slot < 0)
             rule MakeHold when Reserve { Hold from { slot: slot } }
@@ -49,7 +49,7 @@ class RefusalsTest {
     fun `a rule that copies a field the act already bounds is safe`() {
         only(
             """
-            transient act Reserve { slot: integer }
+            act Reserve { slot: integer }
             never (Reserve where slot < 0)
             shape Hold { slot: integer }
             never (Hold where slot < 0)
@@ -62,7 +62,7 @@ class RefusalsTest {
     @Test
     fun `an assignment that copies an unbounded act field refuses some inputs at the end and a bounded one is safe`() {
         val spec = """
-            transient act Resize { item: one Item
+            act Resize { item: one Item
                                    qty: integer }
             shape Item { qty: integer }
             never (Item where qty < 0)
@@ -79,7 +79,7 @@ class RefusalsTest {
     fun `a unique key on a created shape with no guard at the door refuses a repeated key at the end, and is not an error`() {
         only(
             """
-            transient act Claim { seat: integer }
+            act Claim { seat: integer }
             shape Seat { number: integer unique }
             rule Take when Claim { Seat from { number: seat } }
             """,
@@ -91,7 +91,7 @@ class RefusalsTest {
     fun `a guard at the door that finds the taken seat makes the key safe`() {
         only(
             """
-            transient act Claim { seat: integer }
+            act Claim { seat: integer }
             shape Seat { number: integer unique }
             never (Claim where exists (Seat where number == this.seat))
             rule Take when Claim { Seat from { number: seat } }
@@ -106,7 +106,7 @@ class RefusalsTest {
     fun `a rule whose every firing is refused is safe when a consequence always changes the state back`() {
         val f = only(
             """
-            transient act Reserve { slot: integer }
+            act Reserve { slot: integer }
             shape Hold { slot: integer }
             never (Hold where slot < 0)
             rule MakeHold when Reserve { Hold from { slot: -1 } }
@@ -123,7 +123,7 @@ class RefusalsTest {
     fun `a rule that a later rule can change back but that can also succeed is only refused at the end for some inputs, or could not be told`() {
         val all = findings(
             """
-            transient act Reserve { slot: integer }
+            act Reserve { slot: integer }
             shape Hold { slot: integer }
             never (Hold where slot < 0)
             rule MakeHold when Reserve { Hold from { slot: slot } }
@@ -142,7 +142,7 @@ class RefusalsTest {
     fun `a rule that always sets a field to a forbidden value is an error`() {
         val f = only(
             """
-            transient act Touch { item: one Item }
+            act Touch { item: one Item }
             shape Item { f: integer }
             never (Item where f == 0)
             rule Zero when Touch { item.f = 0 }
@@ -156,7 +156,7 @@ class RefusalsTest {
     fun `a rule that creates a record that the constraint always refuses is an error`() {
         only(
             """
-            transient act Reserve { slot: integer }
+            act Reserve { slot: integer }
             shape Hold { slot: integer }
             never (Hold where slot < 5)
             rule MakeHold when Reserve { Hold from { slot: 1 } }
@@ -171,7 +171,7 @@ class RefusalsTest {
     fun `a rule whose trigger can never hold is noted and is not an error`() {
         val all = findings(
             """
-            transient act Touch { item: one Item
+            act Touch { item: one Item
                                   qty: integer }
             never (Touch where qty > 0)
             shape Item { f: integer }
@@ -188,7 +188,7 @@ class RefusalsTest {
     private val sellers = """
         shape Seller { name: text }
         shape Payout { seller: one Seller }
-        transient act Close { seller: one Seller }
+        act Close { seller: one Seller }
         %s
         rule ApplyClose when Close { delete seller }
     """
@@ -211,7 +211,7 @@ class RefusalsTest {
             """
             shape Seller { name: text }
             shape Payout { seller: one Seller }
-            transient act HandOver { payout: one Payout
+            act HandOver { payout: one Payout
                                      departing: one Seller
                                      successor: one Seller }
             rule Apply when HandOver {
@@ -233,7 +233,7 @@ class RefusalsTest {
             shape Line { account: one Account
                          amount: integer }
             never (Account where sum(lines, amount) < 0)
-            transient act Post { account: one Account
+            act Post { account: one Account
                                  amount: integer }
             %s
             rule Apply when Post { Line from { account: account, amount: amount } }
@@ -250,7 +250,7 @@ class RefusalsTest {
             shape Line { account: one Account
                          amount: integer }
             never (Account where latest(lines by amount).amount < 0)
-            transient act Post { account: one Account
+            act Post { account: one Account
                                  amount: integer }
             rule Apply when Post { Line from { account: account, amount: amount } }
             """,
@@ -267,7 +267,7 @@ class RefusalsTest {
             shape Line { account: one Account
                          amount: integer }
             never (Line where amount < 0)
-            transient act Post { account: one Account }
+            act Post { account: one Account }
             rule Apply when Post {
                 for each n from 1 to 3 { Line from { account: account, amount: n } }
             }
@@ -287,7 +287,7 @@ class RefusalsTest {
             shape Release { hold: one Hold }
             shape Standing = Hold where not exists Release for this
             never (Standing where exists (Standing as other where other.slot == this.slot and not (other == this)))
-            transient act Let { hold: one Hold }
+            act Let { hold: one Hold }
             rule ApplyLet when Let { Release from { hold: hold } }
             """,
         ).single()

@@ -19,8 +19,8 @@ import kotlin.test.assertSame
 class TickListenerTest {
 
     private val spec = """
-        act Customer { name: text }
-        act Invoice { customer: one Customer  due: Date }
+        shape Customer as act { name: text }
+        shape Invoice as act { customer: one Customer  due: Date }
         shape Reminder { invoice: one Invoice  sentOn: Date }
         shape Receipt { invoice: one Invoice }
         shape Unreminded = Invoice where due < today and not exists (Reminder where invoice == this)

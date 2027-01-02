@@ -15,14 +15,14 @@ class MovedReferenceRuntimeTest {
 
     private fun library(lateLoanTest: String): VelleSystem {
         val spec = """
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 dueOn: Date
             }
 
-            transient act Transfer {
+            act Transfer {
                 loan: one Loan
                 receiver: one Member
             }
@@ -83,18 +83,18 @@ class MovedReferenceRuntimeTest {
 
     private fun sharedBorrowing(): VelleSystem {
         val spec = """
-            act Member { name: text }
+            shape Member as act { name: text }
 
             shape Borrowing {
                 member: one Member
                 dueOn: Date
             }
 
-            act Loan is Borrowing { title: text }
+            shape Loan is Borrowing as act { title: text }
 
-            act Rental is Borrowing { fee: integer }
+            shape Rental is Borrowing as act { fee: integer }
 
-            transient act Transfer {
+            act Transfer {
                 loan: one Loan
                 receiver: one Member
             }

@@ -16,13 +16,13 @@ import velle.Parser
 class CallUnknownsTest {
     private val base = """
         Tier is one of "gold", "silver"
-        act Coupon {
+        shape Coupon as act {
           code: text
           note: text?
           label: text
           total: decimal
         }
-        act Pair {
+        shape Pair as act {
           first: one Coupon
           second: one Coupon
         }

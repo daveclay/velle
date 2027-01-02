@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class TransientActTest {
 
     private val spec = """
-        act Account {
+        shape Account as act {
             openingBalance: decimal
             balance: decimal = openingBalance - sum(withdrawals, amount)
         }
@@ -27,7 +27,7 @@ class TransientActTest {
 
         shape OverdrawnAccount = Account where balance < 0
 
-        transient act WithdrawRequest {
+        act WithdrawRequest {
             account: one Account
             amount: decimal
         }
@@ -52,7 +52,7 @@ class TransientActTest {
     // ── validation ────────────────────────────────────────────────────────────
 
     @Test
-    fun `a complement-partitioned transient act validates clean`() {
+    fun `a complement-partitioned unstored act validates clean`() {
         assertEquals(emptyList(), Validator.validate(spec))
     }
 

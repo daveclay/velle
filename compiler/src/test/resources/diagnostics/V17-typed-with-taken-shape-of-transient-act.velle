@@ -1,5 +1,5 @@
 -- A field typed with a taken shape that a transient act takes.
-act Entry {
+shape Entry as act {
     name: text unique
 }
 
@@ -7,7 +7,7 @@ shape EntryChange {
     entry: one Entry
 }
 
-transient act RenameEntry is EntryChange {
+act RenameEntry is EntryChange {
     newName: text
 }
 

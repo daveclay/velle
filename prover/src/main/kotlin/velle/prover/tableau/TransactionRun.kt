@@ -31,7 +31,7 @@ import velle.ThenMarker
  *   next, depth first, before the next sibling firing.
  * - A deleted record stays in the state while the firings of the deleting commit run, because those rules read the record as their last readers. The record
  *   leaves the state when the deleting commit closes, and the run remembers the record so that the end check can find the records that still point at it.
- * - A transient act, and the parts that arrive with the act, take part only in the commit of their arrival (the act is partitioned once). The run
+ * - An unstored act, and the parts that arrive with the act, take part only in the commit of their arrival (the act is partitioned once). The run
  *   removes the act and the parts when that commit closes.
  *
  * At the end, the run reads every constraint on stored records (a constraint over a kept shape) on the settled state, and the required references of the deleted records.
@@ -391,7 +391,7 @@ class TransactionRun(
             nextId = maxOf(nextId, highestId(state) + 1)
             frozen = start.records.filter { it.shape in model.transients }.map { it.id }.toSet()
             process(before, deleted = emptySet(), inherited = emptySet(), depth = 0)
-            // The commit of the arrival closes: the transient act and its parts leave the state.
+            // The commit of the arrival closes: the unstored act and its parts leave the state.
             if (frozen.isNotEmpty()) state = without(state, frozen)
         }
 

@@ -104,11 +104,11 @@ A record leaves a state for two different business reasons. Either a field chang
 In every form the condition is an ordinary one: a state name, or an inline refinement such as `when deleted (Draft where seller is some)`. A fuller version of the example below, with the combined form beside the other two, is in `examples/moderation/moderation.velle`.
 
 ```
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
     isDraft: boolean initially true
@@ -139,7 +139,7 @@ rule NoteDiscard when deleted Draft {
     SellerNotice from { seller: seller, listingTitle: title }
 }
 
-transient act DiscardDraft {
+act DiscardDraft {
     listing: one Listing
 }
 

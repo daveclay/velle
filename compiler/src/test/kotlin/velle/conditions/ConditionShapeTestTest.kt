@@ -15,10 +15,10 @@ import kotlin.test.assertIs
 class ConditionShapeTestTest {
 
     private val shapes = """
-        act Post { body: text }
-        act Photo { caption: text }
+        shape Post as act { body: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Comment { target: one Content, pinned: boolean }
+        shape Comment as act { target: one Content, pinned: boolean }
         shape Quote { of: one Comment, words: text }
     """.trimIndent()
 
@@ -148,11 +148,11 @@ class ConditionShapeTestTest {
     @Test
     fun `a property reads the properties of the refinement its condition's test names`() {
         assertEquals(emptyList(), Validator.validate("""
-            act Post { body: text }
+            shape Post as act { body: text }
             shape WrittenPost = Post where body != "" {
                 shout: text = body
             }
-            act Comment { target: one Post }
+            shape Comment as act { target: one Post }
             shape WrittenPostComment = Comment where target is WrittenPost {
                 quoted: text = target.shout
             }
@@ -173,11 +173,11 @@ class ConditionShapeTestTest {
     @Test
     fun `the condition's test does not count for a field of the same name on a filter's record`() {
         assertEquals(listOf("F1"), Validator.validate("""
-            act Post { body: text }
-            act Photo { caption: text }
+            shape Post as act { body: text }
+            shape Photo as act { caption: text }
             shape Content = Post or Photo
-            act Thread { target: one Content }
-            act Comment { target: one Content, thread: one Thread }
+            shape Thread as act { target: one Content }
+            shape Comment as act { target: one Content, thread: one Thread }
             shape PostThread = Thread where target is Post {
                 emptyQuotes: integer = count(comments where target.body == "")
             }
@@ -187,11 +187,11 @@ class ConditionShapeTestTest {
     @Test
     fun `the condition's test counts for the subject read with 'this' inside a filter`() {
         assertEquals(emptyList(), Validator.validate("""
-            act Post { body: text }
-            act Photo { caption: text }
+            shape Post as act { body: text }
+            shape Photo as act { caption: text }
             shape Content = Post or Photo
-            act Thread { target: one Content }
-            act Comment { target: one Content, thread: one Thread, words: text }
+            shape Thread as act { target: one Content }
+            shape Comment as act { target: one Content, thread: one Thread, words: text }
             shape PostThread = Thread where target is Post {
                 echoes: integer = count(comments where words == this.target.body)
             }
@@ -201,13 +201,13 @@ class ConditionShapeTestTest {
     // ── a rule of the same commit assigns the field the condition tested ────────
 
     private fun retargeting(rules: String): String = """
-        act Post { body: text }
-        act Photo { caption: text }
+        shape Post as act { body: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Member { name: text }
-        act Comment { target: one Content, referrer: one Member? }
+        shape Member as act { name: text }
+        shape Comment as act { target: one Content, referrer: one Member? }
         shape Quote { of: one Comment, words: text }
-        act Retarget { comment: one Comment, to: one Content }
+        shape Retarget as act { comment: one Comment, to: one Content }
     """.trimIndent() + "\n" + rules.trimIndent()
 
     @Test

@@ -68,7 +68,7 @@ class StateFlowGenTest {
     }
 
     @Test
-    fun `a transient act renders as a decided-once total choice`() {
+    fun `an unstored act renders as a decided-once total choice`() {
         assertTrue("state decide <<choice>>" in change)
         assertTrue("decide --> ApplicableDueChange" in change)
         assertTrue("decide --> RefusedDueChange" in change)
@@ -86,14 +86,14 @@ class StateFlowGenTest {
     }
 
     private fun movingLoans(lateLoanTest: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
 
-        transient act Transfer {
+        act Transfer {
             loan: one Loan
             receiver: one Member
         }
@@ -141,18 +141,18 @@ class StateFlowGenTest {
     fun `a rule moving a loan whose member is declared on a taken shape draws the member moving both ways`() {
         val member = memberStateFlow(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
             shape Borrowing {
                 member: one Member
                 dueOn: Date
             }
 
-            act Loan is Borrowing { title: text }
+            shape Loan is Borrowing as act { title: text }
 
-            act Rental is Borrowing { fee: integer }
+            shape Rental is Borrowing as act { fee: integer }
 
-            transient act Transfer {
+            act Transfer {
                 loan: one Loan
                 receiver: one Member
             }
@@ -176,20 +176,20 @@ class StateFlowGenTest {
     fun `a new record of a shape taken with is, or of an operand of a union, is drawn into a refinement that tests the name alone`() {
         val member = memberStateFlow(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
             shape Borrowing {
                 member: one Member
                 dueOn: Date
             }
 
-            act Loan is Borrowing { title: text }
+            shape Loan is Borrowing as act { title: text }
 
-            act Rental is Borrowing { fee: integer }
+            shape Rental is Borrowing as act { fee: integer }
 
-            act Purchase { member: one Member }
+            shape Purchase as act { member: one Member }
 
-            act Gift { member: one Member }
+            shape Gift as act { member: one Member }
 
             shape Acquisition = Purchase or Gift
 
@@ -209,18 +209,18 @@ class StateFlowGenTest {
     fun `a rule deleting a record is drawn only out of a refinement that counts or tests the records by name`() {
         val member = memberStateFlow(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
             shape Borrowing {
                 member: one Member
                 dueOn: Date
             }
 
-            act Loan is Borrowing { title: text }
+            shape Loan is Borrowing as act { title: text }
 
-            act Purchase { member: one Member }
+            shape Purchase as act { member: one Member }
 
-            act Gift { member: one Member }
+            shape Gift as act { member: one Member }
 
             shape Acquisition = Purchase or Gift
 
@@ -234,13 +234,13 @@ class StateFlowGenTest {
 
             shape MemberWithFewPurchases = Member where count(Purchase) < 3
 
-            transient act Withdraw { loan: one Loan }
+            act Withdraw { loan: one Loan }
 
             rule RemoveLoan when Withdraw {
                 delete loan
             }
 
-            transient act Refund { purchase: one Purchase }
+            act Refund { purchase: one Purchase }
 
             rule RemovePurchase when Refund {
                 delete purchase
@@ -260,9 +260,9 @@ class StateFlowGenTest {
     fun `a new record is drawn both ways for a refinement whose filter counts the records, and one way in when the filter reads its own fields`() {
         val member = memberStateFlow(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Purchase {
+            shape Purchase as act {
                 member: one Member
                 amount: integer
             }

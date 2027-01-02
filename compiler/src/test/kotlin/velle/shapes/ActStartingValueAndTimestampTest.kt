@@ -36,7 +36,7 @@ class ActStartingValueAndTimestampTest {
     // ── a computed starting value left out is filled at the commit ─────────────
 
     private val payments = """
-        act Payment {
+        shape Payment as act {
             amount: decimal
             receivedOn: Date initially today
             receivedAt: DateTime initially now
@@ -110,7 +110,7 @@ class ActStartingValueAndTimestampTest {
     // ── a timestamp is the commit's ────────────────────────────────────────────
 
     private val stampedPayments = """
-        act Payment {
+        shape Payment as act {
             amount: decimal
             receivedOn: timestamp on create
         }
@@ -143,12 +143,12 @@ class ActStartingValueAndTimestampTest {
     @Test
     fun `an act's timestamp on update moves forward when a rule writes a field of it`() {
         val system = systemOf("""
-            act Invoice {
+            shape Invoice as act {
                 code: text
                 lastRemindedOn: Date?
                 touchedAt: timestamp on update
             }
-            transient act Remind { invoice: one Invoice }
+            act Remind { invoice: one Invoice }
             rule ApplyRemind when Remind { invoice.lastRemindedOn = today }
         """.trimIndent())
         system.scope {
@@ -162,12 +162,12 @@ class ActStartingValueAndTimestampTest {
     }
 
     private val leveledMembers = """
-        act Member {
+        shape Member as act {
             name: text
             level: integer
             lastChangedOn: timestamp on update
         }
-        transient act SetLevel {
+        act SetLevel {
             member: one Member
             level: integer
         }
@@ -202,12 +202,12 @@ class ActStartingValueAndTimestampTest {
         }
     }
 
-    // ── a transient act: the rule it fires reads the filled values ─────────────
+    // ── an unstored act: the rule it fires reads the filled values ─────────────
 
     @Test
-    fun `the rule a transient act fires reads its filled starting value and timestamp`() {
+    fun `the rule an unstored act fires reads its filled starting value and timestamp`() {
         val system = systemOf("""
-            transient act ReceivePayment {
+            act ReceivePayment {
                 amount: decimal
                 receivedOn: Date initially today
                 receivedAt: timestamp on create
@@ -235,7 +235,7 @@ class ActStartingValueAndTimestampTest {
     @Test
     fun `the generated input takes a field with a starting value as an optional parameter and no timestamp`() {
         val generated = Codegen.generate("""
-            act Payment {
+            shape Payment as act {
                 amount: decimal
                 receivedOn: Date initially today
                 reference: uuid initially randomUUID

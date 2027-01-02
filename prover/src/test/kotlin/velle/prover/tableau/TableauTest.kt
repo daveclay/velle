@@ -13,14 +13,14 @@ import velle.Parser
 
 class TableauTest {
     private val base = """
-        act Invoice {
+        shape Invoice as act {
           total: decimal
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
         }
-        act Thing {
+        shape Thing as act {
           flag: boolean
         }
     """.trimIndent()
@@ -108,7 +108,7 @@ class TableauTest {
     }
 
     private val members = """
-        act Member {
+        shape Member as act {
           name: text
           mentor: one Member?
         }

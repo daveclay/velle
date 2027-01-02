@@ -40,7 +40,7 @@ private fun Validator.leavesBareShapeOnlyByDeletion(rule: RuleDecl, bases: Set<S
     return bareShape && rule.trigger.onPredicateExit && !rule.trigger.onDeletion && bases.none { it in model.transients }
 }
 
-/** A transient act's partition is evaluated exactly once, at the act's
+/** An unstored act's partition is evaluated exactly once, at the act's
  *  own commit (Reference §4, "Transient acts"): the act cannot age into a
  *  state, and V17 bans a schedule on it — so a time-dependent condition
  *  over a transient act is not under-firing, it is read at the act. */

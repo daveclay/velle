@@ -18,8 +18,8 @@ import kotlin.test.assertIs
 class WorkingSetTest {
 
     private val spec = """
-        act Customer { name: text, tier: integer initially 1 }
-        act Promote { customer: one Customer }
+        shape Customer as act { name: text, tier: integer initially 1 }
+        shape Promote as act { customer: one Customer }
         rule ApplyPromote when Promote { customer.tier = customer.tier + 1 }
     """.trimIndent()
 
@@ -166,9 +166,9 @@ class WorkingSetTest {
     fun `a reference to a deleted record of a shape a rule deletes still reads as absent`() {
         val (sys, _) = system(
             """
-            act Note { body: text }
-            act Pin { note: one Note? initially required }
-            act Unpin { note: one Note? initially required }
+            shape Note as act { body: text }
+            shape Pin as act { note: one Note? initially required }
+            shape Unpin as act { note: one Note? initially required }
             rule ApplyUnpin when Unpin { delete note }
             """.trimIndent()
         )

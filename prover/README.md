@@ -108,7 +108,7 @@ than saying the condition is satisfiable.
 
 ### Constraints
 
-A `never`, a `requires`, a key (`unique`), and the role gate in an act header (`act A by Administrator`, which means
+A `never`, a `requires`, a key (`unique`), and the role gate in an act header (`shape A as act by Administrator`, which means
 `A requires actor to be Administrator`) are all constraints. Each one is resolved into the forbidden configuration: for
 `never (X where c)` the configuration is `X where c`, and for `X requires c` the configuration is `X where not c`. The
 resolver negates a requirement itself, instead of using the parser's complement, so that `requires bonus > 0` with an
@@ -628,7 +628,7 @@ search could not run), so an author sees that the checker suspected an error and
 at the end keep their kind, and when the search finds a witness for one, the report shows the witness (for the inputs that the report lists). The search spends at most 12 steps and 10 seconds on each finding, and the flags `--witness-steps N` and `--witness-seconds N` change the limits. The flag `--cascade-depth N` sets how many commits one transaction may chain, counting the first firing as commit 1 (the default is 4). A path that needs more commits ends as "could not tell", and the refusals report then prints a line that names the flag. A deeper limit can turn some of those findings into answers, at the cost of more time, and the witness search and the tree of consequences always use the same limit. The report
 names the total time that the searches added for the spec, and `--no-witness` turns the rule off and gives the answers of the tableau alone. `--refusals --witness [path]` prints the raw search result for every finding, with no report. `--refusals --cross-check` runs without the witness rule, because the cross-check compares the tableau with the evaluator.
 
-An act that names an actor (`act HireStaff by Administrator`, `by Staff as filledBy`) carries the actor as a field that holds a record of the named shape. The search picks the record from the books, offers only records inside the named refinement, and checks the requirement of the
+An act that names an actor (`shape HireStaff as act by Administrator`, `by Staff as filledBy`) carries the actor as a field that holds a record of the named shape. The search picks the record from the books, offers only records inside the named refinement, and checks the requirement of the
 header at the door like any other refusal. The actors must be reachable: the acts and rules of the spec create them. A record is seeded from outside the spec only where the Reference allows it: a shape that no act and no rule creates, and the first actor of a shape that only an actor of the same shape can create (the first administrator of a system whose hiring act is gated on an administrator,
 "seeded by the engineer outside the trust boundary", Reference section 22, "The actor"). The measurements are in `notes/witness-measurement.md`.
 
@@ -1030,7 +1030,7 @@ is a record that the same body creates and names with `as`. The guard question, 
 `src/test/kotlin/velle/prover/tableau/ShortCreationTest.kt`.
 
 ```velle
-act Task { title: text }
+shape Task as act { title: text }
 shape Reminder { task: one Task }
 shape Unreminded = Task where not exists Reminder for this
 rule Remind when Unreminded on Hourly {

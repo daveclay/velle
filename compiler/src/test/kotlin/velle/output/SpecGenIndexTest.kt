@@ -15,8 +15,8 @@ import kotlin.test.assertTrue
 class SpecGenIndexTest {
 
     private val takenShapeSpec = """
-        transient act Upload { note: text } with rows
-        shape Row { upload: one Upload, ident: text }
+        act Upload { note: text } with rows
+        transient shape Row { upload: one Upload, ident: text }
         shape CreateRow is Row { newKey: text }
         shape UpdateRow is Row { key: text }
         never (Row where ident == "")
@@ -37,8 +37,8 @@ class SpecGenIndexTest {
     @Test
     fun `a never over a union and over a composite with no common base are listed`() {
         val spec = """
-            act Post { body: text, score: integer }
-            act Photo { caption: text, score: integer }
+            shape Post as act { body: text, score: integer }
+            shape Photo as act { caption: text, score: integer }
             shape Content = Post or Photo
             never (Content where score < 0)
             never (Post and Photo)

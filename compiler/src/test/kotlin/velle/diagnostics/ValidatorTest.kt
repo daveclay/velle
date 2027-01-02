@@ -23,12 +23,12 @@ class ValidatorTest {
     // ── V29: a firing with no caller joins never induction ───────────────────
 
     private val shippingWithNightlyCancel = """
-        act Order { reference: text  placedOn: Date }
-        act Payment { order: one Order  paidOn: Date }
+        shape Order as act { reference: text  placedOn: Date }
+        shape Payment as act { order: one Order  paidOn: Date }
         shape UnpaidOrder = Order where not exists (payments)
-        act Cancellation { order: one Order  requestedOn: Date }
+        shape Cancellation as act { order: one Order  requestedOn: Date }
         shape CancelledOrder = Order where exists (cancellations)
-        act Shipment { order: one Order  shippedOn: Date }
+        shape Shipment as act { order: one Order  shippedOn: Date }
         never (Shipment where order is CancelledOrder)
     """.trimIndent()
 
@@ -72,10 +72,10 @@ class ValidatorTest {
     // ── V30: a constraint that reads the clock ───────────────────────────────
 
     private val permits = """
-        act Site { name: text }
-        act Permit { site: one Site  expiresOn: Date  issuedOn: Date }
+        shape Site as act { name: text }
+        shape Permit as act { site: one Site  expiresOn: Date  issuedOn: Date }
         shape PermittedSite = Site where exists (Permit where site == this and expiresOn >= today)
-        act Planting { site: one Site  plantedOn: Date }
+        shape Planting as act { site: one Site  plantedOn: Date }
     """.trimIndent()
 
     @Test
@@ -84,7 +84,7 @@ class ValidatorTest {
         val d = diags(src).filter { it.code == "V30" }
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertTrue("never #1 (Planting where site is not PermittedSite) over Planting reads the clock" in d.single().message, d.single().message)
-        assertTrue("state it on a transient act" in d.single().message)
+        assertTrue("state it on an unstored act" in d.single().message)
     }
 
     @Test
@@ -97,7 +97,7 @@ class ValidatorTest {
     fun `V30 - a refusal reads the clock once, at the request`() {
         val src = permits + """
 
-            transient act PlantRequest { site: one Site  plantedOn: Date }
+            act PlantRequest { site: one Site  plantedOn: Date }
             never (PlantRequest where site is not PermittedSite)
             rule Record when PlantRequest { Planting from { site: site, plantedOn: plantedOn } }
         """.trimIndent()
@@ -105,12 +105,12 @@ class ValidatorTest {
     }
 
     // Reference §21, "Where the constraint is written decides which it is": one
-    // business sentence, two placements. On the transient act it is a
+    // business sentence, two placements. On the unstored act it is a
     // refusal and a past-due invoice stays an ordinary state; on the record it
     // is a constraint the books would age into, and V30 refuses it.
     private val invoiceSubmission = """
         shape Customer { name: text }
-        transient act SubmitInvoice { customer: one Customer  dueOn: Date }
+        act SubmitInvoice { customer: one Customer  dueOn: Date }
         shape Invoice { customer: one Customer  dueOn: Date }
         rule RecordInvoice when SubmitInvoice { Invoice from { customer: customer, dueOn: dueOn } }
     """.trimIndent()
@@ -138,7 +138,7 @@ class ValidatorTest {
         // the review is kept, so the record is still there when the rule fires after commit, in a transaction of its own
         val src = shippingWithNightlyCancel + """
 
-            act Review { order: one Order }
+            shape Review as act { order: one Order }
             rule CancelOnReview when (Review where order is UnpaidOrder) after commit {
                 Cancellation from { order: order, requestedOn: today }
             }
@@ -150,7 +150,7 @@ class ValidatorTest {
     fun `V29 - a commit-triggered rule answers its act and is not refused here`() {
         val src = shippingWithNightlyCancel + """
 
-            transient act Review { order: one Order }
+            act Review { order: one Order }
             rule CancelOnReview when (Review where order is UnpaidOrder) {
                 Cancellation from { order: order, requestedOn: today }
             }
@@ -159,11 +159,11 @@ class ValidatorTest {
     }
 
     @Test
-    fun `V29 - a refusal over a transient act binds no tick - a scheduled rule creating a record it consults is allowed`() {
+    fun `V29 - a refusal over an unstored act binds no tick - a scheduled rule creating a record it consults is allowed`() {
         val src = shippingWithNightlyCancel + """
 
             shape UsableOrder = Order where not exists (cancellations)
-            transient act Ship { order: one Order }
+            act Ship { order: one Order }
             never (Ship where order is not UsableOrder)
             rule RecordShipment when Ship {
                 Shipment from { order: order, shippedOn: today }
@@ -207,7 +207,7 @@ class ValidatorTest {
     @Test
     fun `F1 - a filter over a shape the spec does not declare names only the names the author wrote`() {
         val src = """
-            act PickUp { fill: one Fill }
+            shape PickUp as act { fill: one Fill }
             shape VerifiedFill = Fill where exists (verifications where outcome == "approved")
             never (PickUp where fill is VerifiedFill)
         """.trimIndent()
@@ -221,8 +221,8 @@ class ValidatorTest {
     }
 
     private val fillAndPickUp = """
-        act Fill { fillNumber: integer }
-        transient act PickUp { fill: one Fill }
+        shape Fill as act { fillNumber: integer }
+        act PickUp { fill: one Fill }
     """.trimIndent()
 
     private fun printedMessages(source: String, code: String): List<String> =
@@ -251,7 +251,7 @@ class ValidatorTest {
     fun `F1 - exists naming a shape the spec does not declare draws one message, as a rule's guard`() {
         val src = fillAndPickUp + """
 
-            act Counsel { fill: one Fill }
+            shape Counsel as act { fill: one Fill }
             rule Note when (PickUp where not exists Counselling for fill) {
                 Counsel from { fill: fill }
             }
@@ -294,7 +294,7 @@ class ValidatorTest {
     @Test
     fun `F1 - counting the records for a shape the spec does not declare names it, in a derived property`() {
         val src = """
-            act Fill { fillNumber: integer }
+            shape Fill as act { fillNumber: integer }
             shape CountedFill = Fill where fillNumber > 0 {
                 counsellings: integer = count(Counselling for this)
             }
@@ -308,7 +308,7 @@ class ValidatorTest {
     @Test
     fun `F1 - a filter over a shape the spec does not declare draws one message, in a refinement`() {
         val src = """
-            act Fill { fillNumber: integer }
+            shape Fill as act { fillNumber: integer }
             shape CounsellingDue = Fill where not exists (Counselling where fill == this)
         """.trimIndent()
         assertEquals(listOf("[F1] unknown shape 'Counselling'"), printedDiagnostics(src))
@@ -317,7 +317,7 @@ class ValidatorTest {
     @Test
     fun `F1 - a selector over a shape the spec does not declare draws one message, with its by`() {
         val src = """
-            act Fill { fillNumber: integer }
+            shape Fill as act { fillNumber: integer }
             shape CounsellingDue = Fill where first(Counselling where fill == this by givenOn) is none
         """.trimIndent()
         assertEquals(listOf("[F1] unknown shape 'Counselling'"), printedDiagnostics(src))
@@ -326,7 +326,7 @@ class ValidatorTest {
     @Test
     fun `F1 - a filter over a shape the spec does not declare draws one message, in a derived property`() {
         val src = """
-            act Fill { fillNumber: integer }
+            shape Fill as act { fillNumber: integer }
             shape CountedFill = Fill where fillNumber > 0 {
                 counsellings: integer = count(Counselling where fill == this)
             }
@@ -337,7 +337,7 @@ class ValidatorTest {
     @Test
     fun `F1 - a filter over a member the subject does not declare draws one message`() {
         val src = """
-            act Fill { fillNumber: integer }
+            shape Fill as act { fillNumber: integer }
             shape CounsellingDue = Fill where not exists (counsellings where fill == this)
         """.trimIndent()
         assertEquals(
@@ -349,9 +349,9 @@ class ValidatorTest {
     @Test
     fun `F1 - a refinement the spec does not declare, after is in a rule's condition, draws one message`() {
         val src = """
-            act Fill { fillNumber: integer }
-            act PickUp { fill: one Fill }
-            act Counsel { fill: one Fill }
+            shape Fill as act { fillNumber: integer }
+            shape PickUp as act { fill: one Fill }
+            shape Counsel as act { fill: one Fill }
             rule Note when (PickUp where fill is CounsellingDue) {
                 Counsel from { fill: fill }
             }
@@ -362,8 +362,8 @@ class ValidatorTest {
     @Test
     fun `F1 - a refinement the spec does not declare, after is in a conditional, draws one message`() {
         val src = """
-            act Fill { fillNumber: integer }
-            act PickUp {
+            shape Fill as act { fillNumber: integer }
+            shape PickUp as act {
                 fill: one Fill
                 number: integer = if fill is CounsellingDue then fill.fillNumber else 0
             }
@@ -374,7 +374,7 @@ class ValidatorTest {
     @Test
     fun `F1 - bare name resolves in the innermost scope only`() {
         val src = """
-            act Customer {
+            shape Customer as act {
                 name: text
                 vip: boolean initially false
             }
@@ -390,15 +390,15 @@ class ValidatorTest {
         // element. The runtime always read it that way; the validator once resolved
         // `this` against the filter's element too (found by examples/peptides).
         val src = """
-            act Protocol {
+            shape Protocol as act {
                 durationHours: integer
             }
 
-            act Assay {
+            shape Assay as act {
                 protocol: one Protocol
             }
 
-            act Reading {
+            shape Reading as act {
                 assay: one Assay
                 hoursElapsed: integer
             }
@@ -411,15 +411,15 @@ class ValidatorTest {
     @Test
     fun `F1 - an as-alias used as a collection source resolves to its element`() {
         val src = """
-            act Trial {
+            shape Trial as act {
                 name: text
             }
 
-            act Plot {
+            shape Plot as act {
                 trial: one Trial
             }
 
-            act Scouting {
+            shape Scouting as act {
                 plot: one Plot
                 scoutedOn: Date
             }
@@ -433,11 +433,11 @@ class ValidatorTest {
     @Test
     fun `F3 - assigning a derived property fails`() {
         val src = """
-            act Account {
+            shape Account as act {
                 balance: decimal = 0 + 0
             }
 
-            act Poke {
+            shape Poke as act {
                 account: one Account
             }
 
@@ -451,7 +451,7 @@ class ValidatorTest {
     @Test
     fun `F4 - from-mapping totality`() {
         val src = """
-            act Order {
+            shape Order as act {
                 total: decimal
             }
 
@@ -469,7 +469,7 @@ class ValidatorTest {
 
     /** A receipt with a stored, a timestamp, and a derived field, created by a rule supplying [extraField] as well. */
     private fun receiptCreationSupplying(extraField: String): String = """
-        act Order {
+        shape Order as act {
             total: decimal
         }
 
@@ -511,7 +511,7 @@ class ValidatorTest {
     @Test
     fun `F2 - the function list is closed`() {
         val src = """
-            act Customer {
+            shape Customer as act {
                 name: text
                 shout: text = reverse(name)
             }
@@ -524,11 +524,11 @@ class ValidatorTest {
     @Test
     fun `V1 - two writers with coinciding triggers`() {
         val src = """
-            act Customer {
+            shape Customer as act {
                 email: text
             }
 
-            act CorrectEmail {
+            shape CorrectEmail as act {
                 customer: one Customer
                 corrected: text
             }
@@ -547,12 +547,12 @@ class ValidatorTest {
     @Test
     fun `V1 - partitioned triggers are provably disjoint`() {
         val src = """
-            act Customer {
+            shape Customer as act {
                 email: text
                 locked: boolean initially false
             }
 
-            act CorrectEmail {
+            shape CorrectEmail as act {
                 customer: one Customer
                 corrected: text
             }
@@ -578,7 +578,7 @@ class ValidatorTest {
     @Test
     fun `V2 - forgetting the disarm is caught`() {
         val src = """
-            act Deposit {
+            shape Deposit as act {
                 amount: decimal
                 applied: boolean initially false
             }
@@ -598,7 +598,7 @@ class ValidatorTest {
     }
 
     private fun remindSpec(doneValue: String) = """
-        act Task {
+        shape Task as act {
             title: text
             urgent: boolean
             done: boolean initially false
@@ -637,7 +637,7 @@ class ValidatorTest {
     @Test
     fun `V4 - after commit without apparatus is the stranding error`() {
         val src = """
-            act Order {
+            shape Order as act {
                 total: decimal
             }
 
@@ -655,7 +655,7 @@ class ValidatorTest {
     @Test
     fun `V3 - time-dependent condition with no schedule under-fires`() {
         val src = """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
 
@@ -673,15 +673,15 @@ class ValidatorTest {
     }
 
     @Test
-    fun `V3 - a transient act partitioned on a time-dependent state is read at the request, not by aging`() {
+    fun `V3 - an unstored act partitioned on a time-dependent state is read at the request, not by aging`() {
         val src = """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
 
             shape Overdue = Invoice where due < today
 
-            transient act PayInvoice {
+            act PayInvoice {
                 invoice: one Invoice
                 amount: decimal
             }
@@ -731,11 +731,11 @@ class ValidatorTest {
     @Test
     fun `V5 - writing a frozen field without a partition`() {
         val src = """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
 
-            act Issuance {
+            shape Issuance as act {
                 invoice: one Invoice
             }
 
@@ -743,7 +743,7 @@ class ValidatorTest {
                 frozen due
             }
 
-            act ChangeDue {
+            shape ChangeDue as act {
                 invoice: one Invoice
                 newDue: Date
             }
@@ -758,11 +758,11 @@ class ValidatorTest {
     @Test
     fun `V8 - the unguarded fold double-counts by construction`() {
         val src = """
-            act Account {
+            shape Account as act {
                 balance: decimal initially 0
             }
 
-            act Deposit {
+            shape Deposit as act {
                 account: one Account
                 amount: decimal
             }
@@ -777,12 +777,12 @@ class ValidatorTest {
     @Test
     fun `V41 - a rule that always sets the flag a constraint forbids is refused`() {
         val src = """
-            act Account {
+            shape Account as act {
                 balance: decimal initially 0
                 suspended: boolean initially false
             }
 
-            act Suspend {
+            shape Suspend as act {
                 account: one Account
             }
 
@@ -798,7 +798,7 @@ class ValidatorTest {
     @Test
     fun `V16 - an unguarded creation cycle may never quiesce`() {
         val src = """
-            act Ping {
+            shape Ping as act {
                 note: text
             }
 
@@ -820,7 +820,7 @@ class ValidatorTest {
     @Test
     fun `V16 - a guarded cycle quiesces`() {
         val src = """
-            act Receipt {
+            shape Receipt as act {
                 total: decimal
             }
 
@@ -840,11 +840,11 @@ class ValidatorTest {
     @Test
     fun `V13 - for-sugar with two matching fields is ambiguous`() {
         val src = """
-            act Customer {
+            shape Customer as act {
                 name: text
             }
 
-            act Referral {
+            shape Referral as act {
                 referrer: one Customer
                 referee: one Customer
             }
@@ -855,12 +855,12 @@ class ValidatorTest {
     }
 
     private val membersTaggedAndLending = """
-        act Member {
+        shape Member as act {
             name: text
             tags: many text
         }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
@@ -943,11 +943,11 @@ class ValidatorTest {
     @Test
     fun `V13 - the loans for a member, as a collection source, need one field of the loan to take the member`() {
         val src = """
-            act Customer {
+            shape Customer as act {
                 name: text
             }
 
-            act Referral {
+            shape Referral as act {
                 referrer: one Customer
                 referee: one Customer
             }
@@ -965,11 +965,11 @@ class ValidatorTest {
 
     /** Reference §20's episodes pattern, without the constraint that earns the closing rule's read. */
     private val episodes = """
-        act Account {
+        shape Account as act {
             balance: decimal
         }
 
-        act BalanceReport {
+        shape BalanceReport as act {
             account: one Account
             reported: decimal
         }
@@ -1016,17 +1016,17 @@ class ValidatorTest {
 
     /** The bare rejection-as-data partition: an is-refinement atom, no anchor. */
     private val barePartition = """
-        act Invoice {
+        shape Invoice as act {
             due: Date
         }
 
-        act Issuance {
+        shape Issuance as act {
             invoice: one Invoice
         }
 
         shape IssuedInvoice = Invoice where exists Issuance for this
 
-        act ChangeDueDate {
+        shape ChangeDueDate as act {
             invoice: one Invoice
             newDue: Date
         }
@@ -1092,7 +1092,7 @@ class ValidatorTest {
             note: text
         }
 
-        act Payment {
+        shape Payment as act {
             account: one Account
             onTime: boolean
             receivedOn: timestamp on create
@@ -1123,7 +1123,7 @@ class ValidatorTest {
                 note: text
             }
 
-            act Payment {
+            shape Payment as act {
                 account: one Account
                 onTime: boolean
                 position: integer
@@ -1134,7 +1134,7 @@ class ValidatorTest {
                     else 1
             }
 
-            act Reorder {
+            shape Reorder as act {
                 payment: one Payment
                 newPosition: integer
             }
@@ -1148,7 +1148,7 @@ class ValidatorTest {
 
     /** Reference §7's root/parent example — acyclicity supplied by a spent `never`. */
     private val rootParent = """
-        act Node {
+        shape Node as act {
             parent: one Node?
             root: one Node? =
                 if parent is none then none
@@ -1166,7 +1166,7 @@ class ValidatorTest {
     @Test
     fun `V14 - a property reading itself five steps away counts the steps in a word`() {
         val src = """
-            act Kind {
+            shape Kind as act {
                 name: text unique
                 hasLocation: boolean
                 parent: one Kind?
@@ -1190,7 +1190,7 @@ class ValidatorTest {
     fun `V14 - a constraint a rule can move cannot be spent`() {
         val src = rootParent + """
 
-            act Reparent {
+            shape Reparent as act {
                 node: one Node
                 newParent: one Node?
             }
@@ -1220,7 +1220,7 @@ class ValidatorTest {
     @Test
     fun `V14 - a refinement cycle has no well-founded reading`() {
         val src = """
-            act Item {
+            shape Item as act {
                 flag: boolean
             }
 
@@ -1235,12 +1235,12 @@ class ValidatorTest {
     /** OQ16's value-dependent interference case: two siblings write the two
      *  inputs of one watched predicate. */
     private val interference = """
-        act Account {
+        shape Account as act {
             balance: decimal
             creditLimit: decimal
         }
 
-        act AccountReview {
+        shape AccountReview as act {
             account: one Account
             newBalance: decimal
             newLimit: decimal
@@ -1291,7 +1291,7 @@ class ValidatorTest {
 
     /** Two siblings on one order: one creates a ticket, the other renames the order a watched refinement of tickets reads. */
     private fun stampedTicketsWhere(stampTest: String): String = """
-        act Order { reference: text }
+        shape Order as act { reference: text }
         shape Ticket { order: one Order }
         shape Stamp { ticket: one Ticket }
         shape StampedTicket = Ticket where $stampTest and order.reference != ""
@@ -1325,12 +1325,12 @@ class ValidatorTest {
 
     /** OQ16's PromoteBuyer/PromoteReferrer aliasing case. */
     private val promotion = """
-        act Customer {
+        shape Customer as act {
             tier: text
             referrer: one Customer?
         }
 
-        act QualifiedPurchase {
+        shape QualifiedPurchase as act {
             customer: one Customer
         }
 

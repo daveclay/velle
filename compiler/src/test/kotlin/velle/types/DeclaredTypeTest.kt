@@ -34,31 +34,31 @@ class DeclaredTypeTest {
     @Test
     fun `a derived property computed as another type is refused`() {
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 parentName: text?
                 label: text = (parentName is none)
             }
         """), "[F2]", "'Kind.label' is declared a text and computed as a boolean", "declare it 'label: boolean', or compute a text")
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 count: integer
                 label: text = count * 2
             }
         """), "'Kind.label' is declared a text and computed as a decimal")
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 seen: Date = now
             }
         """), "'Kind.seen' is declared a Date and computed as a DateTime")
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 names: many text = name
             }
         """), "'Kind.names' is declared a many of text and computed as a text")
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 flagged: boolean = if name == "x" then "yes" else "no"
             }
@@ -68,7 +68,7 @@ class DeclaredTypeTest {
     @Test
     fun `the number types are one kind for the check`() {
         assertEquals(emptyList(), diagnostics("""
-            act Kind {
+            shape Kind as act {
                 total: decimal
                 half: integer = total / 2
                 whole: decimal = 5
@@ -79,19 +79,19 @@ class DeclaredTypeTest {
     @Test
     fun `a required declaration refuses an expression that may be absent, and a narrowed one passes`() {
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 parentName: text?
                 parent: text = parentName
             }
         """), "'Kind.parent' is declared a text and may be absent", "declare it 'parent: text?'", "is some")
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 parentName: text?
                 parent: text = if parentName is some then "named" else none
             }
         """), "'Kind.parent' is declared a text and may be absent")
         assertEquals(emptyList(), diagnostics("""
-            act Kind {
+            shape Kind as act {
                 parentName: text?
                 parent: text? = parentName
                 parentOrRoot: text = if parentName is some then parentName else "root"
@@ -103,13 +103,13 @@ class DeclaredTypeTest {
     @Test
     fun `an initially, a from block, a captured property, and an assignment are checked the same way`() {
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 applied: boolean initially 5
             }
         """), "'Kind.applied' is declared a boolean and starts as a decimal", "declare it 'applied: decimal', or start it with a boolean")
         assertOne(diagnostics("""
-            act Reading {
+            shape Reading as act {
                 efficacy: decimal
             }
             shape Verdict {
@@ -121,10 +121,10 @@ class DeclaredTypeTest {
             }
         """), "rule 'RecordVerdict' supplies 'Verdict.effective'", "declared a boolean, given a text; supply a boolean")
         assertOne(diagnostics("""
-            act Note {
+            shape Note as act {
                 locked: boolean initially false
             }
-            act Lock {
+            shape Lock as act {
                 note: one Note
             }
             rule ApplyLock when Lock {
@@ -132,7 +132,7 @@ class DeclaredTypeTest {
             }
         """), "rule 'ApplyLock' assigns 'Note.locked'", "declared a boolean, given a decimal; assign a boolean")
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 ready: boolean initially false
             }
@@ -145,7 +145,7 @@ class DeclaredTypeTest {
     @Test
     fun `a constant the declared type reads is accepted, and a generator in an initially`() {
         assertEquals(emptyList(), diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 opensAt: time initially "09:00"
                 ref: uuid initially randomUUID
@@ -156,7 +156,7 @@ class DeclaredTypeTest {
             }
         """))
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 opensAt: time initially "late"
             }
         """), "rejects this constant")
@@ -169,7 +169,7 @@ class DeclaredTypeTest {
                 name: text unique
                 weight: decimal
             }
-            act Kind {
+            shape Kind as act {
                 parentName: text?
                 count: integer
                 isRoot = parentName is none or parentName == "survey"
@@ -207,7 +207,7 @@ class DeclaredTypeTest {
 
     @Test
     fun `an untyped property prints back as written`() {
-        val decls = Parser.parse("act Kind {\n    parentName: text?\n    isRoot = parentName is none\n}")
+        val decls = Parser.parse("shape Kind as act {\n    parentName: text?\n    isRoot = parentName is none\n}")
         val prop = (decls.single() as ShapeDecl).members.filterIsInstance<DerivedProp>().single()
         assertNull(prop.type)
         assertEquals("isRoot = parentName is none", Printer.member(prop))
@@ -217,7 +217,7 @@ class DeclaredTypeTest {
     fun `untyped properties that take their type from one another are refused`() {
         // a definition cycle is V14's as well; the type cycle is reported beside it
         val mutual = diagnostics("""
-            act Kind {
+            shape Kind as act {
                 count: integer
                 a = b + 1
                 b = a * 2
@@ -229,7 +229,7 @@ class DeclaredTypeTest {
             shape Assay {
                 name: text
             }
-            act AssayReading {
+            shape AssayReading as act {
                 assay: one Assay
                 hoursElapsed: integer
                 inhibitionPercent: decimal
@@ -243,7 +243,7 @@ class DeclaredTypeTest {
             shape Assay {
                 name: text
             }
-            act AssayReading {
+            shape AssayReading as act {
                 assay: one Assay
                 hoursElapsed: integer
                 inhibitionPercent: decimal
@@ -258,7 +258,7 @@ class DeclaredTypeTest {
     @Test
     fun `an expression the compiler reads no type off is refused`() {
         assertOne(diagnostics("""
-            act Kind {
+            shape Kind as act {
                 name: text
                 nothing = empty
             }

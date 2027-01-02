@@ -15,7 +15,7 @@ class CheckByMomentTest {
     private fun checker(spec: String, override: Moment? = null) = CheckByMoment(Conditions(Model(Parser.parse(spec.trimIndent()))), override)
 
     private val chase = """
-        act Account {
+        shape Account as act {
             balance: decimal
             locked: boolean initially false
         }
@@ -66,7 +66,7 @@ class CheckByMomentTest {
     fun `a refinement that is the whole of a never gives no complaint`() {
         val c = checker(
             """
-            act Referral { patient: text
+            shape Referral as act { patient: text
                            referrer: text }
             shape SelfReferral = Referral where patient == referrer
             never SelfReferral

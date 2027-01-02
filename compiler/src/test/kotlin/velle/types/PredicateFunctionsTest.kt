@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 class PredicateFunctionsTest {
 
     private val spec = """
-        act Order {
+        shape Order as act {
             status: text
             email: text
             note: text?
@@ -77,7 +77,7 @@ class PredicateFunctionsTest {
 
     private fun diagsOf(extra: String): List<Diagnostic> = Validator.validate(
         """
-        act Order {
+        shape Order as act {
             status: text
             qty: integer
             placed: Date
@@ -86,7 +86,7 @@ class PredicateFunctionsTest {
             scores: many integer
             lines: many Line
         }
-        act Line { amount: integer }
+        shape Line as act { amount: integer }
         """.trimIndent() + "\n" + extra
     )
 

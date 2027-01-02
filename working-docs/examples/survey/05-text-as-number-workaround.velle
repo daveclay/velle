@@ -2,7 +2,7 @@
 -- field per kind, a prohibition per kind tying the filled field to the field's
 -- declared kind, and the door reads the number as it reads any decimal. Nothing
 -- is read from text. It gives up holding every value in one field.
-act Field {
+shape Field as act {
     name: text
     type: text
     min: decimal?

@@ -53,7 +53,7 @@ private fun Validator.commitsOfRule(rule: RuleDecl): List<PossibleCommit> {
 internal fun Validator.affects(commit: PossibleCommit, rule: RuleDecl): Boolean {
     val bases = model.basesOfExpr(rule.condition)
     if (bases.isEmpty()) return false
-    // a transient act's refinements are evaluated exactly once, at its
+    // an unstored act's refinements are evaluated exactly once, at its
     // creation commit — no other commit can ever fire the rule (Reference §4)
     if (bases.any { it in model.transients })
         return commit is PossibleCommit.Creates && commit.shape in bases

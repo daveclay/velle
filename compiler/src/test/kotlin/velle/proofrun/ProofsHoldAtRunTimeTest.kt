@@ -32,8 +32,8 @@ class ProofsHoldAtRunTimeTest {
      * with the read taken as one record, so the check of a read that finds two has a break to find.
      */
     private val twoOpeningRules = """
-        act Account { balance: decimal }
-        act BalanceReport { account: one Account, reported: decimal }
+        shape Account as act { balance: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         shape DelinquencyFlag { account: one Account, note: text }
         shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
         shape Delinquent = Account where balance < 0
@@ -47,7 +47,7 @@ class ProofsHoldAtRunTimeTest {
             DelinquencyFlag from { account: this, note: "owing" }
         }
         shape Letter { body: text? }
-        act Reminder { account: one Account }
+        shape Reminder as act { account: one Account }
         rule Remind when Reminder { Letter from { body: (OpenDelinquencyFlag for account)?.note } }
     """.trimIndent()
 
@@ -58,7 +58,7 @@ class ProofsHoldAtRunTimeTest {
      * condition false ([claimThatRemindDisarmsItself]), so the check of a rule that fires twice has a break to find.
      */
     private val flagSetBackToFalse = """
-        act Task { title: text, done: boolean initially false }
+        shape Task as act { title: text, done: boolean initially false }
         shape OpenTask = Task where not done
         shape Reminder { task: one Task }
         rule Remind when OpenTask after commit, Daily {
@@ -142,7 +142,7 @@ class ProofsHoldAtRunTimeTest {
 
     /** A rule on a schedule creates a `Notice` that a constraint over `Notice` reads, which V29 refuses. */
     private val noticeWithoutARequest = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         shape Notice { account: one Account }
         never (Notice where account.balance < 0)
         rule Notify when (Account where not exists Notice for this) on Daily {
@@ -155,9 +155,9 @@ class ProofsHoldAtRunTimeTest {
      * rule on `Daily` gives the run a tick, which moves the clock a day.
      */
     private val invoiceAgingIntoAConstraint = """
-        act Invoice { due: Date }
+        shape Invoice as act { due: Date }
         never (Invoice where due < today)
-        act Note { body: text }
+        shape Note as act { body: text }
         shape Filed { note: one Note }
         rule File when (Note where not exists Filed for this) on Daily {
             Filed from { note: this }

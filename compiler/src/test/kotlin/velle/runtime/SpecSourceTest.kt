@@ -11,7 +11,7 @@ class SpecSourceTest {
 
     private val spec = """
         -- a customer signs up with a name
-        act Customer {
+        shape Customer as act {
             name: text
         }
     """.trimIndent()

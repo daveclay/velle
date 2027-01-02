@@ -31,7 +31,7 @@ Line by line:
 
 Choose `never` or `requires` by which sentence the owner said. "A price change is never negative" is `never (PriceChange where unitPrice < 0)`. "A fill number is its position in the series" is a `requires`. Both are the same construct underneath.
 
-A requirement that only restricts who may commit an act has a third spelling, in the act's header. `transient act VerifyFill by LicensedPharmacist { ... }` means `by Staff` plus `VerifyFill requires actor to be LicensedPharmacist`. The body line stays legal beside the header. Write it in the body when the condition is more than a bare role ([Authorization, "Role gates"](Authorization#role-gates)).
+A requirement that only restricts who may commit an act has a third spelling, in the act's header. `act VerifyFill by LicensedPharmacist { ... }` means `by Staff` plus `VerifyFill requires actor to be LicensedPharmacist`. The body line stays legal beside the header. Write it in the body when the condition is more than a bare role ([Authorization, "Role gates"](Authorization#role-gates)).
 
 When a constraint rejects something, the rejection quotes the declaration as you wrote it: a requirement is reported as unmet, a `never` as reached.
 
@@ -42,19 +42,19 @@ A constraint that only forbids an optional field absent on every record of a sha
 Many business sentences of the form "no two records share this" are about one value or one set of values: no two kinds share a name, no two readings of one assay sit at the same hour mark, one origin yields one batch. Such a sentence is a *key*, and Velle spells it with `unique` in the shape's body instead of a `never` with a count in it. From `examples/peptides/peptides.velle`, `examples/batches/batches.velle`, and `compiler/src/test/kotlin/velle/shapes/UniqueKeyTest.kt`:
 
 ```
-act Kind {
+shape Kind as act {
     name: text unique                     -- no two kinds share a name
     parent: one Kind?
 }
 
-act AssayReading {
+shape AssayReading as act {
     assay: one Assay
     hoursElapsed: integer
     inhibitionPercent: decimal
     unique (assay, hoursElapsed)          -- no two readings of one assay share an hour mark
 }
 
-act PeptideBatch {
+shape PeptideBatch as act {
     origin: one Origin unique             -- one batch per origin
     quantityMg: decimal
 }
@@ -113,12 +113,12 @@ A spec is valid when its statements are consistent with each other: the rules do
 **A rule that an act sets off works within the constraints.** The compiler accepts the rule, and the system turns away each act whose rules would leave a forbidden record:
 
 ```velle
-act Account {
+shape Account as act {
     owner: text
     balance: decimal                  -- what the account holds; rule ApplyWithdrawal lowers it
 }
 
-transient act Withdraw {              -- the act to withdraw; it is not stored
+act Withdraw {              -- the act to withdraw; it is not stored
     account: one Account
     amount: decimal
 }
@@ -141,13 +141,13 @@ rule ApplyWithdrawal when Withdraw {
 **A constraint on stored records is read where the transaction closes.** A rule may leave a record in the forbidden state in the middle of a transaction when another rule puts the record right before the transaction closes:
 
 ```velle
-act Invoice {
+shape Invoice as act {
     total: decimal                    -- what the invoice asks for
     paid: decimal initially 0         -- what has been paid so far
     settled: boolean initially false  -- set once the invoice is paid in full
 }
 
-act Payment {
+shape Payment as act {
     invoice: one Invoice              -- the invoice the payment is for
     amount: decimal                   -- what it pays
 }
@@ -174,9 +174,9 @@ never (Invoice where paid >= total and not settled)
 **A rule and a constraint that cannot both take effect are an error.** The compiler follows an act's whole transaction, the act's commit and every rule it sets off, and refuses a spec in which a rule can never fire without the transaction closing in a forbidden state:
 
 ```velle
-act Order { total: decimal }          -- an act for an order
+shape Order as act { total: decimal }          -- an act for an order
 
-act Payment {
+shape Payment as act {
     order: one Order                  -- names its Order, so no Payment exists when the Order is committed
     amount: decimal
 }
@@ -215,12 +215,12 @@ Nothing is checked twice.
 **A constraint on a transient act reads the books as the act finds them.** The constraint may read a field a rule assigns, the act's own rule included:
 
 ```velle
-act Prescription {
+shape Prescription as act {
     drugName: text
     remaining: integer                -- how much is left to dispense; rule RecordFill lowers it
 }
 
-transient act FillPrescription {      -- the act to fill; it is not stored
+act FillPrescription {      -- the act to fill; it is not stored
     prescription: one Prescription
     quantity: integer
 }
@@ -255,12 +255,12 @@ The same choice decides how to say "a tool is lent to one borrower at a time". `
 **A rule that fires without an act must not meet a constraint.** A rule of an act that meets a constraint is the constraint doing its job: someone asked, and that person is told no. A scheduled rule, or one behind an `after commit` boundary, has nobody to tell. The rule's condition and the constraint are both your own statements, and a record the rule applies to, for which the constraint forbids what the rule does, is a business case the spec has not answered. The firing for that record would be turned away tonight and again every night. From `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle`:
 
 ```velle
-act Order { reference: text  placedOn: Date }
-act Payment { order: one Order  paidOn: Date }
+shape Order as act { reference: text  placedOn: Date }
+shape Payment as act { order: one Order  paidOn: Date }
 shape UnpaidOrder = Order where not exists (payments)          -- an order with no payment
-act Cancellation { order: one Order  requestedOn: Date }
+shape Cancellation as act { order: one Order  requestedOn: Date }
 shape CancelledOrder = Order where exists (cancellations)      -- an order with a cancellation
-act Shipment { order: one Order  shippedOn: Date }
+shape Shipment as act { order: one Order  shippedOn: Date }
 
 -- "a shipment is never for a cancelled order"
 never (Shipment where order is CancelledOrder)
@@ -319,7 +319,7 @@ A constraint that turns away some acts and accepts others is what you wrote, and
 **A constraint the rules cannot move shows a field present.** `never (Submission where parentLabel is some and parent is none)` says `parent` is present on every submission where `parentLabel is some` holds. A rule or property over `Submission`, or over a refinement within it, whose own conditions establish `parentLabel is some`, spelled the same, reads `parent.key` with a plain dot there, and a key filter may compare with `parent.key` ([§10, "Reaching through relationships"](Reference-10-Predicate-expressions#reaching-through-relationships); [checks.md, V11](checks#v11--narrowing-analysis), [V36](checks#v36--a-filter-over-a-key-is-one-record)). Over a static union, or over a shape several shapes take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), the constraint is enforced on every operand or taker and shows the field present on each of them: `never (Content where creditLine is some and source is none)` lets a property of `Post` read `source.name` where `creditLine is some` holds (`examples/gallery/gallery.velle`):
 
 ```
-act Submission {
+shape Submission as act {
     parentLabel: text?
     parent: one Entry?
 }

@@ -23,10 +23,10 @@ class InductiveFactsTest {
     fun `a running maximum that starts at zero never goes below zero`() {
         val found = bounds(
             """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Meter { site: one Site
                           peak: integer initially 0 }
-            act Reading { meter: one Meter
+            shape Reading as act { meter: one Meter
                           value: integer }
             rule Install when Site { Meter from { site: this } }
             rule RaisePeak when Reading { meter.peak = max(meter.peak, value) }
@@ -44,10 +44,10 @@ class InductiveFactsTest {
     fun `a running minimum that starts at zero never goes above zero`() {
         val found = bounds(
             """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Meter { site: one Site
                           low: integer initially 0 }
-            act Reading { meter: one Meter
+            shape Reading as act { meter: one Meter
                           value: integer }
             rule Install when Site { Meter from { site: this } }
             rule Lower when Reading { meter.low = min(meter.low, value) }
@@ -60,10 +60,10 @@ class InductiveFactsTest {
     fun `a counter that only grows never goes below its starting value`() {
         val found = bounds(
             """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Counter { site: one Site
                             n: integer initially 0 }
-            act Tick { counter: one Counter }
+            shape Tick as act { counter: one Counter }
             rule Start when Site { Counter from { site: this } }
             rule Bump when Tick { counter.n = counter.n + 1 }
             """,
@@ -75,11 +75,11 @@ class InductiveFactsTest {
     fun `a field that one rule can lower is not proven`() {
         val found = bounds(
             """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Counter { site: one Site
                             n: integer initially 0 }
-            act Tick { counter: one Counter }
-            act Undo { counter: one Counter }
+            shape Tick as act { counter: one Counter }
+            shape Undo as act { counter: one Counter }
             rule Start when Site { Counter from { site: this } }
             rule Bump when Tick { counter.n = counter.n + 1 }
             rule Back when Undo { counter.n = counter.n - 1 }
@@ -92,7 +92,7 @@ class InductiveFactsTest {
     @Test
     fun `a field set by the input of an act is proven only when a refusal states the bound`() {
         val spec = """
-            act Deposit { amount: integer initially 0 }
+            shape Deposit as act { amount: integer initially 0 }
             %s
         """
         assertTrue(bounds(spec.format("")).proven("Deposit.amount >= 0") == null)
@@ -119,7 +119,7 @@ class InductiveFactsTest {
         val spec = """
             shape Vendor { score: integer initially 0 }
             never (Vendor where score < 0)
-            act Praise { vendor: one Vendor }
+            shape Praise as act { vendor: one Vendor }
             rule Add when Praise { vendor.score = vendor.score %s 1 }
         """
         assertNotNull(bounds(spec.format("+")).proven("Vendor.score >= 0"))
@@ -130,11 +130,11 @@ class InductiveFactsTest {
     fun `a bound that needs another bound is proven in a later pass`() {
         val found = bounds(
             """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Meter { site: one Site
                           peak: integer initially 0
                           allowance: integer initially 100 }
-            act Reading { meter: one Meter
+            shape Reading as act { meter: one Meter
                           value: integer }
             never (Meter where allowance < 0)
             rule Install when Site { Meter from { site: this } }
@@ -150,10 +150,10 @@ class InductiveFactsTest {
     fun `a write that cannot be resolved stops every candidate`() {
         val found = bounds(
             """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Counter { site: one Site
                             n: integer initially 0 }
-            act Tick { counter: one Counter }
+            shape Tick as act { counter: one Counter }
             rule Start when Site { Counter from { site: this } }
             rule Bump when Tick { counter.n = counter.n + 1 }
             rule Everyone when Tick { for each c in Counter { c.n = 0 - 1 } }
@@ -165,12 +165,12 @@ class InductiveFactsTest {
     @Test
     fun `the refusal analysis uses a proven bound as a fact, so a scheduled rule that copies the running maximum is safe`() {
         val spec = """
-            act Site { name: text }
+            shape Site as act { name: text }
             shape Meter { site: one Site
                           peak: integer initially 0
                           allowance: integer initially 100
                           trimmed: boolean initially false }
-            act Reading { meter: one Meter
+            shape Reading as act { meter: one Meter
                           value: integer }
             never (Meter where allowance < 0)
             rule Install when Site { Meter from { site: this } }
@@ -197,7 +197,7 @@ class InductiveFactsTest {
     fun `a field that a rule copies from an act is bounded by the refusals of the act`() {
         val spec = """
             shape Member { balance: decimal initially 0 }
-            transient act MakeDeposit { member: one Member
+            act MakeDeposit { member: one Member
                                         amount: decimal }
             %s
             shape Deposit { member: one Member
@@ -219,7 +219,7 @@ class InductiveFactsTest {
         val spec = """
             shape Vendor { score: integer initially 0 }
             never (Vendor where score < 0)
-            transient act Praise { vendor: one Vendor
+            act Praise { vendor: one Vendor
                                    points: integer }
             %s
             rule Add when Praise { vendor.score = vendor.score + points }
@@ -232,7 +232,7 @@ class InductiveFactsTest {
     fun `a copy from an act field that the door refuses at or below a constant gives a strict bound`() {
         val found = bounds(
             """
-            transient act Place { amount: decimal }
+            act Place { amount: decimal }
             never (Place where amount <= 0)
             shape Order { amount: decimal }
             rule Accept when Place { Order from { amount: amount } }
@@ -248,7 +248,7 @@ class InductiveFactsTest {
     fun `a refusal that allows the constant gives the non-strict bound only`() {
         val found = bounds(
             """
-            transient act Place { amount: decimal }
+            act Place { amount: decimal }
             never (Place where amount < 0)
             shape Order { amount: decimal }
             rule Accept when Place { Order from { amount: amount } }
@@ -263,11 +263,11 @@ class InductiveFactsTest {
     fun `a write that can reach the constant breaks the strict bound but keeps the non-strict one`() {
         val found = bounds(
             """
-            transient act Place { amount: decimal }
+            act Place { amount: decimal }
             never (Place where amount <= 0)
             shape Order { amount: decimal }
             rule Accept when Place { Order from { amount: amount } }
-            act Trim { order: one Order }
+            shape Trim as act { order: one Order }
             rule Halve when Trim { order.amount = order.amount - order.amount }
             """,
         )

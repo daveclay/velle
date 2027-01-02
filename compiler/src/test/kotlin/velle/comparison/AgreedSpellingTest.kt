@@ -43,12 +43,12 @@ class AgreedSpellingTest {
     )
 
     private val acts = """
-        act Maybe {
+        shape Maybe as act {
             a: decimal?
             b: decimal?
         }
 
-        act Sure {
+        shape Sure as act {
             a: decimal
             b: decimal
             c: decimal

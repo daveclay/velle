@@ -1,12 +1,12 @@
 -- The lookup in a rule behind `after commit`. Validates; at runtime a submission
 -- naming a key no entry has is accepted and stands, and the miss is a firing failure
 -- on the result, not a refusal (LookupProbeTest).
-act Entry {
+shape Entry as act {
     key: text
     initialLabel: text
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
     newLabel: text?
 }

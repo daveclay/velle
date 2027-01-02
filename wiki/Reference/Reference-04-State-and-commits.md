@@ -38,7 +38,7 @@ An act's commit carries one instance, or the act plus the parts its declaration 
 Committing an act normally stores it: a `Payment` or an `EmailChange` is both an act and a durable business fact. Some acts should not be kept. Their meaning is decided when they arrive, and the durable record should be what the system did about them, not the act itself. Declare such an act `transient`. From `examples/billing/billing.velle`:
 
 ```
-transient act ChangeDueDate {
+act ChangeDueDate {
     invoice: one Invoice
     newDue: Date
 }
@@ -71,7 +71,7 @@ The compiler rejects the spec when an act can arrive that no answer holds for ([
 Sometimes an act is a business fact worth keeping, but one value it carries must not be. An order is kept with its lines. The card it is paid with is read when the order arrives, and must never be stored. Mark the field `transient`. From `examples/orders/orders.velle`:
 
 ```
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
     transient cardNumber: text

@@ -156,7 +156,7 @@ data class RefusalFinding(
 data class GuaranteedConstraint(val constraint: String, val creators: List<String>, val steps: List<String>)
 
 /**
- * An advisory: the refusal [refusal] over the transient act [act] turns away only acts for which the rule [rule] would write a state that the
+ * An advisory: the refusal [refusal] over the unstored act [act] turns away only acts for which the rule [rule] would write a state that the
  * constraint [constraint] refuses, so the transaction would roll back anyway. [write] says what the rule writes.
  */
 data class DuplicatedRefusal(val refusal: String, val act: String, val rule: String, val constraint: String, val write: String)
@@ -212,7 +212,7 @@ internal class Unsupported(why: String) : RuntimeException(why, null, false, fal
  * Finds the rules that can leave a state that a constraint refuses at the end of a transaction.
  *
  * A constraint on stored records is a `never` or a `requires` over a kept shape, and the constraint must hold in the settled state at the end of the
- * transaction. Velle checks a constraint on a transient act once, when the act arrives, before any rule runs, so no rule can break such a constraint,
+ * transaction. Velle checks a constraint on an unstored act once, when the act arrives, before any rule runs, so no rule can break such a constraint,
  * and the act is refused when the constraint fails. The required references that hold their target are constraints of the same kind.
  *
  * For each rule and each constraint that the rule moves, the analysis asks the tableau one question about the state that the
@@ -519,7 +519,7 @@ class Refusals(
      * A rule on a schedule and a rule behind `after commit` run in a transaction of their own, which starts from the settled books. A rule that
      * fires on commit reads the books when the input sets the rule off directly: the rule is about an act or a part that arrives with the
      * act, and no other rule can bring a record into the rule's condition later (a refinement of a transient act is decided once, at arrival, and a refinement
-     * of a kept act counts only when no rule can move what the refinement reads). Every other rule reads a state between commits.
+     * of a stored act counts only when no rule can move what the refinement reads). Every other rule reads a state between commits.
      */
     private fun readsBooks(ctx: RuleContext): Boolean {
         val decl = ctx.decl
@@ -1202,10 +1202,10 @@ class Refusals(
     }
 
     /**
-     * Sorts an input that is refused when the transaction ends, for the default report. The rule must be set off directly by an act (a transient act, or a kept
+     * Sorts an input that is refused when the transaction ends, for the default report. The rule must be set off directly by an act (an unstored act, or a kept
      * act that arrives from outside), and the state that the rule reads must be the settled books, so that the refusals of the act are facts about the input.
      *
-     * - The refusals of the act are the constraints over the act: the refusals over a transient act, and the constraints over a kept act.
+     * - The refusals of the act are the constraints over the act: the refusals over an unstored act, and the constraints over a stored act.
      * - A refusal is relevant when the refusal reads at least one field of the act that the refused configuration reads after the write.
      * - With a relevant refusal, the case is [Attention.DOOR_GAP]: the tableau already found an input that passes every refusal and is still refused at the end.
      *   (Listed here before the next point, which is checked first.)
@@ -2126,7 +2126,7 @@ class Refusals(
     }
 
     /**
-     * The rules that have already had their only firing when [rule] fires in a transaction that [act] starts. Such a rule is triggered by the transient act itself, so the rule fires once, in the
+     * The rules that have already had their only firing when [rule] fires in a transaction that [act] starts. Such a rule is triggered by the unstored act itself, so the rule fires once, in the
      * commit that the act arrives in (the act exists only there), and a firing of [rule] that comes after the firing of the rule can never meet another firing of the rule. The rule counts as spent only
      * when no cascade from the roots without the rule reaches [rule]: then every path to [rule] runs through the firing of the rule, which comes first.
      */
@@ -2161,7 +2161,7 @@ class Refusals(
     private val cascadeOfRule = KeptAnswers<RuleQuestion, Set<String>>()
 
     /**
-     * Like [setsOff], but a rule whose trigger is about a transient act only (or a part that arrives with one) is never set off by the writes of another
+     * Like [setsOff], but a rule whose trigger is about an unstored act only (or a part that arrives with one) is never set off by the writes of another
      * rule, because such a record exists only in the commit of its arrival. The rule is set off only when [writer] creates records of that shape.
      */
     private fun setsOffInCascade(writer: String, target: String): Boolean {
@@ -2294,7 +2294,7 @@ class Refusals(
      */
     private fun baseCaseReason(constraint: StoredRecordConstraint): String? {
         val read = collectionsOf(constraint.expanded).map { it.elementShape }.toSet()
-        read.firstOrNull { it in model.transients }?.let { return "the fact reads the transient act $it, which is never kept" }
+        read.firstOrNull { it in model.transients }?.let { return "the fact reads $it, which is never stored" }
         read.firstOrNull { !sameShape(it, constraint.base) && comesFromOutside(it) }?.let { return "records of $it can come from outside the rules (an arriving act or part, a record that no rule creates, or a seeded actor), and such a record can change what the fact reads" }
         if (comesFromOutside(constraint.base)) {
             val verdict = plainSettled.canAllHold(constraint.base, listOf(constraint.expanded))
@@ -2957,7 +2957,7 @@ class Refusals(
      * Finds the constraints that hold in every settled state because of the rules alone. The proof is an induction over the commits of the transactions.
      *
      * - Base: no record of the constrained shape S exists when the system starts. Every record of S then comes from a rule, so S must have a creator,
-     *   S must not be an act (the system takes in a kept act from outside), and S must not arrive as a part of an act's closure (which also comes from
+     *   S must not be an act (the system takes in a stored act from outside), and S must not arrive as a part of an act's closure (which also comes from
      *   outside). A shape that nothing in Velle creates holds records that only the constraints promise, and no rule can speak for those records.
      * - Step: every write of every rule that can move the constraint is safe in the sense of [answer], and that includes the creation of a record of S,
      *   which [ConstraintMovement.moves] counts when it is given the base shape. The state before the write may meet the constraint, since the step
@@ -3026,7 +3026,7 @@ class Refusals(
     // ── Advisory: a refusal that duplicates a constraint ────────────────────
 
     /**
-     * Finds the refusals over a transient act that turn away only acts which would end in a refused state anyway. Take the refusal Q over the act A, a
+     * Finds the refusals over an unstored act that turn away only acts which would end in a refused state anyway. Take the refusal Q over the act A, a
      * rule R that A sets off when A arrives, and a constraint P that R moves. Q is redundant for R and P when all of these hold, where every question is
      * asked with Q left out of the facts (a refusal that is used as a fact about the act would make every question trivial):
      * 1. An act that breaks Q always sets off R: the forbidden configuration of Q and the negation of the trigger of R cannot hold together.

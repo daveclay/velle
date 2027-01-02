@@ -8,7 +8,7 @@ import velle.spec.Scope
 //
 // The statement: a literal static path to one record or to a collection,
 // whose records it deletes, with a filter only on a collection; a shape
-// known to the spec, never a transient act; one deleter per record per
+// known to the spec, never an unstored act; one deleter per record per
 // commit; and a commit never both writes a field of a record and deletes it. The shared delete scope and the principle
 // behind every delete check are in DeleteScope.kt (checks.md V23).
 
@@ -37,7 +37,7 @@ private fun Validator.checkDeleteStatement(rule: RuleDecl, deleteStmt: DeleteStm
         return
     }
     if (deletedShape in model.transients)
-        diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes the transient act '$deletedShape', which is " +
+        diagnostics.add(Diagnostic("V23", "rule '${rule.name}' deletes the act '$deletedShape', which is " +
             "not kept after its commit, so there is nothing to delete (Reference §4)"))
     // a collection in the target deletes each of its records; a filter picks some of them
     if (deleteStmt.filter != null && !pathHasCollectionHop(target, scope))

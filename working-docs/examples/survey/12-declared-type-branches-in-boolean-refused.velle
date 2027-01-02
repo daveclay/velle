@@ -1,4 +1,4 @@
-act Kind {
+shape Kind as act {
     name: text
     flagged: boolean = if name == "x" then "yes" else "no"
 }

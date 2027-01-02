@@ -69,7 +69,7 @@ Fulfillment rules hang off `AcceptedOrder`, never `Order`. The order landing as 
 There is nothing to throw and nowhere to throw it — Velle has no stack and no functions, so exception propagation doesn't exist; a validation failure is a shape or a refinement membership, never a control-flow event. A validate-and-reject flow needs no transaction machinery:
 
 ```
-transient act VoidPayment {
+act VoidPayment {
     payment: one Payment
 }
 
@@ -110,7 +110,7 @@ One question decides between the first and the third: is the sentence about the 
 A bid over $10,000 cannot be accepted until the fraud service answers, and a transient act must be fully handled in its own transaction. That is not a wall: the handler materializes the *undecided state* synchronously, and the decision machinery hangs off the durable intent:
 
 ```
-transient act PlaceBid {
+act PlaceBid {
     auction: one Auction
     bidder: text
     amount: decimal
@@ -130,7 +130,7 @@ rule HoldBigBid when (PlaceBid where amount > 10000) {
 
 shape PendingReview = BidReview where not exists FraudVerdict for this
 
-act FraudVerdict {                    -- the service's answer: a later, ordinary act
+shape FraudVerdict as act {                    -- the service's answer: a later, ordinary act
     review: one BidReview
     approved: boolean
 }
@@ -151,13 +151,13 @@ A field team surveys plots. Every plot has a key printed on its tag, such as PLO
 The spec, from `compiler/src/test/kotlin/velle/shapes/UniqueKeyTest.kt`:
 
 ```
-act Entry {
+shape Entry as act {
     key: text unique
     initialLabel: text
     arrivals: many Arrival = (Arrival where entry == this)
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
     newLabel: text?
 }
@@ -231,7 +231,7 @@ A **wide domain** (a *widening*) is the safe answer the derivation gives when a 
 **The author who meant it: serialization is the feature.** Some computations are serial by nature, and no compiler setting can make them concurrent:
 
 ```
-act Order {
+shape Order as act {
     amount: decimal
 }
 
@@ -250,11 +250,11 @@ Handing out sequential numbers cannot run two at a time; if it did, two orders w
 **The author who didn't: a global lock hiding in a guard.** The other author writes a read that looks nothing like a lock:
 
 ```
-act Order {
+shape Order as act {
     amount: decimal
 }
 
-act Promotion {
+shape Promotion as act {
     startsOn: Date
     endsOn: Date
 }

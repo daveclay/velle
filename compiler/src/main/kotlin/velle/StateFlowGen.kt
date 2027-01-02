@@ -30,7 +30,7 @@ import velle.spec.subExpressionsOf
  *    licenses drawing the act's arrow in a single direction;
  *  - everything else is an honest "may flip" edge, drawn in both directions.
  *
- * A transient act renders as UML's choice pseudostate instead: its partitions
+ * An unstored act renders as UML's choice pseudostate instead: its partitions
  * are decided once, at the act's commit, and the instance is not kept — the
  * final state *is* the removal at the envelope's close. When the prover
  * proves the two partition guards exclude each other and cover every act,
@@ -385,7 +385,7 @@ private fun someRuleSetsAReference(model: Model, catalog: KindCatalog): Boolean 
     catalog.causes.map { cause -> cause.kind }.filterIsInstance<CommitKind.Assign>()
         .any { assignment -> model.membersOf(assignment.shape)[assignment.field]?.type?.instanceShape() != null }
 
-// ── the transient act: partitions decided once, at the commit ────────────────
+// ── the unstored act: partitions decided once, at the commit ────────────────
 
 private class TransientFlow(val model: Model, val base: String, refs: List<RefinementDecl>) {
     val partitions = refs.filter { (it.expr as? RefName)?.let { e -> e.name == base && e.where != null } == true }
@@ -400,7 +400,7 @@ private class TransientFlow(val model: Model, val base: String, refs: List<Refin
 
     fun render(): String = buildString {
         appendLine(
-            "A transient act is an input, not state: its partitions are decided once, at the " +
+            "An act is an input, not state: its partitions are decided once, at the " +
                 "act's commit, and the instance is not kept — the final state is its removal at the " +
                 "envelope's close. Only its consequences persist."
         )

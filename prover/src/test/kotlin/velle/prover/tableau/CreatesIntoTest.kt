@@ -37,7 +37,7 @@ class CreatesIntoTest {
     }
 
     private fun taskSpec(created: String) = """
-        act Task { title: text  done: boolean initially false  previous: one Task? }
+        shape Task as act { title: text  done: boolean initially false  previous: one Task? }
         shape OpenTask = Task where not done
         rule FollowUp when OpenTask {
             done = true
@@ -74,8 +74,8 @@ class CreatesIntoTest {
     @Test
     fun `3 a creation of another shape than the base shape of the condition cannot be in the condition`() {
         val spec = """
-            act Task { title: text  done: boolean initially false }
-            act Note { body: text }
+            shape Task as act { title: text  done: boolean initially false }
+            shape Note as act { body: text }
             shape OpenTask = Task where not done
             rule FollowUp when OpenTask {
                 done = true
@@ -86,8 +86,8 @@ class CreatesIntoTest {
     }
 
     private fun pingPong(answered: String) = """
-        act Ping { answered: boolean initially false }
-        act Pong { ping: one Ping  handled: boolean initially false }
+        shape Ping as act { answered: boolean initially false }
+        shape Pong as act { ping: one Ping  handled: boolean initially false }
         shape UnansweredPing = Ping where not answered
         shape NewPong = Pong where not handled
         rule Ask when UnansweredPing {
@@ -117,7 +117,7 @@ class CreatesIntoTest {
     }
 
     private fun ticketSpec(created: String, condition: String) = """
-        act Ticket { closed: boolean initially false  level: integer }
+        shape Ticket as act { closed: boolean initially false  level: integer }
         shape Escalating = Ticket where not closed and $condition
         rule Escalate when Escalating {
             closed = true
@@ -153,7 +153,7 @@ class CreatesIntoTest {
     @Test
     fun `7 a rule that fires when a record leaves its condition is not asked, with a reason`() {
         val spec = """
-            act Task { title: text  done: boolean initially false }
+            shape Task as act { title: text  done: boolean initially false }
             shape OpenTask = Task where not done
             rule Close when OpenTask { done = true }
             rule Cleared when leaving OpenTask {
@@ -166,7 +166,7 @@ class CreatesIntoTest {
     }
 
     private fun shortSpec(created: String) = """
-        act Task { title: text  done: boolean initially false }
+        shape Task as act { title: text  done: boolean initially false }
         shape Reminder { task: one Task }
         shape Unreminded = Task where not exists Reminder for this
         shape OpenReminder = Reminder where not task.done
@@ -186,7 +186,7 @@ class CreatesIntoTest {
     @Test
     fun `8 a short creation of a record that the condition does not match cannot create into the condition`() {
         val spec = """
-            act Task { title: text  done: boolean initially false }
+            shape Task as act { title: text  done: boolean initially false }
             shape Reminder { task: one Task }
             shape DoneReminder = Reminder where task.done
             shape DoneTask = Task where done
@@ -214,8 +214,8 @@ class CreatesIntoTest {
     @Test
     fun `10 a creation inside a for each block still gives could not tell, with a reason`() {
         val spec = """
-            act Task { title: text  done: boolean initially false }
-            act Batch { label: text }
+            shape Task as act { title: text  done: boolean initially false }
+            shape Batch as act { label: text }
             shape OpenTask = Task where not done
             rule Spawn when Batch {
                 for each t in Task {

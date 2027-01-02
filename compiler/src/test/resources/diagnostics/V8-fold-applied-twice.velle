@@ -1,9 +1,9 @@
 -- A balance folded from its own value by a rule on a schedule with no guard: `account.balance = account.balance + amount`.
-act Account {
+shape Account as act {
     balance: decimal initially 0
 }
 
-act Deposit {
+shape Deposit as act {
     account: one Account
     amount: decimal
 }

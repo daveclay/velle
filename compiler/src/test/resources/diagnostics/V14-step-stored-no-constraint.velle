@@ -1,5 +1,5 @@
 -- A property that reads itself on a stored `parent: one Kind?` with no `never (Kind where parent == this)`.
-act Kind {
+shape Kind as act {
     name: text unique
     hasLocation: boolean
     parent: one Kind?

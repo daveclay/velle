@@ -24,7 +24,7 @@ class RegexOverSqliteTest {
 
     @Test
     fun `a Regex is held as its text and comes back equal, and a quoted text beside it filters`() {
-        val decls = Parser.parse("act Field {\n valuePattern: Regex\n}\nshape Digits = Field where valuePattern == \"\\\\d+\"")
+        val decls = Parser.parse("shape Field as act {\n valuePattern: Regex\n}\nshape Digits = Field where valuePattern == \"\\\\d+\"")
         val found = Validator.validate(decls)
         check(found.isEmpty()) { found.toString() }
         val sys = VelleSystem(Model(decls))

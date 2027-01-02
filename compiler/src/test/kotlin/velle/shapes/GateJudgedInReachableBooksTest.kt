@@ -25,9 +25,9 @@ class GateJudgedInReachableBooksTest {
         shape Closed = Ticket where bumps >= 7 {
             $gate
         }
-        transient act Open { title: text }
+        act Open { title: text }
         rule ApplyOpen when Open { Ticket from { } }
-        transient act Bump { ticket: one Ticket }
+        act Bump { ticket: one Ticket }
         rule ApplyBump when Bump { ticket.bumps = ticket.bumps + 1 }
         rule Late when (Ticket where bumps >= 7) { $writes }
     """.trimIndent()
@@ -74,12 +74,12 @@ class GateJudgedInReachableBooksTest {
             shape PublishedListing = Listing where not isDraft {
                 undeletable
             }
-            transient act OpenListing { title: text }
+            act OpenListing { title: text }
             rule ApplyOpen when OpenListing { Listing from { title: title } }
-            transient act Reject { listing: one Listing }
+            act Reject { listing: one Listing }
             never (Reject where not listing.isDraft)
             rule ApplyReject when Reject { listing.rejected = true }
-            transient act Publish { listing: one Listing }
+            act Publish { listing: one Listing }
             never (Publish where listing.rejected)
             rule ApplyPublish when Publish { listing.isDraft = false }
             rule SweepRejected when (Listing where rejected) { delete this }

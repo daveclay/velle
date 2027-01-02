@@ -35,8 +35,8 @@ class ArrivingRecordTest {
     fun `a rule on an arriving act that reads the records pointing at the act can never find a stored receipt`() {
         val f = only(
             """
-            act Claim { amount: integer }
-            act Receipt { claim: one Claim }
+            shape Claim as act { amount: integer }
+            shape Receipt as act { claim: one Claim }
             shape Reimbursement { claim: one Claim }
             never (Claim where exists Reimbursement for this and not exists Receipt for this)
             rule Reimburse when Claim { Reimbursement from { claim: this } }
@@ -51,8 +51,8 @@ class ArrivingRecordTest {
     fun `a count of the records pointing at the act is zero before the arrival commit`() {
         only(
             """
-            act Claim { amount: integer }
-            act Receipt { claim: one Claim }
+            shape Claim as act { amount: integer }
+            shape Receipt as act { claim: one Claim }
             shape Reimbursement { claim: one Claim }
             never (Claim where exists Reimbursement for this and count(Receipt where claim == this) == 0)
             rule Reimburse when Claim { Reimbursement from { claim: this } }
@@ -66,8 +66,8 @@ class ArrivingRecordTest {
         // Approve runs before Reimburse in the same transaction and creates the Approval that the trigger of Reimburse reads, so Approval must stay possible.
         val f = only(
             """
-            act Claim { amount: integer }
-            act Receipt { claim: one Claim }
+            shape Claim as act { amount: integer }
+            shape Receipt as act { claim: one Claim }
             shape Approval { claim: one Claim }
             shape Reimbursement { claim: one Claim }
             shape ApprovedClaim = Claim where exists Approval for this
@@ -85,7 +85,7 @@ class ArrivingRecordTest {
         // A line arrives with the order, so some firing finds a line and ends in an accepted state.
         val f = only(
             """
-            act Order { customer: text } with lines
+            shape Order as act { customer: text } with lines
             shape Line { order: one Order
                          quantity: integer }
             shape Shipment { order: one Order }
@@ -103,10 +103,10 @@ class ArrivingRecordTest {
         // Mark sets the flag on a claim that an Approval act names, so a claim stored long ago can enter the trigger of Reimburse, and a stored receipt can exist.
         val f = only(
             """
-            act Claim { amount: integer
+            shape Claim as act { amount: integer
                         approved: boolean }
-            act Approval { claim: one Claim }
-            act Receipt { claim: one Claim }
+            shape Approval as act { claim: one Claim }
+            shape Receipt as act { claim: one Claim }
             shape Reimbursement { claim: one Claim }
             never (Claim where exists Reimbursement for this and not exists Receipt for this)
             shape ApprovedClaim = Claim where approved
@@ -122,8 +122,8 @@ class ArrivingRecordTest {
     fun `a rule behind after commit starts from settled books and gets no such fact`() {
         only(
             """
-            act Claim { amount: integer }
-            act Receipt { claim: one Claim }
+            shape Claim as act { amount: integer }
+            shape Receipt as act { claim: one Claim }
             shape Reimbursement { claim: one Claim }
             never (Claim where exists Reimbursement for this and not exists Receipt for this)
             rule Reimburse when Claim after commit { Reimbursement from { claim: this } }

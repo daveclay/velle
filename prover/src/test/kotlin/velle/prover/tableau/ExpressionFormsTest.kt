@@ -33,13 +33,13 @@ class ExpressionFormsTest {
      * fact it understands would call `this is Paired` possible.
      */
     private val unresolvedSpec = """
-        act Owner {
+        shape Owner as act {
           tags: many Tag
         }
-        act Tag {
+        shape Tag as act {
           weight: integer
         }
-        act Gadget {
+        shape Gadget as act {
           owner: one Owner
           tags: many Tag
           size: integer
@@ -96,12 +96,12 @@ class ExpressionFormsTest {
     // ── latest(...) ─────────────────────────────────────────────────────────
 
     private val latestSpec = """
-        act Attempt {
+        shape Attempt as act {
           note: text
           outcome: text = latest(responses by respondedOn).outcome
           top: integer = latest(responses by respondedOn).score
         }
-        act Response {
+        shape Response as act {
           attempt: one Attempt
           outcome: text
           respondedOn: Date
@@ -182,7 +182,7 @@ class ExpressionFormsTest {
     // ── conditional values ──────────────────────────────────────────────────
 
     private val conditionalSpec = """
-        act Gadget {
+        shape Gadget as act {
           kind: text
           price: integer
           bonus: integer?
@@ -246,16 +246,16 @@ class ExpressionFormsTest {
     // ── several bindings in one collection ──────────────────────────────────
 
     private val pairSpec = """
-        act Ingredient {
+        shape Ingredient as act {
           name: text
         }
-        act Drug {
+        shape Drug as act {
           ingredients: many Ingredient
         }
-        act Patient {
+        shape Patient as act {
           allergies: many Ingredient
         }
-        act Rx {
+        shape Rx as act {
           drug: one Drug
           patient: one Patient
         }

@@ -1,5 +1,5 @@
 -- A guarded rule whose body never makes its own guard false: `Apply` fires for an unapplied deposit and never sets `applied`.
-act Deposit {
+shape Deposit as act {
     amount: decimal
     applied: boolean initially false
 }

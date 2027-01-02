@@ -15,7 +15,7 @@ The examples below were run on 2026-12-18 at commit 71be9fa. Each answer that th
 A write through a link that may lead back to the record. The partner may be the account itself, so the checker cannot tell whether `partner.balance = 100` changes the balance that the condition reads. The line `flagged = true` guards the rule whatever the partner is.
 
 ```velle
-act Account {
+shape Account as act {
     balance: decimal
     partner: one Account
     flagged: boolean initially false
@@ -34,7 +34,7 @@ Since the commit "Read a write through a link that may lead back in two cases", 
 A creation in the short `for` form. `Reminder for this` means the same as `Reminder from { task: this }`. The checker followed only the long form on 2026-12-18 at commit 71be9fa. Since the commit "Follow a short creation in the guard question and the V38 question", both questions follow the short form, and the rule below answers Guarded.
 
 ```velle
-act Task {
+shape Task as act {
     title: text
 }
 shape Reminder {
@@ -53,10 +53,10 @@ rule Remind when Unreminded on Hourly {
 A delete of a record other than the rule's own record. The line `swept = true` is the guard, but any `delete` stops the checker.
 
 ```velle
-act Note {
+shape Note as act {
     words: text
 }
-act Draft {
+shape Draft as act {
     note: one Note
     abandoned: boolean
     swept: boolean initially false
@@ -73,10 +73,10 @@ rule SweepNote when AbandonedDraft on Hourly {
 A write through a filtered left side. The line `reviewed = true` is the guard, and the filtered write touches only loans.
 
 ```velle
-act Member {
+shape Member as act {
     reviewed: boolean initially false
 }
-act Loan {
+shape Loan as act {
     member: one Member
     overdue: boolean
     flagged: boolean initially false
@@ -93,7 +93,7 @@ rule Review when Unreviewed on Hourly {
 A `then` inside a body. The `then` splits the body into two commits, and the first commit already sets `done`.
 
 ```velle
-act Task {
+shape Task as act {
     done: boolean initially false
 }
 shape Reminder {
@@ -137,7 +137,7 @@ shape Notice {
     about: one Ask?
 }
 shape Unnoticed = Ask where not exists (Notice where about == this)
-act Report {
+shape Report as act {
     build: one Build
 }
 rule TellOwner when Unnoticed on Hourly {
@@ -165,7 +165,7 @@ The same run found a small, separate gap: in the case where `selfIfX` is none, t
 **Example.**
 
 ```velle
-act Order {
+shape Order as act {
     quantity: integer
 }
 shape Odd = Order where quantity > 5 and (quantity < 2 or quantity < 3)
@@ -192,7 +192,7 @@ Some cases close without a short list of reasons, and then the combined sentence
 **A stress example for "None of the cases can hold".** In the spec below, the `or` has four cases, and each case closes for a different kind of reason: the sign of a product, two texts, two dates, and a sum.
 
 ```velle
-act Order {
+shape Order as act {
     quantity: integer
     price: decimal
     discount: decimal
@@ -248,7 +248,7 @@ What the example shows:
 **Example.** The spec is `examples/z3-parity/endless-follow-up.velle`.
 
 ```velle
-act Task {
+shape Task as act {
     title: text
     done: boolean initially false
     previous: one Task?

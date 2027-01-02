@@ -28,7 +28,7 @@ The same sentence changes meaning with its placement. "Nobody submits an invoice
 ```velle
 shape Customer { name: text }
 
-transient act BillCustomer { customer: one Customer, due: Date }
+act BillCustomer { customer: one Customer, due: Date }
 
 never (BillCustomer where due < today)
 
@@ -56,9 +56,9 @@ A constraint on a transient act is read when the act arrives, before any rule ru
 - **At the end of the transaction**, after the rules ran: every other constraint.
 
 ```velle
-act Prescription { drugName: text, remaining: integer }
+shape Prescription as act { drugName: text, remaining: integer }
 
-transient act FillPrescription { prescription: one Prescription, quantity: integer }
+act FillPrescription { prescription: one Prescription, quantity: integer }
 
 never (FillPrescription where quantity > prescription.remaining)
 
@@ -85,11 +85,11 @@ Staff requires role == "pharmacist" or role == "technician"
 
 shape Pharmacist = Staff where role == "pharmacist"
 
-act Drug { name: text }
-act Lot { drug: one Drug, onHand: integer, expiresOn: Date }
-act Prescription { drug: one Drug, quantity: integer }
+shape Drug as act { name: text }
+shape Lot as act { drug: one Drug, onHand: integer, expiresOn: Date }
+shape Prescription as act { drug: one Drug, quantity: integer }
 
-transient act FillPrescription {
+act FillPrescription {
     prescription: one Prescription
     lot: one Lot
     quantity: integer
@@ -116,14 +116,14 @@ never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)
 ## 4. Keys: `unique`
 
 ```velle
-act Kind {
+shape Kind as act {
     name: text unique
     code: text? unique
 }
 
-act Assay { name: text }
+shape Assay as act { name: text }
 
-act AssayReading {
+shape AssayReading as act {
     assay: one Assay
     hoursElapsed: integer
     inhibitionPercent: decimal
@@ -141,8 +141,8 @@ act AssayReading {
 A rule may assign a key field. The key is a limit the rule works within, like any constraint over a field a rule assigns: a rename to a name another record already has would leave two records with one key, so that act is turned away at the end of the transaction, quoting the key.
 
 ```velle
-act Kind { name: text unique }
-act Rename { kind: one Kind, name: text }
+shape Kind as act { name: text unique }
+shape Rename as act { kind: one Kind, name: text }
 
 rule ApplyRename when Rename {
     kind.name = name
@@ -156,7 +156,7 @@ A constraint may not do three things. A record that arrived without an act, such
 **Read the clock.** A constraint over a kept shape that reads `today` or `now` is refused, because the records could age into it with no act to refuse. "An invoice is never unpaid past its due date" is not a constraint at all: it is the `OverdueInvoice` refinement and a scheduled rule.
 
 ```velle refused
-act Invoice { due: Date }
+shape Invoice as act { due: Date }
 never (Invoice where due < today)
 ```
 
@@ -165,10 +165,10 @@ never (Invoice where due < today)
 **Be broken by a rule that no act sets off.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. Its condition and the constraint are both the spec's own statements, so a record the rule applies to and the constraint forbids the rule's effect for is a case the spec leaves unanswered, and the firing would be refused at every tick. The compiler refuses the spec when the compiler finds steps from an empty system that lead to such a firing, and lists the steps. The answer is a condition under which the rule leaves such a record alone, or a constraint under which the record cannot exist. The compiler takes every other constraint over kept records as holding before the firing. Assigning a field or deleting a record that a `never` reads is checked the same way. When the compiler finds such records but no short sequence of steps that leads to them, or cannot tell whether such a record exists, the spec compiles and the compiler says so in a notice.
 
 ```velle refused
-act Order { total: decimal, paid: boolean }
+shape Order as act { total: decimal, paid: boolean }
 shape Cancellation { order: one Order }
 shape CancelledOrder = Order where exists Cancellation for this
-act Shipment { order: one Order }
+shape Shipment as act { order: one Order }
 
 never (Shipment where order is CancelledOrder)
 
@@ -184,8 +184,8 @@ rule CancelUnpaid when UnpaidOrder on Nightly {
 **Contradict a rule.** A rule that an act sets off works within a constraint on stored records. When the rule would leave a record in the forbidden state, the act is turned away at the end of the transaction, and the compiler asks no proof of the rule. A rule that can never fire without leaving such a record contradicts the constraint: every act that fires the rule would be turned away, so the spec is refused.
 
 ```velle refused
-act Account { balance: decimal, suspended: boolean }
-act Suspend { account: one Account }
+shape Account as act { balance: decimal, suspended: boolean }
+shape Suspend as act { account: one Account }
 
 rule ApplySuspend when Suspend {
     account.suspended = true
@@ -201,15 +201,15 @@ never (Account where suspended)
 A `never` turns an act away and keeps nothing. Sometimes the caller must read the refusal back, with a reason, as data. Split the transient act into the cases that apply and those that are refused, and let each side's rule record its outcome.
 
 ```velle
-act Invoice { due: Date }
+shape Invoice as act { due: Date }
 
-act Issuance { invoice: one Invoice }
+shape Issuance as act { invoice: one Invoice }
 
 shape IssuedInvoice = Invoice where exists Issuance for this {
     frozen due
 }
 
-transient act ChangeDueDate { invoice: one Invoice, newDue: Date, requestKey: text }
+act ChangeDueDate { invoice: one Invoice, newDue: Date, requestKey: text }
 
 shape DueChangeRefusal { invoice: one Invoice, requestedDue: Date, reason: text, requestKey: text }
 
@@ -251,9 +251,9 @@ The compiler does not work out a `sum`, a `count`, or whether a record `exists`,
 ```velle
 Verdict is one of "approved", "declined", "error"
 
-act Charge { amount: decimal }
+shape Charge as act { amount: decimal }
 
-transient act ProcessorVerdict { charge: one Charge, outcome: Verdict }
+act ProcessorVerdict { charge: one Charge, outcome: Verdict }
 
 shape Approval { charge: one Charge }
 shape Decline { charge: one Charge, outcome: Verdict }
@@ -272,8 +272,8 @@ Anything else is refused. To refuse for several reasons, write one rule on the o
 ```velle refused
 Outcome is one of "approved", "declined", "error"
 
-act Charge { amount: decimal }
-transient act Review { charge: one Charge, outcome: Outcome }
+shape Charge as act { amount: decimal }
+act Review { charge: one Charge, outcome: Outcome }
 shape Approval { charge: one Charge }
 shape Decline { charge: one Charge }
 
@@ -300,7 +300,7 @@ shape Staff { name: text, role: text }
 shape Administrator = Staff where role == "admin"
 shape Pharmacist = Staff where role == "pharmacist"
 
-act Renewal by Administrator as admin { pharmacist: one Staff, expiresOn: Date }
+shape Renewal as act by Administrator as admin { pharmacist: one Staff, expiresOn: Date }
 
 Renewal requires pharmacist to be Pharmacist
 never (Renewal where pharmacist == admin)
@@ -309,8 +309,8 @@ shape LicensedPharmacist = Pharmacist where exists (Renewal where pharmacist == 
 
 shape Lot { number: text }
 
-act Recall by Staff { lot: one Lot, reference: text }
-act ExpireLot { lot: one Lot }
+shape Recall as act by Staff { lot: one Lot, reference: text }
+shape ExpireLot as act { lot: one Lot }
 
 shape Quarantine { lot: one Lot, reason: text, quarantinedBy: one Staff? }
 
@@ -344,7 +344,7 @@ rule LogQuarantine when Quarantine by Staff? {
 
 ```velle refused
 shape Staff { name: text }
-act Recall by Staff? { reference: text }
+shape Recall as act by Staff? { reference: text }
 ```
 
 > an act's actor is never absent: an act declared `by` takes one at every commit, and an act without `by` has none, found LIDENT('by')
@@ -353,7 +353,7 @@ A field named like the bound actor is refused until `as` names the actor:
 
 ```velle refused
 shape Staff { name: text, visible to anyone }
-act Recall by Staff {
+shape Recall as act by Staff {
     reference: text
     actor: text
     visible to anyone
@@ -409,7 +409,7 @@ shape Staff {
     visible to anyone
 }
 shape Manager = Staff where role == "manager"
-act Refund by Manager { amount: decimal }
+shape Refund as act by Manager { amount: decimal }
 ```
 
 > [V32] 'Refund' declares no visibility, and this spec has authorization — say who may see it: a `visible to <Shape> [where ...]` clause in its body, `visible to anyone` for a public one, or a spec-wide `visible to <Shape>` at the top of the spec

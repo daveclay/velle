@@ -4,12 +4,12 @@
 -- required declaration is accepted (Reference §10, "Reaching through
 -- relationships"; checks V11). Before OQ125 settled, only `site.name` was
 -- shown present and the declaration was refused as possibly absent.
-act Entry {
+shape Entry as act {
     key: text unique
     site: one Site?
     siteName: text = if site?.name is some then site.name else "unnamed"
 }
 
-act Site {
+shape Site as act {
     name: text?
 }

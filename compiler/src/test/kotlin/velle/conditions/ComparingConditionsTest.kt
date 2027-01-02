@@ -34,7 +34,7 @@ class ComparingConditionsTest {
 
     /** Two rules that assign `Order.tier`, the second one's condition written [smallCondition]. */
     private fun orders(smallCondition: String) = """
-        act Order {
+        shape Order as act {
             amount: integer
             tier: text?
         }
@@ -77,7 +77,7 @@ class ComparingConditionsTest {
     private fun pricedOrders(smallCondition: String) = """
         uses velle.test.Price
 
-        act Order {
+        shape Order as act {
             amount: Price
             tier: text?
         }
@@ -111,7 +111,7 @@ class ComparingConditionsTest {
     // ── V15: the co-firing gate ──────────────────────────────────────────────
 
     private fun siblings(readerCondition: String) = """
-        act Order { amount: integer, flag: integer?, copy: integer? }
+        shape Order as act { amount: integer, flag: integer?, copy: integer? }
         rule SetFlag when (Order where amount > 100) { this.flag = 1 }
         rule CopyFlag when (Order where $readerCondition) { this.copy = flag }
     """.trimIndent()
@@ -128,8 +128,8 @@ class ComparingConditionsTest {
     // ── V23: two deleters, and a writer beside a deleter ─────────────────────
 
     private fun deleters(secondCondition: String) = """
-        act Task { name: text }
-        transient act Drop { task: one Task, amount: integer }
+        shape Task as act { name: text }
+        act Drop { task: one Task, amount: integer }
         rule DropLarge when (Drop where amount > 100) { delete task }
         rule DropSmall when (Drop where $secondCondition) { delete task }
     """.trimIndent()
@@ -150,12 +150,12 @@ class ComparingConditionsTest {
     // ── V25, V27, V28, and A6: what a delete can reach ───────────────────────
 
     private fun purge(purgeCondition: String) = """
-        act Account { name: text }
-        act Deposit { account: one Account, amount: integer }
+        shape Account as act { name: text }
+        shape Deposit as act { account: one Account, amount: integer }
         shape LargeDeposit = Deposit where amount > 100
-        act Credit { account: one Account }
+        shape Credit as act { account: one Account }
         rule ApplyLarge when (Account where not exists (LargeDeposit where account == this)) { Credit from { account: this } }
-        transient act Purge { deposit: one Deposit }
+        act Purge { deposit: one Deposit }
         rule ApplyPurge when (Purge where $purgeCondition) { delete deposit }
     """.trimIndent()
 
@@ -170,11 +170,11 @@ class ComparingConditionsTest {
     }
 
     private fun gate(discardCondition: String) = """
-        act Listing { price: integer }
+        shape Listing as act { price: integer }
         shape PricedListing = Listing where price > 100 {
             undeletable
         }
-        transient act Discard { listing: one Listing }
+        act Discard { listing: one Listing }
         rule ApplyDiscard when (Discard where $discardCondition) { delete listing }
         never (Discard where not ($discardCondition))
     """.trimIndent()
@@ -194,11 +194,11 @@ class ComparingConditionsTest {
     }
 
     private fun stranding(dropCondition: String) = """
-        act Task { done: boolean, name: text }
+        shape Task as act { done: boolean, name: text }
         shape OpenTask = Task where not done
         shape Closing { name: text }
         rule NoteClosed when leaving OpenTask after commit { Closing from { name: name } }
-        transient act Drop { task: one Task }
+        act Drop { task: one Task }
         rule ApplyDrop when (Drop where $dropCondition) { delete task }
     """.trimIndent()
 
@@ -213,11 +213,11 @@ class ComparingConditionsTest {
     }
 
     private fun bareLeaving(dropCondition: String) = """
-        act Task { done: boolean, name: text }
+        shape Task as act { done: boolean, name: text }
         shape OpenTask = Task where not done
         shape Closing { name: text }
         rule NoteClosed when leaving OpenTask { Closing from { name: name } }
-        transient act Drop { task: one Task }
+        act Drop { task: one Task }
         rule ApplyDrop when (Drop where $dropCondition) { delete task }
     """.trimIndent()
 
@@ -234,11 +234,11 @@ class ComparingConditionsTest {
     // ── V5: a frozen field ───────────────────────────────────────────────────
 
     private fun frozen(changeCondition: String) = """
-        act Invoice { amount: integer, due: Date }
+        shape Invoice as act { amount: integer, due: Date }
         shape LargeInvoice = Invoice where amount > 100 {
             frozen due
         }
-        transient act ChangeDue { invoice: one Invoice, newDue: Date }
+        act ChangeDue { invoice: one Invoice, newDue: Date }
         rule ApplyDue when (ChangeDue where $changeCondition) { invoice.due = newDue }
         never (ChangeDue where not ($changeCondition))
     """.trimIndent()
@@ -254,8 +254,8 @@ class ComparingConditionsTest {
     // ── V18: every transient act is answered ─────────────────────────────────
 
     private fun requests(refusedCondition: String) = """
-        act Account { name: text }
-        transient act Withdraw { account: one Account, amount: integer }
+        shape Account as act { name: text }
+        act Withdraw { account: one Account, amount: integer }
         shape Withdrawal { account: one Account, amount: integer }
         rule Pay when (Withdraw where amount > 100) { Withdrawal from { account: account, amount: amount } }
         never (Withdraw where $refusedCondition)
@@ -266,9 +266,9 @@ class ComparingConditionsTest {
 
     /** Two rules answer an act to ship, one when the order has items and one when it has none, each with its own spelling of that. */
     private fun shipping(withItems: String, withNone: String) = """
-        act Order { code: text }
-        act Item { order: one Order, sku: text }
-        transient act Ship { order: one Order }
+        shape Order as act { code: text }
+        shape Item as act { order: one Order, sku: text }
+        act Ship { order: one Order }
         shape Shipment { order: one Order }
         shape ShipRefusal { order: one Order, reason: text }
         rule ApplyShip when (Ship where $withItems) { Shipment from { order: order } }
@@ -292,9 +292,9 @@ class ComparingConditionsTest {
     fun `V18 - an is held on a text answers nothing, so the request is refused with an example`() {
         // the runtime reads 'is held' on a text as false, so neither the never nor the rule answers a CloseAccount
         val source = """
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller }
-            transient act CloseAccount { seller: one Seller }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller }
+            act CloseAccount { seller: one Seller }
             never (CloseAccount where seller.name is held)
             rule ApplyClose when (CloseAccount where seller is not held) { delete seller }
         """.trimIndent()
@@ -318,9 +318,9 @@ class ComparingConditionsTest {
     /** A gateway that answers each act by the first case that holds, each case defined as not the ones before it (OQ54 §1). */
     private val answerChain = """
         Method is one of "GET", "POST", "DELETE"
-        act Route { path: text, method: Method }
-        act Caller { token: text unique, perMinute: integer }
-        transient act Request { method: Method, path: text, token: text }
+        shape Route as act { path: text, method: Method }
+        shape Caller as act { token: text unique, perMinute: integer }
+        act Request { method: Method, path: text, token: text }
         shape Answer { path: text, token: text, status: integer, answeredAt: timestamp on create }
         shape Unauthorized = Request where not exists (Caller where token == this.token)
         shape Known        = Request where exists (Caller where token == this.token)
@@ -342,8 +342,8 @@ class ComparingConditionsTest {
     // ── the diagrams ask the same question ───────────────────────────────────
 
     private fun partitioned(secondCondition: String) = """
-        act Account { name: text }
-        transient act Withdraw { account: one Account, amount: integer }
+        shape Account as act { name: text }
+        act Withdraw { account: one Account, amount: integer }
         shape LargeWithdraw = Withdraw where amount > 100
         shape SmallWithdraw = Withdraw where $secondCondition
         shape Withdrawal { account: one Account, amount: integer }
@@ -391,7 +391,7 @@ class ComparingConditionsTest {
         // the note is a record the constraint does not read, so the body changes what the constraint reads only
         // through the fields of the account, and the error names the accounts as a condition in the spec's terms
         val nightlyCloseThatAlsoNotes = """
-            act Account {
+            shape Account as act {
                 owner: text
                 balance: integer
                 dormant: boolean initially false
@@ -402,7 +402,7 @@ class ComparingConditionsTest {
             }
             shape DormantAccount = Account where dormant and not closed
             never (Account where closed and balance > 0)
-            transient act MarkDormant {
+            act MarkDormant {
                 account: one Account
             }
             rule ApplyMarkDormant when MarkDormant {

@@ -3,11 +3,11 @@
 -- and the batch names the collection that back-reference infers, holding rows of both kinds, as
 -- its one closure edge. Each row says which kind it is when it arrives; the committer sends one
 -- list. The spelling with one view per kind is `04-transient-variants-read-batch`.
-transient act Batch {
+act Batch {
     note: text
 } with { rows with { rowValues } }
 
-shape Row {
+transient shape Row {
     batch: one Batch
     identifier: text
     note: text = batch.note
@@ -16,7 +16,7 @@ shape Row {
 shape CreateRow is Row { newKey: text }
 shape UpdateRow is Row { key: text }
 
-shape RowValue {
+transient shape RowValue {
     row: one Row
     name: text
     note: text = row.note

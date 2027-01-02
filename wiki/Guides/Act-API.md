@@ -6,7 +6,7 @@ An engineer's transport code, whatever it is, maps a request onto one input obje
 
 ## The input class
 
-Every act gets a class named `New` followed by the act's name, with one constructor parameter per stored field the committer supplies, required fields first, then optional ones defaulting to `null`. A field typed by another shape takes a handle, `Ref<T>`, which any loaded model object is. For `act PeptideBatch` in `examples/batches/batches.velle`, the generated class in `examples/batches/output/src/main/kotlin/velle/generated/Batches.kt` begins:
+Every act gets a class named `New` followed by the act's name, with one constructor parameter per stored field the committer supplies, required fields first, then optional ones defaulting to `null`. A field typed by another shape takes a handle, `Ref<T>`, which any loaded model object is. For `shape PeptideBatch as act` in `examples/batches/batches.velle`, the generated class in `examples/batches/output/src/main/kotlin/velle/generated/Batches.kt` begins:
 
 ```kotlin
 data class NewPeptideBatch(
@@ -113,7 +113,7 @@ Identity is what matters, not equality. Two separately built `NewCondition` obje
 
 ## The commit function
 
-Each act gets one overload of `commit`, taking the input and, for an act declared `by`, the actor ([Authorization](Authorization)). It returns a `Commit` value carrying the input: `Accepted` with a reference to the record the act became, or `Refused` with a reason, and with the `never` that refused it as data when there was one ([§21](Reference-21-never)). An `Accepted` also carries what the act's `after commit` rules came to ([§18](Reference-18-Run-once-guards)): `afterCommitRejections`, the firings a `never` refused, and `afterCommitFailures`, the firings that failed for any other reason, each naming the rule and the record it ran for. Both are usually empty; the act stands either way. For `act PeptideBatch` the overload is declared as `commit(input: NewPeptideBatch): Commit<NewPeptideBatch, Ref<PeptideBatch>>`.
+Each act gets one overload of `commit`, taking the input and, for an act declared `by`, the actor ([Authorization](Authorization)). It returns a `Commit` value carrying the input: `Accepted` with a reference to the record the act became, or `Refused` with a reason, and with the `never` that refused it as data when there was one ([§21](Reference-21-never)). An `Accepted` also carries what the act's `after commit` rules came to ([§18](Reference-18-Run-once-guards)): `afterCommitRejections`, the firings a `never` refused, and `afterCommitFailures`, the firings that failed for any other reason, each naming the rule and the record it ran for. Both are usually empty; the act stands either way. For `shape PeptideBatch as act` the overload is declared as `commit(input: NewPeptideBatch): Commit<NewPeptideBatch, Ref<PeptideBatch>>`.
 
 ```kotlin
 when (val r = sys.commit(batch)) {

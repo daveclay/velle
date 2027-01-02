@@ -24,7 +24,7 @@ class NoticesWhereTheProverCannotTellTest {
     fun `V1 - two rules that assign one field over a pattern draw a notice, not an error`() {
         // V1 (two changes meet at one commit): `MarkLong` takes a code of four or more digits, `MarkShort` one shorter than five letters.
         val spec = """
-            act Product {
+            shape Product as act {
                 code: text
                 label: text?
             }
@@ -48,7 +48,7 @@ class NoticesWhereTheProverCannotTellTest {
         // V2 (a rule fires too often, too late, or never): `Shorten` sets the code to the short code, and its condition holds while the code
         // does not match the short code as a pattern, so the body takes the record out of its condition, which the prover cannot show.
         val spec = """
-            act Product {
+            shape Product as act {
                 code: text
                 shortCode: text
             }
@@ -69,8 +69,8 @@ class NoticesWhereTheProverCannotTellTest {
         // V18 (acts and their acts): `Accept` takes a code of four or more digits, and `Refuse` every other code: a code of at most three
         // digits, or a code with a character that is not a digit. Every act is answered, which the prover cannot show.
         val spec = """
-            act Product { code: text }
-            transient act Register { code: text }
+            shape Product as act { code: text }
+            act Register { code: text }
             shape Registration { code: text }
             shape Rejection { code: text }
             rule Accept when (Register where code matches "[0-9]{4,}") {
@@ -89,7 +89,7 @@ class NoticesWhereTheProverCannotTellTest {
     fun `V4 - an after-commit rule whose guard reads a pattern draws a notice, not an error`() {
         // V4 (a rule fires too often, too late, or never): the backup schedule is there, and only the guard is in doubt.
         val spec = """
-            act Product {
+            shape Product as act {
                 code: text
                 shortCode: text
             }
@@ -109,11 +109,11 @@ class NoticesWhereTheProverCannotTellTest {
     fun `V8 - a fold by a rule whose guard reads a pattern draws a notice, not an error`() {
         // V8 (a rule fires too often, too late, or never): the balance is folded from its own value on a schedule.
         val spec = """
-            act Account {
+            shape Account as act {
                 balance: decimal initially 0
             }
 
-            act Deposit {
+            shape Deposit as act {
                 account: one Account
                 amount: decimal
                 note: text
@@ -134,7 +134,7 @@ class NoticesWhereTheProverCannotTellTest {
     fun `V16 - a cycle of creations whose guard reads a pattern draws a notice, not an error`() {
         // V16 (a rule fires too often, too late, or never): `Copy` creates a Ticket, which meets Copy's own condition.
         val spec = """
-            act Ticket {
+            shape Ticket as act {
                 title: text
                 shortTitle: text
             }

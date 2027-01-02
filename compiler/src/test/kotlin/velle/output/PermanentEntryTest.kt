@@ -16,11 +16,11 @@ class PermanentEntryTest {
     private val canNeverStopHolding = "can never stop holding"
 
     private fun library(loanDeclaration: String, memberWithLoan: String, rules: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
         $loanDeclaration
 
-        transient act Transfer {
+        act Transfer {
             loan: one Loan
             receiver: one Member
         }
@@ -31,7 +31,7 @@ class PermanentEntryTest {
     """.trimIndent()
 
     private val loan = """
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
@@ -111,7 +111,7 @@ class PermanentEntryTest {
     @Test
     fun `a member with a loan may stop being one when a rule sets the loan's member to none`() {
         val optionalMember = """
-            act Loan {
+            shape Loan as act {
                 member: one Member?
                 dueOn: Date
             }
@@ -134,9 +134,9 @@ class PermanentEntryTest {
                 dueOn: Date
             }
 
-            act Loan is Borrowing { title: text }
+            shape Loan is Borrowing as act { title: text }
 
-            act Rental is Borrowing { fee: integer }
+            shape Rental is Borrowing as act { fee: integer }
         """.trimIndent()
         val member = memberStateFlow(library(takenShape, "exists Borrowing for this", moveLoan))
 
@@ -146,11 +146,11 @@ class PermanentEntryTest {
     @Test
     fun `a member with a loan may stop being one when the loan's holder is typed with a union`() {
         val unionHolder = """
-            act Branch { town: text }
+            shape Branch as act { town: text }
 
             shape Holder = Member or Branch
 
-            act Loan {
+            shape Loan as act {
                 holder: one Holder
                 dueOn: Date
             }
@@ -192,7 +192,7 @@ class PermanentEntryTest {
     @Test
     fun `a banned member may be a member with a loan again when a rule gives the ban to another member`() {
         val moveBan = """
-            transient act Pardon {
+            act Pardon {
                 ban: one Ban
                 receiver: one Member
             }
@@ -220,11 +220,11 @@ class PermanentEntryTest {
     @Test
     fun `the diagram says why entry is permanent, and names the reference only when some rule sets one`() {
         val moveBan = """
-            act Ban {
+            shape Ban as act {
                 member: one Member
             }
 
-            transient act Pardon {
+            act Pardon {
                 ban: one Ban
                 receiver: one Member
             }
@@ -249,23 +249,23 @@ class PermanentEntryTest {
     }
 
     private fun cards(rules: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
 
-        act Card {
+        shape Card as act {
             member: one Member
             number: text
         }
 
-        act Stamp {
+        shape Stamp as act {
             card: one Card
         }
 
-        transient act Reissue {
+        act Reissue {
             card: one Card
             receiver: one Member
         }
@@ -308,7 +308,7 @@ class PermanentEntryTest {
 
     /** Loans can arrive with their member, so a new member is not known to start without one. */
     private fun libraryOfLoansArrivingWithTheirMember(memberWithLoan: String, rules: String) = """
-        act Member { name: text } with loans
+        shape Member as act { name: text } with loans
 
         shape Loan {
             member: one Member
@@ -316,7 +316,7 @@ class PermanentEntryTest {
             dueOn: Date
         }
 
-        transient act Transfer {
+        act Transfer {
             loan: one Loan
             receiver: one Member
         }
@@ -405,23 +405,23 @@ class PermanentEntryTest {
     /** A card's member goes absent when the member is deleted, so the card stops being one of a
      *  member with a loan. The arrow out is drawn, and the title does not say permanent. */
     private fun cardsOfMembersThatCanBeDeleted(cardOfBorrower: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member? initially required
             dueOn: Date
         }
 
-        act Card {
+        shape Card as act {
             member: one Member? initially required
             number: text
         }
 
-        act Stamp {
+        shape Stamp as act {
             card: one Card
         }
 
-        transient act Expel {
+        act Expel {
             member: one Member
         }
 

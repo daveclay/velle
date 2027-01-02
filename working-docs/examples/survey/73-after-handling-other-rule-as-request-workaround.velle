@@ -9,12 +9,12 @@
 -- The cost: the renewal is no longer on file. An author who wants the renewal
 -- kept adds a record for it and a line to AddRenewal that creates the record.
 
-act Prescription {
+shape Prescription as act {
     drugName: text
     remaining: integer                -- how much is left to dispense
 }
 
-transient act FillPrescription {      -- the request to fill; it is not stored
+act FillPrescription {      -- the request to fill; it is not stored
     prescription: one Prescription
     quantity: integer
 }
@@ -27,7 +27,7 @@ rule RecordFill when FillPrescription {
     prescription.remaining = prescription.remaining - quantity
 }
 
-transient act Renewal {               -- the prescriber renews; the request is not stored
+act Renewal {               -- the prescriber renews; the request is not stored
     prescription: one Prescription
 }
 

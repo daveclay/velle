@@ -20,7 +20,7 @@
 --   waiting and touches the constraint. A report of ERROR for AssignRoom would
 --   be a false alarm: the checker would have ignored the sibling.
 
-act Visit {
+shape Visit as act {
     patient: text
     reason: text
 }

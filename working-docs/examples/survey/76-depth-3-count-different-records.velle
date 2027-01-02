@@ -6,21 +6,21 @@
 --
 -- The compiler: validates with no message, which is right.
 
-act Invoice {
+shape Invoice as act {
     total: decimal
 }
 
-act Payment {
+shape Payment as act {
     invoice: one Invoice              -- `payments` on an Invoice is the Payments that point at it
     amount: decimal
 }
 
-act Refund {
+shape Refund as act {
     payment: one Payment              -- `refunds` on a Payment is the Refunds that point at it
     amount: decimal
 }
 
-act Approval {
+shape Approval as act {
     refund: one Refund                -- `approvals` on a Refund is the Approvals that point at it
 }
 

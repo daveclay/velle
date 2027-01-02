@@ -1,5 +1,5 @@
 -- A collection of values compared with one value, `tags == name`; whether the value is one of them is `name in tags`.
-act S {
+shape S as act {
     name: text
     tags: many text
     tagged: many S = (S where tags == name)

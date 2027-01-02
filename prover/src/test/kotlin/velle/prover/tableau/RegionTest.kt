@@ -21,10 +21,10 @@ import velle.Parser
  */
 class RegionTest {
     private val base = """
-        act Owner {
+        shape Owner as act {
           name: text
         }
-        act Item {
+        shape Item as act {
           owner: one Owner
           amount: integer
           ok: boolean

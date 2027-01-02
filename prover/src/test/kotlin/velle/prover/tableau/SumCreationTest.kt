@@ -55,7 +55,7 @@ class SumCreationTest {
     // ── Small specs ─────────────────────────────────────────────────────────
 
     private val wallet = """
-        act Wallet {
+        shape Wallet as act {
           funds: integer
           spent: integer = sum(charges, amount)
           left: integer = funds - spent
@@ -65,7 +65,7 @@ class SumCreationTest {
           amount: integer
         }
         never (Wallet where left < 0)
-        transient act Buy {
+        act Buy {
           wallet: one Wallet
           amount: integer
         }

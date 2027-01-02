@@ -26,7 +26,7 @@ Each line declares one relationship from the shape that stores it:
 `many` declares a set of links owned by the declaring shape:
 
 ```
-act Student {
+shape Student as act {
     name: text
     advisor: one Advisor?
     tags: many text
@@ -47,13 +47,13 @@ How a `one` link is declared says what happens when someone asks to delete the r
 From `examples/moderation/moderation.velle`:
 
 ```
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required
     isDraft: boolean initially true
 }
 
-act Payout {
+shape Payout as act {
     seller: one Seller
     amount: integer
 }
@@ -83,7 +83,7 @@ A rule changes a collection in one of three ways. The rule in every case is that
 **Replace the whole set.** A declared `many` is stored, so a rule can assign it. The set becomes exactly the right-hand side:
 
 ```
-transient act SetEnrollment {
+act SetEnrollment {
     student: one Student
     courses: many Course
 }
@@ -112,7 +112,7 @@ Adding a course the student already has, or removing one they do not have, chang
 **Write one field on every member.** The collection side of a one-to-many is inferred, so a rule cannot assign it. To move several invoices to a new customer, write the stored field through the collection:
 
 ```
-transient act ReassignInvoices {
+act ReassignInvoices {
     customer: one Customer
     invoices: many Invoice       -- a selector: which children get this parent
 }
@@ -169,7 +169,7 @@ A derived collection of scalars uses the same form. Like any [derived property](
 Sometimes a record arrives together with its parts: an order and its line items are placed in one act. The lines do not exist yet, so the act cannot refer to them. Instead the act declares, after its body, which parts arrive with it:
 
 ```
-act Order {
+shape Order as act {
     customer: one Customer
     placedOn: Date
 } with orderLines
@@ -191,15 +191,15 @@ The order and its lines land as one commit. A rule `when Order` fires once. A ru
 Parts can have their own parts, and an act can declare several part collections. Use a flat list for several collections, and braces when a part has parts of its own:
 
 ```
-act Order { customer: one Customer, placedOn: Date } with orderLines, shipments
+shape Order as act { customer: one Customer, placedOn: Date } with orderLines, shipments
 
-act Order { customer: one Customer, placedOn: Date } with {
+shape Order as act { customer: one Customer, placedOn: Date } with {
     orderLines with { customizations }
     shipments
 }
 ```
 
-Each nested `with` is read against the part's shape the same way. Where no inverse was inferred, as with `Transfer` above, `with` names the declared view, and the view's formula tells the compiler which field is the back-reference: `act Account { ... } with outgoing` fills in `source`.
+Each nested `with` is read against the part's shape the same way. Where no inverse was inferred, as with `Transfer` above, `with` names the declared view, and the view's formula tells the compiler which field is the back-reference: `shape Account as act { ... } with outgoing` fills in `source`.
 
 ### Rules the compiler enforces for parts
 
@@ -218,11 +218,11 @@ To require at least one line, write a `never` or a gate refinement over the comm
 An act for prices arrives with the items to price. The shop answers with a quote, and the act itself is not worth keeping ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). From `examples/orders/orders.velle`:
 
 ```
-transient act PriceRequest {
+act PriceRequest {
     customer: one Customer
 } with requestedItems
 
-shape RequestedItem {
+transient shape RequestedItem {
     request: one PriceRequest
     product: one Product
     quantity: integer
@@ -261,11 +261,11 @@ A part that arrives with a transient act is not kept, so everything [§4](Refere
 The parts of one act may come in several shapes. A catalogue update arrives as one list of changes, some listing a product the catalogue did not have and some changing the price of one it has. The two kinds share the SKU, the price, and the reference back to the update through one shape they take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), and the update names the collection that back-reference infers as its one closure edge. From `examples/orders/orders.velle`:
 
 ```
-transient act CatalogueUpdate {
+act CatalogueUpdate {
     source: text
 } with changes
 
-shape Change {
+transient shape Change {
     catalogueUpdate: one CatalogueUpdate
     sku: text
     unitPrice: integer
@@ -322,12 +322,12 @@ An act can carry several parts that each name a stored record, so two of them ca
 "The customer rewrites some of the notes on an order and drops others, in one act," from `examples/orders/orders.velle`:
 
 ```
-transient act ReviseNotes {
+act ReviseNotes {
     order: one Order
     droppedNotes: many Customization    -- notes already on the order, named and not described
 } with rewrittenNotes
 
-shape RewrittenNote {
+transient shape RewrittenNote {
     reviseNotes: one ReviseNotes
     customization: one Customization
     note: text
@@ -399,7 +399,7 @@ shape Origin = Fermentation or ExternalOrder or Composition {
     peptideBatches: many PeptideBatch = (PeptideBatch where origin == this)
 }
 
-act PeptideBatch {
+shape PeptideBatch as act {
     peptide: one Peptide
     quantityMg: decimal
     origin: one Origin
@@ -424,7 +424,7 @@ A part's `one` field may point at another new record in the same commit, in anot
 "A plate design arrives with its conditions and its containers of wells, and every well names its condition," from the plate-layout spec in `compiler/src/test/kotlin/velle/shapes/ClosureTest.kt`:
 
 ```
-act ExperimentDesign {
+shape ExperimentDesign as act {
     containerType: one ContainerType
     containerCount: integer
     replicates: integer

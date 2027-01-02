@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class ScopeRulesTest {
 
     private val library = """
-        act Member {
+        shape Member as act {
             name: text
             branch: one Branch
             watched: boolean = exists (loans where branch == this.branch)
@@ -25,15 +25,15 @@ class ScopeRulesTest {
             unreadable: boolean = exists (name where this.name == "x")
         }
 
-        act Branch { name: text }
+        shape Branch as act { name: text }
 
-        act Post { body: text }
+        shape Post as act { body: text }
 
-        act Photo { caption: text }
+        shape Photo as act { caption: text }
 
         shape Content = Post or Photo
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             branch: one Branch
             about: one Content

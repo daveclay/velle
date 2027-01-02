@@ -27,8 +27,8 @@ class UnorderedQueryOverSqliteTest {
     fun close() = connection.close()
 
     private val patientsAndPrescribers = """
-        act Patient { name: text }
-        act Prescriber { name: text }
+        shape Patient as act { name: text }
+        shape Prescriber as act { name: text }
         shape Recipient = Patient or Prescriber
     """
 

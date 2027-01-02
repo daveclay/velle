@@ -11,14 +11,14 @@ import kotlin.test.assertTrue
  * "technician", "admin"` declares a type whose values are exactly those words. A quoted
  * word beside a field of the type is read against the list when the spec is compiled
  * (checks F2), the door refuses any other word (V21), the words have no order, and one
- * answering rule per word covers a transient act (V18).
+ * answering rule per word covers an unstored act (V18).
  */
 class EnumTypeTest {
 
     private val staff = """
         Role is one of "pharmacist", "technician", "admin"
 
-        act Staff {
+        shape Staff as act {
             name: text
             role: Role
         }
@@ -81,7 +81,7 @@ class EnumTypeTest {
                 name: text
                 role: Role
             }
-            act Promote {
+            shape Promote as act {
                 staff: one Staff
             }
             rule Apply when Promote {
@@ -184,7 +184,7 @@ class EnumTypeTest {
             name: text unique
         }
 
-        transient act Review {
+        act Review {
             entry: one Entry
             outcome: Outcome
         }
@@ -207,7 +207,7 @@ class EnumTypeTest {
         }
     """
 
-    @Test fun `one answer per word covers a transient act`() {
+    @Test fun `one answer per word covers an unstored act`() {
         assertEquals(emptyList(), diagnostics(review))
         assertEquals(emptyList(), diagnostics(review.replace("outcome in [\"declined\", \"error\"]", "outcome == \"declined\" or outcome == \"error\"")))
         assertEquals(emptyList(), diagnostics(review.replace("rule RecordFailure", "never (Review where outcome == \"error\")\n\nrule RecordFailure").replace("outcome in [\"declined\", \"error\"]", "outcome == \"declined\"")))

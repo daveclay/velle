@@ -17,7 +17,7 @@ class MixedKindComparisonTest {
     private fun f2(spec: String) = diags(spec).filter { it.code == "F2" }.map { it.message }
 
     private val reading = """
-        act Field {
+        shape Field as act {
             name: text
             type: text
             min: decimal?
@@ -42,7 +42,7 @@ class MixedKindComparisonTest {
     @Test
     fun `the text side may be on the right, and a Date or a DateTime names its own reader`() {
         val spec = """
-            act P {
+            shape P as act {
                 label: text
                 due: Date
                 at: DateTime
@@ -66,7 +66,7 @@ class MixedKindComparisonTest {
             "durationV: duration", "timeV: time", "uuidV: uuid", "bytesV: bytes")
         val names = fields.map { it.substringBefore(":") }
         val pairs = names.flatMapIndexed { i, a -> names.drop(i + 1).map { b -> a to b } }
-        val spec = "act P {\n" + fields.joinToString("\n") + "\n}\n" +
+        val spec = "shape P as act {\n" + fields.joinToString("\n") + "\n}\n" +
             pairs.joinToString("\n") { (a, b) -> "never (P where $a == $b)" } + "\n" +
             names.joinToString("\n") { n -> "never (P where $n == ${if (n == "textV") "5" else "\"abc\""})" }
         val m = f2(spec)
@@ -83,7 +83,7 @@ class MixedKindComparisonTest {
     @Test
     fun `a quoted text beside a time or a uuid is read when the spec is compiled, and a text field beside one is refused`() {
         val spec = """
-            act Shop {
+            shape Shop as act {
                 opensAt: time
                 code: uuid
                 label: text
@@ -102,7 +102,7 @@ class MixedKindComparisonTest {
     @Test
     fun `the kinds that agree still meet, an integer beside a decimal among them`() {
         val spec = """
-            act P {
+            shape P as act {
                 n: integer
                 d: decimal
                 due: Date
@@ -126,7 +126,7 @@ class MixedKindComparisonTest {
     @Test
     fun `plus between two texts is refused`() {
         val spec = """
-            act Field {
+            shape Field as act {
                 name: text
                 unitName: text = name + "_unit"
             }
@@ -139,7 +139,7 @@ class MixedKindComparisonTest {
     @Test
     fun `at runtime a quoted text beside a time or a uuid is the value, read through the type`() {
         val decls = Parser.parse("""
-            act Shop {
+            shape Shop as act {
                 opensAt: time
                 code: uuid
             }
@@ -170,7 +170,7 @@ class CollectionBesideOneComparisonTest {
     private fun f2(spec: String) = Validator.validate(spec).filter { it.code == "F2" }.map { it.message }
 
     private val shapes = """
-        act S {
+        shape S as act {
             name: text
             tags: many text
             inheritedBy: many S = (S where name == this.name)

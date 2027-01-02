@@ -24,12 +24,12 @@ val sys = EnrollmentSystem().also { SqliteStore.attach(it.system, conn) }
 From `examples/enrollment/enrollment.velle`:
 
 ```
-act Advisor {
+shape Advisor as act {
     name: text
     advisees: many Student = (Student where advisor == this)
 }
 
-act Course {
+shape Course as act {
     title: text
     capacity: integer
     term: duration
@@ -38,7 +38,7 @@ act Course {
     syllabus: bytes?
 }
 
-act Student {
+shape Student as act {
     name: text
     advisor: one Advisor?
     tags: many text
@@ -71,9 +71,9 @@ CREATE TABLE "student__courses" (owner INTEGER NOT NULL, pos INTEGER NOT NULL, t
 
 A shape's or a field's name is written in lower-case words joined by `_`, the convention of PostgreSQL. A capital starts a new word. A run of capitals is one word, and its last capital starts the next word when a lower-case letter follows it: `HTTPServer` is `http_server`, and `pathURL` is `path_url`. A Velle name has no `_` of its own, so a double underscore always separates two names, as in `student__courses` and `target__shape`.
 
-The store quotes every name it writes. A lower-case name means the same quoted or not, so your own queries may leave the quotes out. The exception is a name that is an SQL keyword: `act Order` in `examples/orders/orders.velle` is the table `order`, which a query must write as `"order"`.
+The store quotes every name it writes. A lower-case name means the same quoted or not, so your own queries may leave the quotes out. The exception is a name that is an SQL keyword: `shape Order as act` in `examples/orders/orders.velle` is the table `order`, which a query must write as `"order"`.
 
-Two Velle names can be written the same way. `act HTTPServer` and `act HttpServer` would both be `http_server`, and the fields `pathURL` and `pathUrl` would both be `path_url`. The store refuses to start when that happens, naming both and the name they share, and one of them must be renamed in the spec. The same goes for a name that would be one of the store's own tables: `act Velle { tick: many text }` would be `velle__tick`.
+Two Velle names can be written the same way. `shape HTTPServer as act` and `shape HttpServer as act` would both be `http_server`, and the fields `pathURL` and `pathUrl` would both be `path_url`. The store refuses to start when that happens, naming both and the name they share, and one of them must be renamed in the spec. The same goes for a name that would be one of the store's own tables: `shape Velle as act { tick: many text }` would be `velle__tick`.
 
 Each field's type has a column type per database:
 

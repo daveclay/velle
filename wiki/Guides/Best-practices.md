@@ -19,7 +19,7 @@ This example is not in the example files. It compiles in place of the spelling b
 With the business idea named, from `examples/pharmacy/pharmacy.velle`:
 
 ```
-transient act PickUp {
+act PickUp {
     fill: one Fill
     collectedBy: text
     amountPaid: decimal
@@ -74,15 +74,15 @@ A rule can write a field on the members of a collection that a filter chooses, w
 A library says "flag every overdue loan of the member." Written in the rule:
 
 ```
-act Member { name: text }
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     flagged: boolean initially false
 }
 
-transient act FlagOverdue { member: one Member }
+act FlagOverdue { member: one Member }
 
 rule Flag when FlagOverdue {
     (member.loans where dueOn < today).flagged = true
@@ -92,18 +92,18 @@ rule Flag when FlagOverdue {
 With the word on the shape:
 
 ```
-act Member {
+shape Member as act {
     name: text
     overdue: many Loan = (loans where dueOn < today)
 }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     flagged: boolean initially false
 }
 
-transient act FlagOverdue { member: one Member }
+act FlagOverdue { member: one Member }
 
 rule Flag when FlagOverdue {
     member.overdue.flagged = true

@@ -2,7 +2,7 @@
 Role is one of "pharmacist", "admin"
 Role is one of "staff", "admin"
 
-act Staff {
+shape Staff as act {
     name: text
     role: Role
 }

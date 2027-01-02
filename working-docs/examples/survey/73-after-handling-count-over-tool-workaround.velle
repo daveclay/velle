@@ -12,11 +12,11 @@
 -- RefusalReadsAssignedFieldTest.kt, "a constraint over the tool counts the
 -- request's own loan, so it too lends a tool once")
 
-act Tool {
+shape Tool as act {
     name: text
 }
 
-transient act Borrow {                -- the request to borrow; it is not stored
+act Borrow {                -- the request to borrow; it is not stored
     tool: one Tool
 }
 
@@ -29,7 +29,7 @@ rule LendTool when Borrow {
     Loan from { tool: tool, returnedOn: none }
 }
 
-transient act ReturnTool {            -- the request to return; it is not stored
+act ReturnTool {            -- the request to return; it is not stored
     loan: one Loan
 }
 

@@ -15,15 +15,15 @@ import kotlin.test.assertTrue
 class ClosureTest {
 
     private val ORDERS = """
-        act Customer {
+        shape Customer as act {
             name: text
         }
 
-        act Product {
+        shape Product as act {
             sku: text
         }
 
-        act Order {
+        shape Order as act {
             customer: one Customer
             placedOn: Date
         } with { orderLines with { customizations } }
@@ -70,7 +70,7 @@ class ClosureTest {
     fun `flat and nested with clauses parse`() {
         val decls = Parser.parse(
             """
-            act A { t: text } with bs, ds
+            shape A as act { t: text } with bs, ds
             shape B { a: one A, t: text }
             shape D { a: one A, t: text }
             """.trimIndent()
@@ -80,7 +80,7 @@ class ClosureTest {
 
         val nested = Parser.parse(
             """
-            act A { t: text } with {
+            shape A as act { t: text } with {
                 bs with { cs }
             }
             shape B { a: one A, t: text }
@@ -95,7 +95,7 @@ class ClosureTest {
     fun `with stays an ordinary identifier outside the act position`() {
         val decls = Parser.parse(
             """
-            act A { with: text }
+            shape A as act { with: text }
             """.trimIndent()
         )
         val a = decls.filterIsInstance<ShapeDecl>().single()
@@ -110,7 +110,7 @@ class ClosureTest {
     fun `an unknown edge name is refused`() {
         val d = diagnostics(
             """
-            act A { t: text } with nonsense
+            shape A as act { t: text } with nonsense
             """.trimIndent()
         )
         assertTrue(d.any { it.code == "V22" && "no such collection" in it.message }, d.toString())
@@ -120,7 +120,7 @@ class ClosureTest {
     fun `an arbitrary-predicate view cannot ride a closure`() {
         val d = diagnostics(
             """
-            act A {
+            shape A as act {
                 t: text
                 bigBs: many B = (B where flagged == true)
             } with bigBs
@@ -138,7 +138,7 @@ class ClosureTest {
         // two same-target `one` fields: no inverse is inferred (V19's ambiguity
         // posture), and the declared view of recognized form pins the back-reference
         val spec = """
-            act Account {
+            shape Account as act {
                 name: text
                 outgoing: many Transfer = (Transfer where source == this)
                 incoming: many Transfer = (Transfer where target == this)
@@ -157,7 +157,7 @@ class ClosureTest {
 
         // no view declared — V22 demands one rather than guessing
         val spec2 = """
-            act Account { name: text } with outgoing
+            shape Account as act { name: text } with outgoing
             shape Transfer {
                 source: one Account
                 target: one Account
@@ -171,8 +171,8 @@ class ClosureTest {
     fun `a transient container carries a closure, its parts transient with it`() {
         val d = diagnostics(
             """
-            transient act A { t: text } with bs
-            shape B { a: one A, t: text }
+            act A { t: text } with bs
+            transient shape B { a: one A, t: text }
             shape Note { t: text }
             rule Keep when A { Note from { t: t } }
             """.trimIndent()
@@ -184,7 +184,7 @@ class ClosureTest {
     fun `an m2m inverse cannot ride a closure`() {
         val d = diagnostics(
             """
-            act Course { title: text } with students
+            shape Course as act { title: text } with students
             shape Student {
                 name: text
                 courses: many Course
@@ -200,7 +200,7 @@ class ClosureTest {
     fun `a part-triggered rule assigning through the back-reference is refused`() {
         val d = diagnostics(
             """
-            act Order {
+            shape Order as act {
                 flagged: boolean
             } with orderLines
             shape OrderLine {
@@ -371,9 +371,9 @@ class ClosureTest {
     // ── a reference supplied by value: a `one` field named in `with` (Reference §6; OQ63 §6.1) ──
 
     private val BATCHES = """
-        act Peptide { code: text }
-        act BacteriaStrain { name: text }
-        act Vendor { name: text }
+        shape Peptide as act { code: text }
+        shape BacteriaStrain as act { name: text }
+        shape Vendor as act { name: text }
 
         shape Fermentation { strain: one BacteriaStrain }
         shape ExternalOrder { vendor: one Vendor, item: text }
@@ -384,7 +384,7 @@ class ClosureTest {
             peptideBatches: many PeptideBatch = (PeptideBatch where origin == this)
         }
 
-        act PeptideBatch {
+        shape PeptideBatch as act {
             peptide: one Peptide
             quantityMg: decimal
             origin: one Origin
@@ -423,11 +423,11 @@ class ClosureTest {
         assertTrue(scalar.any { "not a collection view or a `one` field" in it }, scalar.toString())
         val transient = diagsOf(
             """
-            transient act Request { note: text }
-            act Thing { request: one Request } with request
+            act Request { note: text }
+            shape Thing as act { request: one Request } with request
             """.trimIndent()
         )
-        assertTrue(transient.any { "transient act" in it }, transient.toString())
+        assertTrue(transient.any { "unstored act" in it }, transient.toString())
         val orphan = diagsOf(BATCHES.replace("with { origin with { components } }", "with { origin with { nothing } }"))
         assertTrue(orphan.any { "no operand of 'Origin' has 'nothing'" in it }, orphan.toString())
     }
@@ -515,9 +515,9 @@ class ClosureTest {
     @Test
     fun `a base-shape target and an optional one`() {
         val spec = """
-            act Vendor { name: text }
+            shape Vendor as act { name: text }
             shape Order { vendor: one Vendor, item: text }
-            act Receipt { order: one Order, memo: one Memo? } with { order, memo }
+            shape Receipt as act { order: one Order, memo: one Memo? } with { order, memo }
             shape Memo { note: text }
         """.trimIndent()
         val sys = system(spec)
@@ -551,9 +551,9 @@ class ClosureTest {
     // ── a reference to a new record elsewhere in the same act (Reference §6; OQ63 §6.2.2) ──
 
     private val PLATE = """
-        act ContainerType { name: text, wellsPerContainer: integer }
+        shape ContainerType as act { name: text, wellsPerContainer: integer }
 
-        act ExperimentDesign {
+        shape ExperimentDesign as act {
             containerType: one ContainerType
             containerCount: integer
             replicates: integer
@@ -640,7 +640,7 @@ class ClosureTest {
             assertEquals(0, sys.instancesOf("Well").size)
 
             val cyclic = system("""
-                act Pairing { note: text } with { lefts, rights }
+                shape Pairing as act { note: text } with { lefts, rights }
                 shape Left { pairing: one Pairing, partner: one Right? }
                 shape Right { pairing: one Pairing, partner: one Left? }
             """.trimIndent())

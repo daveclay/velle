@@ -10,12 +10,12 @@
 -- not run. A withdrawal of 10 goes through and leaves 0.
 -- (compiler/src/test/kotlin/velle/prohibitions/SentenceAboutTheBooksAfterARequestTest.kt)
 
-act Account {
+shape Account as act {
     owner: text
     balance: decimal                  -- what the account holds; rule ApplyWithdrawal assigns it
 }
 
-transient act Withdraw {              -- the request to withdraw; it is not stored
+act Withdraw {              -- the request to withdraw; it is not stored
     account: one Account
     amount: decimal
     balanceAfterwards: decimal = account.balance - amount    -- worked out from the balance the request finds

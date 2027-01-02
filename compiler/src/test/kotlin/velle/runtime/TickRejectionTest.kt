@@ -22,11 +22,11 @@ import kotlin.test.assertTrue
 class TickRejectionTest {
 
     private val spec = """
-        act Site { name: text }
-        act Permit { site: one Site  expiresOn: Date }
+        shape Site as act { name: text }
+        shape Permit as act { site: one Site  expiresOn: Date }
         shape PermittedSite = Site where exists (Permit where site == this and expiresOn >= today)
 
-        act Planting { site: one Site  plantedOn: Date }
+        shape Planting as act { site: one Site  plantedOn: Date }
         never (Planting where site is not PermittedSite)
 
         shape ScoutingReminder { planting: one Planting  sentOn: Date }

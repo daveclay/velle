@@ -55,8 +55,8 @@ class RequiredFieldTest {
     // ── Small specs ──
 
     private val header = """
-        act Account { owner: text }
-        act Reading { account: one Account
+        shape Account as act { owner: text }
+        shape Reading as act { account: one Account
                       value: integer }
         shape Summary { account: one Account
                         lastValue: integer }
@@ -104,7 +104,7 @@ class RequiredFieldTest {
             rule Summarize when Closing after commit {
                 Summary from { account: account, lastValue: latest(Reading where account == this.account by value).value }
             }
-            act Close { account: one Account }
+            shape Close as act { account: one Account }
             rule Begin when Close { Closing from { account: account } }
         """
         val fill = witnessed(inline(spec), "after-commit").fills.single()
@@ -117,7 +117,7 @@ class RequiredFieldTest {
     @Test
     fun `a rule in the transaction of an act that finds a match for some inputs is neutral`() {
         val spec = header + """
-            transient act Close { account: one Account }
+            act Close { account: one Account }
             rule Summarize when Close {
                 Summary from { account: account, lastValue: latest(Reading where account == this.account by value).value }
             }
@@ -131,7 +131,7 @@ class RequiredFieldTest {
     @Test
     fun `a refusal at the door that demands a reading makes the same rule safe`() {
         val spec = header + """
-            transient act Close { account: one Account }
+            act Close { account: one Account }
             never (Close where not exists (Reading where account == this.account))
             rule Summarize when Close {
                 Summary from { account: account, lastValue: latest(Reading where account == this.account by value).value }
@@ -161,8 +161,8 @@ class RequiredFieldTest {
     // ── A firing in the middle of a transaction that a schedule started ──
 
     private val nightly = """
-        act Account { owner: text }
-        act Reading { account: one Account
+        shape Account as act { owner: text }
+        shape Reading as act { account: one Account
                       value: integer }
         shape Closing { account: one Account }
         shape Summary { account: one Account
@@ -199,7 +199,7 @@ class RequiredFieldTest {
         val spec = nightly + """
             shape Request { account: one Account }
             rule CloseLater when Request after commit { Closing from { account: account } }
-            act Ask { account: one Account }
+            shape Ask as act { account: one Account }
             rule Begin when Ask { Request from { account: account } }
         """
         val fill = witnessed(inline(spec), "after-commit-start").fills.single()
@@ -212,7 +212,7 @@ class RequiredFieldTest {
     @Test
     fun `a fill reached only from the start of an act stays neutral`() {
         val spec = nightly + """
-            transient act Close { account: one Account }
+            act Close { account: one Account }
             rule CloseNow when Close { Closing from { account: account } }
             rule Seed when (Account where not exists (Closing where account == this)) on Nightly { Closing from { account: this } }
             never (Reading where value < 0)
@@ -220,7 +220,7 @@ class RequiredFieldTest {
         // The schedule rule Seed also reaches Summarize, so this spec is strict. The act-only version follows.
         assertEquals(FillAnswer.SCHEDULED_ERROR, witnessed(inline(spec), "both").fills.single().answer)
         val actOnly = nightly + """
-            transient act Close { account: one Account }
+            act Close { account: one Account }
             rule CloseNow when Close { Closing from { account: account } }
         """
         val fill = witnessed(inline(actOnly), "act-only").fills.single()
@@ -231,8 +231,8 @@ class RequiredFieldTest {
     // ── A field that starts with `initially` ──
 
     private val initial = """
-        act Account { owner: text }
-        act Reading { account: one Account
+        shape Account as act { owner: text }
+        shape Reading as act { account: one Account
                       value: integer }
         shape Summary { account: one Account
                         lastValue: integer initially latest(account.readings by value).value }
@@ -254,8 +254,8 @@ class RequiredFieldTest {
     @Test
     fun `a required initially with a guard in the default is safe`() {
         val spec = """
-            act Account { owner: text }
-            act Reading { account: one Account
+            shape Account as act { owner: text }
+            shape Reading as act { account: one Account
                           value: integer }
             shape Summary { account: one Account
                             lastValue: integer initially if exists (account.readings) then latest(account.readings by value).value else 0 }
@@ -271,9 +271,9 @@ class RequiredFieldTest {
     @Test
     fun `an assignment of an unguarded selection to a required field is asked the same way`() {
         val spec = """
-            act Account { owner: text
+            shape Account as act { owner: text
                           lastValue: integer initially 0 }
-            act Reading { account: one Account
+            shape Reading as act { account: one Account
                           value: integer }
             rule Refresh when Account on Nightly {
                 this.lastValue = latest(Reading where account == this by value).value

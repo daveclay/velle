@@ -26,7 +26,7 @@ data class ResolvedRule(
 /**
  * A constraint: [condition] describes the forbidden configuration, that is, the records that break the constraint.
  * For `never (X where c)`, the forbidden configuration is `X where c`. For `X requires c`, the forbidden
- * configuration is `X where not c`, and a role gate such as `act A by Administrator` is the requirement
+ * configuration is `X where not c`, and a role gate such as `shape A as act by Administrator` is the requirement
  * `A requires actor to be Administrator`, so that the gate gets the same treatment.
  */
 data class ResolvedConstraint(

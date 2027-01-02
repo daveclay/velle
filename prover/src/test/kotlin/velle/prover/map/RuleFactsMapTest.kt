@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class RuleFactsMapTest {
     /** The rule copies the amount of a refused-at-the-door act into every order, so every order holds an amount of at least zero. */
     private val ordersSpec = """
-        transient act PlaceOrder { amount: decimal }
+        act PlaceOrder { amount: decimal }
         never (PlaceOrder where amount < 0)
         shape Order { amount: decimal }
         rule AcceptOrder when PlaceOrder { Order from { amount: amount } }
@@ -22,7 +22,7 @@ class RuleFactsMapTest {
     """.trimIndent()
 
     private val plainSpec = """
-        act Item { amount: decimal }
+        shape Item as act { amount: decimal }
         shape Cheap = Item where amount < 5
         shape Odd = Item where amount > 10 or amount < 0
     """.trimIndent()
@@ -105,7 +105,7 @@ class RuleFactsMapTest {
     @Test
     fun `the mermaid diagram draws a relationship that holds only given the rules as a dashed arrow`() {
         val spec = """
-            transient act PlaceOrder { amount: decimal }
+            act PlaceOrder { amount: decimal }
             never (PlaceOrder where amount < 0)
             shape Order { amount: decimal }
             rule AcceptOrder when PlaceOrder { Order from { amount: amount } }
@@ -127,7 +127,7 @@ class RuleFactsMapTest {
     @Test
     fun `a strict bound separates refinements that a non-strict bound leaves overlapping`() {
         val spec = """
-            transient act PlaceOrder { amount: decimal }
+            act PlaceOrder { amount: decimal }
             never (PlaceOrder where amount <= 0)
             shape Order { amount: decimal }
             rule AcceptOrder when PlaceOrder { Order from { amount: amount } }

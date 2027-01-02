@@ -8,7 +8,7 @@
 -- a quantity above the load limit passes the door and is refused when the
 -- transaction ends. The condition combines two fields of the act.
 
-transient act OrderParts {
+act OrderParts {
     part: text
     quantity: integer
     freight: integer

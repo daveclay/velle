@@ -16,12 +16,12 @@
 -- `compiler/CLAUDE.md` "Diagnostics" says a diagnostic is read by a Velle author and carries no
 -- internal vocabulary; "the derivation cannot key" is internal vocabulary too. The parser does
 -- the same in `43-tolerates-names-oq-tag-refused.velle`.
-act Member {
+shape Member as act {
     name: text
     balance: decimal
 }
 
-transient act Charge {
+act Charge {
     member: one Member
     amount: decimal
 }

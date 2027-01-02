@@ -33,12 +33,12 @@ class RulesWorkWithinConstraintsTest {
         system.commit("Withdraw", mapOf("account" to account, "amount" to BigDecimal(amount)))
 
     private val withdrawals = """
-        act Account {
+        shape Account as act {
             owner: text
             balance: decimal
         }
 
-        transient act Withdraw {
+        act Withdraw {
             account: one Account
             amount: decimal
         }
@@ -67,12 +67,12 @@ class RulesWorkWithinConstraintsTest {
     }
 
     private val prescriptionsWithRenewals = """
-        act Prescription {
+        shape Prescription as act {
             drugName: text
             remaining: integer
         }
 
-        transient act FillPrescription {
+        act FillPrescription {
             prescription: one Prescription
             quantity: integer
         }
@@ -85,7 +85,7 @@ class RulesWorkWithinConstraintsTest {
             prescription.remaining = prescription.remaining - quantity
         }
 
-        act Renewal {
+        shape Renewal as act {
             prescription: one Prescription
         }
 
@@ -109,13 +109,13 @@ class RulesWorkWithinConstraintsTest {
     }
 
     private val budgetsWithTwoRulesOfOneRequest = """
-        act Budget {
+        shape Budget as act {
             name: text
             spent: integer
             limit: integer
         }
 
-        transient act Spend {
+        act Spend {
             budget: one Budget
             amount: integer
         }
@@ -148,7 +148,7 @@ class RulesWorkWithinConstraintsTest {
     }
 
     private val movementsOverARequestAndAKeptAct = """
-        act Account {
+        shape Account as act {
             owner: text
             balance: decimal
         }
@@ -158,10 +158,10 @@ class RulesWorkWithinConstraintsTest {
             amount: decimal
         }
 
-        transient act Withdraw is Movement {
+        act Withdraw is Movement {
         }
 
-        act Fee is Movement {
+        shape Fee is Movement as act {
         }
 
         never (Movement where amount > account.balance)

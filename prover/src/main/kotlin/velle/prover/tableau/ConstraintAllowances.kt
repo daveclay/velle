@@ -63,7 +63,7 @@ internal class ConstraintAllowances(private val conditions: Conditions) {
         val named = (decl.target as? RefName)?.name ?: return@mapIndexedNotNull null
         val base = constraint.bases.singleOrNull() ?: return@mapIndexedNotNull null
         if (conditions.expanded(constraint.condition).unresolvedReasons().isNotEmpty()) return@mapIndexedNotNull null
-        // A shape that records arrive in from outside, or a transient act, is not a record that rests in the books.
+        // A shape that records arrive in from outside, or an unstored act, is not a record that rests in the books.
         val arrivals = model.exposed + model.exposed.flatMap { model.closureShapes(it) }
         if (base in model.exposed || base in model.transients || base in arrivals) return@mapIndexedNotNull null
         Named(index + 1, "${index + 1}: ${constraint.written}", named, base, constraint.condition)

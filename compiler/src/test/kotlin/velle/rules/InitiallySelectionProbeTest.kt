@@ -17,16 +17,16 @@ import kotlin.test.assertTrue
 class InitiallySelectionProbeTest {
 
     private val patientAndVisit = """
-        act Patient {
+        shape Patient as act {
             name: text
             nickname: text?
             visits: many Visit = (Visit where patient == this)
         }
-        act Visit {
+        shape Visit as act {
             patient: one Patient
             seenOn: Date
         }
-        act OpenChart {
+        shape OpenChart as act {
             patient: one Patient
         }
     """

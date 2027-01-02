@@ -20,23 +20,23 @@ class RulesThatBreakAReadOverManyRecordsTest {
     private val renamedFields = """
         -- Probe for the lookup pattern (wiki/Normative/patterns.md, "An act that names a record by its values"): the lookup inline in a never over standing readings,
         -- while a rule assigns Field.name.
-        act Field {
+        shape Field as act {
             kindName: text
             name: text
             options: many text
         }
 
-        act Submission {
+        shape Submission as act {
             kindName: text
         }
 
-        act Reading {
+        shape Reading as act {
             submission: one Submission
             fieldName: text
             value: text?
         }
 
-        act RenameField {
+        shape RenameField as act {
             field: one Field
             newName: text
         }
@@ -56,12 +56,12 @@ class RulesThatBreakAReadOverManyRecordsTest {
     private val relabelledEntries = """
         -- An entry is one surveyed thing. A submission may relabel an entry, and a
         -- submission names an entry's parent by its label.
-        act Entry {
+        shape Entry as act {
             key: text
             label: text
         }
 
-        act Submission {
+        shape Submission as act {
             entryKey: text
             newLabel: text?
             parentLabel: text?
@@ -101,10 +101,10 @@ class RulesThatBreakAReadOverManyRecordsTest {
     fun `a delete that leaves an order with one line item is refused when the transaction closes`() {
         // the spec of NeverProofTest, "a delete that leaves an order with the one line item the constraint forbids is shown with its records"
         val system = systemWithoutTheValidator("""
-            act Order { code: text }
+            shape Order as act { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems) == 1)
-            transient act Remove { item: one LineItem }
+            act Remove { item: one LineItem }
             rule ApplyRemove when Remove { delete item }
         """.trimIndent())
         system.scope {

@@ -20,13 +20,13 @@ class SentenceReadBeforeItsRuleAdvisoryTest {
     }
 
     private fun withdrawalsWith(sentence: String) = """
-        act Account {
+        shape Account as act {
             owner: text
             balance: decimal
             onHold: boolean initially false
         }
 
-        transient act Withdraw {
+        act Withdraw {
             account: one Account
             amount: decimal
         }
@@ -75,12 +75,12 @@ class SentenceReadBeforeItsRuleAdvisoryTest {
     }
 
     private val closingAnAccount = """
-        act Account {
+        shape Account as act {
             owner: text
             status: text
         }
 
-        transient act CloseAccount {
+        act CloseAccount {
             account: one Account
         }
 

@@ -7,7 +7,7 @@ A rule changes a stored value by assigning to it. The new value replaces the old
 A customer sends in a corrected email address, and the business wants the customer record to show the new address from then on. From `examples/billing/billing.velle`, where `CorrectEmail` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act), which is not stored:
 
 ```
-transient act CorrectEmail {
+act CorrectEmail {
     customer: one Customer
     corrected: text
 }
@@ -38,16 +38,16 @@ To assign the same field on every member of a collection, see "Committing and as
 A library asks to flag every loan of a member that fell due before a date the act names. From `compiler/src/test/kotlin/velle/rules/FilteredAssignmentTest.kt`:
 
 ```
-act Member { name: text }
+shape Member as act { name: text }
 
-act Loan {
+shape Loan as act {
     member: one Member
     dueOn: Date
     renewals: integer initially 0
     flagged: boolean initially false
 }
 
-transient act FlagLate {
+act FlagLate {
     member: one Member
     before: Date
 }
@@ -146,11 +146,11 @@ A rule body may contain three kinds of statement: an assignment, the creation of
 A marketplace lets a seller discard a draft listing. The listing is removed, and the business keeps a note of what was discarded and why. From `examples/moderation/moderation.velle`:
 
 ```
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required    -- required at creation; absent once the seller is deleted
     isDraft: boolean initially true
@@ -158,7 +158,7 @@ act Listing {
 
 shape Draft = Listing where isDraft
 
-transient act DiscardDraft {
+act DiscardDraft {
     listing: one Listing
     reason: text
 }
@@ -195,17 +195,17 @@ Delete current-state records such as a `Customer` or a `Listing`. Records of som
 A delete whose path goes through a collection deletes every record of the collection, in the one commit. "When a seller closes, the seller's listings go too":
 
 ```
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     price: integer
     seller: one Seller? initially required    -- required at creation; absent once the seller is deleted
 }
 
-transient act CloseSeller {
+act CloseSeller {
     seller: one Seller
 }
 
@@ -226,12 +226,12 @@ When a user asks to delete a record that other records point at, there are two a
 "A seller who is still owed money cannot close their account." From `examples/moderation/moderation.velle`:
 
 ```
-act Payout {
+shape Payout as act {
     seller: one Seller
     amount: integer
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 
@@ -259,18 +259,18 @@ A rule that runs on a schedule has no act to turn away. Its condition must leave
 A rule on a schedule that deletes through a collection leaves the held records alone with its filter. A marketplace sweeps a retiring seller's drafts every night, but keeps a draft that a buyer has disputed. From `examples/moderation/moderation.velle`:
 
 ```
-act Seller {
+shape Seller as act {
     name: text
     retiring: boolean initially false
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller? initially required    -- gives each Seller the collection listings
     isDraft: boolean initially true
 }
 
-act Dispute {
+shape Dispute as act {
     listing: one Listing                      -- required, so a disputed listing is held
     reason: text
 }
@@ -291,7 +291,7 @@ rule SweepRetiringDrafts when (Seller where retiring) on Nightly {
 An act may move the links and delete the record at once. "Hand this payout to another seller and close the first account," from the same file:
 
 ```
-transient act HandOverAndClose {
+act HandOverAndClose {
     payout: one Payout
     departing: one Seller
     successor: one Seller

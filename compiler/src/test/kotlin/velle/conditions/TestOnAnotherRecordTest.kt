@@ -14,18 +14,18 @@ import kotlin.test.assertEquals
 class TestOnAnotherRecordTest {
 
     private val presenceShapes = """
-        act Member { name: text }
-        act Thread { owner: one Member?, reviewer: one Member? }
-        act Comment { owner: one Member?, thread: one Thread, words: text }
-        act Answer { owner: one Member?, comment: one Comment, words: text }
+        shape Member as act { name: text }
+        shape Thread as act { owner: one Member?, reviewer: one Member? }
+        shape Comment as act { owner: one Member?, thread: one Thread, words: text }
+        shape Answer as act { owner: one Member?, comment: one Comment, words: text }
     """.trimIndent()
 
     private val unionShapes = """
-        act Post { body: text }
-        act Photo { caption: text }
+        shape Post as act { body: text }
+        shape Photo as act { caption: text }
         shape Content = Post or Photo
-        act Thread { target: one Content }
-        act Comment { target: one Content, thread: one Thread, words: text }
+        shape Thread as act { target: one Content }
+        shape Comment as act { target: one Content, thread: one Thread, words: text }
     """.trimIndent()
 
     private fun codesOf(shapes: String, declarations: String): List<String> =
@@ -93,9 +93,9 @@ class TestOnAnotherRecordTest {
     @Test
     fun `a test on the subject's field does not license a read through a filter's record named as that field is`() {
         assertEquals(listOf("V11"), codesOf("""
-            act Member { name: text, reviewer: one Member? }
-            act Thread { owner: one Member }
-            act Comment { reviewer: one Member?, thread: one Thread }
+            shape Member as act { name: text, reviewer: one Member? }
+            shape Thread as act { owner: one Member }
+            shape Comment as act { reviewer: one Member?, thread: one Thread }
         """.trimIndent(), """
             shape ThreadReviewedByAda = Thread where owner.reviewer is some and exists (comments as owner where owner.reviewer.name == "Ada")
         """))
@@ -116,10 +116,10 @@ class TestOnAnotherRecordTest {
     @Test
     fun `a test on a named record does not license a read through a nested filter's record given the same name`() {
         assertEquals(listOf("V11"), codesOf("""
-            act Member { name: text, reviewer: one Member? }
-            act Thread { title: text }
-            act Comment { owner: one Member, thread: one Thread }
-            act Answer { reviewer: one Member?, comment: one Comment }
+            shape Member as act { name: text, reviewer: one Member? }
+            shape Thread as act { title: text }
+            shape Comment as act { owner: one Member, thread: one Thread }
+            shape Answer as act { reviewer: one Member?, comment: one Comment }
         """.trimIndent(), """
             shape ThreadAnsweredForAda = Thread where exists (comments as item where item.owner.reviewer is some and exists (item.answers as item where item.reviewer.name == "Ada"))
         """))
@@ -128,7 +128,7 @@ class TestOnAnotherRecordTest {
     // ── a walk's `until` is asked of each record the walk reaches ───────────────
 
     private val chainShapes = """
-        act Person { name: text, boss: one Person?, mentor: one Person? }
+        shape Person as act { name: text, boss: one Person?, mentor: one Person? }
     """.trimIndent()
 
     @Test
@@ -201,9 +201,9 @@ class TestOnAnotherRecordTest {
     @Test
     fun `a test on a selection from the subject licenses the same selection read inside a filter`() {
         val shapes = """
-            act Member { name: text }
-            act Thread { title: text }
-            act Comment { owner: one Member?, thread: one Thread, words: text }
+            shape Member as act { name: text }
+            shape Thread as act { title: text }
+            shape Comment as act { owner: one Member?, thread: one Thread, words: text }
         """.trimIndent()
         assertEquals(emptyList(), codesOf(shapes, """
             shape ThreadEchoingFirst = Thread where first(this.comments by words).owner is some and exists (comments where words == first(this.comments by words).owner.name)
@@ -217,9 +217,9 @@ class TestOnAnotherRecordTest {
     @Test
     fun `a test on a selection from the filter's record does not license a selection from the subject`() {
         assertEquals(listOf("V11"), codesOf("""
-            act Member { name: text }
-            act Thread { title: text, parent: one Thread? }
-            act Comment { owner: one Member?, thread: one Thread, words: text }
+            shape Member as act { name: text }
+            shape Thread as act { title: text, parent: one Thread? }
+            shape Comment as act { owner: one Member?, thread: one Thread, words: text }
         """.trimIndent(), """
             shape ThreadUnderEcho = Thread where first(comments by words).owner is some and exists (threads where title == first(comments by words).owner.name)
         """))
@@ -228,9 +228,9 @@ class TestOnAnotherRecordTest {
     @Test
     fun `a comparison on the subject written inside a filter is matched against a constraint on the subject`() {
         val shapes = """
-            act Member { name: text }
-            act Thread { state: text, reviewer: one Member? }
-            act Comment { thread: one Thread, words: text }
+            shape Member as act { name: text }
+            shape Thread as act { state: text, reviewer: one Member? }
+            shape Comment as act { thread: one Thread, words: text }
             never (Thread where state == "reviewed" and reviewer is none)
         """.trimIndent()
         assertEquals(emptyList(), codesOf(shapes, """
@@ -244,9 +244,9 @@ class TestOnAnotherRecordTest {
     @Test
     fun `a comparison that reads the filter's record is not matched against a constraint on the subject`() {
         assertEquals(listOf("V11"), codesOf("""
-            act Member { name: text }
-            act Thread { state: text, reviewer: one Member? }
-            act Comment { thread: one Thread, state: text, words: text }
+            shape Member as act { name: text }
+            shape Thread as act { state: text, reviewer: one Member? }
+            shape Comment as act { thread: one Thread, state: text, words: text }
             never (Thread where state == "reviewed" and reviewer is none)
         """.trimIndent(), """
             shape ThreadQuotingReviewer = Thread where exists (comments where state == "reviewed" and words == this.reviewer.name)

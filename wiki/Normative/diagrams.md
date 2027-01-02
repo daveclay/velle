@@ -210,7 +210,7 @@ Arrow directions are proven, not guessed, from five sources:
   ([Reference §6, "Inline part creation"](Reference-06-Relationships#inline-part-creation-with))
   lands as one commit that creates the act's record and a record of each
   part, the parts of parts among them. Every diagram, and `velle compare`,
-  counts all of them as new records of that one commit. With `act Member {
+  counts all of them as new records of that one commit. With `shape Member as act {
   name: text } with loans`, the commit of a Member draws the arrow into
   `Branch where exists (loans where title == "late")`, because a loan can
   arrive with the member. The arrow is labelled `commitMember`, the one
@@ -258,7 +258,7 @@ the title is then "may enter and leave".
 The diagram draws a start arrow when every new record starts on the same
 side. When the side depends on the values the record is created with, the
 diagram has no start arrow and a note says so: "which side a new Member
-starts on depends on its committed values". With `act Member { name: text }
+starts on depends on its committed values". With `shape Member as act { name: text }
 with loans`, a new member may arrive with loans or with none. So `Member
 where exists (loans)` is titled "one-way: entry is permanent" and `Member
 where not exists (loans)` is titled "one-way: leaving is permanent", each

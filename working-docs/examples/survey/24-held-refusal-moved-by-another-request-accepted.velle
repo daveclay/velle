@@ -7,16 +7,16 @@
 -- can set ApplyMove off. Every request gets the same answer at either moment.
 -- The description of CloseAccount loses its "is refused when" sentence.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 
@@ -26,7 +26,7 @@ rule ApplyClose when CloseAccount {
     delete seller
 }
 
-transient act MoveListing {
+act MoveListing {
     listing: one Listing
     newSeller: one Seller
 }

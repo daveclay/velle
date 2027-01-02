@@ -5,7 +5,7 @@ shape Entry {
     name: text unique
 }
 
-transient act Review {
+act Review {
     entry: one Entry
     outcome: Outcome
 }

@@ -1,5 +1,5 @@
 -- A rule whose own condition no record can meet.
-act Deposit {
+shape Deposit as act {
     amount: decimal
     flagged: boolean initially false
 }

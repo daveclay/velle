@@ -3,7 +3,7 @@ shape Dated {
     due: Date
 }
 
-act SiteVisit is Dated {
+shape SiteVisit is Dated as act {
     due: Date
     visitor: text
 }

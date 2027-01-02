@@ -35,14 +35,14 @@ class LeavingRuleDeletionProbeTest {
     // ── Face 1: the product keeps a reference — the delete is turned away ────
 
     private val referenceKeepingSpec = """
-        act Order {
+        shape Order as act {
             total: decimal
             settled: boolean initially false
         }
 
         shape SettledOrder = Order where settled
 
-        transient act Settle {
+        act Settle {
             order: one Order
         }
 
@@ -58,7 +58,7 @@ class LeavingRuleDeletionProbeTest {
             SettlementReversal from { order: this }
         }
 
-        transient act Scrap {
+        act Scrap {
             order: one Order
         }
 
@@ -82,7 +82,7 @@ class LeavingRuleDeletionProbeTest {
     // ── Face 2: the product copies fields — validates clean, traps at runtime ─
 
     private val fieldCopyingSpec = """
-        act Listing {
+        shape Listing as act {
             title: text
             isDraft: boolean initially true
         }
@@ -99,7 +99,7 @@ class LeavingRuleDeletionProbeTest {
             PublicationNotice from { title: title }
         }
 
-        transient act Publish {
+        act Publish {
             listing: one Listing
         }
 
@@ -107,7 +107,7 @@ class LeavingRuleDeletionProbeTest {
             listing.isDraft = false
         }
 
-        transient act DiscardDraft {
+        act DiscardDraft {
             listing: one Listing
         }
 
@@ -171,7 +171,7 @@ class LeavingRuleDeletionProbeTest {
     // ── Face 3: a rule meant as "for any reason" — the settled semantics' gap ─
 
     private val forAnyReasonSpec = """
-        act Lead {
+        shape Lead as act {
             company: text
             won: boolean initially false
         }
@@ -188,7 +188,7 @@ class LeavingRuleDeletionProbeTest {
             FollowUpStop from { company: company }
         }
 
-        transient act MarkWon {
+        act MarkWon {
             lead: one Lead
         }
 
@@ -196,7 +196,7 @@ class LeavingRuleDeletionProbeTest {
             lead.won = true
         }
 
-        transient act PurgeLead {
+        act PurgeLead {
             lead: one Lead
         }
 

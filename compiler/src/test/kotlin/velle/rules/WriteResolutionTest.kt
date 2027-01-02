@@ -8,25 +8,25 @@ import kotlin.test.assertEquals
 class WriteResolutionTest {
 
     private val library = """
-        act Branch {
+        shape Branch as act {
             name: text
             shelves: many Shelf
             tags: many text
         }
 
-        act Shelf {
+        shape Shelf as act {
             label: text
             books: many Book
         }
 
-        act Book { title: text }
+        shape Book as act { title: text }
 
-        act Member {
+        shape Member as act {
             name: text
             branch: one Branch
         }
 
-        transient act Rename { member: one Member, name: text }
+        act Rename { member: one Member, name: text }
     """.trimIndent()
 
     private fun messagesOf(body: String): List<String> =

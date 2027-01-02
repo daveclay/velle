@@ -996,7 +996,7 @@ object SpecGen {
                 appendLine()
                 appendLine("    /** ${given.doc} */")
                 when {
-                    given.viewType.isEmpty() -> appendLine("    fun $name()") // transient act: nothing to return
+                    given.viewType.isEmpty() -> appendLine("    fun $name()") // unstored act: nothing to return
                     given.takesSubject -> {
                         val param = given.viewType.replaceFirstChar { it.lowercase() }
                         appendLine("    fun $name($param: ${given.viewType})")

@@ -15,18 +15,18 @@ import kotlin.test.assertTrue
 class ForReadSummaryTest {
 
     private val lending = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Card { holder: one Member }
+        shape Card as act { holder: one Member }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
 
         shape Fine { loan: one Loan }
 
-        act Tagged { tags: many text }
+        shape Tagged as act { tags: many text }
     """.trimIndent()
 
     private fun readsOf(refinement: String): ReadSummary {
@@ -103,18 +103,18 @@ class ForReadSummaryTest {
     @Test
     fun `the loans for a record of a union read the field that takes every operand`() {
         val borrowers = """
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Library { name: text }
+            shape Library as act { name: text }
 
             shape Borrower = Member or Library
 
-            act Loan {
+            shape Loan as act {
                 member: one Borrower
                 dueOn: Date
             }
 
-            act Hold { holder: one Borrower }
+            shape Hold as act { holder: one Borrower }
 
             shape Watched = Hold where count(Loan for holder) > 0
         """.trimIndent()

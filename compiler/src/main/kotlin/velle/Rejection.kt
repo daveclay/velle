@@ -115,7 +115,7 @@ interface TickListener {
     /** Every tick, once the store holds its moment: the report, and the firings a `never` refused. */
     fun ticked(report: TickReport, rejections: List<Rejection>)
 
-    /** An accepted act whose after-commit firings came to something: the act's record (null for a transient act), the refused, the failed. */
+    /** An accepted act whose after-commit firings came to something: the act's record (null for an unstored act), the refused, the failed. */
     fun afterCommit(act: RecordRef?, rejections: List<Rejection>, failures: List<FiringFailure>) {}
 }
 

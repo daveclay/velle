@@ -1,5 +1,5 @@
 -- Two refinements defined by each other: `Odd` by `Even` and `Even` by `Odd`.
-act Item {
+shape Item as act {
     flag: boolean
 }
 

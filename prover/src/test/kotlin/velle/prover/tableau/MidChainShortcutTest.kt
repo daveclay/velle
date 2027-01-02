@@ -18,8 +18,8 @@ class MidChainShortcutTest {
     private fun SpecRefusals.about(rule: String) = findings.filter { it.rule == rule && it.constraint.startsWith("1:") }
 
     private val base = """
-        act Account { balance: integer initially 0 }
-        transient act Withdraw { account: one Account
+        shape Account as act { balance: integer initially 0 }
+        act Withdraw { account: one Account
                                  amount: integer }
         shape Hold { account: one Account
                      amount: integer }

@@ -22,7 +22,7 @@ class AliasedWriteTest {
     }
 
     private fun account(rule: String) = """
-        act Account {
+        shape Account as act {
             balance: decimal
             partner: one Account
             flagged: boolean initially false
@@ -52,12 +52,12 @@ class AliasedWriteTest {
     }
 
     private val loyalty = """
-        act Join { name: text }
+        shape Join as act { name: text }
         shape Member {
             referrer: one Member?
             tier: text initially "basic"
         }
-        act Purchase {
+        shape Purchase as act {
             member: one Member
             amount: decimal
         }
@@ -75,7 +75,7 @@ class AliasedWriteTest {
     }
 
     private val tiers = """
-        act Account {
+        shape Account as act {
             tier: text initially "basic"
             partner: one Account
             seen: boolean initially false

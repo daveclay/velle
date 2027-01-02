@@ -1,21 +1,21 @@
 -- A singular reference beside a union-typed field and an operand-typed field that both match the subject.
-act Member {
+shape Member as act {
     name: text unique
 }
 
-act Post {
+shape Post as act {
     author: one Member
     body: text
 }
 
-act Photo {
+shape Photo as act {
     author: one Member
     caption: text
 }
 
 shape Content = Post or Photo
 
-act Comment {
+shape Comment as act {
     target: one Content
     post: one Post
     note: text

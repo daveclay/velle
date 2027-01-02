@@ -6,16 +6,16 @@
 -- when the caller names one employee as both, and when a second shop still
 -- points at the departing one.
 
-act Employee {
+shape Employee as act {
     name: text
 }
 
-act Shop {
+shape Shop as act {
     name: text
     manager: one Employee
 }
 
-transient act ReplaceManager {
+act ReplaceManager {
     shop: one Shop
     departing: one Employee
     successor: one Employee

@@ -21,12 +21,12 @@ class DeleteRefusedWhenTheProverCannotTellTest {
 
     /** A purge of a deposit whose act reads `code matches "[0-9]{4,}"`, for which the prover finds no example. */
     private val purgeTheProverCannotJudge = """
-        act Account { name: text }
-        act Deposit { account: one Account, amount: integer }
+        shape Account as act { name: text }
+        shape Deposit as act { account: one Account, amount: integer }
         shape LargeDeposit = Deposit where amount > 100
-        act Credit { account: one Account }
+        shape Credit as act { account: one Account }
         rule ApplyLarge when (Account where not exists (LargeDeposit where account == this)) { Credit from { account: this } }
-        transient act Purge { deposit: one Deposit, code: text }
+        act Purge { deposit: one Deposit, code: text }
         rule ApplyPurge when (Purge where code matches "[0-9]{4,}") { delete deposit }
     """.trimIndent()
 
@@ -41,9 +41,9 @@ class DeleteRefusedWhenTheProverCannotTellTest {
 
     /** A drop of a task whose act reads `code matches "[0-9]{4,}"`, beside a rule that reads the leaver after the commit. */
     private val dropTheProverCannotJudge = """
-        act Task { name: text, done: boolean initially false }
+        shape Task as act { name: text, done: boolean initially false }
         shape OpenTask = Task where not done
-        transient act Drop { task: one Task, code: text }
+        act Drop { task: one Task, code: text }
         rule ApplyDrop when (Drop where code matches "[0-9]{4,}") { delete task }
         rule LogExit when leaving OpenTask after commit, Daily {
             ExitLog from { name: name }

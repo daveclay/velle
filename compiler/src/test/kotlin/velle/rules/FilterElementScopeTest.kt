@@ -20,11 +20,11 @@ class FilterElementScopeTest {
         }
 
     private val membershipSpec = """
-        act Schema {
+        shape Schema as act {
             name: text
             attributes: many Attr = (Attr where schema == this or this in inheritedBy)
         }
-        act Attr {
+        shape Attr as act {
             schema: one Schema
             name: text
             inheritedBy: many Schema = (Schema where name == this.name)
@@ -39,11 +39,11 @@ class FilterElementScopeTest {
     @Test
     fun `a text operator on the element's field validates when the subject has a number by that name`() {
         val spec = """
-            act Account {
+            shape Account as act {
                 name: integer
                 tags: many Tag = (Tag where name starts with "a")
             }
-            act Tag { name: text }
+            shape Tag as act { name: text }
         """.trimIndent()
         assertEquals(emptyList(), Validator.validate(Parser.parse(spec)).map { it.toString() })
     }

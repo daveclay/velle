@@ -128,7 +128,7 @@ class DescribePartsTest {
             listOf(
                 "visible to Staff",
                 "shape Staff { name: text }",
-                "act Recall by Staff { reference: text }",
+                "shape Recall as act by Staff { reference: text }",
                 "shape Quarantine { recall: one Recall }",
                 "rule QuarantineRecalled when Recall { Quarantine from { recall: this } }",
                 "shape QuarantineLog { quarantine: one Quarantine  loggedBy: one Staff? }",

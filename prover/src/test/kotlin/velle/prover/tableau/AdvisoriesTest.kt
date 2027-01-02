@@ -18,7 +18,7 @@ class AdvisoriesTest {
     // ── A constraint that the rules already guarantee ───────────────────────────────────────────────────
 
     private val created = """
-        transient act Make { v: integer }
+        act Make { v: integer }
         %s
         shape Item { qty: integer }
         never (Item where qty <= 0)
@@ -43,7 +43,7 @@ class AdvisoriesTest {
         val spec = created.format(
             "never (Make where v <= 0)",
             """
-            transient act Shrink { item: one Item
+            act Shrink { item: one Item
                                    v: integer }
             rule ApplyShrink when Shrink { item.qty = v }
             """,
@@ -56,7 +56,7 @@ class AdvisoriesTest {
         val spec = created.format(
             "never (Make where v <= 0)",
             """
-            transient act Resize { item: one Item
+            act Resize { item: one Item
                                    v: integer }
             never (Resize where v <= 0)
             rule ApplyResize when Resize { item.qty = v }
@@ -79,9 +79,9 @@ class AdvisoriesTest {
     @Test
     fun `a constraint over an act is never reported as guaranteed`() {
         val spec = """
-            transient act Make { v: integer }
+            act Make { v: integer }
             never (Make where v <= 0)
-            act Item { qty: integer }
+            shape Item as act { qty: integer }
             never (Item where qty <= 0)
             rule MakeItem when Make { Item from { qty: v } }
         """
@@ -91,11 +91,11 @@ class AdvisoriesTest {
     @Test
     fun `a record that arrives inline with an act is not guaranteed even when a rule creates records of the shape`() {
         val spec = """
-            act Order { who: text } with lines
+            shape Order as act { who: text } with lines
             shape Line { order: one Order
                          qty: integer }
             never (Line where qty <= 0)
-            transient act AddLine { order: one Order
+            act AddLine { order: one Order
                                     qty: integer }
             never (AddLine where qty <= 0)
             rule Add when AddLine { Line from { order: order, qty: qty } }
@@ -112,7 +112,7 @@ class AdvisoriesTest {
     @Test
     fun `the constraint is not used as a fact about a state between commits`() {
         val spec = """
-            transient act Make { v: integer }
+            act Make { v: integer }
             never (Make where v <= 0)
             shape Item { qty: integer }
             never (Item where qty <= 0)
@@ -140,7 +140,7 @@ class AdvisoriesTest {
     // ── A refusal that duplicates a constraint ──────────────────────────────────────────────────────────
 
     private val resize = """
-        transient act Resize { item: one Item
+        act Resize { item: one Item
                                v: integer }
         %s
         shape Item { qty: integer }
@@ -201,13 +201,13 @@ class AdvisoriesTest {
     }
 
     @Test
-    fun `a rule that is about another transient act never repairs the state, because that act arrives in a transaction of its own`() {
+    fun `a rule that is about another unstored act never repairs the state, because that act arrives in a transaction of its own`() {
         // Raise reads the quantity and writes it, so the tableau cannot rule out that a write of Apply sets off Raise. A transaction holds one act, and a Raise record exists only in the commit of
         // its arrival, so Raise cannot fire after Apply in the transaction of a Resize.
         val spec = resize.format(
             "never (Resize where v < 0)", "Resize",
             """
-            transient act Raise { item: one Item }
+            act Raise { item: one Item }
             rule ApplyRaise when (Raise where item.qty < 0) { item.qty = 0 }
             """,
         )

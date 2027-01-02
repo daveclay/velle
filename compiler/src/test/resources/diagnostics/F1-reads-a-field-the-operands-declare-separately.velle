@@ -1,15 +1,15 @@
 -- A refinement over a union reading a field each operand declares for itself.
-act Member {
+shape Member as act {
     name: text unique
 }
 
-act Post {
+shape Post as act {
     author: one Member
     body: text
     views: integer
 }
 
-act Photo {
+shape Photo as act {
     author: one Member
     caption: text
     views: integer

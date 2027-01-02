@@ -3,16 +3,16 @@
 -- the same rule points at an employee. Check V24 refuses it and names the
 -- `never` to write.
 
-act Employee {
+shape Employee as act {
     name: text
 }
 
-act Shop {
+shape Shop as act {
     name: text
     manager: one Employee
 }
 
-transient act ReplaceManager {
+act ReplaceManager {
     shop: one Shop
     departing: one Employee
     successor: one Employee

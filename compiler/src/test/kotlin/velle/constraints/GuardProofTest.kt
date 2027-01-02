@@ -23,11 +23,11 @@ class GuardProofTest {
 
     @Test
     fun `a flag the body sets to true is a guard`() = assertValidates("""
-        act Account {
+        shape Account as act {
             note: text
         }
 
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             applied: boolean initially false
         }
@@ -42,7 +42,7 @@ class GuardProofTest {
 
     @Test
     fun `a record the body creates for this is a guard`() = assertValidates("""
-        act Receipt {
+        shape Receipt as act {
             total: decimal
         }
 
@@ -59,7 +59,7 @@ class GuardProofTest {
 
     @Test
     fun `deleting the record is a guard`() = assertValidates("""
-        act Draft {
+        shape Draft as act {
             body: text
             abandoned: boolean
         }
@@ -76,11 +76,11 @@ class GuardProofTest {
     /** The spelling Reference §18 "How to write one" offers, a field absent until the body sets it (OQ177). */
     @Test
     fun `a field absent until the body sets it is a guard`() = assertValidates("""
-        act Account {
+        shape Account as act {
             note: text
         }
 
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             appliedOn: DateTime?
         }
@@ -96,12 +96,12 @@ class GuardProofTest {
     /** The quarantine rule of OQ53's "V2, through it V16": a guard through a refinement over an inverse collection's `is not empty`. */
     @Test
     fun `a refinement over an inverse collection the body adds to is a guard`() = assertValidates("""
-        act StockLot {
+        shape StockLot as act {
             code: text
             recalled: boolean
         }
 
-        act Quarantine {
+        shape Quarantine as act {
             lot: one StockLot
             reason: text
         }
@@ -118,7 +118,7 @@ class GuardProofTest {
     /** Reference §18's rate limit: a reminder sent today is inside the three-day window, so the guard is false after the body. */
     @Test
     fun `a time window the created record falls in is a guard`() = assertValidates("""
-        act Invoice {
+        shape Invoice as act {
             due: Date
         }
 
@@ -151,7 +151,7 @@ class GuardProofTest {
 
         shape Unnoticed = Ask where not exists (Notice where about == this)
 
-        act Report {
+        shape Report as act {
             build: one Build
         }
 
@@ -174,7 +174,7 @@ class GuardProofTest {
     // ── bodies that do not leave their condition ─────────────────────────────
 
     private fun remind(doneValue: String) = """
-        act Task {
+        shape Task as act {
             title: text
             urgent: boolean
             done: boolean initially false
@@ -254,7 +254,7 @@ class GuardProofTest {
     @Test
     fun `a body that creates a record its guard does not wait for is refused`() {
         val source = """
-            act Deposit {
+            shape Deposit as act {
                 amount: decimal
                 applied: boolean initially false
             }
@@ -275,11 +275,11 @@ class GuardProofTest {
     @Test
     fun `a creation inside a for each is refused with an order the loop runs no times for`() {
         val source = """
-            act Order {
+            shape Order as act {
                 total: decimal
             }
 
-            act Line {
+            shape Line as act {
                 order: one Order
                 sku: text
             }

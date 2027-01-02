@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 class SiblingFiringsTest {
 
     private val spec = """
-        act Account { name: text }
-        transient act Split { account: one Account }
+        shape Account as act { name: text }
+        act Split { account: one Account }
         shape Payment { account: one Account, part: integer }
         shape Flag { account: one Account }
         shape Closure { flag: one Flag }
@@ -38,7 +38,7 @@ class SiblingFiringsTest {
         }
 
         shape Letter { body: text? }
-        transient act Remind { account: one Account }
+        act Remind { account: one Account }
         rule SendReminder when Remind { Letter from { body: (OpenFlag for account)?.account.name } }
     """.trimIndent()
 
@@ -58,7 +58,7 @@ class SiblingFiringsTest {
 
     /** No flag and no read of one record: two rules count warnings, over conditions that never hold together. */
     private val warnings = """
-        act Account { balance: decimal, warnings: integer initially 0 }
+        shape Account as act { balance: decimal, warnings: integer initially 0 }
         shape Delinquent = Account where balance < 0
         shape Cleared = Account where balance >= 0
         rule Forgive when Delinquent { balance = 0 }
@@ -98,7 +98,7 @@ class SiblingFiringsTest {
             v15Messages(namedWarnings),
         )
         val namedFlags = """
-            act Account { balance: decimal }
+            shape Account as act { balance: decimal }
             shape DelinquencyFlag { account: one Account, note: text }
             shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
             shape Delinquent = Account where balance < 0
@@ -137,7 +137,7 @@ class SiblingFiringsTest {
     @Test
     fun `the cleared spec with Forgive moved after the commit is accepted and makes one flag in either order`() {
         val spec = """
-            act Account { balance: decimal }
+            shape Account as act { balance: decimal }
             shape DelinquencyFlag { account: one Account, note: text }
             shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
             shape Delinquent = Account where balance < 0
@@ -178,8 +178,8 @@ class SiblingFiringsTest {
 
     /** A second creating rule over the accounts in [owing], and a balance report that sets a balance. */
     private fun pairSpec(owing: String) = """
-        act Account { balance: decimal }
-        act BalanceReport { account: one Account, reported: decimal }
+        shape Account as act { balance: decimal }
+        shape BalanceReport as act { account: one Account, reported: decimal }
         shape Owing = Account where $owing
         rule RecordBalance when BalanceReport { account.balance = reported }
         rule OpenOwingEpisode when (Owing where not exists OpenDelinquencyFlag for this) {
@@ -189,7 +189,7 @@ class SiblingFiringsTest {
 
     /** A second creating rule over [secondShape], an account with [secondCondition], beside `Forgive`, which sets a negative balance to 0. */
     private fun forgivenSpec(secondShape: String, secondCondition: String) = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         shape $secondShape = Account where $secondCondition
         rule Forgive when Delinquent { balance = 0 }
         rule Open${secondShape}Episode when ($secondShape where not exists OpenDelinquencyFlag for this) {
@@ -245,7 +245,7 @@ class SiblingFiringsTest {
 
     /** Two creating rules over one account at -5, each written with the words of [delinquentMoment] and [owingMoment] after its condition. */
     private fun twoCreatingRulesAt(delinquentMoment: String, owingMoment: String) = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         shape DelinquencyFlag { account: one Account, note: text }
         shape DelinquencyResolution { flag: one DelinquencyFlag?, resolvedOn: Date initially today }
         shape Delinquent = Account where balance < 0

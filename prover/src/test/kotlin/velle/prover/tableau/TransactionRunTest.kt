@@ -45,7 +45,7 @@ class TransactionRunTest {
         assertEquals(n(100), after.values["paid"])
         assertEquals(ExBool(true), after.values["settled"])
         assertTrue(result.broken.isEmpty(), result.report())
-        // The payment is a kept act, so the payment stays in the state.
+        // The payment is a stored act, so the payment stays in the state.
         assertEquals("Payment", result.state.record(1)!!.shape)
     }
 
@@ -106,7 +106,7 @@ class TransactionRunTest {
         shape Counter { a: integer
                         b: integer
                         marked: boolean }
-        act Bump { counter: one Counter }
+        shape Bump as act { counter: one Counter }
         shape Positive = Counter where a > 0
         rule IncA when Bump { counter.a = counter.a + 1 }
         rule IncB when Bump { counter.b = counter.b + 1 }
@@ -201,11 +201,11 @@ class TransactionRunTest {
         """
         shape Ingredient { name: text }
         shape Patient { allergies: many Ingredient }
-        transient act SetAllergies { patient: one Patient  allergies: many Ingredient }
+        act SetAllergies { patient: one Patient  allergies: many Ingredient }
         rule ApplyAllergies when SetAllergies { this.patient.allergies = this.allergies }
-        transient act AddAllergy { patient: one Patient  ingredient: one Ingredient }
+        act AddAllergy { patient: one Patient  ingredient: one Ingredient }
         rule ApplyAllergy when AddAllergy { this.patient.allergies = this.patient.allergies + this.ingredient }
-        transient act DropAllergy { patient: one Patient  ingredient: one Ingredient }
+        act DropAllergy { patient: one Patient  ingredient: one Ingredient }
         rule ApplyDrop when DropAllergy { this.patient.allergies = this.patient.allergies - this.ingredient }
         """,
     )
@@ -273,7 +273,7 @@ class TransactionRunTest {
         val spec = inline(
             """
             shape Counter { a: integer }
-            act Reset { }
+            shape Reset as act { }
             rule ResetAll when Reset { for each c in Counter { c.a = 0 } }
             """,
         )
@@ -306,7 +306,7 @@ class TransactionRunTest {
         shape Owner { name: text }
         shape Pet { owner: one Owner }
         shape Tombstone { name: text }
-        act Remove { owner: one Owner }
+        shape Remove as act { owner: one Owner }
         rule Drop when Remove { delete owner }
         rule Archive when deleted Owner { Tombstone from { name: name } }
         """,

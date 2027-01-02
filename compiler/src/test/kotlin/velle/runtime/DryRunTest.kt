@@ -14,11 +14,11 @@ import kotlin.test.assertIs
 class DryRunTest {
 
     private val spec = """
-        act Account {
+        shape Account as act {
             openingBalance: decimal
         }
 
-        transient act SubmitPayment {
+        act SubmitPayment {
             account: one Account
             amount: decimal
         }
@@ -92,7 +92,7 @@ class DryRunTest {
     }
 
     @Test
-    fun `a durable act that would be accepted is not kept`() = withAccount { system, store, _ ->
+    fun `a stored act that would be accepted is not kept`() = withAccount { system, store, _ ->
         assertIs<CheckResult.WouldBeAccepted>(system.check("Account", mapOf("openingBalance" to BigDecimal("20"))))
 
         assertEquals(1, store.fetchAll("Account").size, "only the account committed for real")

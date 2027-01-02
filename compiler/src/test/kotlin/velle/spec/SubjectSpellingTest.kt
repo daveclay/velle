@@ -19,7 +19,7 @@ class SubjectSpellingTest {
         SubjectSpelling(insideFilter, boundNames) { name -> name in shapeNames }
 
     private fun respelled(written: String, insideFilter: Boolean, boundNames: Set<String> = emptySet()): String? {
-        val model = velle.Model(Parser.parse("act Thread { probe: boolean = $written }"))
+        val model = velle.Model(Parser.parse("shape Thread as act { probe: boolean = $written }"))
         val expression = model.membersOf("Thread").getValue("probe").derived!!.expr
         return spelling(insideFilter, boundNames).of(expression)?.let { onSubject -> Printer.expr(onSubject) }
     }

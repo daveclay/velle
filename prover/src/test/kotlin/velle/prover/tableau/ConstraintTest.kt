@@ -34,7 +34,7 @@ class ConstraintTest {
     fun `a never describes the forbidden records, and a requires describes the records that break the requirement`() {
         val c = conditions(
             """
-            act Item { qty: integer }
+            shape Item as act { qty: integer }
             never (Item where qty < 0)
             Item requires qty >= 0
             """,
@@ -50,7 +50,7 @@ class ConstraintTest {
     fun `a requirement on an optional value is broken when the value is absent`() {
         val c = conditions(
             """
-            act Item { bonus: decimal? }
+            shape Item as act { bonus: decimal? }
             Item requires bonus > 0
             """,
         )
@@ -58,7 +58,7 @@ class ConstraintTest {
         val forbidden = c.constraints.single().condition
         assertIs<velle.prover.conditions.Or>(forbidden)
         val shape = "shape NoBonus = Item where bonus is none"
-        val spec = "act Item { bonus: decimal? }\nItem requires bonus > 0\n$shape"
+        val spec = "shape Item as act { bonus: decimal? }\nItem requires bonus > 0\n$shape"
         assertContradictory(verdict(spec, "Item", "NoBonus", all))
         assertNotContradictory(verdict(spec, "Item", "NoBonus", off))
     }
@@ -67,9 +67,9 @@ class ConstraintTest {
     fun `the role gate in an act header is a requirement`() {
         val c = conditions(
             """
-            act Person { role: text }
+            shape Person as act { role: text }
             shape Administrator = Person where role == "admin"
-            act Renew by Administrator { note: text }
+            shape Renew as act by Administrator { note: text }
             """,
         )
         val gate = c.constraints.single { it.decl.fromActorClause }
@@ -84,7 +84,7 @@ class ConstraintTest {
     @Test
     fun `a constraint on the subject empties a refinement that is built from the forbidden condition`() {
         val spec = """
-            act Item { qty: integer }
+            shape Item as act { qty: integer }
             never (Item where qty < 0)
             shape Negative = Item where qty < 0
         """
@@ -98,8 +98,8 @@ class ConstraintTest {
     @Test
     fun `a constraint that reads through a record field applies between commits only when no rule assigns the field`() {
         val spec = """
-            act Customer { limit: decimal }
-            act Order { amount: decimal
+            shape Customer as act { limit: decimal }
+            shape Order as act { amount: decimal
                         customer: one Customer }
             never (Order where amount > customer.limit)
             shape OverLimit = Order where amount > customer.limit
@@ -122,9 +122,9 @@ class ConstraintTest {
 
         // A rule that assigns some other field leaves the constraint fixed.
         val elsewhere = """
-            act Customer { limit: decimal
+            shape Customer as act { limit: decimal
                            label: text }
-            act Order { amount: decimal
+            shape Order as act { amount: decimal
                         customer: one Customer }
             never (Order where amount > customer.limit)
             shape OverLimit = Order where amount > customer.limit
@@ -137,8 +137,8 @@ class ConstraintTest {
     @Test
     fun `a constraint about another shape applies to the record that the subject reaches`() {
         val spec = """
-            act Customer { limit: decimal }
-            act Order { amount: decimal
+            shape Customer as act { limit: decimal }
+            shape Order as act { amount: decimal
                         customer: one Customer }
             never (Customer where limit < 0)
             shape Odd = Order where customer.limit < 0
@@ -151,8 +151,8 @@ class ConstraintTest {
     @Test
     fun `a constraint applies to the elements that a collection rule creates`() {
         val spec = """
-            act Order { note: text }
-            act Line { order: one Order
+            shape Order as act { note: text }
+            shape Line as act { order: one Order
                        qty: integer }
             never (Line where qty <= 0)
             shape EmptyLines = Order where exists (lines where qty <= 0)
@@ -167,7 +167,7 @@ class ConstraintTest {
     @Test
     fun `a requires constraint is used like a never`() {
         val spec = """
-            act Item { qty: integer }
+            shape Item as act { qty: integer }
             Item requires qty >= 0
             shape Negative = Item where qty < 0
         """
@@ -178,7 +178,7 @@ class ConstraintTest {
     @Test
     fun `two constraints that together forbid every record leave the shape with no record`() {
         val spec = """
-            act Item { qty: integer }
+            shape Item as act { qty: integer }
             never (Item where qty < 0)
             never (Item where qty >= 0)
             shape Big = Item where qty > 100
@@ -198,7 +198,7 @@ class ConstraintTest {
     @Test
     fun `a constraint whose negation keeps creating records ends at the node limit`() {
         val spec = """
-            act Person { parent: one Person? }
+            shape Person as act { parent: one Person? }
             never (Person where count(Person where parent == this) == 0)
             shape Anyone = Person where parent is none
         """
@@ -214,8 +214,8 @@ class ConstraintTest {
     // ── Which constraints the between-commits setting keeps ────────────────
 
     private val fills = """
-        act Drug { schedule: integer }
-        act Fill { quantity: integer
+        shape Drug as act { schedule: integer }
+        shape Fill as act { quantity: integer
                    drug: one Drug
                    paid: decimal
                    due: decimal
@@ -262,8 +262,8 @@ class ConstraintTest {
     @Test
     fun `a rule that deletes a record leaves out the constraint that counts such records`() {
         val spec = """
-            act Order { note: text }
-            act Line { order: one Order
+            shape Order as act { note: text }
+            shape Line as act { order: one Order
                        qty: integer }
             never (Order where count(lines) > 3)
             shape Drop { line: one Line }
@@ -276,8 +276,8 @@ class ConstraintTest {
     @Test
     fun `a rule that assigns the field a collection follows moves the constraint that reads the collection`() {
         val spec = """
-            act Customer { name: text }
-            act Order { customer: one Customer
+            shape Customer as act { name: text }
+            shape Order as act { customer: one Customer
                         status: text }
             never (Customer where count(orders) > 3)
             shape Transfer { order: one Order
@@ -291,8 +291,8 @@ class ConstraintTest {
     @Test
     fun `an assignment over a collection path and an assignment inside for each both count`() {
         val spec = """
-            act Customer { name: text }
-            act Order { customer: one Customer
+            shape Customer as act { name: text }
+            shape Order as act { customer: one Customer
                         status: text
                         note: text }
             never (Order where status == "open" and note == "x")
@@ -315,8 +315,8 @@ class ConstraintTest {
     @Test
     fun `a refinement that the constraint tests is read through its definition`() {
         val spec = """
-            act Order { status: text }
-            act Shipment { order: one Order }
+            shape Order as act { status: text }
+            shape Shipment as act { order: one Order }
             shape Open = Order where status == "open"
             never (Shipment where order is Open)
             shape Reopen { order: one Order }
@@ -330,7 +330,7 @@ class ConstraintTest {
     @Test
     fun `the clock does not move a constraint`() {
         val spec = """
-            act Invoice { dueOn: Date
+            shape Invoice as act { dueOn: Date
                           dueAt: DateTime
                           note: text }
             never (Invoice where dueOn < today)
@@ -347,10 +347,10 @@ class ConstraintTest {
     fun `the list of rule writes names assignments, creations, and deletions, with for each names resolved`() {
         val c = conditions(
             """
-            act Customer { name: text }
-            act Order { customer: one Customer
+            shape Customer as act { name: text }
+            shape Order as act { customer: one Customer
                         status: text }
-            act Note { order: one Order }
+            shape Note as act { order: one Order }
             shape Sweep { customer: one Customer }
             rule Tidy when Sweep {
                 for each o in customer.orders {
@@ -373,7 +373,7 @@ class ConstraintTest {
     @Test
     fun `a write that cannot be resolved leaves out every constraint between commits`() {
         val spec = """
-            act Item { qty: integer }
+            shape Item as act { qty: integer }
             never (Item where qty < 0)
             shape Touch { item: one Item }
             rule Bad when Touch { nowhere.qty = 1 }

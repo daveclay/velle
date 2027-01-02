@@ -15,10 +15,10 @@ import kotlin.test.assertIs
 class InitiallyOrderTest {
 
     private val patientAndRequest = """
-        act Patient {
+        shape Patient as act {
             name: text
         }
-        act OpenChart {
+        shape OpenChart as act {
             patient: one Patient
         }
         rule Open when OpenChart {

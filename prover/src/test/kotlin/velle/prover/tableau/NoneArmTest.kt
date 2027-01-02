@@ -8,7 +8,7 @@ import velle.Parser
 
 /** Tests that a presence test on a derived value whose definition has a `none` arm is decided in the branch that picks the `none` arm. */
 class NoneArmTest {
-    private val ask = "act Ask { note: text  selfIfX: one Ask? = if note == \"x\" then this else none  selfIfNotX: one Ask? = if note == \"x\" then none else this }"
+    private val ask = "shape Ask as act { note: text  selfIfX: one Ask? = if note == \"x\" then this else none  selfIfNotX: one Ask? = if note == \"x\" then none else this }"
 
     private fun answer(predicate: String): String {
         val c = Conditions(Model(Parser.parse("$ask\nshape Probe = Ask where $predicate")))

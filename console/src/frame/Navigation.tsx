@@ -19,7 +19,7 @@ function NavigationLink({ target, label, tags = [], active }: NavigationLinkProp
 
 function actTags(act: ActDescription): string[] {
   const tags: string[] = [];
-  if (act.transient) tags.push('transient');
+  if (!act.transient) tags.push('stored');
   if (act.actor) tags.push('by ' + act.actor.shape);
   return tags;
 }

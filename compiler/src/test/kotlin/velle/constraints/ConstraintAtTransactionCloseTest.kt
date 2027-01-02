@@ -73,7 +73,7 @@ class ConstraintAtTransactionCloseTest {
     @Test
     fun `a third rule that can leave another invoice paid and unsettled, and that no rule puts right, compiles beside the payment rule`() {
         val copy = """
-            act Copy {
+            shape Copy as act {
                 source: one Invoice
                 target: one Invoice
             }

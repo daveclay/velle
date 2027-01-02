@@ -15,7 +15,7 @@ From `compiler/src/test/kotlin/velle/types/ExtensionFunctionTest.kt`:
 ```
 uses velle.test.isBusinessDay
 
-act Order {
+shape Order as act {
     placed: Date
     placedAt: DateTime?
     scores: many integer

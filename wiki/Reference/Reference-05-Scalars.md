@@ -54,7 +54,7 @@ rule NoticeReady when ReadyForPickup {
 An extension type is a scalar type an engineer adds: a Kotlin class, published as a library and registered with Velle, that a spec names in type position like `Date`. `Money` is one, from `examples/billing/billing.velle`:
 
 ```
-act LineItem {
+shape LineItem as act {
     invoice: one Invoice
     description: text
     price: Money
@@ -110,7 +110,7 @@ A property can hold several values of one scalar type instead of one, written `m
 A student record carries tags an administrator attaches, where attaching the same tag twice means nothing, and notes added over time, where the same note on two days is two notes. From `examples/enrollment/enrollment.velle`:
 
 ```
-act Student {
+shape Student as act {
     name: text
     advisor: one Advisor?
     tags: many text
@@ -118,7 +118,7 @@ act Student {
     courses: many Course
 }
 
-transient act Note {
+act Note {
     student: one Student
     note: text
 }
@@ -208,7 +208,7 @@ sequence: integer initially if exists (Chart where patient == this.patient) then
 
 The first chart of a patient starts at 1, the next at 2. `count(Chart where patient == this.patient)` in an `initially` is the number of earlier charts and does not count the new one.
 
-On an `act`, a field with `initially` is one the committer may leave out. `act Listing { title: text  isDraft: boolean initially true }` in `examples/moderation/moderation.velle` is committed with a title alone, and the listing starts as a draft. A committer who gives `isDraft` a value has that value kept. The same holds for a computed starting value: `receivedOn: Date initially today` on an act is the date of the commit when left out, and the committer's date when given. A rule fired by the act, kept or `transient`, reads the filled value.
+On an `act`, a field with `initially` is one the committer may leave out. `shape Listing as act { title: text  isDraft: boolean initially true }` in `examples/moderation/moderation.velle` is committed with a title alone, and the listing starts as a draft. A committer who gives `isDraft` a value has that value kept. The same holds for a computed starting value: `receivedOn: Date initially today` on an act is the date of the commit when left out, and the committer's date when given. A rule fired by the act, kept or `transient`, reads the filled value.
 
 ## Generated values
 

@@ -53,7 +53,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     private val allDecls: List<Decl> = shared.rewritten
 
     /**
-     * The same spec with every `transient act` read as a kept one, so a record of one outlives the commit that made it.
+     * The same spec with every act and every `transient shape` read as a stored one, so a record of one outlives the commit that made it.
      * The replay of a prover's example (`velle.proof.Replay`) makes its records this way and reads them after:
      * whether a record is kept changes no condition's value.
      */
@@ -113,23 +113,23 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     private val residuals = linkedMapOf<String, RefinementDecl>()
     val rules = linkedMapOf<String, RuleDecl>()
     val nevers = mutableListOf<NeverDecl>()
-    /** externally committable shapes — the `act` declarations (Reference §22) */
+    /** externally committable shapes — `shape Name as act` and `shape Name as act` (Reference §4) */
     val exposed = linkedSetOf<String>()
 
-    /** The transient shapes: every `transient act`, an input to the state and not a member
-     *  of it (Reference §4), and every part of such an act's closure, which arrives with
+    /** The shapes that are never stored: every `act`, an input to the state and not a member
+     *  of it (Reference §4), and every `transient shape`, a part of such an act's closure, which arrives with
      *  the act and is removed with it (Reference §6, "Inline part creation"). */
     val transients = mutableSetOf<String>()
 
-    /** For each transient shape, the transient act whose closure it belongs to: the act
+    /** For each transient shape, the unstored act whose closure it belongs to: the act
      *  itself for an act, the act for a part. Two shapes of one closure may reference
      *  each other; nothing outside the closure may reference either. */
     val transientClosureOf = mutableMapOf<String, String>()
 
-    /** How a diagnostic names a transient shape: "act" for the act, "part" for a part of its closure. */
-    fun transientKind(shape: String): String = if (transientClosureOf[shape] == shape) "act" else "part"
+    /** How a diagnostic names a shape that is never stored: "act" for the act, "transient shape" for a part of its closure. */
+    fun transientKind(shape: String): String = if (transientClosureOf[shape] == shape) "act" else "transient shape"
 
-    /** Whether both shapes fall in one transient act's closure. */
+    /** Whether both shapes fall in one unstored act's closure. */
     fun sameTransientClosure(one: String, other: String): Boolean =
         transientClosureOf[one] != null && transientClosureOf[one] == transientClosureOf[other]
 
@@ -172,7 +172,8 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
                 if (!register(d.name)) continue
                 shapes[d.name] = d
                 if (d.exposed) exposed.add(d.name)
-                if (d.transient) { transients.add(d.name); transientClosureOf[d.name] = d.name }
+                if (d.transient) transients.add(d.name)
+                if (d.transient && d.exposed) transientClosureOf[d.name] = d.name
                 if (d.with.isNotEmpty()) withDecls[d.name] = d.with
             }
             is RefinementDecl -> if (register(d.name)) refinements[d.name] = d
@@ -186,7 +187,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
             }
         }
         // an act's `by <Refinement>` is the role gate in the header (Reference §22,
-        // "The actor"): `act X by Administrator` means `by <base>` plus
+        // "The actor"): `shape X as act by Administrator` means `by <base>` plus
         // `X requires actor to be Administrator`, one desugaring, so the door,
         // the rejection data, and every analysis see the requirement a body
         // line would have stated. A base shape or static union after `by` is
@@ -477,7 +478,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
 
     fun baseOfExpr(expr: RefExpr): String? = basesOfExpr(expr).singleOrNull()
 
-    /** Whether [never] is a refusal: a constraint over transient acts only, which binds an act and nothing stored (Reference §21). */
+    /** Whether [never] is a refusal: a constraint over unstored acts only, which binds an act and nothing stored (Reference §21). */
     fun isOverRequestsOnly(never: NeverDecl): Boolean = basesOfExpr(never.target).all { base -> base in transients }
 
     /** A refinement whose members span more than one base shape. */
@@ -792,23 +793,37 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
     }
 
     /** The closure is resolved as soon as the model is built, so every reader sees the parts
-     *  of a transient act's closure as transient shapes. */
+     *  of an unstored act's closure as transient shapes. */
     init { closures }
 
-    /** The parts of a transient act's closure are transient with it (Reference §6): they
+    /** The parts of an unstored act's closure are transient with it (Reference §6): they
      *  join [transients] under the act, and the members computed before the marking
      *  are recomputed against it. */
     private fun markTransientParts(resolved: Map<String, List<ClosureEdge>>) {
         fun partsOf(edge: ClosureEdge): List<String> = basesOf(edge.partShape).toList() + edge.children.flatMap(::partsOf)
         for ((act, edges) in resolved) {
+            val parts = edges.flatMap(::partsOf).distinct()
+            parts.forEach { part -> checkPartStoredAsItsAct(act, part) }
             if (act !in transients) continue
-            for (part in edges.flatMap(::partsOf)) {
+            for (part in parts) {
                 transients.add(part)
                 transientClosureOf[part] = act
             }
         }
         memberCache.clear()
     }
+
+    /** A part is stored when its act is, and the part's declaration says which (Reference §6). */
+    private fun checkPartStoredAsItsAct(act: String, part: String) {
+        val partIsStored = shapes[part]?.transient == false
+        if (act in transients && partIsStored)
+            error("V22", "'$part' arrives with the act '$act', which is never stored, and so is not stored either. Declare it 'transient shape $part'")
+        if (act !in transients && !partIsStored)
+            error("V22", "'$part' arrives with '$act', which is stored, and so is stored too. Declare it 'shape $part'")
+    }
+
+    /** Whether [shape] is an act that is never stored, which cannot arrive inside another. */
+    private fun isUnstoredAct(shape: String): Boolean = shapes[shape]?.let { declaration -> declaration.exposed && declaration.transient } == true
 
     private fun resolveClosureLevel(scope: String, entries: List<WithEntry>): List<ClosureEdge> {
         entries.groupBy { it.name }.filterValues { it.size > 1 }.keys.forEach {
@@ -852,9 +867,9 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
             }
         } ?: return null
         val (partShape, backRef) = edge
-        if (partShape in transients) {
-            error("V22", "'act ... with ${entry.name}': part shape '$partShape' is a transient act — " +
-                "closure parts are durable records created at the commit")
+        if (isUnstoredAct(partShape)) {
+            error("V22", "'act ... with ${entry.name}': part shape '$partShape' is an act — " +
+                "an act arrives on its own and never inside another")
             return null
         }
         return ClosureEdge(entry.name, partShape, backRef, resolveClosureLevel(partShape, entry.children), owner = scope)
@@ -868,9 +883,9 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
      */
     private fun resolveMixedPartEdge(scope: String, entry: WithEntry, taken: String, backRef: String): ClosureEdge? {
         val takers = basesOf(taken)
-        takers.filter { it in transients }.forEach {
-            error("V22", "'act ... with ${entry.name}': part shape '$it' is a transient act — " +
-                "closure parts are durable records created at the commit")
+        takers.filter(::isUnstoredAct).forEach {
+            error("V22", "'act ... with ${entry.name}': part shape '$it' is an act — " +
+                "an act arrives on its own and never inside another")
             return null
         }
         val children = resolveChildrenPerOperand(scope, entry, taken, takers)
@@ -910,8 +925,8 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
                 "or a static union of shapes, so no value can arrive there")
             return null
         }
-        operands.filter { it in transients }.forEach {
-            error("V22", "'act ... with ${entry.name}': '$it' is a transient act — a value arriving nested is a durable record created at the commit")
+        operands.filter(::isUnstoredAct).forEach {
+            error("V22", "'act ... with ${entry.name}': '$it' is an act — an act arrives on its own and never inside another")
             return null
         }
         val children = resolveChildrenPerOperand(scope, entry, target, operands)
@@ -1346,7 +1361,7 @@ data class MemberInfo(
     val visible: List<VisibleClause> = emptyList(),
     /** Set on an inferred inverse collection: the declared side it is a view of (Reference §6). */
     val inverse: InverseInfo? = null,
-    /** A transient field of a kept act (Reference §4): in the input, not in the record; never stored. */
+    /** A transient field of a stored act (Reference §4): in the input, not in the record; never stored. */
     val transient: Boolean = false,
 )
 

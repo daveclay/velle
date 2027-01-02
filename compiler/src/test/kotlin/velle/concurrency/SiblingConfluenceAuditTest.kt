@@ -93,11 +93,11 @@ class SiblingConfluenceAuditTest {
     // ── A. body reads a sibling-assigned field — real, covered ──────────────
 
     private val bodyFieldRead = """
-        act Account {
+        shape Account as act {
             f: decimal initially 0
         }
 
-        act Poke {
+        shape Poke as act {
             account: one Account
             v: decimal
         }
@@ -134,12 +134,12 @@ class SiblingConfluenceAuditTest {
     // check: the existence read is one indirection away from the body text.
 
     private val existenceRead = """
-        act Account {
+        shape Account as act {
             note: text
             hasEvidence: boolean = if exists Evidence for this then true else false
         }
 
-        act Trigger {
+        shape Trigger as act {
             account: one Account
         }
 
@@ -174,11 +174,11 @@ class SiblingConfluenceAuditTest {
     // ── C. body aggregate read through an inferred inverse ──────────────────
 
     private val aggregateRead = """
-        act Account {
+        shape Account as act {
             note: text
         }
 
-        act Trigger {
+        shape Trigger as act {
             account: one Account
         }
 
@@ -214,12 +214,12 @@ class SiblingConfluenceAuditTest {
     // ── D. body timestamp read advanced by a sibling's write ────────────────
 
     private val timestampRead = """
-        act Account {
+        shape Account as act {
             f: decimal initially 0
             touchedAt: timestamp on update
         }
 
-        act Poke {
+        shape Poke as act {
             account: one Account
             v: decimal
         }
@@ -252,12 +252,12 @@ class SiblingConfluenceAuditTest {
     // ── E. a captured value reads a sibling-assigned field ──────────────────
 
     private val captureValue = """
-        act Account {
+        shape Account as act {
             flagged: boolean initially false
             f: decimal initially 0
         }
 
-        act Review {
+        shape Review as act {
             account: one Account
             v: decimal
         }
@@ -288,11 +288,11 @@ class SiblingConfluenceAuditTest {
     // ── F. two after-commit followers of one commit, in queue order ─────────
 
     private val afterPair = """
-        act Account {
+        shape Account as act {
             f: decimal initially 0
         }
 
-        act Poke {
+        shape Poke as act {
             account: one Account
             v: decimal
         }
@@ -332,11 +332,11 @@ class SiblingConfluenceAuditTest {
     // ── G. a sibling creation flips a watched refinement ─────────────────────
 
     private val creationFlip = """
-        act Account {
+        shape Account as act {
             f: decimal initially 0
         }
 
-        act Trigger {
+        shape Trigger as act {
             account: one Account
             v: decimal
         }
@@ -383,11 +383,11 @@ class SiblingConfluenceAuditTest {
     // rejecting it would be pure over-rejection.
 
     private val conditionOnlyRead = """
-        act Account {
+        shape Account as act {
             f: decimal initially 0
         }
 
-        act Poke {
+        shape Poke as act {
             account: one Account
             v: decimal
         }
@@ -421,12 +421,12 @@ class SiblingConfluenceAuditTest {
     // ── I. independent siblings — the confluent baseline ─────────────────────
 
     private val independent = """
-        act Account {
+        shape Account as act {
             f: decimal initially 0
             g: decimal initially 0
         }
 
-        act Poke {
+        shape Poke as act {
             account: one Account
             v: decimal
         }
@@ -468,17 +468,17 @@ class SiblingConfluenceAuditTest {
     // never re-enter ApplicableChange.
 
     private fun releaseSpec(cadence: String) = """
-        act Order {
+        shape Order as act {
             address: text
             givenUp: boolean = if exists GiveUp for this then true else false
             reserved: boolean = if exists Reservation for this then true else false
         }
 
-        act GiveUp {
+        shape GiveUp as act {
             order: one Order
         }
 
-        act Reservation {
+        shape Reservation as act {
             order: one Order
         }
 
@@ -490,7 +490,7 @@ class SiblingConfluenceAuditTest {
 
         shape ReadyOrder = Order where exists (ActiveReservation where order == this)
 
-        act ChangeAddress {
+        shape ChangeAddress as act {
             order: one Order
             newAddress: text
         }

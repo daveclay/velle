@@ -63,6 +63,7 @@ class DescribedDeclarations(private val compared: Compared, private val lines: D
 
     private fun shape(declaration: ShapeDecl): DescribedDeclaration {
         val kind = when {
+            declaration.transient && !declaration.exposed -> "a value that arrives with an act, not kept"
             declaration.transient -> "an act someone makes, not kept"
             declaration.exposed -> "an act someone makes, kept as a record"
             else -> "a record the system keeps"

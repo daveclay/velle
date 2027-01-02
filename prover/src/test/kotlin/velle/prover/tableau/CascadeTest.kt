@@ -33,7 +33,7 @@ class CascadeTest {
 
     /** An act that charges an account, a constraint that a negative account must be flagged, and the shapes that the consequences read. */
     private val header = """
-        transient act Charge { account: one Account }
+        act Charge { account: one Account }
         shape Account { balance: integer
                         flagged: boolean
                         noted: boolean
@@ -122,7 +122,7 @@ class CascadeTest {
         // transaction, and Fee runs afterwards in a transaction of its own, which Reset cannot repair.
         val f = only(
             active + """
-            transient act Open { account: one Account }
+            act Open { account: one Account }
             rule Activate when Open { account.active = true }
             rule Fee when Active after commit { balance = -1 }
             """,
@@ -143,7 +143,7 @@ class CascadeTest {
     fun `a rule that creates a record that the constraint does not read leaves the answer as it was`() {
         val f = only(
             """
-            transient act Charge { account: one Account }
+            act Charge { account: one Account }
             shape Account { balance: integer
                             flagged: boolean }
             shape Note { account: one Account
@@ -161,7 +161,7 @@ class CascadeTest {
     fun `a consequence whose trigger reads the written field through a link can refire for another record, so the path is cut`() {
         val f = only(
             """
-            transient act Charge { node: one Node }
+            act Charge { node: one Node }
             shape Node { f: boolean
                          bad: boolean
                          parent: one Node }

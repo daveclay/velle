@@ -67,11 +67,11 @@ class SecondPathAdvisoriesTest {
         shape Invoice { total: integer  paid: integer }
         shape Receipt { invoice: one Invoice }
         shape Paid = Invoice where paid >= total
-        act Open { total: integer }
+        shape Open as act { total: integer }
         rule Admit when Open { Invoice from { total: total, paid: 0 } }
-        act Pay { invoice: one Invoice  amount: integer }
+        shape Pay as act { invoice: one Invoice  amount: integer }
         rule ApplyPay when Pay { invoice.paid = invoice.paid + amount }
-        act Bill { invoice: one Invoice  extra: integer }
+        shape Bill as act { invoice: one Invoice  extra: integer }
         rule ApplyBill when Bill { invoice.total = invoice.total + extra }
     """
 
@@ -99,7 +99,7 @@ class SecondPathAdvisoriesTest {
             shape Invoice { total: integer }
             shape Receipt { invoice: one Invoice }
             shape Paid = Invoice where total >= 10
-            act Open { total: integer }
+            shape Open as act { total: integer }
             rule Admit when Open { Invoice from { total: total } }
             rule SendReceipt when Paid { Receipt from { invoice: this } }
         """
@@ -123,9 +123,9 @@ class SecondPathAdvisoriesTest {
 
     private val catalogue = """
         shape Item { name: text  price: integer  cost: integer }
-        act Add { name: text  price: integer  cost: integer }
+        shape Add as act { name: text  price: integer  cost: integer }
         rule Make when Add { Item from { name: name, price: price, cost: cost } }
-        act Reprice { item: one Item  price: integer }
+        shape Reprice as act { item: one Item  price: integer }
         rule ApplyReprice when Reprice { item.price = price }
     """
 
@@ -154,10 +154,10 @@ class SecondPathAdvisoriesTest {
     fun `a refusal that no other act can get around has no witness and stays quiet`() {
         val spec = """
             shape Item { name: text  price: integer  cost: integer }
-            act Add { name: text  price: integer  cost: integer }
+            shape Add as act { name: text  price: integer  cost: integer }
             never (Add where price < cost)
             rule Make when Add { Item from { name: name, price: price, cost: cost } }
-            act Reprice { item: one Item  price: integer }
+            shape Reprice as act { item: one Item  price: integer }
             rule ApplyReprice when Reprice { item.price = price }
             never (Reprice where price < item.cost)
         """
@@ -177,7 +177,7 @@ class SecondPathAdvisoriesTest {
 
     @Test
     fun `a refusal that reads a field of the act that the rule does not copy gives up`() {
-        val spec = catalogue.replace("act Reprice { item: one Item  price: integer }", "act Reprice { item: one Item  price: integer  floor: integer }") + """
+        val spec = catalogue.replace("shape Reprice as act { item: one Item  price: integer }", "shape Reprice as act { item: one Item  price: integer  floor: integer }") + """
             never (Reprice where floor < item.cost)
         """
         val result = unrefused(inline(spec), short)

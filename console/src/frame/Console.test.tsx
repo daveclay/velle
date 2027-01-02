@@ -32,7 +32,7 @@ describe('the console', () => {
   it('shows the view the hash names', async () => {
     location.hash = '#act/SignUp';
     render(<Console client={client} ticksExposed={false} />);
-    expect(await screen.findByText('A transient act: it leaves no record of its own.')).toBeTruthy();
+    expect(await screen.findByText('This act is not stored: it leaves no record of its own.')).toBeTruthy();
   });
 
   it('says what the API answered when the model cannot be read', async () => {

@@ -21,9 +21,9 @@ class NewRecordMovingOneWayTest {
      *  and a rule that notes each member that stops being one. A condition that reads time is written
      *  with ` on Nightly` after it, the schedule its rules look at it again on. */
     private fun shop(condition: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Purchase {
+        shape Purchase as act {
             member: one Member
             amount: integer
             discount: integer
@@ -33,19 +33,19 @@ class NewRecordMovingOneWayTest {
 
         never (Purchase where amount <= 0)
 
-        act Voucher { purchase: one Purchase }
+        shape Voucher as act { purchase: one Purchase }
 
-        act Ticket {
+        shape Ticket as act {
             member: one Member
             subject: text
         }
 
-        act Charge {
+        shape Charge as act {
             member: one Member
             reference: text
         }
 
-        transient act Dispute { purchase: one Purchase }
+        act Dispute { purchase: one Purchase }
 
         rule RecordDispute when Dispute {
             purchase.status = "disputed"

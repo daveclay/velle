@@ -8,7 +8,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A `never` that reads what a rule changes (Reference §21). Over a transient act it is a refusal: it is read when
+ * A `never` that reads what a rule changes (Reference §21). Over an unstored act it is a refusal: it is read when
  * the act arrives, before any rule of the act runs. Over a kept shape it is a limit the rules of the act
  * work within, checked where the transaction closes. The tool lending is run here with the sentence written each way.
  */
@@ -16,9 +16,9 @@ class RefusalReadsAssignedFieldTest {
 
     /** A tool is lent once at a time, and its return is written on the loan: rule TakeBackTool assigns `Loan.returnedOn`. */
     private val lendingWithTheReturnOnTheLoan = """
-        act Tool { name: text }
+        shape Tool as act { name: text }
 
-        transient act Borrow { tool: one Tool }
+        act Borrow { tool: one Tool }
 
         shape Loan {
             tool: one Tool
@@ -29,7 +29,7 @@ class RefusalReadsAssignedFieldTest {
             Loan from { tool: tool, returnedOn: none }
         }
 
-        transient act ReturnTool { loan: one Loan }
+        act ReturnTool { loan: one Loan }
 
         rule TakeBackTool when ReturnTool {
             loan.returnedOn = today
@@ -56,12 +56,12 @@ class RefusalReadsAssignedFieldTest {
 
     /** The tool lending with the return recorded as a record of its own. */
     private fun lendingWithReturns(constraint: String) = """
-        act Tool { name: text }
-        transient act Borrow { tool: one Tool }
+        shape Tool as act { name: text }
+        act Borrow { tool: one Tool }
         shape Loan { tool: one Tool }
         shape Return { loan: one Loan  returnedOn: Date }
         rule LendTool when Borrow { Loan from { tool: tool } }
-        transient act ReturnTool { loan: one Loan }
+        act ReturnTool { loan: one Loan }
         rule TakeBackTool when ReturnTool { Return from { loan: loan, returnedOn: today } }
         $constraint
     """.trimIndent()

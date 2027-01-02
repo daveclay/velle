@@ -14,7 +14,7 @@ import velle.Parser
 /** The evaluator checks conditions against small examples that the tests write by hand, so no solver is involved. */
 class EvaluatorTest {
     private val spec = """
-        act Invoice {
+        shape Invoice as act {
           customer: text
           note: text?
           bonus: decimal?
@@ -24,13 +24,13 @@ class EvaluatorTest {
           due: Date
           sibling: one Invoice?
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
           approved: boolean
           units: integer
         }
-        act Refund {
+        shape Refund as act {
           payment: one Payment
           amount: decimal
         }

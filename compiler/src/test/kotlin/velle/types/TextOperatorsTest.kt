@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class TextOperatorsTest {
 
     private val spec = """
-        act Customer {
+        shape Customer as act {
             name: text
             email: text
             tier: integer
@@ -49,7 +49,7 @@ class TextOperatorsTest {
         val like = (m.refinements.getValue("ExampleMailbox").expr as RefName).where as Binary
         assertEquals("like", like.op)
         // the words stay ordinary identifiers elsewhere: a field may be named `contains`
-        val decls = Parser.parse("act Thing { contains: text\n like: integer }")
+        val decls = Parser.parse("shape Thing as act { contains: text\n like: integer }")
         assertEquals(listOf("contains", "like"), (decls.single() as ShapeDecl).members.filterIsInstance<StoredProp>().map { it.name })
     }
 
@@ -57,7 +57,7 @@ class TextOperatorsTest {
     fun `both sides must be text`() {
         val diags = Validator.validate(
             """
-            act Customer { name: text
+            shape Customer as act { name: text
                 tier: integer }
             shape Odd = Customer where tier contains "1"
             """.trimIndent()

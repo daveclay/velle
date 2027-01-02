@@ -3,7 +3,7 @@ shape Account {
     note: text
 }
 
-act Payment {
+shape Payment as act {
     account: one Account
     onTime: boolean
     receivedOn: timestamp on create

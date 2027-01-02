@@ -1,5 +1,5 @@
 -- A property that reads itself on a `parent` computed by a lookup, not a `latest`/`first` picking a strictly earlier record.
-act Kind {
+shape Kind as act {
     name: text unique
     hasLocation: boolean
     parentName: text?

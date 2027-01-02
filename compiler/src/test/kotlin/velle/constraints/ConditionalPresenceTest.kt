@@ -17,11 +17,11 @@ class ConditionalPresenceTest {
     private fun diagnostics(spec: String): List<String> = Validator.validate(Parser.parse(spec.trimIndent())).map { it.toString() }
 
     private val entryAndSubmission = """
-        act Entry {
+        shape Entry as act {
             key: text unique
         }
 
-        act Submission {
+        shape Submission as act {
             parentLabel: text?
             parent: one Entry?
         }
@@ -93,7 +93,7 @@ class ConditionalPresenceTest {
     @Test
     fun `a never a rule can move shows nothing`() {
         val diags = diagnostics(spec("never (Submission where parentLabel is some and parent is none)", linkOnLabelled + """
-            act Unlink {
+            shape Unlink as act {
                 submission: one Submission
             }
             rule Unlink when Unlink {
@@ -106,10 +106,10 @@ class ConditionalPresenceTest {
     @Test
     fun `a never reading through a shape a rule deletes shows nothing`() {
         val diags = diagnostics(entryAndSubmission + """
-            act Region {
+            shape Region as act {
                 name: text
             }
-            act Site {
+            shape Site as act {
                 region: one Region?
                 regionLabel: text?
             }
@@ -121,7 +121,7 @@ class ConditionalPresenceTest {
             rule TagSite when (Site where regionLabel is some) {
                 Tag from { site: this, regionName: region.name }
             }
-            act Retire {
+            shape Retire as act {
                 region: one Region
             }
             rule RetireRegion when Retire {
@@ -134,10 +134,10 @@ class ConditionalPresenceTest {
     @Test
     fun `the key filter compares with a value a never shows present`() {
         assertEquals(emptyList(), diagnostics("""
-            act Entry {
+            shape Entry as act {
                 key: text unique
             }
-            act Submission {
+            shape Submission as act {
                 parentLabel: text?
                 parentKey: text?
             }

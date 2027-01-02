@@ -14,10 +14,10 @@ class FrozenFieldEnteringCommitProbeTest {
         shape Invoice {
             billingAddress: text
         }
-        act Issuance {
+        shape Issuance as act {
             invoice: one Invoice
         }
-        act CreateInvoice {
+        shape CreateInvoice as act {
             address: text
         }
         rule Create when CreateInvoice {
@@ -47,13 +47,13 @@ class FrozenFieldEnteringCommitProbeTest {
             billingAddress: text
             issued: boolean initially false
         }
-        act CreateInvoice {
+        shape CreateInvoice as act {
             address: text
         }
         rule Create when CreateInvoice {
             Invoice from { billingAddress: address }
         }
-        transient act Issue {
+        act Issue {
             invoice: one Invoice
         }
         shape IssuedInvoice = Invoice where issued {

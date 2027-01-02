@@ -1,5 +1,5 @@
 -- A property that reads itself two steps away, `parent?.parent?.locationHolder`, with the constraint present.
-act Kind {
+shape Kind as act {
     name: text unique
     hasLocation: boolean
     parent: one Kind?

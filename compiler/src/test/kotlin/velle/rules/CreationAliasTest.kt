@@ -15,8 +15,8 @@ import kotlin.test.assertTrue
 class CreationAliasTest {
 
     private val REVIEWS = """
-        act Member { name: text }
-        act Flag { member: one Member }
+        shape Member as act { name: text }
+        shape Flag as act { member: one Member }
 
         shape AuditEntry {
             member: one Member
@@ -52,7 +52,7 @@ class CreationAliasTest {
     fun `as parses on both creation forms and prints back`() {
         val decls = Parser.parse(
             """
-            act A { t: text }
+            shape A as act { t: text }
             shape B { a: one A }
             shape C { b: one B }
             rule R when A {
@@ -89,7 +89,7 @@ class CreationAliasTest {
     @Test
     fun `the for form takes the named record as its target`() {
         val spec = """
-            act A { t: text }
+            shape A as act { t: text }
             shape B { a: one A }
             shape C { b: one B, t: text }
             rule R when A {
@@ -110,7 +110,7 @@ class CreationAliasTest {
     @Test
     fun `V33 - a name already in scope, a read through the name, an assignment, a delete, a cycle`() {
         val base = """
-            act A { t: text, n: integer }
+            shape A as act { t: text, n: integer }
             shape B { a: one A, t: text, other: one C? }
             shape C { a: one A, b: one B? }
         """.trimIndent()

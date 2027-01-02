@@ -14,9 +14,9 @@ import kotlin.test.assertTrue
 class TransactionConsistencyTest {
 
     private fun orders(constraint: String) = """
-        act Order { total: decimal }
+        shape Order as act { total: decimal }
 
-        act Payment {
+        shape Payment as act {
             order: one Order
             amount: decimal
         }
@@ -94,9 +94,9 @@ class TransactionConsistencyTest {
     }
 
     private val cancelledOnce = """
-        act Booking { slot: text }
+        shape Booking as act { slot: text }
 
-        transient act Cancel { booking: one Booking }
+        act Cancel { booking: one Booking }
 
         shape Cancellation { booking: one Booking unique }
 
@@ -114,12 +114,12 @@ class TransactionConsistencyTest {
     @Test
     fun `a rule that needs a stored record its selection finds is settled by a run that starts with one`() {
         val spec = """
-            act Entry {
+            shape Entry as act {
                 key: text unique
                 initialLabel: text
             }
 
-            act Submission { entryKey: text }
+            shape Submission as act { entryKey: text }
 
             shape Arrival {
                 submission: one Submission
@@ -144,7 +144,7 @@ class TransactionConsistencyTest {
         val spec = """
             visible to anyone
 
-            act Hire { name: text }
+            shape Hire as act { name: text }
 
             shape Clerk { name: text }
 
@@ -152,9 +152,9 @@ class TransactionConsistencyTest {
                 Clerk from { name: name }
             }
 
-            act Booking { slot: text }
+            shape Booking as act { slot: text }
 
-            transient act Cancel by Clerk { booking: one Booking }
+            act Cancel by Clerk { booking: one Booking }
 
             shape Cancellation {
                 booking: one Booking unique
@@ -173,7 +173,7 @@ class TransactionConsistencyTest {
     @Test
     fun `a rule the runtime never lets fire without breaking a constraint the compiler cannot follow stays a notice`() {
         val spec = """
-            transient act List { title: text }
+            act List { title: text }
 
             shape Listing { title: text }
 

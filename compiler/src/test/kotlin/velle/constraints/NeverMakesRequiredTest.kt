@@ -16,7 +16,7 @@ class NeverMakesRequiredTest {
     @Test
     fun `a never forbidding an optional field absent on every record draws A8 naming the declaration`() {
         assertEquals(listOf("[A8] never (Request where key is none) only makes 'key' required on every Request; declare 'key: text' and drop the constraint"), advisories("""
-            act Request {
+            shape Request as act {
                 key: text?
             }
             never (Request where key is none)
@@ -28,10 +28,10 @@ class NeverMakesRequiredTest {
         assertEquals(listOf(
             "[A8] Request requires (key is some) and (site is some) only makes 'key' and 'site' required on every Request; declare 'key: text' and 'site: one Site' and drop the requirement",
         ), advisories("""
-            act Site {
+            shape Site as act {
                 name: text
             }
-            act Request {
+            shape Request as act {
                 key: text?
                 site: one Site?
             }
@@ -42,7 +42,7 @@ class NeverMakesRequiredTest {
     @Test
     fun `a required field, a conditional constraint, and one over a refinement draw nothing`() {
         assertEquals(emptyList(), advisories("""
-            act Request {
+            shape Request as act {
                 key: text
                 label: text?
                 site: text?

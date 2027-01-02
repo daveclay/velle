@@ -11,7 +11,7 @@ import velle.Parser
 /** Tests the list of cases that a `Contradictory` verdict carries for an `or` that the spec wrote. */
 class OrCasesTest {
     private val header = """
-        act Order {
+        shape Order as act {
             quantity: integer
             price: decimal
             discount: decimal
@@ -96,7 +96,7 @@ class OrCasesTest {
 
     @Test
     fun `an if that the author wrote in a derived field still gives two cases`() {
-        val c = Conditions(Model(Parser.parse("act Ask { note: text  selfIfX: one Ask? = if note == \"x\" then this else none }\nshape Probe = Ask where note == \"x\" and selfIfX != this")))
+        val c = Conditions(Model(Parser.parse("shape Ask as act { note: text  selfIfX: one Ask? = if note == \"x\" then this else none }\nshape Probe = Ask where note == \"x\" and selfIfX != this")))
         val v = Tableau(c).canHold("Ask", c.expanded(c.refinement("Probe")!!.condition))
         assertIs<Verdict.Contradictory>(v, v.lines().joinToString("\n"))
         assertEquals(2, v.cases.size, v.lines().joinToString("\n"))

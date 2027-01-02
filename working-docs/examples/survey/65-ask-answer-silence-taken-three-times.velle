@@ -9,13 +9,13 @@ Kind is one of "server", "database"
 Outcome is one of "succeeded", "failed"
 
 -- A kept act: a developer asks for an environment.
-act Environment {
+shape Environment as act {
     name: text unique                -- a key: a second environment with this name is refused
     owner: text                      -- who is told when it goes wrong
 }
 
 -- A kept act: one thing the environment needs. This is what was wanted, not what exists.
-act Part {
+shape Part as act {
     environment: one Environment     -- the environment this part belongs to
     kind: Kind                       -- a word outside the two is refused when the request arrives
 }
@@ -36,7 +36,7 @@ shape Removal is Ask {}
 shape Check is Ask {}
 
 -- A transient act: the provider's word on one ask, committed by the engineer's code.
-transient act ProviderReport {
+act ProviderReport {
     ask: one Ask                     -- holds a Build, a Removal, or a Check
     outcome: Outcome                 -- "succeeded" or "failed"
 }

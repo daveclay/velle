@@ -17,10 +17,10 @@ import kotlin.test.assertTrue
 class HeldRecordTest {
 
     private val shapes = """
-        act Seller { name: text }
-        act Listing { title: text, seller: one Seller }
-        transient act CloseAccount { seller: one Seller }
-        transient act Withdraw { listing: one Listing }
+        shape Seller as act { name: text }
+        shape Listing as act { title: text, seller: one Seller }
+        act CloseAccount { seller: one Seller }
+        act Withdraw { listing: one Listing }
         rule ApplyWithdraw when Withdraw { delete listing }
     """.trimIndent()
 
@@ -45,9 +45,9 @@ class HeldRecordTest {
     """.trimIndent()
 
     private val handover = """
-        act Employee { name: text }
-        act Shop { name: text, manager: one Employee }
-        transient act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
+        shape Employee as act { name: text }
+        shape Shop as act { name: text, manager: one Employee }
+        act ReplaceManager { shop: one Shop, departing: one Employee, successor: one Employee }
         rule ApplyReplace when ReplaceManager {
             shop.manager = successor
             delete departing
@@ -100,8 +100,8 @@ class HeldRecordTest {
     @Test
     fun `a rule that deletes without a request and says nothing of held records is refused`() {
         assertRefusedBy("V24", "condition the rule on 'this is not held'", """
-            act Seller { name: text, closing: boolean initially false }
-            act Listing { title: text, seller: one Seller }
+            shape Seller as act { name: text, closing: boolean initially false }
+            shape Listing as act { title: text, seller: one Seller }
             rule SweepClosing when (Seller where closing) on Daily { delete this }
         """.trimIndent())
     }
@@ -109,9 +109,9 @@ class HeldRecordTest {
     @Test
     fun `a rule that deletes the record a required reference of a record it keeps points at is refused`() {
         assertRefusedBy("V24", "every firing of 'ApplyDrop' would leave 'listing' pointing at a deleted record", """
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller }
-            transient act DropSellerOf { listing: one Listing }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller }
+            act DropSellerOf { listing: one Listing }
             rule ApplyDrop when DropSellerOf { delete listing.seller }
         """.trimIndent())
     }
@@ -119,9 +119,9 @@ class HeldRecordTest {
     @Test
     fun `a rule that deletes the record a required reference points at and points the reference elsewhere is accepted`() {
         assertValid("""
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller }
-            transient act MoveAndDrop { listing: one Listing, successor: one Seller }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller }
+            act MoveAndDrop { listing: one Listing, successor: one Seller }
             rule ApplyMoveAndDrop when MoveAndDrop {
                 delete listing.seller
                 listing.seller = successor
@@ -153,8 +153,8 @@ class HeldRecordTest {
     @Test
     fun `a scheduled rule deletes the records nothing holds`() {
         assertValid("""
-            act Seller { name: text, closing: boolean initially false }
-            act Listing { title: text, seller: one Seller }
+            shape Seller as act { name: text, closing: boolean initially false }
+            shape Listing as act { title: text, seller: one Seller }
             rule SweepClosing when (Seller where closing and this is not held) on Daily { delete this }
         """.trimIndent())
     }
@@ -162,9 +162,9 @@ class HeldRecordTest {
     @Test
     fun `a rule that deletes the pointing record with the record it points at needs no test`() {
         assertValid("""
-            act Seller { name: text }
-            act Profile { bio: text, seller: one Seller }
-            transient act CloseAccount { seller: one Seller, profile: one Profile }
+            shape Seller as act { name: text }
+            shape Profile as act { bio: text, seller: one Seller }
+            act CloseAccount { seller: one Seller, profile: one Profile }
             rule ApplyClose when CloseAccount {
                 delete profile
                 delete seller
@@ -175,10 +175,10 @@ class HeldRecordTest {
     @Test
     fun `a required field typed with a union holds a record of each operand`() {
         assertRefusedBy("V24", "Flag.subject", """
-            act Post { body: text }
-            act Comment { body: text }
+            shape Post as act { body: text }
+            shape Comment as act { body: text }
             shape Content = Post or Comment
-            act Flag { reason: text, subject: one Content }
+            shape Flag as act { reason: text, subject: one Content }
             rule SweepEmptyPosts when (Post where body == "") on Daily { delete this }
         """.trimIndent())
     }
@@ -294,11 +294,11 @@ class HeldRecordTest {
     @Test
     fun `a post a flag points at through a union field is held`() {
         val sys = systemOf("""
-            act Post { body: text }
-            act Comment { body: text }
+            shape Post as act { body: text }
+            shape Comment as act { body: text }
             shape Content = Post or Comment
-            act Flag { reason: text, subject: one Content }
-            transient act RemovePost { post: one Post }
+            shape Flag as act { reason: text, subject: one Content }
+            act RemovePost { post: one Post }
             never (RemovePost where post is held)
             rule ApplyRemove when RemovePost { delete post }
         """.trimIndent())
@@ -317,9 +317,9 @@ class HeldRecordTest {
     @Test
     fun `a reference that goes absent does not hold the record it points at`() {
         val sys = systemOf("""
-            act Seller { name: text }
-            act Review { body: text, seller: one Seller? initially required }
-            transient act CloseAccount { seller: one Seller }
+            shape Seller as act { name: text }
+            shape Review as act { body: text, seller: one Seller? initially required }
+            act CloseAccount { seller: one Seller }
             never (CloseAccount where seller is held)
             rule ApplyClose when CloseAccount { delete seller }
         """.trimIndent())
@@ -337,9 +337,9 @@ class HeldRecordTest {
     @Test
     fun `a rule that points a new record at the record it deletes is refused on every request`() {
         val sys = systemOf("""
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller }
-            transient act CloseAccount { seller: one Seller }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller }
+            act CloseAccount { seller: one Seller }
             never (CloseAccount where seller is held)
             rule ApplyClose when CloseAccount {
                 Listing from { title: "Closed", seller: seller }

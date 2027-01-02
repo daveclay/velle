@@ -393,7 +393,7 @@ open class SqlStore(
         return FieldColumn(stored.name, type, type.instanceShape()?.let { shape -> isUnion(shape) } == true)
     }
 
-    /** The actor of a durable act (Reference §22): a reference column to the clause's base shape. */
+    /** The actor of a stored act (Reference §22): a reference column to the clause's base shape. */
     private fun actorColumn(actor: ActorProp): FieldColumn {
         val baseShape = model.baseOf(actor.shape) ?: actor.shape
         return FieldColumn(actor.name, VType.Inst(baseShape), isUnion(baseShape))

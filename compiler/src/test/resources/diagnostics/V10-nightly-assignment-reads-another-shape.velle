@@ -1,16 +1,16 @@
 -- The constraint is over another shape and reads the assigned field through a reference: `SuspendLate` suspends
 -- every customer with an overdue invoice, and an open order is never for a suspended customer.
-act Customer {
+shape Customer as act {
     name: text                           -- The customer's name.
     suspended: boolean initially false   -- Whether the customer is suspended.
 }
 
-act Invoice {
+shape Invoice as act {
     customer: one Customer               -- The customer the invoice is for.
     overdue: boolean                     -- Whether the invoice is overdue.
 }
 
-act Order {
+shape Order as act {
     customer: one Customer               -- The customer the order is for.
     open: boolean                        -- Whether the order is still open.
 }

@@ -1,5 +1,5 @@
 -- `after commit` with no guard and no backup schedule.
-act Order {
+shape Order as act {
     total: decimal
 }
 

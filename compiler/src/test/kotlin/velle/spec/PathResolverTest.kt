@@ -13,27 +13,27 @@ import kotlin.test.assertTrue
 class PathResolverTest {
 
     private val library = """
-        act Member {
+        shape Member as act {
             name: text
             branch: one Branch
         }
 
-        act Branch { name: text }
+        shape Branch as act { name: text }
 
         shape Borrowing {
             member: one Member
             dueOn: Date
         }
 
-        act Loan is Borrowing { title: text }
+        shape Loan is Borrowing as act { title: text }
 
-        act Rental is Borrowing { fee: integer }
+        shape Rental is Borrowing as act { fee: integer }
 
         shape LoanOfLateMember = Loan where member.name == "late"
 
         shape Lending = Loan or Rental
 
-        act Complaint { about: one Lending }
+        shape Complaint as act { about: one Lending }
     """.trimIndent()
 
     private val resolver = PathResolver(Model(Parser.parse(library)))

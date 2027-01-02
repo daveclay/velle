@@ -21,9 +21,9 @@ Open this file when a condition after `where`, inside `never (...)`, or a formul
 ```velle
 Status is one of "open", "paid", "void"
 
-act Customer { name: text, email: text, tags: many text }
+shape Customer as act { name: text, email: text, tags: many text }
 
-act Invoice {
+shape Invoice as act {
     customer: one Customer
     status: Status
     quantity: integer
@@ -49,7 +49,7 @@ shape Unexplained = Invoice where note is empty
 **Refused.** A text compared with a number:
 
 ```velle refused
-act Reading { value: text, limit: decimal }
+shape Reading as act { value: text, limit: decimal }
 shape High = Reading where value > limit
 ```
 
@@ -58,7 +58,7 @@ shape High = Reading where value > limit
 A collection beside one value:
 
 ```velle refused
-act Member {
+shape Member as act {
     name: text
     heir: one Member?
     tags: many text
@@ -89,9 +89,9 @@ shape SelfTagged = Member where tags == name
 - `is held` takes one record of a kept shape:
 
 ```velle refused
-act Seller { name: text }
-act Payout { seller: one Seller, amount: integer }
-act Listing { seller: one Seller, title: text }
+shape Seller as act { name: text }
+shape Payout as act { seller: one Seller, amount: integer }
+shape Listing as act { seller: one Seller, title: text }
 shape HeldListing = Listing where seller.name is held
 ```
 
@@ -100,10 +100,10 @@ shape HeldListing = Listing where seller.name is held
 ## 3. Related records: `exists`
 
 ```velle
-act Customer { name: text }
-act Referral { referrer: one Customer, referee: one Customer, referredOn: Date }
-act Invoice { customer: one Customer, total: decimal }
-act Receipt { invoice: one Invoice }
+shape Customer as act { name: text }
+shape Referral as act { referrer: one Customer, referee: one Customer, referredOn: Date }
+shape Invoice as act { customer: one Customer, total: decimal }
+shape Receipt as act { invoice: one Invoice }
 
 shape Receipted = Invoice where exists Receipt for this
 shape Unreceipted = Invoice where not exists Receipt for this
@@ -119,8 +119,8 @@ shape BigReferrer = Customer where exists (Referral where referrer == this and r
 **Refused.** `for` when two fields match:
 
 ```velle refused
-act Customer { name: text }
-act Referral { referrer: one Customer, referee: one Customer }
+shape Customer as act { name: text }
+shape Referral as act { referrer: one Customer, referee: one Customer }
 shape Referred = Customer where exists Referral for this
 ```
 
@@ -129,12 +129,12 @@ shape Referred = Customer where exists Referral for this
 ## 4. Counting, adding up, largest and smallest
 
 ```velle
-act Customer { name: text, scores: many integer }
-act Invoice { customer: one Customer, total: decimal, paid: boolean }
+shape Customer as act { name: text, scores: many integer }
+shape Invoice as act { customer: one Customer, total: decimal, paid: boolean }
 
 shape Valued = Customer where count(invoices where not paid) >= 3 and sum(invoices, total) > 1000
 
-act Summary {
+shape Summary as act {
     customer: one Customer
     owed: decimal = sum(customer.invoices, total)
     best: integer = if customer.scores is empty then 0 else max(customer.scores)
@@ -152,10 +152,10 @@ act Summary {
 A field declared with `?` may be absent. A plain `.` through it is allowed only where a test has shown it present.
 
 ```velle
-act Region { name: text }
-act Site { region: one Region? }
+shape Region as act { name: text }
+shape Site as act { region: one Region? }
 
-act Visit {
+shape Visit as act {
     site: one Site?
     regionName: text = if site?.region is some then site.region.name else "unplaced"
     regionOrNone: text? = site?.region?.name
@@ -171,8 +171,8 @@ act Visit {
 **Refused.** A plain `.` through a value that may be absent:
 
 ```velle refused
-act Customer { name: text }
-act Invoice {
+shape Customer as act { name: text }
+shape Invoice as act {
     customer: one Customer?
     customerName: text = customer.name
 }
@@ -183,19 +183,19 @@ act Invoice {
 ## 6. Picking one record: `latest`, `first`, `(Shape for x)`, keys
 
 ```velle
-act Customer { name: text }
+shape Customer as act { name: text }
 
-act Invoice { customer: one Customer, total: decimal }
+shape Invoice as act { customer: one Customer, total: decimal }
 
-act Payment { invoice: one Invoice, amount: decimal, receivedOn: DateTime, sequence: integer }
+shape Payment as act { invoice: one Invoice, amount: decimal, receivedOn: DateTime, sequence: integer }
 
 shape PaidInvoice = Invoice where exists Payment for this {
     lastAmount: decimal = latest(Payment for this by receivedOn, sequence).amount
 }
 
-act Plot { key: text unique, label: text }
+shape Plot as act { key: text unique, label: text }
 
-transient act SubmitReading { plotKey: text, value: decimal }
+act SubmitReading { plotKey: text, value: decimal }
 
 shape Reading { plot: one Plot, value: decimal }
 
@@ -205,7 +205,7 @@ rule RecordReading when SubmitReading {
     Reading from { plot: (Plot where key == this.plotKey), value: value }
 }
 
-act Summary {
+shape Summary as act {
     invoice: one Invoice
     firstAmount: decimal? = first(invoice.payments by receivedOn).amount
     lastOrZero: decimal = if invoice.payments is empty then 0 else latest(invoice.payments by receivedOn).amount
@@ -222,11 +222,11 @@ act Summary {
 **Refused.** A selection with no order:
 
 ```velle refused
-act Invoice {
+shape Invoice as act {
     total: decimal
     lastAmount: decimal? = latest(payments).amount
 }
-act Payment { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
+shape Payment as act { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
 ```
 
 > latest(...) requires 'by <property>' — the ordering datum is the author's statement, never implicit, found RPAREN(')')
@@ -234,8 +234,8 @@ act Payment { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
 A text after `for`:
 
 ```velle refused
-act Customer { email: text unique }
-act Order {
+shape Customer as act { email: text unique }
+shape Order as act {
     customerEmail: text
     customer: one Customer? = (Customer for customerEmail)
 }
@@ -246,9 +246,9 @@ act Order {
 A required starting value through a selection that may match nothing:
 
 ```velle refused
-act Patient { name: text }
-act Visit { patient: one Patient, seenOn: Date }
-act Chart {
+shape Patient as act { name: text }
+shape Visit as act { patient: one Patient, seenOn: Date }
+shape Chart as act {
     patient: one Patient
     opened: Date initially first(patient.visits by seenOn).seenOn
 }
@@ -259,9 +259,9 @@ act Chart {
 `?.` directly after a selection is an advisory, not a refusal: the plain dot already reads absent.
 
 ```velle advisory
-act Invoice { total: decimal }
-act Payment { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
-act Summary {
+shape Invoice as act { total: decimal }
+shape Payment as act { invoice: one Invoice, amount: decimal, receivedOn: DateTime }
+shape Summary as act {
     invoice: one Invoice
     firstAmount: decimal? = first(invoice.payments by receivedOn)?.amount
 }
@@ -274,13 +274,13 @@ act Summary {
 Inside a condition, `this` is always the outer record and a bare name is a field of the innermost collection. `as` names a middle level so a deeper one can read it.
 
 ```velle
-act Customer { name: text, options: many text }
-act Invoice { customer: one Customer, total: decimal }
-act Payment { invoice: one Invoice, amount: decimal }
+shape Customer as act { name: text, options: many text }
+shape Invoice as act { customer: one Customer, total: decimal }
+shape Payment as act { invoice: one Invoice, amount: decimal }
 
 shape Overpaid = Customer where exists (invoices as inv where count(inv.payments where amount > inv.total) >= 1)
 
-act Report {
+shape Report as act {
     customer: one Customer
     bOptions: integer = count(customer.options as option where option starts with "b")
 }
@@ -302,7 +302,7 @@ act Report {
 **Refused.** A comparison used as an operand without parentheses does not parse:
 
 ```velle refused
-act Check {
+shape Check as act {
     a: integer
     b: integer
     expected: boolean
@@ -315,7 +315,7 @@ act Check {
 ## 9. Dates, times, and durations
 
 ```velle
-act Shift {
+shape Shift as act {
     starts: DateTime
     ends: DateTime
     opens: time

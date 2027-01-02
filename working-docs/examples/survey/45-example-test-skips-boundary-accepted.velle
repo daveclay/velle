@@ -10,16 +10,16 @@
 -- value that tells `>` from `>=`. For the decimal `amount`, 999 is not the value next to the
 -- bound either. The nearest work item is OQ56's boundary synthesis, "the two bounds themselves
 -- under `between`", which does not name `>`.
-act Member { name: text }
+shape Member as act { name: text }
 
-act Visit {
+shape Visit as act {
     member: one Member
     minutes: integer
 }
 
 never (Visit where minutes > 600)
 
-transient act MakeDeposit {
+act MakeDeposit {
     member: one Member
     amount: decimal
 }

@@ -1,5 +1,5 @@
 -- A nightly rule deletes a record a required reference can point at, and
 -- nothing says what happens to a seller a listing points at.
-act Seller { name: text, closing: boolean initially false }
-act Listing { title: text, seller: one Seller }
+shape Seller as act { name: text, closing: boolean initially false }
+shape Listing as act { title: text, seller: one Seller }
 rule SweepClosing when (Seller where closing) on Nightly { delete this }

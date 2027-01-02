@@ -94,7 +94,7 @@ class WitnessSearchTest {
     private val gadgets = """
         shape Gadget { weight: integer }
         never (Gadget where weight < 0)
-        transient act Use { gadget: one Gadget }
+        act Use { gadget: one Gadget }
         rule Apply when Use { gadget.weight = gadget.weight - 1 }
     """
 
@@ -111,7 +111,7 @@ class WitnessSearchTest {
     @Test
     fun `an act that a refusal turns away at the door changes nothing`() {
         val spec = """
-            transient act Poke { n: integer }
+            act Poke { n: integer }
             never (Poke where n < 0)
             shape Cell { v: integer }
             rule Apply when Poke { Cell from { v: n } }
@@ -135,10 +135,10 @@ class WitnessSearchTest {
             """
             shape Gadget { weight: integer }
             never (Gadget where weight < 0)
-            transient act Use { gadget: one Gadget }
+            act Use { gadget: one Gadget }
             rule Apply when Use { gadget.weight = gadget.weight - 1 }
             shape Mark { n: integer }
-            transient act Touch { n: integer }
+            act Touch { n: integer }
             rule Note when Touch { Mark from { n: n } }
             """,
         )
@@ -204,10 +204,10 @@ class WitnessSearchTest {
         shape Admin = Person where role == "admin"
         shape Gadget { weight: integer }
         never (Gadget where weight < 0)
-        transient act Hire by Admin { name: text
+        act Hire by Admin { name: text
                                       role: Role }
         rule Record when Hire { Person from { name: name, role: role } }
-        transient act Use by Person { gadget: one Gadget }
+        act Use by Person { gadget: one Gadget }
         rule Apply when Use { gadget.weight = gadget.weight - 1 }
     """
 
@@ -233,7 +233,7 @@ class WitnessSearchTest {
             shape Admin = Person where role == "admin"
             shape Gadget { weight: integer }
             never (Gadget where weight < 0)
-            transient act Use by Admin { gadget: one Gadget }
+            act Use by Admin { gadget: one Gadget }
             rule Apply when Use { gadget.weight = gadget.weight - 1 }
             """,
         )
@@ -253,7 +253,7 @@ class WitnessSearchTest {
             shape Gadget { weight: integer }
             never (Gadget where weight < 0)
             shape Seed { n: integer }
-            transient act Use by Person { gadget: one Gadget }
+            act Use by Person { gadget: one Gadget }
             rule Apply when Use { gadget.weight = gadget.weight - 1 }
             rule Grow when Seed on Daily { Person from { name: "p" } }
             """,
@@ -269,8 +269,8 @@ class WitnessSearchTest {
     private val rulesSharingABeginning = """
         shape Gadget { weight: integer }
         shape Box { gadgets: many Gadget }
-        transient act Use { gadget: one Gadget }
-        transient act Pack { box: one Box }
+        act Use { gadget: one Gadget }
+        act Pack { box: one Box }
         rule Apply when Use { gadget.weight = gadget.weight - 1 }
         rule ApplyPacking when Pack {
             for each gadget in box.gadgets {

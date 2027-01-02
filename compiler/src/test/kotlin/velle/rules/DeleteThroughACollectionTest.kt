@@ -16,9 +16,9 @@ class DeleteThroughACollectionTest {
     private fun diagnostics(source: String): List<Diagnostic> = Validator.validate(source)
 
     private fun orders(deleteStatement: String) = """
-        act Order { code: text }
-        act LineItem { order: one Order? initially required, sku: text }
-        transient act Wipe { order: one Order }
+        shape Order as act { code: text }
+        shape LineItem as act { order: one Order? initially required, sku: text }
+        act Wipe { order: one Order }
         rule ApplyWipe when Wipe { $deleteStatement }
     """.trimIndent()
 
@@ -85,9 +85,9 @@ class DeleteThroughACollectionTest {
     @Test
     fun `a nightly delete through a collection of records others may point at is refused`() {
         val source = """
-            act Order { code: text, closing: boolean initially false }
-            act LineItem { order: one Order? initially required, sku: text }
-            act Shipment { item: one LineItem }
+            shape Order as act { code: text, closing: boolean initially false }
+            shape LineItem as act { order: one Order? initially required, sku: text }
+            shape Shipment as act { item: one LineItem }
             rule SweepClosing when (Order where closing) on Nightly { delete lineItems }
         """.trimIndent()
         val found = diagnostics(source)
@@ -97,9 +97,9 @@ class DeleteThroughACollectionTest {
 
     /** A nightly sweep of closing orders whose line items a Shipment may point at, with the free and held refinements. */
     private fun nightlySweep(deleteStatement: String) = """
-        act Order { code: text, closing: boolean initially false }
-        act LineItem { order: one Order? initially required, sku: text }
-        act Shipment { item: one LineItem }
+        shape Order as act { code: text, closing: boolean initially false }
+        shape LineItem as act { order: one Order? initially required, sku: text }
+        shape Shipment as act { item: one LineItem }
         shape FreeLineItem = LineItem where this is not held
         shape HeldLineItem = LineItem where this is held
         rule SweepClosing when (Order where closing) on Nightly { $deleteStatement }
@@ -163,12 +163,12 @@ class DeleteThroughACollectionTest {
     @Test
     fun `a delete through a collection that may delete a guard's evidence is refused`() {
         val source = """
-            act Account { name: text }
-            act Deposit { account: one Account? initially required, amount: integer }
+            shape Account as act { name: text }
+            shape Deposit as act { account: one Account? initially required, amount: integer }
             shape LargeDeposit = Deposit where amount > 100
-            act Credit { account: one Account }
+            shape Credit as act { account: one Account }
             rule ApplyLarge when (Account where not exists (LargeDeposit where account == this)) { Credit from { account: this } }
-            transient act Purge { account: one Account }
+            act Purge { account: one Account }
             rule ApplyPurge when Purge { delete account.deposits }
         """.trimIndent()
         val found = diagnostics(source)
@@ -178,12 +178,12 @@ class DeleteThroughACollectionTest {
     @Test
     fun `a filtered delete that keeps away from a guard's evidence is accepted`() {
         val source = """
-            act Account { name: text }
-            act Deposit { account: one Account? initially required, amount: integer }
+            shape Account as act { name: text }
+            shape Deposit as act { account: one Account? initially required, amount: integer }
             shape LargeDeposit = Deposit where amount > 100
-            act Credit { account: one Account }
+            shape Credit as act { account: one Account }
             rule ApplyLarge when (Account where not exists (LargeDeposit where account == this)) { Credit from { account: this } }
-            transient act Purge { account: one Account }
+            act Purge { account: one Account }
             rule ApplyPurge when Purge { delete (account.deposits where amount <= 100) }
         """.trimIndent()
         val found = diagnostics(source).filter { diagnostic -> diagnostic.code == "V25" }
@@ -191,12 +191,12 @@ class DeleteThroughACollectionTest {
     }
 
     private fun sellersListings(deleteStatement: String) = """
-        act Seller { name: text }
-        act Listing { seller: one Seller? initially required, price: integer }
+        shape Seller as act { name: text }
+        shape Listing as act { seller: one Seller? initially required, price: integer }
         shape PricedListing = Listing where price > 100 {
             undeletable
         }
-        transient act CloseSeller { seller: one Seller }
+        act CloseSeller { seller: one Seller }
         rule ApplyClose when CloseSeller { $deleteStatement }
     """.trimIndent()
 
@@ -221,10 +221,10 @@ class DeleteThroughACollectionTest {
     @Test
     fun `a nightly delete through a collection is judged against the constraints it may break`() {
         val source = """
-            act Order { shipped: boolean }
+            shape Order as act { shipped: boolean }
             shape Payment { order: one Order, amount: decimal, disputed: boolean }
             never (Order where shipped and not exists Payment for this)
-            transient act Pay { order: one Order, amount: decimal }
+            act Pay { order: one Order, amount: decimal }
             rule RecordPay when Pay { Payment from { order: order, amount: amount, disputed: false } }
             rule DropDisputed when (Order where exists (Payment where order == this and disputed)) on Nightly {
                 delete (payments where disputed)

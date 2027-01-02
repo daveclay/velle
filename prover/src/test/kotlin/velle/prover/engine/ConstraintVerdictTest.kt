@@ -65,7 +65,7 @@ class ConstraintVerdictTest {
     @Test
     fun `a nightly delete of a record that the constraint reads as a collection is kept when another record stays in the collection`() {
         val model = Model(Parser.parse("""
-            act Order {
+            shape Order as act {
                 shipped: boolean
             }
             shape Payment {
@@ -89,11 +89,11 @@ class ConstraintVerdictTest {
     }
 
     private fun customersAndOrders(rule: String) = """
-        act Customer {
+        shape Customer as act {
             name: text
             suspended: boolean initially false
         }
-        act Order {
+        shape Order as act {
             customer: one Customer
             open: boolean
         }
@@ -131,17 +131,17 @@ class ConstraintVerdictTest {
         // The tree cannot follow the sum over the fills that no return names. The search finds the sequence: a lot, a fill of -1, a fill of 1, an approved
         // verification of the first fill, and a tick eleven days later, whose return takes the first fill out of the sum and the lot below 0.
         val model = Model(Parser.parse("""
-            act StockLot {
+            shape StockLot as act {
                 received: integer
                 onHand: integer = received - sum(fills where ConsumingFill, quantity)
             }
 
-            act Fill {
+            shape Fill as act {
                 lot: one StockLot
                 quantity: integer
             }
 
-            act Verification {
+            shape Verification as act {
                 fill: one Fill unique
                 approved: boolean
             }
@@ -176,14 +176,14 @@ class ConstraintVerdictTest {
         // The tree finds that some firings of CancelOnReview are refused and some are not. After commit, the rule fires in a transaction of its own, so a
         // refused firing has nobody to answer, and the search finds an order, its shipment, and a review that sets the rule off.
         val model = Model(Parser.parse("""
-            act Order { reference: text  placedOn: Date }
-            act Payment { order: one Order  paidOn: Date }
+            shape Order as act { reference: text  placedOn: Date }
+            shape Payment as act { order: one Order  paidOn: Date }
             shape UnpaidOrder = Order where not exists (payments)
-            act Cancellation { order: one Order  requestedOn: Date }
+            shape Cancellation as act { order: one Order  requestedOn: Date }
             shape CancelledOrder = Order where exists (cancellations)
-            act Shipment { order: one Order  shippedOn: Date }
+            shape Shipment as act { order: one Order  shippedOn: Date }
             never (Shipment where order is CancelledOrder)
-            act Review { order: one Order }
+            shape Review as act { order: one Order }
             rule CancelOnReview when (Review where order is UnpaidOrder) after commit {
                 Cancellation from { order: order, requestedOn: today }
             }
@@ -197,10 +197,10 @@ class ConstraintVerdictTest {
     fun `a constraint over a union is read for each operand, so a nightly write on one operand reaches a forbidden firing`() {
         // never (Content where views < 0) forbids a Post and a Photo with negative views; the rule Drop writes -1 into the views of a Post read above 100.
         val model = Model(Parser.parse("""
-            act Member { name: text unique }
+            shape Member as act { name: text unique }
             shape Viewed { views: integer initially 0 }
-            act Post is Viewed { author: one Member, body: text }
-            act Photo is Viewed { author: one Member, caption: text }
+            shape Post is Viewed as act { author: one Member, body: text }
+            shape Photo is Viewed as act { author: one Member, caption: text }
             shape Content = Post or Photo
             never (Content where views < 0)
             rule Drop when (Post where views > 100) on Nightly { views = -1 }

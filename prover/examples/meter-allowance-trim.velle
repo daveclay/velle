@@ -20,7 +20,7 @@
 -- is written to look for. The author's remedy, `never (Meter where peak < 0)`,
 -- is not part of the spec on purpose.
 
-act Site {
+shape Site as act {
     name: text
 }
 
@@ -31,7 +31,7 @@ shape Meter {
     trimmed: boolean initially false
 }
 
-act Reading {
+shape Reading as act {
     meter: one Meter
     value: integer
 }

@@ -19,7 +19,7 @@ Text values also support `contains`, `starts with`, `ends with`, `like`, and `ma
 A pattern may hold pieces, `${...}` around a value ([§5](Reference-05-Scalars), "Text made from other values"), and a `Regex` value ([§5](Reference-05-Scalars)) may stand where a pattern does. From `examples/orders/orders.velle`, shape `ProductOfFamily`:
 
 ```
-act SkuFamily {
+shape SkuFamily as act {
     prefix: text
     skuPattern: Regex
 }
@@ -105,7 +105,7 @@ A selection, `first(...)`, `latest(...)`, or `(Shape for expr)`, picks one recor
 A test that the collection is not empty shows that a selection from that collection matched:
 
 ```
-act FieldPlot {
+shape FieldPlot as act {
     trial: one FieldTrial
     block: integer
     treatment: Arm

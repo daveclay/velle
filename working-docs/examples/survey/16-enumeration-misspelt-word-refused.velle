@@ -3,7 +3,7 @@
 -- naming the three words (checks F2).
 FieldType is one of "number", "date", "text"
 
-act Field {
+shape Field as act {
     name: text unique
     type: FieldType
 }

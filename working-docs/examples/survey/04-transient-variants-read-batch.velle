@@ -3,7 +3,7 @@
 -- The batch names one view per kind as a closure edge, the spelling V22 offers for a mixed
 -- inverse, and the views read the batch's own parts inside its commit. A row value reads the
 -- batch through its row whichever kind the row is.
-transient act Batch {
+act Batch {
     note: text
     createRows: many CreateRow = (CreateRow where batch == this)
     updateRows: many UpdateRow = (UpdateRow where batch == this)
@@ -15,10 +15,10 @@ shape Row {
     note: text = batch.note
 }
 
-shape CreateRow is Row { newKey: text }
-shape UpdateRow is Row { key: text }
+transient shape CreateRow is Row { newKey: text }
+transient shape UpdateRow is Row { key: text }
 
-shape RowValue {
+transient shape RowValue {
     row: one Row
     name: text
     note: text = row.note

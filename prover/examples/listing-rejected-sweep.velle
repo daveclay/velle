@@ -27,7 +27,7 @@ shape PublishedListing = Listing where not isDraft {
     undeletable
 }
 
-transient act OpenListing {
+act OpenListing {
     title: text
 }
 
@@ -35,7 +35,7 @@ rule ApplyOpen when OpenListing {
     Listing from { title: title }
 }
 
-transient act Reject {
+act Reject {
     listing: one Listing
 }
 
@@ -45,7 +45,7 @@ rule ApplyReject when Reject {
     listing.rejected = true
 }
 
-transient act Publish {
+act Publish {
     listing: one Listing
 }
 

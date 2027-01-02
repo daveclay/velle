@@ -24,7 +24,7 @@ class BodyQuestionsWitnessTest {
     /** A scheduled rule that no guard protects, over a record that an act brings in. */
     private val bumpSpec = """
         shape Counter { count: integer initially 0 }
-        act Start { }
+        shape Start as act { }
         rule MakeCounter when Start { Counter from { count: 0 } }
         shape Low = Counter where count < 10
         rule Bump when Low on Daily { count = count + 1 }
@@ -56,12 +56,12 @@ class BodyQuestionsWitnessTest {
             isIssued: boolean initially false
             voided: boolean initially false
         }
-        transient act Draw { total: integer }
+        act Draw { total: integer }
         rule ApplyDraw when Draw { Invoice from { total: total } }
-        transient act Issue { invoice: one Invoice }
+        act Issue { invoice: one Invoice }
         never (Issue where invoice.voided)
         rule ApplyIssue when Issue { invoice.isIssued = true }
-        transient act Void { invoice: one Invoice }
+        act Void { invoice: one Invoice }
         never (Void where invoice.isIssued)
         rule ApplyVoid when Void { invoice.voided = true }
         shape Both = Invoice where voided and isIssued
@@ -83,7 +83,7 @@ class BodyQuestionsWitnessTest {
 
     /** The first rule takes a task into Done, and the task has to be stored before the tick, so the record is in the stored records before the firing. */
     private val finishSpec = """
-        act Task { done: boolean initially false  note: text initially "" }
+        shape Task as act { done: boolean initially false  note: text initially "" }
         rule Finish when (Task where not done) on Daily { done = true }
         shape Done = Task where done
         rule Notice when Done { note = "seen" }
@@ -99,7 +99,7 @@ class BodyQuestionsWitnessTest {
 
     /** The one record that the example takes in is a Done task that no act can leave undone: the act only makes done tasks, so the rule never has an undone record to take in. */
     private val neverUndone = """
-        act Task { done: boolean initially true  note: text initially "" }
+        shape Task as act { done: boolean initially true  note: text initially "" }
         shape Open = Task where not done
         rule Finish when Open on Daily { done = true }
         shape Done = Task where done
@@ -158,7 +158,7 @@ class BodyQuestionsWitnessTest {
     // The two specs below come from Velle's test RulesKeepOneRecordLimitTest.kt (example 7 and its fix that removes the first creating rule). Two rules create a flag for the same
     // account, so one act can leave two open flags under the limit of one, and the runtime refuses the act.
     private val clearedSpec = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         shape Cleared = Account where balance >= 0
         rule Forgive when Delinquent { balance = 0 }
         rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {
@@ -175,7 +175,7 @@ class BodyQuestionsWitnessTest {
     """
 
     private val clearedFixedSpec = """
-        act Account { balance: decimal }
+        shape Account as act { balance: decimal }
         shape Cleared = Account where balance >= 0
         rule Forgive when Delinquent { balance = 0 }
         rule OpenClearedEpisode when (Cleared where not exists OpenDelinquencyFlag for this) {

@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 class TickRecordTest {
 
     private val spec = """
-        act Permit { site: text  expiresOn: Date }
+        shape Permit as act { site: text  expiresOn: Date }
         shape Valid = Permit where expiresOn >= today
         shape Lapse { permit: one Permit  noticedOn: Date }
         rule NoticeLapse when leaving Valid on Nightly { Lapse from { permit: this, noticedOn: today } }

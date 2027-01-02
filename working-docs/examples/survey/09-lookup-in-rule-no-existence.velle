@@ -1,12 +1,12 @@
 -- The `first ... by` lookup with no existence never, so a submission may name a key
 -- no entry has. Validates; at runtime the firing fails because `Arrival.entry` is
 -- required and the selection matched nothing (LookupProbeTest).
-act Entry {
+shape Entry as act {
     key: text
     initialLabel: text
 }
 
-act Submission {
+shape Submission as act {
     entryKey: text
     newLabel: text?
 }

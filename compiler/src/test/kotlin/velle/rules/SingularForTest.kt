@@ -19,11 +19,11 @@ import kotlin.test.assertTrue
 class SingularForTest {
 
     private val src = """
-        act Account {
+        shape Account as act {
             balance: decimal
         }
 
-        act BalanceReport {
+        shape BalanceReport as act {
             account: one Account
             reported: decimal
         }
@@ -105,12 +105,12 @@ class SingularForTest {
     }
 
     private val entryAndArrival = """
-        act Entry {
+        shape Entry as act {
             key: text unique
             arrivedAt: DateTime? = (Arrival for this).at
         }
 
-        act Arrival {
+        shape Arrival as act {
             entry: one Entry unique
             at: DateTime
         }
@@ -132,7 +132,7 @@ class SingularForTest {
     fun `a from block storing an absent singular reference in a required field refuses the act naming the rule`() {
         val spec = entryAndArrival + """
 
-            act Audit {
+            shape Audit as act {
                 entry: one Entry
             }
 

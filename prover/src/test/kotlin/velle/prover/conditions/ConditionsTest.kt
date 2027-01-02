@@ -10,19 +10,19 @@ import velle.Parser
 
 class ConditionsTest {
     private val base = """
-        act Invoice {
+        shape Invoice as act {
           total: decimal
           note: decimal?
         }
-        act Payment {
+        shape Payment as act {
           invoice: one Invoice
           amount: decimal
         }
-        act Refund {
+        shape Refund as act {
           payment: one Payment
           amount: decimal
         }
-        act Approval {
+        shape Approval as act {
           refund: one Refund
         }
     """.trimIndent()
@@ -168,14 +168,14 @@ class ConditionsTest {
     @Test
     fun `a refinement as collection source resolves to its base shape`() {
         val spec = """
-            act Slot { name: text }
-            act Booking { slot: one Slot }
-            act Cancellation { booking: one Booking }
-            act Waitlist { slot: one Slot }
+            shape Slot as act { name: text }
+            shape Booking as act { slot: one Slot }
+            shape Cancellation as act { booking: one Booking }
+            shape Waitlist as act { slot: one Slot }
             shape StandingBooking = Booking where not exists (Cancellation where booking == this)
             shape Unserved = Waitlist where not exists (StandingBooking where slot == this.slot)
-            act Member { name: text }
-            act DelinquencyFlag { member: one Member
+            shape Member as act { name: text }
+            shape DelinquencyFlag as act { member: one Member
               closed: boolean }
             shape OpenDelinquencyFlag = DelinquencyFlag where not closed
             shape A = Member where count(OpenDelinquencyFlag where member == this) >= 3
@@ -212,12 +212,12 @@ class ConditionsTest {
     }
 
     private val bookingSpec = """
-        act Slot { name: text }
-        act Booking { slot: one Slot }
-        act Cancellation { booking: one Booking }
-        act Waitlist { slot: one Slot
+        shape Slot as act { name: text }
+        shape Booking as act { slot: one Slot }
+        shape Cancellation as act { booking: one Booking }
+        shape Waitlist as act { slot: one Slot
           lastSlot: one Slot }
-        act Holder { last: one Slot }
+        shape Holder as act { last: one Slot }
         shape StandingBooking = Booking where not exists (Cancellation where booking == this)
     """.trimIndent()
 
@@ -251,7 +251,7 @@ class ConditionsTest {
 
     @Test
     fun `required booleans have one canonical form`() {
-        val spec = "act Item { flag: boolean\n opt: boolean? }"
+        val spec = "shape Item as act { flag: boolean\n opt: boolean? }"
         fun f(p: String) = Conditions(Model(Parser.parse("$spec\nshape P = Item where $p"))).refinement("P")!!.condition
         val field = { (f("flag") as Compare).left }
         val yes = Compare(CompareOp.EQ, field(), Literal("boolean", "true"))
@@ -268,8 +268,8 @@ class ConditionsTest {
     @Test
     fun `a filter that names a refinement reads the refinement's own properties on the element`() {
         val spec = """
-            act Member { name: text, flagged: boolean initially false }
-            act Loan { member: one Member, fee: integer }
+            shape Member as act { name: text, flagged: boolean initially false }
+            shape Loan as act { member: one Member, fee: integer }
             shape LateLoan = Loan where fee > 0 {
                 penalty: integer = fee * 2
             }
@@ -283,8 +283,8 @@ class ConditionsTest {
     @Test
     fun `is held on a text reads as false, as Velle's runtime reads a value that is not a record`() {
         val spec = """
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller }
             shape Probe = Listing where seller.name is held
         """.trimIndent()
         val condition = Conditions(Model(Parser.parse(spec)), readHeld = true).refinement("Probe")!!.condition

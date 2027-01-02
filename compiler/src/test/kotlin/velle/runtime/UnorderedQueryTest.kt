@@ -22,7 +22,7 @@ class UnorderedQueryTest {
             interactions: many Interaction = (Interaction where drugA == this or drugB == this)
         }
 
-        act Interaction {
+        shape Interaction as act {
             drugA: one Drug
             drugB: one Drug
             severity: Severity

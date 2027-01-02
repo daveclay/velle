@@ -1,21 +1,21 @@
 -- A rule creating a union, which has no records of its own.
-act Member {
+shape Member as act {
     name: text unique
 }
 
-act Post {
+shape Post as act {
     author: one Member
     body: text
 }
 
-act Photo {
+shape Photo as act {
     author: one Member
     caption: text
 }
 
 shape Content = Post or Photo
 
-act Flag {
+shape Flag as act {
     about: one Content
 }
 

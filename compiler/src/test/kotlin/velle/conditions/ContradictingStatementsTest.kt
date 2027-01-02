@@ -14,7 +14,7 @@ class ContradictingStatementsTest {
     private fun messages(spec: String): List<String> = Validator.validate(spec).map { diagnostic -> diagnostic.toString() }
 
     private val deposit = """
-        act Deposit {
+        shape Deposit as act {
             amount: decimal
             flagged: boolean initially false
         }
@@ -56,7 +56,7 @@ class ContradictingStatementsTest {
     @Test
     fun `two constraints that between them forbid every deposit are refused`() {
         val spec = """
-            act Deposit { amount: decimal }
+            shape Deposit as act { amount: decimal }
             never (Deposit where amount > 5)
             never (Deposit where amount <= 5)
         """.trimIndent()
@@ -68,7 +68,7 @@ class ContradictingStatementsTest {
     @Test
     fun `a constraint that turns away only some deposits is accepted`() {
         val spec = """
-            act Deposit { amount: decimal }
+            shape Deposit as act { amount: decimal }
             never (Deposit where amount > 5000)
             never (Deposit where amount <= 0)
         """.trimIndent()
@@ -77,7 +77,7 @@ class ContradictingStatementsTest {
 
     @Test
     fun `an act with no constraint over it is accepted`() {
-        assertEquals(emptyList(), messages("act Deposit { amount: decimal }"))
+        assertEquals(emptyList(), messages("shape Deposit as act { amount: decimal }"))
     }
 
     @Test

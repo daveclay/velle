@@ -3,16 +3,16 @@
 -- ends: every request is then refused, since the listing the rule made holds
 -- the seller it deleted. The rule can never succeed, and no check says so.
 
-act Seller {
+shape Seller as act {
     name: text
 }
 
-act Listing {
+shape Listing as act {
     title: text
     seller: one Seller
 }
 
-transient act CloseAccount {
+act CloseAccount {
     seller: one Seller
 }
 

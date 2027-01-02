@@ -22,7 +22,7 @@ import velle.PathExpr
  */
 class RefusalCheckTest {
     private val spec = """
-        transient act RequestLoan { applicant: text
+        act RequestLoan { applicant: text
                                     amount: integer }
         never (RequestLoan where amount <= 0)
         shape Loan { applicant: text
@@ -120,7 +120,7 @@ class RefusalCheckTest {
     fun `the finding for an assignment is checked after the assignment is applied`() {
         val f = findings(
             """
-            transient act Resize { item: one Item
+            act Resize { item: one Item
                                    qty: integer }
             shape Item { qty: integer }
             never (Item where qty < 0)
@@ -137,7 +137,7 @@ class RefusalCheckTest {
             """
             shape Seller { name: text }
             shape Payout { seller: one Seller }
-            transient act HandOver { payout: one Payout
+            act HandOver { payout: one Payout
                                      departing: one Seller
                                      successor: one Seller }
             rule Apply when HandOver {
@@ -156,7 +156,7 @@ class RefusalCheckTest {
     fun `a rule that always rolls back keeps a witness that the evaluator agrees with, and keeps no complement witness`() {
         val f = findings(
             """
-            transient act Reserve { slot: integer }
+            act Reserve { slot: integer }
             shape Hold { slot: integer }
             never (Hold where slot < 5)
             rule MakeHold when Reserve { Hold from { slot: 1 } }

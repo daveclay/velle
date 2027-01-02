@@ -1,11 +1,11 @@
 -- A transient act with one rule over a condition and nothing over its opposite.
-act Account {
+shape Account as act {
     balance: decimal initially 0
 }
 
 shape OverdrawnAccount = Account where balance < 0
 
-transient act WithdrawRequest {
+act WithdrawRequest {
     account: one Account
     amount: decimal
 }

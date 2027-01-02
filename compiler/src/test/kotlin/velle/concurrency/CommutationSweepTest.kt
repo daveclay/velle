@@ -35,11 +35,11 @@ class CommutationSweepTest {
     // ── the corpus: in-file specs plus every example spec ────────────────────
 
     private val deposits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             amount: decimal
         }
@@ -58,17 +58,17 @@ class CommutationSweepTest {
     """.trimIndent()
 
     private val audits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Transfer {
+        shape Transfer as act {
             source: one Account
             target: one Account
             amount: decimal
         }
 
-        act AuditRequest {
+        shape AuditRequest as act {
             account: one Account
         }
 
@@ -83,7 +83,7 @@ class CommutationSweepTest {
     """.trimIndent()
 
     private val uniqueness = """
-        act Customer {
+        shape Customer as act {
             email: text
             name: text
         }

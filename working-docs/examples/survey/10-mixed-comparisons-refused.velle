@@ -13,7 +13,7 @@
 --   [F2] 'textV == 5' — compares the text 'textV' with a number; a number is not
 --   compared as a text
 --   [F2] '"abc"' — 'time' rejects this constant: 'abc' is not a time of day such as "09:30"
-act P {
+shape P as act {
     textV: text
     decimalV: decimal
     booleanV: boolean

@@ -5,12 +5,12 @@ shape Entry {
     name: text unique
 }
 
-act RenameEntry {
+shape RenameEntry as act {
     entry: one Entry
     newName: text
 }
 
-act MoveEntry {
+shape MoveEntry as act {
     entry: one Entry
     newSite: text
 }

@@ -11,7 +11,7 @@ package velle
  * means "every edge whose guard holds fires, in no order" (V16), never a
  * choice being made. A decision diamond appears only where exclusivity is
  * proven: the accept/refuse split a door-checked `never` compiles to,
- * and a transient act's partitions the prover proves exclusive (with two
+ * and an unstored act's partitions the prover proves exclusive (with two
  * that also cover every act: exactly one branch, always). Edge style carries the transaction structure — solid
  * fires inside the same envelope, dotted crosses a boundary (`after commit`,
  * or armed now and swept at the labeled tick).
@@ -25,7 +25,7 @@ package velle
  */
 /**
  * One fact the rule graph draws as an edge: a commit of [source] (an act's `commit<Act>`, a
- * rule, or a branch of a transient act's dispatch) can change the condition of [rule].
+ * rule, or a branch of an unstored act's dispatch) can change the condition of [rule].
  * [parts] say how (what the source writes, when the rule runs, under which guard), and
  * [crossesBoundary] is set when the rule runs outside the source's envelope. [causesRun] is
  * false for the one edge drawn although it cannot cause the rule to run: a rule's edge to
@@ -140,9 +140,9 @@ internal object RuleGraphGen {
             return t.name.takeIf { selfContained }
         }
 
-        // ── a transient act: the decided-once dispatch ───────────────────────
+        // ── an unstored act: the decided-once dispatch ───────────────────────
 
-        /** A part that arrives with a transient act runs the rules written over it once, at the
+        /** A part that arrives with an unstored act runs the rules written over it once, at the
          *  act's commit (Reference §6, "An act that is not kept, with its parts"). */
         private fun partsOfTransient(act: String) {
             val partShapes = catalog.recordsArrivingWith(act).map { newRecord -> newRecord.shape }.filter { shape -> shape != act }

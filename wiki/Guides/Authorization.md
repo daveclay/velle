@@ -38,9 +38,9 @@ The last one is a role no table could hold. Membership depends on the calendar a
 **An act names its actor in the header with `by`.** The shape after `by` is a shape, a static union of shapes ([§9](Reference-09-Composing-refinements)), or a refinement of one. It is never an act, because an act is an input and the person who commits one is a record.
 
 ```
-transient act CountLot by Staff { ... }
-act LicenceRenewal by Administrator { ... }
-transient act FillPrescription by Staff as filledBy { ... }
+act CountLot by Staff { ... }
+shape LicenceRenewal as act by Administrator { ... }
+act FillPrescription by Staff as filledBy { ... }
 ```
 
 An act without the clause has no actor. A payment processor's verdict or an insurer's adjudication arrives from a machine and says nothing about who sent it.
@@ -60,8 +60,8 @@ A role gate is a constraint on who may commit an act ([GLOSSARY](GLOSSARY), "rol
 **In the header**, a refinement after `by`:
 
 ```
-transient act HireStaff by Administrator { ... }
-transient act VerifyFill by LicensedPharmacist { ... }
+act HireStaff by Administrator { ... }
+act VerifyFill by LicensedPharmacist { ... }
 ```
 
 This means the same as `HireStaff requires actor to be Administrator`. A committer outside the refinement is refused when the act arrives, with their own record among the records the refusal reports ([Reference §21](Reference-21-never)).
@@ -69,7 +69,7 @@ This means the same as `HireStaff requires actor to be Administrator`. A committ
 **In the body**, a requirement over the actor. The header then names the shape every committer belongs to, and the body narrows it:
 
 ```
-transient act SetReorderPoint by Staff { ... }
+act SetReorderPoint by Staff { ... }
 
 SetReorderPoint requires actor to be Administrator or actor to be Pharmacist
 ```
@@ -86,7 +86,7 @@ shape VendorAssignment {
     vendor: one Vendor
 }
 
-transient act ChangePrice by Staff {
+act ChangePrice by Staff {
     product: one Product
     price: decimal
 }

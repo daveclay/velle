@@ -17,8 +17,8 @@ import kotlin.test.assertTrue
 class PartsNamingOneRecordTest {
 
     /** A shop whose orders are revised by one act; [act] opens the act, and [rest] holds its parts and the rules. */
-    private fun shop(act: String, rest: String, itemFields: String = "quantity: integer", actKind: String = "transient act") = """
-        act Order { customerName: text } with orderItems
+    private fun shop(act: String, rest: String, itemFields: String = "quantity: integer", actKind: String = "unstored act") = """
+        shape Order as act { customerName: text } with orderItems
         shape OrderItem {
             order: one Order
             $itemFields

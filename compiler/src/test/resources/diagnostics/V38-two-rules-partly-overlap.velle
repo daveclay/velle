@@ -1,10 +1,10 @@
 -- Two rules open a flag for an account, one below 10 and one above 5, under a limit of one open flag.
 -- A report of 7 for an account with no open flag sets off both rules.
-act Account {
+shape Account as act {
     balance: decimal
 }
 
-act BalanceReport {
+shape BalanceReport as act {
     account: one Account
     reported: decimal
 }

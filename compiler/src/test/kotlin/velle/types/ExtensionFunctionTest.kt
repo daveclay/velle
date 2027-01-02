@@ -74,7 +74,7 @@ class ExtensionFunctionTest {
 
     private val spec = """
         uses velle.test.isBusinessDay
-        act Order {
+        shape Order as act {
             placed: Date
             placedAt: DateTime?
             day: Day?
@@ -137,7 +137,7 @@ class ExtensionFunctionTest {
     @Test
     fun `number, date, and datetime read a text where the spec calls them, absent when it does not parse or is absent`() {
         val sys = system("""
-            act Reading {
+            shape Reading as act {
                 value: text?
                 asNumber: decimal? = number(value)
                 asDate: Date? = date(value)
@@ -191,10 +191,10 @@ class ExtensionFunctionTest {
     @Test
     fun `a constant beside an extension argument reads as that type, and is refused when the type cannot read it`() {
         val money = "uses velle.test.Price\n"
-        assertEquals(emptyList(), diags(money + "act Account { balance: Price, capped: Price = clamp(balance, 0, 100) }"))
-        val m = messages(money + "act Account { balance: Price, capped: Price = clamp(balance, 0, 1.005) }")
+        assertEquals(emptyList(), diags(money + "shape Account as act { balance: Price, capped: Price = clamp(balance, 0, 100) }"))
+        val m = messages(money + "shape Account as act { balance: Price, capped: Price = clamp(balance, 0, 1.005) }")
         assertTrue("has more than two decimal places" in m, m)
-        val sys = system(money + "act Account { balance: Price, capped: Price = clamp(balance, 0, 100) }")
+        val sys = system(money + "shape Account as act { balance: Price, capped: Price = clamp(balance, 0, 100) }")
         sys.scope {
             val id = assertIs<CommitResult.Accepted>(sys.commit("Account", mapOf("balance" to velle.ext.Cents.of("250.00")))).id
             assertEquals(velle.ext.Cents.of("100.00"), sys.get(id, "capped"))
@@ -209,19 +209,19 @@ class ExtensionFunctionTest {
         assertTrue("'isBusinessDay' takes a Date, a DateTime or 'Day' (velle.ext.TestDay), but 'note' is a text" in m1, m1)
         val m2 = messages("uses velle.test.isBusinessDay\nact Order { label: Badge }\nshape X = Order where isBusinessDay(label)")
         assertTrue("'Badge' (velle.ext.TestBadge) does not implement `HasCalendarDate`, so 'isBusinessDay' is not defined on it; implement `HasCalendarDate` on the type" in m2, m2)
-        val m3 = messages("act Order { flags: many boolean }\nshape X = Order where median(flags) == true")
+        val m3 = messages("shape Order as act { flags: many boolean }\nshape X = Order where median(flags) == true")
         assertTrue("'boolean' values have no order, so 'median' is not defined on them" in m3, m3)
-        val m4 = messages("act Order { a: decimal }\nshape X = Order where roundTo(a) == 1")
+        val m4 = messages("shape Order as act { a: decimal }\nshape X = Order where roundTo(a) == 1")
         assertTrue("'roundTo' takes 2 arguments" in m4, m4)
-        val m5 = messages("act Order { a: decimal, b: text }\nshape X = Order where clamp(a, b, 3) == 1")
+        val m5 = messages("shape Order as act { a: decimal, b: text }\nshape X = Order where clamp(a, b, 3) == 1")
         assertTrue("'clamp' takes one type; 'b' is not a number" in m5, m5)
     }
 
     @Test
     fun `an unknown name is F2, and a name two libraries register needs a uses line`() {
-        val m = messages("act Order { note: text }\nshape X = Order where shout(note) == \"x\"")
+        val m = messages("shape Order as act { note: text }\nshape X = Order where shout(note) == \"x\"")
         assertTrue("no builtin or registered function is named 'shout'" in m, m)
-        val amb = messages("act Order { placed: Date }\nshape X = Order where isBusinessDay(placed)")
+        val amb = messages("shape Order as act { placed: Date }\nshape X = Order where isBusinessDay(placed)")
         assertTrue("'isBusinessDay' names 2 registered functions ('velle.test.isBusinessDay', 'velle.testalt.isBusinessDay'); add `uses <one of them>` to pick one" in amb, amb)
         assertEquals(emptyList(), diags("uses velle.testalt.isBusinessDay\nact Order { placed: Date }\nshape X = Order where isBusinessDay(placed)"))
         assertEquals(emptyList(), diags("uses velle.testalt.isBusinessDay as open\nact Order { placed: Date }\nshape X = Order where open(placed)"))
@@ -234,8 +234,8 @@ class ExtensionFunctionTest {
     @Test
     fun `a function's fold facts answer V8 as an operator's do`() {
         fun fold(step: String) = diags("""
-            act Gauge { peak: decimal initially 0 }
-            act Reading { gauge: one Gauge
+            shape Gauge as act { peak: decimal initially 0 }
+            shape Reading as act { gauge: one Gauge
                 value: decimal }
             rule Peak when Reading on commit, Hourly { gauge.peak = $step }
         """.trimIndent()).filter { it.code == "V8" }

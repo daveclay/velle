@@ -17,26 +17,26 @@ class GateBreachedTest {
             billingAddress: text
             issued: boolean initially false
         }
-        act CreateInvoice {
+        shape CreateInvoice as act {
             address: text
         }
         rule Create when CreateInvoice {
             Invoice from { billingAddress: address }
         }
-        transient act Issue {
+        act Issue {
             invoice: one Invoice
         }
         rule ApplyIssue when Issue {
             invoice.issued = true
         }
-        transient act Readdress {
+        act Readdress {
             invoice: one Invoice
             newAddress: text
         }
         rule ApplyReaddress when Readdress {
             invoice.billingAddress = newAddress
         }
-        transient act Discard {
+        act Discard {
             invoice: one Invoice
         }
         rule ApplyDiscard when Discard {

@@ -30,8 +30,8 @@ class DeleteValidatorTest {
     @Test
     fun `deleting a transient act is refused - there is nothing to delete`() {
         assertHas("V23", """
-            transient act Ping { note: text }
-            transient act Purge { ping: one Ping }
+            act Ping { note: text }
+            act Purge { ping: one Ping }
             rule ApplyPurge when Purge { delete ping }
         """.trimIndent())
     }
@@ -39,8 +39,8 @@ class DeleteValidatorTest {
     @Test
     fun `a body that writes a field of the instance it deletes is refused`() {
         assertHas("V23", """
-            act Task { name: text, done: boolean initially false }
-            transient act Drop { task: one Task }
+            shape Task as act { name: text, done: boolean initially false }
+            act Drop { task: one Task }
             rule ApplyDrop when Drop {
                 task.done = true
                 delete task
@@ -55,8 +55,8 @@ class DeleteValidatorTest {
 
     /** A nightly purge of stale tasks whose body is [body]. */
     private fun stalePurge(body: String): String = """
-        act Seller { name: text }
-        act Task { name: text, done: boolean initially false, seller: one Seller }
+        shape Seller as act { name: text }
+        shape Task as act { name: text, done: boolean initially false, seller: one Seller }
         shape StaleTask = Task where not done and name == "stale"
         rule Purge when StaleTask on Daily {
             $body
@@ -84,11 +84,11 @@ class DeleteValidatorTest {
         assertEquals(emptyList(), Validator.validate(stalePurge("seller.name = \"gone\"")))
     }
 
-    /** A transient act deleting one of two tasks, whose body is [body]. */
+    /** An unstored act deleting one of two tasks, whose body is [body]. */
     private fun dropRequest(body: String): String = """
-        act Seller { name: text }
-        act Task { name: text, done: boolean initially false, seller: one Seller }
-        transient act Drop { task: one Task, other: one Task }
+        shape Seller as act { name: text }
+        shape Task as act { name: text, done: boolean initially false, seller: one Seller }
+        act Drop { task: one Task, other: one Task }
         rule ApplyDrop when Drop {
             $body
         }
@@ -111,8 +111,8 @@ class DeleteValidatorTest {
     @Test
     fun `deleting the same target twice in one body is refused`() {
         assertHas("V23", """
-            act Task { name: text }
-            transient act Drop { task: one Task }
+            shape Task as act { name: text }
+            act Drop { task: one Task }
             rule ApplyDrop when Drop {
                 delete task
                 delete task
@@ -125,20 +125,20 @@ class DeleteValidatorTest {
     @Test
     fun `C5 - a delete without a request of a record a plain required reference can point at errors, and the same delete by a request does not`() {
         val invoices = """
-            act Invoice { code: text, voided: boolean initially false }
+            shape Invoice as act { code: text, voided: boolean initially false }
             shape LineItem { invoice: one Invoice, sku: text }
         """.trimIndent()
         assertHas("V24", invoices + "\nrule SweepVoided when (Invoice where voided) on Nightly { delete this }")
         // the act that would strand a line item is turned away where the transaction closes (Reference §12)
-        assertLacks("V24", invoices + "\ntransient act Void { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
+        assertLacks("V24", invoices + "\ntransient shape Void as act { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
     }
 
     @Test
     fun `C3 - an absorbing reference discharges completeness`() {
         assertLacks("V24", """
-            act Invoice { code: text }
+            shape Invoice as act { code: text }
             shape LineItem { invoice: one Invoice? initially required, sku: text }
-            transient act Void { invoice: one Invoice }
+            act Void { invoice: one Invoice }
             rule ApplyVoid when Void { delete invoice }
         """.trimIndent())
     }
@@ -146,9 +146,9 @@ class DeleteValidatorTest {
     @Test
     fun `C4 - a same-commit cascade discharges completeness`() {
         assertLacks("V24", """
-            act Invoice { code: text }
+            shape Invoice as act { code: text }
             shape Memo { invoice: one Invoice, note: text }
-            transient act Void { invoice: one Invoice, memo: one Memo }
+            act Void { invoice: one Invoice, memo: one Memo }
             rule ApplyVoid when Void {
                 delete memo
                 delete invoice
@@ -163,15 +163,15 @@ class DeleteValidatorTest {
     @Test
     fun `C6 - deleting a guard witness errors`() {
         assertHas("V25", """
-            act Account { owner: text, balance: decimal initially 0 }
-            act Deposit { account: one Account, amount: decimal }
+            shape Account as act { owner: text, balance: decimal initially 0 }
+            shape Deposit as act { account: one Account, amount: decimal }
             shape DepositApplication { deposit: one Deposit? initially required, note: text }
             shape UnappliedDeposit = Deposit where not exists DepositApplication for this
             rule ApplyDeposit when UnappliedDeposit after commit, Hourly {
                 account.balance = account.balance + amount
                 DepositApplication from { deposit: this, note: "applied" }
             }
-            transient act PurgeApplication { application: one DepositApplication }
+            act PurgeApplication { application: one DepositApplication }
             rule ApplyPurge when PurgeApplication { delete application }
         """.trimIndent())
     }
@@ -181,7 +181,7 @@ class DeleteValidatorTest {
     @Test
     fun `C7 restructured - the field-witness guard frees the evidence to prune`() {
         assertLacks("V25", """
-            act Invoice { code: text, lastRemindedOn: Date? }
+            shape Invoice as act { code: text, lastRemindedOn: Date? }
             shape Reminder { invoice: one Invoice? initially required, sentOn: Date }
             rule RemindOverdue
                 when (Invoice where lastRemindedOn is none or lastRemindedOn <= today - 3 days)
@@ -200,8 +200,8 @@ class DeleteValidatorTest {
     @Test
     fun `C8 - stranding a singular reference errors, the complement clears it`() {
         val base = """
-            act Account { owner: text }
-            act DelinquencyFlag { account: one Account, note: text }
+            shape Account as act { owner: text }
+            shape DelinquencyFlag as act { account: one Account, note: text }
             shape Resolution { flag: one DelinquencyFlag? initially required, note: text }
             shape OpenFlag = DelinquencyFlag where not exists Resolution for this
             shape ClosedFlag = DelinquencyFlag where exists Resolution for this
@@ -213,12 +213,12 @@ class DeleteValidatorTest {
         """.trimIndent()
         assertHas("V25", base + """
 
-            transient act Purge { flag: one DelinquencyFlag }
+            act Purge { flag: one DelinquencyFlag }
             rule ApplyPurge when Purge { delete flag }
         """.trimIndent())
         assertLacks("V25", base + """
 
-            transient act Purge { flag: one DelinquencyFlag }
+            act Purge { flag: one DelinquencyFlag }
             rule ApplyPurge when (Purge where flag is ClosedFlag) { delete flag }
         """.trimIndent())
     }
@@ -228,21 +228,21 @@ class DeleteValidatorTest {
     @Test
     fun `C9 - a delete a request sets off is asked nothing of a constraint that reads the deleted shape`() {
         val base = """
-            act Order { code: text }
+            shape Order as act { code: text }
             shape LineItem { order: one Order? initially required, sku: text }
             never (Order where count(lineItems) == 0)
         """.trimIndent()
         // the act that would empty the order is turned away where the transaction closes (Reference §21)
         assertLacks("V26", base + """
 
-            transient act Remove { item: one LineItem }
+            act Remove { item: one LineItem }
             rule ApplyRemove when Remove { delete item }
         """.trimIndent())
         // deleting an Order only shrinks the forbidden set — but stranding its
         // items is V24's business, so the items cascade
         assertLacks("V26", """
-            act Order { code: text }
-            transient act Void { order: one Order }
+            shape Order as act { code: text }
+            act Void { order: one Order }
             rule ApplyVoid when Void { delete order }
             never (Order where code == "")
         """.trimIndent())
@@ -253,12 +253,12 @@ class DeleteValidatorTest {
     @Test
     fun `C10 - an unconditioned deleter trips the gate, the partition discharges it`() {
         val base = """
-            act Listing { title: text, isDraft: boolean initially true }
+            shape Listing as act { title: text, isDraft: boolean initially true }
             shape Draft = Listing where isDraft
             shape Published = Listing where not isDraft {
                 undeletable
             }
-            transient act Discard { listing: one Listing }
+            act Discard { listing: one Listing }
         """.trimIndent()
         assertHas("V27", base + """
 
@@ -277,12 +277,12 @@ class DeleteValidatorTest {
     @Test
     fun `a gate no deleter could trip is dead machinery - advisory`() {
         val a = advisories("""
-            act Listing { title: text, isDraft: boolean initially true }
+            shape Listing as act { title: text, isDraft: boolean initially true }
             shape Published = Listing where not isDraft {
                 undeletable
             }
-            act Note { body: text }
-            transient act Drop { note: one Note }
+            shape Note as act { body: text }
+            act Drop { note: one Note }
             rule ApplyDrop when Drop { delete note }
         """.trimIndent())
         assertTrue(a.any { it.code == "A2" && "undeletable" in it.message }, "expected the dead-gate A2, got: $a")
@@ -293,9 +293,9 @@ class DeleteValidatorTest {
     @Test
     fun `C11 - an after-commit exit rule cannot read a deletion's leaver`() {
         assertHas("V28", """
-            act Task { name: text, done: boolean initially false }
+            shape Task as act { name: text, done: boolean initially false }
             shape OpenTask = Task where not done
-            transient act Drop { task: one Task }
+            act Drop { task: one Task }
             rule ApplyDrop when Drop { delete task }
             rule LogExit when leaving OpenTask after commit, Daily {
                 ExitLog from { name: name }
@@ -307,9 +307,9 @@ class DeleteValidatorTest {
     @Test
     fun `an on-commit exit rule is the leaver's last reader - no stranding`() {
         assertLacks("V28", """
-            act Task { name: text, done: boolean initially false }
+            shape Task as act { name: text, done: boolean initially false }
             shape OpenTask = Task where not done
-            transient act Drop { task: one Task }
+            act Drop { task: one Task }
             rule ApplyDrop when Drop { delete task }
             rule LogExit when leaving OpenTask {
                 ExitLog from { name: name }
@@ -323,9 +323,9 @@ class DeleteValidatorTest {
     @Test
     fun `V2 - deleting the subject is the structural disarm`() {
         assertLacks("V2", """
-            act Draft { title: text }
+            shape Draft as act { title: text }
             shape Keep { draft: one Draft? initially required }
-            transient act MarkKeep { draft: one Draft }
+            act MarkKeep { draft: one Draft }
             rule ApplyKeep when MarkKeep { Keep from { draft: draft } }
             rule Purge when (Draft where not exists Keep for this) on Weekly {
                 delete this
@@ -338,15 +338,15 @@ class DeleteValidatorTest {
     @Test
     fun `initially required demands an optional type`() {
         assertHas("F3", """
-            act Listing { title: text initially required }
+            shape Listing as act { title: text initially required }
         """.trimIndent())
     }
 
     @Test
     fun `dead optionality is advisory - nothing can make the field absent`() {
         val a = advisories("""
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller? initially required }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller? initially required }
         """.trimIndent())
         assertTrue(a.any { it.code == "A2" && "initially required" in it.message }, "expected the dead-optionality A2, got: $a")
     }
@@ -354,9 +354,9 @@ class DeleteValidatorTest {
     @Test
     fun `a deleter of the target keeps the optionality alive`() {
         val a = advisories("""
-            act Seller { name: text }
-            act Listing { title: text, seller: one Seller? initially required }
-            transient act Close { seller: one Seller }
+            shape Seller as act { name: text }
+            shape Listing as act { title: text, seller: one Seller? initially required }
+            act Close { seller: one Seller }
             rule ApplyClose when Close { delete seller }
         """.trimIndent())
         assertTrue(a.none { it.code == "A2" && "initially required" in it.message }, "expected no dead-optionality A2, got: $a")

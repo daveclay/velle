@@ -72,7 +72,7 @@ class RefusalExamplesTest {
                 velle.Model(
                     velle.Parser.parse(
                         """
-                        transient act Reserve { slot: integer }
+                        act Reserve { slot: integer }
                         never (Reserve where slot >= 10 and slot <= 20)
                         shape Hold { slot: integer }
                         never (Hold where slot < 5 or slot > 15)

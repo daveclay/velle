@@ -140,10 +140,10 @@ class TryCommandTest {
     fun `by names the actor an earlier step named`() {
         val spec = listOf(
             "visible to Staff",
-            "act Hire { name: text }",
+            "shape Hire as act { name: text }",
             "shape Staff { name: text }",
             "rule AddStaff when Hire { Staff from { name: name } }",
-            "act Recall by Staff { reference: text }",
+            "shape Recall as act by Staff { reference: text }",
         ).joinToString("\n")
         val outcome = tried(
             """[

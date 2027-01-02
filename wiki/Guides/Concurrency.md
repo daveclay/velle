@@ -11,7 +11,7 @@ A studio with one room sells it by the hour over the counter. Two walk-ins can a
 From `examples/bookings/bookings.velle`:
 
 ```
-transient act BookNow {
+act BookNow {
     slot: DateTime
     bookedFor: text
 }
@@ -35,7 +35,7 @@ rule Book when BookNow {
     Booking from { slot: slot, bookedFor: bookedFor }
 }
 
-transient act Cancel {
+act Cancel {
     booking: one Booking
 }
 
@@ -43,7 +43,7 @@ rule ApplyCancel when Cancel {
     Cancellation from { booking: booking }
 }
 
-act Waitlist {
+shape Waitlist as act {
     slot: DateTime
     name: text
 }

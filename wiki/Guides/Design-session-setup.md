@@ -154,7 +154,7 @@ claude mcp add velle-authoring -- java -jar /path/to/velle/apis/mcp/build/libs/v
 ### 3. Check the assistant uses it
 
 - The app should list a server named `velle-authoring` with the tools `validate`, `compare`, `describe`, and `try`.
-- Say: "Use the velle-authoring tools to validate this spec: `act Member { name: text }`". The answer should include "`draft.velle` validates."
+- Say: "Use the velle-authoring tools to validate this spec: `shape Member as act { name: text }`". The answer should include "`draft.velle` validates."
 - The server offers the skill's instructions as a prompt named `velle-design`. Choose it where your app lists prompts, or ask the assistant to read the resource `velle-design://SKILL.md` before you start.
 
 ### 4. How a session differs

@@ -117,9 +117,9 @@ class ExpansionTest {
     }
 
     private val sameSetSpec = """
-        act Customer { name: text }
-        act Invoice { customer: one Customer }
-        act Payment { invoice: one Invoice
+        shape Customer as act { name: text }
+        shape Invoice as act { customer: one Customer }
+        shape Payment as act { invoice: one Invoice
           amount: decimal }
         shape A = Invoice where count(payments where amount > 5) > 0
         shape B = Customer where exists (invoices where count(payments where amount > 5) > 0)
@@ -146,10 +146,10 @@ class ExpansionTest {
     fun `substitution shifts the record under the collections of a definition`() {
         val cs = conditions(
             """
-            act Slot { name: text }
-            act Booking { slot: one Slot
+            shape Slot as act { name: text }
+            shape Booking as act { slot: one Slot
               createdOn: timestamp on create }
-            act Cancellation { booking: one Booking
+            shape Cancellation as act { booking: one Booking
               requestedOn: timestamp on create }
             shape Recent = Booking where not exists (Cancellation where booking == this and requestedOn > this.createdOn)
             shape X = Slot where exists (bookings where Recent)
@@ -174,7 +174,7 @@ class ExpansionTest {
     fun `a captured derived property stays a field`() {
         val cs = conditions(
             """
-            act Invoice { total: decimal }
+            shape Invoice as act { total: decimal }
             shape Archived = Invoice where total > 0 {
               captured sealedTotal: decimal = total
             }
@@ -190,7 +190,7 @@ class ExpansionTest {
     fun `a boolean derived property becomes DerivedHolds`() {
         val cs = conditions(
             """
-            act Invoice { total: decimal
+            shape Invoice as act { total: decimal
               large: boolean = total > 100 }
             shape Flagged = Invoice where large
             shape Plain = Invoice where not large
@@ -204,7 +204,7 @@ class ExpansionTest {
     private fun conditions(spec: String) = Conditions(Model(Parser.parse(spec)))
 
     private val invoiceSpec = """
-        act Invoice { total: decimal
+        shape Invoice as act { total: decimal
           large: boolean = total > 100
           doubled: decimal = total * 2 }
         shape Flagged = Invoice where large
@@ -245,8 +245,8 @@ class ExpansionTest {
     fun `a refinement that refers to itself ends and stays unexpanded inside`() {
         val cs = conditions(
             """
-            act Invoice { total: decimal }
-            act Payment { invoice: one Invoice }
+            shape Invoice as act { total: decimal }
+            shape Payment as act { invoice: one Invoice }
             shape Loop = Invoice where total > 0 and not exists (Payment where invoice == this and invoice is Loop)
             """.trimIndent(),
         )
@@ -261,7 +261,7 @@ class ExpansionTest {
     fun `a cycle through a derived property ends`() {
         val cs = conditions(
             """
-            act Invoice { total: decimal
+            shape Invoice as act { total: decimal
               flagged: boolean = this is Looped }
             shape Looped = Invoice where flagged
             """.trimIndent(),

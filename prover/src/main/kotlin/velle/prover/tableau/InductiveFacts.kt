@@ -347,7 +347,7 @@ class InductiveFacts(
         val creators = mutableListOf<String>()
         val writers = mutableListOf<String>()
         val shape = bound.shape
-        if (shape in model.transients) throw Stop("${shape} is a transient act, whose records are never kept")
+        if (shape in model.transients) throw Stop("$shape is never stored")
         val here = Field(RecordValue(Subject(shape)), shape, bound.field, bound.type, false)
 
         // The records that come from outside the rules: the arrival of an act or of a part, and a shape that nothing creates.

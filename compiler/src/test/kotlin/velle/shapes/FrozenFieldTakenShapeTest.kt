@@ -10,13 +10,13 @@ class FrozenFieldTakenShapeTest {
     /** An issued invoice freezes `due`, which an invoice takes from `Bill`; [target] is the record the rule sets it on. */
     private fun issuedInvoices(target: String) = """
         shape Bill { due: Date }
-        act Invoice is Bill { number: text }
-        act Receipt is Bill { paid: decimal }
-        act Issuance { invoice: one Invoice }
+        shape Invoice is Bill as act { number: text }
+        shape Receipt is Bill as act { paid: decimal }
+        shape Issuance as act { invoice: one Invoice }
         shape IssuedInvoice = Invoice where exists Issuance for this {
             frozen due
         }
-        act ChangeDue { invoice: one Invoice, bill: one Bill, newDue: Date }
+        shape ChangeDue as act { invoice: one Invoice, bill: one Bill, newDue: Date }
         rule Apply when ChangeDue { $target.due = newDue }
     """.trimIndent()
 

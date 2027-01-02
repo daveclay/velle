@@ -14,7 +14,7 @@ import velle.Parser
  */
 class UnchangedConditionTest {
     private fun spec(extra: String) = """
-        act Rx {
+        shape Rx as act {
             allowed: integer
             flagged: boolean initially false
             remaining: integer = allowed + 1 - count(Fill for this)

@@ -5,7 +5,7 @@ shape Role {
     name: text
 }
 
-act Staff {
+shape Staff as act {
     name: text
     role: Role
 }

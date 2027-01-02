@@ -173,9 +173,9 @@ object HypotheticalRecords {
 
     // ── a constraint added ───────────────────────────────────────────────────────
 
-    /** A `never` added over a shape or kept act the earlier version, [before], already declared: a
+    /** A `never` added over a shape or stored act the earlier version, [before], already declared: a
      *  record stored under it may already break the constraint, and while it does, every commit that
-     *  adds a record of the same base is refused, naming it. A transient act stores nothing. */
+     *  adds a record of the same base is refused, naming it. An unstored act stores nothing. */
     private fun constraintAdded(added: Compared, before: SpecVersion): List<RecordChange> {
         val constraint = added.declaration as? NeverDecl ?: return emptyList()
         val version = added.version

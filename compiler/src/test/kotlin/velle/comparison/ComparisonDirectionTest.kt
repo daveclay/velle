@@ -29,14 +29,14 @@ class ComparisonDirectionTest {
     // ── an exists over a filtered collection moves the way its filter moves ──
 
     private val openAndLateLoans = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
 
-        act Return { loan: one Loan }
+        shape Return as act { loan: one Loan }
 
         shape Notice { member: one Member }
 
@@ -63,9 +63,9 @@ class ComparisonDirectionTest {
     }
 
     private fun lateLoans(lateLoanTest: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
@@ -111,14 +111,14 @@ class ComparisonDirectionTest {
     fun `a rule writing the field the filter reads, with no proof of which way, moves the member both ways`() {
         val consequences = consequencesOf(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 status: text
             }
 
-            transient act MarkLost { loan: one Loan }
+            act MarkLost { loan: one Loan }
 
             rule RecordLoss when MarkLost {
                 loan.status = "lost"
@@ -136,17 +136,17 @@ class ComparisonDirectionTest {
     fun `a rule putting a book on a member's list moves the member both ways, though time moves each book one way`() {
         val consequences = consequencesOf(
             """
-            act Book {
+            shape Book as act {
                 title: text
                 dueOn: Date
             }
 
-            act Member {
+            shape Member as act {
                 name: text
                 books: many Book
             }
 
-            transient act Lend {
+            act Lend {
                 member: one Member
                 book: one Book
             }
@@ -168,14 +168,14 @@ class ComparisonDirectionTest {
     // ── a rule re-pointing a reference moves the record on the other side ────
 
     private fun movingLoans(lateLoanTest: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             dueOn: Date
         }
 
-        transient act Transfer {
+        act Transfer {
             loan: one Loan
             receiver: one Member
         }
@@ -239,16 +239,16 @@ class ComparisonDirectionTest {
     fun `a rule moving a fine to another loan, read as the fine for the member's one loan, moves members both ways`() {
         val consequences = consequencesOf(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 dueOn: Date
             }
 
-            act Fine { loan: one Loan }
+            shape Fine as act { loan: one Loan }
 
-            transient act Reassign {
+            act Reassign {
                 fine: one Fine
                 loan: one Loan
             }
@@ -269,18 +269,18 @@ class ComparisonDirectionTest {
     fun `a rule moving a loan to another borrower, read as the loans for a borrower of a union, moves members and libraries both ways`() {
         val consequences = consequencesOf(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Library { name: text }
+            shape Library as act { name: text }
 
             shape Borrower = Member or Library
 
-            act Loan {
+            shape Loan as act {
                 member: one Borrower
                 dueOn: Date
             }
 
-            transient act Transfer {
+            act Transfer {
                 loan: one Loan
                 receiver: one Borrower
             }
@@ -302,18 +302,18 @@ class ComparisonDirectionTest {
     // ── a field declared once on a shape that Loan and Rental take with `is` ──
 
     private val sharedBorrowing = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
         shape Borrowing {
             member: one Member
             dueOn: Date
         }
 
-        act Loan is Borrowing { title: text }
+        shape Loan is Borrowing as act { title: text }
 
-        act Rental is Borrowing { fee: integer }
+        shape Rental is Borrowing as act { fee: integer }
 
-        transient act Transfer {
+        act Transfer {
             loan: one Loan
             receiver: one Member
         }
@@ -362,20 +362,20 @@ class ComparisonDirectionTest {
     // ── a taken shape or a union counted or tested by name, with no field read ──
 
     private val borrowingsByName = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
         shape Borrowing {
             member: one Member
             dueOn: Date
         }
 
-        act Loan is Borrowing { title: text }
+        shape Loan is Borrowing as act { title: text }
 
-        act Rental is Borrowing { fee: integer }
+        shape Rental is Borrowing as act { fee: integer }
 
-        act Purchase { member: one Member }
+        shape Purchase as act { member: one Member }
 
-        act Gift { member: one Member }
+        shape Gift as act { member: one Member }
 
         shape Acquisition = Purchase or Gift
 
@@ -391,13 +391,13 @@ class ComparisonDirectionTest {
 
         shape MemberWhileAnyPurchaseCounted = Member where count(Purchase) > 0
 
-        transient act Withdraw { loan: one Loan }
+        act Withdraw { loan: one Loan }
 
         rule RemoveLoan when Withdraw {
             delete loan
         }
 
-        transient act Refund { purchase: one Purchase }
+        act Refund { purchase: one Purchase }
 
         rule RemovePurchase when Refund {
             delete purchase
@@ -439,9 +439,9 @@ class ComparisonDirectionTest {
     // ── a deleted record can only take a record out of what a condition counts or tests ──
 
     private val refunds = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Purchase {
+        shape Purchase as act {
             member: one Member
             amount: integer
             replaces: one Purchase?
@@ -449,14 +449,14 @@ class ComparisonDirectionTest {
 
         never (Purchase where amount <= 0)
 
-        act Gift {
+        shape Gift as act {
             member: one Member
             worth: integer
         }
 
-        act Voucher { purchase: one Purchase? }
+        shape Voucher as act { purchase: one Purchase? }
 
-        act Receipt { purchase: one Purchase }
+        shape Receipt as act { purchase: one Purchase }
 
         shape MemberWithFewPurchases = Member where count(Purchase) < 3
 
@@ -484,7 +484,7 @@ class ComparisonDirectionTest {
 
         shape MemberWhileAnyReceipt = Member where exists (Receipt)
 
-        transient act Refund {
+        act Refund {
             purchase: one Purchase
             receipt: one Receipt
         }
@@ -494,13 +494,13 @@ class ComparisonDirectionTest {
             delete purchase
         }
 
-        transient act Reclaim { gift: one Gift }
+        act Reclaim { gift: one Gift }
 
         rule RemoveGift when Reclaim {
             delete gift
         }
 
-        transient act Cancel { voucher: one Voucher }
+        act Cancel { voucher: one Voucher }
 
         rule RemoveVoucher when Cancel {
             delete voucher
@@ -593,13 +593,13 @@ class ComparisonDirectionTest {
     }
 
     private val resignations = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
         shape MemberOfSmallClub = Member where count(Member) < 3
 
         shape MemberWithCompany = Member where count(Member) > 1
 
-        transient act Resign { member: one Member }
+        act Resign { member: one Member }
 
         rule RemoveMember when Resign {
             delete member
@@ -641,7 +641,7 @@ class ComparisonDirectionTest {
     // ── a new record moves a count or a test one way only when it changes nothing read of the records already there ──
 
     private val arrivals = """
-        act Member {
+        shape Member as act {
             name: text
             limit: integer
             purchaseCount: integer = count(purchases)
@@ -649,7 +649,7 @@ class ComparisonDirectionTest {
             purchasesWhileFew: many Purchase = (Purchase where member == this and count(Purchase) < 3)
         }
 
-        act Purchase {
+        shape Purchase as act {
             member: one Member
             amount: integer
             replaces: one Purchase?
@@ -660,15 +660,15 @@ class ComparisonDirectionTest {
 
         never (Purchase where amount <= 0)
 
-        act Gift { member: one Member }
+        shape Gift as act { member: one Member }
 
         shape Acquisition = Purchase or Gift
 
         shape Borrowing { member: one Member }
 
-        act Loan is Borrowing { title: text }
+        shape Loan is Borrowing as act { title: text }
 
-        act Voucher { purchase: one Purchase }
+        shape Voucher as act { purchase: one Purchase }
 
         shape PurchaseAmongFew = Purchase where count(Purchase) < 3
 
@@ -788,9 +788,9 @@ class ComparisonDirectionTest {
     // ── a new record reached only through a reference an existing record holds ──
 
     private fun lateMembers(condition: String, extra: String = "") = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        act Loan {
+        shape Loan as act {
             member: one Member
             title: text
         }
@@ -811,9 +811,9 @@ class ComparisonDirectionTest {
         val spec = lateMembers(
             "Loan where member.name == \"late\"",
             """
-            transient act Transfer { loan: one Loan, receiver: one Member }
+            act Transfer { loan: one Loan, receiver: one Member }
             rule MoveLoan when Transfer { loan.member = receiver }
-            transient act Join { name: text }
+            act Join { name: text }
             rule Enrol when Join {
                 Member from { name: name } as joined
                 Loan from { member: joined, title: "welcome" }
@@ -837,16 +837,16 @@ class ComparisonDirectionTest {
     @Test
     fun `a rule making a member and a loan naming it at a branch is listed as creating the loan that moves the branch`() {
         val consequences = consequencesOf("""
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Branch { name: text }
+            shape Branch as act { name: text }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 branch: one Branch
             }
 
-            transient act Join { name: text, branch: one Branch }
+            act Join { name: text, branch: one Branch }
 
             rule Enrol when Join {
                 Member from { name: name } as joined
@@ -878,9 +878,9 @@ class ComparisonDirectionTest {
     @Test
     fun `a new member is no cause when the condition reads it through a derived field`() {
         val consequences = consequencesOf("""
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 memberName: text = member.name
             }
@@ -895,11 +895,11 @@ class ComparisonDirectionTest {
     @Test
     fun `a new member is no cause when the condition reads it inside a filter over another shape, and a new loan is`() {
         val consequences = consequencesOf("""
-            act Member { name: text }
+            shape Member as act { name: text }
 
-            act Branch { name: text }
+            shape Branch as act { name: text }
 
-            act Loan {
+            shape Loan as act {
                 member: one Member
                 branch: one Branch
             }
@@ -916,13 +916,13 @@ class ComparisonDirectionTest {
     @Test
     fun `a new post is no cause when the condition reads it through a reference typed with a union`() {
         val consequences = consequencesOf("""
-            act Post { title: text }
+            shape Post as act { title: text }
 
-            act Photo { caption: text }
+            shape Photo as act { caption: text }
 
             shape Content = Post or Photo
 
-            act Comment { target: one Content }
+            shape Comment as act { target: one Content }
 
             shape CommentOnLatePost = Comment where target is Post and target.title == "late"
         """.trimIndent())
@@ -934,9 +934,9 @@ class ComparisonDirectionTest {
     // ── a rule's creation is read for the values it gives the record ─────────
 
     private fun lending(dueOn: String) = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        transient act Borrow {
+        act Borrow {
             member: one Member
             until: Date
         }
@@ -995,7 +995,7 @@ class ComparisonDirectionTest {
     fun `a rule whose own creation can only take a member out of its condition does not cause itself to run`() {
         val consequences = consequencesOf(
             """
-            act Member { name: text }
+            shape Member as act { name: text }
 
             shape Suspension { member: one Member }
 
@@ -1012,7 +1012,7 @@ class ComparisonDirectionTest {
     @Test
     fun `the rule graph still draws the rule that disarms its own guard`() {
         val spec = """
-            act Member { name: text }
+            shape Member as act { name: text }
 
             shape Suspension { member: one Member }
 
@@ -1028,9 +1028,9 @@ class ComparisonDirectionTest {
     // ── the value a created record's field has at the moment it is created ──
 
     private val loanSpec = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
-        transient act Borrow {
+        act Borrow {
             member: one Member
             until: Date
         }

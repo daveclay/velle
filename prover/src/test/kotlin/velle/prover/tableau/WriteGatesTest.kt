@@ -66,16 +66,16 @@ class WriteGatesTest {
         shape IssuedInvoice = Invoice where isIssued {
             frozen total
         }
-        transient act Draw { total: integer }
+        act Draw { total: integer }
         rule ApplyDraw when Draw { Invoice from { total: total } }
-        transient act Issue { invoice: one Invoice }
+        act Issue { invoice: one Invoice }
         rule ApplyIssue when Issue { invoice.isIssued = true }
     """
 
     @Test
     fun `a rule that writes a frozen field of an issued invoice is caught as an error`() {
         val spec = inline(invoices + """
-            transient act Adjust { invoice: one Invoice
+            act Adjust { invoice: one Invoice
                 total: integer }
             rule ApplyAdjust when Adjust { invoice.total = total }
         """)
@@ -89,10 +89,10 @@ class WriteGatesTest {
     @Test
     fun `a rule that writes a frozen field only before the invoice is issued is quiet, and a field that is not frozen is not asked about`() {
         val spec = inline(invoices + """
-            transient act Adjust { invoice: one Invoice
+            act Adjust { invoice: one Invoice
                 total: integer }
             rule ApplyAdjust when (Adjust where not invoice.isIssued) { invoice.total = total }
-            transient act Annotate { invoice: one Invoice
+            act Annotate { invoice: one Invoice
                 note: text }
             rule ApplyAnnotate when Annotate { invoice.note = note }
         """)
@@ -110,11 +110,11 @@ class WriteGatesTest {
                 isIssued: boolean initially false
             }
             shape IssuedInvoice = Invoice where isIssued { frozen }
-            transient act Draw { total: integer }
+            act Draw { total: integer }
             rule ApplyDraw when Draw { Invoice from { total: total } }
-            transient act Issue { invoice: one Invoice }
+            act Issue { invoice: one Invoice }
             rule ApplyIssue when Issue { invoice.isIssued = true }
-            transient act Annotate { invoice: one Invoice
+            act Annotate { invoice: one Invoice
                 note: text }
             rule ApplyAnnotate when Annotate { invoice.note = note }
         """)

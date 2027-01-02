@@ -1,2 +1,2 @@
-act Item { key: text
+shape Item as act { key: text
   stem: text = key + "-" }

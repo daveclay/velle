@@ -168,9 +168,9 @@ class DeleteRuntimeTest {
         // bare `when leaving OpenTask` would never fire here — nothing flips
         // `done` — and is V3 (TriggerFamilyTest)
         val source = """
-            act Task { name: text, done: boolean initially false }
+            shape Task as act { name: text, done: boolean initially false }
             shape OpenTask = Task where not done
-            transient act Drop { task: one Task }
+            act Drop { task: one Task }
             rule ApplyDrop when Drop { delete task }
             rule LogDrop when deleted OpenTask {
                 ExitLog from { name: name }
@@ -191,7 +191,7 @@ class DeleteRuntimeTest {
     @Test
     fun `a scheduled prune deletes its own subjects and the guard stays quiet`() {
         val source = """
-            act Invoice { code: text, lastRemindedOn: Date? }
+            shape Invoice as act { code: text, lastRemindedOn: Date? }
             shape Reminder { invoice: one Invoice? initially required, sentOn: Date }
             rule RemindOverdue
                 when (Invoice where lastRemindedOn is none or lastRemindedOn <= today - 3 days)

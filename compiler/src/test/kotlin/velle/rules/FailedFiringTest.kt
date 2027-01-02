@@ -15,16 +15,16 @@ import kotlin.test.assertIs
 class FailedFiringTest {
 
     private val spec = """
-        act Entry {
+        shape Entry as act {
             key: text unique
         }
 
-        act Arrival {
+        shape Arrival as act {
             entry: one Entry
             at: DateTime
         }
 
-        act Audit {
+        shape Audit as act {
             entry: one Entry
         }
 

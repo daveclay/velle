@@ -1,19 +1,19 @@
 -- One part of an act sets an item's quantity, and another part of the same act copies the quantity.
-act Item {
+shape Item as act {
     quantity: integer
 }
 
-transient act Recount {
+act Recount {
     reason: text
 } with corrections, readings
 
-shape Correction {
+transient shape Correction {
     recount: one Recount
     item: one Item
     quantity: integer
 }
 
-shape Reading {
+transient shape Reading {
     recount: one Recount
     item: one Item
 }

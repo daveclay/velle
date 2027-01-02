@@ -27,11 +27,11 @@ class DomainsTest {
     // ── the deposit world (OQ40, solution 1 exercised) ───────────────────────
 
     private val deposits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Deposit {
+        shape Deposit as act {
             account: one Account
             amount: decimal
         }
@@ -79,7 +79,7 @@ class DomainsTest {
     // ── the transfer: a domain is a key set, not one key ─────────────────────
 
     private val transfers = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
@@ -88,7 +88,7 @@ class DomainsTest {
             amount: decimal
         }
 
-        act Transfer {
+        shape Transfer as act {
             source: one Account
             target: one Account
             amount: decimal
@@ -111,7 +111,7 @@ class DomainsTest {
     // ── uniqueness: the domain keys on a committed value ─────────────────────
 
     private val uniqueness = """
-        act Customer {
+        shape Customer as act {
             email: text
             name: text
         }
@@ -136,12 +136,12 @@ class DomainsTest {
     }
 
     private val bookings = """
-        act BookNow { slot: text }
+        shape BookNow as act { slot: text }
         shape Reservation { slot: text }
         never (Reservation where exists (Reservation as other where other.slot == this.slot and not (other == this)))
         rule ApplyBooking when BookNow { Reservation from { slot: slot } }
 
-        act Waitlist { slot: text }
+        shape Waitlist as act { slot: text }
         shape Unserved = Waitlist where not exists (Reservation where slot == this.slot)
         shape Nagged { waitlist: one Waitlist }
         rule NagWaitlist when (Unserved where not exists (Nagged where waitlist == this)) on Hourly { Nagged from { waitlist: this } }
@@ -166,8 +166,8 @@ class DomainsTest {
     @Test
     fun `a value copied through one of the act's references is sourced through that reference`() {
         val a = analysis("""
-            act Account { code: text }
-            act Register { account: one Account }
+            shape Account as act { code: text }
+            shape Register as act { account: one Account }
             shape Tag { code: text }
             never (Tag where exists (Tag as other where other.code == this.code and not (other == this)))
             rule MakeTag when Register { Tag from { code: account.code } }
@@ -179,7 +179,7 @@ class DomainsTest {
     @Test
     fun `a value the rule computes has no source - the runtime takes the shape's width`() {
         val a = analysis("""
-            act Register { name: text }
+            shape Register as act { name: text }
             shape Tag { code: text }
             never (Tag where exists (Tag as other where other.code == this.code and not (other == this)))
             rule MakeTag when Register { Tag from { code: "fixed" } }
@@ -191,11 +191,11 @@ class DomainsTest {
     // ── the lending cap: correlated scan collapses to the branch ─────────────
 
     private val branchCap = """
-        act Branch {
+        shape Branch as act {
             lendingCap: decimal
         }
 
-        act Loan {
+        shape Loan as act {
             branch: one Branch
             amount: decimal
             approved: boolean initially false
@@ -203,7 +203,7 @@ class DomainsTest {
 
         shape ApprovedLoan = Loan where approved == true
 
-        act ApproveLoan {
+        shape ApproveLoan as act {
             loan: one Loan
         }
 
@@ -229,11 +229,11 @@ class DomainsTest {
     // ── the institution-wide cap: honest widening, named read ────────────────
 
     private val institutionCap = """
-        act Institution {
+        shape Institution as act {
             lendingCap: decimal
         }
 
-        act Loan {
+        shape Loan as act {
             amount: decimal
             approved: boolean initially false
         }
@@ -246,17 +246,17 @@ class DomainsTest {
     // ── a reference typed with a union, to a field declared on a taken shape ──
 
     private val gallery = """
-        act Member { name: text }
+        shape Member as act { name: text }
 
         shape Contribution { author: one Member }
 
-        act Post is Contribution { body: text }
+        shape Post is Contribution as act { body: text }
 
-        act Photo is Contribution { caption: text }
+        shape Photo is Contribution as act { caption: text }
 
         shape Content = Post or Photo
 
-        act Comment {
+        shape Comment as act {
             target: one Content
             author: one Member
             body: text
@@ -319,11 +319,11 @@ class DomainsTest {
     // ── the cadence discharge: on a schedule, the width leaves the commits ───
 
     private fun complianceSpec(header: String) = """
-        act Institution {
+        shape Institution as act {
             alertThreshold: decimal
         }
 
-        act Loan {
+        shape Loan as act {
             amount: decimal
             approved: boolean initially false
         }
@@ -379,17 +379,17 @@ class DomainsTest {
         // whose guard reads that membership, even though no rule fires inside
         // the issuance envelope at all
         val src = """
-            act Invoice {
+            shape Invoice as act {
                 due: Date
             }
 
-            act Issuance {
+            shape Issuance as act {
                 invoice: one Invoice
             }
 
             shape IssuedInvoice = Invoice where exists Issuance for this
 
-            transient act ChangeDueDate {
+            act ChangeDueDate {
                 invoice: one Invoice
                 newDue: Date
             }
@@ -410,17 +410,17 @@ class DomainsTest {
     // ── body-side correlation: a reader in a rule body still keys the writer ─
 
     private val audits = """
-        act Account {
+        shape Account as act {
             balance: decimal initially 0
         }
 
-        act Transfer {
+        shape Transfer as act {
             source: one Account
             target: one Account
             amount: decimal
         }
 
-        act AuditRequest {
+        shape AuditRequest as act {
             account: one Account
         }
 

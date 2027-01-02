@@ -1,5 +1,5 @@
 -- A number of days declared an integer and computed as two dates subtracted, `returnedOn - dueOn`, which is a duration; the number of days in it is `days(returnedOn - dueOn)`.
-act Return {
+shape Return as act {
     dueOn: Date
     returnedOn: Date
     daysLate: integer = returnedOn - dueOn

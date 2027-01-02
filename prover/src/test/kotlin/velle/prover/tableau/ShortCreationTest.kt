@@ -24,7 +24,7 @@ class ShortCreationTest {
     }
 
     private val remind = """
-        act Task {
+        shape Task as act {
             title: text
         }
         shape Reminder {
@@ -50,7 +50,7 @@ class ShortCreationTest {
     @Test
     fun `a short creation that the condition does not wait for is not a guard, and the run confirms the example`() {
         val spec = """
-            act Task {
+            shape Task as act {
                 title: text
                 done: boolean initially false
             }
@@ -69,7 +69,7 @@ class ShortCreationTest {
     @Test
     fun `a short creation with a field of its own is read like the long form`() {
         val spec = """
-            act Task {
+            shape Task as act {
                 title: text
             }
             shape Reminder {
@@ -87,10 +87,10 @@ class ShortCreationTest {
     @Test
     fun `a short creation for a record that a link reaches fills the field for that record's shape`() {
         val spec = """
-            act Patient {
+            shape Patient as act {
                 name: text
             }
-            act Visit {
+            shape Visit as act {
                 patient: one Patient
             }
             shape Greeting {
@@ -105,7 +105,7 @@ class ShortCreationTest {
     }
 
     private val takingIn = """
-        act Task {
+        shape Task as act {
             title: text
         }
         shape Reminder {
@@ -143,7 +143,7 @@ class ShortCreationTest {
     @Test
     fun `two fields that take the record leave the short creation unread`() {
         val spec = """
-            act Task {
+            shape Task as act {
                 title: text
             }
             shape Link {

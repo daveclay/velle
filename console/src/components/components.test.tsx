@@ -119,7 +119,7 @@ describe('an act\'s form', () => {
     expect(sent[0].variables).toEqual({ input: { customer: '7', due: '2026-04-01' } });
   });
 
-  it('shows a refusal with the rejection\'s message, and a transient act as accepted with no record', async () => {
+  it('shows a refusal with the rejection\'s message, and an unstored act as accepted with no record', async () => {
     const refusing = fakeClient(() => ({ outcome: { accepted: false, ref: null, reason: 'never', rejection: { message: 'a customer has a name' } } }));
     render(<ActForm model={testModel} client={refusing.client} actName="SignUp" recordHref={recordHref} />);
     await userEvent.click(screen.getByText('Commit'));
@@ -129,7 +129,7 @@ describe('an act\'s form', () => {
     const accepting = fakeClient(() => ({ outcome: { accepted: true, ref: null, reason: null, rejection: null } }));
     render(<ActForm model={testModel} client={accepting.client} actName="SignUp" recordHref={recordHref} />);
     await userEvent.click(screen.getByText('Commit'));
-    expect(await screen.findByText('Accepted (no record: a transient act)')).toBeTruthy();
+    expect(await screen.findByText('Accepted (no record: the act is not stored)')).toBeTruthy();
   });
 
   it('does not commit JSON that does not parse', async () => {

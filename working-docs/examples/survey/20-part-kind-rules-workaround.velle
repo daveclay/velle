@@ -1,11 +1,11 @@
 -- The spelling that compiles today: a view per kind on the batch, walked by
 -- one rule over the batch.
-transient act Upload {
+act Upload {
     note: text
     createRows: many CreateRow = (CreateRow where upload == this)
     updateRows: many UpdateRow = (UpdateRow where upload == this)
 } with rows
-shape Row { upload: one Upload, ident: text }
+transient shape Row { upload: one Upload, ident: text }
 shape CreateRow is Row { newKey: text }
 shape UpdateRow is Row { key: text }
 shape Made { key: text }
