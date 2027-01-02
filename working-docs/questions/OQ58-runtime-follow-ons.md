@@ -27,7 +27,7 @@ shape ObservationCorrection {
     correctedOn: timestamp on create
 }
 
-act PlotObservation {
+shape PlotObservation as act {
     plot: one GreenhousePlot
     dayAfterTreatment: integer
     recordedSeverity: decimal
