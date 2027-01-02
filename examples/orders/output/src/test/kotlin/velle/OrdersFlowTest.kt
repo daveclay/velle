@@ -172,7 +172,6 @@ open class OrdersFlowTest {
         val lots = sys.stockLots().map { lot -> sys.read(lot) }
         assertEquals(setOf(40, 2), lots.map { lot -> lot.quantity }.toSet())
         assertEquals(setOf(prod), lots.map { lot -> lot.product }.toSet())
-        assertEquals(2, sys.read(sys.goodsInEntrys().single()).lotCount)
         assertEquals(listOf("Acme", "Acme"), sys.lotSources().map { source -> sys.read(source).supplier })
         assertTrue(OrdersSystem::class.java.methods.none { method -> method.name == "stockDeliverys" })
     }

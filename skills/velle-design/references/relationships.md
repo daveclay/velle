@@ -287,17 +287,12 @@ shape Product as act { name: text }
 act StockDelivery { supplier: text } with stockLots
 
 shape StockLot { delivery: one StockDelivery, product: one Product, quantity: integer }
-shape GoodsInEntry { supplier: text, lotCount: integer }
 
 never (StockDelivery where count(stockLots) == 0)
-
-rule BookStockIn when StockDelivery {
-    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
-}
 ```
 
 - `StockLot.delivery` is filled in when the delivery arrives and is never stored. Only a rule on the bare `StockLot`, at the commit, may read the field. Copy what is needed later.
-- The act still needs an answer: a rule or a `never`. Storing a part is not an answer.
+- The act needs no rule: storing the lots is its whole effect. The `never` rejects a delivery with no lots, which would have no effect. Without the `never`, the compiler reports an error.
 - A `StockLot` arrives only with a `StockDelivery`, so `StockLot` may not be an act, and no second act may name it in `with`.
 
 ## 6. One field for either of two shapes: `or`

@@ -9,9 +9,10 @@ import velle.proof.ProverVerdict
 // An unstored act exists only within its own commit's transaction — an
 // input to the state, not a member of it. V17 (isolation): nothing durable
 // or later may depend on it. V18 (totality): every act gets a response
-// — an act no rule answers would be ignored with no record it ever
-// arrived. The prover is asked whether an act can arrive that meets none of
-// the answers' conditions; only a proof that none can passes.
+// — an act with no effect would be ignored with no record it ever
+// arrived. The prover is asked whether an act can arrive that no rule runs
+// for, no `never` rejects, and no stored part comes with; only a proof that
+// none can passes.
 
 internal fun Validator.checkTransients() {
     if (model.transients.isEmpty()) return
@@ -20,7 +21,7 @@ internal fun Validator.checkTransients() {
     checkNoExpressionReadsTransient()
     checkNoRuleCreatesTransient()
     for (rule in model.rules.values) checkRuleOverTransientFiresAtCommit(rule)
-    checkEveryRequestAnswered()
+    checkEveryActHasAnEffect()
 }
 
 // ── V17: a transient shape arrives with an act ───────────────────────────
@@ -169,41 +170,67 @@ private fun Validator.checkRuleOverTransientFiresAtCommit(rule: RuleDecl) {
 
 // ── V18: every act gets a response ───────────────────────────────────
 //
-// Either a rule fires, or the boundary refuses. A `never` over the act is an
-// answer too: the refused configuration gets its response as the commit's
-// refusal, with nothing kept (Reference §4; §21).
+// Every act has an effect: a rule runs for it, a `never` rejects it with
+// nothing kept (Reference §4; §21), or a part that arrives with it is stored
+// (Reference §6), which is the whole effect as it is for a stored act.
 
-private fun Validator.checkEveryRequestAnswered() {
-    for (act in model.transients.filter { transient -> model.transientClosureOf[transient] == transient }) checkRequestAnswered(act)
+private fun Validator.checkEveryActHasAnEffect() {
+    for (act in model.transients.filter { transient -> model.transientClosureOf[transient] == transient }) checkActHasAnEffect(act)
 }
 
-private fun Validator.checkRequestAnswered(act: String) {
-    // a rule or `never` over a taken shape the act takes answers it too (Reference §9)
+private fun Validator.checkActHasAnEffect(act: String) {
+    // a rule or `never` over a taken shape the act takes covers the act too (Reference §9)
     val handlers = model.rules.values.filter { rule ->
         !rule.leaving && subjectScope(rule)?.let { subject -> act in model.basesOf(subject) } == true
     }
     val refusals = model.nevers.filter { never -> act in model.basesOfExpr(never.target) }
     if (handlers.any { rule -> isBareOver(act, rule.condition) } || refusals.any { never -> isBareOver(act, never.target) }) return
-    val answers = handlers.map { rule -> Condition.Membership(rule.condition) } +
-        refusals.map { never -> Condition.Membership(never.target) }
-    val verdict = ProverVerdict(act, conditions.coverEvery(act, answers))
+    val storedCollections = collectionsOfStoredParts(act)
+    val effects = handlers.map { rule -> rule.condition } + refusals.map { never -> never.target } +
+        storedCollections.map { collection -> RefName(act, where = NotExpr(isEmptyCollection(collection))) }
+    val verdict = ProverVerdict(act, conditions.coverEvery(act, effects.map { effect -> Condition.Membership(effect) }))
     if (verdict.checkAddsNothing) return
     if (verdict.couldNotTell) {
-        diagnostics.add(Diagnostic.notice("V18", "the compiler could not tell whether a rule or a 'never' answers every '$act', " +
-            "because ${verdict.notProvenInWords}. '$act' is not stored, so an act that nothing answers would be ignored with no " +
-            "record that it arrived (Reference §4)"))
+        diagnostics.add(Diagnostic.notice("V18", "the compiler could not tell whether every '$act' that arrives at runtime has " +
+            "${effectsInWords(storedCollections)}, because ${verdict.notProvenInWords}. '$act' is not stored, so one with none of these " +
+            "would be ignored with no record that the act arrived (Reference §4)"))
         return
     }
-    diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and an act is not stored, so an unanswered one " +
-        "would be ignored with no record that it arrived. Add a rule over '$act' with no condition, refuse the rest " +
-        "with 'never ($act where not P)' beside a rule on 'P', or write one rule whose reason is a conditional " +
+    diagnostics.add(Diagnostic("V18", "${withoutEffectInWords(act, verdict, storedCollections)}. '$act' is not stored, so this one would be " +
+        "ignored with no record that the act arrived. ${rejectingNoStoredParts(act, storedCollections)} a rule over '$act' with no condition, " +
+        "reject the rest with 'never ($act where not P)' beside a rule on 'P', or write one rule whose reason is a conditional " +
         "value (Reference §4)"))
 }
 
-/** "an Act with outcome \"error\" can arrive that no rule or 'never' answers", or why the compiler cannot prove none can. */
-private fun unansweredInWords(act: String, verdict: ProverVerdict): String {
-    verdict.exampleInWords?.let { example -> return "$example can arrive that no rule or 'never' answers" }
-    return "the compiler cannot prove that a rule or a 'never' answers every '$act', because ${verdict.notProvenInWords}"
+/** The collections of parts that arrive with [act] and are stored, whatever kind each part is (Reference §6). */
+private fun Validator.collectionsOfStoredParts(act: String): List<String> =
+    model.closures[act].orEmpty()
+        .filter { edge -> !edge.byValue && model.basesOf(edge.partShape).all { part -> model.shapes[part]?.transient == false } }
+        .map { edge -> edge.prop }
+
+/** `count(this.collection) == 0` */
+private fun isEmptyCollection(collection: String): Expr =
+    Binary("==", AggCall("count", CollectionExpr(listOf(Binding(PathExpr("this", listOf(Seg(collection, viaQdot = false))))))), IntLit(0))
+
+private fun effectsInWords(storedCollections: List<String>): String =
+    if (storedCollections.isEmpty()) "a rule that runs for the act or a 'never' that rejects the act"
+    else "a rule that runs for the act, a 'never' that rejects the act, or a stored part"
+
+/** "an Act with outcome \"error\" can arrive at runtime with no rule ...", or why the compiler cannot prove none can. */
+private fun withoutEffectInWords(act: String, verdict: ProverVerdict, storedCollections: List<String>): String {
+    val orStoredPart = if (storedCollections.isEmpty()) "" else ", and with no stored part"
+    verdict.exampleInWords?.let { example ->
+        return "$example can arrive at runtime with no rule that runs for the act and no 'never' that rejects the act$orStoredPart"
+    }
+    return "the compiler cannot prove that every '$act' that arrives at runtime has ${effectsInWords(storedCollections)}, " +
+        "because ${verdict.notProvenInWords}"
+}
+
+/** The start of the advice, up to its verb: how to reject an act that brings no stored part, when the act has any. */
+private fun rejectingNoStoredParts(act: String, storedCollections: List<String>): String {
+    if (storedCollections.isEmpty()) return "Add"
+    val noParts = storedCollections.joinToString(" and ") { collection -> "count($collection) == 0" }
+    return "Reject an act that brings no stored part with 'never ($act where $noParts)'. Or add"
 }
 
 /** [condition] is the bare [act], or a bare shape it takes, with no `where`. */

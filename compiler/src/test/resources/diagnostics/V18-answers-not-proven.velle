@@ -1,4 +1,4 @@
--- An act that is not stored answered by two rules, one over a sum and one over a count, which the compiler does not work out.
+-- An act that is not stored with two rules, one over a sum and one over a count, which the compiler does not work out.
 shape Account as act { name: text }
 shape Deposit as act { account: one Account, amount: decimal }
 act Withdraw { account: one Account, amount: decimal }

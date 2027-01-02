@@ -51,7 +51,7 @@ class Givens(private val sys: OrdersSystem) : RequiredGivens {
         ))
     }
 
-    override fun stockDelivery() {
+    private fun stockDelivery() {
         sys.commit(NewProduct("SKU-D", unitPrice = 10))
         sys.commit(NewStockDelivery(
             supplier = "Acme",

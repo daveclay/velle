@@ -1,4 +1,4 @@
--- An act that is not stored carrying a field of a type declared by its words, with one of the words answered by no rule or `never`.
+-- An act that is not stored carrying a field of a type declared by its words, with no rule or `never` for one of the words.
 Outcome is one of "approved", "declined", "error"
 
 shape Entry {

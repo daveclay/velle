@@ -332,11 +332,6 @@ shape StockLot {
     receivedOn: timestamp on create
 }
 
-shape GoodsInEntry {
-    supplier: text
-    lotCount: integer
-}
-
 shape LotSource {
     lot: one StockLot
     supplier: text
@@ -344,21 +339,17 @@ shape LotSource {
 
 never (StockDelivery where count(stockLots) == 0)
 
-rule BookStockIn when StockDelivery {
-    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
-}
-
 rule NoteLotSource when StockLot {
     LotSource from { lot: this, supplier: delivery.supplier }
 }
 ```
 
 - `act StockDelivery ... with stockLots` says that the lots arrive with the delivery. The delivery is never stored.
-- `shape StockLot` has no `transient` in front of it, so each lot is stored. A refused delivery stores no lot.
+- `shape StockLot` has no `transient` in front of it, so each lot is stored. A rejected delivery stores no lot.
 - `StockLot.delivery: one StockDelivery` points back at the act. Velle fills the field in. The field is never stored, because the delivery is gone once it has been handled.
-- `never (StockDelivery where count(stockLots) == 0)` refuses a delivery that brings nothing.
-- `rule BookStockIn when StockDelivery` answers the act, as some rule or `never` must for every act ([§4](Reference-04-State-and-commits#acts-that-are-not-stored-act)). Storing a part is not an answer.
-- `rule NoteLotSource when StockLot` fires once for each lot, while the delivery is being handled, so `delivery.supplier` can be read there. Copy what you need later, as this rule does.
+- No rule runs for `StockDelivery` itself. Storing the lots is its whole effect, just as storing the record is the whole effect of a `shape ... as act`.
+- `never (StockDelivery where count(stockLots) == 0)` rejects a delivery that brings no lots. Such a delivery would have no effect and leave no trace, so without this line the compiler reports an error ([§4](Reference-04-State-and-commits#acts-that-are-not-stored-act)).
+- `rule NoteLotSource when StockLot` fires once for each lot, while the delivery is being handled, so `delivery.supplier` can be read there. Copy what you need later, as this rule does. A field of the act that no rule copies is lost, and the compiler does not say so.
 
 The compiler rejects a read of `delivery` anywhere else: in a refinement or a `never` over `StockLot`, in a rule that runs `after commit` or when a lot is deleted, or through a reference from another record ([checks.md, V37](checks#v37--transient-fields-of-a-stored-act)). To refuse a delivery for what one of its lots says, write the `never` over the act, as in `never (StockDelivery where exists (stockLots where quantity <= 0))`.
 

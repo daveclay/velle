@@ -140,9 +140,9 @@ never (Order where length(cardNumber) < 12)
 - `CorrectEmail` is not kept: once the customer's email is corrected, nothing needs the act. `Order` is kept, because the order is the record the business keeps. Choose `shape ... as act` only for such a record, or when a condition reads the record later, as `not exists Cancellation for this` does. Otherwise write `act`.
 - `transient cardNumber: text` on a stored act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
 
-**Every `act` gets an answer.** An act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
+**Every `act` has an effect.** An act with no effect would vanish without trace, so the compiler reports an error when one could arrive at runtime. A rule runs for the act, a `never` rejects the act, or a part that arrives with the act is stored ([relationships.md](relationships.md) §5). One rule or `never` over the bare act covers every act. So do conditions that between them hold for every act, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one condition per word of a field of fixed words (§4). When an act with no effect can arrive, the compiler names one, with its field values.
 
-**Refused.** An act that is not stored answered only in part:
+**Refused.** An act that is not stored, with a rule for only some of the acts that can arrive:
 
 ```velle refused
 shape Invoice as act { total: decimal }
@@ -154,7 +154,7 @@ rule RecordPayment when (SubmitPayment where amount > 0) {
 }
 ```
 
-> [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
+> [V18] a SubmitPayment with amount 0 can arrive at runtime with no rule that runs for the act and no 'never' that rejects the act. 'SubmitPayment' is not stored, so this one would be ignored with no record that the act arrived. Add a rule over 'SubmitPayment' with no condition, reject the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [constraints.md](constraints.md).
 
