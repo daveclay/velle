@@ -1,10 +1,10 @@
 # OQ334 — When a record enters a rule's condition again, should the rule fire again?
 
-**Status:** opened 2026-12-18 from a chat about Reference §11, "When a rule fires again". Needs Dave's decision: D1 to D5 await him.
+**Status:** opened 2026-12-18 from a chat about Reference §11, "When a rule fires again". Brought up to date on 2027-01-02, after OQ60 and OQ333. Needs Dave's decision: D1 to D5 await him.
 
 **In plain terms:** A rule reacts when something becomes true, such as "the invoice is overdue". When the invoice stops being overdue and then becomes overdue again, the system sometimes reacts a second time and sometimes does not. Which one happens depends on details the business never chose, such as whether the rule runs at once or on a daily timer. This OQ decides what "react once" means, so that later decisions do not contradict each other.
 
-**See:** Reference §11, "When a rule fires again", for what Velle does today, case by case. Reference §18, "Once per what", for the guards that decide what "once" means. Reference §20, "Counting and timing the episodes", for the episode pattern. `checks.md` V2, V16, V25, V38, and A4, the checks that refuse or warn about a second firing. OQ60, which asks whether acts should be transient by default and bears on D5.
+**See:** Reference §11, "When a rule fires again", for what Velle does today, case by case. Reference §18, "Once per what", for the guards that decide what "once" means. Reference §20, "Counting and timing the episodes", for the episode pattern. `checks.md` V2, V16, V25, V38, and A4, the checks that refuse or warn about a second firing. OQ60 in the settled table of `working-docs/QUESTIONS.md`, which decided that an `act` is never stored. OQ335, whose list of the prover's findings leaves the endless loop to D4.
 
 ---
 
@@ -19,7 +19,7 @@ A rule's condition is a refinement, such as `Delinquent = Member where balance <
 Every claim below is pinned by a test.
 
 - `compiler/src/test/kotlin/velle/rules/RuleFiresAgainTest.kt` (on `main`) pins each case in Reference §11: a body that changes its own record does not fire the rule again, re-entry fires the rule again, a chain of rules fires each rule once, a scheduled rule with no guard fires at every tick, a guarded scheduled rule fires once, and the refusals V2 and V16.
-- `compiler/src/test/kotlin/velle/rules/ReEntryProbeTest.kt` (on the branch `oq334`) pins two cases for this OQ. The first case is that re-entry fires a rule `on commit` again, but does not fire a guarded rule on a schedule again. The second case is that a record that leaves and enters again *within one request* fires the rule twice.
+- `compiler/src/test/kotlin/velle/rules/ReEntryProbeTest.kt` (on the branch `oq334`) pins two cases for this OQ. The first case is that re-entry fires a rule `on commit` again, but does not fire a guarded rule on a schedule again. The second case is that a record that leaves and enters again *while one act is handled* fires the rule twice.
 
 ### Where the current choices pull against each other
 
@@ -27,26 +27,26 @@ Every claim below is pinned by a test.
 
 This matters most when an author is *forced* to change the trigger. A rule that makes an outside call, such as sending an email, must run `after commit` with a guard and a backup schedule (V4). Moving a rule from `on commit` to `after commit, Hourly` with the usual guard quietly changes the rule from once per episode to once per record, ever.
 
-**Tension 2. Entry is counted at each commit inside a request.** Within one request, a cascade of rules can take a record out of a condition and put the record back. The rule over that condition then fires twice for one request. `ReEntryProbeTest`, "a record that leaves and re-enters within one transaction fires the rule twice", shows one `Account` committed with a balance of -5 getting two `DelinquencyFlag` records. V38 refuses this only when a `never` would be broken. A product owner who compares the state before the request and after the request sees one delinquent account and no second event.
+**Tension 2. Entry is counted at each commit while one act is handled.** While one act is handled, a cascade of rules can take a record out of a condition and put the record back. The rule over that condition then fires twice for one act. `ReEntryProbeTest`, "a record that leaves and re-enters within one transaction fires the rule twice", shows one `Account` committed with a balance of -5 getting two `DelinquencyFlag` records. V38 refuses this only when a `never` would be broken. A product owner who compares the state before the act and after the act sees one delinquent account and no second event.
 
 **Tension 3. The only record of "already handled" is the guard's data.** Velle keeps no hidden list of firings (Reference §18). So the shape of the guard is the only place the author says whether "once" means once per record or once per episode. Nothing in the header says which one the author meant, and the compiler cannot tell an author who wanted once per record ever from an author who forgot about the second episode.
 
 **Tension 4. Some rules generate their own triggers.** A rule's body can create a new record that meets the rule's own condition, as `FollowUp` does in Reference §11. Velle has no loop, so a rule like this *is* a loop, and the loop stops only because of what the data says. Today V16 refuses some of these rules (`Copy`), accepts some that never end (`FollowUp`, stopped by the runtime at a depth of 500), and refuses some that do end (the `Reply` and `ReReply` example). The fix to V16 belongs to Dave's separate validator project and is not built here. D4 decides what that validator should accept.
 
-**Tension 5. A rule over a stored act can fire more than once per act.** Reference §11 says "a rule on an act fires once per act". That holds for `when CorrectEmail`. The statement does not hold for a rule over a refinement of a stored act, because the refinement is evaluated again whenever the data the refinement reads changes, so the act can drift out and back in (A4; `examples/partition-drift/partition_drift.velle`). A4 only warns. A `transient act` decides the refinement once, at the act's own commit.
+**Tension 5. A rule over a stored record that an outsider creates can fire more than once for the record.** An `act` is never stored since OQ60, so a rule over an `act` fires once and the question cannot come up. A `shape X as act` is stored, and a refinement of a stored record is worked out again whenever the data that the refinement reads changes. So the record can leave the refinement and come back (A4; `examples/partition-drift/partition_drift.velle`). A4 only warns.
 
 **Tension 6. Re-entry caused by a delete is refused as a special case.** V25 refuses a delete of the record a guard waits for, because the delete would fire the guarded rule again. That rule follows from "record the reversal as data", but V25 settles one way a record can enter again, not the question in general.
 
 ## 2. What to decide
 
-### D1. Does a rule fire at most once for a record within one request?
+### D1. Does a rule fire at most once for a record while one act is handled?
 
-The question: when a cascade inside one request takes a record out of a rule's condition and puts the record back, should the rule fire a second time?
+The question: when a cascade while one act is handled takes a record out of a rule's condition and puts the record back, should the rule fire a second time?
 
 The case, from `ReEntryProbeTest.kt`, "a record that leaves and re-enters within one transaction fires the rule twice":
 
 ```
-act Account {                                   -- the request: committing an account
+shape Account as act {                                   -- a stored record
     balance: decimal                            -- the committer supplies the balance
     recharged: boolean initially false          -- set once by Recharge
 }
@@ -68,23 +68,23 @@ rule Recharge when (Zeroed where not recharged) {   -- fires at entry into Zeroe
 }
 
 rule Flag when Delinquent {                     -- fires at each entry into Delinquent
-    DelinquencyFlag from { account: this }      -- today: two flags from one request
+    DelinquencyFlag from { account: this }      -- today: two flags from one act
 }
 ```
 
 The options:
 
 - **A. Keep today's rule.** Each entry at each commit is an occurrence, so `Flag` fires twice.
-- **B. Count only the net change of the request.** A rule fires for a record when the record is in the condition at the end of the request and was not in the condition at the start. `Flag` fires once.
-- **C. Fire at most once per rule and record in one request.** The first entry fires the rule. A later entry of the same record into the same rule's condition, in the same request, does not. `Flag` fires once.
+- **B. Count only the net change that the act made.** A rule fires for a record when the record is in the condition once the act has been handled and was not in the condition at the start. `Flag` fires once.
+- **C. Fire at most once per rule and record while one act is handled.** The first entry fires the rule. A later entry of the same record into the same rule's condition, while the same act is handled, does not. `Flag` fires once.
 
-Recommendation: C. Option B breaks rules over a `transient act`, because a transient act is gone at the end of its request and would never count as entered. Option C keeps every cascade working, because each record still fires each rule at the moment the record first enters.
+Recommendation: C. Option B breaks every rule over an `act`, because an `act` is gone once the act has been handled and would never count as entered. Option C keeps every cascade working, because each record still fires each rule at the moment the record first enters.
 
 **If we do C**
-- Pro: a request becomes one occurrence, which is what a product owner sees. This leans on the principle that the state changes only when something external happens: one request is one external event.
+- Pro: an act becomes one occurrence, which is what a product owner sees. This leans on the principle that the state changes only when something external happens: one act is one external event.
 - Pro: the class of mistakes V38 catches cannot be written at all. A design in which a wrong state cannot be represented beats one in which the wrong state is checked.
-- Con: a spec that really means two occurrences inside one request can no longer say so. No example under `examples/` does this today, but the search has to be run before the build.
-- Con: the runtime must remember, for the length of one request, which rule fired for which record. That memory lives only inside the request and is gone when the request ends, so the memory is not the hidden list of firings that Reference §18 rules out.
+- Con: a spec that really means two occurrences while one act is handled can no longer say so. No example under `examples/` does this today, but the search has to be run before the build.
+- Con: the runtime must remember, while one act is handled, which rule fired for which record. That memory is gone once the act has been handled, so the memory is not the hidden list of firings that Reference §18 rules out.
 
 **If we don't**
 - Pro: the rule stays simple: one entry, one firing.
@@ -105,7 +105,7 @@ The question: should a rule on a schedule keep firing for every current member a
 The case, from `ReEntryProbeTest.kt`, "on re-entry the rule on commit fires again and the guarded rule on a schedule does not":
 
 ```
-act Invoice {
+shape Invoice as act {
     due: Date
     paid: boolean initially false
 }
@@ -167,7 +167,7 @@ Recommendation: B. The meaning of the spec is defined, but the author may not ha
 
 **If we do B**
 - Pro: the change from `on commit` to `after commit` stops changing the meaning of a rule without anyone noticing.
-- Con: the compiler must work out whether a record can leave the rest of the condition and come back. That question goes to the solver, or to Dave's separate validator.
+- Con: the compiler must work out whether a record can leave the rest of the condition and come back. The prover would have to answer that question.
 - Con: an author who meant "once ever" has to write a spelling that says so.
 
 **If we don't**
@@ -187,7 +187,7 @@ The question: should Velle accept a rule, or a loop of rules, that keeps creatin
 The case, from `RuleFiresAgainTest.kt`, "a loop that keeps creating new records is stopped and nothing it wrote is kept":
 
 ```
-act Task {
+shape Task as act {
     title: text
     previous: one Task?                         -- the task this one follows
 }
@@ -204,12 +204,12 @@ A business does want things that come one after another, such as a subscription 
 The options:
 
 - **A. Refuse every loop through new records.** Things that come one after another are created on a schedule, one per tick, so time ends the loop. The validator refuses `FollowUp`, which today passes V16.
-- **B. Accept a loop when the validator can prove the loop ends.** The validator needs a quantity that each turn of the loop makes smaller, such as the days left in a contract. That proof belongs to Dave's separate validator.
+- **B. Accept a loop when the validator can prove the loop ends.** The validator needs a quantity that each turn of the loop makes smaller, such as the days left in a contract. The prover cannot do that proof today.
 
 Recommendation: A. The loop in option A is driven by something external, a tick, which fits the principle that the state changes only when something external happens. Option A also matches what V16 already does for the `Reply` and `ReReply` example, which the compiler refuses although the data would end the loop.
 
 **If we do A**
-- Pro: no spec can loop without end inside one request, and the limit of 500 nested commits stops being something an author could reach.
+- Pro: no spec can loop without end while one act is handled, and the limit of 500 nested commits stops being something an author could reach.
 - Con: a series that should be created all at once, such as the twelve monthly periods of a yearly plan, needs another spelling. Creating twelve records with `for each` over a list (Reference §14) may serve. This needs checking against `examples/` before the build.
 
 **If we do B**
@@ -218,35 +218,36 @@ Recommendation: A. The loop in option A is driven by something external, a tick,
 
 #### Proposed changes
 
-- Dave's separate validator project: the loop check refuses a loop through new records. No change in this repository's compiler.
-- `wiki/Reference/Reference-11-rule-when-on.md`, "When a rule fires again": the last example moves from "stopped while the system runs" to refused, once the new validator replaces Z3.
+- `compiler/` and `prover/`, check V16 (rules that set each other off without end): the compiler refuses a loop through new records. The prover already finds such a loop (`prover/src/test/kotlin/velle/prover/tableau/CreatesIntoTest.kt`, "9 the endless follow-up example still creates into its own condition"), and no check uses the finding yet. OQ335 lists the finding and leaves the decision here.
+- `wiki/Reference/Reference-11-rule-when-on.md`, "When a rule fires again": the last example moves from "stopped while the system runs" to refused.
 - `wiki/Reference/Reference-17-Schedule-triggers.md`: an example of a series created one record per tick.
 
-### D5. Does a rule over a stored act fire at most once per act?
+### D5. May a rule over a stored record that an outsider creates fire again when the record drifts back into the condition?
 
-The question: should a rule over a refinement of a stored act fire again when the act drifts out of the refinement and back in?
+Should a rule over a refinement of a `shape X as act` fire again when the record leaves the refinement and later comes back?
 
-The case is `examples/partition-drift/partition_drift.velle`, where a request applied long ago drifts into the refused side when its invoice is later issued (Reference §4, "Why a request would be transient").
+The case is `examples/partition-drift/partition_drift.velle`, where a record that was applied long ago drifts to the refused side when its invoice is later issued.
+
+OQ60 made this question smaller. An author who wants the decision made once writes `act`, which is never stored and is decided when the act arrives. Only a `shape X as act` can drift.
 
 The options:
 
-- **A. Keep today's rule.** The rule fires at each drift, and A4 warns.
-- **B. Decide a stored act's refinements for firing once, at the act's own commit, as a transient act already does.** A read would still show where the act stands now. A rule would fire only for where the act stood at its commit.
-- **C. Make acts transient by default.** This is OQ60's question and is answered there.
+- **A. Keep today's rule.** The rule fires each time the record enters, and A4 warns.
+- **B. Decide the refinement once for firing, when the record is created.** A read would still show where the record stands now.
 
-Recommendation: A for now, with the sentence in Reference §11 corrected. Option B makes what a read shows and what a rule reacted to disagree, which is a contradiction of its own. Option C is OQ60's to decide, and D5 should follow OQ60 rather than decide OQ60 here. If D1 is decided as C, the warning A4 still matters, because drift happens across requests and not within one.
+The recommendation is A. The author now has a plain way to ask for "once", and option B would make a refinement mean one thing to a read and another thing to a rule.
 
 **If we keep A**
-- Pro: one meaning of a refinement for both reading and firing.
-- Con: a rule over a stored act can fire again years later. The author depends on reading A4.
+- Pro: a refinement has one meaning, for reading and for firing.
+- Con: a rule over such a record can fire again years later, and the author depends on reading A4.
 
 **If we do B**
-- Pro: a rule on an act reacts once per act, whatever happens later.
-- Con: a refinement means one thing to a read and another thing to a rule.
+- Pro: a rule reacts once per record, whatever happens later.
+- Con: what a read shows and what a rule reacted to can disagree.
 
 #### Proposed changes
 
-- `wiki/Reference/Reference-11-rule-when-on.md`, "Entering and leaving happen at a commit": "A rule on an act fires once per act" is narrowed to a rule whose condition is the act itself or a transient act's refinement, with a link to A4.
+- `wiki/Reference/Reference-11-rule-when-on.md`: where the page says how often a rule on an act fires, the page says the same of a `shape X as act` only for the record's creation, with a link to A4.
 
 ## 3. The build
 
@@ -254,5 +255,5 @@ Written once every decision above is decided.
 
 ## 4. Work items
 
-- [ ] Search `examples/` for a spec that means two occurrences of one record within one request, before D1 is built.
+- [ ] Search `examples/` for a spec that means two occurrences of one record while one act is handled, before D1 is built.
 - [ ] Search `examples/` for a series created by a loop through new records, before D4 is decided.
