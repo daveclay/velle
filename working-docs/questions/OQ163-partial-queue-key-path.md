@@ -22,7 +22,7 @@ The spec in `PartialKeyPathProbeTest.kt` shows both:
 ```velle
 shape Region { name: text  flagged: boolean }        -- a record a rule writes through two hops
 shape Account { region: one Region? }                -- the optional middle hop: an account may have no region
-act Charge { account: one Account }                  -- an act whose rule reaches the region through its account
+shape Charge as act { account: one Account }         -- an act whose rule reaches the region through its account
 shape Invoice { account: one Account  overdue: boolean }   -- the record a schedule sweeps
 
 -- an act's rule: the compiler derives the routes [account] and [account, region] for Charge
