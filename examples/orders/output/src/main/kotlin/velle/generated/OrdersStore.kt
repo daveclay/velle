@@ -117,13 +117,6 @@ data class StockLotRow(
     val receivedOn: Instant,
 )
 
-/** One stored GoodsInEntry row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class GoodsInEntryRow(
-    val key: StoreKey,
-    val supplier: String,
-    val lotCount: Int,
-)
-
 /** One stored LotSource row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class LotSourceRow(
     val key: StoreKey,
@@ -160,7 +153,6 @@ interface OrdersStore {
     fun catalogueLines(keys: List<StoreKey>): List<CatalogueLineRow>
     fun priceRecords(keys: List<StoreKey>): List<PriceRecordRow>
     fun stockLots(keys: List<StoreKey>): List<StockLotRow>
-    fun goodsInEntrys(keys: List<StoreKey>): List<GoodsInEntryRow>
     fun lotSources(keys: List<StoreKey>): List<LotSourceRow>
 
     // ── scan floor: all rows of a shape ──
@@ -178,7 +170,6 @@ interface OrdersStore {
     fun allCatalogueLines(): List<CatalogueLineRow>
     fun allPriceRecords(): List<PriceRecordRow>
     fun allStockLots(): List<StockLotRow>
-    fun allGoodsInEntrys(): List<GoodsInEntryRow>
     fun allLotSources(): List<LotSourceRow>
 
     // ── join reads: rows referencing any of `targets` through a to-one field, each row once ──
@@ -221,7 +212,6 @@ fun OrdersStore.quoteLine(key: StoreKey): QuoteLineRow? = quoteLines(listOf(key)
 fun OrdersStore.catalogueLine(key: StoreKey): CatalogueLineRow? = catalogueLines(listOf(key)).firstOrNull()
 fun OrdersStore.priceRecord(key: StoreKey): PriceRecordRow? = priceRecords(listOf(key)).firstOrNull()
 fun OrdersStore.stockLot(key: StoreKey): StockLotRow? = stockLots(listOf(key)).firstOrNull()
-fun OrdersStore.goodsInEntry(key: StoreKey): GoodsInEntryRow? = goodsInEntrys(listOf(key)).firstOrNull()
 fun OrdersStore.lotSource(key: StoreKey): LotSourceRow? = lotSources(listOf(key)).firstOrNull()
 fun OrdersStore.ordersByCustomer(target: Ref.Persisted): List<OrderRow> =
     ordersByCustomers(listOf(target))
@@ -282,7 +272,6 @@ open class OrdersStoreOverGeneric(
     override fun catalogueLines(keys: List<StoreKey>): List<CatalogueLineRow> = backend.fetchByKeys("CatalogueLine", keys).map { it.toCatalogueLineRow() }
     override fun priceRecords(keys: List<StoreKey>): List<PriceRecordRow> = backend.fetchByKeys("PriceRecord", keys).map { it.toPriceRecordRow() }
     override fun stockLots(keys: List<StoreKey>): List<StockLotRow> = backend.fetchByKeys("StockLot", keys).map { it.toStockLotRow() }
-    override fun goodsInEntrys(keys: List<StoreKey>): List<GoodsInEntryRow> = backend.fetchByKeys("GoodsInEntry", keys).map { it.toGoodsInEntryRow() }
     override fun lotSources(keys: List<StoreKey>): List<LotSourceRow> = backend.fetchByKeys("LotSource", keys).map { it.toLotSourceRow() }
 
     override fun allCustomers(): List<CustomerRow> = backend.fetchAll("Customer").map { it.toCustomerRow() }
@@ -299,7 +288,6 @@ open class OrdersStoreOverGeneric(
     override fun allCatalogueLines(): List<CatalogueLineRow> = backend.fetchAll("CatalogueLine").map { it.toCatalogueLineRow() }
     override fun allPriceRecords(): List<PriceRecordRow> = backend.fetchAll("PriceRecord").map { it.toPriceRecordRow() }
     override fun allStockLots(): List<StockLotRow> = backend.fetchAll("StockLot").map { it.toStockLotRow() }
-    override fun allGoodsInEntrys(): List<GoodsInEntryRow> = backend.fetchAll("GoodsInEntry").map { it.toGoodsInEntryRow() }
     override fun allLotSources(): List<LotSourceRow> = backend.fetchAll("LotSource").map { it.toLotSourceRow() }
 
     override fun ordersByCustomers(targets: List<Ref.Persisted>): List<OrderRow> =
@@ -362,7 +350,6 @@ class OrdersStoreResolver(
         "CatalogueLine" -> store.catalogueLines(keys).map { it.toRow() }
         "PriceRecord" -> store.priceRecords(keys).map { it.toRow() }
         "StockLot" -> store.stockLots(keys).map { it.toRow() }
-        "GoodsInEntry" -> store.goodsInEntrys(keys).map { it.toRow() }
         "LotSource" -> store.lotSources(keys).map { it.toRow() }
         else -> emptyList()
     }
@@ -382,7 +369,6 @@ class OrdersStoreResolver(
         "CatalogueLine" -> store.allCatalogueLines().map { it.toRow() }
         "PriceRecord" -> store.allPriceRecords().map { it.toRow() }
         "StockLot" -> store.allStockLots().map { it.toRow() }
-        "GoodsInEntry" -> store.allGoodsInEntrys().map { it.toRow() }
         "LotSource" -> store.allLotSources().map { it.toRow() }
         else -> emptyList()
     }
@@ -583,17 +569,6 @@ fun StockLotRow.toRow(): Row = Row("StockLot", key, buildMap {
     put("product", product)
     put("quantity", quantity)
     put("receivedOn", receivedOn)
-})
-
-fun Row.toGoodsInEntryRow(): GoodsInEntryRow = GoodsInEntryRow(
-    key = key,
-    supplier = fields["supplier"] as String,
-    lotCount = (fields["lotCount"] as Number).toInt(),
-)
-
-fun GoodsInEntryRow.toRow(): Row = Row("GoodsInEntry", key, buildMap {
-    put("supplier", supplier)
-    put("lotCount", lotCount)
 })
 
 fun Row.toLotSourceRow(): LotSourceRow = LotSourceRow(

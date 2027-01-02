@@ -7,20 +7,8 @@ import velle.generated.*
 import velle.generated.orders.*
 
 /**
- * rule BookStockIn when StockDelivery {
- *     GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
- * }
- *
  * never (StockDelivery where count(stockLots) == 0)
  *
  */
 class StockDeliverySpec : SpecSupport() {
-
-    @Test
-    fun `BookStockIn - a new StockDelivery produces a GoodsInEntry`() {
-        val beforeGoodsInEntry = count("GoodsInEntry")
-        // given: a 'StockDelivery' committed entering 'StockDelivery' — the act is not stored
-        givens.stockDelivery()
-        assertEquals(beforeGoodsInEntry + 1, count("GoodsInEntry"), "rule BookStockIn: one 'GoodsInEntry' per firing")
-    }
 }

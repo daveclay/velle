@@ -73,7 +73,6 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
     fun catalogueLines(): List<CatalogueLine> = all("CatalogueLine") { materializeCatalogueLine(it) }
     fun priceRecords(): List<PriceRecord> = all("PriceRecord") { materializePriceRecord(it) }
     fun stockLots(): List<StockLot> = all("StockLot") { materializeStockLot(it) }
-    fun goodsInEntrys(): List<GoodsInEntry> = all("GoodsInEntry") { materializeGoodsInEntry(it) }
     fun lotSources(): List<LotSource> = all("LotSource") { materializeLotSource(it) }
     fun productInFamilys(): List<ProductInFamily> = all("ProductInFamily") { materializeProductInFamily(it) }
     fun productOfFamilys(): List<ProductOfFamily> = all("ProductOfFamily") { materializeProductOfFamily(it) }
@@ -153,11 +152,6 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         fun stockLot(key: StoreKey): StockLot = byKey("StockLot", key)
         fun stockLot(key: Long): StockLot = stockLot(StoreKey(key))
 
-        val goodsInEntrys: GoodsInEntryQuery get() = query("GoodsInEntry", GoodsInEntryFields()) { materializeGoodsInEntry(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun goodsInEntry(key: StoreKey): GoodsInEntry = byKey("GoodsInEntry", key)
-        fun goodsInEntry(key: Long): GoodsInEntry = goodsInEntry(StoreKey(key))
-
         val lotSources: LotSourceQuery get() = query("LotSource", LotSourceFields()) { materializeLotSource(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun lotSource(key: StoreKey): LotSource = byKey("LotSource", key)
@@ -188,7 +182,6 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         "CatalogueLine" -> materializeCatalogueLine(id)
         "PriceRecord" -> materializePriceRecord(id)
         "StockLot" -> materializeStockLot(id)
-        "GoodsInEntry" -> materializeGoodsInEntry(id)
         "LotSource" -> materializeLotSource(id)
         else -> throw IllegalStateException("no model object for '$shape'")
     }
@@ -297,12 +290,6 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         quantity = (system.get(id, "quantity") as BigDecimal).intValueExact(),
         receivedOn = system.get(id, "receivedOn") as Instant,
         lotSources = (system.get(id, "lotSources") as List<*>).map { system.refFor(it as Long) },
-    )
-
-    private fun materializeGoodsInEntry(id: Long): GoodsInEntry = GoodsInEntry(
-        key = system.refFor(id).key,
-        supplier = system.get(id, "supplier") as String,
-        lotCount = (system.get(id, "lotCount") as BigDecimal).intValueExact(),
     )
 
     private fun materializeLotSource(id: Long): LotSource = LotSource(
@@ -561,9 +548,8 @@ rule RecordPriceChange when PriceChange {
 }
 
 -- A supplier's delivery: the lots of stock that arrive are kept, and the
--- delivery that brought them is not. What the shop wants afterwards is the
--- stock, and a line in the goods-in book for each delivery
--- (Reference §6, "Parts that are stored when the act is not").
+-- delivery that brought them is not. Storing the lots is all that a delivery
+-- does, so no rule runs for the delivery itself (Reference §6, "Parts that are stored when the act is not").
 act StockDelivery {
     supplier: text
 } with stockLots
@@ -576,22 +562,14 @@ shape StockLot {
     receivedOn: timestamp on create
 }
 
-shape GoodsInEntry {
-    supplier: text
-    lotCount: integer
-}
-
 -- who supplied a lot is copied while the delivery is at hand
 shape LotSource {
     lot: one StockLot
     supplier: text
 }
 
+-- velle: every delivery that is accepted stores at least one lot
 never (StockDelivery where count(stockLots) == 0)
-
-rule BookStockIn when StockDelivery {
-    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
-}
 
 rule NoteLotSource when StockLot {
     LotSource from { lot: this, supplier: delivery.supplier }
@@ -615,7 +593,6 @@ typealias QuoteLineQuery = TypedQuery<QuoteLineFields, QuoteLine>
 typealias CatalogueLineQuery = TypedQuery<CatalogueLineFields, CatalogueLine>
 typealias PriceRecordQuery = TypedQuery<PriceRecordFields, PriceRecord>
 typealias StockLotQuery = TypedQuery<StockLotFields, StockLot>
-typealias GoodsInEntryQuery = TypedQuery<GoodsInEntryFields, GoodsInEntry>
 typealias LotSourceQuery = TypedQuery<LotSourceFields, LotSource>
 typealias ProductInFamilyQuery = TypedQuery<ProductInFamilyFields, ProductInFamily>
 typealias ProductOfFamilyQuery = TypedQuery<ProductOfFamilyFields, ProductOfFamily>
@@ -1034,16 +1011,6 @@ data class StockLot(
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
 
-data class GoodsInEntry(
-    override val key: StoreKey,
-    val supplier: String,
-    val lotCount: Int,
-) : Ref<GoodsInEntry> {
-    override val shape: String get() = "GoodsInEntry"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
 data class LotSource(
     override val key: StoreKey,
     val lot: Ref<StockLot>,
@@ -1167,11 +1134,6 @@ class StockLotFields(path: List<String> = emptyList()) : Fields(path) {
     val receivedOn: DateTimeField get() = DateTimeField(fieldPath + "receivedOn")
 }
 
-class GoodsInEntryFields(path: List<String> = emptyList()) : Fields(path) {
-    val supplier: TextField get() = TextField(fieldPath + "supplier")
-    val lotCount: NumField get() = NumField(fieldPath + "lotCount")
-}
-
 class LotSourceFields(path: List<String> = emptyList()) : Fields(path) {
     val lot: StockLotFields get() = StockLotFields(fieldPath + "lot")
     val supplier: TextField get() = TextField(fieldPath + "supplier")
@@ -1211,6 +1173,5 @@ fun main() {
     println("CatalogueLine: " + sys.catalogueLines().size)
     println("PriceRecord: " + sys.priceRecords().size)
     println("StockLot: " + sys.stockLots().size)
-    println("GoodsInEntry: " + sys.goodsInEntrys().size)
     println("LotSource: " + sys.lotSources().size)
 }

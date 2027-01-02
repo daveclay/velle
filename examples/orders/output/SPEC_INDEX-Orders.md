@@ -32,13 +32,12 @@ each case below is an executable test.
 
 - RecordPriceChange - a new PriceChange produces a PriceRecord
 
-## StockDeliverySpec.kt
-
-- BookStockIn - a new StockDelivery produces a GoodsInEntry
-
 ## StockLotSpec.kt
 
 - NoteLotSource - a new StockLot produces a LotSource
+
+## StockDeliverySpec.kt
+
 
 ## Not yet generated
 
