@@ -224,9 +224,8 @@ rule RecordPriceChange when PriceChange {
 }
 
 -- A supplier's delivery: the lots of stock that arrive are kept, and the
--- delivery that brought them is not. What the shop wants afterwards is the
--- stock, and a line in the goods-in book for each delivery
--- (Reference §6, "Parts that are stored when the act is not").
+-- delivery that brought them is not. Storing the lots is all that a delivery
+-- does, so no rule runs for the delivery itself (Reference §6, "Parts that are stored when the act is not").
 act StockDelivery {
     supplier: text
 } with stockLots
@@ -239,22 +238,14 @@ shape StockLot {
     receivedOn: timestamp on create
 }
 
-shape GoodsInEntry {
-    supplier: text
-    lotCount: integer
-}
-
 -- who supplied a lot is copied while the delivery is at hand
 shape LotSource {
     lot: one StockLot
     supplier: text
 }
 
+-- velle: every delivery that is accepted stores at least one lot
 never (StockDelivery where count(stockLots) == 0)
-
-rule BookStockIn when StockDelivery {
-    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
-}
 
 rule NoteLotSource when StockLot {
     LotSource from { lot: this, supplier: delivery.supplier }

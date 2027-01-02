@@ -1,0 +1,9 @@
+-- An act whose parts are stored, with nothing that rejects an act that brings no parts.
+act Count {
+    note: text
+} with countedItems
+
+shape CountedItem {
+    count: one Count
+    sku: text
+}

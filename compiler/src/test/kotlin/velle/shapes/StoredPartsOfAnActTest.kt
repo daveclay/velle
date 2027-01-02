@@ -163,10 +163,65 @@ class StoredPartsOfAnActTest {
         assertEquals(emptyList(), messages(source))
     }
 
+    // ── an act whose stored parts are its whole effect ───────────────────────
+
+    /** The delivery with no rule of its own: the cartons it stores are everything that it does. */
+    private val onlyStoresItsParts = delivery.substringBefore("shape Receipt") + "never (Delivery where count(cartons) == 0)"
+
     @Test
-    fun `storing a part does not answer the act`() {
-        val unanswered = delivery.substringBefore("rule RecordReceipt")
-        assertContains(messages(unanswered).single(), "[V18]")
+    fun `an act whose parts are stored needs no rule`() {
+        val system = system(onlyStoresItsParts)
+        system.scope {
+            system.deliverTwoCartons()
+            assertEquals(2, system.instancesOf("Carton").size)
+            assertIs<CommitResult.Refused>(system.commit("Delivery", mapOf("supplier" to "Acme"), mapOf("cartons" to emptyList())))
+            assertEquals(2, system.instancesOf("Carton").size)
+        }
+    }
+
+    @Test
+    fun `a rule for the act that brings no parts is enough`() {
+        val source = onlyStoresItsParts.replace("never (Delivery where count(cartons) == 0)",
+            "shape EmptyDelivery { supplier: text }\n" +
+                "rule RecordEmpty when (Delivery where not exists (cartons)) { EmptyDelivery from { supplier: supplier } }")
+        assertEquals(emptyList(), messages(source))
+    }
+
+    @Test
+    fun `an act that can arrive with no stored part is refused by the compiler`() {
+        val message = messages(onlyStoresItsParts.substringBefore("never (")).single()
+        assertContains(message, "[V18]")
+        assertContains(message, "'never (Delivery where count(cartons) == 0)'")
+    }
+
+    @Test
+    fun `either of two stored parts is enough`() {
+        val twoParts = onlyStoresItsParts.replace("with cartons", "with cartons, pallets") + "\nshape Pallet { delivery: one Delivery, code: text }\n"
+        assertEquals(emptyList(), messages(twoParts))
+        assertEquals(emptyList(), messages(twoParts.replace("count(cartons) == 0", "count(cartons) == 0 and count(pallets) == 0")))
+        assertContains(messages(twoParts.replace("never (Delivery where count(cartons) == 0)", "")).single(), "[V18]")
+    }
+
+    @Test
+    fun `a part that may be of a kind that is not stored is not enough`() {
+        val source = """
+            act Update { source: text } with changes
+            shape Change { feed: one Update, sku: text }
+            shape Listing is Change { name: text }
+            transient shape Withdrawal is Change { reason: text }
+            never (Update where count(changes) == 0)
+        """.trimIndent()
+        assertContains(messages(source).single(), "[V18]")
+        assertEquals(emptyList(), messages(source.replace("transient shape", "shape")))
+    }
+
+    @Test
+    fun `a record that a field of the act brings is not enough, since the field may name a stored record`() {
+        val source = """
+            act SignUp { address: one Address, name: text } with address
+            shape Address { street: text }
+        """.trimIndent()
+        assertContains(messages(source).single(), "[V18]")
     }
 
     // ── what reads the act through the part ──────────────────────────────────

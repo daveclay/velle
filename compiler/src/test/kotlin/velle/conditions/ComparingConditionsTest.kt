@@ -307,8 +307,8 @@ class ComparingConditionsTest {
     @Test
     fun `V18 - answers that leave a request unanswered are refused with the request`() {
         assertEquals(
-            listOf("[V18] a Withdraw with amount 50 can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered " +
-                "one would be ignored with no record that it arrived. Add a rule over 'Withdraw' with no condition, refuse the rest " +
+            listOf("[V18] a Withdraw with amount 50 can arrive at runtime with no rule that runs for the act and no 'never' that rejects the act. " +
+                "'Withdraw' is not stored, so this one would be ignored with no record that the act arrived. Add a rule over 'Withdraw' with no condition, reject the rest " +
                 "with 'never (Withdraw where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value " +
                 "(Reference §4)"),
             assertRefusedBy("V18", requests("amount < 50")),

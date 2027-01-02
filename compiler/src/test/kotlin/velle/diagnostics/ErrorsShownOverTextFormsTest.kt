@@ -76,6 +76,6 @@ class ErrorsShownOverTextFormsTest {
             }
         """.trimIndent()
         val message = errorOf("V18", spec)
-        assertTrue("a Register with code \"a-b\" can arrive that no rule or 'never' answers" in message, message)
+        assertTrue("a Register with code \"a-b\" can arrive at runtime with no rule that runs for the act and no 'never' that rejects the act" in message, message)
     }
 }

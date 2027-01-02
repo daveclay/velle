@@ -10,7 +10,7 @@ Open this file when deciding how a "must not" is enforced, when an act may be re
 4. [Keys: `unique`](#4-keys-unique)
 5. [What a constraint may not do](#5-what-a-constraint-may-not-do)
 6. [A refusal kept as a record](#6-a-refusal-kept-as-a-record)
-7. [Answering every act](#7-answering-every-act)
+7. [Every act has an effect](#7-every-act-has-an-effect)
 8. [Who may commit an act](#8-who-may-commit-an-act)
 9. [Who may see a record](#9-who-may-see-a-record)
 
@@ -227,7 +227,7 @@ rule RecordDueChangeRefusal when RefusedDueChange {
 }
 ```
 
-- The two refinements are opposites, so every act is answered (§7).
+- The two refinements are opposites, so every act is covered (§7).
 - `ApplyDueChange` writes `due` only on an invoice that is not issued, so the compiler can prove it never writes the frozen field.
 - The act is transient, so it is sorted once, at its own commit, and cannot drift to the other side as the invoice changes. The same split over a stored act, on state that rules change, draws an advisory: a stored act is re-sorted whenever that state changes, and may fire again on the other side.
 - `requestKey` is a value the caller mints per act and the outcome copies, so the caller can find what became of its act. To refuse a resubmission, guard with `not exists (DueChangeRefusal where requestKey == this.requestKey)`. Velle does not check the caller's keys are unique.
@@ -240,15 +240,16 @@ Three answers to an act, which are not interchangeable:
 | the situation, which the caller must read back with a reason | a refusal kept as a record, as above |
 | the records the act's handling produces | a constraint on the produced record (§2) |
 
-## 7. Answering every act
+## 7. Every act has an effect
 
-An act that nothing answers in some situation would vanish with no trace that it arrived, so the compiler requires an answer for every one. An answer is a rule whose condition covers the act, or a `never` over it. The compiler proves every act answered when no act can arrive that none of the answers' conditions holds for, however the conditions are written. For example:
+An act with no effect would vanish with no trace that the act arrived, so the compiler reports an error when such an act could arrive at runtime. An act has an effect when a rule runs for the act, when a `never` rejects the act, or when a part that arrives with the act is stored ([relationships.md](relationships.md) §5). However the conditions are written, the compiler proves that they cover every act between them. For example:
 
 - a rule or a `never` names the bare act;
-- two answers have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do, or `amount > 100` and `amount <= 100`;
-- the act carries a field of fixed words, and the answers name every word between them.
+- two rules, or a rule and a `never`, have opposite conditions, `P` and `not P`, as `ApplicableDueChange` and `RefusedDueChange` do, or `amount > 100` and `amount <= 100`;
+- the act carries a field of fixed words, and the rules and `never`s name every word between them;
+- the act brings parts that are stored, and a `never` rejects an act that brings none.
 
-The compiler does not work out a `sum`, a `count`, or whether a record `exists`, so answers that differ only through one of those are not proven. The same expression read in two answers is still seen as one value, so `exists X for this` and `not exists X for this` answer every act.
+The compiler does not work out a `sum`, a `count`, or whether a record `exists`, so conditions that differ only through one of those are not proven. The same expression read in two conditions is still seen as one value, so `exists X for this` and `not exists X for this` cover every act.
 
 ```velle
 Verdict is one of "approved", "declined", "error"
@@ -269,7 +270,7 @@ rule RecordDecline when (ProcessorVerdict where outcome in ["declined", "error"]
 }
 ```
 
-Anything else is refused. To refuse for several reasons, write one rule on the opposite condition whose reason field is an `if`. When an act can arrive that no answer holds for, the compiler names one, with its field values:
+Anything else is refused. To refuse for several reasons, write one rule on the opposite condition whose reason field is an `if`. When an act with no effect can arrive, the compiler names one, with its field values:
 
 ```velle refused
 Outcome is one of "approved", "declined", "error"
@@ -288,7 +289,7 @@ rule RecordDecline when (Review where outcome == "declined") {
 }
 ```
 
-> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
+> [V18] a Review with outcome "error" can arrive at runtime with no rule that runs for the act and no 'never' that rejects the act. 'Review' is not stored, so this one would be ignored with no record that the act arrived. Add a rule over 'Review' with no condition, reject the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 ## 8. Who may commit an act
 

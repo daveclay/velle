@@ -82,7 +82,7 @@ class NoticesWhereTheProverCannotTellTest {
         """.trimIndent()
         assertEquals(emptyList(), errorCodes(spec))
         val notice = noticeOf("V18", spec)
-        assertTrue("could not tell whether a rule or a 'never' answers every 'Register'" in notice, notice)
+        assertTrue("could not tell whether every 'Register' that arrives at runtime has a rule that runs for the act or a 'never' that rejects the act" in notice, notice)
     }
 
     @Test
