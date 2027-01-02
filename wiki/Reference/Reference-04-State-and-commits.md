@@ -46,7 +46,9 @@ transient act ChangeDueDate {
 
 A transient act's instance exists only inside its own commit's transaction. Its refinements are evaluated once, at that commit. Its rules fire, and what they create or change is stored. When the transaction closes, the instance is gone ([`evaluation.md`, "Transient acts"](evaluation#transient-acts-transient-act)).
 
-**Why an act would be transient.** An ordinary act stays in the state, so a refinement over it such as "refused" is re-evaluated whenever the data it reads changes. An act applied long ago can drift into the refused side when its invoice is later issued, and a rule on that side would fire again. The compiler warns about that ([checks.md, A4](checks#a4--drift-exposed-act-partition); worked example: `examples/partition-drift/partition_drift.velle`). A transient act is evaluated once and is then gone, so it cannot drift.
+**When to keep an act.** Keep an act when the act is itself the record the business keeps, such as an order, or when a condition reads the act later, as `not exists ReopenTicket for this` does in `examples/membership/membership.velle`. Otherwise declare the act `transient`.
+
+**What goes wrong with a kept act.** An ordinary act stays in the state, so a refinement over it such as "refused" is re-evaluated whenever the data it reads changes. An act applied long ago can drift into the refused side when its invoice is later issued, and a rule on that side would fire again. The compiler warns about that ([checks.md, A4](checks#a4--drift-exposed-act-partition); worked example: `examples/partition-drift/partition_drift.velle`). A transient act is evaluated once and is then gone, so it cannot drift.
 
 **What a transient act may not do.** Nothing durable or later may depend on it:
 

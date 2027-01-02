@@ -119,7 +119,7 @@ rule AdmitCustomer when SignUp {
     Customer from { name: name, email: email, phone: none }
 }
 
-act CorrectEmail { customer: one Customer, corrected: text }
+transient act CorrectEmail { customer: one Customer, corrected: text }
 
 rule ApplyEmailCorrection when CorrectEmail {
     customer.email = corrected
@@ -135,7 +135,7 @@ never (Order where length(cardNumber) < 12)
 
 - Each body line is a field: a name, a colon, a type. `phone: text?` may be absent; without `?` a field is required.
 - `AdmitCustomer` creates the customer. A `from` block gives every field, `none` for an absent one.
-- `CorrectEmail` is kept, so there is always a record that the correction happened. Choose `act` when the act is itself a business fact, `transient act` when only its outcome matters.
+- `CorrectEmail` is not kept: once the customer's email is corrected, nothing needs the act. `Order` is kept, because the order is the record the business keeps. Choose `act` only when the act is itself such a record, or when a condition reads the act later, as `not exists Cancellation for this` does. Otherwise write `transient act`.
 - `transient cardNumber: text` on a kept act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
 
 **Every transient act gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
@@ -867,7 +867,7 @@ Rules that read the actor, and gates that read the data, are in [constraints.md]
 
 | The product owner says | Write |
 |---|---|
-| "A customer can send a correction, and we keep it." | `act CorrectEmail { ... }` and a rule that assigns |
+| "A customer can correct their email address." | `transient act CorrectEmail { ... }` and a rule that assigns |
 | "They ask us to change the due date; we do it or say no." | `transient act ChangeDueDate { ... }`, a rule per answer |
 | "An order is overdue when it's unpaid past its due date." | `shape OverdueOrder = Order where balance > 0 and due < today` |
 | "The balance is the total less what's been paid." | `balance: decimal = total - sum(payments, amount)` |

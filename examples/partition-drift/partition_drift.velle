@@ -46,11 +46,11 @@ rule MaterializeNote when CreateNote {
     Note from { title: title, body: body }
 }
 
-act LockNote {
+transient act LockNote {
     note: one Note
 }
 
-act UnlockNote {
+transient act UnlockNote {
     note: one Note
 }
 
@@ -67,7 +67,7 @@ shape LockedNote = Note where locked
 -- An admin rename deliberately ignores the lock — a second, lock-exempt
 -- writer of `body`, here so the demonstration can put a newer value on the
 -- note for the stale re-fire to clobber.
-act RenameText {
+transient act RenameText {
     note: one Note
     newText: text
 }

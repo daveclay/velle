@@ -4,10 +4,10 @@ A rule changes a stored value by assigning to it. The new value replaces the old
 
 ## Writing an assignment
 
-A customer sends in a corrected email address, and the business wants the customer record to show the new address from then on. From `examples/billing/billing.velle`, where `CorrectEmail` is declared as an [act](Reference-04-State-and-commits):
+A customer sends in a corrected email address, and the business wants the customer record to show the new address from then on. From `examples/billing/billing.velle`, where `CorrectEmail` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act), which is not stored:
 
 ```
-shape CorrectEmail {
+transient act CorrectEmail {
     customer: one Customer
     corrected: text
 }
@@ -17,7 +17,7 @@ rule ApplyEmailCorrection when CorrectEmail {
 }
 ```
 
-- `CorrectEmail` is the act. It names the customer and carries the new address.
+- `CorrectEmail` is the act. It names the customer and carries the new address. Once the customer record holds the new address, nothing needs the act.
 - `ApplyEmailCorrection` fires when a `CorrectEmail` is committed ([§11](Reference-11-rule-when-on)).
 - `customer.email = corrected` writes the new address onto the customer. The write lands in the same commit.
 

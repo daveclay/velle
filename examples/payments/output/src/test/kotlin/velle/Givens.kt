@@ -45,9 +45,8 @@ class Givens(private val sys: PaymentsSystem) : RequiredGivens {
         sys.commit(NewProcessorVerdict(attempt, outcome))
     }
 
-    override fun cardUpdate(): CardUpdate {
+    override fun cardUpdate() {
         sys.commit(NewCardUpdate(customer(withCard = false), card()))
-        return sys.cardUpdates().last()
     }
 
     override fun orderForReserveStock(): Order = order(withCard = false)
@@ -87,14 +86,12 @@ class Givens(private val sys: PaymentsSystem) : RequiredGivens {
         return o
     }
 
-    override fun applicableAddressChange(): ChangeShippingAddress {
+    override fun applicableAddressChange() {
         sys.commit(NewChangeShippingAddress(order(withCard = false), "9 Corrected St"))
-        return sys.changeShippingAddresss().last()
     }
 
-    override fun refusedAddressChange(): ChangeShippingAddress {
+    override fun refusedAddressChange() {
         sys.commit(NewChangeShippingAddress(readyToShip(), "9 Corrected St"))
-        return sys.changeShippingAddresss().last()
     }
 
     override fun settledOrder(): Order {
@@ -107,14 +104,12 @@ class Givens(private val sys: PaymentsSystem) : RequiredGivens {
         sys.commit(NewIssueRefund(order, BigDecimal("40"))) // the refund breaks settlement
     }
 
-    override fun manualCharge(): ManualCharge {
+    override fun manualCharge() {
         sys.commit(NewManualCharge(order(withCard = false)))
-        return sys.manualCharges().last()
     }
 
-    override fun extensionRequest(): ExtensionRequest {
+    override fun extensionRequest() {
         sys.commit(NewExtensionRequest(order(withCard = false)))
-        return sys.extensionRequests().last()
     }
 
     /** Born overdue: due date already past at placement, nothing paid. */

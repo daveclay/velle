@@ -37,7 +37,7 @@ act Customer {
     card: one Card?
 }
 
-act CardUpdate {
+transient act CardUpdate {
     customer: one Customer
     card: one Card
 }
@@ -276,23 +276,21 @@ rule ShipOrder when ReadyToShip on Nightly {
 }
 
 -- The address on a ready order can't be edited — the request is refused with
--- the reason on record. Each request is handled exactly once, at its own
--- commit: the outcome evidence (application or refusal) anchors it, so a
--- request can never drift into the other partition when the order's state
--- changes later.
--- velle: rejection as data, partitioned on the composite's freeze — with the
--- partition scoped to *unhandled* acts; a bare state partition would let an
--- already-applied request drift into RefusedAddressChange the moment the
--- order becomes ready
-act ChangeShippingAddress {
+-- the reason on record. The act itself is not kept. What
+-- is kept is the outcome, which says which order and which address.
+-- velle: rejection as data over a `transient` act (Reference §4). The two
+-- conditions are read once, as the act arrives, so a change applied today is
+-- not refused tomorrow when the order becomes ready
+transient act ChangeShippingAddress {
     order: one Order
     newAddress: text
 }
 
--- A request is handled when it is applied or refused; both records name the
--- request through the one field `AddressChangeOutcome` declares (Reference §9)
+-- Both outcomes say which order and which address, in the fields that
+-- `AddressChangeOutcome` declares once (Reference §9)
 shape AddressChangeOutcome {
-    change: one ChangeShippingAddress
+    order: one Order
+    requestedAddress: text
 }
 
 shape AddressChangeApplication is AddressChangeOutcome {
@@ -304,18 +302,16 @@ shape AddressChangeRefusal is AddressChangeOutcome {
     refusedOn: DateTime
 }
 
-shape UnhandledAddressChange = ChangeShippingAddress where not exists AddressChangeOutcome for this
-
-shape ApplicableAddressChange = UnhandledAddressChange where order is not ReadyToShip
-shape RefusedAddressChange    = UnhandledAddressChange where order is ReadyToShip
+shape ApplicableAddressChange = ChangeShippingAddress where order is not ReadyToShip
+shape RefusedAddressChange    = ChangeShippingAddress where order is ReadyToShip
 
 rule ApplyAddressChange when ApplicableAddressChange {
     order.shippingAddress = newAddress
-    AddressChangeApplication from { change: this, appliedOn: now }
+    AddressChangeApplication from { order: order, requestedAddress: newAddress, appliedOn: now }
 }
 
 rule RecordAddressRefusal when RefusedAddressChange {
-    AddressChangeRefusal from { change: this, reason: "order is ready to ship", refusedOn: now }
+    AddressChangeRefusal from { order: order, requestedAddress: newAddress, reason: "order is ready to ship", refusedOn: now }
 }
 
 -- ── Refunds ──────────────────────────────────────────────────────────────────
@@ -350,7 +346,7 @@ rule NoteSettlementReversal when leaving SettledOrder {
 
 -- Support can force a fresh charge — say, after refunding a mistaken order —
 -- which drives a second settlement episode end-to-end.
-act ManualCharge {
+transient act ManualCharge {
     order: one Order
 }
 
@@ -372,7 +368,7 @@ shape OverdueOrder = UnpaidOrder where dueBy < today
 -- stands.
 -- velle: duration addition (`today + 14 days`); the suppression artifact —
 -- one rule creates it, an unrelated rule's guard reads it negatively
-act ExtensionRequest {
+transient act ExtensionRequest {
     order: one Order
 }
 

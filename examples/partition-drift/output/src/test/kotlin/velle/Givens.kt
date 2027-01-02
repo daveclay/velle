@@ -21,19 +21,16 @@ class Givens(private val sys: PartitionDriftSystem) : RequiredGivens {
         return n
     }
 
-    override fun lockNote(): LockNote {
+    override fun lockNote() {
         sys.commit(NewLockNote(note()))
-        return sys.lockNotes().last()
     }
 
-    override fun unlockNote(): UnlockNote {
+    override fun unlockNote() {
         sys.commit(NewUnlockNote(lockedNote()))
-        return sys.unlockNotes().last()
     }
 
-    override fun renameText(): RenameText {
+    override fun renameText() {
         sys.commit(NewRenameText(note(), "v2"))
-        return sys.renameTexts().last()
     }
 
     override fun applicableBareEdit(): BareEdit {

@@ -126,7 +126,7 @@ POST /api/acts/SignUp
 GET /api/shapes/Customer?orderBy=name
 → 200 {"items": [{"shape": "Customer", "key": 1, "name": "Ada Lovelace", "email": "ada@example.com",
                   "signedUpOn": "2026-10-26T14:02:11Z", "largestPayment": "0.00",
-                  "correctEmails": [], "invoices": []}], "next": null}
+                  "invoices": []}], "next": null}
 
 POST /api/acts/BillCustomer
 {"customer": 1, "due": "2026-11-25"}
