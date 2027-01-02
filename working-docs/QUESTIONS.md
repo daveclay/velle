@@ -78,7 +78,7 @@ Ready to build, with no decision needed:
 ## Acts, transient and exposed
 
 - **[OQ54](questions/OQ54-exhaustiveness.md)** — Needs Dave's decision. Do rules over every kind of an act's parts answer the act? D1 awaits Dave since 2026-11-17. V18 (every act is answered) now proves that a set of answers covers every act, so the engine this OQ waited for is built. The state partition declaration, `states of`, is not designed; two work items
-- **[OQ94](questions/OQ94-transient-shape.md)** — (being discussed since 2026-12-12) Needs Dave's decision. May an act that is not stored arrive with parts that are stored? D2 awaits Dave. OQ60 answered D3: a part that is not stored is declared `transient shape`. D1, an actor who is never stored, is decided and not built; five work items besides the one for D2
+- **[OQ94](questions/OQ94-transient-shape.md)** — (being built since 2027-01-02) Needs Dave's decision. May an act that is not stored arrive with parts that are stored? D2 awaits Dave. OQ60 answered D3: a part that is not stored is declared `transient shape`. D1, an actor who is never stored, is decided and not built; five work items besides the one for D2
 - **OQ167** — Find a spelling for an act that only the application commits, never a caller over the API. Found 2026-11-22 under OQ166: an act that ties a sign-in account to a `Staff` record at first sign-in has no `by`, because the person has no actor yet, and the starter serves every act to every caller, so anyone who can reach the port could tie their own account to another staff member's email first. Today only application code outside the spec can refuse the act's REST path and GraphQL mutation, and the spec cannot see or prove it.
 
 ## Serialization domains and concurrency
