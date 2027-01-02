@@ -1,6 +1,6 @@
 # OQ305 — What the compiler says about a rule that points a required reference at the record the rule deletes
 
-**Status:** opened 2026-12-04 from the costs of OQ295's decision D4, kept at Dave's request. Needs Dave's decision: D2 awaits him. OQ311 answered D1 on 2026-12-06. Checked again and cut down on 2027-01-01.
+**Status:** opened 2026-12-04 from the costs of OQ295's decision D4, kept at Dave's request. Needs no decision: D1 and D2 are decided. The build of D2 is under way. Checked again and cut down on 2027-01-01.
 
 **In plain terms:** A spec can hold a rule that makes a new record pointing at a seller and deletes that same seller. The new record would be left pointing at a seller who is gone, so Velle turns every such act away. The compiler accepts the spec and says nothing, and the author finds out only when the system runs.
 
@@ -35,7 +35,7 @@ Is a sentence on an act that asks `is held` always read where the transaction cl
 
 **Decided:** No, by OQ311 (D7), 2026-12-06. The sentence is read when the act arrives, as every sentence on an act is. The runtime turns away a transaction that leaves a required reference pointing at a deleted record, so a hand-over followed by a delete needs no sentence (Reference §12; `HeldRefusalMomentTest`).
 
-### D2. What the compiler says about a rule that points a required reference at the record the rule deletes
+### D2. What the compiler says about a rule that points a required reference at the record the rule deletes · Decided 2027-01-01
 
 Does the compiler refuse a spec whose rule deletes a record and, in the same rule, points a required reference at that same record?
 
@@ -98,7 +98,7 @@ For option A:
 - `working-docs/examples/survey/24-delete-and-point-at-one-rule-accepted.velle` and `24-delete-and-point-at-two-rules-refused.velle`: deleted in the settling commit, with their README rows, through `tools/work`.
 - `working-docs/QUESTIONS.md`: OQ164 is closed through `tools/work`.
 
-**Decided:**
+**Decided:** Yes, option A (Dave, 2027-01-01). The compiler refuses the spec with an error under V24. This settles OQ164.
 
 ## 3. Work items
 
