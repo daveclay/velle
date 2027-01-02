@@ -1,20 +1,20 @@
-# OQ350 — Does storing a part of an act answer the act?
+# OQ350 — May an act do nothing except bring in the parts that are stored?
 
 **Status:** opened 2027-01-02 from the build of OQ94 D2. Needs Dave's decision: D1 awaits him.
 
-**In plain terms:** every act must get a response, so that nothing a person sends disappears without a trace. When an act's only purpose is to bring in records that are kept, this question asks whether keeping those records is response enough.
+**In plain terms:** Velle insists that every act has an effect: a rule does something because of the act, or a `never` refuses the act. Otherwise a person could send something that disappears without a trace. This question asks whether keeping the records that came with the act is enough of an effect, or whether the author must also write a rule.
 
-**See:** Reference §4, "Acts that are not stored" (every act gets a response) · Reference §6, "Parts that are stored when the act is not" · `checks.md` V18 (every act is answered) · OQ94 (stored parts of an act that is not stored)
+**See:** Reference §4, "Acts that are not stored" (every act gets a response) · Reference §6, "Parts that are stored when the act is not" · `checks.md` V18 (every act gets a response) · OQ94 (stored parts of an act that is not stored)
 
 ---
 
 ## 1. What runs today
 
-The compiler refuses an act that no rule and no `never` answers, even when the act's parts are stored. `compiler/src/test/kotlin/velle/shapes/StoredPartsOfAnActTest.kt`, "storing a part does not answer the act", pins the refusal. In `examples/orders/orders.velle` the rule `BookStockIn` answers `StockDelivery` by writing a line in the goods-in book.
+The compiler refuses an act when no rule runs because of the act and no `never` refuses the act, even when the act's parts are stored. A test in `compiler/src/test/kotlin/velle/shapes/StoredPartsOfAnActTest.kt` pins the refusal. In `examples/orders/orders.velle` the rule `BookStockIn` runs when a `StockDelivery` arrives and writes a line in the goods-in book, so the compiler accepts that act.
 
 ## 2. What to decide
 
-### D1. Whether stored parts answer the act
+### D1. Whether an act needs a rule when its parts are stored
 
 Does the compiler accept an act with no rule when every act that is let in stores at least one part?
 
@@ -23,7 +23,7 @@ shape Product as act {                            -- a stored record
     name: text
 }
 
-act StockDelivery {                               -- never stored. Refused today by V18, because no rule answers the act
+act StockDelivery {                               -- never stored. Refused today by V18, because no rule runs when a delivery arrives
     supplier: text
 } with stockLots
 
@@ -45,11 +45,11 @@ The recommendation is yes, and only when the `never` on the last line, or one li
 - Con: V18 must also prove that an act without stored parts is turned away.
 
 **If we don't**
-- Pro: one rule covers every act: a rule or a `never` answers the act.
+- Pro: one rule covers every act: a rule runs because of the act, or a `never` refuses the act.
 - Con: an author whose act only brings in records must write a rule that stores something nobody asked for.
 
 #### Proposed changes
 
-- V18 accepts an act as answered when the act has at least one stored part.
-- Reference §6 loses the sentence "Storing a part is not an answer", and `wiki/Normative/checks.md` V18 gains the new answer.
+- V18 accepts an act with no rule when the compiler proves that every act that is let in has at least one stored part.
+- Reference §6 loses the sentence "Storing a part is not an answer", and `wiki/Normative/checks.md` V18 gains the new case.
 - The test named in §1 changes to expect that the spec validates, and a second test expects the refusal when nothing turns away an act with no parts.
