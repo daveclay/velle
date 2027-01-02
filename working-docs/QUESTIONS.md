@@ -103,7 +103,7 @@ The current milestone is calibrating v0 against realistic specs. Nothing here bl
 ## Spec generation
 
 - **OQ95** — Generate a case per key (Reference §21 "Keys"): a second record sharing the key's values is refused, absent values of an optional key do not collide; today `SpecGen.neverTests` skips a key by name
-- **[OQ56](questions/OQ56-spec-generation.md)** — (being discussed since 2027-01-01) the generator's blind spots: boundary cases, aged exits, rule-materialized refinements, the suite's own reads · `testgen.md` phases 2 and 3 ride here; twelve work items
+- **[OQ56](questions/OQ56-spec-generation.md)** — the generator's blind spots: boundary cases, aged exits, rule-materialized refinements, the suite's own reads · `testgen.md` phases 2 and 3 ride here; twelve work items
 
 ## Reads: the query API and stores (Reference §22)
 
