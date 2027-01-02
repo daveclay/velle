@@ -58,6 +58,6 @@ The recommendation is yes, and only when the compiler can prove, from the `never
 
 ## 3. Work items
 
-- [ ] Change V18 (every act gets a response) in `compiler/src/main/kotlin/velle/validation/TransientActChecks.kt`, with the tests written first.
-- [ ] Update Reference §4 and §6, `checks.md` V18, and the design skill.
-- [ ] Show an act with stored parts and no rule in `examples/orders/orders.velle`.
+- [x] Change V18 (every act gets a response) in `compiler/src/main/kotlin/velle/validation/TransientActChecks.kt`, with the tests written first.
+- [x] Update Reference §4 and §6, `checks.md` V18, and the design skill.
+- [x] Show an act with stored parts and no rule in `examples/orders/orders.velle`.
