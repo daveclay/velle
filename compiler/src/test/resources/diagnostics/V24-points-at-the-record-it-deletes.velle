@@ -1,0 +1,8 @@
+-- One rule creates a listing for a seller and deletes that seller, so every act that fires the rule is turned away.
+shape Seller as act { name: text }
+shape Listing as act { title: text, seller: one Seller }
+act CloseAccount { seller: one Seller }
+rule ApplyClose when CloseAccount {
+    Listing from { title: "Closed", seller: seller }
+    delete seller
+}

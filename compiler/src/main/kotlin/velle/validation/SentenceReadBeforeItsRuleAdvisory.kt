@@ -126,12 +126,13 @@ private class AssignedPaths private constructor(private val model: Model, privat
     private fun valueAssignedTo(path: PathExpr): Expr? =
         assignments.firstOrNull { assignment -> withoutThis(assignment.target) == withoutThis(path) }?.value
 
-    private fun withoutThis(path: PathExpr): PathExpr =
-        if (path.root == "this" && path.segs.isNotEmpty()) PathExpr(path.segs.first().name, path.segs.drop(1)) else path
-
     fun readsAnAssignedField(expression: Expr): Boolean =
         ReadSummary().also { summary -> model.collectExpr(expression, request, summary) }.fields.any { field -> field in readsOfTheAssignedPaths.fields }
 }
+
+/** [path] with a leading `this.` left out, so that `this.seller` and `seller` are one spelling. */
+internal fun withoutThis(path: PathExpr): PathExpr =
+    if (path.root == "this" && path.segs.isNotEmpty()) PathExpr(path.segs.first().name, path.segs.drop(1)) else path
 
 /** Whether every field of the act that [reads] names is a reference to another record, and never a value of the act's own. */
 private fun Validator.readsOnlyTheRecordsTheRequestPointsAt(reads: ReadSummary, requests: Set<String>): Boolean =

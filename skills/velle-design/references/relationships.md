@@ -213,6 +213,8 @@ rule ApplyDismissal when DismissManagerOf {
 
 > [V24] rule 'ApplyDismissal' deletes a 'Employee' ('delete shop.manager') and keeps the 'Shop' that points at it, and 'Shop.manager: one Employee' is a required reference, so every firing of 'ApplyDismissal' would leave 'shop' pointing at a deleted record and its act would be turned away: delete 'shop' in the same rule, assign 'shop.manager' another 'Employee' in the same rule, or declare the reference 'manager: one Employee? initially required' so that the reference goes absent when the 'Employee' is deleted
 
+The same check refuses a rule that points a required reference at the record the rule deletes, such as `Listing from { title: "Closed", seller: seller }` beside `delete seller`. Copy the values the new record needs, `sellerName: seller.name`, in place of the reference.
+
 ## 4. Parts that arrive with an act: `with`
 
 An order and its lines are placed in one act. The lines do not exist yet, so the act cannot refer to them. The act declares, after its body, which parts arrive with it.

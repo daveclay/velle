@@ -333,26 +333,4 @@ class HeldRecordTest {
             assertEquals(null, sys.get(review, "seller"))
         }
     }
-
-    @Test
-    fun `a rule that points a new record at the record it deletes is refused on every request`() {
-        val sys = systemOf("""
-            shape Seller as act { name: text }
-            shape Listing as act { title: text, seller: one Seller }
-            act CloseAccount { seller: one Seller }
-            never (CloseAccount where seller is held)
-            rule ApplyClose when CloseAccount {
-                Listing from { title: "Closed", seller: seller }
-                delete seller
-            }
-        """.trimIndent())
-        sys.scope {
-            val seller = accepted(sys.commit("Seller", mapOf("name" to "Acme")))
-
-            refused(sys.commit("CloseAccount", mapOf("seller" to seller)))
-
-            assertEquals(listOf(seller), sys.instancesOf("Seller"))
-            assertEquals(emptyList(), sys.instancesOf("Listing"))
-        }
-    }
 }
