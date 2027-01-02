@@ -1,4 +1,4 @@
--- A transient act with one rule over a condition and nothing over its opposite.
+-- An act that is not stored with one rule over a condition and nothing over its opposite.
 shape Account as act {
     balance: decimal initially 0
 }

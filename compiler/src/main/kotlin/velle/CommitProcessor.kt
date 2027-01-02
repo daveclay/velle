@@ -165,7 +165,7 @@ internal class CommitProcessor(private val system: VelleSystem) {
             var subjects = subjectsOf(rule, change, watcher, deletedNow)
             // an unstored act's partitions are decided exactly once, at its
             // creation commit — consequence commits within the transaction
-            // never re-partition it (Reference §4, "Transient acts")
+            // never re-partition it (Reference §4, "Acts that are not stored")
             if (watcher.bases.any { base -> base in model.transients }) subjects = subjects intersect createdIds.toSet()
             for (subject in subjects) {
                 if (rule.preposition == "after") transaction.afterQueue.add(rule to subject)

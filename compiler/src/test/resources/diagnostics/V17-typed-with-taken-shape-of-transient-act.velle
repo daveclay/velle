@@ -1,4 +1,4 @@
--- A field typed with a taken shape that a transient act takes.
+-- A field typed with a taken shape that an act that is not stored takes.
 shape Entry as act {
     name: text unique
 }

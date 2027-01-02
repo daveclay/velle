@@ -319,7 +319,7 @@ rule LogQuarantine when Quarantine by Staff? { ... }
 
 The compiler types the clause by which commits can reach the rule ([checks.md, V31](checks#v31--a-rules-actor-typed-by-reachability)). If some path to the trigger starts at a tick, an `after commit` rule, or an act without a `by` clause, no actor is present on that path, and the clause must be optional (`by Staff?`).
 
-An `after commit` or scheduled rule may not declare `by`, because it fires when nobody is asking. It reads the actor a durable act stored instead, as `this.actor` when the act is its subject or `this.request.actor` through a reference. That value is the same whether the prompt firing or the backup firing ran.
+An `after commit` or scheduled rule may not declare `by`, because it fires when nobody is asking. It reads the actor a stored act stored instead, as `this.actor` when the act is its subject or `this.request.actor` through a reference. That value is the same whether the prompt firing or the backup firing ran.
 
 ## Calling out to the world: commit the intent first
 

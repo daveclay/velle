@@ -143,7 +143,7 @@ internal object RuleGraphGen {
         // ── an unstored act: the decided-once dispatch ───────────────────────
 
         /** A part that arrives with an unstored act runs the rules written over it once, at the
-         *  act's commit (Reference §6, "An act that is not kept, with its parts"). */
+         *  act's commit (Reference §6, "An act that is not stored, with its parts"). */
         private fun partsOfTransient(act: String) {
             val partShapes = catalog.recordsArrivingWith(act).map { newRecord -> newRecord.shape }.filter { shape -> shape != act }
             for (rule in model.rules.values) {

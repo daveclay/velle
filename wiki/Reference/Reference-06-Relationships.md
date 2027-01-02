@@ -209,13 +209,13 @@ Each nested `with` is read against the part's shape the same way. Where no inver
 - `with` creates records. It never updates existing ones. To change a record that exists, commit a reference to it and let a rule assign the field ([§12](Reference-12-Assignment)).
 - A rule on a part may not write a field of the record it arrived under. Several lines writing one field of one order is a write conflict, and the compiler rejects it ([checks.md, V1](checks#v1--one-writer-disjointness)). Derive the aggregate on the order instead, as `examples/orders/orders.velle` does with `total: integer = sum(orderLines, quantity)`, or write a rule on the order.
 - Once committed, the order and its lines are ordinary records. They are updated, frozen, exited, and referenced like any other.
-- A `transient act` may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the act when the transaction closes (see "An act that is not kept, with its parts", below).
+- An act that is not stored may have a `with` clause. Its parts arrive as values, are read at the commit, and are gone with the act when the transaction closes (see "An act that is not stored, with its parts", below).
 
 To require at least one line, write a `never` or a gate refinement over the committed order ([§21](Reference-21-never)). An empty part list is allowed and means no parts. What the generated Kotlin carries for an act, its parts, and the references below is on the [Act API](Act-API) page.
 
-## An act that is not kept, with its parts
+## An act that is not stored, with its parts
 
-An act for prices arrives with the items to price. The shop answers with a quote, and the act itself is not worth keeping ([§4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). From `examples/orders/orders.velle`:
+An act for prices arrives with the items to price. The shop answers with a quote, and the act itself is not worth keeping ([§4, "Acts that are not stored"](Reference-04-State-and-commits#acts-that-are-not-stored-act)). From `examples/orders/orders.velle`:
 
 ```
 act PriceRequest {
@@ -250,13 +250,14 @@ rule QuoteRequest when PriceRequest {
 }
 ```
 
-- `transient act PriceRequest ... with requestedItems` says the act is not kept, and that its items arrive with it as values. The items are not kept either.
+- `act PriceRequest ... with requestedItems` says that the items arrive with the act. An act is never stored.
+- `transient shape RequestedItem` says that the items are not stored either. The compiler rejects a plain `shape` here, and rejects a `transient shape` that no act carries ([checks.md, V22](checks#v22--closure-declaration-legality)).
 - `RequestedItem.request: one PriceRequest` points back at the act. It is allowed because the item arrives with the act, and it gives the act its `requestedItems` collection.
 - `never (PriceRequest where count(requestedItems) == 0)` reads the items at the door. An empty act is refused whole.
 - `rule QuoteRequest when PriceRequest` fires once, at the commit, and runs over the items with `for each` ([§14](Reference-14-for)). Each quote line copies the product, the quantity, and the product's price at that moment. A later price change does not move a quote, which is why the copy exists.
 - When the transaction closes, the act and its items are gone. The quote and its lines remain.
 
-A part that arrives with a transient act is not kept, so everything [§4](Reference-04-State-and-commits#transient-acts-transient-act) says a transient act may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any transient act does. Its parts owe none.
+A part that arrives with an act that is not stored is not kept, so everything [§4](Reference-04-State-and-commits#acts-that-are-not-stored-act) says an act that is not stored may not do holds for the part: no shape may hold a relationship to it, its name appears in no expression, and a rule over it fires only at the commit ([checks.md, V17](checks#v17--transient-isolation)). The act owes one answer in every situation, as any act that is not stored does. Its parts owe none.
 
 The parts of one act may come in several shapes. A catalogue update arrives as one list of changes, some listing a product the catalogue did not have and some changing the price of one it has. The two kinds share the SKU, the price, and the reference back to the update through one shape they take with `is` ([§9, "Sharing a field across shapes"](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)), and the update names the collection that back-reference infers as its one closure edge. From `examples/orders/orders.velle`:
 
@@ -414,7 +415,7 @@ shape PeptideBatch as act {
 
 What the compiler checks:
 
-- The compiler rejects a `with` entry naming a `one` field whose target is a transient act, or is not a shape or a static union of shapes ([checks.md, V22](checks#v22--closure-declaration-legality)).
+- The compiler rejects a `with` entry naming a `one` field whose target is an act that is not stored, or is not a shape or a static union of shapes ([checks.md, V22](checks#v22--closure-declaration-legality)).
 - The compiler rejects a commit that supplies the field both as a reference and as a value, or supplies more than one value, or a value of a shape outside the field's type. These are type-level refusals at the boundary ([Act API](Act-API)).
 
 ## A reference to a record arriving elsewhere in the same commit

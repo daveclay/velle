@@ -8,7 +8,7 @@ Every example compiles on its own. A block marked `velle refused` is a spelling 
 
 1. [A whole spec at a glance](#1-a-whole-spec-at-a-glance)
 2. [Reading a spec](#2-reading-a-spec)
-3. [`shape`, `act`, and `transient act`](#3-shape-act-and-transient-act)
+3. [`shape`, `shape ... as act`, and `act`](#3-shape-shape--as-act-and-act)
 4. [Field types](#4-field-types)
 5. [Values the system fills in](#5-values-the-system-fills-in)
 6. [Relationships: `one` and `many`](#6-relationships-one-and-many)
@@ -27,7 +27,7 @@ Further files in this folder:
 - [expressions.md](expressions.md): open when a condition or formula goes beyond a plain comparison: every operator, `is`, `exists`, `latest` and `first`, finding a record by a key, `as`, absent values and `?.`, dates and durations, the built-in functions.
 - [relationships.md](relationships.md): open for parts that arrive with an act (`with`), a field several shapes share (`is`), a field holding either of two shapes (`or`), walks along a chain, changing a collection, and deleting a record others point at.
 - [time-and-repetition.md](time-and-repetition.md): open for anything on a schedule or behind `after commit`: sweeps, run-once guards, running totals and `tolerates`, commits that must take turns, and choosing between a computed status, a stored flag, and a record per event.
-- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on a transient act or a constraint on stored records, when each is checked, a refusal kept as a record, answering every transient act, and role gates and visibility in full.
+- [constraints.md](constraints.md): open when deciding how a "must not" is enforced: a constraint on an act that is not stored or a constraint on stored records, when each is checked, a refusal kept as a record, answering every act, and role gates and visibility in full.
 
 ## 1. A whole spec at a glance
 
@@ -75,7 +75,7 @@ rule RemindOverdue
 }
 ```
 
-- `Customer` and `LineItem` are acts: submitted from outside and kept. `BillCustomer` and `SubmitPayment` are transient acts: acts that are not kept, whose rules create the `Invoice` and the `Payment`.
+- `Customer` and `LineItem` are acts: submitted from outside and kept. `BillCustomer` and `SubmitPayment` are acts that are not stored: acts that are not kept, whose rules create the `Invoice` and the `Payment`.
 - `customer: one Customer` links an invoice to its customer and gives every customer an `invoices` collection with no declaration. Invoices likewise get `lineItems` and `payments`. `total` and `balance` are formulas, recomputed at every read.
 - The `never` lines turn away a line item with no quantity and a payment of zero or less. `OverdueInvoice` names a condition, and `RemindOverdue` runs at each tick of the `Weekly` schedule, once per overdue invoice with no reminder in the last seven days.
 
@@ -86,7 +86,9 @@ rule RemindOverdue
 | Starts with | Declares |
 |---|---|
 | `shape Name { ... }` | a kind of record the system keeps (§3) |
-| `shape Name as act { ... }`, `act Name { ... }` | an act from outside (§3) |
+| `act Name { ... }` | an act from outside, never stored (§3) |
+| `shape Name as act { ... }` | a stored record that somebody outside creates (§3) |
+| `transient shape Name { ... }` | a part that arrives with an `act`, never stored (§6) |
 | `Name is one of "a", "b"` | a type whose values are a few fixed words (§4) |
 | `shape Name = Other where ...` | a refinement: a named condition (§8) |
 | `rule Name when ... { ... }` | what follows when a condition becomes true (§10) |
@@ -102,9 +104,9 @@ rule RemindOverdue
 
 **Reserved words** include `shape act rule never requires transient uses when leaving deleted on after commit where and or not is exists for from then if else as this none some empty one many initially captured frozen tolerates delete undeletable timestamp create update true false now today` and the type names. `on: Date` does not parse; write `sentOn: Date`. A field may not be named `id` (§5).
 
-## 3. `shape`, `act`, and `transient act`
+## 3. `shape`, `shape ... as act`, and `act`
 
-A `shape` is one kind of record the business keeps: a customer, an invoice, a reminder. Its records are created only by rules. An `act` is an act from outside: a payment, a correction, a sign-up. The acts are everything the outside world can do, and committing one stores it as a record. A `transient act` is an act that is not kept: it is read at its own commit, its rules record what the business keeps, and then it is gone.
+A `shape` is one kind of record the business keeps: a customer, an invoice, a reminder. Its records are always stored, and a plain `shape` is created only by rules. Everything the outside world can do is an act. An `act` is never stored: it is read at its own commit, its rules record what the business keeps, and then it is gone. A record the business keeps that somebody outside creates is a `shape ... as act`. The words `transient act` do not exist.
 
 ```velle
 shape Customer {
@@ -135,12 +137,12 @@ never (Order where length(cardNumber) < 12)
 
 - Each body line is a field: a name, a colon, a type. `phone: text?` may be absent; without `?` a field is required.
 - `AdmitCustomer` creates the customer. A `from` block gives every field, `none` for an absent one.
-- `CorrectEmail` is not kept: once the customer's email is corrected, nothing needs the act. `Order` is kept, because the order is the record the business keeps. Choose `act` only when the act is itself such a record, or when a condition reads the act later, as `not exists Cancellation for this` does. Otherwise write `transient act`.
-- `transient cardNumber: text` on a kept act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
+- `CorrectEmail` is not kept: once the customer's email is corrected, nothing needs the act. `Order` is kept, because the order is the record the business keeps. Choose `shape ... as act` only for such a record, or when a condition reads the record later, as `not exists Cancellation for this` does. Otherwise write `act`.
+- `transient cardNumber: text` on a stored act is supplied by the committer, read at the commit by a `never` over the act or a rule on the bare act, and never stored.
 
-**Every transient act gets an answer.** A transient act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
+**Every `act` gets an answer.** An act that nothing answers in some situation would vanish without trace, so the compiler requires an answer for every arrival. A rule or `never` over the bare act answers all. Answers whose conditions between them hold for every arrival answer all, however they are written: `amount > 100` beside `amount <= 100`, `P` beside `not P`, or one answer per word of a field of fixed words (§4). When one can arrive that no answer holds for, the compiler names it, with its field values.
 
-**Refused.** A transient act answered only in part:
+**Refused.** An act that is not stored answered only in part:
 
 ```velle refused
 shape Invoice as act { total: decimal }
@@ -169,7 +171,7 @@ rule Remind when Invoice {
 
 > [V3] rule 'Remind' can never fire — no act declaration, rule effect, or tick in the spec can affect its condition
 
-Make it an `act`, or write the rule that creates it.
+Make it a `shape Invoice as act`, or write the rule that creates it.
 
 An assignment in a shape or act body does not parse. Assignments belong in rules.
 
@@ -766,7 +768,7 @@ Invoice requires approver to be Manager
 - `never (Shape where condition)`: no record may satisfy it. `never Name` takes a named refinement.
 - `Subject requires condition`: every record must satisfy it, the same as `never (Subject where not condition)`. Inside a `requires`, and only there, membership may be written `approver to be Manager`.
 - `email: text unique`: no two customers share an email. `unique (number, year)` is one key over two fields together.
-- Over a transient act it is a **constraint on a transient act**: the act is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that an act sets off works within a constraint on stored records: the act that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
+- Over an act that is not stored it is a **constraint on an act that is not stored**: the act is refused and nothing is kept, as `never (SubmitPayment where amount <= 0)` in §1. Over a kept shape or act it is a **constraint on stored records**: any act or scheduled rule that would leave the records in that state is rejected. A rule that an act sets off works within a constraint on stored records: the act that would leave a forbidden record is turned away, and the compiler asks no proof of the rule.
 - It holds at the end of each transaction, not at every step inside one.
 
 **Refused.** A constraint on stored records that reads the clock. Write it over the act, `never (BillCustomer where due < today)`.
@@ -827,10 +829,10 @@ shape Product {
 ```
 
 - `by Manager` is a role gate: a committer who is not a `Manager` is refused. A gate with a condition is `by Staff` in the header and a `requires` over `actor`, such as `Refund requires actor to be Manager or amount < 100`.
-- The committer is `actor` in the act's scope, or the name given by `by Staff as filledBy`. Nobody supplies or assigns it. A kept act stores it.
+- The committer is `actor` in the act's scope, or the name given by `by Staff as filledBy`. Nobody supplies or assigns it. A stored act stores it.
 - The shape after `by` is a `shape` or a refinement of one, never an act.
 - `visible to Staff` at the top is the default. `visible to anyone` in a body makes records public. `cost: decimal visible to Manager` hides one field from everyone else.
-- **The first `by` costs more than its own line.** Once a spec has any `by` or `visible to`, every shape and kept act must say who sees it, itself or through the default. Adding one `by` to a spec that had none draws the refusal below for each of them, and who may see what is a decision for the people in the session, not yours. Visibility applies only to reads; no rule or constraint depends on the reader.
+- **The first `by` costs more than its own line.** Once a spec has any `by` or `visible to`, every shape and stored act must say who sees it, itself or through the default. Adding one `by` to a spec that had none draws the refusal below for each of them, and who may see what is a decision for the people in the session, not yours. Visibility applies only to reads; no rule or constraint depends on the reader.
 - The first manager, where hiring needs one, is created by the engineer outside the spec.
 
 **Refused.** An actor that is an act. The same spec draws the visibility message below for `Staff` and `Refund` too.
@@ -847,7 +849,7 @@ shape Refund as act by Manager { amount: decimal }
 
 > [V32] 'Refund' declares no visibility, and this spec has authorization — say who may see it: a `visible to <Shape> [where ...]` clause in its body, `visible to anyone` for a public one, or a spec-wide `visible to <Shape>` at the top of the spec
 
-A kept act with no visibility, in a spec with authorization:
+A stored act with no visibility, in a spec with authorization:
 
 ```velle refused
 shape Staff {

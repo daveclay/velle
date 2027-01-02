@@ -1,4 +1,4 @@
--- `delete ping` where `Ping` is a transient act.
+-- `delete ping` where `Ping` is an act that is not stored.
 act Ping { note: text }
 act Purge { ping: one Ping }
 rule ApplyPurge when Purge { delete ping }

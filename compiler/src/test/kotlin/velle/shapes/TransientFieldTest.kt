@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * A transient field of a kept act (Reference §4, "Transient fields of a kept act"):
+ * A transient field of a kept act (Reference §4, "Transient fields of a stored act"):
  * `transient inviteCode: text` is in the act's input and not in its record. It is
  * read by what runs at the act's commit, a `never` over the act and a rule on the
  * bare act, and by nothing else (checks V37). The store never sees it, and the

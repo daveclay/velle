@@ -1,4 +1,4 @@
--- A rule creating a transient act, 'RenewLoan from { loan: loan }' inside 'for each'; a transient act arrives from outside, so a rule never creates one.
+-- A rule creating an act that is not stored, 'RenewLoan from { loan: loan }' inside 'for each'; an act that is not stored arrives from outside, so a rule never creates one.
 shape Member as act { name: text }
 
 shape Loan as act {

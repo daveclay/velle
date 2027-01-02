@@ -192,7 +192,7 @@ shape GreenhouseProtocol as act {
 -- request is answered at its commit: approved into a trial record if the
 -- peptide has a standing lab hit against that pathogen, refused as data
 -- otherwise. The request key lets the requester find the answer.
--- velle: a transient act partitioned on evidence two shapes away; the
+-- velle: an act that is not stored partitioned on evidence two shapes away; the
 -- complement pair satisfies V18; the correlation-key idiom (Reference §4)
 act RequestGreenhouseTrial {
     requestKey: text
@@ -656,7 +656,7 @@ shape PermittedTrial = FieldTrial where
 -- it would be a statement about history — the day the permit expired, the
 -- planting on file would violate it, and every later commit in the system
 -- would be refused.
--- velle: a refusal over a transient act reading
+-- velle: a refusal over an act that is not stored reading
 -- refinement membership through a relationship, paired with the bare-shape
 -- rule that answers every request (checks.md V18)
 act PlantTrial {

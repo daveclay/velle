@@ -151,8 +151,8 @@ GET /api/shapes/OverdueInvoice?where=balance > 1000&orderBy=-due&size=20
 → 200 {"items": [...], "next": "bjoyMDI2LTEx..."}
 ```
 
-- A transient act ([§4](Reference-04-State-and-commits)) answers `"ref": null`. The record its rule made is found by a query, as the customer is above.
-- A durable act answers with a reference to the record it became: the shape and the store's key. A reference is the same pair wherever it appears, in an answer and in a request.
+- An act that is not stored ([§4](Reference-04-State-and-commits)) answers `"ref": null`. The record its rule made is found by a query, as the customer is above.
+- A stored act answers with a reference to the record it became: the shape and the store's key. A reference is the same pair wherever it appears, in an answer and in a request.
 - A `one` field in a request takes the key alone when the field's type is one shape, or `{"shape": "Fermentation", "key": 7}` when the type is a union of shapes ([§9](Reference-09-Composing-refinements)). A field named in the act's `with` takes a nested object instead of a key, with `"@shape"` naming which operand it is when the type is a union ([§6](Reference-06-Relationships), "A reference supplied by value"). A part collection is a list of nested objects. A value another nested value points at carries `"@new": 1`, and the pointing field holds `{"new": 1}`.
 - A `Date`, `DateTime`, `time`, and `uuid` is its ISO text. A `duration` is ISO-8601 text such as `PT36H`, or the spec's spelling, `3 days`. It holds whole seconds: `PT1.5S` is a refusal on every transport, which for `term` on the act `Course` in `examples/enrollment/enrollment.velle` reads `type: 'Course.term' holds whole seconds; PT1.5S has a part of a second`. `bytes` is base64. An `integer` is a whole number, every other number a decimal. A value of an [extension type](Extension-types) is its own text, `"1200.00"` for `Money`, and a number is accepted where the type reads one.
 - A record carries every member of the shape, including derived properties and inferred inverse collections, and one `is<Refinement>` flag per refinement of the shape, as the generated model object does.
@@ -221,7 +221,7 @@ query {
 - `Date`, `DateTime`, `Time`, `UUID`, `Duration`, `Bytes`, `Decimal`, and `Long` are scalars carrying the same text and numbers as REST. Each extension type is a scalar under its own name, `Money` here.
 - One mutation per act, taking an input type shaped as the act's input class is ([Act API](Act-API)). A `one` field is an `ID`, or a `RefInput` with `shape`, `key`, and `new` where the field's type is a union or the field may point at a sibling value. A field named in `with` takes `{existing: {...}}` or exactly one `new<Operand>: {...}`. A nested value may carry `asNew: 1` for a sibling to point at with `{new: 1}`.
 - Each mutation takes `dryRun: true` beside its input for the dry run the REST endpoint offers: the same outcome, with no reference and no record, and nothing kept.
-- The outcome is the acceptance or the refusal as data, with the record read back after an accepted durable act. A malformed input is a GraphQL error before anything runs, and a refused query is a GraphQL error carrying `extensions.kind`.
+- The outcome is the acceptance or the refusal as data, with the record read back after an accepted stored act. A malformed input is a GraphQL error before anything runs, and a refused query is a GraphQL error carrying `extensions.kind`.
 
 ## Who is calling
 
@@ -351,7 +351,7 @@ The API layer runs no spec that did not validate. What it refuses at the boundar
 
 - **400** a body that names a field the act has no stored field for, claims the actor or a part's back-reference, or writes a value the field's type does not read, naming the field and the reason.
 - **400** a query whose `where` does not parse, names a member the shape has no member of, or compares members of different types, or whose order names a member that is not orderable, with the validator's diagnostics ([checks.md, F1 and F2](checks#f1--unknown-name)).
-- **400** a read of a transient act or a refinement of one, which is never readable ([§4](Reference-04-State-and-commits)).
+- **400** a read of an act that is not stored or a refinement of one, which is never readable ([§4](Reference-04-State-and-commits)).
 - **401** an act declared `by`, or any read on a system with authorization, with no actor resolved.
 - **404** an unknown act, shape, refinement, or schedule, and a record that is gone, not a member, or not shown to the viewer.
 - **422** a `never` refusal, with the rejection as data ([§21](Reference-21-never)).

@@ -168,9 +168,9 @@ open class QueryApiTest {
             orderBy = listOf(OrderDatum("due"))))
         assertTrue(badText.single().message.contains("compares text"), badText.toString())
 
-        // an unknown root, and a transient act (never readable)
+        // an unknown root, and an act that is not stored (never readable)
         assertTrue(sys.system.check(Query("Nothing", orderBy = listOf(OrderDatum("x")))).isNotEmpty())
-        assertTrue(sys.system.check(Query("SignUp", orderBy = listOf(OrderDatum("name")))).single().message.contains("transient"))
+        assertTrue(sys.system.check(Query("SignUp", orderBy = listOf(OrderDatum("name")))).single().message.contains("never stored"))
     }
 
     @Test

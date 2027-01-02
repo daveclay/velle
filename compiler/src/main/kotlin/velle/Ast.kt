@@ -177,7 +177,7 @@ data class StoredProp(
     /** The taken shape this field was declared on, when the owning shape took it with `is`
      *  (Reference §9, "Sharing a field across shapes"); null for a field of the shape's own. */
     val declaredOn: String? = null,
-    /** `transient name: text` (Reference §4, "Transient fields of a kept act"): in the act's
+    /** `transient name: text` (Reference §4, "Transient fields of a stored act"): in the act's
      *  input and not in its record; read by what runs at the act's commit, never stored. */
     val transient: Boolean = false,
 ) : Member

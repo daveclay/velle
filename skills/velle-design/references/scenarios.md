@@ -60,7 +60,7 @@ A scenario is a JSON list of steps. Each step is an object whose kind is one of 
 
 | Step | What it does |
 |---|---|
-| `{ "commit": "Act", "with": { ... }, "as": "name", "by": "name" }` | Commits the act. `with` holds its fields as the API layer takes them, except that a reference to a record is the name an earlier step gave it. `as` names the record the act becomes, and only a kept act becomes one. `by` names the record that makes the act, for an act declared `by`. |
+| `{ "commit": "Act", "with": { ... }, "as": "name", "by": "name" }` | Commits the act. `with` holds its fields as the API layer takes them, except that a reference to a record is the name an earlier step gave it. `as` names the record the act becomes, and only a stored act becomes one. `by` names the record that makes the act, for an act declared `by`. |
 | `{ "find": "Shape", "where": "condition", "as": "name" }` | Names the one record of a shape or refinement that a Velle condition holds for, usually a record a rule created. It must hold for exactly one. |
 | `{ "pass": "8 days" }` | Moves the clock forward by a duration written as a spec writes one. No rule runs until the next commit or tick. |
 | `{ "tick": "Nightly" }` | Runs every rule on a schedule the spec declares, at the clock's time. |

@@ -4,7 +4,7 @@ import velle.*
 import velle.proof.Condition
 import velle.proof.ProverVerdict
 
-// ── V17/V18: transient acts (Reference §4, "Transient acts") ────────────────
+// ── V17/V18: transient acts (Reference §4, "Acts that are not stored") ────────────────
 //
 // An unstored act exists only within its own commit's transaction — an
 // input to the state, not a member of it. V17 (isolation): nothing durable

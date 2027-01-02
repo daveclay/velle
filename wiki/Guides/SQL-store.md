@@ -55,9 +55,9 @@ CREATE TABLE "student__tags" (owner INTEGER NOT NULL, pos INTEGER NOT NULL, valu
 CREATE TABLE "student__courses" (owner INTEGER NOT NULL, pos INTEGER NOT NULL, target INTEGER NOT NULL, FOREIGN KEY ("target") REFERENCES "course"(id))
 ```
 
-- **One table per shape**, named for the shape in lower-case words (below, "How a name is written"): `Student` is `student`, `ArchivedInvoice` is `archived_invoice`. A [transient act](Reference-04-State-and-commits#transient-acts-transient-act) has no table, since it is never kept.
+- **One table per shape**, named for the shape in lower-case words (below, "How a name is written"): `Student` is `student`, `ArchivedInvoice` is `archived_invoice`. An [act that is not stored](Reference-04-State-and-commits#acts-that-are-not-stored-act) has no table, since it is never kept.
 - **`id` is the record's key.** The database assigns it when the row is written and never gives a deleted row's key to a later row: SQLite's `AUTOINCREMENT`, PostgreSQL's identity column.
-- **One column per stored field**, named for the field the same way: `dueOn` is `due_on`. A field computed with `=` has no column, and neither has a transient field. A `timestamp on create` field and the actor of a kept act each have one.
+- **One column per stored field**, named for the field the same way: `dueOn` is `due_on`. A field computed with `=` has no column, and neither has a transient field. A `timestamp on create` field and the actor of a stored act each have one.
 - **A column may hold `NULL`** even for a field the spec requires. The spec's rules decide what is required, and the store does not repeat it.
 - **A `one` field holds the key of the record it points at.** `advisor` holds an `Advisor`'s `id`.
 - **A `one` field typed with a union has a second column** naming the shape, since a key is unique only within one table. In `examples/gallery/gallery.velle`, `Comment.target: one Content`, where `shape Content = Post or Photo`, is stored as `target` and `target__shape`.

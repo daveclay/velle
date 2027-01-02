@@ -124,8 +124,8 @@ and a node of any other shape does not. The clash sentences name the constraint,
 (Shipment where order is CancelledOrder)", and a `Contradictory` verdict lists the numbers of the constraints that the
 clashes named.
 
-Velle decides the conditions about a shape at a moment when every constraint about the shape holds. A constraint on a
-transient act is checked once, when the act arrives, and the act is refused when the constraint fails. A constraint on stored records,
+Velle decides the conditions about a shape at a moment when every constraint about the shape holds. A constraint on an
+act that is not stored is checked once, when the act arrives, and the act is refused when the constraint fails. A constraint on stored records,
 which is a constraint over a kept shape, holds at the end of every transaction, including a constraint that reads other records, such as
 `never (PickUp where amountPaid < fill.amountDue)`. The map describes those moments, so the map uses every constraint. The
 only weaker moment lies between two commits inside one transaction, because a rule may change what a constraint reads, and
@@ -613,7 +613,7 @@ of a collection.
 `--refusals [spec] [--all-inputs]` asks, for each rule and each constraint that the rule moves, whether the rule can leave a state that the constraint refuses
 at the end of the transaction, and then whether the rule can also leave a state that the constraint accepts. A constraint on stored records is a `never` or a `requires` over a kept shape, and a required `one` reference that holds a record
 is a constraint of the same kind. Velle rolls the whole transaction back when a constraint fails, and keeps no record of the refusal. A
-constraint on a transient act is checked once, when the act arrives, and the act is refused when the constraint fails. No rule can break such a
+constraint on an act that is not stored is checked once, when the act arrives, and the act is refused when the constraint fails. No rule can break such a
 constraint, so the constraint is only a fact that the rule may use. A spec is invalid only when the spec contradicts itself whatever the input, so the report calls a rule an
 error only when every firing of the rule leaves a refused state. An input that is refused when the transaction ends instead of at the door is not an error either, because whether that matters depends on what the author wanted, so
 the report sorts such inputs by what the author probably expected (see "Which refused inputs the report shows by default" below). Each spec gets `reports/refusals-<spec>.md`, and the run over every example also writes
@@ -640,7 +640,7 @@ The code is `tableau/Refusals.kt`. Each question has two parts, both written abo
 holds, and the state that the rule writes meets the forbidden configuration of the constraint. When that question is possible, a second question
 asks the complement: the trigger holds, with the same facts, and the written state is outside the forbidden configuration (for a deletion, no record still points
 at the deleted record). The state that the rule reads is the state at the arrival
-of the act (`Moment.AtArrival`, where every constraint holds) when the input sets the rule off directly (an act, a part of an act, a refinement of a transient act, a schedule, or
+of the act (`Moment.AtArrival`, where every constraint holds) when the input sets the rule off directly (an act, a part of an act, a refinement of an act that is not stored, a schedule, or
 `after commit`), and is the state during a transaction (`Moment.DuringTransaction`, where only the constraints that no rule moves hold) otherwise.
 
 How the written state is described, with no new kind of node in the tableau:
@@ -666,14 +666,14 @@ The answers, when the first question is possible, depend on the second question:
 The other answers are `could not tell` (with the reason), `safe`, and `rule can never fire`. The last one is a note, not an error: the trigger of the rule alone is contradictory (the check runs for
 a rule that has a safe answer), so every answer for the rule is safe for that reason. A constraint that reads the written
 record through a link of another record, a selection over a collection that the rule adds to, a write inside a `for each` block, a fan-out assignment, and
-several writes that one constraint reads all give `could not tell`. A sum over a collection that the rule adds to is followed (see "A sum that a rule adds to" below). A kept act that sets a rule off is assumed to meet the constraints about its own shape. The index has one
+several writes that one constraint reads all give `could not tell`. A sum over a collection that the rule adds to is followed (see "A sum that a rule adds to" below). A stored act that sets a rule off is assumed to meet the constraints about its own shape. The index has one
 column for each answer, and the two advisory columns.
 
 ### Firings that may still be waiting to run
 
 The answer "error" says that every firing of the rule leaves a refused state, and that nothing in the same transaction changes the state back. The second half needs care, because one transaction runs many firings, one after the other, and a firing that has not run yet could still repair the state. The code is `waitingFor` in `tableau/Refusals.kt`. For a rule that fires on commit, the checker collects the rules that may still have a firing to run after a firing of the rule. The transaction began with an arrival, which is an act or a part that arrives with an act. For each arrival whose cascade can reach the rule, every rule of that cascade may be waiting, except the rule itself and the rules that the rule sets off (the tree of consequences follows those). When one of the waiting rules moves what the constraint reads, the error becomes "could not tell", and the reason names the waiting rules.
 
-Two facts remove a rule from that list. First, a rule that is about a transient act fires once, in the commit in which the act arrives, because a transient act exists only there and a transaction holds one act. When every path from the first firings to the rule runs through such a rule, that rule has already fired and cannot fire again. For example, `AdmitMember` runs on `SignUp`, and `OpenDelinquencyEpisode` can follow only `AdmitMember`, so `AdmitMember` is not waiting. Second, a rule that fires when a record leaves a state (`when leaving Delinquent`) cannot be set off by the creation of that record, because a record that did not exist before the commit was never a member that could leave. The creation of another record can still make a member leave, for example in a refinement that counts the created shape, and the test of which writes move the trigger finds that case.
+Two facts remove a rule from that list. First, a rule that is about an act that is not stored fires once, in the commit in which the act arrives, because an act that is not stored exists only there and a transaction holds one act. When every path from the first firings to the rule runs through such a rule, that rule has already fired and cannot fire again. For example, `AdmitMember` runs on `SignUp`, and `OpenDelinquencyEpisode` can follow only `AdmitMember`, so `AdmitMember` is not waiting. Second, a rule that fires when a record leaves a state (`when leaving Delinquent`) cannot be set off by the creation of that record, because a record that did not exist before the commit was never a member that could leave. The creation of another record can still make a member leave, for example in a refinement that counts the created shape, and the test of which writes move the trigger finds that case.
 
 With the two facts, `OpenDelinquencyEpisode` in the mutant `mem-flag-offbyone` is no longer held back by `AdmitMember` and `CloseDelinquencyEpisode`. The tableau then says that every firing fails. The witness rule decides the final kind: the witness search finds no sequence of transactions that reaches the firing within its limits, so the finding stays "could not tell", and the reason now says that the tableau suspects an error and that the search found no witness.
 
@@ -700,12 +700,12 @@ question, so the answer stays sound. The mutant `ph-fill-dispensable-received` i
 
 The six cases in the Velle examples (the keys in `bookings` and `pharmacy`, the fill number in `pharmacy`, and the hand-over in `moderation`) are refused at the end on purpose, and the spec comments say so,
 so a plain list of them tells the author nothing new. The default report therefore lists only the inputs that the author probably did not see coming. The code is `Refusals.attend`, with helpers in `tableau/RefusalAttention.kt`.
-A case counts only when the tableau showed that some firing succeeds, the rule is set off directly by an act (a transient act, or a kept act that arrives from outside), and the rule reads the settled books.
+A case counts only when the tableau showed that some firing succeeds, the rule is set off directly by an act (an act that is not stored, or a stored act that arrives from outside), and the rule reads the settled books.
 For such a case, the classification goes in this order:
 
 1. **The refused configuration depends on the books.** After the write, the refused configuration reads something other than scalar fields of the act and literals: a key, a count, a held reference, a field of another record, or `now` and `today`.
    The door cannot decide such a refusal from the input alone. The case is shown only with `--all-inputs`. A test of whether a link of the act holds a record at all (`this.referredBy is some`) is the one exception: the input decides the test, whichever record the link names, so such a refusal counts as a condition on the act itself, and the case goes to the second or the third group.
-2. **A door refusal with a gap** (listed by default). The refused configuration depends only on scalar fields of the act and on literals, and some constraint over the act (a constraint on the transient act, or a constraint on the stored records of a kept act)
+2. **A door refusal with a gap** (listed by default). The refused configuration depends only on scalar fields of the act and on literals, and some constraint over the act (a constraint on the act, or a constraint on the stored records of a stored act)
    reads at least one of the act fields that the refused configuration reads. The tableau has already used every refusal of the act as a fact, so the refused input that the tableau found passes every refusal. The author checked the value at the door,
    and the check leaves part of what the constraint refuses, as when the door refuses `amount <= 0` and the stored loan needs `amount >= 100`.
 3. **A value check that the door could make** (listed by default). The same condition on the refused configuration, and no refusal of the act reads those fields. The input travels through the rules only to be refused at the end,
@@ -753,7 +753,7 @@ argument of `Tableau`, so that no question is answered by the constraint that th
 
 **A constraint that the rules already guarantee.** The constraint P over a kept shape S holds in every settled state because of the rules alone when an
 induction over the commits goes through. The start of the induction is the empty system, so S must have at least one creating rule, S must not be an act
-(a kept act is submitted from outside), and S must not arrive as a part of an act's closure (`with`), which also comes from outside. A shape that no rule creates
+(a stored act is submitted from outside), and S must not arrive as a part of an act's closure (`with`), which also comes from outside. A shape that no rule creates
 holds records that only the constraints promise, so no advisory is made for such a shape. The step is the question that the report already asks, for every write
 that moves P, and the step includes every creation of S, which `ConstraintMovement.moves` counts when the base shape is given. The state before the write may meet P,
 which is the induction hypothesis. The state after the write may not: the written state is described from the state before the write, and a rule that reads a state
@@ -761,11 +761,11 @@ between commits, where an earlier rule may have created a record that breaks P, 
 in the list of cases that the tableau could not decide. The proof uses every other constraint, refusals at the door included, so a guaranteed constraint may rest on a refusal
 that is itself reported below, and a reader should not remove both.
 
-**A refusal that duplicates a constraint.** The refusal Q over a transient act A is redundant for a rule R that A sets off when A arrives and a constraint P that R
+**A refusal that duplicates a constraint.** The refusal Q over an act that is not stored A is redundant for a rule R that A sets off when A arrives and a constraint P that R
 moves, when all of these hold, with Q left out of the facts: an act that breaks Q always sets off R (the forbidden configuration of Q and the negation of the trigger of R cannot
 hold together); such an act always makes R write a state that P refuses (the forbidden configuration of Q, the trigger of R, and a written state outside the forbidden configuration
 of P cannot hold together, and the state before the write meets every constraint); and no other rule that moves P is set off by R, by the rules that R sets off, or by the arrival of
-A beside R. A rule that is about another transient act never counts as set off, because a transaction holds one act, and a record of that act exists only in the commit of its arrival. This reading lets the advisory find that the refusal `never (CountLot where counted < 0)` in pharmacy duplicates constraint 9 for `AdjustCount`, although `RecordFill` also moves constraint 9: `RecordFill` runs only for a `FillPrescription`, which cannot arrive in the transaction of a `CountLot`. The check also asks that some act can break Q and set off R, so that a refusal that the other refusals already make idle is not reported as duplicating P. The advisory says that a
+A beside R. A rule that is about another act that is not stored never counts as set off, because a transaction holds one act, and a record of that act exists only in the commit of its arrival. This reading lets the advisory find that the refusal `never (CountLot where counted < 0)` in pharmacy duplicates constraint 9 for `AdjustCount`, although `RecordFill` also moves constraint 9: `RecordFill` runs only for a `FillPrescription`, which cannot arrive in the transaction of a `CountLot`. The check also asks that some act can break Q and set off R, so that a refusal that the other refusals already make idle is not reported as duplicating P. The advisory says that a
 refusal at the door gives a clean answer instead of a rollback, so keeping the refusal can be good style. A rule that handles only some of the acts that Q turns away
 (for example `RefuseCorrection` beside `ApplyCorrection` in pharmacy) means that Q is not redundant, because the other acts get a recorded refusal and no rollback.
 
@@ -834,7 +834,7 @@ For each shape or refinement S that a constraint `never (S where C)` names, the 
 
 The advisory names the cause. The checker first asks the same question again with one constraint alone, and the first constraint that gives the answer by itself is the cause (the constraint that names S comes first in the order). When no single constraint gives the answer, the checker removes every constraint that the answer does not need, and the smallest combination that remains is the cause, in the form "Constraints 1, 3 together allow at most one S at a time". When the answer needs a fact that no constraint states, no advisory is made.
 
-The advisory stays quiet in these cases. A constraint that states the limit in plain words is not reported: a constraint `never S`, and a constraint that counts or asks for records of the shape and reads no field of any record, such as `never (S where count(S) > 1)`. A shape that records arrive in from outside, and a transient act, rest in no books, so the questions do not apply to them. A constraint over requests only, a key declaration, and a constraint with an unresolved part are not read. The original bookings spec and every Velle example are quiet. The mutant `bk-slot-compare-flipped` says "Constraint 1 allows at most one StandingBooking at a time", and the mutant `bk-dropped-other-not-self` says "Constraint 1 forbids every StandingBooking".
+The advisory stays quiet in these cases. A constraint that states the limit in plain words is not reported: a constraint `never S`, and a constraint that counts or asks for records of the shape and reads no field of any record, such as `never (S where count(S) > 1)`. A shape that records arrive in from outside, and an act that is not stored, rest in no books, so the questions do not apply to them. A constraint over requests only, a key declaration, and a constraint with an unresolved part are not read. The original bookings spec and every Velle example are quiet. The mutant `bk-slot-compare-flipped` says "Constraint 1 allows at most one StandingBooking at a time", and the mutant `bk-dropped-other-not-self` says "Constraint 1 forbids every StandingBooking".
 
 ### The refused inputs as conditions
 
@@ -1075,11 +1075,11 @@ created field that the checker cannot read. Both questions run on the same code 
 
 - `ProvenCannot` means that no record can be taken in. Seven cases give the answer before the tableau runs or without a search: `chosenWith` is `condition` (the record cannot
   be inside and outside one condition), `condition` is the rule's own condition (the same contradiction), the two conditions share no base shape, the body deletes the rule's own
-  record with `delete this` outside every block (the record is gone), the rule's record is a transient act (see below), the body leaves the condition alone (see below), and the tableau shows a clash.
+  record with `delete this` outside every block (the record is gone), the rule's record is an act that is not stored (see below), the body leaves the condition alone (see below), and the tableau shows a clash.
   The last shortcut applies when the body leaves the condition alone: the function reads `condition` for the rule's record in the state before the body and again with the writes
   and creations of the commit applied, and when the two forms are the same, the record cannot move into the condition, even if the condition holds count arithmetic that the
   tableau cannot close. The guard question does not use this shortcut. A body with a `for each` block is not examined.
-  A transient act is sorted into the conditions of rules once, at the commit that creates the act, and never again at a later commit of the request. So a body that
+  An act that is not stored is sorted into the conditions of rules once, at the commit that creates the act, and never again at a later commit of the request. So a body that
   changes what the act reads (the pharmacy rule `AdjustCount` adds a `StockAdjustment` that changes `lot.onHand`, and the same `CountLot` then meets `MatchingCount`) cannot
   bring the act into the condition of `ConfirmCount`, and the answer is `ProvenCannot`. The check applies to each base shape on its own: a durable base of the same rule is still asked.
 - `CanTakeIn(example, base, witness)` means that a record can be taken in, with an example that the concrete run confirms: the run of the rule on the example (`TransactionRun`, with

@@ -518,7 +518,7 @@ class Refusals(
      * Whether the state that the rule reads is a settled state of the books (every constraint holds), as opposed to a state between commits.
      * A rule on a schedule and a rule behind `after commit` run in a transaction of their own, which starts from the settled books. A rule that
      * fires on commit reads the books when the input sets the rule off directly: the rule is about an act or a part that arrives with the
-     * act, and no other rule can bring a record into the rule's condition later (a refinement of a transient act is decided once, at arrival, and a refinement
+     * act, and no other rule can bring a record into the rule's condition later (a refinement of an act that is not stored is decided once, at arrival, and a refinement
      * of a stored act counts only when no rule can move what the refinement reads). Every other rule reads a state between commits.
      */
     private fun readsBooks(ctx: RuleContext): Boolean {
@@ -3105,7 +3105,7 @@ class Refusals(
         if (ask(listOf(forbidden) + ctx.triggerParts, "that some act breaks the refusal and sets off the rule") != false) return null
         // 3. No rule repairs the state. Rules that fire beside the rule on the same arrival count, and so do the rules that those set off.
         val movers = moversOfConstraint(constraint) - ctx.name
-        // A rule that is about a transient act is set off only by the arrival of that act, so a write of a rule in this transaction never brings the rule in (the transaction holds one act).
+        // A rule that is about an act that is not stored is set off only by the arrival of that act, so a write of a rule in this transaction never brings the rule in (the transaction holds one act).
         // That is why the chain is the cascade, which leaves such rules out, and not the larger chain of rules that a write might set off by its fields.
         val reached = (arrivalRules + arrivalRules.flatMap { cascadeOf(it) }).toSet() - ctx.name
         val repair = movers.intersect(reached)

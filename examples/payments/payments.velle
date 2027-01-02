@@ -278,7 +278,7 @@ rule ShipOrder when ReadyToShip on Nightly {
 -- The address on a ready order can't be edited — the request is refused with
 -- the reason on record. The act itself is not kept. What
 -- is kept is the outcome, which says which order and which address.
--- velle: rejection as data over a `transient` act (Reference §4). The two
+-- velle: rejection as data over an act that is not stored (Reference §4). The two
 -- conditions are read once, as the act arrives, so a change applied today is
 -- not refused tomorrow when the order becomes ready
 act ChangeShippingAddress {

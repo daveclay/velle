@@ -89,7 +89,7 @@ rule RecordRefusal when RefusedVoid {
 
 The act is answered in its own transaction: the consequence never fires for the refused subset, and the refusal lands as a record the caller reads back (delivery is compilation's job), carrying what it needs to say from the act, since the act itself leaves nothing but its consequences ([Reference §4](Reference-04-State-and-commits)). `ApplicableVoid`/`RefusedVoid` partition `VoidPayment`, exhaustiveness-checked — the forgotten `catch` block becomes a compile-time uncovered-subset error. Three levels of "invalid," only the first pre-commit: **(1)** can't inhabit the shape's type at all — rejected below the language, at the trust/input boundary, the `act` surface ([Reference §22](Reference-22-Open-unresolved), "External input (`act`)"); **(2)** well-shaped, business-invalid — rejection-as-data, above; **(3)** well-shaped, valid, consequence forbidden — resolved as the `frozen` write-gate ([Reference §8, "Frozen fields"](Reference-08-Refinements#frozen-fields-frozen)).
 
-*`VoidPayment` is a `transient act` ([Reference §4](Reference-04-State-and-commits)), so its partition is evaluated once, at its own commit, and cannot drift as the invoice's state moves. A bare state partition over a **persistent** act is drift-exposed ([`checks.md`](checks) [A4](checks#a4--drift-exposed-act-partition)): the act persists, so its partition is re-evaluated at every later change to the state it reads. Where the act itself must be a durable record, the partition is scoped to unhandled acts and anchored by each side's outcome evidence (the handled-once act partition, `SafeEdit` in `examples/partition-drift/partition_drift.velle`).*
+*`VoidPayment` is an act that is not stored ([Reference §4](Reference-04-State-and-commits)), so its partition is evaluated once, at its own commit, and cannot drift as the invoice's state moves. A bare state partition over a ** stored act is drift-exposed ([`checks.md`](checks) [A4](checks#a4--drift-exposed-act-partition)): the act persists, so its partition is re-evaluated at every later change to the state it reads. Where the act itself must be a durable record, the partition is scoped to unhandled acts and anchored by each side's outcome evidence (the handled-once act partition, `SafeEdit` in `examples/partition-drift/partition_drift.velle`).*
 
 ## Three answers to one act
 
@@ -97,7 +97,7 @@ The act is answered in its own transaction: the consequence never fires for the 
 
 An act can be answered three ways, and they are not interchangeable:
 
-- A **refusal** — a `never` or `requires` over the transient act — for an act that is wrong as it arrives: the caller is told and nothing is kept. `FillPrescription requires lot.drug == prescription.drug`; `never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)`.
+- A **refusal** — a `never` or `requires` over the act — for an act that is wrong as it arrives: the caller is told and nothing is kept. `FillPrescription requires lot.drug == prescription.drug`; `never (FillPrescription where quantity <= 0 or quantity > prescription.quantity)`.
 - A **refusal recorded as data** — a partition of the act, with a rule recording the refusal (above, "Validation rejection is data") — for the patient's situation, which the counter must be able to read back with a reason: `ApplicableFill = FillPrescription where dispensable` / `RefusedFill = FillPrescription where not dispensable`, and a `FillRefusal` record from the refused side.
 - A **constraint** on the record the act produces — for a sentence about the books that the act's own handling makes true: `never (Fill where fillNumber != count(prescription.fills where fillNumber <= this.fillNumber))` counts the arriving fill among its siblings and catches gaps and repeats in one sentence.
 
@@ -105,9 +105,9 @@ One question decides between the first and the third: is the sentence about the 
 
 ## Materialize, then decide
 
-*The transient-act idiom for asynchronous work and external effects ([Reference §4](Reference-04-State-and-commits), [§11](Reference-11-rule-when-on)).*
+*The idiom for asynchronous work and external effects ([Reference §4](Reference-04-State-and-commits), [§11](Reference-11-rule-when-on)).*
 
-A bid over $10,000 cannot be accepted until the fraud service answers, and a transient act must be fully handled in its own transaction. That is not a wall: the handler materializes the *undecided state* synchronously, and the decision machinery hangs off the durable intent:
+A bid over $10,000 cannot be accepted until the fraud service answers, and an act that is not stored must be fully handled in its own transaction. That is not a wall: the handler materializes the *undecided state* synchronously, and the decision machinery hangs off the durable intent:
 
 ```
 act PlaceBid {
@@ -130,7 +130,7 @@ rule HoldBigBid when (PlaceBid where amount > 10000) {
 
 shape PendingReview = BidReview where not exists FraudVerdict for this
 
-shape FraudVerdict as act {                    -- the service's answer: a later, ordinary act
+shape FraudVerdict as act {                    -- the service's answer: a later, stored act
     review: one BidReview
     approved: boolean
 }
@@ -140,7 +140,7 @@ rule ApplyReviewedBid when (BidReview where exists (FraudVerdict where review ==
 }
 ```
 
-The transient act *was* fully handled at its commit: its handling produced the pending review. Everything asynchronous happens to the durable intent, which is intent-before-effect ([Reference §11](Reference-11-rule-when-on)). The same move answers external effects (notify the winner: materialize a `SettlementIntent`, and the `after commit` plus backstop machinery hangs off it, since an `after commit` rule can never be triggered by the act itself, the act being gone). History acts, evidence acts, and idempotent ingestion each use the same idiom: materialize a durable record and copy the payload forward, so the durable/transient split is an explicit authoring decision.
+The act *was* fully handled at its commit: its handling produced the pending review. Everything asynchronous happens to the durable intent, which is intent-before-effect ([Reference §11](Reference-11-rule-when-on)). The same move answers external effects (notify the winner: materialize a `SettlementIntent`, and the `after commit` plus backstop machinery hangs off it, since an `after commit` rule can never be triggered by the act itself, the act being gone). History acts, evidence acts, and idempotent ingestion each use the same idiom: materialize a durable record and copy the payload forward, so the durable/transient split is an explicit authoring decision.
 
 ## An act that names a record by its values
 

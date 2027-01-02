@@ -10,10 +10,10 @@
 -- (re-firing a stale write that can clobber newer data).
 --
 -- Three spellings are here, over one domain. `BareEdit` carries the defect.
--- `SafeEdit` is the handled-once fix for a *persistent* act — the partition
+-- `SafeEdit` is the handled-once fix for a *stored* act — the partition
 -- scoped to *unhandled* acts, each side anchored by the outcome evidence its
 -- own rule produces. `TransientEdit` is the language answer (Reference §4,
--- "Transient acts"): the act is an input to the state, not a member of it —
+-- "Acts that are not stored"): the act is an input to the state, not a member of it —
 -- its partition evaluates exactly once, at its only commit, and drift has
 -- nothing left to attach to.
 --
@@ -155,7 +155,7 @@ rule RefuseSafeEdit when RefusedSafeEdit {
 -- The act is an input to the state, not a member of it: its partition is
 -- evaluated exactly once, at its only commit, so there is nothing for a later
 -- lock flip to re-partition — no anchor apparatus needed at all. The refusal
--- copies the payload it wants to report (a transient act cannot be
+-- copies the payload it wants to report (an act that is not stored cannot be
 -- referenced), and the complement pair of conditions is what proves every
 -- edit gets a response (V18).
 -- This family edits the note's `title`, like SafeEdit — compare the two:

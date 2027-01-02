@@ -85,7 +85,7 @@ class VelleGraphQLTest {
         assertTrue("tick(schedule: String!): TickOutcome!" in sdl, sdl)
         assertTrue("ticks: [LatestTick!]!" in sdl, sdl)
         assertTrue("scalar Money" in sdl, sdl)
-        assertTrue("type SignUp {" !in sdl && "type SignUpPage" !in sdl, "a transient act is not readable")
+        assertTrue("type SignUp {" !in sdl && "type SignUpPage" !in sdl, "an act that is not stored is not readable")
         assertTrue("record: LineItem" in sdl, sdl)
     }
 

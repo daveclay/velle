@@ -148,7 +148,7 @@ rule NotifyReporter when (OrphanReport where not exists ReporterNotice for this)
 -- The request is transient — its durable trace is what was done, not the
 -- asking. The outcome record is the explicitly modeled deletion record: what
 -- a deletion leaves behind is the author's call, never minted for free.
--- velle: `delete` as an ordinary rule effect; the transient-acts copy idiom
+-- velle: `delete` as an ordinary rule effect; the copy idiom of an act that is not stored
 -- as the deletion record (OQ37-R6: no built-in tombstone)
 act DiscardDraft {
     listing: one Listing

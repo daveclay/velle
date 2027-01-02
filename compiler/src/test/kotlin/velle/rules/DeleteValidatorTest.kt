@@ -28,7 +28,7 @@ class DeleteValidatorTest {
     // ── the statement (V23) ──────────────────────────────────────────────────
 
     @Test
-    fun `deleting a transient act is refused - there is nothing to delete`() {
+    fun `deleting an act that is not stored is refused - there is nothing to delete`() {
         assertHas("V23", """
             act Ping { note: text }
             act Purge { ping: one Ping }

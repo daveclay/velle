@@ -99,7 +99,7 @@ shape Administrator = Staff where role == "admin"
 - `role == "pharmacist"` compares the field with a quoted word, and the compiler reads the word as a `Role` when the spec is compiled: `role == "pharmcist"` is an error at the word, naming the three. The same reading happens wherever a word is written for the type: `in ["pharmacist", "admin"]`, a `from` block, an assignment, an `initially`, and each branch of an `if` that computes the type, as `status: Status = if balance <= 0 then "paid" else if due < today then "overdue" else "open"` does in `examples/billing/billing.velle`.
 - Two values of the type compare with `==`, `!=`, and `in`, and nothing else. The words have no order: `priority >= "normal"` is an error, since the order the words are listed in means nothing. A business that ranks its words says so with a number, `rank: integer = if priority == "low" then 1 else if priority == "normal" then 2 else 3`.
 - A field of the type and a `text` field are two kinds and never meet in a comparison. A text the business holds, such as a form's answer, is read as the type by the type's reading function, the type's name with a lowercase first letter: `role(answer)` is the word the text spells and absent when it spells none, as `number(value)` reads a number (below, "The built-in functions"). `role(answer) is none` refuses a text that is not a role.
-- When a transient act carries a field of the type, one answering rule per word answers every act ([§4](Reference-04-State-and-commits)): over `Verdict is one of "approved", "declined", "error"` in `examples/payments/payments.velle`, a rule on `outcome == "approved"` and one on `outcome in ["declined", "error"]` together cover `ProcessorVerdict`, and a word no rule or `never` names is an error naming the word.
+- When an act that is not stored carries a field of the type, one answering rule per word answers every act ([§4](Reference-04-State-and-commits)): over `Verdict is one of "approved", "declined", "error"` in `examples/payments/payments.velle`, a rule on `outcome == "approved"` and one on `outcome in ["declined", "error"]` together cover `ProcessorVerdict`, and a word no rule or `never` names is an error naming the word.
 
 A store holds the word as text. The engineer's Kotlin sees a class with one entry per word ([Act API](Act-API)).
 
@@ -208,7 +208,7 @@ sequence: integer initially if exists (Chart where patient == this.patient) then
 
 The first chart of a patient starts at 1, the next at 2. `count(Chart where patient == this.patient)` in an `initially` is the number of earlier charts and does not count the new one.
 
-On an `act`, a field with `initially` is one the committer may leave out. `shape Listing as act { title: text  isDraft: boolean initially true }` in `examples/moderation/moderation.velle` is committed with a title alone, and the listing starts as a draft. A committer who gives `isDraft` a value has that value kept. The same holds for a computed starting value: `receivedOn: Date initially today` on an act is the date of the commit when left out, and the committer's date when given. A rule fired by the act, kept or `transient`, reads the filled value.
+On an act, a field with `initially` is one the committer may leave out. `shape Listing as act { title: text  isDraft: boolean initially true }` in `examples/moderation/moderation.velle` is committed with a title alone, and the listing starts as a draft. A committer who gives `isDraft` a value has that value kept. The same holds for a computed starting value: `receivedOn: Date initially today` on an act is the date of the commit when left out, and the committer's date when given. A rule fired by the act, kept or `transient`, reads the filled value.
 
 ## Generated values
 
@@ -245,7 +245,7 @@ Every record carries an `id` without declaring it. It is unique to the record, f
 
 ## The actor
 
-An act declared `by` carries one more system-filled property: the actor who committed it, named `actor` or whatever the `as` clause says. It is never supplied or assigned, and on a durable act it is stored like a timestamp and readable through any reference to the act ([§22](Reference-22-Open-unresolved), "The actor").
+An act declared `by` carries one more system-filled property: the actor who committed it, named `actor` or whatever the `as` clause says. It is never supplied or assigned, and on a stored act it is stored like a timestamp and readable through any reference to the act ([§22](Reference-22-Open-unresolved), "The actor").
 
 ## What the compiler checks
 

@@ -169,7 +169,7 @@ rule RemindOverdue
 -- and the refusal is a record the requester can read back, with the reason.
 -- The request itself is a message, not a record: it is decided at its own
 -- commit and not kept — the refusal copies what it needs.
--- velle: `frozen` write-gate; rejection as data over a `transient` act — the
+-- velle: `frozen` write-gate; rejection as data over an act that is not stored — the
 -- partition evaluates exactly once, at the act's commit (Reference §4); the
 -- complement pair (P / not P) is what proves every request gets a response (V18)
 shape Issuance as act {

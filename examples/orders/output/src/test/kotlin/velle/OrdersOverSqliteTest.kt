@@ -119,7 +119,7 @@ class OrdersPersistenceTest {
         assertTrue("card_number" !in orderColumns && "cardholder" !in orderColumns, "the card is never stored: $orderColumns")
         assertEquals(listOf(listOf(1L, "Ada Lovelace")), rows("""SELECT "order", cardholder FROM charge"""))
         val tables = rows("""SELECT name FROM sqlite_master WHERE type = 'table'""").map { it[0] }
-        assertTrue("price_request" !in tables && "requested_item" !in tables, "a transient act and its parts have no table: $tables")
+        assertTrue("price_request" !in tables && "requested_item" !in tables, "an act and its parts have no table: $tables")
         assertEquals(listOf(listOf(1L, 3L, 10L)), rows("""SELECT quote, quantity, unit_price FROM quote_line"""))
     }
 

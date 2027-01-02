@@ -37,9 +37,9 @@ rule RestoreService when (Member where suspended and balance >= 0) on Nightly {
 - If one member's firing fails, the others still land. The failed member still matches, so the next tick picks it up.
 - A rule `on commit` fires for each record whose membership changed at that commit. With `on commit, Nightly` it does both.
 - A commit-triggered rule reacts to every change; a scheduled rule reacts to what is still true when it runs. A balance that dips below zero at 09:00 and recovers at 17:00 is never seen by the nightly rule. Which is right is a business choice.
-- A rule whose subject is a transient act may not run on a schedule or `after commit`.
+- A rule whose subject is an act that is not stored may not run on a schedule or `after commit`.
 
-**Refused.** A transient act's rule on a schedule:
+**Refused.** An unstored act's rule on a schedule:
 
 ```velle refused
 act Ping { note: text }
@@ -50,7 +50,7 @@ rule P when Ping on Daily {
 }
 ```
 
-> [V17] rule 'P' — transient act 'Ping' is gone before any 'after commit' firing or tick runs; handle it at its commit, and hang asynchronous work off a durable intent the handling rule creates
+> [V17] rule 'P' — act 'Ping' is gone before any 'after commit' firing or tick runs; handle it at its commit, and hang asynchronous work off a durable intent the handling rule creates
 
 ## 2. Run-once guards
 
@@ -145,7 +145,7 @@ rule ResolveCharge when UnresolvedCharge after commit, Hourly {
 - The engineer's code makes the call and records what it learned. `UnresolvedCharge` is honest state: the charge may have gone out and its result is unknown. The hourly run revisits it.
 - A retry budget is data too: a record per attempt, and a guard such as `count(ResolutionAttempt for this) < 3`.
 - A rule whose effect the business does not mind losing, such as an analytics ping, declares `tolerates loss` in its header: `rule PingAnalytics when Visit tolerates loss { ... }`.
-- A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a kept act stored, `this.actor` ([constraints.md](constraints.md), §8).
+- A rule behind `after commit` or on a schedule may not declare `by` for the actor; it reads the actor a stored act stored, `this.actor` ([constraints.md](constraints.md), §8).
 
 **Refused.** `after commit` with no guard:
 

@@ -18,7 +18,7 @@ rule AskForBuild when Part {
     Build from { part: this }
 }
 
--- A transient act: a request to remove a part.
+-- An act that is not stored: a request to remove a part.
 act Remove {
     part: one Part
 }

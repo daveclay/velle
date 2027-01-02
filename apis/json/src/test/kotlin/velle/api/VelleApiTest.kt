@@ -72,7 +72,7 @@ class VelleApiTest {
         assertEquals("Money", fields.getValue("price")["type"])
         assertEquals(setOf("invoice", "description", "price", "quantity"), fields.keys) // `amount` is derived: never supplied
         val shapes = (d["shapes"] as List<Map<String, Any?>>).associateBy { it["name"] }
-        assertTrue("SignUp" !in shapes, "a transient act is not readable")
+        assertTrue("SignUp" !in shapes, "an act that is not stored is not readable")
         assertTrue("LineItem" in shapes, "a stored act is a readable shape")
         assertTrue("Tick" !in shapes && "Tick" !in acts, "a tick is neither a shape nor an act")
         val invoice = shapes.getValue("Invoice")

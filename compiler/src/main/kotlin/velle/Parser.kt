@@ -255,7 +255,7 @@ class Parser(private val tokens: List<Token>) {
             if (refinementBody) fail("a key is declared on the base shape, whose records it is over (Reference §21)", t)
             return parseUniqueKey()
         }
-        // `transient name: type` (Reference §4, "Transient fields of a kept act"): a stored
+        // `transient name: type` (Reference §4, "Transient fields of a stored act"): a stored
         // field of an act that is in the input and not in the record
         if (t.isKw("transient")) {
             next()

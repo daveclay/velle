@@ -122,4 +122,4 @@ Keep the filter in the rule when it reads the act, as `dueOn < this.before` does
 - [§8 Refinements](Reference-08-Refinements), for `where` and what a refinement is.
 - [§9 Composing refinements](Reference-09-Composing-refinements), for joining names with `and`, `or`, and `not`.
 - [§10 Predicate expressions](Reference-10-Predicate-expressions), for what a condition may say.
-- [§21 Constraints](Reference-21-never), for constraints on a transient act and constraints on stored records.
+- [§21 Constraints](Reference-21-never), for constraints on an act that is not stored and constraints on stored records.

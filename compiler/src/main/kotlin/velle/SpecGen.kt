@@ -361,7 +361,7 @@ object SpecGen {
             // (`memberForRestoreService()`)
             val bare = (rule.condition as? RefName)?.takeIf { it.where == null }
             val viewType = "${base ?: "Unknown"}"
-            // a transient act is not kept after its commit (Reference §4): the given
+            // an act that is not stored is not kept after its commit (Reference §4): the given
             // performs the commit and returns nothing; the spec asserts only the
             // durable outcomes — there is no subject to hold, test, or read
             val transientSubject = base != null && base in model.transients

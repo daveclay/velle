@@ -8,7 +8,7 @@ Open this file for collections a rule changes, deleting a record others point at
 2. [Changing a collection](#2-changing-a-collection)
 3. [Deleting a record others point at](#3-deleting-a-record-others-point-at)
 4. [Parts that arrive with an act: `with`](#4-parts-that-arrive-with-an-act-with)
-5. [An act that is not kept, with its parts](#5-an-act-that-is-not-kept-with-its-parts)
+5. [An act that is not stored, with its parts](#5-an-act-that-is-not-stored-with-its-parts)
 6. [One field for either of two shapes: `or`](#6-one-field-for-either-of-two-shapes-or)
 7. [A field several shapes share: `is`](#7-a-field-several-shapes-share-is)
 8. [Walks: values along a chain](#8-walks-values-along-a-chain)
@@ -251,7 +251,7 @@ rule ReserveStock when OrderLine {
 
 A `one` field may also be named in `with`. The committer may then supply that record by value, created in the same commit, or name an existing one: `shape PeptideBatch as act { origin: one Origin, ... } with { origin }`.
 
-## 5. An act that is not kept, with its parts
+## 5. An act that is not stored, with its parts
 
 ```velle
 shape Customer as act { name: text }
@@ -274,7 +274,7 @@ rule QuoteRequest when PriceRequest {
 ```
 
 - The act and its items are gone when the transaction closes. The quote and its lines remain.
-- `RequestedItem.request` points at the transient act. That is the one place a pointer to a transient act is allowed: from a part that arrives with it.
+- `RequestedItem.request` points at the act. That is the one place a pointer to an act that is not stored is allowed: from a part that arrives with it.
 - Each quote line copies the price at that moment, so a later price change does not move the quote.
 
 ## 6. One field for either of two shapes: `or`

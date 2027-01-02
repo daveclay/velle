@@ -631,7 +631,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
             // `one` (a one-to-many's child pointer) or bare `many` (an m2m edge
             // set). None from a transient shape onto a shape outside its closure:
             // the collection would be a read of instances that are not kept
-            // (Reference §4, "Transient acts"). Within one closure the inverse is
+            // (Reference §4, "Acts that are not stored"). Within one closure the inverse is
             // how the act reads its own parts (Reference §6). Two declared sides at
             // the same target make the decapitalize-and-pluralize name ambiguous —
             // no inverse is inferred, and use sites demand declared derived views

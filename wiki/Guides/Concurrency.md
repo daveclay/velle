@@ -65,7 +65,7 @@ rule TellWaitlist when Untold on Hourly {
 
 ## What each line does
 
-- `BookNow` is a [transient act](Reference-04-State-and-commits#transient-acts-transient-act): an act decided at its own commit and not kept. `Book` is the [rule](Reference-11-rule-when-on) that turns it into a `Booking`.
+- `BookNow` is an [act that is not stored](Reference-04-State-and-commits#acts-that-are-not-stored-act): an act decided at its own commit and not kept. `Book` is the [rule](Reference-11-rule-when-on) that turns it into a `Booking`.
 - A `Cancellation` is a record beside the booking it gives back. `booking: one Booking unique` is a [key](Reference-21-never#keys): a booking is given back once at most. `StandingBooking` is a [refinement](Reference-08-Refinements): a booking with no cancellation.
 - The `never` over `StandingBooking` is a [constraint](Reference-21-never): no two standing bookings hold one slot. The commit that would create the second is refused.
 - `Cancel` and `ApplyCancel` give a booking back by writing its cancellation.

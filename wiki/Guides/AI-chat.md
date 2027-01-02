@@ -83,7 +83,7 @@ SubmitPayment {"invoice": 12, "amount": "40.00"}
 → {"accepted": true, "ref": null}
 ```
 
-`ref` is null because a payment act is a [transient act](Reference-04-State-and-commits): the system keeps the `Payment` its rule records, not the act.
+`ref` is null because a payment act is [not stored](Reference-04-State-and-commits): the system keeps the `Payment` its rule records, not the act.
 
 **"Record a payment of 0 against invoice 12."** The spec refuses it with a [`never`](Reference-21-never), `never (SubmitPayment where amount <= 0)`, and the tool's answer begins with the refusal's own words:
 

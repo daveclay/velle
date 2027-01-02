@@ -66,7 +66,7 @@ These do not earn the read:
 
 - a constraint over a refinement of the shape, such as `never (Delinquent where count(...) > 1)`, since it limits only some accounts;
 - a constraint with a further condition beside the count;
-- a constraint over a transient act, which refuses an act and says nothing about the flags an account holds;
+- a constraint over an act that is not stored, which refuses an act and says nothing about the flags an account holds;
 - a count written another way, such as `count(OpenDelinquencyFlag for this) > 1`.
 
 ## Worked example: episodes
@@ -164,7 +164,7 @@ flag: latest(OpenDelinquencyFlag where account == this)  -- ✔ always, with `by
 
 With `account: one Account unique` on `DelinquencyFlag` the first line is legal: the filter names the key, so it is one flag or absent ([Reference §21, "Keys"](Reference-21-never#keys)).
 
-**A transient act as the subject.** `(TransientShape for x)` is illegal everywhere outside the act's own transaction — a transient act is not kept after its commit, so there is no instance to select (check [V17](checks#v17--transient-isolation); [Reference §4, "Transient acts"](Reference-04-State-and-commits#transient-acts-transient-act)). Read the durable outcomes its rules produced instead.
+**An act that is not stored as the subject.** `(TransientShape for x)` is illegal everywhere outside the act's own transaction — an act that is not stored is not kept after its commit, so there is no instance to select (check [V17](checks#v17--transient-isolation); [Reference §4, "Acts that are not stored"](Reference-04-State-and-commits#acts-that-are-not-stored-act)). Read the durable outcomes its rules produced instead.
 
 ## `exists` needs no constraint
 

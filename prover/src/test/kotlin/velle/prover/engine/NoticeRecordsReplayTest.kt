@@ -78,7 +78,7 @@ class NoticeRecordsReplayTest {
 
     /**
      * A rule after the commit of an act, with no schedule: the act arrives through `commit`, and the firing behind the boundary runs after it. The
-     * books keep the act, since a transient act is gone before a firing behind the boundary could read it.
+     * books keep the act, since an act that is not stored is gone before a firing behind the boundary could read it.
      */
     private val afterTheRequest = Model(Parser.parse("""
         shape Gadget { weight: integer }

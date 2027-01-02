@@ -279,7 +279,7 @@ class SpecComparisonTest {
         val report = reportBetween(visits, visits + visitConstraints)
 
         assertTrue("- A MakeDeposit is now refused when its amount is above 1000." in report, report)
-        assertTrue("A MakeDeposit stored before" !in report, "nothing of a transient act is stored: $report")
+        assertTrue("A MakeDeposit stored before" !in report, "nothing of an act that is not stored is stored: $report")
     }
 
     @Test

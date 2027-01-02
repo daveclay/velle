@@ -54,7 +54,7 @@ it doesn't, the picture weakens honestly rather than guessing.
 Shapes and relationships — near-mechanical, with UML's own conventions carrying
 what Velle derives:
 
-- One class per shape, acts annotated `<<act>>` / `<<transient act>>`;
+- One class per shape, acts annotated `<<act>>`, or `<<stored act>>` for a `shape ... as act`;
   refinements annotated `<<refinement>>`, attached to their base with the
   hollow-triangle arrow, each carrying its membership predicate in a note —
   membership is decided by the predicate, instant by instant, not fixed at
@@ -73,7 +73,7 @@ what Velle derives:
 - Declared relationships are edges labeled with the declaring field and the
   inferred inverse collection where one exists (`invoice (inverse lineItems)`),
   with cardinalities from the declaration (`one` / `many` / optional).
-  A transient act's relationship gets no inverse — the instances are not kept.
+  An unstored act's relationship gets no inverse — the instances are not kept.
 - A shape other shapes take with `is` ([Reference §9](Reference-09-Composing-refinements),
   "Sharing a field across shapes") is one class annotated `<<taken>>`, holding
   the properties it declares and the relationships they draw; each taker points
@@ -266,7 +266,7 @@ with that note.
 
 Entry and exit decorate the states: `when X` rules as entry actions, `when
 leaving X` as exit actions, `captured` fields as entry captures, `frozen` as a
-property of being in the state. A transient act renders as UML's choice
+property of being in the state. An act that is not stored renders as UML's choice
 pseudostate — partitions decided once, at the commit, the final state being
 the instance's removal — and when the compiler proves that the partition
 guards exclude each other and between them cover every act, the
@@ -298,7 +298,7 @@ semantics:
   qualify: the accept/refuse split a refusal or constraint compiles to (a
   `never` targeting the act and reading only its own stored fields
   becomes a boundary diamond — violated means refused, nothing begins), and a
-  transient act's partitions when their guards are provably exclusive
+  partitions of an act that is not stored when their guards are provably exclusive
   (two guards proven to exclude each other and cover every act get a
   yes/no diamond annotated "exactly one branch").
 - **Edge style is transaction structure.** Solid fires inside the same
@@ -334,7 +334,7 @@ semantics:
   `orderLines`, so the order's commit has an edge to `ReserveStock`, the rule
   over `OrderLine`: each line that arrives runs that rule in the order's
   commit. One edge is drawn to each rule, whichever of the commit's records
-  reaches it. A transient act has an edge to each rule written over one of
+  reaches it. An act that is not stored has an edge to each rule written over one of
   its parts.
 - **Guard-disarm is a labeled self-loop.** A rule whose own write provably
   moves its own condition toward false gets a self-edge reading "disarms its
@@ -371,7 +371,7 @@ One diagram per act, showing the act's **may-fire cascade**:
   `examples/gallery/gallery.velle`, `never (Comment where target is Post and
   target.author == author)` is listed in the frame of a new Comment. It is
   not listed in the frame of a new Post, because no comment that exists names
-  the new post. A constraint over a transient act is listed in the frame of
+  the new post. A constraint over an act that is not stored is listed in the frame of
   that act alone, since the act's record is there in no other commit.
 - **`after commit` is an async arrow** — UML's open arrowhead means "the
   sender does not wait for this," which is exactly the declared boundary: the
@@ -415,7 +415,7 @@ previews) with no toolchain, its syntax carries the whole mapping above
 pseudostates, flowchart diamonds), and one format covers every family member.
 **PlantUML** is the designated opt-in second target where richer frame
 labeling, activation bars, and lifeline destruction (a natural rendering for
-transient acts — a lifeline that ends at its frame's close *is* `transient
+acts that are not stored — a lifeline that ends at its frame's close *is* `transient
 act`) earn the Java dependency. Both being text formats serves the
 determinism principle directly: the same spec always draws the same text.
 

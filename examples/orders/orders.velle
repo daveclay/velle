@@ -11,9 +11,9 @@
 --   · the card an order is paid with arrives on the order, is read once at
 --     the commit, and is never stored: `transient` on the two fields puts
 --     them in the act's input and not in its record ("Transient fields of
---     a kept act"); the rule records a charge with the cardholder's name
+--     a stored act"); the rule records a charge with the cardholder's name
 --   · a request for prices is answered with a quote and not kept: a
---     `transient act` with parts, the requested items read at the commit
+--     `act` with parts, the requested items read at the commit
 --     and gone with the request; the quote's lines copy the price at
 --     quoting time, which is the business reason the copy exists
 
@@ -166,7 +166,7 @@ rule QuoteRequest when PriceRequest {
 -- (Reference §9, "Sharing a field across shapes"), so the update's one closure
 -- edge is the collection that back-reference infers, holding changes of both
 -- kinds, and each change says which kind it is when it arrives (Reference §6,
--- "A request that is not kept, with its parts").
+-- "An act that is not stored, with its parts").
 act CatalogueUpdate {
     source: text
 } with changes

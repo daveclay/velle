@@ -7,7 +7,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * An unstored act with a closure (Reference §4 "Transient acts", §6 "Inline
+ * An unstored act with a closure (Reference §4 "Acts that are not stored", §6 "Inline
  * part creation"): the parts arrive as values in the act's commit, are read by
  * what runs at that commit, and are removed with the act when the transaction
  * closes. A part is a transient shape in every sense V17 has; V18 proves

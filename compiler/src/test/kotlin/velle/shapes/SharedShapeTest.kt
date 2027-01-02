@@ -247,7 +247,7 @@ class SharedShapeTest {
             sys.mustCommit("MoveEntry", "entry" to entry, "newSite" to "south")
             assertEquals(listOf(entry, entry), sys.instancesOf("Touch").map { sys.get(it, "entry") })
             assertEquals(listOf("old oak", "south"), sys.instancesOf("Touch").map { sys.get(it, "note") })
-            assertEquals(emptyList<Long>(), sys.instancesOf("RenameEntry"), "a transient act is not kept")
+            assertEquals(emptyList<Long>(), sys.instancesOf("RenameEntry"), "an act that is not stored is not kept")
         }
     }
 

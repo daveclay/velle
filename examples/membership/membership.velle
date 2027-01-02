@@ -380,7 +380,7 @@ rule NoticeReopen when leaving ClosedTicket {
 -- told, and nothing is kept — not the request, and no refusal record either.
 -- Pure validation. (Contrast billing's due-date change, where the refusal IS
 -- a business record: which to keep is a product decision, made per act.)
--- velle: a `never` over a `transient` act — the boundary refusal is the
+-- velle: a `never` over an act that is not stored — the boundary refusal is the
 -- response, and it counts as an answer for V18's every-request-gets-a-response
 -- proof: the rule takes `ticket is not ClosedTicket`, the `never` takes its
 -- complement
