@@ -32,6 +32,14 @@ each case below is an executable test.
 
 - RecordPriceChange - a new PriceChange produces a PriceRecord
 
+## StockDeliverySpec.kt
+
+- BookStockIn - a new StockDelivery produces a GoodsInEntry
+
+## StockLotSpec.kt
+
+- NoteLotSource - a new StockLot produces a LotSource
+
 ## Not yet generated
 
 - never #1: complex comparison subject
@@ -39,3 +47,4 @@ each case below is an executable test.
 - never #3: multi-conjunct predicate
 - never #4: complex comparison subject
 - never #5: complex comparison subject
+- never #6: complex comparison subject

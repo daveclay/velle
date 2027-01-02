@@ -34,4 +34,10 @@ interface RequiredGivens {
 
     /** Commit ONE new 'PriceChange' that enters 'PriceChange' at its commit. The act is not stored — nothing to return. */
     fun priceChange()
+
+    /** Commit ONE new 'StockDelivery' that enters 'StockDelivery' at its commit. The act is not stored — nothing to return. */
+    fun stockDelivery()
+
+    /** Perform the commit(s) that make ONE new subject enter 'StockLot'; return the subject. */
+    fun stockLot(): StockLot
 }

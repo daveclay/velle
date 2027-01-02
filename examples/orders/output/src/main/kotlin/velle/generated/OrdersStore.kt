@@ -109,6 +109,28 @@ data class PriceRecordRow(
     val recordedOn: Instant,
 )
 
+/** One stored StockLot row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
+data class StockLotRow(
+    val key: StoreKey,
+    val product: Ref.Persisted,
+    val quantity: Int,
+    val receivedOn: Instant,
+)
+
+/** One stored GoodsInEntry row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
+data class GoodsInEntryRow(
+    val key: StoreKey,
+    val supplier: String,
+    val lotCount: Int,
+)
+
+/** One stored LotSource row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
+data class LotSourceRow(
+    val key: StoreKey,
+    val lot: Ref.Persisted,
+    val supplier: String,
+)
+
 /**
  * Every question the Orders spec can ask of storage, typed. Keyed and join
  * reads must be exact; every `...Candidates` read is under the superset
@@ -137,6 +159,9 @@ interface OrdersStore {
     fun quoteLines(keys: List<StoreKey>): List<QuoteLineRow>
     fun catalogueLines(keys: List<StoreKey>): List<CatalogueLineRow>
     fun priceRecords(keys: List<StoreKey>): List<PriceRecordRow>
+    fun stockLots(keys: List<StoreKey>): List<StockLotRow>
+    fun goodsInEntrys(keys: List<StoreKey>): List<GoodsInEntryRow>
+    fun lotSources(keys: List<StoreKey>): List<LotSourceRow>
 
     // ── scan floor: all rows of a shape ──
     fun allCustomers(): List<CustomerRow>
@@ -152,6 +177,9 @@ interface OrdersStore {
     fun allQuoteLines(): List<QuoteLineRow>
     fun allCatalogueLines(): List<CatalogueLineRow>
     fun allPriceRecords(): List<PriceRecordRow>
+    fun allStockLots(): List<StockLotRow>
+    fun allGoodsInEntrys(): List<GoodsInEntryRow>
+    fun allLotSources(): List<LotSourceRow>
 
     // ── join reads: rows referencing any of `targets` through a to-one field, each row once ──
     fun ordersByCustomers(targets: List<Ref.Persisted>): List<OrderRow>
@@ -165,6 +193,8 @@ interface OrdersStore {
     fun quoteLinesByQuotes(targets: List<Ref.Persisted>): List<QuoteLineRow>
     fun quoteLinesByProducts(targets: List<Ref.Persisted>): List<QuoteLineRow>
     fun priceRecordsByProducts(targets: List<Ref.Persisted>): List<PriceRecordRow>
+    fun stockLotsByProducts(targets: List<Ref.Persisted>): List<StockLotRow>
+    fun lotSourcesByLots(targets: List<Ref.Persisted>): List<LotSourceRow>
 
     // ── candidate reads: one per condition with a testable part ──
     /** Serves refinement ProductInFamily; refinement ProductOfFamily — `ProductInFamily`.
@@ -190,6 +220,9 @@ fun OrdersStore.quote(key: StoreKey): QuoteRow? = quotes(listOf(key)).firstOrNul
 fun OrdersStore.quoteLine(key: StoreKey): QuoteLineRow? = quoteLines(listOf(key)).firstOrNull()
 fun OrdersStore.catalogueLine(key: StoreKey): CatalogueLineRow? = catalogueLines(listOf(key)).firstOrNull()
 fun OrdersStore.priceRecord(key: StoreKey): PriceRecordRow? = priceRecords(listOf(key)).firstOrNull()
+fun OrdersStore.stockLot(key: StoreKey): StockLotRow? = stockLots(listOf(key)).firstOrNull()
+fun OrdersStore.goodsInEntry(key: StoreKey): GoodsInEntryRow? = goodsInEntrys(listOf(key)).firstOrNull()
+fun OrdersStore.lotSource(key: StoreKey): LotSourceRow? = lotSources(listOf(key)).firstOrNull()
 fun OrdersStore.ordersByCustomer(target: Ref.Persisted): List<OrderRow> =
     ordersByCustomers(listOf(target))
 fun OrdersStore.chargesByOrder(target: Ref.Persisted): List<ChargeRow> =
@@ -212,6 +245,10 @@ fun OrdersStore.quoteLinesByProduct(target: Ref.Persisted): List<QuoteLineRow> =
     quoteLinesByProducts(listOf(target))
 fun OrdersStore.priceRecordsByProduct(target: Ref.Persisted): List<PriceRecordRow> =
     priceRecordsByProducts(listOf(target))
+fun OrdersStore.stockLotsByProduct(target: Ref.Persisted): List<StockLotRow> =
+    stockLotsByProducts(listOf(target))
+fun OrdersStore.lotSourcesByLot(target: Ref.Persisted): List<LotSourceRow> =
+    lotSourcesByLots(listOf(target))
 
 /** The candidate questions as recognizable templates (QTemplate). */
 class OrdersStoreQuestions(model: Model) {
@@ -244,6 +281,9 @@ open class OrdersStoreOverGeneric(
     override fun quoteLines(keys: List<StoreKey>): List<QuoteLineRow> = backend.fetchByKeys("QuoteLine", keys).map { it.toQuoteLineRow() }
     override fun catalogueLines(keys: List<StoreKey>): List<CatalogueLineRow> = backend.fetchByKeys("CatalogueLine", keys).map { it.toCatalogueLineRow() }
     override fun priceRecords(keys: List<StoreKey>): List<PriceRecordRow> = backend.fetchByKeys("PriceRecord", keys).map { it.toPriceRecordRow() }
+    override fun stockLots(keys: List<StoreKey>): List<StockLotRow> = backend.fetchByKeys("StockLot", keys).map { it.toStockLotRow() }
+    override fun goodsInEntrys(keys: List<StoreKey>): List<GoodsInEntryRow> = backend.fetchByKeys("GoodsInEntry", keys).map { it.toGoodsInEntryRow() }
+    override fun lotSources(keys: List<StoreKey>): List<LotSourceRow> = backend.fetchByKeys("LotSource", keys).map { it.toLotSourceRow() }
 
     override fun allCustomers(): List<CustomerRow> = backend.fetchAll("Customer").map { it.toCustomerRow() }
     override fun allProducts(): List<ProductRow> = backend.fetchAll("Product").map { it.toProductRow() }
@@ -258,6 +298,9 @@ open class OrdersStoreOverGeneric(
     override fun allQuoteLines(): List<QuoteLineRow> = backend.fetchAll("QuoteLine").map { it.toQuoteLineRow() }
     override fun allCatalogueLines(): List<CatalogueLineRow> = backend.fetchAll("CatalogueLine").map { it.toCatalogueLineRow() }
     override fun allPriceRecords(): List<PriceRecordRow> = backend.fetchAll("PriceRecord").map { it.toPriceRecordRow() }
+    override fun allStockLots(): List<StockLotRow> = backend.fetchAll("StockLot").map { it.toStockLotRow() }
+    override fun allGoodsInEntrys(): List<GoodsInEntryRow> = backend.fetchAll("GoodsInEntry").map { it.toGoodsInEntryRow() }
+    override fun allLotSources(): List<LotSourceRow> = backend.fetchAll("LotSource").map { it.toLotSourceRow() }
 
     override fun ordersByCustomers(targets: List<Ref.Persisted>): List<OrderRow> =
         backend.fetchReferencingAny("Order", "customer", targets).map { it.toOrderRow() }
@@ -281,6 +324,10 @@ open class OrdersStoreOverGeneric(
         backend.fetchReferencingAny("QuoteLine", "product", targets).map { it.toQuoteLineRow() }
     override fun priceRecordsByProducts(targets: List<Ref.Persisted>): List<PriceRecordRow> =
         backend.fetchReferencingAny("PriceRecord", "product", targets).map { it.toPriceRecordRow() }
+    override fun stockLotsByProducts(targets: List<Ref.Persisted>): List<StockLotRow> =
+        backend.fetchReferencingAny("StockLot", "product", targets).map { it.toStockLotRow() }
+    override fun lotSourcesByLots(targets: List<Ref.Persisted>): List<LotSourceRow> =
+        backend.fetchReferencingAny("LotSource", "lot", targets).map { it.toLotSourceRow() }
 
     override fun productInFamilyCandidates(): List<ProductRow> =
         backend.fetchCandidates("Product", questions.productInFamilyCandidates.instantiate(listOf()))
@@ -314,6 +361,9 @@ class OrdersStoreResolver(
         "QuoteLine" -> store.quoteLines(keys).map { it.toRow() }
         "CatalogueLine" -> store.catalogueLines(keys).map { it.toRow() }
         "PriceRecord" -> store.priceRecords(keys).map { it.toRow() }
+        "StockLot" -> store.stockLots(keys).map { it.toRow() }
+        "GoodsInEntry" -> store.goodsInEntrys(keys).map { it.toRow() }
+        "LotSource" -> store.lotSources(keys).map { it.toRow() }
         else -> emptyList()
     }
 
@@ -331,6 +381,9 @@ class OrdersStoreResolver(
         "QuoteLine" -> store.allQuoteLines().map { it.toRow() }
         "CatalogueLine" -> store.allCatalogueLines().map { it.toRow() }
         "PriceRecord" -> store.allPriceRecords().map { it.toRow() }
+        "StockLot" -> store.allStockLots().map { it.toRow() }
+        "GoodsInEntry" -> store.allGoodsInEntrys().map { it.toRow() }
+        "LotSource" -> store.allLotSources().map { it.toRow() }
         else -> emptyList()
     }
 
@@ -346,6 +399,8 @@ class OrdersStoreResolver(
         shape == "QuoteLine" && field == "quote" -> store.quoteLinesByQuotes(targets).map { it.toRow() }
         shape == "QuoteLine" && field == "product" -> store.quoteLinesByProducts(targets).map { it.toRow() }
         shape == "PriceRecord" && field == "product" -> store.priceRecordsByProducts(targets).map { it.toRow() }
+        shape == "StockLot" && field == "product" -> store.stockLotsByProducts(targets).map { it.toRow() }
+        shape == "LotSource" && field == "lot" -> store.lotSourcesByLots(targets).map { it.toRow() }
         else -> emptyList()
     }
 
@@ -515,4 +570,39 @@ fun PriceRecordRow.toRow(): Row = Row("PriceRecord", key, buildMap {
     put("product", product)
     put("unitPrice", unitPrice)
     put("recordedOn", recordedOn)
+})
+
+fun Row.toStockLotRow(): StockLotRow = StockLotRow(
+    key = key,
+    product = fields["product"] as Ref.Persisted,
+    quantity = (fields["quantity"] as Number).toInt(),
+    receivedOn = fields["receivedOn"] as Instant,
+)
+
+fun StockLotRow.toRow(): Row = Row("StockLot", key, buildMap {
+    put("product", product)
+    put("quantity", quantity)
+    put("receivedOn", receivedOn)
+})
+
+fun Row.toGoodsInEntryRow(): GoodsInEntryRow = GoodsInEntryRow(
+    key = key,
+    supplier = fields["supplier"] as String,
+    lotCount = (fields["lotCount"] as Number).toInt(),
+)
+
+fun GoodsInEntryRow.toRow(): Row = Row("GoodsInEntry", key, buildMap {
+    put("supplier", supplier)
+    put("lotCount", lotCount)
+})
+
+fun Row.toLotSourceRow(): LotSourceRow = LotSourceRow(
+    key = key,
+    lot = fields["lot"] as Ref.Persisted,
+    supplier = fields["supplier"] as String,
+)
+
+fun LotSourceRow.toRow(): Row = Row("LotSource", key, buildMap {
+    put("lot", lot)
+    put("supplier", supplier)
 })

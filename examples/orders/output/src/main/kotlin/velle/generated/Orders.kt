@@ -53,6 +53,12 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
     fun commit(input: NewCatalogueUpdate): Commit<NewCatalogueUpdate, Nothing?> =
         boundary("CatalogueUpdate", input).carryingNoRecord(input)
 
+    /** Queue keys: none — this commit contends with no other work.
+     *  Commits sharing a queue key are handled one at a time, in arrival
+     *  order (U3); commits whose keys are disjoint run in parallel. */
+    fun commit(input: NewStockDelivery): Commit<NewStockDelivery, Nothing?> =
+        boundary("StockDelivery", input).carryingNoRecord(input)
+
     fun customers(): List<Customer> = all("Customer") { materializeCustomer(it) }
     fun products(): List<Product> = all("Product") { materializeProduct(it) }
     fun skuFamilys(): List<SkuFamily> = all("SkuFamily") { materializeSkuFamily(it) }
@@ -66,6 +72,9 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
     fun quoteLines(): List<QuoteLine> = all("QuoteLine") { materializeQuoteLine(it) }
     fun catalogueLines(): List<CatalogueLine> = all("CatalogueLine") { materializeCatalogueLine(it) }
     fun priceRecords(): List<PriceRecord> = all("PriceRecord") { materializePriceRecord(it) }
+    fun stockLots(): List<StockLot> = all("StockLot") { materializeStockLot(it) }
+    fun goodsInEntrys(): List<GoodsInEntry> = all("GoodsInEntry") { materializeGoodsInEntry(it) }
+    fun lotSources(): List<LotSource> = all("LotSource") { materializeLotSource(it) }
     fun productInFamilys(): List<ProductInFamily> = all("ProductInFamily") { materializeProductInFamily(it) }
     fun productOfFamilys(): List<ProductOfFamily> = all("ProductOfFamily") { materializeProductOfFamily(it) }
 
@@ -139,6 +148,21 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         fun priceRecord(key: StoreKey): PriceRecord = byKey("PriceRecord", key)
         fun priceRecord(key: Long): PriceRecord = priceRecord(StoreKey(key))
 
+        val stockLots: StockLotQuery get() = query("StockLot", StockLotFields()) { materializeStockLot(it) }
+        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
+        fun stockLot(key: StoreKey): StockLot = byKey("StockLot", key)
+        fun stockLot(key: Long): StockLot = stockLot(StoreKey(key))
+
+        val goodsInEntrys: GoodsInEntryQuery get() = query("GoodsInEntry", GoodsInEntryFields()) { materializeGoodsInEntry(it) }
+        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
+        fun goodsInEntry(key: StoreKey): GoodsInEntry = byKey("GoodsInEntry", key)
+        fun goodsInEntry(key: Long): GoodsInEntry = goodsInEntry(StoreKey(key))
+
+        val lotSources: LotSourceQuery get() = query("LotSource", LotSourceFields()) { materializeLotSource(it) }
+        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
+        fun lotSource(key: StoreKey): LotSource = byKey("LotSource", key)
+        fun lotSource(key: Long): LotSource = lotSource(StoreKey(key))
+
         val productInFamilys: ProductInFamilyQuery get() = query("ProductInFamily", ProductInFamilyFields()) { materializeProductInFamily(it) }
         /** The record behind [ref] as a member of ProductInFamily, or null when it is not one. */
         fun productInFamily(ref: Ref<Product>): ProductInFamily? = member("ProductInFamily", ref) { materializeProductInFamily(it) }
@@ -163,6 +187,9 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         "QuoteLine" -> materializeQuoteLine(id)
         "CatalogueLine" -> materializeCatalogueLine(id)
         "PriceRecord" -> materializePriceRecord(id)
+        "StockLot" -> materializeStockLot(id)
+        "GoodsInEntry" -> materializeGoodsInEntry(id)
+        "LotSource" -> materializeLotSource(id)
         else -> throw IllegalStateException("no model object for '$shape'")
     }
 
@@ -180,6 +207,7 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         orderLines = (system.get(id, "orderLines") as List<*>).map { system.refFor(it as Long) },
         quoteLines = (system.get(id, "quoteLines") as List<*>).map { system.refFor(it as Long) },
         priceRecords = (system.get(id, "priceRecords") as List<*>).map { system.refFor(it as Long) },
+        stockLots = (system.get(id, "stockLots") as List<*>).map { system.refFor(it as Long) },
         isProductInFamily = system.isMember(id, "ProductInFamily"),
         isProductOfFamily = system.isMember(id, "ProductOfFamily"),
     )
@@ -263,6 +291,26 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         recordedOn = system.get(id, "recordedOn") as Instant,
     )
 
+    private fun materializeStockLot(id: Long): StockLot = StockLot(
+        key = system.refFor(id).key,
+        product = system.refFor(system.get(id, "product") as Long),
+        quantity = (system.get(id, "quantity") as BigDecimal).intValueExact(),
+        receivedOn = system.get(id, "receivedOn") as Instant,
+        lotSources = (system.get(id, "lotSources") as List<*>).map { system.refFor(it as Long) },
+    )
+
+    private fun materializeGoodsInEntry(id: Long): GoodsInEntry = GoodsInEntry(
+        key = system.refFor(id).key,
+        supplier = system.get(id, "supplier") as String,
+        lotCount = (system.get(id, "lotCount") as BigDecimal).intValueExact(),
+    )
+
+    private fun materializeLotSource(id: Long): LotSource = LotSource(
+        key = system.refFor(id).key,
+        lot = system.refFor(system.get(id, "lot") as Long),
+        supplier = system.get(id, "supplier") as String,
+    )
+
     private fun materializeProductInFamily(id: Long): ProductInFamily = ProductInFamily(
         key = system.refFor(id).key,
         sku = system.get(id, "sku") as String,
@@ -270,6 +318,7 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         orderLines = (system.get(id, "orderLines") as List<*>).map { system.refFor(it as Long) },
         quoteLines = (system.get(id, "quoteLines") as List<*>).map { system.refFor(it as Long) },
         priceRecords = (system.get(id, "priceRecords") as List<*>).map { system.refFor(it as Long) },
+        stockLots = (system.get(id, "stockLots") as List<*>).map { system.refFor(it as Long) },
         isProductOfFamily = system.isMember(id, "ProductOfFamily"),
     )
 
@@ -280,6 +329,7 @@ class OrdersSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) :
         orderLines = (system.get(id, "orderLines") as List<*>).map { system.refFor(it as Long) },
         quoteLines = (system.get(id, "quoteLines") as List<*>).map { system.refFor(it as Long) },
         priceRecords = (system.get(id, "priceRecords") as List<*>).map { system.refFor(it as Long) },
+        stockLots = (system.get(id, "stockLots") as List<*>).map { system.refFor(it as Long) },
         isProductInFamily = system.isMember(id, "ProductInFamily"),
     )
 
@@ -509,6 +559,43 @@ rule RecordCatalogue when CatalogueUpdate {
 rule RecordPriceChange when PriceChange {
     PriceRecord from { product: this.product, unitPrice: this.unitPrice }
 }
+
+-- A supplier's delivery: the lots of stock that arrive are kept, and the
+-- delivery that brought them is not. What the shop wants afterwards is the
+-- stock, and a line in the goods-in book for each delivery
+-- (Reference §6, "Parts that are stored when the act is not").
+act StockDelivery {
+    supplier: text
+} with stockLots
+
+-- velle: a plain `shape`, so each lot is stored when the delivery arrives
+shape StockLot {
+    delivery: one StockDelivery    -- filled in by Velle, read only while the delivery is handled, and never stored
+    product: one Product
+    quantity: integer
+    receivedOn: timestamp on create
+}
+
+shape GoodsInEntry {
+    supplier: text
+    lotCount: integer
+}
+
+-- who supplied a lot is copied while the delivery is at hand
+shape LotSource {
+    lot: one StockLot
+    supplier: text
+}
+
+never (StockDelivery where count(stockLots) == 0)
+
+rule BookStockIn when StockDelivery {
+    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
+}
+
+rule NoteLotSource when StockLot {
+    LotSource from { lot: this, supplier: delivery.supplier }
+}
 """
     }
 }
@@ -527,6 +614,9 @@ typealias QuoteQuery = TypedQuery<QuoteFields, Quote>
 typealias QuoteLineQuery = TypedQuery<QuoteLineFields, QuoteLine>
 typealias CatalogueLineQuery = TypedQuery<CatalogueLineFields, CatalogueLine>
 typealias PriceRecordQuery = TypedQuery<PriceRecordFields, PriceRecord>
+typealias StockLotQuery = TypedQuery<StockLotFields, StockLot>
+typealias GoodsInEntryQuery = TypedQuery<GoodsInEntryFields, GoodsInEntry>
+typealias LotSourceQuery = TypedQuery<LotSourceFields, LotSource>
 typealias ProductInFamilyQuery = TypedQuery<ProductInFamilyFields, ProductInFamily>
 typealias ProductOfFamilyQuery = TypedQuery<ProductOfFamilyFields, ProductOfFamily>
 
@@ -653,6 +743,22 @@ data class NewCatalogueUpdate(
     fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + parts(system, reg) + ("@shape" to "CatalogueUpdate") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
 }
 
+data class NewStockDelivery(
+    val supplier: String,
+    val stockLots: List<NewStockLot> = emptyList(),
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("supplier", supplier)
+    }
+    override fun parts(system: VelleSystem, reg: NewRegistry): Map<String, List<Map<String, Any?>>> = buildMap {
+        put("stockLots", stockLots.map { it.asValue(system, reg) })
+    }
+    override fun register(reg: NewRegistry) {
+        stockLots.forEach { reg.add(it); it.register(reg) }
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + parts(system, reg) + ("@shape" to "StockDelivery") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
 // ── closure input values (Reference §6, "Inline part creation") ──
 data class NewCustomization(
     val note: String,
@@ -737,6 +843,19 @@ data class NewPriceChange(
     override fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "PriceChange") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
 }
 
+data class NewStockLot(
+    val product: Ref<Product>,
+    val quantity: Int,
+) : NewValue {
+    override fun raw(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = buildMap {
+        put("product", system.idOf(product))
+        put("quantity", quantity)
+    }
+    override fun register(reg: NewRegistry) {
+    }
+    fun asValue(system: VelleSystem, reg: NewRegistry): Map<String, Any?> = raw(system, reg) + ("@shape" to "StockLot") + (reg.tokenOrNull(this)?.let { mapOf("@new" to it) } ?: emptyMap())
+}
+
 // ── references to new records (Reference §6): a `one` field named in `with`, or typed by a shape
 // arriving elsewhere in the act, takes `Existing(ref)`, a record on the books, or `New(value)` ──
 /** A new Change: one of NewListing, NewPriceChange. */
@@ -769,6 +888,7 @@ data class Product(
     val orderLines: List<Ref<OrderLine>>,
     val quoteLines: List<Ref<QuoteLine>>,
     val priceRecords: List<Ref<PriceRecord>>,
+    val stockLots: List<Ref<StockLot>>,
     /** membership of ProductInFamily at the moment of the read */
     val isProductInFamily: Boolean,
     /** membership of ProductOfFamily at the moment of the read */
@@ -902,6 +1022,38 @@ data class PriceRecord(
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
 
+data class StockLot(
+    override val key: StoreKey,
+    val product: Ref<Product>,
+    val quantity: Int,
+    val receivedOn: Instant,
+    val lotSources: List<Ref<LotSource>>,
+) : Ref<StockLot> {
+    override val shape: String get() = "StockLot"
+    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
+    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+}
+
+data class GoodsInEntry(
+    override val key: StoreKey,
+    val supplier: String,
+    val lotCount: Int,
+) : Ref<GoodsInEntry> {
+    override val shape: String get() = "GoodsInEntry"
+    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
+    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+}
+
+data class LotSource(
+    override val key: StoreKey,
+    val lot: Ref<StockLot>,
+    val supplier: String,
+) : Ref<LotSource> {
+    override val shape: String get() = "LotSource"
+    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
+    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+}
+
 data class ProductInFamily(
     override val key: StoreKey,
     val sku: String,
@@ -909,6 +1061,7 @@ data class ProductInFamily(
     val orderLines: List<Ref<OrderLine>>,
     val quoteLines: List<Ref<QuoteLine>>,
     val priceRecords: List<Ref<PriceRecord>>,
+    val stockLots: List<Ref<StockLot>>,
     /** membership of ProductOfFamily at the moment of the read */
     val isProductOfFamily: Boolean,
 ) : Ref<Product> {
@@ -924,6 +1077,7 @@ data class ProductOfFamily(
     val orderLines: List<Ref<OrderLine>>,
     val quoteLines: List<Ref<QuoteLine>>,
     val priceRecords: List<Ref<PriceRecord>>,
+    val stockLots: List<Ref<StockLot>>,
     /** membership of ProductInFamily at the moment of the read */
     val isProductInFamily: Boolean,
 ) : Ref<Product> {
@@ -1007,6 +1161,22 @@ class PriceRecordFields(path: List<String> = emptyList()) : Fields(path) {
     val recordedOn: DateTimeField get() = DateTimeField(fieldPath + "recordedOn")
 }
 
+class StockLotFields(path: List<String> = emptyList()) : Fields(path) {
+    val product: ProductFields get() = ProductFields(fieldPath + "product")
+    val quantity: NumField get() = NumField(fieldPath + "quantity")
+    val receivedOn: DateTimeField get() = DateTimeField(fieldPath + "receivedOn")
+}
+
+class GoodsInEntryFields(path: List<String> = emptyList()) : Fields(path) {
+    val supplier: TextField get() = TextField(fieldPath + "supplier")
+    val lotCount: NumField get() = NumField(fieldPath + "lotCount")
+}
+
+class LotSourceFields(path: List<String> = emptyList()) : Fields(path) {
+    val lot: StockLotFields get() = StockLotFields(fieldPath + "lot")
+    val supplier: TextField get() = TextField(fieldPath + "supplier")
+}
+
 class ProductInFamilyFields(path: List<String> = emptyList()) : Fields(path) {
     val sku: TextField get() = TextField(fieldPath + "sku")
     val unitPrice: NumField get() = NumField(fieldPath + "unitPrice")
@@ -1022,7 +1192,7 @@ class ProductOfFamilyFields(path: List<String> = emptyList()) : Fields(path) {
 fun main() {
     val sys = OrdersSystem()
     println("Velle MockHarness — Orders")
-    println("Commits: commit(NewCustomer(...)), commit(NewProduct(...)), commit(NewSkuFamily(...)), commit(NewOrder(...)), commit(NewReviseNotes(...)), commit(NewPriceRequest(...)), commit(NewCatalogueUpdate(...))")
+    println("Commits: commit(NewCustomer(...)), commit(NewProduct(...)), commit(NewSkuFamily(...)), commit(NewOrder(...)), commit(NewReviseNotes(...)), commit(NewPriceRequest(...)), commit(NewCatalogueUpdate(...)), commit(NewStockDelivery(...))")
     println("Edit this main to drive the system; state prints below.")
 
     // <your scenario here>
@@ -1040,4 +1210,7 @@ fun main() {
     println("QuoteLine: " + sys.quoteLines().size)
     println("CatalogueLine: " + sys.catalogueLines().size)
     println("PriceRecord: " + sys.priceRecords().size)
+    println("StockLot: " + sys.stockLots().size)
+    println("GoodsInEntry: " + sys.goodsInEntrys().size)
+    println("LotSource: " + sys.lotSources().size)
 }
