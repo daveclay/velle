@@ -1,4 +1,4 @@
--- A plain shape arrives with an act, and the act is never stored.
+-- A refinement of a stored part reads the act the part arrived with, which is gone by then.
 act Count {
     note: text
 } with countedItems
@@ -7,6 +7,8 @@ shape CountedItem {
     count: one Count
     sku: text
 }
+
+shape Recounted = CountedItem where count.note == "recount"
 
 shape CountLog {
     note: text

@@ -161,6 +161,23 @@ open class OrdersFlowTest {
     }
 
     @Test
+    fun `a stock delivery leaves its lots, and is not kept itself`() {
+        val sys = newSystem()
+        val prod = sys.read(accept(sys.commit(NewProduct("SKU-1", unitPrice = 10))).ref)
+        val delivery = sys.commit(NewStockDelivery(
+            supplier = "Acme",
+            stockLots = listOf(NewStockLot(product = prod, quantity = 40), NewStockLot(product = prod, quantity = 2)),
+        ))
+        assertEquals(null, accept(delivery).ref)
+        val lots = sys.stockLots().map { lot -> sys.read(lot) }
+        assertEquals(setOf(40, 2), lots.map { lot -> lot.quantity }.toSet())
+        assertEquals(setOf(prod), lots.map { lot -> lot.product }.toSet())
+        assertEquals(2, sys.read(sys.goodsInEntrys().single()).lotCount)
+        assertEquals(listOf("Acme", "Acme"), sys.lotSources().map { source -> sys.read(source).supplier })
+        assertTrue(OrdersSystem::class.java.methods.none { method -> method.name == "stockDeliverys" })
+    }
+
+    @Test
     fun `an empty price request is refused at the door`() {
         val sys = newSystem()
         val ada = sys.read(accept(sys.commit(NewCustomer("Ada"))).ref)

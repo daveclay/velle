@@ -222,3 +222,40 @@ rule RecordCatalogue when CatalogueUpdate {
 rule RecordPriceChange when PriceChange {
     PriceRecord from { product: this.product, unitPrice: this.unitPrice }
 }
+
+-- A supplier's delivery: the lots of stock that arrive are kept, and the
+-- delivery that brought them is not. What the shop wants afterwards is the
+-- stock, and a line in the goods-in book for each delivery
+-- (Reference §6, "Parts that are stored when the act is not").
+act StockDelivery {
+    supplier: text
+} with stockLots
+
+-- velle: a plain `shape`, so each lot is stored when the delivery arrives
+shape StockLot {
+    delivery: one StockDelivery    -- filled in by Velle, read only while the delivery is handled, and never stored
+    product: one Product
+    quantity: integer
+    receivedOn: timestamp on create
+}
+
+shape GoodsInEntry {
+    supplier: text
+    lotCount: integer
+}
+
+-- who supplied a lot is copied while the delivery is at hand
+shape LotSource {
+    lot: one StockLot
+    supplier: text
+}
+
+never (StockDelivery where count(stockLots) == 0)
+
+rule BookStockIn when StockDelivery {
+    GoodsInEntry from { supplier: supplier, lotCount: count(stockLots) }
+}
+
+rule NoteLotSource when StockLot {
+    LotSource from { lot: this, supplier: delivery.supplier }
+}

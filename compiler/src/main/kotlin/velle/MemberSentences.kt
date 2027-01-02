@@ -97,8 +97,6 @@ object MemberSentences {
         if (entry.children.any { child -> child.children.isNotEmpty() }) return null
         val isOneField = shape.members.any { member -> member is StoredProp && member.name == entry.name && member.type is RelType && !member.type.many }
         val kept = when {
-            shape.transient && isOneField -> "as a new record read with the act and not kept"
-            shape.transient -> "as values read with the act and not kept"
             isOneField -> "as a new record in the same act, in place of naming one already kept"
             else -> "as new records in the same act"
         }

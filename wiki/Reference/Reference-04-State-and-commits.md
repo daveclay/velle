@@ -64,7 +64,7 @@ Write `shape ... as act` when the record is one the business keeps, or when a co
 - Its name may not appear in any expression.
 - Its rules fire only `on commit`: no `after commit`, no schedule, no `when leaving`. Work that must happen later hangs off a durable record a rule creates from the act ([§11, "Transactions and `after commit`"](Reference-11-rule-when-on#transactions-and-after-commit)).
 
-An act that is not stored may arrive with parts ([§6, "An act that is not stored, with its parts"](Reference-06-Relationships#an-act-that-is-not-stored-with-its-parts)). They are values in its commit, read by its rules there, and gone with it. Everything above holds for a part as it holds for the act. The one relationship allowed is inside the request: a part points at the act it arrived with, and the act reads its parts through the collection that pointer gives it. `PriceRequest` in `examples/orders/orders.velle` arrives with its `requestedItems`; the rule copies each item's product, quantity, and current price into a `QuoteLine`, and the act is gone.
+An act that is not stored may arrive with parts ([§6, "An act that is not stored, with its parts"](Reference-06-Relationships#an-act-that-is-not-stored-with-its-parts)). A part declared `transient shape` is a value in its commit, read by its rules there, and gone with it, and everything above holds for that part as it holds for the act. A part declared with a plain `shape` is stored ([§6, "Parts that are stored when the act is not"](Reference-06-Relationships#parts-that-are-stored-when-the-act-is-not)). The one relationship allowed to an act is a part's own: a part points at the act it arrived with, and the act reads its parts through the collection that pointer gives it. `PriceRequest` in `examples/orders/orders.velle` arrives with its `requestedItems`; the rule copies each item's product, quantity, and current price into a `QuoteLine`, and the act is gone.
 
 **Every act gets a response.** An act that no rule answers in some situation would be ignored, with no record that it arrived. The compiler therefore requires that every instance is answered in every reachable state. Otherwise the spec is rejected with a message naming the act and the unanswered situation.
 
@@ -117,7 +117,7 @@ The members of an act, by what the committer supplies and what the record keeps:
 | an `initially` field ([§5](Reference-05-Scalars)) | no | yes, calculated once | at any time |
 | a `transient` field | yes | no | at the act's commit only |
 
-A value with several parts that must not be kept, such as a card's number and holder, is written as several transient fields. An act that is not kept at all, parts included, is an act that is not stored with parts (above). A stored act has no parts that are not kept: what must not be stored arrives on the act's fields, or on an act that is not stored of its own that names the kept record.
+A value with several parts that must not be kept, such as a card's number and holder, is written as several transient fields. An act that is not kept is an act that is not stored, and each of its parts is kept or not as the part declares (above). A stored act has no parts that are not kept: what must not be stored arrives on the act's fields, or on an act that is not stored of its own that names the kept record.
 
 ## What the compiler checks
 

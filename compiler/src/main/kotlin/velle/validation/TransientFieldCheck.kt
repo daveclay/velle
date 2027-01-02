@@ -21,7 +21,8 @@ internal fun Validator.checkTransientFields() {
     for ((name, shape) in model.shapes) shape.members.forEach { member -> checkTransientReadsInShapeMember(name, member) }
     for ((name, refinement) in model.refinements) checkTransientReadsInRefinement(name, refinement)
     for (never in model.nevers) {
-        val subject = model.baseOfExpr(never.target)
+        // a stored part is checked again after its act is gone, so its `never` may not read the act through it
+        val subject = model.baseOfExpr(never.target)?.takeIf { base -> model.fieldsPointingAtUnstored.none { stored -> stored.part == base } }
         transientFieldReadsInRef(never.target, subject, "${never.keyword} '${Printer.refExpr(never.target)}'")
     }
     for (rule in model.rules.values) checkTransientFieldsInRule(rule)
@@ -31,7 +32,7 @@ internal fun Validator.checkTransientFields() {
 private fun Validator.checkTransientFieldsAreOnActs() {
     for ((shape, fields) in transientFieldsByShape) {
         if (shape in model.exposed) continue
-        for (field in fields)
+        for (field in fields.filter { field -> StoredPartField(shape, field) !in model.fieldsPointingAtUnstored })
             diagnostics.add(Diagnostic("V37", "'$shape.$field' is transient, but '$shape' is a shape — a transient field is part " +
                 "of an act's input, and a shape is created by rules, never committed; drop `transient`, or declare '$shape' an act"))
     }
@@ -40,7 +41,9 @@ private fun Validator.checkTransientFieldsAreOnActs() {
 private fun Validator.checkTransientReadsInShapeMember(name: String, member: Member) {
     when (member) {
         is StoredProp -> transientFieldReads(member.initially, name, allowedAct = null, site = "'$name.${member.name}'")
-        is DerivedProp -> transientFieldReads(member.expr, name, allowedAct = null, site = "'$name.${member.name}'")
+        // an act that is not stored reads its own parts through the view, while the act is handled
+        is DerivedProp -> if (name !in model.transients || !model.isViewOverItsParts(name, member))
+            transientFieldReads(member.expr, name, allowedAct = null, site = "'$name.${member.name}'")
         else -> {}
     }
 }
@@ -56,11 +59,15 @@ private fun Validator.checkTransientFieldsInRule(rule: RuleDecl) {
     val subject = subjectScope(rule) ?: return
     val site = "rule '${rule.name}'"
     // the subject is the bare act, so the body runs once, at the act's commit
-    val bareAct = (rule.condition as? RefName)?.takeIf { condition -> condition.where == null && condition.name in model.shapes }?.name
+    val bareAct = if (!runsAsItsSubjectArrives(rule)) null else (rule.condition as? RefName)?.takeIf { condition -> condition.where == null && condition.name in model.shapes }?.name
     transientFieldReadsInRef(rule.condition, null, site)
     val bodyScope = rule.by?.let { actor -> Scope(subject).withRecordName(actor.name, actor.shape) } ?: Scope(subject)
     checkTransientFieldsInBody(rule.body, TransientRead(bodyScope, bareAct, site))
 }
+
+/** Whether [rule] runs inside the transaction its subject is created in: not at a delete, after the commit, or at a tick. */
+private fun runsAsItsSubjectArrives(rule: RuleDecl): Boolean =
+    !rule.leaving && rule.preposition != "after" && rule.triggers.all { trigger -> trigger == "commit" }
 
 private fun Validator.checkTransientFieldsInBody(items: List<BodyItem>, read: TransientRead) {
     for (item in items) when (item) {
@@ -137,11 +144,22 @@ private fun Validator.reportTransientReads(expression: Expr?, read: TransientRea
 
 private fun Validator.reportTransientPathRead(path: PathExpr, read: TransientRead) {
     val found = transientFieldOnPath(path, read.scope) ?: return
-    if (read.allowedAct == found.owner && found.onSubjectItself) return
-    diagnostics.add(Diagnostic("V37", "${read.site} reads '${found.owner}.${found.field}', which is transient — " +
-        "it is in the act's input and not in its record, so only a `never` over '${found.owner}' " +
-        "or a rule on the bare act may read it, at the commit (Reference §4)"))
+    val storedPart = model.fieldsPointingAtUnstored.filter { stored -> stored.field == found.field }
+        .firstOrNull { stored -> stored.part == found.owner || stored.part == read.allowedAct || model.shapes.getValue(stored.part).takes.contains(found.owner) }
+    val owner = storedPart?.part ?: found.owner
+    if (read.allowedAct == owner && found.onSubjectItself) return
+    diagnostics.add(Diagnostic("V37", if (storedPart == null) transientReadMessage(found, read.site) else pointerReadMessage(storedPart, read.site)))
 }
+
+private fun transientReadMessage(found: TransientFieldRead, site: String): String =
+    "$site reads '${found.owner}.${found.field}', which is transient — " +
+        "it is in the act's input and not in its record, so only a `never` over '${found.owner}' " +
+        "or a rule on the bare act may read it, at the commit (Reference §4)"
+
+private fun pointerReadMessage(pointer: StoredPartField, site: String): String =
+    "$site reads '${pointer.part}.${pointer.field}', which points at what the '${pointer.part}' arrived with. " +
+        "That is not stored, so the field is empty once the act has been handled. Only a rule on the bare " +
+        "'${pointer.part}', at the commit, may read it. Copy what is needed later into a field (Reference §6)"
 
 /** A transient field a path reads: the act that owns it, the field, and whether it is the subject's own field, read on the subject. */
 private data class TransientFieldRead(val owner: String, val field: String, val onSubjectItself: Boolean)
