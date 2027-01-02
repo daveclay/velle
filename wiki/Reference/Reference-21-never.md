@@ -250,6 +250,25 @@ The same choice decides how to say "a tool is lent to one borrower at a time". `
 
 `never (Withdraw where amount > account.balance)` draws nothing, since the sentence reads the withdrawal's own amount. `never (CloseAccount where account.status == "closed")` beside the rule that closes the account draws nothing, since that sentence read after the rule would forbid every act ([checks.md, A11](checks#a11--a-sentence-about-a-stored-record-written-over-an-act); `compiler/src/test/kotlin/velle/constraints/SentenceReadBeforeItsRuleAdvisoryTest.kt`).
 
+**One constraint may not cover an act and a stored shape when the two readings could differ.** A shape can be taken with `is` by both ([§9](Reference-09-Composing-refinements#sharing-a-field-across-shapes-is)):
+
+```velle
+shape Movement {                      -- what a withdrawal and a fee have in common
+    account: one Account
+    amount: decimal
+}
+
+act Withdraw is Movement {            -- never stored
+}
+
+shape Fee is Movement as act {        -- a stored record
+}
+
+never (Movement where amount > account.balance)    -- an error beside a rule that lowers the balance
+```
+
+Over `Withdraw` the sentence would be read when the act arrives, and over `Fee` where the transaction closes. When a rule changes the balance in between, the two readings differ, and the sentence does not say which one you mean. Write one sentence over each shape: `never (Withdraw where amount > account.balance)` turns away a withdrawal larger than the balance the withdrawal finds, and `never (Fee where account.balance < 0)` turns away a fee that leaves the balance below zero. A sentence that reads nothing a rule changes, such as `never (Movement where amount <= 0)`, means the same at both moments and is accepted ([checks.md, V42](checks#v42--one-sentence-over-an-act-and-a-stored-shape-coarse)).
+
 **A constraint on an `act` that asks `is held` is read when the act arrives, like every constraint on an act that is not stored.** [`is held`](Reference-10-Predicate-expressions) asks whether a required reference points at a record. `never (CloseAccount where seller is held)` in `examples/moderation/moderation.velle` turns away the act to close a seller a payout points at. A rule that deletes needs no such sentence: a required reference is itself a limit, and an act that would leave one pointing at a deleted record is turned away at the end of the transaction ([§12, "Deleting a record that others point at"](Reference-12-Assignment#deleting-a-record-that-others-point-at)).
 
 **A rule that fires without an act must not meet a constraint.** A rule of an act that meets a constraint is the constraint doing its job: someone asked, and that person is told no. A scheduled rule, or one behind an `after commit` boundary, has nobody to tell. The rule's condition and the constraint are both your own statements, and a record the rule applies to, for which the constraint forbids what the rule does, is a business case the spec has not answered. The firing for that record would be turned away tonight and again every night. From `compiler/src/test/resources/diagnostics/V29-firing-breaks-never.velle`:

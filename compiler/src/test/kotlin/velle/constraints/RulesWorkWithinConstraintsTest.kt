@@ -146,45 +146,4 @@ class RulesWorkWithinConstraintsTest {
             assertEquals(listOf(2L, 3L), listOf("spent", "limit").map { field -> (system.get(budget, field) as Number).toLong() })
         }
     }
-
-    private val movementsOverARequestAndAKeptAct = """
-        shape Account as act {
-            owner: text
-            balance: decimal
-        }
-
-        shape Movement {
-            account: one Account
-            amount: decimal
-        }
-
-        act Withdraw is Movement {
-        }
-
-        shape Fee is Movement as act {
-        }
-
-        never (Movement where amount > account.balance)
-
-        rule ApplyWithdrawal when Withdraw {
-            account.balance = account.balance - amount
-        }
-
-        rule ApplyFee when Fee {
-            account.balance = account.balance - amount
-        }
-    """.trimIndent()
-
-    @Test
-    fun `a sentence over a request and a kept record together that reads a field the request's rule assigns compiles, and is read after the rule`() {
-        val system = validatedSilently(movementsOverARequestAndAKeptAct)
-        system.scope {
-            val account = idOfAccepted(system.commit("Account", mapOf("owner" to "Ada", "balance" to BigDecimal("8"))))
-            val withdrawalOfFive = reasonOfRefused(withdraw(system, account, "5"))
-            assertTrue("Movement where amount > account.balance" in withdrawalOfFive, withdrawalOfFive)
-
-            idOfAccepted(withdraw(system, account, "4"))
-            assertEquals(0, BigDecimal("4").compareTo(decimalOf(system, account, "balance")))
-        }
-    }
 }

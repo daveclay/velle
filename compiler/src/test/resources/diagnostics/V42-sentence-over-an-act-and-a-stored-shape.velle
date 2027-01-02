@@ -1,0 +1,14 @@
+-- One sentence over a shape that an act and a stored shape both take. A rule changes the balance, so the sentence would mean one thing for the act and another for the stored shape.
+shape Account as act { balance: decimal }
+
+shape Movement { account: one Account, amount: decimal }
+
+act Withdraw is Movement { }
+
+shape Fee is Movement as act { }
+
+never (Movement where amount > account.balance)
+
+rule ApplyWithdrawal when Withdraw { account.balance = account.balance - amount }
+
+rule ApplyFee when Fee { account.balance = account.balance - amount }

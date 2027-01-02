@@ -21,6 +21,8 @@ A constraint is one of two kinds, decided by the shape it names. The author choo
 - A **constraint on an act that is not stored** binds the caller. The constraint names an act that is not stored. The constraint is checked once, when the act arrives, and the act is refused if the constraint fails. That failure is a *refusal*. Nothing of the act is kept, and the record a rule creates from an accepted act carries no trace of the check.
 - A **constraint on stored records** binds the records. The constraint names a kept shape or a stored act. The constraint holds at the end of every transaction for as long as the record exists, and any act or scheduled rule that would leave the records in the forbidden state is rejected.
 
+One `never` over a shape that an act and a stored shape both take with `is` covers both kinds at once. When a rule changes something the sentence reads, the compiler refuses the sentence, because the two kinds are read at different moments (V42). Write one sentence over the act and one over the stored shape.
+
 A rule that an act sets off works within a constraint on stored records. When the rule would leave a record in the forbidden state, the act is turned away at the end of the transaction. The compiler asks no proof of the rule, and refuses only a rule that could never fire without leaving such a record (§5).
 
 The same sentence changes meaning with its placement. "Nobody submits an invoice due in the past":
