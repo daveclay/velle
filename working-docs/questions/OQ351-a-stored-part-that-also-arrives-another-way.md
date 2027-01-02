@@ -34,7 +34,7 @@ shape ImportLog {                        -- a stored record of each import
     source: text
 }
 
-rule LogImport when ProductImport {      -- answers the act
+rule LogImport when ProductImport {      -- runs for every import, so each import has an effect
     ImportLog from { source: source }
 }
 ```
