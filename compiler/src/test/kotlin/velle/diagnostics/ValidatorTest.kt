@@ -84,7 +84,7 @@ class ValidatorTest {
         val d = diags(src).filter { it.code == "V30" }
         assertEquals(1, d.size, "got: ${diags(src)}")
         assertTrue("never #1 (Planting where site is not PermittedSite) over Planting reads the clock" in d.single().message, d.single().message)
-        assertTrue("state it on an unstored act" in d.single().message)
+        assertTrue("state it on an act that is not stored" in d.single().message)
     }
 
     @Test

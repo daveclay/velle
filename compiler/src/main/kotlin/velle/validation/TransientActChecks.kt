@@ -29,7 +29,8 @@ internal fun Validator.checkTransients() {
 private fun Validator.checkEveryTransientShapeArrivesWithAnAct() {
     for (shape in model.shapes.values) {
         if (!shape.transient || shape.exposed) continue
-        if (model.exposed.any { act -> shape.name in model.closureShapes(act) }) continue
+        val withItsTakers = model.basesOf(shape.name) + shape.name
+        if (model.exposed.any { act -> model.closureShapes(act).any { arriving -> arriving in withItsTakers } }) continue
         diagnostics.add(Diagnostic("V17", "no act carries '${shape.name}', and a transient shape arrives only with an act, named in its 'with' (Reference §6). " +
             "Name it in the 'with' of an act, or declare it 'shape ${shape.name}' when its records are stored"))
     }
@@ -187,11 +188,11 @@ private fun Validator.checkRequestAnswered(act: String) {
     if (verdict.checkAddsNothing) return
     if (verdict.couldNotTell) {
         diagnostics.add(Diagnostic.notice("V18", "the compiler could not tell whether a rule or a 'never' answers every '$act', " +
-            "because ${verdict.notProvenInWords}. '$act' is transient, so an act that nothing answers would be ignored with no " +
+            "because ${verdict.notProvenInWords}. '$act' is not stored, so an act that nothing answers would be ignored with no " +
             "record that it arrived (Reference §4)"))
         return
     }
-    diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and it is transient, so an unanswered one " +
+    diagnostics.add(Diagnostic("V18", "${unansweredInWords(act, verdict)}, and an act is not stored, so an unanswered one " +
         "would be ignored with no record that it arrived. Add a rule over '$act' with no condition, refuse the rest " +
         "with 'never ($act where not P)' beside a rule on 'P', or write one rule whose reason is a conditional " +
         "value (Reference §4)"))

@@ -205,9 +205,9 @@ class ExtensionFunctionTest {
 
     @Test
     fun `a call that no signature accepts is refused naming what the parameter takes`() {
-        val m1 = messages("uses velle.test.isBusinessDay\nact Order { note: text }\nshape X = Order where isBusinessDay(note)")
+        val m1 = messages("uses velle.test.isBusinessDay\nshape Order as act { note: text }\nshape X = Order where isBusinessDay(note)")
         assertTrue("'isBusinessDay' takes a Date, a DateTime or 'Day' (velle.ext.TestDay), but 'note' is a text" in m1, m1)
-        val m2 = messages("uses velle.test.isBusinessDay\nact Order { label: Badge }\nshape X = Order where isBusinessDay(label)")
+        val m2 = messages("uses velle.test.isBusinessDay\nshape Order as act { label: Badge }\nshape X = Order where isBusinessDay(label)")
         assertTrue("'Badge' (velle.ext.TestBadge) does not implement `HasCalendarDate`, so 'isBusinessDay' is not defined on it; implement `HasCalendarDate` on the type" in m2, m2)
         val m3 = messages("shape Order as act { flags: many boolean }\nshape X = Order where median(flags) == true")
         assertTrue("'boolean' values have no order, so 'median' is not defined on them" in m3, m3)
@@ -223,9 +223,9 @@ class ExtensionFunctionTest {
         assertTrue("no builtin or registered function is named 'shout'" in m, m)
         val amb = messages("shape Order as act { placed: Date }\nshape X = Order where isBusinessDay(placed)")
         assertTrue("'isBusinessDay' names 2 registered functions ('velle.test.isBusinessDay', 'velle.testalt.isBusinessDay'); add `uses <one of them>` to pick one" in amb, amb)
-        assertEquals(emptyList(), diags("uses velle.testalt.isBusinessDay\nact Order { placed: Date }\nshape X = Order where isBusinessDay(placed)"))
-        assertEquals(emptyList(), diags("uses velle.testalt.isBusinessDay as open\nact Order { placed: Date }\nshape X = Order where open(placed)"))
-        val sys = system("uses velle.testalt.isBusinessDay as open\nact Order { placed: Date }\nshape X = Order where open(placed)")
+        assertEquals(emptyList(), diags("uses velle.testalt.isBusinessDay\nshape Order as act { placed: Date }\nshape X = Order where isBusinessDay(placed)"))
+        assertEquals(emptyList(), diags("uses velle.testalt.isBusinessDay as open\nshape Order as act { placed: Date }\nshape X = Order where open(placed)"))
+        val sys = system("uses velle.testalt.isBusinessDay as open\nshape Order as act { placed: Date }\nshape X = Order where open(placed)")
         sys.scope {
             assertTrue(sys.isMember(assertIs<CommitResult.Accepted>(sys.commit("Order", mapOf("placed" to LocalDate.of(2026, 1, 3)))).id, "X"), "the alt library says every day is open")
         }

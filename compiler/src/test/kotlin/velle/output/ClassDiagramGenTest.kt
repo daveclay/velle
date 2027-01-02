@@ -14,8 +14,8 @@ class ClassDiagramGenTest {
     @Test
     fun `shapes render as classes with expose annotations`() {
         assertTrue("class Invoice {" in diagram)
-        assertTrue("<<act>>" in diagram)
-        assertTrue("class ChangeDueDate {\n        <<unstored act>>" in diagram)
+        assertTrue("<<stored act>>" in diagram)
+        assertTrue("class ChangeDueDate {\n        <<act>>" in diagram)
         assertFalse("class Receipt {\n        <<act>>" in diagram, "Receipt is not an act")
     }
 

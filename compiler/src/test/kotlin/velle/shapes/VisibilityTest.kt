@@ -94,7 +94,7 @@ class VisibilityTest {
         assertEquals(setOf("Staff", "VendorAssignment", "MarginAlert"), d.map { it.message.substringAfter("'").substringBefore("'") }.toSet(), diags(src).toString())
         assertTrue("visible to anyone" in d.first().message)
         // a spec with no `by` and no clause is untouched
-        assertTrue(diags("shape Thing { name: text }\nact MakeThing { name: text }").none { it.code == "V32" })
+        assertTrue(diags("shape Thing { name: text }\nshape MakeThing as act { name: text }").none { it.code == "V32" })
     }
 
     @Test
@@ -105,7 +105,7 @@ class VisibilityTest {
         assertTrue(diags(clash).any { it.code == "F3" && "name the viewer" in it.message }, diags(clash).toString())
         val transient = spec.replace("act ChangePrice by Staff { product: one Product  price: decimal }",
             "act ChangePrice by Staff { product: one Product  price: decimal  visible to Staff }")
-        assertTrue(diags(transient).any { it.code == "F3" && "unstored act" in it.message }, diags(transient).toString())
+        assertTrue(diags(transient).any { it.code == "F3" && "never stored and never read" in it.message }, diags(transient).toString())
     }
 
     @Test

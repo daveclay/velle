@@ -130,7 +130,7 @@ class DeleteValidatorTest {
         """.trimIndent()
         assertHas("V24", invoices + "\nrule SweepVoided when (Invoice where voided) on Nightly { delete this }")
         // the act that would strand a line item is turned away where the transaction closes (Reference §12)
-        assertLacks("V24", invoices + "\ntransient shape Void as act { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
+        assertLacks("V24", invoices + "\nact Void { invoice: one Invoice }\nrule ApplyVoid when Void { delete invoice }")
     }
 
     @Test

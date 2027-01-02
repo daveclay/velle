@@ -218,7 +218,7 @@ class TransientClosureTest {
             shape Flag { row: one Row }
         """
         assertEquals(listOf("V17", "V17"), codes(spec), messages(spec))
-        assertTrue("transient part 'CreateRow' is Row" in messages(spec), messages(spec))
+        assertTrue("transient shape 'CreateRow' is Row" in messages(spec), messages(spec))
     }
 
     @Test
@@ -383,14 +383,14 @@ class TransientClosureTest {
             note: text
         } with { rows with { rowValues } }
 
-        transient shape Row {
+        shape Row {
             batch: one Batch
             identifier: text
             note: text = batch.note
         }
 
-        shape CreateRow is Row { newKey: text }
-        shape UpdateRow is Row { key: text }
+        transient shape CreateRow is Row { newKey: text }
+        transient shape UpdateRow is Row { key: text }
 
         transient shape RowValue {
             row: one Row

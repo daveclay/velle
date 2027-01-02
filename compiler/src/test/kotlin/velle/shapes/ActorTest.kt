@@ -82,7 +82,7 @@ class ActorTest {
 
     @Test
     fun `an act's actor is never optional`() {
-        assertFailsWith<VelleSyntaxError> { Parser.parse("shape Staff { name: text }\nact Recall by Staff? { reference: text }") }
+        assertFailsWith<VelleSyntaxError> { Parser.parse("shape Staff { name: text }\nshape Recall as act by Staff? { reference: text }") }
     }
 
     // ── validation ───────────────────────────────────────────────────────────
@@ -98,16 +98,16 @@ class ActorTest {
 
     @Test
     fun `the actor's shape is never an act`() {
-        val src = "visible to anyone\nact Staff { name: text }\nact Recall by Staff { reference: text }"
+        val src = "visible to anyone\nshape Staff as act { name: text }\nshape Recall as act by Staff { reference: text }"
         assertTrue(diags(src).any { it.code == "F2" && "never an act" in it.message }, diags(src).toString())
     }
 
     @Test
     fun `a field under the bound name demands as`() {
-        val src = "visible to anyone\nshape Staff { name: text }\nact Recall by Staff { actor: text }"
+        val src = "visible to anyone\nshape Staff { name: text }\nshape Recall as act by Staff { actor: text }"
         val d = diags(src).single { it.code == "F3" }
         assertTrue("name the actor" in d.message && "as <name>" in d.message, d.message)
-        assertTrue(diags("visible to anyone\nshape Staff { name: text }\nact Recall by Staff as who { reference: text }").isEmpty())
+        assertTrue(diags("visible to anyone\nshape Staff { name: text }\nshape Recall as act by Staff as who { reference: text }").isEmpty())
     }
 
     @Test

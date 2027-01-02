@@ -126,8 +126,8 @@ class ExtensionTypeTest {
         val m = messages("shape Account as act { balance: Price }")
         assertTrue("'Price' names 2 registered types ('velle.test.Price', 'velle.testalt.Price')" in m, m)
         assertTrue("add `uses <one of them>`" in m, m)
-        assertEquals(emptyList(), diags("uses velle.test.Price\nact Account { balance: Price }"))
-        assertEquals(emptyList(), diags("uses velle.testalt.Price\nact Account { balance: Price }"))
+        assertEquals(emptyList(), diags("uses velle.test.Price\nshape Account as act { balance: Price }"))
+        assertEquals(emptyList(), diags("uses velle.testalt.Price\nshape Account as act { balance: Price }"))
     }
 
     @Test
@@ -153,11 +153,11 @@ class ExtensionTypeTest {
     fun `an unknown name in type position is F1, and a shape there is told to write one or many`() {
         val m1 = messages("shape Account as act { balance: Dollars }")
         assertTrue("no builtin or registered type is named 'Dollars'" in m1, m1)
-        val m2 = messages("shape Customer as act { name: text }\nact Account { owner: Customer }")
+        val m2 = messages("shape Customer as act { name: text }\nshape Account as act { owner: Customer }")
         assertTrue("'Customer' is a shape; a field holding a record is `one Customer` or `many Customer`" in m2, m2)
         val m3 = messages("shape Account as act { label: one Badge }")
         assertTrue("'Badge' is a registered type, not a shape; a field of it is `label: Badge`" in m3, m3)
-        val m4 = messages("uses velle.finance.Price\nact Account { balance: Price }")
+        val m4 = messages("uses velle.finance.Price\nshape Account as act { balance: Price }")
         assertTrue("`uses velle.finance.Price`: no registered type or function has that name; the registry has 'velle.test.Price', 'velle.testalt.Price'" in m4, m4)
     }
 
@@ -171,7 +171,7 @@ class ExtensionTypeTest {
         assertTrue("'Badge' (velle.ext.TestBadge) declares no ordering, so '<' is not defined on it" in lt, lt)
         val mx = messages("shape Note as act { label: Badge, other: Badge, top: Badge initially \"x\" }\nrule Top when Note { top = max(label, other) }")
         assertTrue("declares no ordering, so 'max' is not defined on it" in mx, mx)
-        val by = messages("shape Note as act { label: Badge }\nact Board { latestNote: one Note? }\nrule Pick when Board { latestNote = latest(Note by label) }")
+        val by = messages("shape Note as act { label: Badge }\nshape Board as act { latestNote: one Note? }\nrule Pick when Board { latestNote = latest(Note by label) }")
         assertTrue("'Badge' (velle.ext.TestBadge) declares no ordering, so 'Note.label' cannot order a selector" in by, by)
         assertEquals(emptyList(), diags("shape Note as act { label: Badge }\nnever (Note where label == \"spam\")"))
     }
@@ -180,13 +180,13 @@ class ExtensionTypeTest {
     fun `arithmetic on a type with no such operator line is E3`() {
         val m = messages("shape Note as act { label: Badge, other: Badge, both: Badge initially \"x\" }\nrule Join when Note { both = label + other }")
         assertTrue("no type declares 'Badge + Badge'; 'Badge' (velle.ext.TestBadge) is where to declare it" in m, m)
-        val m2 = messages(money + "shape Account as act { balance: Price initially 0 }\nact Fee { account: one Account }\nrule Halve when Fee { account.balance = account.balance / 2 }")
+        val m2 = messages(money + "shape Account as act { balance: Price initially 0 }\nshape Fee as act { account: one Account }\nrule Halve when Fee { account.balance = account.balance / 2 }")
         assertTrue("'Price' (velle.ext.TestMoney) declares no '/' taking a constant on the right" in m2, m2)
     }
 
     @Test
     fun `sum over a type with no sum is E3`() {
-        val m = messages("uses velle.testalt.Price\nact Bank { name: text }\nact Account { bank: one Bank, balance: Price }\nshape Busy = Bank where sum(accounts, balance) == 0")
+        val m = messages("uses velle.testalt.Price\nshape Bank as act { name: text }\nshape Account as act { bank: one Bank, balance: Price }\nshape Busy = Bank where sum(accounts, balance) == 0")
         assertTrue("'Price' (velle.ext.OtherMoney) declares no sum" in m, m)
     }
 
@@ -217,7 +217,7 @@ class ExtensionTypeTest {
     fun `two different types never meet, and a builtin never lands in an extension field`() {
         val cmp = messages(money + "shape Account as act { balance: Price, label: Badge }\nnever (Account where balance == label)")
         assertTrue("compares a 'Price' (velle.ext.TestMoney) with a 'Badge' (velle.ext.TestBadge), two different types" in cmp, cmp)
-        val asg = messages(money + "shape Account as act { balance: Price initially 0, count: integer }\nact Fix { account: one Account }\nrule Fix when Fix { account.balance = account.count }")
+        val asg = messages(money + "shape Account as act { balance: Price initially 0, count: integer }\nshape Fix as act { account: one Account }\nrule Fix when Fix { account.balance = account.count }")
         assertTrue("assigns 'account.count' to a field of 'Price' (velle.ext.TestMoney)" in asg, asg)
     }
 

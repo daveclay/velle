@@ -99,7 +99,7 @@ class PlacesInTheSpecTest {
         val advisory = Validator.advisories(spec).single { diagnostic -> diagnostic.code == "A11" }
         assertEquals(
             listOf(
-                PlaceInSpec(1, "act Account"),
+                PlaceInSpec(1, "shape Account as act"),
                 PlaceInSpec(2, "balance: integer"),
                 PlaceInSpec(10, "never (Withdraw where account.balance < 0)"),
                 PlaceInSpec(12, "rule ApplyWithdrawal when Withdraw"),

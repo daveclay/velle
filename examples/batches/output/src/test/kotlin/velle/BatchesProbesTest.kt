@@ -96,7 +96,7 @@ class BatchesProbesTest {
         // created in the batch's commit, the door sees both, and the books rule
         // holds (Reference §6, "A reference supplied by value").
         val src = inverted
-            .replace("shape PeptideBatch as act {", "never (Fermentation where peptideBatchs is empty)\n\nact PeptideBatch {")
+            .replace("shape PeptideBatch as act {", "never (Fermentation where peptideBatchs is empty)\n\nshape PeptideBatch as act {")
             .replace("origin: one Origin\n}", "origin: one Origin\n} with origin")
         assertEquals(emptyList(), codes(src), messages(src))
         val sys = system(src)

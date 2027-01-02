@@ -3,8 +3,8 @@
 -- answer every part. V18 counts only an answer over the batch itself.
 act Upload { note: text } with rows
 transient shape Row { upload: one Upload, ident: text }
-shape CreateRow is Row { newKey: text }
-shape UpdateRow is Row { key: text }
+transient shape CreateRow is Row { newKey: text }
+transient shape UpdateRow is Row { key: text }
 shape Made { key: text }
 rule HandleCreate when CreateRow { Made from { key: newKey } }
 rule HandleUpdate when UpdateRow { Made from { key: key } }

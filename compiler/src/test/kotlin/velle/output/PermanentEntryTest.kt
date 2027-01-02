@@ -184,7 +184,7 @@ class PermanentEntryTest {
     }
 
     private fun loansAndBans(rules: String) = library(
-        loan + "\n\nact Ban {\n    member: one Member\n}",
+        loan + "\n\nshape Ban as act {\n    member: one Member\n}",
         "exists Loan for this and not exists Ban for this",
         rules,
     )

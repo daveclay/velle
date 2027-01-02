@@ -110,8 +110,8 @@ class EnumTypeTest {
 
     @Test fun `the declaration lists each word once, is made once, and shares no name with a shape or a builtin`() {
         assertOne(diagnostics(staff.replace("\"admin\"", "\"admin\", \"pharmacist\"")), "[F1]", "'Role is one of ...' lists \"pharmacist\" twice")
-        assertOne(diagnostics(staff.replace("act Staff", "Role is one of \"x\"\n\nact Staff")), "[F1]", "'Role' is declared twice with 'is one of'; declare it once")
-        assertOne(diagnostics(staff.replace("act Staff", "shape Role {\n    name: text\n}\n\nact Staff")), "[F1]", "'Role' is both a shape and a type declared with 'Role is one of ...'; rename one of them")
+        assertOne(diagnostics(staff.replace("shape Staff as act", "Role is one of \"x\"\n\nshape Staff as act")), "[F1]", "'Role' is declared twice with 'is one of'; declare it once")
+        assertOne(diagnostics(staff.replace("shape Staff as act", "shape Role {\n    name: text\n}\n\nshape Staff as act")), "[F1]", "'Role' is both a shape and a type declared with 'Role is one of ...'; rename one of them")
         assertTrue(diagnostics(staff.replace("Role", "Date")).any { "[E1] 'Date is one of ...': 'Date' is a builtin type name" in it })
         assertOne(diagnostics(staff.replace("\"admin\"", "\"in-progress\", \"in progress\"")), "[F1]", "\"in-progress\" and \"in progress\" would be one entry, 'in_progress', in the generated Kotlin")
     }
@@ -215,6 +215,6 @@ class EnumTypeTest {
 
     @Test fun `a word no answer names is reported by name`() {
         val diags = diagnostics(review.replace("outcome in [\"declined\", \"error\"]", "outcome == \"declined\""))
-        assertOne(diags, "[V18]", "a Review with outcome \"error\" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)")
+        assertOne(diags, "[V18]", "a Review with outcome \"error\" can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value (Reference §4)")
     }
 }

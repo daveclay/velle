@@ -423,8 +423,8 @@ object SpecGen {
                     if (bare != null) bare.name.replaceFirstChar { it.lowercase() }
                     else "${subject}For${rule.name}"
                 demandGiven(givenName, "Commit ONE new '$base' that enters '${condName ?: base}' at its commit. " +
-                    "The act is transient — nothing to return.", "")
-                body.line(2, "// given: a '$base' committed entering '${condName ?: base}' — transient: the act is not kept")
+                    "The act is not stored — nothing to return.", "")
+                body.line(2, "// given: a '$base' committed entering '${condName ?: base}' — the act is not stored")
                 body.line(2, "givens.$givenName()")
             } else {
                 val givenName =

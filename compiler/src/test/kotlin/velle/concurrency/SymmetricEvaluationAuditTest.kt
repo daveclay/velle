@@ -149,7 +149,7 @@ class SymmetricEvaluationAuditTest {
     // act's own `cardUpdate.card`). Mirrors the payments contract's derived
     // keys for ApplyCardUpdate.
 
-    private fun cardSpec(transient: String) = """
+    private fun cardSpec(cardUpdate: String) = """
         shape Card as act {
             label: text
         }
@@ -158,7 +158,7 @@ class SymmetricEvaluationAuditTest {
             card: one Card?
         }
 
-        $transient shape CardUpdate as act {
+        $cardUpdate {
             customer: one Customer
             card: one Card
         }
@@ -180,7 +180,7 @@ class SymmetricEvaluationAuditTest {
 
     @Test
     fun `a reassignment keys the old row through the pre-state path and the new row through the act`() {
-        val a = analysis(cardSpec(""))
+        val a = analysis(cardSpec("shape CardUpdate as act"))
         val d = a.actDomains.getValue("CardUpdate")
         assertTrue(QueueKey.Path(listOf("card")) in d.paths, "new card: ${d.paths}")
         assertTrue(QueueKey.Path(listOf("customer", "card")) in d.paths, "old card: ${d.paths}")
@@ -192,7 +192,7 @@ class SymmetricEvaluationAuditTest {
         // an unstored act infers no inverse collections, so the keys must come
         // from the walk itself: the body's read of `card`, the write to
         // `customer.card`, and the written row's correlatable references
-        val a = analysis(cardSpec("transient"))
+        val a = analysis(cardSpec("act CardUpdate"))
         val d = a.actDomains.getValue("CardUpdate")
         assertTrue(QueueKey.Path(listOf("card")) in d.paths, "new card: ${d.paths} ${d.widenings}")
         assertTrue(QueueKey.Path(listOf("customer", "card")) in d.paths, "old card: ${d.paths} ${d.widenings}")

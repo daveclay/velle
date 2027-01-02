@@ -194,7 +194,7 @@ class PathResolutionDisagreementTest {
     @Test
     fun `a write to a field declared on a taken shape wakes the rule it wakes when the field is declared on the act`() {
         val declaredOnPost = reassignments("shape Post as act { title: text, author: one Member }")
-        val takenFromContribution = reassignments("shape Contribution { author: one Member }\nact Post is Contribution { title: text }")
+        val takenFromContribution = reassignments("shape Contribution { author: one Member }\nshape Post is Contribution as act { title: text }")
 
         // the write lands on Post's records either way (Model.recordsHolding), so Credit is woken
         // and the author it writes is keyed

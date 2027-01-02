@@ -6,8 +6,8 @@ act Upload {
     updateRows: many UpdateRow = (UpdateRow where upload == this)
 } with rows
 transient shape Row { upload: one Upload, ident: text }
-shape CreateRow is Row { newKey: text }
-shape UpdateRow is Row { key: text }
+transient shape CreateRow is Row { newKey: text }
+transient shape UpdateRow is Row { key: text }
 shape Made { key: text }
 rule HandleUpload when Upload {
     for each r in createRows { Made from { key: r.newKey } }

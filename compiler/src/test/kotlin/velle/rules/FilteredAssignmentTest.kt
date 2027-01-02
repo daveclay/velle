@@ -72,7 +72,7 @@ class FilteredAssignmentTest {
 
     @Test
     fun `a parenthesis on the right of an assignment is still a value`() {
-        val spec = LIBRARY + "\n\nact Tally { member: one Member, late: integer initially 0 }\n\n" +
+        val spec = LIBRARY + "\n\nshape Tally as act { member: one Member, late: integer initially 0 }\n\n" +
             "rule Count when Tally {\n    late = count(member.loans where dueOn < today)\n    late = (late + 1)\n}"
         val assignments = Parser.parse(spec).filterIsInstance<RuleDecl>().single().body.map { item -> assertIs<Assignment>(item) }
         assertEquals(listOf(null, null), assignments.map { assignment -> assignment.filter })

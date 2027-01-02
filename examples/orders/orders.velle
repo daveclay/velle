@@ -178,12 +178,12 @@ transient shape Change {
 }
 
 -- a product the catalogue did not have: its name arrives with it
-shape Listing is Change {
+transient shape Listing is Change {
     name: text
 }
 
 -- a product already listed: the change names it
-shape PriceChange is Change {
+transient shape PriceChange is Change {
     product: one Product
 }
 

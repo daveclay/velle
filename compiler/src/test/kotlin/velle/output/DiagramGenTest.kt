@@ -37,9 +37,9 @@ class DiagramGenTest {
     }
 
     @Test
-    fun `transient act notes removal and shows both partitions`() {
+    fun `an unstored act notes removal and shows both partitions`() {
         val change = sequences.substringAfter("### commitChangeDueDate").substringBefore("\n### ")
-        assertTrue("unstored act" in change)
+        assertTrue("an act is not stored" in change)
         assertTrue("ApplyDueChange" in change)
         assertTrue("RecordDueChangeRefusal" in change)
     }

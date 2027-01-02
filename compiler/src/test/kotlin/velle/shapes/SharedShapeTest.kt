@@ -93,7 +93,7 @@ class SharedShapeTest {
 
     @Test
     fun `a taken shape cannot be created and cannot be an act`() {
-        val created = dated + "\nact Ping { site: one Site }\nrule Mint when Ping { Dated from { due: today } }\n"
+        val created = dated + "\nshape Ping as act { site: one Site }\nrule Mint when Ping { Dated from { due: today } }\n"
         assertTrue(messages(created).any { "'Dated'" in it && "SiteVisit" in it }, "got: ${diags(created)}")
         val asAct = """
             shape Dated as act { due: Date }
@@ -224,7 +224,7 @@ class SharedShapeTest {
             assertEquals(2, sys.instancesOf("Touch").size)
         }
         // a never over an unrelated shape still may not name the act
-        val elsewhere = src + "\nact Note { body: text }\nnever (Note where count(RenameEntry) > 0)"
+        val elsewhere = src + "\nshape Note as act { body: text }\nnever (Note where count(RenameEntry) > 0)"
         assertTrue("V17" in codes(elsewhere), "got: ${diags(elsewhere)}")
     }
 

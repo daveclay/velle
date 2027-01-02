@@ -417,7 +417,7 @@ class ClosureTest {
     }
 
     @Test
-    fun `V22 refuses a with entry on a scalar, on a transient target, and a child no operand has`() {
+    fun `V22 refuses a with entry on a scalar, on an act that is never stored, and a child no operand has`() {
         fun diagsOf(spec: String) = Validator.validate(spec).filter { it.code == "V22" }.map { it.message }
         val scalar = diagsOf(BATCHES.replace("with { origin with { components } }", "with quantityMg"))
         assertTrue(scalar.any { "not a collection view or a `one` field" in it }, scalar.toString())
@@ -427,7 +427,7 @@ class ClosureTest {
             shape Thing as act { request: one Request } with request
             """.trimIndent()
         )
-        assertTrue(transient.any { "unstored act" in it }, transient.toString())
+        assertTrue(transient.any { "never inside another" in it }, transient.toString())
         val orphan = diagsOf(BATCHES.replace("with { origin with { components } }", "with { origin with { nothing } }"))
         assertTrue(orphan.any { "no operand of 'Origin' has 'nothing'" in it }, orphan.toString())
     }

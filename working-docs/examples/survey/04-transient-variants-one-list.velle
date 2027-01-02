@@ -13,8 +13,8 @@ transient shape Row {
     note: text = batch.note
 }
 
-shape CreateRow is Row { newKey: text }
-shape UpdateRow is Row { key: text }
+transient shape CreateRow is Row { newKey: text }
+transient shape UpdateRow is Row { key: text }
 
 transient shape RowValue {
     row: one Row

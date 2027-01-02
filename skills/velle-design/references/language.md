@@ -152,7 +152,7 @@ rule RecordPayment when (SubmitPayment where amount > 0) {
 }
 ```
 
-> [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
+> [V18] a SubmitPayment with amount 0 can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'SubmitPayment' with no condition, refuse the rest with 'never (SubmitPayment where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 Accepted: `never (SubmitPayment where amount <= 0)` and `rule RecordPayment when SubmitPayment`, as in §1. Keeping the refusal as a record instead is in [constraints.md](constraints.md).
 
@@ -776,7 +776,7 @@ shape Invoice as act { due: Date }
 never (Invoice where due < today)
 ```
 
-> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient act, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
+> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on an act that is not stored, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
 
 A rule that can never fire without leaving a record a `never` forbids:
 

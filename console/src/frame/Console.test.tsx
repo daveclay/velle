@@ -23,8 +23,8 @@ describe('the console', () => {
     const firstShapeLink = await screen.findByRole('link', { name: 'Customer' });
     expect(firstShapeLink.getAttribute('href')).toBe('#shape/Customer');
     expect(firstShapeLink.className).toBe('active');
-    expect(screen.getByRole('link', { name: 'BillCustomerby Staff' }).getAttribute('href')).toBe('#act/BillCustomer');
-    expect(screen.getByRole('link', { name: 'SignUptransient' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'BillCustomerstoredby Staff' }).getAttribute('href')).toBe('#act/BillCustomer');
+    expect(screen.getByRole('link', { name: 'SignUp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Weekly' }).getAttribute('href')).toBe('#tick/Weekly');
     expect(await screen.findByText('No records.')).toBeTruthy();
   });

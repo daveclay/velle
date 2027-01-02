@@ -44,7 +44,7 @@ class UnionStressTest {
 
     @Test
     fun `a union-typed edge set holds records of each operand, and each operand gets the inverse`() {
-        val sys = system(content + "\nact Collection { name: text, items: many Content }")
+        val sys = system(content + "\nshape Collection as act { name: text, items: many Content }")
         sys.scope {
             val ada = sys.mustCommit("Member", mapOf("name" to "Ada"))
             val post = sys.mustCommit("Post", mapOf("author" to ada, "body" to "hello"))
@@ -300,9 +300,9 @@ class UnionStressTest {
     @Test
     fun `V24 sees a required union-typed referrer of an operand a nightly rule deletes`() {
         val deletion = "\nrule Sweep when (Post where body == \"\") on Nightly { delete this }"
-        val operandTyped = content + "\nact Comment { target: one Post, note: text }\n" + deletion
+        val operandTyped = content + "\nshape Comment as act { target: one Post, note: text }\n" + deletion
         assertTrue("V24" in codes(operandTyped), diags(operandTyped).toString())
-        val unionTyped = content + "\nact Comment { target: one Content, note: text }\n" + deletion
+        val unionTyped = content + "\nshape Comment as act { target: one Content, note: text }\n" + deletion
         assertTrue(diags(unionTyped).any { it.code == "V24" && "'Comment.target: one Content'" in it.message }, diags(unionTyped).toString())
     }
 
@@ -348,7 +348,7 @@ class UnionStressTest {
 
     @Test
     fun `narrowing by is not, and the residual else of a three-operand or nested union, read the rest of the union`() {
-        val isNot = content + "\nact Comment { target: one Content, note: text }\n" +
+        val isNot = content + "\nshape Comment as act { target: one Content, note: text }\n" +
             "shape Excerpt = Comment { label: text = if target is not Post then target.caption else target.body }"
         assertEquals(emptyList(), diags(isNot))
         val residual = """
@@ -369,14 +369,14 @@ class UnionStressTest {
             shape Labelled = Reaction { label: text = if about is Content then "c" else about.title }
         """.trimIndent()
         assertEquals(emptyList(), diags(nested))
-        val stillRefused = content + "\nact Comment { target: one Content, note: text }\n" +
+        val stillRefused = content + "\nshape Comment as act { target: one Content, note: text }\n" +
             "shape Excerpt = Comment { label: text = if target is not Post then target.body else target.caption }"
         assertTrue(diags(stillRefused).any { it.code == "F1" && "'body' is not a member of 'Photo'" in it.message }, diags(stillRefused).toString())
     }
 
     @Test
     fun `narrowing inside a collection filter and on a filter's source path is licensed`() {
-        val inFilter = content + "\nact Comment { target: one Content, note: text }\n" +
+        val inFilter = content + "\nshape Comment as act { target: one Content, note: text }\n" +
             "shape Busy = Member { longComments: integer = count(Comment where target is Post and target.body != \"\") }"
         assertEquals(emptyList(), diags(inFilter))
         val sourcePath = """
@@ -464,7 +464,7 @@ class UnionStressTest {
 
     @Test
     fun `creating a union is refused naming its operands`() {
-        val src = content + "\nact Flag { about: one Content }\nrule Make when Flag { Content from { author: about.author } }"
+        val src = content + "\nshape Flag as act { about: one Content }\nrule Make when Flag { Content from { author: about.author } }"
         assertTrue(diags(src).any { "creates 'Content', which has no records of its own: a record of it is a Post or a Photo; create one of them" in it.message }, diags(src).toString())
     }
 

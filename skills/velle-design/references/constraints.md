@@ -160,7 +160,7 @@ shape Invoice as act { due: Date }
 never (Invoice where due < today)
 ```
 
-> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on a transient act, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
+> [V30] never #1 (Invoice where due < today) over Invoice reads the clock — the books can age into the forbidden state with no act to refuse, and the clock has no caller: state it on an act that is not stored, where the clock is read once at the moment of the act; record the decision as a field the constraint reads instead of the clock; or retract it
 
 **Be broken by a rule that no act sets off.** A scheduled rule, or one behind `after commit`, has no caller to receive a refusal. Its condition and the constraint are both the spec's own statements, so a record the rule applies to and the constraint forbids the rule's effect for is a case the spec leaves unanswered, and the firing would be refused at every tick. The compiler refuses the spec when the compiler finds steps from an empty system that lead to such a firing, and lists the steps. The answer is a condition under which the rule leaves such a record alone, or a constraint under which the record cannot exist. The compiler takes every other constraint over kept records as holding before the firing. Assigning a field or deleting a record that a `never` reads is checked the same way. When the compiler finds such records but no short sequence of steps that leads to them, or cannot tell whether such a record exists, the spec compiles and the compiler says so in a notice.
 
@@ -286,7 +286,7 @@ rule RecordDecline when (Review where outcome == "declined") {
 }
 ```
 
-> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and it is transient, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
+> [V18] a Review with outcome "error" can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered one would be ignored with no record that it arrived. Add a rule over 'Review' with no condition, refuse the rest with 'never (Review where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value
 
 ## 8. Who may commit an act
 

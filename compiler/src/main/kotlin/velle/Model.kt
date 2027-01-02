@@ -172,8 +172,8 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
                 if (!register(d.name)) continue
                 shapes[d.name] = d
                 if (d.exposed) exposed.add(d.name)
-                if (d.transient) transients.add(d.name)
-                if (d.transient && d.exposed) transientClosureOf[d.name] = d.name
+                // a `transient shape` joins [transients] with the act it arrives with, in [markTransientParts]
+                if (d.transient && d.exposed) { transients.add(d.name); transientClosureOf[d.name] = d.name }
                 if (d.with.isNotEmpty()) withDecls[d.name] = d.with
             }
             is RefinementDecl -> if (register(d.name)) refinements[d.name] = d
@@ -810,6 +810,7 @@ class Model(rawDecls: List<Decl>, baseRegistry: TypeRegistry = TypeRegistry.defa
                 transientClosureOf[part] = act
             }
         }
+        transients.addAll(shapes.values.filter { shape -> shape.transient }.map { shape -> shape.name })
         memberCache.clear()
     }
 

@@ -289,12 +289,12 @@ class TakesOwnRecordIntoTest {
 
     // ── A transient act is sorted into rule conditions once, at the commit that creates the act ──
 
-    private fun countSpec(kind: String) = """
+    private fun countSpec(countLot: String) = """
         shape Lot as act {
             received: integer
             onHand: integer = received + sum(stockAdjustments, delta)
         }
-        $kind CountLot {
+        $countLot {
             lot: one Lot
             counted: integer
         }
@@ -312,12 +312,12 @@ class TakesOwnRecordIntoTest {
 
     @Test
     fun `a rule over an unstored act cannot take the act into another condition, since the runtime sorts the act only once`() {
-        assertCannot(countSpec("unstored act"), "AdjustCount", "ConfirmCount")
+        assertCannot(countSpec("act CountLot"), "AdjustCount", "ConfirmCount")
     }
 
     @Test
     fun `the same count as a stored act can be taken into the other condition, so the transient check changes the answer`() {
-        canTake(countSpec("act"), "AdjustCount", "ConfirmCount")
+        canTake(countSpec("shape CountLot as act"), "AdjustCount", "ConfirmCount")
     }
 
     @Test

@@ -128,7 +128,7 @@ class TransientFieldTest {
 
     @Test
     fun `V37 - the field cannot be assigned`() {
-        val spec = signUp + "\n\nact Nudge { signUp: one SignUp }\nrule Clear when Nudge { signUp.inviteCode = \"\" }\n"
+        val spec = signUp + "\n\nshape Nudge as act { signUp: one SignUp }\nrule Clear when Nudge { signUp.inviteCode = \"\" }\n"
         assertTrue("V37" in codes(spec), messages(spec))
     }
 

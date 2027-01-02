@@ -307,7 +307,7 @@ class ComparingConditionsTest {
     @Test
     fun `V18 - answers that leave a request unanswered are refused with the request`() {
         assertEquals(
-            listOf("[V18] a Withdraw with amount 50 can arrive that no rule or 'never' answers, and it is transient, so an unanswered " +
+            listOf("[V18] a Withdraw with amount 50 can arrive that no rule or 'never' answers, and an act is not stored, so an unanswered " +
                 "one would be ignored with no record that it arrived. Add a rule over 'Withdraw' with no condition, refuse the rest " +
                 "with 'never (Withdraw where not P)' beside a rule on 'P', or write one rule whose reason is a conditional value " +
                 "(Reference §4)"),
