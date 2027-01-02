@@ -1,8 +1,8 @@
 # OQ301 — Where a sentence about the books after an act is handled goes
 
-**Status:** opened 2026-12-04 from the costs of OQ295's decision D3, kept at Dave's request. Needs no decision: D1 to D4 are decided. The build of D4 is pending. Checked again and cut down on 2027-01-01.
+**Status:** opened 2026-12-04 from the costs of OQ295's decision D3, kept at Dave's request. Needs no decision: D1 to D4 are decided. The build of D4 is under way. Checked again and cut down on 2027-01-01.
 
-**In plain terms:** A sentence written on an act is read when the act arrives, before anything is done about the act. A product owner who says "turn the withdrawal away if it would leave the account below zero" is talking about the account after the withdrawal. One sentence can also cover an act and a stored record together. Velle will read such a sentence for the act when the act arrives, and will tell the author that the sentence has two moments.
+**In plain terms:** A sentence written on an act is read when the act arrives, before anything is done about the act. A product owner who says "turn the withdrawal away if it would leave the account below zero" is talking about the account after the withdrawal. One sentence can also cover an act and a stored record together. Velle will refuse such a sentence when its two readings could differ, and will ask the author for one sentence per shape.
 
 **See:** Reference §21, "When a constraint is checked" and "Two kinds of constraint, by the shape it names" (the two moments) · `evaluation.md`, "The door's moment" (the same two moments in detail) · `checks.md` A11 (the advisory about a sentence written in the wrong place) · `patterns.md`, "Three answers to one act" (the advice an author gets today) · `compiler/src/test/kotlin/velle/constraints/SentenceAboutTheBooksAfterARequestTest.kt` (runs every survey file of this OQ) · OQ295 and OQ311 in the settled table of `working-docs/QUESTIONS.md`
 
@@ -202,21 +202,18 @@ For option A:
 - `wiki/Reference/Reference-21-never.md`, and `wiki/Reference/Reference-09-Composing-refinements.md`, "Sharing a field across shapes": one sentence each.
 - The two tests named above are turned round.
 
-**Decided:** Option A (Dave, 2027-01-01). Each shape is read as if the sentence were written over that shape alone, and the compiler advises that the sentence has two moments. Dave's reason: such a sentence is problematic, because it is hard to know what the author would have meant.
+**Decided:** Option A (Dave, 2027-01-01). Each shape is read as if the sentence were written over that shape alone, and the compiler advises that the sentence has two moments. Dave's reason: such a sentence is problematic, because it is hard to know what the author would have meant. Changed to option C the same day (Dave, 2027-01-01: "I don't like the ambiguity"). The spec does not compile, and the message asks for one sentence per shape. A sentence that reads nothing a rule changes means the same at both moments and is accepted.
 
 ## 3. The build, once decided
 
 Only D4 needs anything built. In order:
 
-1. `compiler/src/main/kotlin/velle/validation/DoorSet.kt`, and the runtime that reads its list: the list of sentences checked when an act arrives names the sentence and the shape. A `never` over a shape taken with `is` is placed once for each shape that takes the named shape.
-2. A new advisory, drawn when a sentence covers an act and a stored shape together, the two halves are read at different moments, and the sentence reads something a rule changes. The message names the act, the stored shape, and both moments, and says to write the sentence once per shape.
-3. `wiki/Normative/checks.md` (the advisory's entry), `wiki/Normative/evaluation.md`, "The door's moment", `wiki/Reference/Reference-21-never.md`, and `wiki/Reference/Reference-09-Composing-refinements.md`, "Sharing a field across shapes".
-4. Tests: one that draws the advisory; one in which a sentence that reads nothing a rule changes, such as `never (Movement where amount <= 0)`, draws nothing; and the two tests named in D4, turned round.
+1. A new check in `compiler/src/main/kotlin/velle/validation/`. A `never` or a `requires` that covers an act and a stored shape together is an error when the sentence reads something a rule changes. The message names the act, the stored shape, and both moments, and asks for one sentence per shape.
+2. `wiki/Normative/checks.md` (the check's entry), a spec for the message under `compiler/src/test/resources/diagnostics/` with `wiki/Normative/diagnostics.md` regenerated, `wiki/Reference/Reference-21-never.md`, and `wiki/Reference/Reference-09-Composing-refinements.md`, "Sharing a field across shapes".
+3. Tests: one sentence that is refused, one that reads nothing a rule changes and is accepted, and the two tests named in D4, turned round.
 
 ## 4. Work items
 
-- [ ] Read a `never` over a shared shape once for each shape that takes the shape, in the compiler and in the runtime.
-- [ ] Add the advisory and its entry in `wiki/Normative/checks.md`.
-- [ ] Update Reference §21, Reference §9, and `evaluation.md`.
-- [ ] Write the new tests, and turn round the two tests named in D4.
+- [ ] Add the check that refuses the sentence, with its tests, and turn round the two tests named in D4.
+- [ ] Write the check's entry in `checks.md`, its diagnostics spec, Reference §21, and Reference §9.
 - [ ] In the settling commit, delete the eleven survey files numbered 73 and their README rows with `tools/work`, and rewrite `SentenceAboutTheBooksAfterARequestTest.kt` to hold its specs itself.
