@@ -1,10 +1,10 @@
 # OQ53 — Legitimate specs that a check refuses
 
-**Status:** opened 2026-10-14 from the peptides and pharmacy passes. Brought up to date on 2026-12-04, after OQ257 moved the checks to the solver. Needs no decision today. Four entries are still refused, one is accepted and leaves a spelling to restore in an example, two have moved to OQ288, and one was proven by OQ289. Entry 5 will bring one decision to Dave once its spec is written.
+**Status:** opened 2026-10-14 from the peptides and pharmacy passes. Brought up to date on 2027-01-02, after Velle's own prover replaced Z3 (OQ333). Needs no decision today. Entries 1 and 3 are still refused. Entry 2 is accepted and leaves a spelling to restore in an example. Entry 5 will bring one decision to Dave once its spec is written.
 
 **In plain terms:** some checks refuse a spec that is right, and the author has to rewrite the business to get past the check. Each entry below names the check, the spelling it refuses, what an author writes today instead, and what the check would need to see. Fixing an entry only ever removes an error.
 
-**See:** `checks.md` V6, V24, V25, and V9 (what the solver works out) · the header of `compiler/src/main/kotlin/velle/Validator.kt` (which checks ask the solver, and what is not built) · OQ288 (the solver working out `count`, `exists`, and `sum`) · OQ289 in the settled table of `working-docs/QUESTIONS.md` (V10 takes a refusal over an act that is not stored as given) · OQ16 (calibration against realistic specs)
+**See:** `checks.md` V6, V24, V25, and V9 (what the prover works out) · the header of `compiler/src/main/kotlin/velle/Validator.kt` (which checks ask the prover, and what is not built) · OQ289 in the settled table of `working-docs/QUESTIONS.md` (V10 takes a refusal over an act that is not stored as given) · OQ16 (calibration against realistic specs)
 
 ---
 
@@ -16,9 +16,9 @@ The two passes that opened this OQ numbered their findings. S is a finding of th
 |---|---|---|
 | S6 | A capture of the base shape's own derived property is refused by V6 | Entry 1, still refused |
 | S7 | A `never` over a field a rule assigns was refused by V10 | Proven since OQ257, under "What has left this file" |
-| P4 | A `never` over a balance that is a `sum`, beside a rule that can only raise the balance, is refused by V29 | Moved to OQ288 |
+| P4 | A `never` over a balance that is a `sum`, beside a rule that can only raise the balance, was refused by V29 | Settled, under "What has left this file" |
 | P5 | A `never` over a field a rule assigns, where the act bounds the value | Proven since OQ289, under "What has left this file" |
-| P6 | A delete whose condition rules out the holder of a reference is refused by V24 | Entry 4, still refused |
+| P6 | A delete whose condition rules out the holder of a reference was refused by V24 | Entry 4, accepted since OQ311 |
 | P7 | A guard written through a named refinement over `is not empty` was refused by V16 | Entry 2, accepted since OQ257 |
 
 ## 1. V6 refuses a capture of the base shape's own derived property (S6)
@@ -48,7 +48,7 @@ shape ClosedTrial = Trial where closed {
 
 ## 2. A guard written through a named refinement over `is not empty` (P7)
 
-Accepted since OQ257. The guard proof now asks the solver whether the rule's body takes the record out of its condition (`GuardProofTest`, "a refinement over an inverse collection the body adds to is a guard"):
+Accepted since OQ257. The guard proof now asks the prover whether the rule's body takes the record out of its condition (`GuardProofTest`, "a refinement over an inverse collection the body adds to is a guard"):
 
 ```
 shape StockLot as act {
@@ -76,7 +76,7 @@ rule QuarantineRecalled when (RecalledLot where this is not QuarantinedLot) {
 
 ## 3. V25 refuses a delete that two time windows keep apart, when the window is written inline
 
-Half of this entry is closed. OQ37 accepted that V25 refused the spec below, since telling a 90-day condition from a 3-day one needed arithmetic over dates that the check did not have. The solver has that arithmetic. V25 now accepts the spec when the 3-day test is a named refinement (`working-docs/examples/survey/72-reminder-window-prune-workaround.velle`), and still refuses it when the test is written inline (`working-docs/examples/survey/72-reminder-window-prune-refused.velle`):
+Half of this entry is closed. OQ37 accepted that V25 refused the spec below, since telling a 90-day condition from a 3-day one needed arithmetic over dates that the check did not have. The prover has that arithmetic. V25 now accepts the spec when the 3-day test is a named refinement (`working-docs/examples/survey/72-reminder-window-prune-workaround.velle`), and still refuses it when the test is written inline (`working-docs/examples/survey/72-reminder-window-prune-refused.velle`):
 
 ```
 shape Invoice as act {
@@ -109,48 +109,21 @@ The workaround names the window and reads it:
 shape RecentReminder = Reminder where sentOn > today - 3 days   -- the 3-day window, given a name
 
 rule RemindOverdue
-    when (OverdueInvoice where not exists RecentReminder for this)   -- V25 asks the solver about RecentReminder, and the delete is accepted
+    when (OverdueInvoice where not exists RecentReminder for this)   -- V25 asks the prover about RecentReminder, and the delete is accepted
     on Daily {
     Reminder from { invoice: this, sentOn: today }
 }
 ```
 
-V25 asks the solver whether the delete can reach the shape the `exists` names. For the inline spelling that shape is `Reminder`, and the filter after `where` is not part of what it asks. `checks.md` V25 already says the delete is accepted when its condition and "the deleted record's membership in what the read reads" never hold together, so the inline filter is within what the page states.
+V25 asks the prover whether the delete can reach the shape the `exists` names. For the inline spelling that shape is `Reminder`, and the filter after `where` is not part of what it asks. `checks.md` V25 already says the delete is accepted when its condition and "the deleted record's membership in what the read reads" never hold together, so the inline filter is within what the page states.
 
 OQ37 also asked for a data point: whether realistic specs force the other rewrite, a `lastRemindedOn` field on the invoice, often enough to justify a sharper check. No pass has produced one, and the named refinement makes that rewrite unnecessary for this case.
 
 **Wanted:** V25 reads the filter of an inline `exists` as it reads a named refinement.
 
-## 4. V24 does not use the deleting rule's condition to rule out a holder (P6)
+## 4. V24 and a delete whose condition rules out the holder (P6)
 
-Still refused. `working-docs/examples/survey/71-delete-condition-excludes-holder-refused.velle` shows it:
-
-```
-shape Prescription as act {
-    drug: text
-}
-
-shape Fill as act {
-    prescription: one Prescription   -- a required reference: a fill cannot outlive its prescription
-    quantity: integer
-}
-
-shape FilledPrescription = Prescription where fills is not empty   -- a prescription some fill points at
-
-act RemoveEntry {
-    prescription: one Prescription
-}
-
-never (RemoveEntry where prescription is FilledPrescription)   -- the refusal: a filled prescription is never removed
-
-rule ApplyRemoveEntry when (RemoveEntry where prescription is not FilledPrescription) {
-    delete prescription   -- [V24]: 'Fill.prescription' holds the record, though no fill points at this one
-}
-```
-
-V24 lists every shape that holds a required reference to the deleted shape. It accepts a rule conditioned on `prescription is not held`, which rules out every holder at once (`ComparingConditionsTest`, "V24 - a reference made over a condition the solver proves apart from the delete's is accepted"). It does not see that `prescription is not FilledPrescription` rules out `Fill` alone. The first pharmacy draft deleted a prescription that was never filled, drew fourteen such errors, and kept the prescription with a record of the void instead, `EntryVoid` in `examples/pharmacy/pharmacy.velle`. That is the better model in a regulated business, and thirteen of the fourteen holders were real. The one for `Fill` was not.
-
-**Wanted:** V24 drops a holder that the deleting rule's condition proves absent.
+Closed. V24 (a required reference and a rule that deletes) accepts `working-docs/examples/survey/71-delete-condition-excludes-holder-refused.velle` since OQ311: the compiler asks nothing of a rule that an act sets off, and the runtime turns away a delete that would leave a fill pointing at nothing.
 
 ## 5. A delete beside a stored total or a nightly copy
 
@@ -168,15 +141,15 @@ Not checked since it was written, and no example exercises it. A derived propert
 
 - **S7, a `never` over a field a rule assigns.** Proven rule by rule since OQ257 (`NeverProofTest`, "a rule that only adds a positive amount keeps a balance that never goes below zero").
 - **P5, the same where the act bounds the value.** Proven since OQ289: `never (Drug where reorderPoint < 0)` stands in `examples/pharmacy/pharmacy.velle` beside the refusal `never (SetReorderPoint where reorderPoint < 0)`, and V10's proof takes that refusal as holding before the rule that copies the value (`NeverProofTest`, "a request turned away below zero keeps the stored value its rule copies at zero or more").
-- **P4, a balance that is a `sum`.** The cut-down case is proven once every quantity is zero or more (`NeverProofTest`, "the return to stock with every quantity zero or more is proven"). Pharmacy's own spelling, where a return takes a fill out of the filter of the sum, is not (`NeverProofTest`, "a return to stock that takes a fill out of the consuming set is not proven, since a fill leaving a sum's filter is not followed"). OQ288 holds it, and weighs arguing from the direction of the change against working out the sum.
-- **The lookups by name of survey files 03 and 09, and the two teardown deletes of survey files 66.** Each is refused through an `exists`, a `count`, a `first`, or an `is held` that the solver does not work out. OQ288 holds them.
+- **P4, a balance that is a `sum`.** Settled by OQ288 and OQ311. `examples/pharmacy/pharmacy.velle` keeps its constraint on the stock balance and compiles with no notice.
+- **The lookups by name of survey files 03 and 09, and the two deletes of survey files 66.** Settled by OQ288 and OQ311. They validate, except for two of the files numbered 09, which F2 (type checking) refuses because a text stands where a record belongs.
 
 ## Work items
 
 - [ ] Let V6 accept a capture of a derived property declared on the base shape, and move `70-capture-own-derived-refused.velle` to accepted (entry 1).
 - [ ] Spell the guards of `QuarantineExpired` and `QuarantineRecalled` in `examples/pharmacy/pharmacy.velle` as `this is not QuarantinedLot`, remove the comment that says the proof does not look through the refinement, and regenerate the example's output (entry 2).
 - [ ] Let V25 read the filter of an inline `exists` as it reads a named refinement, so that `72-reminder-window-prune-refused.velle` validates (entry 3).
-- [ ] Let V24 drop a holder that the deleting rule's condition proves absent, so that `71-delete-condition-excludes-holder-refused.velle` validates (entry 4).
+- [ ] Take `71-delete-condition-excludes-holder-refused.velle` out of the survey folder, or rename the file, now that the spec validates (entry 4).
 - [ ] Write a spec that deletes a record a stored total or a nightly copy was computed from, and bring Dave the decision on whether V25 names the stored value (entry 5).
 - [ ] Build what the header of `Validator.kt` lists as not built: V12 for a read of one record of a base shape, and the advisories A1 and A3 (entry 6).
 - [ ] Add a compile-time check that a `latest` or `first` cannot find two candidates made in one transaction (entry 6).
