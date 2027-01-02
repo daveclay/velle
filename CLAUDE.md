@@ -179,8 +179,12 @@ message, and every chat message.
 - Say "act" for an act, never "request" (Dave, 2026-12-30: "don't use 'request' if you mean 'act'"). An act and a tick of a schedule are the only two things that change state, and every rule that changes state does so because an act or a tick set off the changes that meet its condition. "Request" keeps its own meaning only for an HTTP request and for one read query.
 - Never say that something "answers" an act, or that an act is "answered"
   (Dave, 2027-01-02: "don't use 'answer' to mean 'accept the act'"). Say what
-  happens: a rule runs because of the act, a `never` refuses the act, or the
-  act is accepted.
+  happens at runtime: a rule runs because of the act, or a `never` rejects
+  the act.
+- Use "accept" only for what happens at runtime, as the opposite of
+  rejecting (Dave, 2027-01-02). Of the compiler, say that the spec compiles
+  or that the compiler reports an error. Always say whether a sentence is
+  about the compiler or about the runtime.
 - A check is never named by its identifier alone (Dave, 2026-12-27: "V5"
   means nothing to him). Name the check's category from
   `wiki/Normative/checks.md` beside the identifier, and what the check found
