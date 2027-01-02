@@ -35,12 +35,12 @@ interface RequiredGivens {
     /** Commit ONE new 'TransientEdit' that enters 'RefusedTransientEdit' at its commit. The act is transient — nothing to return. */
     fun refusedTransientEdit()
 
-    /** Perform the commit(s) that make ONE new subject enter 'LockNote'; return the subject. */
-    fun lockNote(): LockNote
+    /** Commit ONE new 'LockNote' that enters 'LockNote' at its commit. The act is transient — nothing to return. */
+    fun lockNote()
 
-    /** Perform the commit(s) that make ONE new subject enter 'UnlockNote'; return the subject. */
-    fun unlockNote(): UnlockNote
+    /** Commit ONE new 'UnlockNote' that enters 'UnlockNote' at its commit. The act is transient — nothing to return. */
+    fun unlockNote()
 
-    /** Perform the commit(s) that make ONE new subject enter 'RenameText'; return the subject. */
-    fun renameText(): RenameText
+    /** Commit ONE new 'RenameText' that enters 'RenameText' at its commit. The act is transient — nothing to return. */
+    fun renameText()
 }

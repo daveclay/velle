@@ -29,8 +29,8 @@ interface RequiredGivens {
     /** Perform the commit(s) that make ONE new subject enter 'VipPurchase'; return the subject. */
     fun purchaseForThankVip(): Purchase
 
-    /** Perform the commit(s) that make ONE new subject enter 'Enrollment'; return the subject. */
-    fun enrollment(): Enrollment
+    /** Commit ONE new 'Enrollment' that enters 'Enrollment' at its commit. The act is transient — nothing to return. */
+    fun enrollment()
 
     /** Provide any committed 'Member'; return it. */
     fun someMember(): Member

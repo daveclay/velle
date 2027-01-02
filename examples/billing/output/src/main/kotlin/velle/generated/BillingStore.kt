@@ -22,13 +22,6 @@ data class CustomerRow(
     val largestPayment: velle.finance.Money,
 )
 
-/** One stored CorrectEmail row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class CorrectEmailRow(
-    val key: StoreKey,
-    val customer: Ref.Persisted,
-    val corrected: String,
-)
-
 /** One stored Invoice row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class InvoiceRow(
     val key: StoreKey,
@@ -132,7 +125,6 @@ interface BillingStore {
     // One record is asked for as a list of one, through the extension functions below the
     // interface, so each read has one method to implement and one answer.
     fun customers(keys: List<StoreKey>): List<CustomerRow>
-    fun correctEmails(keys: List<StoreKey>): List<CorrectEmailRow>
     fun invoices(keys: List<StoreKey>): List<InvoiceRow>
     fun lineItems(keys: List<StoreKey>): List<LineItemRow>
     fun payments(keys: List<StoreKey>): List<PaymentRow>
@@ -147,7 +139,6 @@ interface BillingStore {
 
     // ── scan floor: all rows of a shape ──
     fun allCustomers(): List<CustomerRow>
-    fun allCorrectEmails(): List<CorrectEmailRow>
     fun allInvoices(): List<InvoiceRow>
     fun allLineItems(): List<LineItemRow>
     fun allPayments(): List<PaymentRow>
@@ -161,7 +152,6 @@ interface BillingStore {
     fun allUnarchiveNotices(): List<UnarchiveNoticeRow>
 
     // ── join reads: rows referencing any of `targets` through a to-one field, each row once ──
-    fun correctEmailsByCustomers(targets: List<Ref.Persisted>): List<CorrectEmailRow>
     fun invoicesByCustomers(targets: List<Ref.Persisted>): List<InvoiceRow>
     fun lineItemsByInvoices(targets: List<Ref.Persisted>): List<LineItemRow>
     fun paymentsByInvoices(targets: List<Ref.Persisted>): List<PaymentRow>
@@ -207,7 +197,6 @@ interface BillingStore {
 // ── one record: the reads above asked for a list of one. Extension functions, which no
 //    store can override, so a store never holds two answers to one read ──
 fun BillingStore.customer(key: StoreKey): CustomerRow? = customers(listOf(key)).firstOrNull()
-fun BillingStore.correctEmail(key: StoreKey): CorrectEmailRow? = correctEmails(listOf(key)).firstOrNull()
 fun BillingStore.invoice(key: StoreKey): InvoiceRow? = invoices(listOf(key)).firstOrNull()
 fun BillingStore.lineItem(key: StoreKey): LineItemRow? = lineItems(listOf(key)).firstOrNull()
 fun BillingStore.payment(key: StoreKey): PaymentRow? = payments(listOf(key)).firstOrNull()
@@ -219,8 +208,6 @@ fun BillingStore.dueChangeRefusal(key: StoreKey): DueChangeRefusalRow? = dueChan
 fun BillingStore.archiveRequest(key: StoreKey): ArchiveRequestRow? = archiveRequests(listOf(key)).firstOrNull()
 fun BillingStore.unarchiveRequest(key: StoreKey): UnarchiveRequestRow? = unarchiveRequests(listOf(key)).firstOrNull()
 fun BillingStore.unarchiveNotice(key: StoreKey): UnarchiveNoticeRow? = unarchiveNotices(listOf(key)).firstOrNull()
-fun BillingStore.correctEmailsByCustomer(target: Ref.Persisted): List<CorrectEmailRow> =
-    correctEmailsByCustomers(listOf(target))
 fun BillingStore.invoicesByCustomer(target: Ref.Persisted): List<InvoiceRow> =
     invoicesByCustomers(listOf(target))
 fun BillingStore.lineItemsByInvoice(target: Ref.Persisted): List<LineItemRow> =
@@ -269,7 +256,6 @@ open class BillingStoreOverGeneric(
     override fun begin(kind: WorkKind): UnitOfWork = backend.begin(kind)
 
     override fun customers(keys: List<StoreKey>): List<CustomerRow> = backend.fetchByKeys("Customer", keys).map { it.toCustomerRow() }
-    override fun correctEmails(keys: List<StoreKey>): List<CorrectEmailRow> = backend.fetchByKeys("CorrectEmail", keys).map { it.toCorrectEmailRow() }
     override fun invoices(keys: List<StoreKey>): List<InvoiceRow> = backend.fetchByKeys("Invoice", keys).map { it.toInvoiceRow() }
     override fun lineItems(keys: List<StoreKey>): List<LineItemRow> = backend.fetchByKeys("LineItem", keys).map { it.toLineItemRow() }
     override fun payments(keys: List<StoreKey>): List<PaymentRow> = backend.fetchByKeys("Payment", keys).map { it.toPaymentRow() }
@@ -283,7 +269,6 @@ open class BillingStoreOverGeneric(
     override fun unarchiveNotices(keys: List<StoreKey>): List<UnarchiveNoticeRow> = backend.fetchByKeys("UnarchiveNotice", keys).map { it.toUnarchiveNoticeRow() }
 
     override fun allCustomers(): List<CustomerRow> = backend.fetchAll("Customer").map { it.toCustomerRow() }
-    override fun allCorrectEmails(): List<CorrectEmailRow> = backend.fetchAll("CorrectEmail").map { it.toCorrectEmailRow() }
     override fun allInvoices(): List<InvoiceRow> = backend.fetchAll("Invoice").map { it.toInvoiceRow() }
     override fun allLineItems(): List<LineItemRow> = backend.fetchAll("LineItem").map { it.toLineItemRow() }
     override fun allPayments(): List<PaymentRow> = backend.fetchAll("Payment").map { it.toPaymentRow() }
@@ -296,8 +281,6 @@ open class BillingStoreOverGeneric(
     override fun allUnarchiveRequests(): List<UnarchiveRequestRow> = backend.fetchAll("UnarchiveRequest").map { it.toUnarchiveRequestRow() }
     override fun allUnarchiveNotices(): List<UnarchiveNoticeRow> = backend.fetchAll("UnarchiveNotice").map { it.toUnarchiveNoticeRow() }
 
-    override fun correctEmailsByCustomers(targets: List<Ref.Persisted>): List<CorrectEmailRow> =
-        backend.fetchReferencingAny("CorrectEmail", "customer", targets).map { it.toCorrectEmailRow() }
     override fun invoicesByCustomers(targets: List<Ref.Persisted>): List<InvoiceRow> =
         backend.fetchReferencingAny("Invoice", "customer", targets).map { it.toInvoiceRow() }
     override fun lineItemsByInvoices(targets: List<Ref.Persisted>): List<LineItemRow> =
@@ -368,7 +351,6 @@ class BillingStoreResolver(
 
     override fun fetchByKeys(shape: String, keys: List<StoreKey>): List<Row> = when (shape) {
         "Customer" -> store.customers(keys).map { it.toRow() }
-        "CorrectEmail" -> store.correctEmails(keys).map { it.toRow() }
         "Invoice" -> store.invoices(keys).map { it.toRow() }
         "LineItem" -> store.lineItems(keys).map { it.toRow() }
         "Payment" -> store.payments(keys).map { it.toRow() }
@@ -385,7 +367,6 @@ class BillingStoreResolver(
 
     override fun fetchAll(shape: String): List<Row> = when (shape) {
         "Customer" -> store.allCustomers().map { it.toRow() }
-        "CorrectEmail" -> store.allCorrectEmails().map { it.toRow() }
         "Invoice" -> store.allInvoices().map { it.toRow() }
         "LineItem" -> store.allLineItems().map { it.toRow() }
         "Payment" -> store.allPayments().map { it.toRow() }
@@ -401,7 +382,6 @@ class BillingStoreResolver(
     }
 
     override fun fetchReferencingAny(shape: String, field: String, targets: List<Ref.Persisted>): List<Row> = when {
-        shape == "CorrectEmail" && field == "customer" -> store.correctEmailsByCustomers(targets).map { it.toRow() }
         shape == "Invoice" && field == "customer" -> store.invoicesByCustomers(targets).map { it.toRow() }
         shape == "LineItem" && field == "invoice" -> store.lineItemsByInvoices(targets).map { it.toRow() }
         shape == "Payment" && field == "invoice" -> store.paymentsByInvoices(targets).map { it.toRow() }
@@ -460,17 +440,6 @@ fun CustomerRow.toRow(): Row = Row("Customer", key, buildMap {
     put("email", email)
     put("signedUpOn", signedUpOn)
     put("largestPayment", largestPayment)
-})
-
-fun Row.toCorrectEmailRow(): CorrectEmailRow = CorrectEmailRow(
-    key = key,
-    customer = fields["customer"] as Ref.Persisted,
-    corrected = fields["corrected"] as String,
-)
-
-fun CorrectEmailRow.toRow(): Row = Row("CorrectEmail", key, buildMap {
-    put("customer", customer)
-    put("corrected", corrected)
 })
 
 fun Row.toInvoiceRow(): InvoiceRow = InvoiceRow(

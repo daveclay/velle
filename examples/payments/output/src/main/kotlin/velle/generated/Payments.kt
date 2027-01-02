@@ -33,26 +33,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over StockReservation — consults StockReservation through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ReservationRelease — `ReservationRelease` reads every ReservationRelease and correlates to no key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
@@ -72,26 +52,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     /** Queue keys: [customer.card] — plus system-wide width below.
      *  System-wide over ReservationRelease — `ReservationRelease` reads every ReservationRelease and correlates to no key (unexamined (A5)).
      *  System-wide over StockReservation — reads StockReservation.order with no path back to any key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ChargeAttempt — consults ChargeAttempt correlated through 'order' (unexamined (A5)).
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  Commits sharing a queue key are handled one at a time, in arrival
@@ -102,56 +62,16 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     /** Queue keys: [cardUpdate.card], [cardUpdate.customer], [cardUpdate.customer.card] — plus system-wide width below.
      *  System-wide over ReservationRelease — `ReservationRelease` reads every ReservationRelease and correlates to no key (unexamined (A5)).
      *  System-wide over StockReservation — reads StockReservation.order with no path back to any key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ChargeAttempt — consults ChargeAttempt correlated through 'order' (unexamined (A5)).
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewCardUpdate): Commit<NewCardUpdate, Ref<CardUpdate>> =
-        boundary("CardUpdate", input).carrying(input)
+    fun commit(input: NewCardUpdate): Commit<NewCardUpdate, Nothing?> =
+        boundary("CardUpdate", input).carryingNoRecord(input)
 
     /** Queue keys: [placeOrder.customer], [placeOrder.customer.card] — plus system-wide width below.
      *  System-wide over ReservationRelease — `ReservationRelease` reads every ReservationRelease and correlates to no key (unexamined (A5)).
      *  System-wide over StockReservation — reads StockReservation.order with no path back to any key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ChargeAttempt — consults ChargeAttempt correlated through 'order' (unexamined (A5)).
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  Commits sharing a queue key are handled one at a time, in arrival
@@ -168,26 +88,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over StockReservation — consults StockReservation through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ReservationRelease — `ReservationRelease` reads every ReservationRelease and correlates to no key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
@@ -211,30 +111,10 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     /** Queue keys: [changeShippingAddress.order], [changeShippingAddress.order.customer].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewChangeShippingAddress): Commit<NewChangeShippingAddress, Ref<ChangeShippingAddress>> =
-        boundary("ChangeShippingAddress", input).carrying(input)
+    fun commit(input: NewChangeShippingAddress): Commit<NewChangeShippingAddress, Nothing?> =
+        boundary("ChangeShippingAddress", input).carryingNoRecord(input)
 
-    /** Queue keys: [issueRefund.order] — plus system-wide width below.
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
+    /** Queue key: [issueRefund.order].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
     fun commit(input: NewIssueRefund): Commit<NewIssueRefund, Nothing?> =
@@ -243,43 +123,22 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     /** Queue keys: [manualCharge.order], [manualCharge.order.customer], [manualCharge.order.customer.card] — plus system-wide width below.
      *  System-wide over ReservationRelease — `ReservationRelease` reads every ReservationRelease and correlates to no key (unexamined (A5)).
      *  System-wide over StockReservation — reads StockReservation.order with no path back to any key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeApplication — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over AddressChangeRefusal — consults AddressChangeOutcome through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over ChangeShippingAddress — reads ChangeShippingAddress.order with no path back to any key (unexamined (A5)).
-     *  System-wide over ChargeAttempt — consults ChargeAttempt through 'chargeAttempts' with no keyable owner (unexamined (A5)).
-     *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Refund — consults Refund through 'refunds' with no keyable owner (unexamined (A5)).
-     *  System-wide over Order — reads Order.amount with no path back to any key (unexamined (A5)).
-     *  System-wide over StockReservation — consults StockReservation through 'stockReservations' with no keyable owner (unexamined (A5)).
-     *  System-wide over ReservationRelease — consults ReservationRelease through a path the derivation cannot key (unexamined (A5)).
-     *  System-wide over Shipment — consults Shipment through a path the derivation cannot key (unexamined (A5)).
      *  System-wide over ChargeAttempt — consults ChargeAttempt correlated through 'order' (unexamined (A5)).
      *  System-wide over ChargeResponse — consults ChargeResponse through a path the derivation cannot key (unexamined (A5)).
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewManualCharge): Commit<NewManualCharge, Ref<ManualCharge>> =
-        boundary("ManualCharge", input).carrying(input)
+    fun commit(input: NewManualCharge): Commit<NewManualCharge, Nothing?> =
+        boundary("ManualCharge", input).carryingNoRecord(input)
 
     /** Queue key: [extensionRequest.order].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewExtensionRequest): Commit<NewExtensionRequest, Ref<ExtensionRequest>> =
-        boundary("ExtensionRequest", input).carrying(input)
+    fun commit(input: NewExtensionRequest): Commit<NewExtensionRequest, Nothing?> =
+        boundary("ExtensionRequest", input).carryingNoRecord(input)
 
     fun contacts(): List<Contact> = all("Contact") { materializeContact(it) }
     fun cards(): List<Card> = all("Card") { materializeCard(it) }
     fun customers(): List<Customer> = all("Customer") { materializeCustomer(it) }
-    fun cardUpdates(): List<CardUpdate> = all("CardUpdate") { materializeCardUpdate(it) }
     fun orders(): List<Order> = all("Order") { materializeOrder(it) }
     fun chargeAttempts(): List<ChargeAttempt> = all("ChargeAttempt") { materializeChargeAttempt(it) }
     fun chargeResponses(): List<ChargeResponse> = all("ChargeResponse") { materializeChargeResponse(it) }
@@ -288,13 +147,10 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     fun reservationReleases(): List<ReservationRelease> = all("ReservationRelease") { materializeReservationRelease(it) }
     fun receipts(): List<Receipt> = all("Receipt") { materializeReceipt(it) }
     fun shipments(): List<Shipment> = all("Shipment") { materializeShipment(it) }
-    fun changeShippingAddresss(): List<ChangeShippingAddress> = all("ChangeShippingAddress") { materializeChangeShippingAddress(it) }
     fun addressChangeApplications(): List<AddressChangeApplication> = all("AddressChangeApplication") { materializeAddressChangeApplication(it) }
     fun addressChangeRefusals(): List<AddressChangeRefusal> = all("AddressChangeRefusal") { materializeAddressChangeRefusal(it) }
     fun refunds(): List<Refund> = all("Refund") { materializeRefund(it) }
     fun settlementReversals(): List<SettlementReversal> = all("SettlementReversal") { materializeSettlementReversal(it) }
-    fun manualCharges(): List<ManualCharge> = all("ManualCharge") { materializeManualCharge(it) }
-    fun extensionRequests(): List<ExtensionRequest> = all("ExtensionRequest") { materializeExtensionRequest(it) }
     fun paymentExtensions(): List<PaymentExtension> = all("PaymentExtension") { materializePaymentExtension(it) }
     fun paymentReminders(): List<PaymentReminder> = all("PaymentReminder") { materializePaymentReminder(it) }
     fun dunningFlags(): List<DunningFlag> = all("DunningFlag") { materializeDunningFlag(it) }
@@ -318,9 +174,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
     fun unshippedOrders(): List<UnshippedOrder> = all("UnshippedOrder") { materializeUnshippedOrder(it) }
     fun readyToShips(): List<ReadyToShip> = all("ReadyToShip") { materializeReadyToShip(it) }
     fun addressChangeOutcomes(): List<AddressChangeOutcome> = all("AddressChangeOutcome") { materializeAddressChangeOutcome(it) }
-    fun unhandledAddressChanges(): List<UnhandledAddressChange> = all("UnhandledAddressChange") { materializeUnhandledAddressChange(it) }
-    fun applicableAddressChanges(): List<ApplicableAddressChange> = all("ApplicableAddressChange") { materializeApplicableAddressChange(it) }
-    fun refusedAddressChanges(): List<RefusedAddressChange> = all("RefusedAddressChange") { materializeRefusedAddressChange(it) }
     fun refundAfterFailures(): List<RefundAfterFailure> = all("RefundAfterFailure") { materializeRefundAfterFailure(it) }
     fun overdueOrders(): List<OverdueOrder> = all("OverdueOrder") { materializeOverdueOrder(it) }
     fun inGracePeriods(): List<InGracePeriod> = all("InGracePeriod") { materializeInGracePeriod(it) }
@@ -346,11 +199,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun customer(key: StoreKey): Customer = byKey("Customer", key)
         fun customer(key: Long): Customer = customer(StoreKey(key))
-
-        val cardUpdates: CardUpdateQuery get() = query("CardUpdate", CardUpdateFields()) { materializeCardUpdate(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun cardUpdate(key: StoreKey): CardUpdate = byKey("CardUpdate", key)
-        fun cardUpdate(key: Long): CardUpdate = cardUpdate(StoreKey(key))
 
         val orders: OrderQuery get() = query("Order", OrderFields()) { materializeOrder(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
@@ -392,11 +240,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         fun shipment(key: StoreKey): Shipment = byKey("Shipment", key)
         fun shipment(key: Long): Shipment = shipment(StoreKey(key))
 
-        val changeShippingAddresss: ChangeShippingAddressQuery get() = query("ChangeShippingAddress", ChangeShippingAddressFields()) { materializeChangeShippingAddress(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun changeShippingAddress(key: StoreKey): ChangeShippingAddress = byKey("ChangeShippingAddress", key)
-        fun changeShippingAddress(key: Long): ChangeShippingAddress = changeShippingAddress(StoreKey(key))
-
         val addressChangeApplications: AddressChangeApplicationQuery get() = query("AddressChangeApplication", AddressChangeApplicationFields()) { materializeAddressChangeApplication(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun addressChangeApplication(key: StoreKey): AddressChangeApplication = byKey("AddressChangeApplication", key)
@@ -416,16 +259,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun settlementReversal(key: StoreKey): SettlementReversal = byKey("SettlementReversal", key)
         fun settlementReversal(key: Long): SettlementReversal = settlementReversal(StoreKey(key))
-
-        val manualCharges: ManualChargeQuery get() = query("ManualCharge", ManualChargeFields()) { materializeManualCharge(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun manualCharge(key: StoreKey): ManualCharge = byKey("ManualCharge", key)
-        fun manualCharge(key: Long): ManualCharge = manualCharge(StoreKey(key))
-
-        val extensionRequests: ExtensionRequestQuery get() = query("ExtensionRequest", ExtensionRequestFields()) { materializeExtensionRequest(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun extensionRequest(key: StoreKey): ExtensionRequest = byKey("ExtensionRequest", key)
-        fun extensionRequest(key: Long): ExtensionRequest = extensionRequest(StoreKey(key))
 
         val paymentExtensions: PaymentExtensionQuery get() = query("PaymentExtension", PaymentExtensionFields()) { materializePaymentExtension(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
@@ -519,18 +352,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 
         val addressChangeOutcomes: AddressChangeOutcomeQuery get() = query("AddressChangeOutcome", AddressChangeOutcomeFields()) { materializeAddressChangeOutcome(it) }
 
-        val unhandledAddressChanges: UnhandledAddressChangeQuery get() = query("UnhandledAddressChange", UnhandledAddressChangeFields()) { materializeUnhandledAddressChange(it) }
-        /** The record behind [ref] as a member of UnhandledAddressChange, or null when it is not one. */
-        fun unhandledAddressChange(ref: Ref<ChangeShippingAddress>): UnhandledAddressChange? = member("UnhandledAddressChange", ref) { materializeUnhandledAddressChange(it) }
-
-        val applicableAddressChanges: ApplicableAddressChangeQuery get() = query("ApplicableAddressChange", ApplicableAddressChangeFields()) { materializeApplicableAddressChange(it) }
-        /** The record behind [ref] as a member of ApplicableAddressChange, or null when it is not one. */
-        fun applicableAddressChange(ref: Ref<ChangeShippingAddress>): ApplicableAddressChange? = member("ApplicableAddressChange", ref) { materializeApplicableAddressChange(it) }
-
-        val refusedAddressChanges: RefusedAddressChangeQuery get() = query("RefusedAddressChange", RefusedAddressChangeFields()) { materializeRefusedAddressChange(it) }
-        /** The record behind [ref] as a member of RefusedAddressChange, or null when it is not one. */
-        fun refusedAddressChange(ref: Ref<ChangeShippingAddress>): RefusedAddressChange? = member("RefusedAddressChange", ref) { materializeRefusedAddressChange(it) }
-
         val refundAfterFailures: RefundAfterFailureQuery get() = query("RefundAfterFailure", RefundAfterFailureFields()) { materializeRefundAfterFailure(it) }
         /** The record behind [ref] as a member of RefundAfterFailure, or null when it is not one. */
         fun refundAfterFailure(ref: Ref<Order>): RefundAfterFailure? = member("RefundAfterFailure", ref) { materializeRefundAfterFailure(it) }
@@ -557,7 +378,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         "Contact" -> materializeContact(id)
         "Card" -> materializeCard(id)
         "Customer" -> materializeCustomer(id)
-        "CardUpdate" -> materializeCardUpdate(id)
         "Order" -> materializeOrder(id)
         "ChargeAttempt" -> materializeChargeAttempt(id)
         "ChargeResponse" -> materializeChargeResponse(id)
@@ -566,13 +386,10 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         "ReservationRelease" -> materializeReservationRelease(id)
         "Receipt" -> materializeReceipt(id)
         "Shipment" -> materializeShipment(id)
-        "ChangeShippingAddress" -> materializeChangeShippingAddress(id)
         "AddressChangeApplication" -> materializeAddressChangeApplication(id)
         "AddressChangeRefusal" -> materializeAddressChangeRefusal(id)
         "Refund" -> materializeRefund(id)
         "SettlementReversal" -> materializeSettlementReversal(id)
-        "ManualCharge" -> materializeManualCharge(id)
-        "ExtensionRequest" -> materializeExtensionRequest(id)
         "PaymentExtension" -> materializePaymentExtension(id)
         "PaymentReminder" -> materializePaymentReminder(id)
         "DunningFlag" -> materializeDunningFlag(id)
@@ -593,21 +410,13 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         expiresOn = system.get(id, "expiresOn") as LocalDate,
         billingContact = (system.get(id, "billingContact") as Long?)?.let { system.refFor(it) },
         customers = (system.get(id, "customers") as List<*>).map { system.refFor(it as Long) },
-        cardUpdates = (system.get(id, "cardUpdates") as List<*>).map { system.refFor(it as Long) },
     )
 
     private fun materializeCustomer(id: Long): Customer = Customer(
         key = system.refFor(id).key,
         name = system.get(id, "name") as String,
         card = (system.get(id, "card") as Long?)?.let { system.refFor(it) },
-        cardUpdates = (system.get(id, "cardUpdates") as List<*>).map { system.refFor(it as Long) },
         orders = (system.get(id, "orders") as List<*>).map { system.refFor(it as Long) },
-    )
-
-    private fun materializeCardUpdate(id: Long): CardUpdate = CardUpdate(
-        key = system.refFor(id).key,
-        customer = system.refFor(system.get(id, "customer") as Long),
-        card = system.refFor(system.get(id, "card") as Long),
     )
 
     private fun materializeOrder(id: Long): Order = Order(
@@ -623,14 +432,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -701,25 +508,17 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         shippedOn = system.get(id, "shippedOn") as Instant,
     )
 
-    private fun materializeChangeShippingAddress(id: Long): ChangeShippingAddress = ChangeShippingAddress(
-        key = system.refFor(id).key,
-        order = system.refFor(system.get(id, "order") as Long),
-        newAddress = system.get(id, "newAddress") as String,
-        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
-        isUnhandledAddressChange = system.isMember(id, "UnhandledAddressChange"),
-        isApplicableAddressChange = system.isMember(id, "ApplicableAddressChange"),
-        isRefusedAddressChange = system.isMember(id, "RefusedAddressChange"),
-    )
-
     private fun materializeAddressChangeApplication(id: Long): AddressChangeApplication = AddressChangeApplication(
         key = system.refFor(id).key,
-        change = system.refFor(system.get(id, "change") as Long),
+        order = system.refFor(system.get(id, "order") as Long),
+        requestedAddress = system.get(id, "requestedAddress") as String,
         appliedOn = system.get(id, "appliedOn") as Instant,
     )
 
     private fun materializeAddressChangeRefusal(id: Long): AddressChangeRefusal = AddressChangeRefusal(
         key = system.refFor(id).key,
-        change = system.refFor(system.get(id, "change") as Long),
+        order = system.refFor(system.get(id, "order") as Long),
+        requestedAddress = system.get(id, "requestedAddress") as String,
         reason = system.get(id, "reason") as String,
         refusedOn = system.get(id, "refusedOn") as Instant,
     )
@@ -735,16 +534,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         key = system.refFor(id).key,
         order = system.refFor(system.get(id, "order") as Long),
         noticedOn = system.get(id, "noticedOn") as Instant,
-    )
-
-    private fun materializeManualCharge(id: Long): ManualCharge = ManualCharge(
-        key = system.refFor(id).key,
-        order = system.refFor(system.get(id, "order") as Long),
-    )
-
-    private fun materializeExtensionRequest(id: Long): ExtensionRequest = ExtensionRequest(
-        key = system.refFor(id).key,
-        order = system.refFor(system.get(id, "order") as Long),
     )
 
     private fun materializePaymentExtension(id: Long): PaymentExtension = PaymentExtension(
@@ -787,14 +576,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         surplus = system.getAs(id, "SettledOrder", "surplus") as BigDecimal,
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -823,14 +610,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
         isRefundedOrder = system.isMember(id, "RefundedOrder"),
@@ -858,14 +643,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isRefundedOrder = system.isMember(id, "RefundedOrder"),
@@ -893,14 +676,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -928,14 +709,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1050,14 +829,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1100,14 +877,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1135,14 +910,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1170,14 +943,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1205,14 +976,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         surplus = system.get(id, "surplus") as BigDecimal,
         refundDueOnShip = system.getAs(id, "ReadyToShip", "refundDueOnShip") as BigDecimal,
         isSettledOrder = system.isMember(id, "SettledOrder"),
@@ -1231,33 +1000,6 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
 
     private fun materializeAddressChangeOutcome(id: Long): AddressChangeOutcome = materialize(id) as AddressChangeOutcome
 
-    private fun materializeUnhandledAddressChange(id: Long): UnhandledAddressChange = UnhandledAddressChange(
-        key = system.refFor(id).key,
-        order = system.refFor(system.get(id, "order") as Long),
-        newAddress = system.get(id, "newAddress") as String,
-        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
-        isApplicableAddressChange = system.isMember(id, "ApplicableAddressChange"),
-        isRefusedAddressChange = system.isMember(id, "RefusedAddressChange"),
-    )
-
-    private fun materializeApplicableAddressChange(id: Long): ApplicableAddressChange = ApplicableAddressChange(
-        key = system.refFor(id).key,
-        order = system.refFor(system.get(id, "order") as Long),
-        newAddress = system.get(id, "newAddress") as String,
-        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
-        isUnhandledAddressChange = system.isMember(id, "UnhandledAddressChange"),
-        isRefusedAddressChange = system.isMember(id, "RefusedAddressChange"),
-    )
-
-    private fun materializeRefusedAddressChange(id: Long): RefusedAddressChange = RefusedAddressChange(
-        key = system.refFor(id).key,
-        order = system.refFor(system.get(id, "order") as Long),
-        newAddress = system.get(id, "newAddress") as String,
-        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
-        isUnhandledAddressChange = system.isMember(id, "UnhandledAddressChange"),
-        isApplicableAddressChange = system.isMember(id, "ApplicableAddressChange"),
-    )
-
     private fun materializeRefundAfterFailure(id: Long): RefundAfterFailure = RefundAfterFailure(
         key = system.refFor(id).key,
         customer = system.refFor(system.get(id, "customer") as Long),
@@ -1271,14 +1013,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1306,14 +1046,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1341,14 +1079,12 @@ class PaymentsSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z"))
         chargeAttempts = (system.get(id, "chargeAttempts") as List<*>).map { system.refFor(it as Long) },
         stockReservations = (system.get(id, "stockReservations") as List<*>).map { system.refFor(it as Long) },
         shipments = (system.get(id, "shipments") as List<*>).map { system.refFor(it as Long) },
-        changeShippingAddresss = (system.get(id, "changeShippingAddresss") as List<*>).map { system.refFor(it as Long) },
         refunds = (system.get(id, "refunds") as List<*>).map { system.refFor(it as Long) },
         settlementReversals = (system.get(id, "settlementReversals") as List<*>).map { system.refFor(it as Long) },
-        manualCharges = (system.get(id, "manualCharges") as List<*>).map { system.refFor(it as Long) },
-        extensionRequests = (system.get(id, "extensionRequests") as List<*>).map { system.refFor(it as Long) },
         paymentExtensions = (system.get(id, "paymentExtensions") as List<*>).map { system.refFor(it as Long) },
         paymentReminders = (system.get(id, "paymentReminders") as List<*>).map { system.refFor(it as Long) },
         dunningFlags = (system.get(id, "dunningFlags") as List<*>).map { system.refFor(it as Long) },
+        addressChangeOutcomes = (system.get(id, "addressChangeOutcomes") as List<*>).map { system.refFor(it as Long) },
         isSettledOrder = system.isMember(id, "SettledOrder"),
         isNeverCharged = system.isMember(id, "NeverCharged"),
         isUnpaidOrder = system.isMember(id, "UnpaidOrder"),
@@ -1420,7 +1156,7 @@ act Customer {
     card: one Card?
 }
 
-act CardUpdate {
+transient act CardUpdate {
     customer: one Customer
     card: one Card
 }
@@ -1659,23 +1395,21 @@ rule ShipOrder when ReadyToShip on Nightly {
 }
 
 -- The address on a ready order can't be edited — the request is refused with
--- the reason on record. Each request is handled exactly once, at its own
--- commit: the outcome evidence (application or refusal) anchors it, so a
--- request can never drift into the other partition when the order's state
--- changes later.
--- velle: rejection as data, partitioned on the composite's freeze — with the
--- partition scoped to *unhandled* acts; a bare state partition would let an
--- already-applied request drift into RefusedAddressChange the moment the
--- order becomes ready
-act ChangeShippingAddress {
+-- the reason on record. The act itself is not kept. What
+-- is kept is the outcome, which says which order and which address.
+-- velle: rejection as data over a `transient` act (Reference §4). The two
+-- conditions are read once, as the act arrives, so a change applied today is
+-- not refused tomorrow when the order becomes ready
+transient act ChangeShippingAddress {
     order: one Order
     newAddress: text
 }
 
--- A request is handled when it is applied or refused; both records name the
--- request through the one field `AddressChangeOutcome` declares (Reference §9)
+-- Both outcomes say which order and which address, in the fields that
+-- `AddressChangeOutcome` declares once (Reference §9)
 shape AddressChangeOutcome {
-    change: one ChangeShippingAddress
+    order: one Order
+    requestedAddress: text
 }
 
 shape AddressChangeApplication is AddressChangeOutcome {
@@ -1687,18 +1421,16 @@ shape AddressChangeRefusal is AddressChangeOutcome {
     refusedOn: DateTime
 }
 
-shape UnhandledAddressChange = ChangeShippingAddress where not exists AddressChangeOutcome for this
-
-shape ApplicableAddressChange = UnhandledAddressChange where order is not ReadyToShip
-shape RefusedAddressChange    = UnhandledAddressChange where order is ReadyToShip
+shape ApplicableAddressChange = ChangeShippingAddress where order is not ReadyToShip
+shape RefusedAddressChange    = ChangeShippingAddress where order is ReadyToShip
 
 rule ApplyAddressChange when ApplicableAddressChange {
     order.shippingAddress = newAddress
-    AddressChangeApplication from { change: this, appliedOn: now }
+    AddressChangeApplication from { order: order, requestedAddress: newAddress, appliedOn: now }
 }
 
 rule RecordAddressRefusal when RefusedAddressChange {
-    AddressChangeRefusal from { change: this, reason: "order is ready to ship", refusedOn: now }
+    AddressChangeRefusal from { order: order, requestedAddress: newAddress, reason: "order is ready to ship", refusedOn: now }
 }
 
 -- ── Refunds ──────────────────────────────────────────────────────────────────
@@ -1733,7 +1465,7 @@ rule NoteSettlementReversal when leaving SettledOrder {
 
 -- Support can force a fresh charge — say, after refunding a mistaken order —
 -- which drives a second settlement episode end-to-end.
-act ManualCharge {
+transient act ManualCharge {
     order: one Order
 }
 
@@ -1755,7 +1487,7 @@ shape OverdueOrder = UnpaidOrder where dueBy < today
 -- stands.
 -- velle: duration addition (`today + 14 days`); the suppression artifact —
 -- one rule creates it, an unrelated rule's guard reads it negatively
-act ExtensionRequest {
+transient act ExtensionRequest {
     order: one Order
 }
 
@@ -1822,7 +1554,6 @@ rule CloseDunningEpisode when ClosableDunningFlag on Daily {
 typealias ContactQuery = TypedQuery<ContactFields, Contact>
 typealias CardQuery = TypedQuery<CardFields, Card>
 typealias CustomerQuery = TypedQuery<CustomerFields, Customer>
-typealias CardUpdateQuery = TypedQuery<CardUpdateFields, CardUpdate>
 typealias OrderQuery = TypedQuery<OrderFields, Order>
 typealias ChargeAttemptQuery = TypedQuery<ChargeAttemptFields, ChargeAttempt>
 typealias ChargeResponseQuery = TypedQuery<ChargeResponseFields, ChargeResponse>
@@ -1831,13 +1562,10 @@ typealias StockReservationQuery = TypedQuery<StockReservationFields, StockReserv
 typealias ReservationReleaseQuery = TypedQuery<ReservationReleaseFields, ReservationRelease>
 typealias ReceiptQuery = TypedQuery<ReceiptFields, Receipt>
 typealias ShipmentQuery = TypedQuery<ShipmentFields, Shipment>
-typealias ChangeShippingAddressQuery = TypedQuery<ChangeShippingAddressFields, ChangeShippingAddress>
 typealias AddressChangeApplicationQuery = TypedQuery<AddressChangeApplicationFields, AddressChangeApplication>
 typealias AddressChangeRefusalQuery = TypedQuery<AddressChangeRefusalFields, AddressChangeRefusal>
 typealias RefundQuery = TypedQuery<RefundFields, Refund>
 typealias SettlementReversalQuery = TypedQuery<SettlementReversalFields, SettlementReversal>
-typealias ManualChargeQuery = TypedQuery<ManualChargeFields, ManualCharge>
-typealias ExtensionRequestQuery = TypedQuery<ExtensionRequestFields, ExtensionRequest>
 typealias PaymentExtensionQuery = TypedQuery<PaymentExtensionFields, PaymentExtension>
 typealias PaymentReminderQuery = TypedQuery<PaymentReminderFields, PaymentReminder>
 typealias DunningFlagQuery = TypedQuery<DunningFlagFields, DunningFlag>
@@ -1861,9 +1589,6 @@ typealias ReservedOrderQuery = TypedQuery<ReservedOrderFields, ReservedOrder>
 typealias UnshippedOrderQuery = TypedQuery<UnshippedOrderFields, UnshippedOrder>
 typealias ReadyToShipQuery = TypedQuery<ReadyToShipFields, ReadyToShip>
 typealias AddressChangeOutcomeQuery = TypedQuery<AddressChangeOutcomeFields, AddressChangeOutcome>
-typealias UnhandledAddressChangeQuery = TypedQuery<UnhandledAddressChangeFields, UnhandledAddressChange>
-typealias ApplicableAddressChangeQuery = TypedQuery<ApplicableAddressChangeFields, ApplicableAddressChange>
-typealias RefusedAddressChangeQuery = TypedQuery<RefusedAddressChangeFields, RefusedAddressChange>
 typealias RefundAfterFailureQuery = TypedQuery<RefundAfterFailureFields, RefundAfterFailure>
 typealias OverdueOrderQuery = TypedQuery<OverdueOrderFields, OverdueOrder>
 typealias InGracePeriodQuery = TypedQuery<InGracePeriodFields, InGracePeriod>
@@ -2040,7 +1765,6 @@ data class Card(
     val expiresOn: LocalDate,
     val billingContact: Ref<Contact>?,
     val customers: List<Ref<Customer>>,
-    val cardUpdates: List<Ref<CardUpdate>>,
 ) : Ref<Card> {
     override val shape: String get() = "Card"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
@@ -2051,20 +1775,9 @@ data class Customer(
     override val key: StoreKey,
     val name: String,
     val card: Ref<Card>?,
-    val cardUpdates: List<Ref<CardUpdate>>,
     val orders: List<Ref<Order>>,
 ) : Ref<Customer> {
     override val shape: String get() = "Customer"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class CardUpdate(
-    override val key: StoreKey,
-    val customer: Ref<Customer>,
-    val card: Ref<Card>,
-) : Ref<CardUpdate> {
-    override val shape: String get() = "CardUpdate"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
@@ -2082,14 +1795,12 @@ data class Order(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2214,26 +1925,10 @@ data class Shipment(
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
 
-data class ChangeShippingAddress(
-    override val key: StoreKey,
-    val order: Ref<Order>,
-    val newAddress: String,
-    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
-    /** membership of UnhandledAddressChange at the moment of the read */
-    val isUnhandledAddressChange: Boolean,
-    /** membership of ApplicableAddressChange at the moment of the read */
-    val isApplicableAddressChange: Boolean,
-    /** membership of RefusedAddressChange at the moment of the read */
-    val isRefusedAddressChange: Boolean,
-) : Ref<ChangeShippingAddress> {
-    override val shape: String get() = "ChangeShippingAddress"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
 data class AddressChangeApplication(
     override val key: StoreKey,
-    override val change: Ref<ChangeShippingAddress>,
+    override val order: Ref<Order>,
+    override val requestedAddress: String,
     val appliedOn: Instant,
 ) : Ref<AddressChangeApplication>, AddressChangeOutcome {
     override val shape: String get() = "AddressChangeApplication"
@@ -2244,7 +1939,8 @@ data class AddressChangeApplication(
 
 data class AddressChangeRefusal(
     override val key: StoreKey,
-    override val change: Ref<ChangeShippingAddress>,
+    override val order: Ref<Order>,
+    override val requestedAddress: String,
     val reason: String,
     val refusedOn: Instant,
 ) : Ref<AddressChangeRefusal>, AddressChangeOutcome {
@@ -2271,24 +1967,6 @@ data class SettlementReversal(
     val noticedOn: Instant,
 ) : Ref<SettlementReversal> {
     override val shape: String get() = "SettlementReversal"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class ManualCharge(
-    override val key: StoreKey,
-    val order: Ref<Order>,
-) : Ref<ManualCharge> {
-    override val shape: String get() = "ManualCharge"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class ExtensionRequest(
-    override val key: StoreKey,
-    val order: Ref<Order>,
-) : Ref<ExtensionRequest> {
-    override val shape: String get() = "ExtensionRequest"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
@@ -2351,14 +2029,12 @@ data class SettledOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     val surplus: BigDecimal,
     /** membership of NeverCharged at the moment of the read */
     val isNeverCharged: Boolean,
@@ -2403,14 +2079,12 @@ data class NeverCharged(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of UnpaidOrder at the moment of the read */
@@ -2454,14 +2128,12 @@ data class UnpaidOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2505,14 +2177,12 @@ data class RefundedOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2556,14 +2226,12 @@ data class ChargeableOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2747,14 +2415,12 @@ data class RetryableOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2822,14 +2488,12 @@ data class ExhaustedOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2873,14 +2537,12 @@ data class ReservedOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2924,14 +2586,12 @@ data class UnshippedOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -2975,14 +2635,12 @@ data class ReadyToShip(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     val surplus: BigDecimal,
     val refundDueOnShip: BigDecimal,
     /** membership of SettledOrder at the moment of the read */
@@ -3018,52 +2676,8 @@ data class ReadyToShip(
 interface AddressChangeOutcome : Keyed {
     /** this record as a reference typed by the union, for a parameter that takes one */
     val ref: Ref<AddressChangeOutcome>
-    val change: Ref<ChangeShippingAddress>
-}
-
-data class UnhandledAddressChange(
-    override val key: StoreKey,
-    val order: Ref<Order>,
-    val newAddress: String,
-    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
-    /** membership of ApplicableAddressChange at the moment of the read */
-    val isApplicableAddressChange: Boolean,
-    /** membership of RefusedAddressChange at the moment of the read */
-    val isRefusedAddressChange: Boolean,
-) : Ref<ChangeShippingAddress> {
-    override val shape: String get() = "ChangeShippingAddress"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class ApplicableAddressChange(
-    override val key: StoreKey,
-    val order: Ref<Order>,
-    val newAddress: String,
-    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
-    /** membership of UnhandledAddressChange at the moment of the read */
-    val isUnhandledAddressChange: Boolean,
-    /** membership of RefusedAddressChange at the moment of the read */
-    val isRefusedAddressChange: Boolean,
-) : Ref<ChangeShippingAddress> {
-    override val shape: String get() = "ChangeShippingAddress"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class RefusedAddressChange(
-    override val key: StoreKey,
-    val order: Ref<Order>,
-    val newAddress: String,
-    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
-    /** membership of UnhandledAddressChange at the moment of the read */
-    val isUnhandledAddressChange: Boolean,
-    /** membership of ApplicableAddressChange at the moment of the read */
-    val isApplicableAddressChange: Boolean,
-) : Ref<ChangeShippingAddress> {
-    override val shape: String get() = "ChangeShippingAddress"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
+    val order: Ref<Order>
+    val requestedAddress: String
 }
 
 data class RefundAfterFailure(
@@ -3079,14 +2693,12 @@ data class RefundAfterFailure(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -3130,14 +2742,12 @@ data class OverdueOrder(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -3181,14 +2791,12 @@ data class InGracePeriod(
     val chargeAttempts: List<Ref<ChargeAttempt>>,
     val stockReservations: List<Ref<StockReservation>>,
     val shipments: List<Ref<Shipment>>,
-    val changeShippingAddresss: List<Ref<ChangeShippingAddress>>,
     val refunds: List<Ref<Refund>>,
     val settlementReversals: List<Ref<SettlementReversal>>,
-    val manualCharges: List<Ref<ManualCharge>>,
-    val extensionRequests: List<Ref<ExtensionRequest>>,
     val paymentExtensions: List<Ref<PaymentExtension>>,
     val paymentReminders: List<Ref<PaymentReminder>>,
     val dunningFlags: List<Ref<DunningFlag>>,
+    val addressChangeOutcomes: List<Ref<AddressChangeOutcome>>,
     /** membership of SettledOrder at the moment of the read */
     val isSettledOrder: Boolean,
     /** membership of NeverCharged at the moment of the read */
@@ -3263,11 +2871,6 @@ class CustomerFields(path: List<String> = emptyList()) : Fields(path) {
     val card: CardFields get() = CardFields(fieldPath + "card")
 }
 
-class CardUpdateFields(path: List<String> = emptyList()) : Fields(path) {
-    val customer: CustomerFields get() = CustomerFields(fieldPath + "customer")
-    val card: CardFields get() = CardFields(fieldPath + "card")
-}
-
 class OrderFields(path: List<String> = emptyList()) : Fields(path) {
     val customer: CustomerFields get() = CustomerFields(fieldPath + "customer")
     val amount: NumField get() = NumField(fieldPath + "amount")
@@ -3337,21 +2940,15 @@ class ShipmentFields(path: List<String> = emptyList()) : Fields(path) {
     val shippedOn: DateTimeField get() = DateTimeField(fieldPath + "shippedOn")
 }
 
-class ChangeShippingAddressFields(path: List<String> = emptyList()) : Fields(path) {
-    val order: OrderFields get() = OrderFields(fieldPath + "order")
-    val newAddress: TextField get() = TextField(fieldPath + "newAddress")
-    fun isUnhandledAddressChange(): Expr = isA("UnhandledAddressChange")
-    fun isApplicableAddressChange(): Expr = isA("ApplicableAddressChange")
-    fun isRefusedAddressChange(): Expr = isA("RefusedAddressChange")
-}
-
 class AddressChangeApplicationFields(path: List<String> = emptyList()) : Fields(path) {
-    val change: ChangeShippingAddressFields get() = ChangeShippingAddressFields(fieldPath + "change")
+    val order: OrderFields get() = OrderFields(fieldPath + "order")
+    val requestedAddress: TextField get() = TextField(fieldPath + "requestedAddress")
     val appliedOn: DateTimeField get() = DateTimeField(fieldPath + "appliedOn")
 }
 
 class AddressChangeRefusalFields(path: List<String> = emptyList()) : Fields(path) {
-    val change: ChangeShippingAddressFields get() = ChangeShippingAddressFields(fieldPath + "change")
+    val order: OrderFields get() = OrderFields(fieldPath + "order")
+    val requestedAddress: TextField get() = TextField(fieldPath + "requestedAddress")
     val reason: TextField get() = TextField(fieldPath + "reason")
     val refusedOn: DateTimeField get() = DateTimeField(fieldPath + "refusedOn")
 }
@@ -3365,14 +2962,6 @@ class RefundFields(path: List<String> = emptyList()) : Fields(path) {
 class SettlementReversalFields(path: List<String> = emptyList()) : Fields(path) {
     val order: OrderFields get() = OrderFields(fieldPath + "order")
     val noticedOn: DateTimeField get() = DateTimeField(fieldPath + "noticedOn")
-}
-
-class ManualChargeFields(path: List<String> = emptyList()) : Fields(path) {
-    val order: OrderFields get() = OrderFields(fieldPath + "order")
-}
-
-class ExtensionRequestFields(path: List<String> = emptyList()) : Fields(path) {
-    val order: OrderFields get() = OrderFields(fieldPath + "order")
 }
 
 class PaymentExtensionFields(path: List<String> = emptyList()) : Fields(path) {
@@ -3715,28 +3304,8 @@ class ReadyToShipFields(path: List<String> = emptyList()) : Fields(path) {
 }
 
 class AddressChangeOutcomeFields(path: List<String> = emptyList()) : Fields(path) {
-    val change: ChangeShippingAddressFields get() = ChangeShippingAddressFields(fieldPath + "change")
-}
-
-class UnhandledAddressChangeFields(path: List<String> = emptyList()) : Fields(path) {
     val order: OrderFields get() = OrderFields(fieldPath + "order")
-    val newAddress: TextField get() = TextField(fieldPath + "newAddress")
-    fun isApplicableAddressChange(): Expr = isA("ApplicableAddressChange")
-    fun isRefusedAddressChange(): Expr = isA("RefusedAddressChange")
-}
-
-class ApplicableAddressChangeFields(path: List<String> = emptyList()) : Fields(path) {
-    val order: OrderFields get() = OrderFields(fieldPath + "order")
-    val newAddress: TextField get() = TextField(fieldPath + "newAddress")
-    fun isUnhandledAddressChange(): Expr = isA("UnhandledAddressChange")
-    fun isRefusedAddressChange(): Expr = isA("RefusedAddressChange")
-}
-
-class RefusedAddressChangeFields(path: List<String> = emptyList()) : Fields(path) {
-    val order: OrderFields get() = OrderFields(fieldPath + "order")
-    val newAddress: TextField get() = TextField(fieldPath + "newAddress")
-    fun isUnhandledAddressChange(): Expr = isA("UnhandledAddressChange")
-    fun isApplicableAddressChange(): Expr = isA("ApplicableAddressChange")
+    val requestedAddress: TextField get() = TextField(fieldPath + "requestedAddress")
 }
 
 class RefundAfterFailureFields(path: List<String> = emptyList()) : Fields(path) {
@@ -3832,7 +3401,6 @@ fun main() {
     println("Contact: " + sys.contacts().size)
     println("Card: " + sys.cards().size)
     println("Customer: " + sys.customers().size)
-    println("CardUpdate: " + sys.cardUpdates().size)
     println("Order: " + sys.orders().size)
     println("ChargeAttempt: " + sys.chargeAttempts().size)
     println("ChargeResponse: " + sys.chargeResponses().size)
@@ -3841,13 +3409,10 @@ fun main() {
     println("ReservationRelease: " + sys.reservationReleases().size)
     println("Receipt: " + sys.receipts().size)
     println("Shipment: " + sys.shipments().size)
-    println("ChangeShippingAddress: " + sys.changeShippingAddresss().size)
     println("AddressChangeApplication: " + sys.addressChangeApplications().size)
     println("AddressChangeRefusal: " + sys.addressChangeRefusals().size)
     println("Refund: " + sys.refunds().size)
     println("SettlementReversal: " + sys.settlementReversals().size)
-    println("ManualCharge: " + sys.manualCharges().size)
-    println("ExtensionRequest: " + sys.extensionRequests().size)
     println("PaymentExtension: " + sys.paymentExtensions().size)
     println("PaymentReminder: " + sys.paymentReminders().size)
     println("DunningFlag: " + sys.dunningFlags().size)

@@ -16,9 +16,7 @@ class CardUpdateSpec : SpecSupport() {
 
     @Test
     fun `ApplyCardUpdate - a new CardUpdate sets customer card`() {
-        // given: one new subject entered 'CardUpdate'
-        val cardUpdate = givens.cardUpdate()
-        cardUpdate.assertIsA("CardUpdate", "the given must deliver a member of 'CardUpdate'")
-        assertEquals(field(cardUpdate, "card"), field(ref(cardUpdate, "customer"), "card"), "customer.card = card")
+        // given: a 'CardUpdate' committed entering 'CardUpdate' — transient: the act is not kept
+        givens.cardUpdate()
     }
 }

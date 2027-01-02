@@ -16,8 +16,7 @@ class ManualChargeSpec : SpecSupport() {
 
     @Test
     fun `ApplyManualCharge - a new ManualCharge produces a ChargeAttempt`() {
-        // given: one new subject entered 'ManualCharge'
-        val manualCharge = givens.manualCharge()
-        manualCharge.assertIsA("ManualCharge", "the given must deliver a member of 'ManualCharge'")
+        // given: a 'ManualCharge' committed entering 'ManualCharge' — transient: the act is not kept
+        givens.manualCharge()
     }
 }

@@ -16,9 +16,7 @@ class RenameTextSpec : SpecSupport() {
 
     @Test
     fun `ApplyRename - a new RenameText sets note body`() {
-        // given: one new subject entered 'RenameText'
-        val renameText = givens.renameText()
-        renameText.assertIsA("RenameText", "the given must deliver a member of 'RenameText'")
-        assertEquals(field(renameText, "newText"), field(ref(renameText, "note"), "body"), "note.body = newText")
+        // given: a 'RenameText' committed entering 'RenameText' — transient: the act is not kept
+        givens.renameText()
     }
 }

@@ -16,8 +16,7 @@ class UnlockNoteSpec : SpecSupport() {
 
     @Test
     fun `ApplyUnlock - a new UnlockNote sets note locked`() {
-        // given: one new subject entered 'UnlockNote'
-        val unlockNote = givens.unlockNote()
-        unlockNote.assertIsA("UnlockNote", "the given must deliver a member of 'UnlockNote'")
+        // given: a 'UnlockNote' committed entering 'UnlockNote' — transient: the act is not kept
+        givens.unlockNote()
     }
 }

@@ -50,17 +50,17 @@ import velle.generated.payments.*
  *     Shipment from { order: this, shippedOn: now }
  * }
  *
- * shape ApplicableAddressChange = UnhandledAddressChange where order is not ReadyToShip
+ * shape ApplicableAddressChange = ChangeShippingAddress where order is not ReadyToShip
  *
- * shape RefusedAddressChange = UnhandledAddressChange where order is ReadyToShip
+ * shape RefusedAddressChange = ChangeShippingAddress where order is ReadyToShip
  *
  * rule ApplyAddressChange when ApplicableAddressChange {
  *     order.shippingAddress = newAddress
- *     AddressChangeApplication from { change: this, appliedOn: now }
+ *     AddressChangeApplication from { order: order, requestedAddress: newAddress, appliedOn: now }
  * }
  *
  * rule RecordAddressRefusal when RefusedAddressChange {
- *     AddressChangeRefusal from { change: this, reason: "order is ready to ship", refusedOn: now }
+ *     AddressChangeRefusal from { order: order, requestedAddress: newAddress, reason: "order is ready to ship", refusedOn: now }
  * }
  *
  * shape SettledOrder = Order where netPaid >= amount {
@@ -171,24 +171,17 @@ class PlaceOrderSpec : SpecSupport() {
     @Test
     fun `ApplyAddressChange - a new ApplicableAddressChange produces an AddressChangeApplication and sets order shippingAddress`() {
         val beforeAddressChangeApplication = count("AddressChangeApplication")
-        // given: one new subject entered 'ApplicableAddressChange'
-        val changeShippingAddress = givens.applicableAddressChange()
-        changeShippingAddress.assertIsNotA("ApplicableAddressChange", "the disarm law: the firing left its trigger state")
+        // given: a 'ChangeShippingAddress' committed entering 'ApplicableAddressChange' — transient: the act is not kept
+        givens.applicableAddressChange()
         assertEquals(beforeAddressChangeApplication + 1, count("AddressChangeApplication"), "rule ApplyAddressChange: one 'AddressChangeApplication' per firing")
-        val producedAddressChangeApplication = last("AddressChangeApplication")
-        assertEquals(idOf(changeShippingAddress), field(producedAddressChangeApplication, "change"), "AddressChangeApplication.change: this")
-        assertEquals(field(changeShippingAddress, "newAddress"), field(ref(changeShippingAddress, "order"), "shippingAddress"), "order.shippingAddress = newAddress")
     }
 
     @Test
     fun `RecordAddressRefusal - a new RefusedAddressChange produces an AddressChangeRefusal`() {
         val beforeAddressChangeRefusal = count("AddressChangeRefusal")
-        // given: one new subject entered 'RefusedAddressChange'
-        val changeShippingAddress = givens.refusedAddressChange()
-        changeShippingAddress.assertIsNotA("RefusedAddressChange", "the disarm law: the firing left its trigger state")
+        // given: a 'ChangeShippingAddress' committed entering 'RefusedAddressChange' — transient: the act is not kept
+        givens.refusedAddressChange()
         assertEquals(beforeAddressChangeRefusal + 1, count("AddressChangeRefusal"), "rule RecordAddressRefusal: one 'AddressChangeRefusal' per firing")
-        val producedAddressChangeRefusal = last("AddressChangeRefusal")
-        assertEquals(idOf(changeShippingAddress), field(producedAddressChangeRefusal, "change"), "AddressChangeRefusal.change: this")
     }
 
     @Test

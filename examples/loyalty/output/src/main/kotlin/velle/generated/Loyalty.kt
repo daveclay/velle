@@ -30,14 +30,13 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
     /** Queue key: [enrollment.member].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewEnrollment): Commit<NewEnrollment, Ref<Enrollment>> =
-        boundary("Enrollment", input).carrying(input)
+    fun commit(input: NewEnrollment): Commit<NewEnrollment, Nothing?> =
+        boundary("Enrollment", input).carryingNoRecord(input)
 
     fun members(): List<Member> = all("Member") { materializeMember(it) }
     fun duesPayments(): List<DuesPayment> = all("DuesPayment") { materializeDuesPayment(it) }
     fun purchases(): List<Purchase> = all("Purchase") { materializePurchase(it) }
     fun thankYouNotes(): List<ThankYouNote> = all("ThankYouNote") { materializeThankYouNote(it) }
-    fun enrollments(): List<Enrollment> = all("Enrollment") { materializeEnrollment(it) }
     fun safetyWaivers(): List<SafetyWaiver> = all("SafetyWaiver") { materializeSafetyWaiver(it) }
     fun orientationRecords(): List<OrientationRecord> = all("OrientationRecord") { materializeOrientationRecord(it) }
     fun keycards(): List<Keycard> = all("Keycard") { materializeKeycard(it) }
@@ -69,11 +68,6 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun thankYouNote(key: StoreKey): ThankYouNote = byKey("ThankYouNote", key)
         fun thankYouNote(key: Long): ThankYouNote = thankYouNote(StoreKey(key))
-
-        val enrollments: EnrollmentQuery get() = query("Enrollment", EnrollmentFields()) { materializeEnrollment(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun enrollment(key: StoreKey): Enrollment = byKey("Enrollment", key)
-        fun enrollment(key: Long): Enrollment = enrollment(StoreKey(key))
 
         val safetyWaivers: SafetyWaiverQuery get() = query("SafetyWaiver", SafetyWaiverFields()) { materializeSafetyWaiver(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
@@ -109,7 +103,6 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         "DuesPayment" -> materializeDuesPayment(id)
         "Purchase" -> materializePurchase(id)
         "ThankYouNote" -> materializeThankYouNote(id)
-        "Enrollment" -> materializeEnrollment(id)
         "SafetyWaiver" -> materializeSafetyWaiver(id)
         "OrientationRecord" -> materializeOrientationRecord(id)
         "Keycard" -> materializeKeycard(id)
@@ -131,7 +124,6 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         members = (system.get(id, "members") as List<*>).map { system.refFor(it as Long) },
         duesPayments = (system.get(id, "duesPayments") as List<*>).map { system.refFor(it as Long) },
         purchases = (system.get(id, "purchases") as List<*>).map { system.refFor(it as Long) },
-        enrollments = (system.get(id, "enrollments") as List<*>).map { system.refFor(it as Long) },
         safetyWaivers = (system.get(id, "safetyWaivers") as List<*>).map { system.refFor(it as Long) },
         orientationRecords = (system.get(id, "orientationRecords") as List<*>).map { system.refFor(it as Long) },
         keycards = (system.get(id, "keycards") as List<*>).map { system.refFor(it as Long) },
@@ -162,11 +154,6 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
     private fun materializeThankYouNote(id: Long): ThankYouNote = ThankYouNote(
         key = system.refFor(id).key,
         purchase = system.refFor(system.get(id, "purchase") as Long),
-    )
-
-    private fun materializeEnrollment(id: Long): Enrollment = Enrollment(
-        key = system.refFor(id).key,
-        member = system.refFor(system.get(id, "member") as Long),
     )
 
     private fun materializeSafetyWaiver(id: Long): SafetyWaiver = SafetyWaiver(
@@ -215,7 +202,6 @@ class LoyaltySystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         members = (system.get(id, "members") as List<*>).map { system.refFor(it as Long) },
         duesPayments = (system.get(id, "duesPayments") as List<*>).map { system.refFor(it as Long) },
         purchases = (system.get(id, "purchases") as List<*>).map { system.refFor(it as Long) },
-        enrollments = (system.get(id, "enrollments") as List<*>).map { system.refFor(it as Long) },
         safetyWaivers = (system.get(id, "safetyWaivers") as List<*>).map { system.refFor(it as Long) },
         orientationRecords = (system.get(id, "orientationRecords") as List<*>).map { system.refFor(it as Long) },
         keycards = (system.get(id, "keycards") as List<*>).map { system.refFor(it as Long) },
@@ -378,7 +364,7 @@ rule ThankVip when (VipPurchase where not exists ThankYouNote for this) {
 -- effects are the hazard, same-direction effects are not).
 -- velle: same-direction sibling creations under a watched conjunctive
 -- refinement — accepted by the polarity analysis
-act Enrollment {
+transient act Enrollment {
     member: one Member
 }
 
@@ -417,7 +403,6 @@ typealias MemberQuery = TypedQuery<MemberFields, Member>
 typealias DuesPaymentQuery = TypedQuery<DuesPaymentFields, DuesPayment>
 typealias PurchaseQuery = TypedQuery<PurchaseFields, Purchase>
 typealias ThankYouNoteQuery = TypedQuery<ThankYouNoteFields, ThankYouNote>
-typealias EnrollmentQuery = TypedQuery<EnrollmentFields, Enrollment>
 typealias SafetyWaiverQuery = TypedQuery<SafetyWaiverFields, SafetyWaiver>
 typealias OrientationRecordQuery = TypedQuery<OrientationRecordFields, OrientationRecord>
 typealias KeycardQuery = TypedQuery<KeycardFields, Keycard>
@@ -515,7 +500,6 @@ data class Member(
     val members: List<Ref<Member>>,
     val duesPayments: List<Ref<DuesPayment>>,
     val purchases: List<Ref<Purchase>>,
-    val enrollments: List<Ref<Enrollment>>,
     val safetyWaivers: List<Ref<SafetyWaiver>>,
     val orientationRecords: List<Ref<OrientationRecord>>,
     val keycards: List<Ref<Keycard>>,
@@ -563,15 +547,6 @@ data class ThankYouNote(
     val purchase: Ref<Purchase>,
 ) : Ref<ThankYouNote> {
     override val shape: String get() = "ThankYouNote"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class Enrollment(
-    override val key: StoreKey,
-    val member: Ref<Member>,
-) : Ref<Enrollment> {
-    override val shape: String get() = "Enrollment"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
@@ -644,7 +619,6 @@ data class CertifiedMember(
     val members: List<Ref<Member>>,
     val duesPayments: List<Ref<DuesPayment>>,
     val purchases: List<Ref<Purchase>>,
-    val enrollments: List<Ref<Enrollment>>,
     val safetyWaivers: List<Ref<SafetyWaiver>>,
     val orientationRecords: List<Ref<OrientationRecord>>,
     val keycards: List<Ref<Keycard>>,
@@ -686,10 +660,6 @@ class PurchaseFields(path: List<String> = emptyList()) : Fields(path) {
 
 class ThankYouNoteFields(path: List<String> = emptyList()) : Fields(path) {
     val purchase: PurchaseFields get() = PurchaseFields(fieldPath + "purchase")
-}
-
-class EnrollmentFields(path: List<String> = emptyList()) : Fields(path) {
-    val member: MemberFields get() = MemberFields(fieldPath + "member")
 }
 
 class SafetyWaiverFields(path: List<String> = emptyList()) : Fields(path) {
@@ -737,7 +707,6 @@ fun main() {
     println("DuesPayment: " + sys.duesPayments().size)
     println("Purchase: " + sys.purchases().size)
     println("ThankYouNote: " + sys.thankYouNotes().size)
-    println("Enrollment: " + sys.enrollments().size)
     println("SafetyWaiver: " + sys.safetyWaivers().size)
     println("OrientationRecord: " + sys.orientationRecords().size)
     println("Keycard: " + sys.keycards().size)

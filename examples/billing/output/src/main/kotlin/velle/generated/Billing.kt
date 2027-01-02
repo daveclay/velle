@@ -22,8 +22,8 @@ class BillingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
     /** Queue key: [correctEmail.customer].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewCorrectEmail): Commit<NewCorrectEmail, Ref<CorrectEmail>> =
-        boundary("CorrectEmail", input).carrying(input)
+    fun commit(input: NewCorrectEmail): Commit<NewCorrectEmail, Nothing?> =
+        boundary("CorrectEmail", input).carryingNoRecord(input)
 
     /** Queue key: [billCustomer.customer].
      *  Commits sharing a queue key are handled one at a time, in arrival
@@ -68,7 +68,6 @@ class BillingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         boundary("UnarchiveRequest", input).carrying(input)
 
     fun customers(): List<Customer> = all("Customer") { materializeCustomer(it) }
-    fun correctEmails(): List<CorrectEmail> = all("CorrectEmail") { materializeCorrectEmail(it) }
     fun invoices(): List<Invoice> = all("Invoice") { materializeInvoice(it) }
     fun lineItems(): List<LineItem> = all("LineItem") { materializeLineItem(it) }
     fun payments(): List<Payment> = all("Payment") { materializePayment(it) }
@@ -96,11 +95,6 @@ class BillingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun customer(key: StoreKey): Customer = byKey("Customer", key)
         fun customer(key: Long): Customer = customer(StoreKey(key))
-
-        val correctEmails: CorrectEmailQuery get() = query("CorrectEmail", CorrectEmailFields()) { materializeCorrectEmail(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun correctEmail(key: StoreKey): CorrectEmail = byKey("CorrectEmail", key)
-        fun correctEmail(key: Long): CorrectEmail = correctEmail(StoreKey(key))
 
         val invoices: InvoiceQuery get() = query("Invoice", InvoiceFields()) { materializeInvoice(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
@@ -185,7 +179,6 @@ class BillingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
     /** The model object of whatever shape the instance is (a union-typed reference resolves to its operand's). */
     private fun materialize(id: Long): Ref<*> = when (val shape = system.shapeOf(id)) {
         "Customer" -> materializeCustomer(id)
-        "CorrectEmail" -> materializeCorrectEmail(id)
         "Invoice" -> materializeInvoice(id)
         "LineItem" -> materializeLineItem(id)
         "Payment" -> materializePayment(id)
@@ -206,14 +199,7 @@ class BillingSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:00Z")) 
         email = system.get(id, "email") as String,
         signedUpOn = system.get(id, "signedUpOn") as Instant,
         largestPayment = system.get(id, "largestPayment") as velle.finance.Money,
-        correctEmails = (system.get(id, "correctEmails") as List<*>).map { system.refFor(it as Long) },
         invoices = (system.get(id, "invoices") as List<*>).map { system.refFor(it as Long) },
-    )
-
-    private fun materializeCorrectEmail(id: Long): CorrectEmail = CorrectEmail(
-        key = system.refFor(id).key,
-        customer = system.refFor(system.get(id, "customer") as Long),
-        corrected = system.get(id, "corrected") as String,
     )
 
     private fun materializeInvoice(id: Long): Invoice = Invoice(
@@ -474,7 +460,7 @@ rule AdmitCustomer when SignUp {
     Customer from { name: name, email: email }
 }
 
-act CorrectEmail {
+transient act CorrectEmail {
     customer: one Customer
     corrected: text
 }
@@ -677,7 +663,6 @@ rule NoteUnarchival when leaving ArchivedInvoice {
 
 // ── the typed queries: one name per root, and per root a viewer sees with fields gated ──
 typealias CustomerQuery = TypedQuery<CustomerFields, Customer>
-typealias CorrectEmailQuery = TypedQuery<CorrectEmailFields, CorrectEmail>
 typealias InvoiceQuery = TypedQuery<InvoiceFields, Invoice>
 typealias LineItemQuery = TypedQuery<LineItemFields, LineItem>
 typealias PaymentQuery = TypedQuery<PaymentFields, Payment>
@@ -838,20 +823,9 @@ data class Customer(
     val email: String,
     val signedUpOn: Instant,
     val largestPayment: velle.finance.Money,
-    val correctEmails: List<Ref<CorrectEmail>>,
     val invoices: List<Ref<Invoice>>,
 ) : Ref<Customer> {
     override val shape: String get() = "Customer"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class CorrectEmail(
-    override val key: StoreKey,
-    val customer: Ref<Customer>,
-    val corrected: String,
-) : Ref<CorrectEmail> {
-    override val shape: String get() = "CorrectEmail"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
@@ -1179,11 +1153,6 @@ class CustomerFields(path: List<String> = emptyList()) : Fields(path) {
     val largestPayment: OrderedExtField<velle.finance.Money> get() = OrderedExtField<velle.finance.Money>(fieldPath + "largestPayment", "velle.finance.Money")
 }
 
-class CorrectEmailFields(path: List<String> = emptyList()) : Fields(path) {
-    val customer: CustomerFields get() = CustomerFields(fieldPath + "customer")
-    val corrected: TextField get() = TextField(fieldPath + "corrected")
-}
-
 class InvoiceFields(path: List<String> = emptyList()) : Fields(path) {
     val customer: CustomerFields get() = CustomerFields(fieldPath + "customer")
     val due: DateField get() = DateField(fieldPath + "due")
@@ -1341,7 +1310,6 @@ fun main() {
     // <your scenario here>
 
     println("Customer: " + sys.customers().size)
-    println("CorrectEmail: " + sys.correctEmails().size)
     println("Invoice: " + sys.invoices().size)
     println("LineItem: " + sys.lineItems().size)
     println("Payment: " + sys.payments().size)

@@ -16,8 +16,7 @@ class LockNoteSpec : SpecSupport() {
 
     @Test
     fun `ApplyLock - a new LockNote sets note locked`() {
-        // given: one new subject entered 'LockNote'
-        val lockNote = givens.lockNote()
-        lockNote.assertIsA("LockNote", "the given must deliver a member of 'LockNote'")
+        // given: a 'LockNote' committed entering 'LockNote' — transient: the act is not kept
+        givens.lockNote()
     }
 }

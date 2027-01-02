@@ -21,25 +21,6 @@ data class NoteRow(
     val locked: Boolean,
 )
 
-/** One stored LockNote row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class LockNoteRow(
-    val key: StoreKey,
-    val note: Ref.Persisted,
-)
-
-/** One stored UnlockNote row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class UnlockNoteRow(
-    val key: StoreKey,
-    val note: Ref.Persisted,
-)
-
-/** One stored RenameText row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class RenameTextRow(
-    val key: StoreKey,
-    val note: Ref.Persisted,
-    val newText: String,
-)
-
 /** One stored BareEdit row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class BareEditRow(
     val key: StoreKey,
@@ -101,9 +82,6 @@ interface PartitionDriftStore {
     // One record is asked for as a list of one, through the extension functions below the
     // interface, so each read has one method to implement and one answer.
     fun notes(keys: List<StoreKey>): List<NoteRow>
-    fun lockNotes(keys: List<StoreKey>): List<LockNoteRow>
-    fun unlockNotes(keys: List<StoreKey>): List<UnlockNoteRow>
-    fun renameTexts(keys: List<StoreKey>): List<RenameTextRow>
     fun bareEdits(keys: List<StoreKey>): List<BareEditRow>
     fun bareEditRefusals(keys: List<StoreKey>): List<BareEditRefusalRow>
     fun safeEdits(keys: List<StoreKey>): List<SafeEditRow>
@@ -113,9 +91,6 @@ interface PartitionDriftStore {
 
     // ── scan floor: all rows of a shape ──
     fun allNotes(): List<NoteRow>
-    fun allLockNotes(): List<LockNoteRow>
-    fun allUnlockNotes(): List<UnlockNoteRow>
-    fun allRenameTexts(): List<RenameTextRow>
     fun allBareEdits(): List<BareEditRow>
     fun allBareEditRefusals(): List<BareEditRefusalRow>
     fun allSafeEdits(): List<SafeEditRow>
@@ -124,9 +99,6 @@ interface PartitionDriftStore {
     fun allTransientEditRefusals(): List<TransientEditRefusalRow>
 
     // ── join reads: rows referencing any of `targets` through a to-one field, each row once ──
-    fun lockNotesByNotes(targets: List<Ref.Persisted>): List<LockNoteRow>
-    fun unlockNotesByNotes(targets: List<Ref.Persisted>): List<UnlockNoteRow>
-    fun renameTextsByNotes(targets: List<Ref.Persisted>): List<RenameTextRow>
     fun bareEditsByNotes(targets: List<Ref.Persisted>): List<BareEditRow>
     fun bareEditRefusalsByEdits(targets: List<Ref.Persisted>): List<BareEditRefusalRow>
     fun safeEditsByNotes(targets: List<Ref.Persisted>): List<SafeEditRow>
@@ -158,21 +130,12 @@ interface PartitionDriftStore {
 // ── one record: the reads above asked for a list of one. Extension functions, which no
 //    store can override, so a store never holds two answers to one read ──
 fun PartitionDriftStore.note(key: StoreKey): NoteRow? = notes(listOf(key)).firstOrNull()
-fun PartitionDriftStore.lockNote(key: StoreKey): LockNoteRow? = lockNotes(listOf(key)).firstOrNull()
-fun PartitionDriftStore.unlockNote(key: StoreKey): UnlockNoteRow? = unlockNotes(listOf(key)).firstOrNull()
-fun PartitionDriftStore.renameText(key: StoreKey): RenameTextRow? = renameTexts(listOf(key)).firstOrNull()
 fun PartitionDriftStore.bareEdit(key: StoreKey): BareEditRow? = bareEdits(listOf(key)).firstOrNull()
 fun PartitionDriftStore.bareEditRefusal(key: StoreKey): BareEditRefusalRow? = bareEditRefusals(listOf(key)).firstOrNull()
 fun PartitionDriftStore.safeEdit(key: StoreKey): SafeEditRow? = safeEdits(listOf(key)).firstOrNull()
 fun PartitionDriftStore.editApplication(key: StoreKey): EditApplicationRow? = editApplications(listOf(key)).firstOrNull()
 fun PartitionDriftStore.editRefusal(key: StoreKey): EditRefusalRow? = editRefusals(listOf(key)).firstOrNull()
 fun PartitionDriftStore.transientEditRefusal(key: StoreKey): TransientEditRefusalRow? = transientEditRefusals(listOf(key)).firstOrNull()
-fun PartitionDriftStore.lockNotesByNote(target: Ref.Persisted): List<LockNoteRow> =
-    lockNotesByNotes(listOf(target))
-fun PartitionDriftStore.unlockNotesByNote(target: Ref.Persisted): List<UnlockNoteRow> =
-    unlockNotesByNotes(listOf(target))
-fun PartitionDriftStore.renameTextsByNote(target: Ref.Persisted): List<RenameTextRow> =
-    renameTextsByNotes(listOf(target))
 fun PartitionDriftStore.bareEditsByNote(target: Ref.Persisted): List<BareEditRow> =
     bareEditsByNotes(listOf(target))
 fun PartitionDriftStore.bareEditRefusalsByEdit(target: Ref.Persisted): List<BareEditRefusalRow> =
@@ -209,9 +172,6 @@ open class PartitionDriftStoreOverGeneric(
     override fun begin(kind: WorkKind): UnitOfWork = backend.begin(kind)
 
     override fun notes(keys: List<StoreKey>): List<NoteRow> = backend.fetchByKeys("Note", keys).map { it.toNoteRow() }
-    override fun lockNotes(keys: List<StoreKey>): List<LockNoteRow> = backend.fetchByKeys("LockNote", keys).map { it.toLockNoteRow() }
-    override fun unlockNotes(keys: List<StoreKey>): List<UnlockNoteRow> = backend.fetchByKeys("UnlockNote", keys).map { it.toUnlockNoteRow() }
-    override fun renameTexts(keys: List<StoreKey>): List<RenameTextRow> = backend.fetchByKeys("RenameText", keys).map { it.toRenameTextRow() }
     override fun bareEdits(keys: List<StoreKey>): List<BareEditRow> = backend.fetchByKeys("BareEdit", keys).map { it.toBareEditRow() }
     override fun bareEditRefusals(keys: List<StoreKey>): List<BareEditRefusalRow> = backend.fetchByKeys("BareEditRefusal", keys).map { it.toBareEditRefusalRow() }
     override fun safeEdits(keys: List<StoreKey>): List<SafeEditRow> = backend.fetchByKeys("SafeEdit", keys).map { it.toSafeEditRow() }
@@ -220,9 +180,6 @@ open class PartitionDriftStoreOverGeneric(
     override fun transientEditRefusals(keys: List<StoreKey>): List<TransientEditRefusalRow> = backend.fetchByKeys("TransientEditRefusal", keys).map { it.toTransientEditRefusalRow() }
 
     override fun allNotes(): List<NoteRow> = backend.fetchAll("Note").map { it.toNoteRow() }
-    override fun allLockNotes(): List<LockNoteRow> = backend.fetchAll("LockNote").map { it.toLockNoteRow() }
-    override fun allUnlockNotes(): List<UnlockNoteRow> = backend.fetchAll("UnlockNote").map { it.toUnlockNoteRow() }
-    override fun allRenameTexts(): List<RenameTextRow> = backend.fetchAll("RenameText").map { it.toRenameTextRow() }
     override fun allBareEdits(): List<BareEditRow> = backend.fetchAll("BareEdit").map { it.toBareEditRow() }
     override fun allBareEditRefusals(): List<BareEditRefusalRow> = backend.fetchAll("BareEditRefusal").map { it.toBareEditRefusalRow() }
     override fun allSafeEdits(): List<SafeEditRow> = backend.fetchAll("SafeEdit").map { it.toSafeEditRow() }
@@ -230,12 +187,6 @@ open class PartitionDriftStoreOverGeneric(
     override fun allEditRefusals(): List<EditRefusalRow> = backend.fetchAll("EditRefusal").map { it.toEditRefusalRow() }
     override fun allTransientEditRefusals(): List<TransientEditRefusalRow> = backend.fetchAll("TransientEditRefusal").map { it.toTransientEditRefusalRow() }
 
-    override fun lockNotesByNotes(targets: List<Ref.Persisted>): List<LockNoteRow> =
-        backend.fetchReferencingAny("LockNote", "note", targets).map { it.toLockNoteRow() }
-    override fun unlockNotesByNotes(targets: List<Ref.Persisted>): List<UnlockNoteRow> =
-        backend.fetchReferencingAny("UnlockNote", "note", targets).map { it.toUnlockNoteRow() }
-    override fun renameTextsByNotes(targets: List<Ref.Persisted>): List<RenameTextRow> =
-        backend.fetchReferencingAny("RenameText", "note", targets).map { it.toRenameTextRow() }
     override fun bareEditsByNotes(targets: List<Ref.Persisted>): List<BareEditRow> =
         backend.fetchReferencingAny("BareEdit", "note", targets).map { it.toBareEditRow() }
     override fun bareEditRefusalsByEdits(targets: List<Ref.Persisted>): List<BareEditRefusalRow> =
@@ -285,9 +236,6 @@ class PartitionDriftStoreResolver(
 
     override fun fetchByKeys(shape: String, keys: List<StoreKey>): List<Row> = when (shape) {
         "Note" -> store.notes(keys).map { it.toRow() }
-        "LockNote" -> store.lockNotes(keys).map { it.toRow() }
-        "UnlockNote" -> store.unlockNotes(keys).map { it.toRow() }
-        "RenameText" -> store.renameTexts(keys).map { it.toRow() }
         "BareEdit" -> store.bareEdits(keys).map { it.toRow() }
         "BareEditRefusal" -> store.bareEditRefusals(keys).map { it.toRow() }
         "SafeEdit" -> store.safeEdits(keys).map { it.toRow() }
@@ -299,9 +247,6 @@ class PartitionDriftStoreResolver(
 
     override fun fetchAll(shape: String): List<Row> = when (shape) {
         "Note" -> store.allNotes().map { it.toRow() }
-        "LockNote" -> store.allLockNotes().map { it.toRow() }
-        "UnlockNote" -> store.allUnlockNotes().map { it.toRow() }
-        "RenameText" -> store.allRenameTexts().map { it.toRow() }
         "BareEdit" -> store.allBareEdits().map { it.toRow() }
         "BareEditRefusal" -> store.allBareEditRefusals().map { it.toRow() }
         "SafeEdit" -> store.allSafeEdits().map { it.toRow() }
@@ -312,9 +257,6 @@ class PartitionDriftStoreResolver(
     }
 
     override fun fetchReferencingAny(shape: String, field: String, targets: List<Ref.Persisted>): List<Row> = when {
-        shape == "LockNote" && field == "note" -> store.lockNotesByNotes(targets).map { it.toRow() }
-        shape == "UnlockNote" && field == "note" -> store.unlockNotesByNotes(targets).map { it.toRow() }
-        shape == "RenameText" && field == "note" -> store.renameTextsByNotes(targets).map { it.toRow() }
         shape == "BareEdit" && field == "note" -> store.bareEditsByNotes(targets).map { it.toRow() }
         shape == "BareEditRefusal" && field == "edit" -> store.bareEditRefusalsByEdits(targets).map { it.toRow() }
         shape == "SafeEdit" && field == "note" -> store.safeEditsByNotes(targets).map { it.toRow() }
@@ -358,35 +300,6 @@ fun NoteRow.toRow(): Row = Row("Note", key, buildMap {
     put("title", title)
     put("body", body)
     put("locked", locked)
-})
-
-fun Row.toLockNoteRow(): LockNoteRow = LockNoteRow(
-    key = key,
-    note = fields["note"] as Ref.Persisted,
-)
-
-fun LockNoteRow.toRow(): Row = Row("LockNote", key, buildMap {
-    put("note", note)
-})
-
-fun Row.toUnlockNoteRow(): UnlockNoteRow = UnlockNoteRow(
-    key = key,
-    note = fields["note"] as Ref.Persisted,
-)
-
-fun UnlockNoteRow.toRow(): Row = Row("UnlockNote", key, buildMap {
-    put("note", note)
-})
-
-fun Row.toRenameTextRow(): RenameTextRow = RenameTextRow(
-    key = key,
-    note = fields["note"] as Ref.Persisted,
-    newText = fields["newText"] as String,
-)
-
-fun RenameTextRow.toRow(): Row = Row("RenameText", key, buildMap {
-    put("note", note)
-    put("newText", newText)
 })
 
 fun Row.toBareEditRow(): BareEditRow = BareEditRow(

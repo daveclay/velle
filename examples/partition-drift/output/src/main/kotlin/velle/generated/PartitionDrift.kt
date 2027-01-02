@@ -18,20 +18,20 @@ class PartitionDriftSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:
     /** Queue key: [lockNote.note].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewLockNote): Commit<NewLockNote, Ref<LockNote>> =
-        boundary("LockNote", input).carrying(input)
+    fun commit(input: NewLockNote): Commit<NewLockNote, Nothing?> =
+        boundary("LockNote", input).carryingNoRecord(input)
 
     /** Queue key: [unlockNote.note].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewUnlockNote): Commit<NewUnlockNote, Ref<UnlockNote>> =
-        boundary("UnlockNote", input).carrying(input)
+    fun commit(input: NewUnlockNote): Commit<NewUnlockNote, Nothing?> =
+        boundary("UnlockNote", input).carryingNoRecord(input)
 
     /** Queue key: [renameText.note].
      *  Commits sharing a queue key are handled one at a time, in arrival
      *  order (U3); commits whose keys are disjoint run in parallel. */
-    fun commit(input: NewRenameText): Commit<NewRenameText, Ref<RenameText>> =
-        boundary("RenameText", input).carrying(input)
+    fun commit(input: NewRenameText): Commit<NewRenameText, Nothing?> =
+        boundary("RenameText", input).carryingNoRecord(input)
 
     /** Queue key: [bareEdit.note].
      *  Commits sharing a queue key are handled one at a time, in arrival
@@ -52,9 +52,6 @@ class PartitionDriftSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:
         boundary("TransientEdit", input).carryingNoRecord(input)
 
     fun notes(): List<Note> = all("Note") { materializeNote(it) }
-    fun lockNotes(): List<LockNote> = all("LockNote") { materializeLockNote(it) }
-    fun unlockNotes(): List<UnlockNote> = all("UnlockNote") { materializeUnlockNote(it) }
-    fun renameTexts(): List<RenameText> = all("RenameText") { materializeRenameText(it) }
     fun bareEdits(): List<BareEdit> = all("BareEdit") { materializeBareEdit(it) }
     fun bareEditRefusals(): List<BareEditRefusal> = all("BareEditRefusal") { materializeBareEditRefusal(it) }
     fun safeEdits(): List<SafeEdit> = all("SafeEdit") { materializeSafeEdit(it) }
@@ -77,21 +74,6 @@ class PartitionDriftSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
         fun note(key: StoreKey): Note = byKey("Note", key)
         fun note(key: Long): Note = note(StoreKey(key))
-
-        val lockNotes: LockNoteQuery get() = query("LockNote", LockNoteFields()) { materializeLockNote(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun lockNote(key: StoreKey): LockNote = byKey("LockNote", key)
-        fun lockNote(key: Long): LockNote = lockNote(StoreKey(key))
-
-        val unlockNotes: UnlockNoteQuery get() = query("UnlockNote", UnlockNoteFields()) { materializeUnlockNote(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun unlockNote(key: StoreKey): UnlockNote = byKey("UnlockNote", key)
-        fun unlockNote(key: Long): UnlockNote = unlockNote(StoreKey(key))
-
-        val renameTexts: RenameTextQuery get() = query("RenameText", RenameTextFields()) { materializeRenameText(it) }
-        /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
-        fun renameText(key: StoreKey): RenameText = byKey("RenameText", key)
-        fun renameText(key: Long): RenameText = renameText(StoreKey(key))
 
         val bareEdits: BareEditQuery get() = query("BareEdit", BareEditFields()) { materializeBareEdit(it) }
         /** Fetch by store key (a model object is not a key: resolve it with `read(it)`). */
@@ -151,9 +133,6 @@ class PartitionDriftSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:
     /** The model object of whatever shape the instance is (a union-typed reference resolves to its operand's). */
     private fun materialize(id: Long): Ref<*> = when (val shape = system.shapeOf(id)) {
         "Note" -> materializeNote(id)
-        "LockNote" -> materializeLockNote(id)
-        "UnlockNote" -> materializeUnlockNote(id)
-        "RenameText" -> materializeRenameText(id)
         "BareEdit" -> materializeBareEdit(id)
         "BareEditRefusal" -> materializeBareEditRefusal(id)
         "SafeEdit" -> materializeSafeEdit(id)
@@ -168,29 +147,10 @@ class PartitionDriftSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:
         title = system.get(id, "title") as String,
         body = system.get(id, "body") as String,
         locked = system.get(id, "locked") as Boolean,
-        lockNotes = (system.get(id, "lockNotes") as List<*>).map { system.refFor(it as Long) },
-        unlockNotes = (system.get(id, "unlockNotes") as List<*>).map { system.refFor(it as Long) },
-        renameTexts = (system.get(id, "renameTexts") as List<*>).map { system.refFor(it as Long) },
         bareEdits = (system.get(id, "bareEdits") as List<*>).map { system.refFor(it as Long) },
         safeEdits = (system.get(id, "safeEdits") as List<*>).map { system.refFor(it as Long) },
         transientEditRefusals = (system.get(id, "transientEditRefusals") as List<*>).map { system.refFor(it as Long) },
         isLockedNote = system.isMember(id, "LockedNote"),
-    )
-
-    private fun materializeLockNote(id: Long): LockNote = LockNote(
-        key = system.refFor(id).key,
-        note = system.refFor(system.get(id, "note") as Long),
-    )
-
-    private fun materializeUnlockNote(id: Long): UnlockNote = UnlockNote(
-        key = system.refFor(id).key,
-        note = system.refFor(system.get(id, "note") as Long),
-    )
-
-    private fun materializeRenameText(id: Long): RenameText = RenameText(
-        key = system.refFor(id).key,
-        note = system.refFor(system.get(id, "note") as Long),
-        newText = system.get(id, "newText") as String,
     )
 
     private fun materializeBareEdit(id: Long): BareEdit = BareEdit(
@@ -245,9 +205,6 @@ class PartitionDriftSystem(startTime: Instant = Instant.parse("2026-01-01T09:00:
         title = system.get(id, "title") as String,
         body = system.get(id, "body") as String,
         locked = system.get(id, "locked") as Boolean,
-        lockNotes = (system.get(id, "lockNotes") as List<*>).map { system.refFor(it as Long) },
-        unlockNotes = (system.get(id, "unlockNotes") as List<*>).map { system.refFor(it as Long) },
-        renameTexts = (system.get(id, "renameTexts") as List<*>).map { system.refFor(it as Long) },
         bareEdits = (system.get(id, "bareEdits") as List<*>).map { system.refFor(it as Long) },
         safeEdits = (system.get(id, "safeEdits") as List<*>).map { system.refFor(it as Long) },
         transientEditRefusals = (system.get(id, "transientEditRefusals") as List<*>).map { system.refFor(it as Long) },
@@ -349,11 +306,11 @@ rule MaterializeNote when CreateNote {
     Note from { title: title, body: body }
 }
 
-act LockNote {
+transient act LockNote {
     note: one Note
 }
 
-act UnlockNote {
+transient act UnlockNote {
     note: one Note
 }
 
@@ -370,7 +327,7 @@ shape LockedNote = Note where locked
 -- An admin rename deliberately ignores the lock — a second, lock-exempt
 -- writer of `body`, here so the demonstration can put a newer value on the
 -- note for the stale re-fire to clobber.
-act RenameText {
+transient act RenameText {
     note: one Note
     newText: text
 }
@@ -491,9 +448,6 @@ rule RefuseTransientEdit when RefusedTransientEdit {
 
 // ── the typed queries: one name per root, and per root a viewer sees with fields gated ──
 typealias NoteQuery = TypedQuery<NoteFields, Note>
-typealias LockNoteQuery = TypedQuery<LockNoteFields, LockNote>
-typealias UnlockNoteQuery = TypedQuery<UnlockNoteFields, UnlockNote>
-typealias RenameTextQuery = TypedQuery<RenameTextFields, RenameText>
 typealias BareEditQuery = TypedQuery<BareEditFields, BareEdit>
 typealias BareEditRefusalQuery = TypedQuery<BareEditRefusalFields, BareEditRefusal>
 typealias SafeEditQuery = TypedQuery<SafeEditFields, SafeEdit>
@@ -607,9 +561,6 @@ data class Note(
     val title: String,
     val body: String,
     val locked: Boolean,
-    val lockNotes: List<Ref<LockNote>>,
-    val unlockNotes: List<Ref<UnlockNote>>,
-    val renameTexts: List<Ref<RenameText>>,
     val bareEdits: List<Ref<BareEdit>>,
     val safeEdits: List<Ref<SafeEdit>>,
     val transientEditRefusals: List<Ref<TransientEditRefusal>>,
@@ -617,34 +568,6 @@ data class Note(
     val isLockedNote: Boolean,
 ) : Ref<Note> {
     override val shape: String get() = "Note"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class LockNote(
-    override val key: StoreKey,
-    val note: Ref<Note>,
-) : Ref<LockNote> {
-    override val shape: String get() = "LockNote"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class UnlockNote(
-    override val key: StoreKey,
-    val note: Ref<Note>,
-) : Ref<UnlockNote> {
-    override val shape: String get() = "UnlockNote"
-    override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
-    override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
-}
-
-data class RenameText(
-    override val key: StoreKey,
-    val note: Ref<Note>,
-    val newText: String,
-) : Ref<RenameText> {
-    override val shape: String get() = "RenameText"
     override fun equals(other: Any?) = other is Keyed && other.shape == shape && other.key == key
     override fun hashCode() = 31 * shape.hashCode() + key.hashCode()
 }
@@ -730,9 +653,6 @@ data class LockedNote(
     val title: String,
     val body: String,
     val locked: Boolean,
-    val lockNotes: List<Ref<LockNote>>,
-    val unlockNotes: List<Ref<UnlockNote>>,
-    val renameTexts: List<Ref<RenameText>>,
     val bareEdits: List<Ref<BareEdit>>,
     val safeEdits: List<Ref<SafeEdit>>,
     val transientEditRefusals: List<Ref<TransientEditRefusal>>,
@@ -825,19 +745,6 @@ class NoteFields(path: List<String> = emptyList()) : Fields(path) {
     fun isLockedNote(): Expr = isA("LockedNote")
 }
 
-class LockNoteFields(path: List<String> = emptyList()) : Fields(path) {
-    val note: NoteFields get() = NoteFields(fieldPath + "note")
-}
-
-class UnlockNoteFields(path: List<String> = emptyList()) : Fields(path) {
-    val note: NoteFields get() = NoteFields(fieldPath + "note")
-}
-
-class RenameTextFields(path: List<String> = emptyList()) : Fields(path) {
-    val note: NoteFields get() = NoteFields(fieldPath + "note")
-    val newText: TextField get() = TextField(fieldPath + "newText")
-}
-
 class BareEditFields(path: List<String> = emptyList()) : Fields(path) {
     val note: NoteFields get() = NoteFields(fieldPath + "note")
     val newText: TextField get() = TextField(fieldPath + "newText")
@@ -924,9 +831,6 @@ fun main() {
     // <your scenario here>
 
     println("Note: " + sys.notes().size)
-    println("LockNote: " + sys.lockNotes().size)
-    println("UnlockNote: " + sys.unlockNotes().size)
-    println("RenameText: " + sys.renameTexts().size)
     println("BareEdit: " + sys.bareEdits().size)
     println("BareEditRefusal: " + sys.bareEditRefusals().size)
     println("SafeEdit: " + sys.safeEdits().size)

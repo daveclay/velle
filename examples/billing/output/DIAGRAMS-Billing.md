@@ -21,7 +21,7 @@ classDiagram
         largestPayment: Money = 0
     }
     class CorrectEmail {
-        <<act>>
+        <<transient act>>
         corrected: text
     }
     class BillCustomer {
@@ -82,7 +82,7 @@ classDiagram
         wasArchivedOn: Date
         noticedOn: DateTime
     }
-    CorrectEmail "*" --> "1" Customer : customer (inverse correctEmails)
+    CorrectEmail "*" --> "1" Customer : customer
     BillCustomer "*" --> "1" Customer : customer
     Invoice "*" --> "1" Customer : customer (inverse invoices)
     LineItem "*" --> "1" Invoice : invoice (inverse lineItems)
@@ -252,7 +252,6 @@ flowchart LR
     ApplyDueChange["ApplyDueChange"]
     RecordDueChangeRefusal["RecordDueChangeRefusal"]
     NoteUnarchival["NoteUnarchival"]
-    commitCorrectEmail --> ApplyEmailCorrection
     commitLineItem --> qLineItem{"quantity <= 0 or price < 0 ?"}
     qLineItem -->|"violated — refused, nothing begins"| refLineItem(["refusal"])
     qLineItem -->|"passes"| envLineItem["the LineItem envelope"]
@@ -323,6 +322,7 @@ sequenceDiagram
     Note over Caller,S: boundary validation first — type checks, then the door: the constraints no rule can move, evaluated over the act's closure before any rule runs; a violation is a refusal and nothing begins
     critical T1 — the CorrectEmail envelope
         S->>S: insert CorrectEmail
+        Note over S: transient act — its partitions are decided once, at this commit, and the instance is removed at the envelope's close (only consequences persist)
         Note over S: ApplyEmailCorrection — when CorrectEmail
         S->>S: customer.email = corrected
     end

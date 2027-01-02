@@ -53,14 +53,14 @@ Feature: PlaceOrder
   Scenario: A new ApplicableAddressChange produces an AddressChangeApplication and sets order.shippingAddress
     When a commit brings one new changeShippingAddress into "ApplicableAddressChange"
     Then one more "AddressChangeApplication" exists
-    And that AddressChangeApplication's "change" is the changeShippingAddress
     And the order.shippingAddress now equals the act's "newAddress"
+    And the act is in exactly one of "ApplicableAddressChange" / "RefusedAddressChange"
 
   # rule RecordAddressRefusal
   Scenario: A new RefusedAddressChange produces an AddressChangeRefusal
     When a commit brings one new changeShippingAddress into "RefusedAddressChange"
     Then one more "AddressChangeRefusal" exists
-    And that AddressChangeRefusal's "change" is the changeShippingAddress
+    And the act is in exactly one of "RefusedAddressChange" / "ApplicableAddressChange"
 
   # rule NoteSettlementReversal
   Scenario: An order that leaves SettledOrder produces a SettlementReversal

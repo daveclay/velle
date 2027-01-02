@@ -14,8 +14,8 @@ import velle.generated.*
  */
 interface RequiredGivens {
 
-    /** Perform the commit(s) that make ONE new subject enter 'CardUpdate'; return the subject. */
-    fun cardUpdate(): CardUpdate
+    /** Commit ONE new 'CardUpdate' that enters 'CardUpdate' at its commit. The act is transient — nothing to return. */
+    fun cardUpdate()
 
     /** Commit ONE new 'PlaceOrder' that enters 'PlaceOrder' at its commit. The act is transient — nothing to return. */
     fun placeOrder()
@@ -38,11 +38,11 @@ interface RequiredGivens {
     /** Bring ONE subject into 'ReadyToShip' without ticking 'Nightly'; return the subject. */
     fun readyToShip(): Order
 
-    /** Perform the commit(s) that make ONE new subject enter 'ApplicableAddressChange'; return the subject. */
-    fun applicableAddressChange(): ChangeShippingAddress
+    /** Commit ONE new 'ChangeShippingAddress' that enters 'ApplicableAddressChange' at its commit. The act is transient — nothing to return. */
+    fun applicableAddressChange()
 
-    /** Perform the commit(s) that make ONE new subject enter 'RefusedAddressChange'; return the subject. */
-    fun refusedAddressChange(): ChangeShippingAddress
+    /** Commit ONE new 'ChangeShippingAddress' that enters 'RefusedAddressChange' at its commit. The act is transient — nothing to return. */
+    fun refusedAddressChange()
 
     /** Bring ONE subject into 'SettledOrder'; return it. */
     fun settledOrder(): Order
@@ -74,9 +74,9 @@ interface RequiredGivens {
     /** Provide any committed 'Order'; return it. */
     fun someOrder(): Order
 
-    /** Perform the commit(s) that make ONE new subject enter 'ManualCharge'; return the subject. */
-    fun manualCharge(): ManualCharge
+    /** Commit ONE new 'ManualCharge' that enters 'ManualCharge' at its commit. The act is transient — nothing to return. */
+    fun manualCharge()
 
-    /** Perform the commit(s) that make ONE new subject enter 'ExtensionRequest'; return the subject. */
-    fun extensionRequest(): ExtensionRequest
+    /** Commit ONE new 'ExtensionRequest' that enters 'ExtensionRequest' at its commit. The act is transient — nothing to return. */
+    fun extensionRequest()
 }

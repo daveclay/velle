@@ -17,8 +17,8 @@ interface RequiredGivens {
     /** Commit ONE new 'SignUp' that enters 'SignUp' at its commit. The act is transient — nothing to return. */
     fun signUp()
 
-    /** Perform the commit(s) that make ONE new subject enter 'CorrectEmail'; return the subject. */
-    fun correctEmail(): CorrectEmail
+    /** Commit ONE new 'CorrectEmail' that enters 'CorrectEmail' at its commit. The act is transient — nothing to return. */
+    fun correctEmail()
 
     /** Commit ONE new 'BillCustomer' that enters 'BillCustomer' at its commit. The act is transient — nothing to return. */
     fun billCustomer()

@@ -43,12 +43,6 @@ data class ThankYouNoteRow(
     val purchase: Ref.Persisted,
 )
 
-/** One stored Enrollment row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class EnrollmentRow(
-    val key: StoreKey,
-    val member: Ref.Persisted,
-)
-
 /** One stored SafetyWaiver row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class SafetyWaiverRow(
     val key: StoreKey,
@@ -86,7 +80,6 @@ interface LoyaltyStore {
     fun duesPayments(keys: List<StoreKey>): List<DuesPaymentRow>
     fun purchases(keys: List<StoreKey>): List<PurchaseRow>
     fun thankYouNotes(keys: List<StoreKey>): List<ThankYouNoteRow>
-    fun enrollments(keys: List<StoreKey>): List<EnrollmentRow>
     fun safetyWaivers(keys: List<StoreKey>): List<SafetyWaiverRow>
     fun orientationRecords(keys: List<StoreKey>): List<OrientationRecordRow>
     fun keycards(keys: List<StoreKey>): List<KeycardRow>
@@ -96,7 +89,6 @@ interface LoyaltyStore {
     fun allDuesPayments(): List<DuesPaymentRow>
     fun allPurchases(): List<PurchaseRow>
     fun allThankYouNotes(): List<ThankYouNoteRow>
-    fun allEnrollments(): List<EnrollmentRow>
     fun allSafetyWaivers(): List<SafetyWaiverRow>
     fun allOrientationRecords(): List<OrientationRecordRow>
     fun allKeycards(): List<KeycardRow>
@@ -106,7 +98,6 @@ interface LoyaltyStore {
     fun duesPaymentsByMembers(targets: List<Ref.Persisted>): List<DuesPaymentRow>
     fun purchasesByMembers(targets: List<Ref.Persisted>): List<PurchaseRow>
     fun thankYouNotesByPurchases(targets: List<Ref.Persisted>): List<ThankYouNoteRow>
-    fun enrollmentsByMembers(targets: List<Ref.Persisted>): List<EnrollmentRow>
     fun safetyWaiversByMembers(targets: List<Ref.Persisted>): List<SafetyWaiverRow>
     fun orientationRecordsByMembers(targets: List<Ref.Persisted>): List<OrientationRecordRow>
     fun keycardsByMembers(targets: List<Ref.Persisted>): List<KeycardRow>
@@ -138,7 +129,6 @@ fun LoyaltyStore.member(key: StoreKey): MemberRow? = members(listOf(key)).firstO
 fun LoyaltyStore.duesPayment(key: StoreKey): DuesPaymentRow? = duesPayments(listOf(key)).firstOrNull()
 fun LoyaltyStore.purchase(key: StoreKey): PurchaseRow? = purchases(listOf(key)).firstOrNull()
 fun LoyaltyStore.thankYouNote(key: StoreKey): ThankYouNoteRow? = thankYouNotes(listOf(key)).firstOrNull()
-fun LoyaltyStore.enrollment(key: StoreKey): EnrollmentRow? = enrollments(listOf(key)).firstOrNull()
 fun LoyaltyStore.safetyWaiver(key: StoreKey): SafetyWaiverRow? = safetyWaivers(listOf(key)).firstOrNull()
 fun LoyaltyStore.orientationRecord(key: StoreKey): OrientationRecordRow? = orientationRecords(listOf(key)).firstOrNull()
 fun LoyaltyStore.keycard(key: StoreKey): KeycardRow? = keycards(listOf(key)).firstOrNull()
@@ -150,8 +140,6 @@ fun LoyaltyStore.purchasesByMember(target: Ref.Persisted): List<PurchaseRow> =
     purchasesByMembers(listOf(target))
 fun LoyaltyStore.thankYouNotesByPurchase(target: Ref.Persisted): List<ThankYouNoteRow> =
     thankYouNotesByPurchases(listOf(target))
-fun LoyaltyStore.enrollmentsByMember(target: Ref.Persisted): List<EnrollmentRow> =
-    enrollmentsByMembers(listOf(target))
 fun LoyaltyStore.safetyWaiversByMember(target: Ref.Persisted): List<SafetyWaiverRow> =
     safetyWaiversByMembers(listOf(target))
 fun LoyaltyStore.orientationRecordsByMember(target: Ref.Persisted): List<OrientationRecordRow> =
@@ -185,7 +173,6 @@ open class LoyaltyStoreOverGeneric(
     override fun duesPayments(keys: List<StoreKey>): List<DuesPaymentRow> = backend.fetchByKeys("DuesPayment", keys).map { it.toDuesPaymentRow() }
     override fun purchases(keys: List<StoreKey>): List<PurchaseRow> = backend.fetchByKeys("Purchase", keys).map { it.toPurchaseRow() }
     override fun thankYouNotes(keys: List<StoreKey>): List<ThankYouNoteRow> = backend.fetchByKeys("ThankYouNote", keys).map { it.toThankYouNoteRow() }
-    override fun enrollments(keys: List<StoreKey>): List<EnrollmentRow> = backend.fetchByKeys("Enrollment", keys).map { it.toEnrollmentRow() }
     override fun safetyWaivers(keys: List<StoreKey>): List<SafetyWaiverRow> = backend.fetchByKeys("SafetyWaiver", keys).map { it.toSafetyWaiverRow() }
     override fun orientationRecords(keys: List<StoreKey>): List<OrientationRecordRow> = backend.fetchByKeys("OrientationRecord", keys).map { it.toOrientationRecordRow() }
     override fun keycards(keys: List<StoreKey>): List<KeycardRow> = backend.fetchByKeys("Keycard", keys).map { it.toKeycardRow() }
@@ -194,7 +181,6 @@ open class LoyaltyStoreOverGeneric(
     override fun allDuesPayments(): List<DuesPaymentRow> = backend.fetchAll("DuesPayment").map { it.toDuesPaymentRow() }
     override fun allPurchases(): List<PurchaseRow> = backend.fetchAll("Purchase").map { it.toPurchaseRow() }
     override fun allThankYouNotes(): List<ThankYouNoteRow> = backend.fetchAll("ThankYouNote").map { it.toThankYouNoteRow() }
-    override fun allEnrollments(): List<EnrollmentRow> = backend.fetchAll("Enrollment").map { it.toEnrollmentRow() }
     override fun allSafetyWaivers(): List<SafetyWaiverRow> = backend.fetchAll("SafetyWaiver").map { it.toSafetyWaiverRow() }
     override fun allOrientationRecords(): List<OrientationRecordRow> = backend.fetchAll("OrientationRecord").map { it.toOrientationRecordRow() }
     override fun allKeycards(): List<KeycardRow> = backend.fetchAll("Keycard").map { it.toKeycardRow() }
@@ -207,8 +193,6 @@ open class LoyaltyStoreOverGeneric(
         backend.fetchReferencingAny("Purchase", "member", targets).map { it.toPurchaseRow() }
     override fun thankYouNotesByPurchases(targets: List<Ref.Persisted>): List<ThankYouNoteRow> =
         backend.fetchReferencingAny("ThankYouNote", "purchase", targets).map { it.toThankYouNoteRow() }
-    override fun enrollmentsByMembers(targets: List<Ref.Persisted>): List<EnrollmentRow> =
-        backend.fetchReferencingAny("Enrollment", "member", targets).map { it.toEnrollmentRow() }
     override fun safetyWaiversByMembers(targets: List<Ref.Persisted>): List<SafetyWaiverRow> =
         backend.fetchReferencingAny("SafetyWaiver", "member", targets).map { it.toSafetyWaiverRow() }
     override fun orientationRecordsByMembers(targets: List<Ref.Persisted>): List<OrientationRecordRow> =
@@ -255,7 +239,6 @@ class LoyaltyStoreResolver(
         "DuesPayment" -> store.duesPayments(keys).map { it.toRow() }
         "Purchase" -> store.purchases(keys).map { it.toRow() }
         "ThankYouNote" -> store.thankYouNotes(keys).map { it.toRow() }
-        "Enrollment" -> store.enrollments(keys).map { it.toRow() }
         "SafetyWaiver" -> store.safetyWaivers(keys).map { it.toRow() }
         "OrientationRecord" -> store.orientationRecords(keys).map { it.toRow() }
         "Keycard" -> store.keycards(keys).map { it.toRow() }
@@ -267,7 +250,6 @@ class LoyaltyStoreResolver(
         "DuesPayment" -> store.allDuesPayments().map { it.toRow() }
         "Purchase" -> store.allPurchases().map { it.toRow() }
         "ThankYouNote" -> store.allThankYouNotes().map { it.toRow() }
-        "Enrollment" -> store.allEnrollments().map { it.toRow() }
         "SafetyWaiver" -> store.allSafetyWaivers().map { it.toRow() }
         "OrientationRecord" -> store.allOrientationRecords().map { it.toRow() }
         "Keycard" -> store.allKeycards().map { it.toRow() }
@@ -279,7 +261,6 @@ class LoyaltyStoreResolver(
         shape == "DuesPayment" && field == "member" -> store.duesPaymentsByMembers(targets).map { it.toRow() }
         shape == "Purchase" && field == "member" -> store.purchasesByMembers(targets).map { it.toRow() }
         shape == "ThankYouNote" && field == "purchase" -> store.thankYouNotesByPurchases(targets).map { it.toRow() }
-        shape == "Enrollment" && field == "member" -> store.enrollmentsByMembers(targets).map { it.toRow() }
         shape == "SafetyWaiver" && field == "member" -> store.safetyWaiversByMembers(targets).map { it.toRow() }
         shape == "OrientationRecord" && field == "member" -> store.orientationRecordsByMembers(targets).map { it.toRow() }
         shape == "Keycard" && field == "member" -> store.keycardsByMembers(targets).map { it.toRow() }
@@ -355,15 +336,6 @@ fun Row.toThankYouNoteRow(): ThankYouNoteRow = ThankYouNoteRow(
 
 fun ThankYouNoteRow.toRow(): Row = Row("ThankYouNote", key, buildMap {
     put("purchase", purchase)
-})
-
-fun Row.toEnrollmentRow(): EnrollmentRow = EnrollmentRow(
-    key = key,
-    member = fields["member"] as Ref.Persisted,
-)
-
-fun EnrollmentRow.toRow(): Row = Row("Enrollment", key, buildMap {
-    put("member", member)
 })
 
 fun Row.toSafetyWaiverRow(): SafetyWaiverRow = SafetyWaiverRow(

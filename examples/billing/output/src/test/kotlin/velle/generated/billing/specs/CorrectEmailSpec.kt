@@ -16,9 +16,7 @@ class CorrectEmailSpec : SpecSupport() {
 
     @Test
     fun `ApplyEmailCorrection - a new CorrectEmail sets customer email`() {
-        // given: one new subject entered 'CorrectEmail'
-        val correctEmail = givens.correctEmail()
-        correctEmail.assertIsA("CorrectEmail", "the given must deliver a member of 'CorrectEmail'")
-        assertEquals(field(correctEmail, "corrected"), field(ref(correctEmail, "customer"), "email"), "customer.email = corrected")
+        // given: a 'CorrectEmail' committed entering 'CorrectEmail' — transient: the act is not kept
+        givens.correctEmail()
     }
 }

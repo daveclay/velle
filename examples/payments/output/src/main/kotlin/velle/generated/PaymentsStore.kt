@@ -35,13 +35,6 @@ data class CustomerRow(
     val card: Ref.Persisted?,
 )
 
-/** One stored CardUpdate row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class CardUpdateRow(
-    val key: StoreKey,
-    val customer: Ref.Persisted,
-    val card: Ref.Persisted,
-)
-
 /** One stored Order row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class OrderRow(
     val key: StoreKey,
@@ -104,24 +97,19 @@ data class ShipmentRow(
     val shippedOn: Instant,
 )
 
-/** One stored ChangeShippingAddress row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class ChangeShippingAddressRow(
-    val key: StoreKey,
-    val order: Ref.Persisted,
-    val newAddress: String,
-)
-
 /** One stored AddressChangeApplication row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class AddressChangeApplicationRow(
     val key: StoreKey,
-    val change: Ref.Persisted,
+    val order: Ref.Persisted,
+    val requestedAddress: String,
     val appliedOn: Instant,
 )
 
 /** One stored AddressChangeRefusal row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
 data class AddressChangeRefusalRow(
     val key: StoreKey,
-    val change: Ref.Persisted,
+    val order: Ref.Persisted,
+    val requestedAddress: String,
     val reason: String,
     val refusedOn: Instant,
 )
@@ -139,18 +127,6 @@ data class SettlementReversalRow(
     val key: StoreKey,
     val order: Ref.Persisted,
     val noticedOn: Instant,
-)
-
-/** One stored ManualCharge row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class ManualChargeRow(
-    val key: StoreKey,
-    val order: Ref.Persisted,
-)
-
-/** One stored ExtensionRequest row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
-data class ExtensionRequestRow(
-    val key: StoreKey,
-    val order: Ref.Persisted,
 )
 
 /** One stored PaymentExtension row; references arrive as typed [Ref.Persisted], collections as lists in membership order. */
@@ -199,7 +175,6 @@ interface PaymentsStore {
     fun contacts(keys: List<StoreKey>): List<ContactRow>
     fun cards(keys: List<StoreKey>): List<CardRow>
     fun customers(keys: List<StoreKey>): List<CustomerRow>
-    fun cardUpdates(keys: List<StoreKey>): List<CardUpdateRow>
     fun orders(keys: List<StoreKey>): List<OrderRow>
     fun chargeAttempts(keys: List<StoreKey>): List<ChargeAttemptRow>
     fun chargeResponses(keys: List<StoreKey>): List<ChargeResponseRow>
@@ -208,13 +183,10 @@ interface PaymentsStore {
     fun reservationReleases(keys: List<StoreKey>): List<ReservationReleaseRow>
     fun receipts(keys: List<StoreKey>): List<ReceiptRow>
     fun shipments(keys: List<StoreKey>): List<ShipmentRow>
-    fun changeShippingAddresss(keys: List<StoreKey>): List<ChangeShippingAddressRow>
     fun addressChangeApplications(keys: List<StoreKey>): List<AddressChangeApplicationRow>
     fun addressChangeRefusals(keys: List<StoreKey>): List<AddressChangeRefusalRow>
     fun refunds(keys: List<StoreKey>): List<RefundRow>
     fun settlementReversals(keys: List<StoreKey>): List<SettlementReversalRow>
-    fun manualCharges(keys: List<StoreKey>): List<ManualChargeRow>
-    fun extensionRequests(keys: List<StoreKey>): List<ExtensionRequestRow>
     fun paymentExtensions(keys: List<StoreKey>): List<PaymentExtensionRow>
     fun paymentReminders(keys: List<StoreKey>): List<PaymentReminderRow>
     fun dunningFlags(keys: List<StoreKey>): List<DunningFlagRow>
@@ -224,7 +196,6 @@ interface PaymentsStore {
     fun allContacts(): List<ContactRow>
     fun allCards(): List<CardRow>
     fun allCustomers(): List<CustomerRow>
-    fun allCardUpdates(): List<CardUpdateRow>
     fun allOrders(): List<OrderRow>
     fun allChargeAttempts(): List<ChargeAttemptRow>
     fun allChargeResponses(): List<ChargeResponseRow>
@@ -233,13 +204,10 @@ interface PaymentsStore {
     fun allReservationReleases(): List<ReservationReleaseRow>
     fun allReceipts(): List<ReceiptRow>
     fun allShipments(): List<ShipmentRow>
-    fun allChangeShippingAddresss(): List<ChangeShippingAddressRow>
     fun allAddressChangeApplications(): List<AddressChangeApplicationRow>
     fun allAddressChangeRefusals(): List<AddressChangeRefusalRow>
     fun allRefunds(): List<RefundRow>
     fun allSettlementReversals(): List<SettlementReversalRow>
-    fun allManualCharges(): List<ManualChargeRow>
-    fun allExtensionRequests(): List<ExtensionRequestRow>
     fun allPaymentExtensions(): List<PaymentExtensionRow>
     fun allPaymentReminders(): List<PaymentReminderRow>
     fun allDunningFlags(): List<DunningFlagRow>
@@ -248,8 +216,6 @@ interface PaymentsStore {
     // ── join reads: rows referencing any of `targets` through a to-one field, each row once ──
     fun cardsByBillingContacts(targets: List<Ref.Persisted>): List<CardRow>
     fun customersByCards(targets: List<Ref.Persisted>): List<CustomerRow>
-    fun cardUpdatesByCustomers(targets: List<Ref.Persisted>): List<CardUpdateRow>
-    fun cardUpdatesByCards(targets: List<Ref.Persisted>): List<CardUpdateRow>
     fun ordersByCustomers(targets: List<Ref.Persisted>): List<OrderRow>
     fun chargeAttemptsByOrders(targets: List<Ref.Persisted>): List<ChargeAttemptRow>
     fun chargeResponsesByAttempts(targets: List<Ref.Persisted>): List<ChargeResponseRow>
@@ -258,13 +224,10 @@ interface PaymentsStore {
     fun reservationReleasesByReservations(targets: List<Ref.Persisted>): List<ReservationReleaseRow>
     fun receiptsByAttempts(targets: List<Ref.Persisted>): List<ReceiptRow>
     fun shipmentsByOrders(targets: List<Ref.Persisted>): List<ShipmentRow>
-    fun changeShippingAddresssByOrders(targets: List<Ref.Persisted>): List<ChangeShippingAddressRow>
-    fun addressChangeApplicationsByChanges(targets: List<Ref.Persisted>): List<AddressChangeApplicationRow>
-    fun addressChangeRefusalsByChanges(targets: List<Ref.Persisted>): List<AddressChangeRefusalRow>
+    fun addressChangeApplicationsByOrders(targets: List<Ref.Persisted>): List<AddressChangeApplicationRow>
+    fun addressChangeRefusalsByOrders(targets: List<Ref.Persisted>): List<AddressChangeRefusalRow>
     fun refundsByOrders(targets: List<Ref.Persisted>): List<RefundRow>
     fun settlementReversalsByOrders(targets: List<Ref.Persisted>): List<SettlementReversalRow>
-    fun manualChargesByOrders(targets: List<Ref.Persisted>): List<ManualChargeRow>
-    fun extensionRequestsByOrders(targets: List<Ref.Persisted>): List<ExtensionRequestRow>
     fun paymentExtensionsByOrders(targets: List<Ref.Persisted>): List<PaymentExtensionRow>
     fun paymentRemindersByOrders(targets: List<Ref.Persisted>): List<PaymentReminderRow>
     fun dunningFlagsByOrders(targets: List<Ref.Persisted>): List<DunningFlagRow>
@@ -298,9 +261,6 @@ interface PaymentsStore {
     /** Serves refinement UnshippedOrder; refinement ReadyToShip — `UnshippedOrder`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun unshippedOrderCandidates(): List<OrderRow>
-    /** Serves refinement RefusedAddressChange — `RefusedAddressChange`.
-     *  Superset contract: any superset of the matching rows is correct. */
-    fun refusedAddressChangeCandidates(): List<ChangeShippingAddressRow>
     /** Serves refinement OverdueOrder — `OverdueOrder`.
      *  Superset contract: any superset of the matching rows is correct. */
     fun overdueOrderCandidates(dueByBefore: LocalDate): List<OrderRow>
@@ -329,7 +289,6 @@ interface PaymentsStore {
 fun PaymentsStore.contact(key: StoreKey): ContactRow? = contacts(listOf(key)).firstOrNull()
 fun PaymentsStore.card(key: StoreKey): CardRow? = cards(listOf(key)).firstOrNull()
 fun PaymentsStore.customer(key: StoreKey): CustomerRow? = customers(listOf(key)).firstOrNull()
-fun PaymentsStore.cardUpdate(key: StoreKey): CardUpdateRow? = cardUpdates(listOf(key)).firstOrNull()
 fun PaymentsStore.order(key: StoreKey): OrderRow? = orders(listOf(key)).firstOrNull()
 fun PaymentsStore.chargeAttempt(key: StoreKey): ChargeAttemptRow? = chargeAttempts(listOf(key)).firstOrNull()
 fun PaymentsStore.chargeResponse(key: StoreKey): ChargeResponseRow? = chargeResponses(listOf(key)).firstOrNull()
@@ -338,13 +297,10 @@ fun PaymentsStore.stockReservation(key: StoreKey): StockReservationRow? = stockR
 fun PaymentsStore.reservationRelease(key: StoreKey): ReservationReleaseRow? = reservationReleases(listOf(key)).firstOrNull()
 fun PaymentsStore.receipt(key: StoreKey): ReceiptRow? = receipts(listOf(key)).firstOrNull()
 fun PaymentsStore.shipment(key: StoreKey): ShipmentRow? = shipments(listOf(key)).firstOrNull()
-fun PaymentsStore.changeShippingAddress(key: StoreKey): ChangeShippingAddressRow? = changeShippingAddresss(listOf(key)).firstOrNull()
 fun PaymentsStore.addressChangeApplication(key: StoreKey): AddressChangeApplicationRow? = addressChangeApplications(listOf(key)).firstOrNull()
 fun PaymentsStore.addressChangeRefusal(key: StoreKey): AddressChangeRefusalRow? = addressChangeRefusals(listOf(key)).firstOrNull()
 fun PaymentsStore.refund(key: StoreKey): RefundRow? = refunds(listOf(key)).firstOrNull()
 fun PaymentsStore.settlementReversal(key: StoreKey): SettlementReversalRow? = settlementReversals(listOf(key)).firstOrNull()
-fun PaymentsStore.manualCharge(key: StoreKey): ManualChargeRow? = manualCharges(listOf(key)).firstOrNull()
-fun PaymentsStore.extensionRequest(key: StoreKey): ExtensionRequestRow? = extensionRequests(listOf(key)).firstOrNull()
 fun PaymentsStore.paymentExtension(key: StoreKey): PaymentExtensionRow? = paymentExtensions(listOf(key)).firstOrNull()
 fun PaymentsStore.paymentReminder(key: StoreKey): PaymentReminderRow? = paymentReminders(listOf(key)).firstOrNull()
 fun PaymentsStore.dunningFlag(key: StoreKey): DunningFlagRow? = dunningFlags(listOf(key)).firstOrNull()
@@ -353,10 +309,6 @@ fun PaymentsStore.cardsByBillingContact(target: Ref.Persisted): List<CardRow> =
     cardsByBillingContacts(listOf(target))
 fun PaymentsStore.customersByCard(target: Ref.Persisted): List<CustomerRow> =
     customersByCards(listOf(target))
-fun PaymentsStore.cardUpdatesByCustomer(target: Ref.Persisted): List<CardUpdateRow> =
-    cardUpdatesByCustomers(listOf(target))
-fun PaymentsStore.cardUpdatesByCard(target: Ref.Persisted): List<CardUpdateRow> =
-    cardUpdatesByCards(listOf(target))
 fun PaymentsStore.ordersByCustomer(target: Ref.Persisted): List<OrderRow> =
     ordersByCustomers(listOf(target))
 fun PaymentsStore.chargeAttemptsByOrder(target: Ref.Persisted): List<ChargeAttemptRow> =
@@ -373,20 +325,14 @@ fun PaymentsStore.receiptsByAttempt(target: Ref.Persisted): List<ReceiptRow> =
     receiptsByAttempts(listOf(target))
 fun PaymentsStore.shipmentsByOrder(target: Ref.Persisted): List<ShipmentRow> =
     shipmentsByOrders(listOf(target))
-fun PaymentsStore.changeShippingAddresssByOrder(target: Ref.Persisted): List<ChangeShippingAddressRow> =
-    changeShippingAddresssByOrders(listOf(target))
-fun PaymentsStore.addressChangeApplicationsByChange(target: Ref.Persisted): List<AddressChangeApplicationRow> =
-    addressChangeApplicationsByChanges(listOf(target))
-fun PaymentsStore.addressChangeRefusalsByChange(target: Ref.Persisted): List<AddressChangeRefusalRow> =
-    addressChangeRefusalsByChanges(listOf(target))
+fun PaymentsStore.addressChangeApplicationsByOrder(target: Ref.Persisted): List<AddressChangeApplicationRow> =
+    addressChangeApplicationsByOrders(listOf(target))
+fun PaymentsStore.addressChangeRefusalsByOrder(target: Ref.Persisted): List<AddressChangeRefusalRow> =
+    addressChangeRefusalsByOrders(listOf(target))
 fun PaymentsStore.refundsByOrder(target: Ref.Persisted): List<RefundRow> =
     refundsByOrders(listOf(target))
 fun PaymentsStore.settlementReversalsByOrder(target: Ref.Persisted): List<SettlementReversalRow> =
     settlementReversalsByOrders(listOf(target))
-fun PaymentsStore.manualChargesByOrder(target: Ref.Persisted): List<ManualChargeRow> =
-    manualChargesByOrders(listOf(target))
-fun PaymentsStore.extensionRequestsByOrder(target: Ref.Persisted): List<ExtensionRequestRow> =
-    extensionRequestsByOrders(listOf(target))
 fun PaymentsStore.paymentExtensionsByOrder(target: Ref.Persisted): List<PaymentExtensionRow> =
     paymentExtensionsByOrders(listOf(target))
 fun PaymentsStore.paymentRemindersByOrder(target: Ref.Persisted): List<PaymentReminderRow> =
@@ -407,7 +353,6 @@ class PaymentsStoreQuestions(model: Model) {
     val retryableOrderCandidates = QTemplate.of(model, "Order", RefName("RetryableOrder"))
     val stalePendingAttemptCandidates = QTemplate.of(model, "ChargeAttempt", RefName("StalePendingAttempt"))
     val unshippedOrderCandidates = QTemplate.of(model, "Order", RefName("UnshippedOrder"))
-    val refusedAddressChangeCandidates = QTemplate.of(model, "ChangeShippingAddress", RefName("RefusedAddressChange"))
     val overdueOrderCandidates = QTemplate.of(model, "Order", RefName("OverdueOrder"))
     val openDunningFlagCandidates = QTemplate.of(model, "DunningFlag", RefName("OpenDunningFlag"))
     val reserveStockCandidates = QTemplate.of(model, "Order", model.rules.getValue("ReserveStock").condition)
@@ -432,7 +377,6 @@ open class PaymentsStoreOverGeneric(
     override fun contacts(keys: List<StoreKey>): List<ContactRow> = backend.fetchByKeys("Contact", keys).map { it.toContactRow() }
     override fun cards(keys: List<StoreKey>): List<CardRow> = backend.fetchByKeys("Card", keys).map { it.toCardRow() }
     override fun customers(keys: List<StoreKey>): List<CustomerRow> = backend.fetchByKeys("Customer", keys).map { it.toCustomerRow() }
-    override fun cardUpdates(keys: List<StoreKey>): List<CardUpdateRow> = backend.fetchByKeys("CardUpdate", keys).map { it.toCardUpdateRow() }
     override fun orders(keys: List<StoreKey>): List<OrderRow> = backend.fetchByKeys("Order", keys).map { it.toOrderRow() }
     override fun chargeAttempts(keys: List<StoreKey>): List<ChargeAttemptRow> = backend.fetchByKeys("ChargeAttempt", keys).map { it.toChargeAttemptRow() }
     override fun chargeResponses(keys: List<StoreKey>): List<ChargeResponseRow> = backend.fetchByKeys("ChargeResponse", keys).map { it.toChargeResponseRow() }
@@ -441,13 +385,10 @@ open class PaymentsStoreOverGeneric(
     override fun reservationReleases(keys: List<StoreKey>): List<ReservationReleaseRow> = backend.fetchByKeys("ReservationRelease", keys).map { it.toReservationReleaseRow() }
     override fun receipts(keys: List<StoreKey>): List<ReceiptRow> = backend.fetchByKeys("Receipt", keys).map { it.toReceiptRow() }
     override fun shipments(keys: List<StoreKey>): List<ShipmentRow> = backend.fetchByKeys("Shipment", keys).map { it.toShipmentRow() }
-    override fun changeShippingAddresss(keys: List<StoreKey>): List<ChangeShippingAddressRow> = backend.fetchByKeys("ChangeShippingAddress", keys).map { it.toChangeShippingAddressRow() }
     override fun addressChangeApplications(keys: List<StoreKey>): List<AddressChangeApplicationRow> = backend.fetchByKeys("AddressChangeApplication", keys).map { it.toAddressChangeApplicationRow() }
     override fun addressChangeRefusals(keys: List<StoreKey>): List<AddressChangeRefusalRow> = backend.fetchByKeys("AddressChangeRefusal", keys).map { it.toAddressChangeRefusalRow() }
     override fun refunds(keys: List<StoreKey>): List<RefundRow> = backend.fetchByKeys("Refund", keys).map { it.toRefundRow() }
     override fun settlementReversals(keys: List<StoreKey>): List<SettlementReversalRow> = backend.fetchByKeys("SettlementReversal", keys).map { it.toSettlementReversalRow() }
-    override fun manualCharges(keys: List<StoreKey>): List<ManualChargeRow> = backend.fetchByKeys("ManualCharge", keys).map { it.toManualChargeRow() }
-    override fun extensionRequests(keys: List<StoreKey>): List<ExtensionRequestRow> = backend.fetchByKeys("ExtensionRequest", keys).map { it.toExtensionRequestRow() }
     override fun paymentExtensions(keys: List<StoreKey>): List<PaymentExtensionRow> = backend.fetchByKeys("PaymentExtension", keys).map { it.toPaymentExtensionRow() }
     override fun paymentReminders(keys: List<StoreKey>): List<PaymentReminderRow> = backend.fetchByKeys("PaymentReminder", keys).map { it.toPaymentReminderRow() }
     override fun dunningFlags(keys: List<StoreKey>): List<DunningFlagRow> = backend.fetchByKeys("DunningFlag", keys).map { it.toDunningFlagRow() }
@@ -456,7 +397,6 @@ open class PaymentsStoreOverGeneric(
     override fun allContacts(): List<ContactRow> = backend.fetchAll("Contact").map { it.toContactRow() }
     override fun allCards(): List<CardRow> = backend.fetchAll("Card").map { it.toCardRow() }
     override fun allCustomers(): List<CustomerRow> = backend.fetchAll("Customer").map { it.toCustomerRow() }
-    override fun allCardUpdates(): List<CardUpdateRow> = backend.fetchAll("CardUpdate").map { it.toCardUpdateRow() }
     override fun allOrders(): List<OrderRow> = backend.fetchAll("Order").map { it.toOrderRow() }
     override fun allChargeAttempts(): List<ChargeAttemptRow> = backend.fetchAll("ChargeAttempt").map { it.toChargeAttemptRow() }
     override fun allChargeResponses(): List<ChargeResponseRow> = backend.fetchAll("ChargeResponse").map { it.toChargeResponseRow() }
@@ -465,13 +405,10 @@ open class PaymentsStoreOverGeneric(
     override fun allReservationReleases(): List<ReservationReleaseRow> = backend.fetchAll("ReservationRelease").map { it.toReservationReleaseRow() }
     override fun allReceipts(): List<ReceiptRow> = backend.fetchAll("Receipt").map { it.toReceiptRow() }
     override fun allShipments(): List<ShipmentRow> = backend.fetchAll("Shipment").map { it.toShipmentRow() }
-    override fun allChangeShippingAddresss(): List<ChangeShippingAddressRow> = backend.fetchAll("ChangeShippingAddress").map { it.toChangeShippingAddressRow() }
     override fun allAddressChangeApplications(): List<AddressChangeApplicationRow> = backend.fetchAll("AddressChangeApplication").map { it.toAddressChangeApplicationRow() }
     override fun allAddressChangeRefusals(): List<AddressChangeRefusalRow> = backend.fetchAll("AddressChangeRefusal").map { it.toAddressChangeRefusalRow() }
     override fun allRefunds(): List<RefundRow> = backend.fetchAll("Refund").map { it.toRefundRow() }
     override fun allSettlementReversals(): List<SettlementReversalRow> = backend.fetchAll("SettlementReversal").map { it.toSettlementReversalRow() }
-    override fun allManualCharges(): List<ManualChargeRow> = backend.fetchAll("ManualCharge").map { it.toManualChargeRow() }
-    override fun allExtensionRequests(): List<ExtensionRequestRow> = backend.fetchAll("ExtensionRequest").map { it.toExtensionRequestRow() }
     override fun allPaymentExtensions(): List<PaymentExtensionRow> = backend.fetchAll("PaymentExtension").map { it.toPaymentExtensionRow() }
     override fun allPaymentReminders(): List<PaymentReminderRow> = backend.fetchAll("PaymentReminder").map { it.toPaymentReminderRow() }
     override fun allDunningFlags(): List<DunningFlagRow> = backend.fetchAll("DunningFlag").map { it.toDunningFlagRow() }
@@ -481,10 +418,6 @@ open class PaymentsStoreOverGeneric(
         backend.fetchReferencingAny("Card", "billingContact", targets).map { it.toCardRow() }
     override fun customersByCards(targets: List<Ref.Persisted>): List<CustomerRow> =
         backend.fetchReferencingAny("Customer", "card", targets).map { it.toCustomerRow() }
-    override fun cardUpdatesByCustomers(targets: List<Ref.Persisted>): List<CardUpdateRow> =
-        backend.fetchReferencingAny("CardUpdate", "customer", targets).map { it.toCardUpdateRow() }
-    override fun cardUpdatesByCards(targets: List<Ref.Persisted>): List<CardUpdateRow> =
-        backend.fetchReferencingAny("CardUpdate", "card", targets).map { it.toCardUpdateRow() }
     override fun ordersByCustomers(targets: List<Ref.Persisted>): List<OrderRow> =
         backend.fetchReferencingAny("Order", "customer", targets).map { it.toOrderRow() }
     override fun chargeAttemptsByOrders(targets: List<Ref.Persisted>): List<ChargeAttemptRow> =
@@ -501,20 +434,14 @@ open class PaymentsStoreOverGeneric(
         backend.fetchReferencingAny("Receipt", "attempt", targets).map { it.toReceiptRow() }
     override fun shipmentsByOrders(targets: List<Ref.Persisted>): List<ShipmentRow> =
         backend.fetchReferencingAny("Shipment", "order", targets).map { it.toShipmentRow() }
-    override fun changeShippingAddresssByOrders(targets: List<Ref.Persisted>): List<ChangeShippingAddressRow> =
-        backend.fetchReferencingAny("ChangeShippingAddress", "order", targets).map { it.toChangeShippingAddressRow() }
-    override fun addressChangeApplicationsByChanges(targets: List<Ref.Persisted>): List<AddressChangeApplicationRow> =
-        backend.fetchReferencingAny("AddressChangeApplication", "change", targets).map { it.toAddressChangeApplicationRow() }
-    override fun addressChangeRefusalsByChanges(targets: List<Ref.Persisted>): List<AddressChangeRefusalRow> =
-        backend.fetchReferencingAny("AddressChangeRefusal", "change", targets).map { it.toAddressChangeRefusalRow() }
+    override fun addressChangeApplicationsByOrders(targets: List<Ref.Persisted>): List<AddressChangeApplicationRow> =
+        backend.fetchReferencingAny("AddressChangeApplication", "order", targets).map { it.toAddressChangeApplicationRow() }
+    override fun addressChangeRefusalsByOrders(targets: List<Ref.Persisted>): List<AddressChangeRefusalRow> =
+        backend.fetchReferencingAny("AddressChangeRefusal", "order", targets).map { it.toAddressChangeRefusalRow() }
     override fun refundsByOrders(targets: List<Ref.Persisted>): List<RefundRow> =
         backend.fetchReferencingAny("Refund", "order", targets).map { it.toRefundRow() }
     override fun settlementReversalsByOrders(targets: List<Ref.Persisted>): List<SettlementReversalRow> =
         backend.fetchReferencingAny("SettlementReversal", "order", targets).map { it.toSettlementReversalRow() }
-    override fun manualChargesByOrders(targets: List<Ref.Persisted>): List<ManualChargeRow> =
-        backend.fetchReferencingAny("ManualCharge", "order", targets).map { it.toManualChargeRow() }
-    override fun extensionRequestsByOrders(targets: List<Ref.Persisted>): List<ExtensionRequestRow> =
-        backend.fetchReferencingAny("ExtensionRequest", "order", targets).map { it.toExtensionRequestRow() }
     override fun paymentExtensionsByOrders(targets: List<Ref.Persisted>): List<PaymentExtensionRow> =
         backend.fetchReferencingAny("PaymentExtension", "order", targets).map { it.toPaymentExtensionRow() }
     override fun paymentRemindersByOrders(targets: List<Ref.Persisted>): List<PaymentReminderRow> =
@@ -560,10 +487,6 @@ open class PaymentsStoreOverGeneric(
         backend.fetchCandidates("Order", questions.unshippedOrderCandidates.instantiate(listOf()))
             .map { it.toOrderRow() }
 
-    override fun refusedAddressChangeCandidates(): List<ChangeShippingAddressRow> =
-        backend.fetchCandidates("ChangeShippingAddress", questions.refusedAddressChangeCandidates.instantiate(listOf()))
-            .map { it.toChangeShippingAddressRow() }
-
     override fun overdueOrderCandidates(dueByBefore: LocalDate): List<OrderRow> =
         backend.fetchCandidates("Order", questions.overdueOrderCandidates.instantiate(listOf(QConst.QDate(dueByBefore))))
             .map { it.toOrderRow() }
@@ -606,7 +529,6 @@ class PaymentsStoreResolver(
         "Contact" -> store.contacts(keys).map { it.toRow() }
         "Card" -> store.cards(keys).map { it.toRow() }
         "Customer" -> store.customers(keys).map { it.toRow() }
-        "CardUpdate" -> store.cardUpdates(keys).map { it.toRow() }
         "Order" -> store.orders(keys).map { it.toRow() }
         "ChargeAttempt" -> store.chargeAttempts(keys).map { it.toRow() }
         "ChargeResponse" -> store.chargeResponses(keys).map { it.toRow() }
@@ -615,13 +537,10 @@ class PaymentsStoreResolver(
         "ReservationRelease" -> store.reservationReleases(keys).map { it.toRow() }
         "Receipt" -> store.receipts(keys).map { it.toRow() }
         "Shipment" -> store.shipments(keys).map { it.toRow() }
-        "ChangeShippingAddress" -> store.changeShippingAddresss(keys).map { it.toRow() }
         "AddressChangeApplication" -> store.addressChangeApplications(keys).map { it.toRow() }
         "AddressChangeRefusal" -> store.addressChangeRefusals(keys).map { it.toRow() }
         "Refund" -> store.refunds(keys).map { it.toRow() }
         "SettlementReversal" -> store.settlementReversals(keys).map { it.toRow() }
-        "ManualCharge" -> store.manualCharges(keys).map { it.toRow() }
-        "ExtensionRequest" -> store.extensionRequests(keys).map { it.toRow() }
         "PaymentExtension" -> store.paymentExtensions(keys).map { it.toRow() }
         "PaymentReminder" -> store.paymentReminders(keys).map { it.toRow() }
         "DunningFlag" -> store.dunningFlags(keys).map { it.toRow() }
@@ -633,7 +552,6 @@ class PaymentsStoreResolver(
         "Contact" -> store.allContacts().map { it.toRow() }
         "Card" -> store.allCards().map { it.toRow() }
         "Customer" -> store.allCustomers().map { it.toRow() }
-        "CardUpdate" -> store.allCardUpdates().map { it.toRow() }
         "Order" -> store.allOrders().map { it.toRow() }
         "ChargeAttempt" -> store.allChargeAttempts().map { it.toRow() }
         "ChargeResponse" -> store.allChargeResponses().map { it.toRow() }
@@ -642,13 +560,10 @@ class PaymentsStoreResolver(
         "ReservationRelease" -> store.allReservationReleases().map { it.toRow() }
         "Receipt" -> store.allReceipts().map { it.toRow() }
         "Shipment" -> store.allShipments().map { it.toRow() }
-        "ChangeShippingAddress" -> store.allChangeShippingAddresss().map { it.toRow() }
         "AddressChangeApplication" -> store.allAddressChangeApplications().map { it.toRow() }
         "AddressChangeRefusal" -> store.allAddressChangeRefusals().map { it.toRow() }
         "Refund" -> store.allRefunds().map { it.toRow() }
         "SettlementReversal" -> store.allSettlementReversals().map { it.toRow() }
-        "ManualCharge" -> store.allManualCharges().map { it.toRow() }
-        "ExtensionRequest" -> store.allExtensionRequests().map { it.toRow() }
         "PaymentExtension" -> store.allPaymentExtensions().map { it.toRow() }
         "PaymentReminder" -> store.allPaymentReminders().map { it.toRow() }
         "DunningFlag" -> store.allDunningFlags().map { it.toRow() }
@@ -659,8 +574,6 @@ class PaymentsStoreResolver(
     override fun fetchReferencingAny(shape: String, field: String, targets: List<Ref.Persisted>): List<Row> = when {
         shape == "Card" && field == "billingContact" -> store.cardsByBillingContacts(targets).map { it.toRow() }
         shape == "Customer" && field == "card" -> store.customersByCards(targets).map { it.toRow() }
-        shape == "CardUpdate" && field == "customer" -> store.cardUpdatesByCustomers(targets).map { it.toRow() }
-        shape == "CardUpdate" && field == "card" -> store.cardUpdatesByCards(targets).map { it.toRow() }
         shape == "Order" && field == "customer" -> store.ordersByCustomers(targets).map { it.toRow() }
         shape == "ChargeAttempt" && field == "order" -> store.chargeAttemptsByOrders(targets).map { it.toRow() }
         shape == "ChargeResponse" && field == "attempt" -> store.chargeResponsesByAttempts(targets).map { it.toRow() }
@@ -669,13 +582,10 @@ class PaymentsStoreResolver(
         shape == "ReservationRelease" && field == "reservation" -> store.reservationReleasesByReservations(targets).map { it.toRow() }
         shape == "Receipt" && field == "attempt" -> store.receiptsByAttempts(targets).map { it.toRow() }
         shape == "Shipment" && field == "order" -> store.shipmentsByOrders(targets).map { it.toRow() }
-        shape == "ChangeShippingAddress" && field == "order" -> store.changeShippingAddresssByOrders(targets).map { it.toRow() }
-        shape == "AddressChangeApplication" && field == "change" -> store.addressChangeApplicationsByChanges(targets).map { it.toRow() }
-        shape == "AddressChangeRefusal" && field == "change" -> store.addressChangeRefusalsByChanges(targets).map { it.toRow() }
+        shape == "AddressChangeApplication" && field == "order" -> store.addressChangeApplicationsByOrders(targets).map { it.toRow() }
+        shape == "AddressChangeRefusal" && field == "order" -> store.addressChangeRefusalsByOrders(targets).map { it.toRow() }
         shape == "Refund" && field == "order" -> store.refundsByOrders(targets).map { it.toRow() }
         shape == "SettlementReversal" && field == "order" -> store.settlementReversalsByOrders(targets).map { it.toRow() }
-        shape == "ManualCharge" && field == "order" -> store.manualChargesByOrders(targets).map { it.toRow() }
-        shape == "ExtensionRequest" && field == "order" -> store.extensionRequestsByOrders(targets).map { it.toRow() }
         shape == "PaymentExtension" && field == "order" -> store.paymentExtensionsByOrders(targets).map { it.toRow() }
         shape == "PaymentReminder" && field == "order" -> store.paymentRemindersByOrders(targets).map { it.toRow() }
         shape == "DunningFlag" && field == "order" -> store.dunningFlagsByOrders(targets).map { it.toRow() }
@@ -702,8 +612,6 @@ class PaymentsStoreResolver(
             questions.stalePendingAttemptCandidates.match(filter)?.let { h -> return store.stalePendingAttemptCandidates(h.instant(0)).map { it.toRow() } }
         if (shape == "Order")
             questions.unshippedOrderCandidates.match(filter)?.let { h -> return store.unshippedOrderCandidates().map { it.toRow() } }
-        if (shape == "ChangeShippingAddress")
-            questions.refusedAddressChangeCandidates.match(filter)?.let { h -> return store.refusedAddressChangeCandidates().map { it.toRow() } }
         if (shape == "Order")
             questions.overdueOrderCandidates.match(filter)?.let { h -> return store.overdueOrderCandidates(h.date(0)).map { it.toRow() } }
         if (shape == "DunningFlag")
@@ -764,17 +672,6 @@ fun Row.toCustomerRow(): CustomerRow = CustomerRow(
 fun CustomerRow.toRow(): Row = Row("Customer", key, buildMap {
     put("name", name)
     card?.let { put("card", it) }
-})
-
-fun Row.toCardUpdateRow(): CardUpdateRow = CardUpdateRow(
-    key = key,
-    customer = fields["customer"] as Ref.Persisted,
-    card = fields["card"] as Ref.Persisted,
-)
-
-fun CardUpdateRow.toRow(): Row = Row("CardUpdate", key, buildMap {
-    put("customer", customer)
-    put("card", card)
 })
 
 fun Row.toOrderRow(): OrderRow = OrderRow(
@@ -877,37 +774,30 @@ fun ShipmentRow.toRow(): Row = Row("Shipment", key, buildMap {
     put("shippedOn", shippedOn)
 })
 
-fun Row.toChangeShippingAddressRow(): ChangeShippingAddressRow = ChangeShippingAddressRow(
-    key = key,
-    order = fields["order"] as Ref.Persisted,
-    newAddress = fields["newAddress"] as String,
-)
-
-fun ChangeShippingAddressRow.toRow(): Row = Row("ChangeShippingAddress", key, buildMap {
-    put("order", order)
-    put("newAddress", newAddress)
-})
-
 fun Row.toAddressChangeApplicationRow(): AddressChangeApplicationRow = AddressChangeApplicationRow(
     key = key,
-    change = fields["change"] as Ref.Persisted,
+    order = fields["order"] as Ref.Persisted,
+    requestedAddress = fields["requestedAddress"] as String,
     appliedOn = fields["appliedOn"] as Instant,
 )
 
 fun AddressChangeApplicationRow.toRow(): Row = Row("AddressChangeApplication", key, buildMap {
-    put("change", change)
+    put("order", order)
+    put("requestedAddress", requestedAddress)
     put("appliedOn", appliedOn)
 })
 
 fun Row.toAddressChangeRefusalRow(): AddressChangeRefusalRow = AddressChangeRefusalRow(
     key = key,
-    change = fields["change"] as Ref.Persisted,
+    order = fields["order"] as Ref.Persisted,
+    requestedAddress = fields["requestedAddress"] as String,
     reason = fields["reason"] as String,
     refusedOn = fields["refusedOn"] as Instant,
 )
 
 fun AddressChangeRefusalRow.toRow(): Row = Row("AddressChangeRefusal", key, buildMap {
-    put("change", change)
+    put("order", order)
+    put("requestedAddress", requestedAddress)
     put("reason", reason)
     put("refusedOn", refusedOn)
 })
@@ -934,24 +824,6 @@ fun Row.toSettlementReversalRow(): SettlementReversalRow = SettlementReversalRow
 fun SettlementReversalRow.toRow(): Row = Row("SettlementReversal", key, buildMap {
     put("order", order)
     put("noticedOn", noticedOn)
-})
-
-fun Row.toManualChargeRow(): ManualChargeRow = ManualChargeRow(
-    key = key,
-    order = fields["order"] as Ref.Persisted,
-)
-
-fun ManualChargeRow.toRow(): Row = Row("ManualCharge", key, buildMap {
-    put("order", order)
-})
-
-fun Row.toExtensionRequestRow(): ExtensionRequestRow = ExtensionRequestRow(
-    key = key,
-    order = fields["order"] as Ref.Persisted,
-)
-
-fun ExtensionRequestRow.toRow(): Row = Row("ExtensionRequest", key, buildMap {
-    put("order", order)
 })
 
 fun Row.toPaymentExtensionRow(): PaymentExtensionRow = PaymentExtensionRow(
