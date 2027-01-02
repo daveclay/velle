@@ -24,13 +24,13 @@ The probes use this spec, declared in `OutsideChangeProbeTest`:
 
 ```velle
 -- A drug. `act` makes it a record a caller commits; the store keeps one row per Drug.
-act Drug {
+shape Drug as act {
     name: text          -- required: the compiler refuses a commit without it
     strength: integer   -- required, and held in an integer column
 }
 
 -- An interaction, pointing at one drug.
-act Interaction {
+shape Interaction as act {
     drug: one Drug                -- a required reference: the row holds the Drug's store key
     note: text                    -- required
     drugName: text = drug.name    -- derived: computed on read by following `drug`
@@ -71,11 +71,11 @@ Costs:
 - What the compiler proves is unchanged, and is now stated as conditional: every guarantee holds for state reached through commits and ticks only. The table "What each clause carries" in `evaluation.md` already lists what stops being true.
 - A product owner reading the spec can no longer take a `never` as a statement about every row in the database, only about every row Velle wrote. This was true before; the wiki now says it.
 - It leans on the principle that a system's state changes only when something external happens to it, an act or a tick. An outside change is neither, so no rule answers for it.
-- A request in flight when the change is made may fail or answer inconsistently. Nothing is built to prevent that.
+- An act or a query in flight when the change is made may fail or answer inconsistently. Nothing is built to prevent that.
 
 #### Proposed changes
 
-- `wiki/Normative/evaluation.md`, clause U5: retitled "U5 — Velle answers only for its own commits". The guarantee sentence is kept. "In practice" is rewritten to say: reading the tables with your own SQL is always safe; an outside change is the engineer's to make and the engineer's to answer for; after one, an unreadable record raises an error naming the shape, the store key, the field, and what is wrong, a readable record that breaks the spec is not detected, and a request in flight may fail; outside data that should be checked enters as a commit.
+- `wiki/Normative/evaluation.md`, clause U5: retitled "U5 — Velle answers only for its own commits". The guarantee sentence is kept. "In practice" is rewritten to say: reading the tables with your own SQL is always safe; an outside change is the engineer's to make and the engineer's to answer for; after one, an unreadable record raises an error naming the shape, the store key, the field, and what is wrong, a readable record that breaks the spec is not detected, and an act or a query in flight may fail; outside data that should be checked enters as a commit.
 - `wiki/Normative/evaluation.md`, the row for U5 in "What each clause carries", and the "Refusal handling" bullet: the clause's new title.
 - `wiki/Normative/GLOSSARY.md`, "universal transaction": "no side doors" becomes the new title.
 
