@@ -51,5 +51,5 @@ The recommendation is yes, and only when the `never` on the last line, or one li
 #### Proposed changes
 
 - V18 accepts an act with no rule when the compiler proves that every act that is let in has at least one stored part.
-- Reference §6 loses the sentence "Storing a part is not an answer", and `wiki/Normative/checks.md` V18 gains the new case.
+- Reference §6 loses its sentence saying that storing a part is not enough, and `wiki/Normative/checks.md` V18 gains the new case.
 - The test named in §1 changes to expect that the spec validates, and a second test expects the refusal when nothing turns away an act with no parts.
