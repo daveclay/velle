@@ -1,6 +1,6 @@
 # OQ60 — Which acts should Velle store?
 
-**Status:** opened 2026-10-14, rewritten in plain words 2027-01-01. Needs Dave's decision: D1 is decided, and D2 awaits him.
+**Status:** opened 2026-10-14, rewritten in plain words 2027-01-01. Needs no further decision: D1 and D2 are decided.
 
 **In plain terms:** an act is something a person or another system does, such as correcting an email address. Velle stores every act unless the author writes `transient act`. Several examples store an act that nobody ever looks at again, because they were written before `transient` existed.
 
@@ -46,50 +46,65 @@ Should an example store an act only when the act is a record the business keeps,
 
 **Decided:** yes, 2027-01-01. Dave: "Business (and therefore the examples) typically only store an `act` if it's the same as a model, or exists to fulfill an intentional guard." The stored acts were not a design choice. They were written before an act could be transient.
 
-### D2. Velle keeps storing an act by default, and the compiler advises when nothing reads a stored act
+### D2. An act is never stored, and a stored shape that an act can create says `as act` · Decided 2027-01-01
 
-When an author writes `act` and only a rule ever reads the act, as the act arrives, does the compiler advise the author to write `transient act`? The recommendation is yes, and that the default stays as it is.
+Does Velle have three separate spellings, one for a shape that only a rule creates, one for a shape that somebody outside the system creates, and one for an act that is never stored? The recommendation is yes.
 
-The spec, from `examples/billing/billing.velle` as it stood before D1:
+The three spellings, with shapes taken from `examples/billing/billing.velle`. The spelling `as act` is new, and `shape Customer` is created by a rule in that file today:
 
 ```
-shape Customer {
+shape Receipt {                    -- stored; only a rule creates one
+    invoice: one Invoice
+}
+
+shape Customer as act {            -- stored; someone outside the system creates one
     name: text
     email: text
 }
 
-act CorrectEmail {                        -- stored, because the author did not write `transient`
+act CorrectEmail {                 -- never stored; a rule handles the act as it arrives
     customer: one Customer
     corrected: text
 }
 
-rule ApplyEmailCorrection when CorrectEmail {   -- the only thing that reads the act
+rule ApplyEmailCorrection when CorrectEmail {
     customer.email = corrected
 }
 ```
 
-The advisory would say that `CorrectEmail` is stored and that nothing in the spec reads the act after `ApplyEmailCorrection` has run.
+Today `act` stores the act, and `transient act` does not.
 
-**If the default stays and the compiler advises**
-- Pro: eight of the nine acts in §1 would have been caught. The ninth, `ChangeShippingAddress`, is pointed at by its outcome records.
-- Pro: a plain record that somebody enters, such as a `Customer`, still needs no rule.
-- Con: an author may store an act only so that a person can look the act up. The advisory would be wrong for that author, and Velle has no spelling today that says "stored on purpose".
+**If we do it**
+- Pro: the word says what happens. `shape` always means stored, and `act` alone never does. This is the design principle that an incoming act is an input to the state and not a member of the state.
+- Pro: an author cannot store an act by leaving a word out.
+- Pro: most old specs are refused, so the change of meaning is noticed. An `act` that no rule answers is refused by V18 (every act that is not stored gets an answer), and an `act` that a record points at is refused by V17 (nothing later depends on an act that is not stored).
+- Con: every spec is rewritten. In the examples, 82 stored acts become `shape ... as act`, and 68 transient acts lose the word `transient`.
+- Con: an old `act` that a rule answers, and that nothing reads later, changes from stored to not stored with no message.
+- Con: `transient` stays in the language for a field, because a stored order still carries a card number that is not stored.
 
-**If acts become transient by default**
-- Pro: an author never stores an act by accident.
-- Con: an author must write a word for each of the 82 acts in the examples that are records, or write a rule that copies each one into a shape.
-- Con: every existing spec changes its meaning.
-
-**If nothing changes**
-- Pro: no work.
-- Con: the next author who does not know about `transient` stores the act, as these examples did.
+**If we don't**
+- Pro: no spec changes.
+- Con: an author who leaves out `transient` stores the act, as the nine examples in §1 did.
 
 #### Proposed changes
 
-- `wiki/Normative/checks.md` gains the advisory, and the compiler reports the act and the rule by name.
-- Velle gains a spelling that says an act is stored on purpose, which silences the advisory. The spelling is not designed.
+- The grammar accepts `shape Name is Other as act by Staff { ... } with parts`. The words `is`, `by`, and `with` stay optional and keep today's meaning. `by` and `with` are allowed on a shape only where they are allowed on an act today.
+- `act Name { ... }` declares an act that is never stored.
+- `transient act` is no longer accepted. The message says to write `act`.
+- `transient` on a field is accepted in a `shape ... as act`.
+- Every spec, page of the wiki, compiler message, and page of the design skill uses the new spellings.
 
-## 3. Work items
+**Decided:** yes, 2027-01-01. Dave: "an act that's also a stored shape needs to be explicit: `shape Foo as act {`". He confirmed that a plain `act` is never stored and that `transient act` is removed. This replaces the first proposal of D2, which was an advisory from the compiler.
 
-- [ ] Make the nine acts of D1 transient. This is built as the task `transient-example-acts`.
-- [ ] Build D2, once decided.
+## 3. The build
+
+About 320 files declare an act, in `examples/`, `wiki/`, `skills/`, `compiler/src/test/`, `prover/`, and `working-docs/`. A script rewrites them in one pass, from the old spelling to the new one, and the meaning of every spec stays the same. The generated Kotlin changes only where the generated text quotes the spec.
+
+## 4. Work items
+
+- [x] Make the nine acts of D1 transient, as the task `transient-example-acts`.
+- [ ] Change the grammar, the parser, and the printer, and give `transient act` a message that says what to write.
+- [ ] Rewrite every spec and every spec quoted in a test, with a script that leaves each spec's meaning the same.
+- [ ] Change the words of the compiler's messages, `velle describe`, and the diagrams where they name a transient act or a stored act.
+- [ ] Update the wiki, with Reference §3 and §4 first, and the design skill.
+- [ ] Pin with tests the new spellings, the message for `transient act`, and the refusal of an old stored act that nothing answers.
