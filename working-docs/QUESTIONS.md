@@ -142,7 +142,7 @@ Built 2026-10-26 as the end state Dave stated at OQ51's settling (a framework li
 
 A frontend framework grown from the console: given the model description and nothing else, a list view for every shape, a detail view for every record, a form for every act. Three domains, each with its own language: the UX (the shapes and how humans interact with them), the UI (UX component to widget), and styling (the visual design). Not designed; every decision awaits Dave.
 
-- **[OQ73](questions/OQ73-velle-ui.md)** — Velle UI: a frontend built from the model description, the UX declared apart from the UI, door checks and derived expressions published instead of retyped, usable without Velle · opened 2026-10-29 from Dave's scratch note; twenty decisions (D1–D20) for Dave in §6; §8 is a sketch of the UX language (shape-first, `fields:` and `views:` blocks, `display:`, a store configuration of its own per D20) and §9 the three domains against one example; `wiki/Notes/Velle-UI.md` folds into it; one work item (the console's future)
+- **[OQ73](questions/OQ73-velle-ui.md)** — (being discussed since 2027-01-01) Velle UI: a frontend built from the model description, the UX declared apart from the UI, door checks and derived expressions published instead of retyped, usable without Velle · opened 2026-10-29 from Dave's scratch note; twenty decisions (D1–D20) for Dave in §6; §8 is a sketch of the UX language (shape-first, `fields:` and `views:` blocks, `display:`, a store configuration of its own per D20) and §9 the three domains against one example; `wiki/Notes/Velle-UI.md` folds into it; one work item (the console's future)
 
 ## Runtime and clock
 
